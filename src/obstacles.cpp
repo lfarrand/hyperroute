@@ -229,25 +229,8 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
     for (const auto& v : b.fixed_vias) {
         if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-        LayerSpan raw_span{-1, -1};
-        LayerSpan eff_span{-1, -1};
-        if (v.layer_from >= 0 || v.layer_to >= 0) {
-            raw_span = resolve_via_span(b, v);
-            eff_span = raw_span;
-        } else {
-            const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.backdrill_from >= 0 ||
-                                      vp.backdrill_to >= 0 || vp.kind != ViaKind::Through;
-            if (has_explicit) {
-                raw_span = resolve_via_span(b, vp);
-                eff_span = effective_via_span(b, vp);
-            } else if (vp.top >= 0 && vp.bot >= 0 && vp.top != vp.bot) {
-                raw_span = normalize_span(vp.top, vp.bot);
-                eff_span = raw_span;
-            } else {
-                raw_span = resolve_via_span(b, vp);
-                eff_span = effective_via_span(b, vp);
-            }
-        }
+        const LayerSpan raw_span = resolve_via_span(b, v);
+        const LayerSpan eff_span = effective_via_span(b, v);
         auto emit_copper = [&](int layer) {
             StaticItem it;
             it.kind = StaticItem::Kind::FixedCopper;
@@ -947,7 +930,6 @@ bool disk_off_board_in_pad(const Board& b, Vec2 center, double r, const Shape& p
 
     // Collect all exact angles where Circle(center, r) crosses any edge of Board::boundaries.
     std::vector<double> angs;
-    std::vector<Vec2> corner_pts;
     for (const auto& poly : b.boundaries) {
         const std::size_t n = poly.size();
         for (std::size_t i = 0; i < n; ++i) {
@@ -955,7 +937,8 @@ bool disk_off_board_in_pad(const Board& b, Vec2 center, double r, const Shape& p
             if (std::max(e0.x, e1.x) + r + kTol < center.x || std::min(e0.x, e1.x) - r - kTol > center.x ||
                 std::max(e0.y, e1.y) + r + kTol < center.y || std::min(e0.y, e1.y) - r - kTol > center.y)
                 continue;
-            if (norm(e0 - center) < r - kTol) corner_pts.push_back(e0);
+            // An entire outline loop can fit inside the disk without a rim intersection.
+            if (norm(e0 - center) < r - kTol && dist_point_shape(e0, pad) > kTol) return false;
             const Vec2 d = e1 - e0;
             const double A = dot(d, d);
             if (A <= 0.0) continue;
@@ -982,9 +965,9 @@ bool disk_off_board_in_pad(const Board& b, Vec2 center, double r, const Shape& p
     if (uniq.size() >= 2 && uniq.front() + kTwoPi - uniq.back() <= 1e-9) uniq.pop_back();
 
     if (uniq.size() < 2) {
-        // Circle does not properly cross the outline: either wholly on-board (when center_in) or
-        // wholly off-board (already checked by disk_wholly_in_shape above -> false).
-        return center_in;
+        // Probe away from a possible tangent. A disk can enclose the entire board.
+        const double angle = uniq.empty() ? 0 : uniq.front() + kPi;
+        return b.inside_outline(center + Vec2{r * std::cos(angle), r * std::sin(angle)});
     }
 
     // Exact maximizer directions of distance-to-pad on Circle(center, r).
@@ -1019,14 +1002,12 @@ bool disk_off_board_in_pad(const Board& b, Vec2 center, double r, const Shape& p
         return d <= (a1 - a0) + 1e-9;
     };
 
-    bool any_off_arc = false;
     for (std::size_t k = 0; k < uniq.size(); ++k) {
         const double a0 = uniq[k];
         const double a1 = (k + 1 < uniq.size()) ? uniq[k + 1] : (uniq[0] + kTwoPi);
         const double amid = 0.5 * (a0 + a1);
         const Vec2 pmid = rim_pt(amid);
         if (b.inside_outline(pmid)) continue;
-        any_off_arc = true;
         if (dist_point_shape(rim_pt(a0), pad) > kTol || dist_point_shape(rim_pt(a1), pad) > kTol ||
             dist_point_shape(pmid, pad) > kTol)
             return false;
@@ -1034,9 +1015,41 @@ bool disk_off_board_in_pad(const Board& b, Vec2 center, double r, const Shape& p
             if (angle_in_arc(ma, a0, a1) && dist_point_shape(rim_pt(ma), pad) > kTol) return false;
         }
     }
-    if (any_off_arc) {
-        for (Vec2 v : corner_pts)
-            if (dist_point_shape(v, pad) > kTol) return false;
+    return true;
+}
+
+// The sweep consists of two disks and a rectangle. For a convex pad it suffices to
+// check the vertices of each off-board part of the rectangle. The disks cover its
+// corners. Clip each outline edge to the rectangle to get all other vertices.
+bool sweep_off_board_in_pad(const Board& b, Vec2 a, Vec2 end, double r, const Shape& pad) {
+    constexpr double kTol = 1e-3;
+    if (!pad.holes.empty() || (pad.kind == Shape::Kind::Polygon && !is_convex_polygon(pad.pts))) return false;
+    if (!disk_off_board_in_pad(b, a, r, pad) || !disk_off_board_in_pad(b, end, r, pad)) return false;
+    const Vec2 axis = end - a;
+    const double length = norm(axis);
+    if (length <= kZeroGap || r <= kZeroGap) return true;
+    const Vec2 along = axis * (1.0 / length);
+    const Vec2 across{-along.y, along.x};
+    const Box box = Shape::capsule(a, end, r).bbox();
+    for (const auto& poly : b.boundaries) {
+        for (std::size_t i = 0; i < poly.size(); ++i) {
+            const Vec2 p = poly[i], q = poly[(i + 1) % poly.size()];
+            if (std::max(p.x, q.x) < box.x0 || std::min(p.x, q.x) > box.x1 ||
+                std::max(p.y, q.y) < box.y0 || std::min(p.y, q.y) > box.y1) continue;
+            const Vec2 d = q - p;
+            double lo = 0, hi = 1;
+            auto clip = [&](Vec2 unit, double low, double high) {
+                const double start = dot(p - a, unit), delta = dot(d, unit);
+                if (delta == 0) return low <= start && start <= high;
+                const double t0 = (low - start) / delta, t1 = (high - start) / delta;
+                lo = std::max(lo, std::min(t0, t1));
+                hi = std::min(hi, std::max(t0, t1));
+                return lo <= hi;
+            };
+            if (!clip(along, 0, length) || !clip(across, -r, r)) continue;
+            if (dist_point_shape(p + d * lo, pad) > kTol || dist_point_shape(p + d * hi, pad) > kTol)
+                return false;
+        }
     }
     return true;
 }
@@ -1067,7 +1080,7 @@ bool segment_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow
     if (!disk_off_board_ok(b, windows, net, layer, via, b_pt, r)) return false;
 
     // 1. Split centerline [a, b] against all boundary edges: every off-board sub-segment must lie
-    //    wholly (both endpoint disks and midpoint) inside a single matching convex pad shape.
+    //    inside one matching pad wherever its copper extends off the board.
     std::vector<double> ts{0.0, 1.0};
     for (const auto& poly : b.boundaries) {
         const std::size_t n = poly.size();
@@ -1094,8 +1107,7 @@ bool segment_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow
         for (const EdgePadOutlineWindow& w : windows) {
             if (w.net != net) continue;
             if (layer >= 0 && w.layer >= 0 && w.layer != layer) continue;
-            if (disk_off_board_in_pad(b, p0, r, w.pad_shape) && disk_off_board_in_pad(b, mid, r, w.pad_shape) &&
-                disk_off_board_in_pad(b, p1, r, w.pad_shape)) {
+            if (sweep_off_board_in_pad(b, p0, p1, r, w.pad_shape)) {
                 covered = true;
                 break;
             }
@@ -1116,12 +1128,10 @@ bool segment_off_board_ok(const Board& b, const std::vector<EdgePadOutlineWindow
                 bool covered = false;
                 const Vec2 q0 = bulge[0];
                 const Vec2 q1 = bulge.size() >= 2 ? bulge[1] : bulge[0];
-                const Vec2 qm = (q0 + q1) * 0.5;
                 for (const EdgePadOutlineWindow& w : windows) {
                     if (w.net != net) continue;
                     if (layer >= 0 && w.layer >= 0 && w.layer != layer) continue;
-                    if (disk_off_board_in_pad(b, q0, r, w.pad_shape) && disk_off_board_in_pad(b, qm, r, w.pad_shape) &&
-                        disk_off_board_in_pad(b, q1, r, w.pad_shape)) {
+                    if (sweep_off_board_in_pad(b, q0, q1, r, w.pad_shape)) {
                         covered = true;
                         break;
                     }
@@ -1187,9 +1197,8 @@ bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int n
         if (layer >= 0 && w.layer >= 0 && w.layer != layer) continue;
         const double pad_edge_dist = dist_segment_shape(edge_a, edge_b, w.pad_shape);
         if (pad_edge_dist > clear + kZeroGap) continue;
-        // For edge-adjacent pads that do not cross the outline, track copper may never come closer
-        // to the board edge than the pad itself.
-        if (!w.crosses_outline && pad_edge_dist > kZeroGap && shape_edge_dist < pad_edge_dist - kTol) continue;
+        // A pad can cross another edge at a corner. Only this edge sets the inward limit.
+        if (pad_edge_dist > kZeroGap && shape_edge_dist < pad_edge_dist - kTol) continue;
         const auto [t_min, t_max] = project_shape_on_axis(w.pad_shape, edge_a, T);
         const Box win = w.window.inflated(sr + kTol);
         bool all_inside = true;
@@ -1603,6 +1612,15 @@ uint64_t match_board_layers(const Board& b, const DruRuleEngine* dru, const std:
 }
 
 }  // namespace
+
+std::vector<uint8_t> PolicyContext::class_members(const Board& b, const std::string& pattern) const {
+    std::vector<uint8_t> members(b.nets.size());
+    for (int n = 0; n < static_cast<int>(b.nets.size()); ++n) {
+        const int dn = dru_active ? board_to_dru_net[n] : -1;
+        members[n] = class_matches_pattern(net_classes_of(b, n, dru, dn), pattern);
+    }
+    return members;
+}
 
 PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, const EscalatedNetFloorMap* escalated) {
     PolicyContext ctx;
@@ -2144,7 +2162,7 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                     if (!net_matches(fv.net)) continue;
                     if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b.vias.size()) continue;
                     const ViaPadstack& vp = b.vias[static_cast<std::size_t>(fv.padstack)];
-                    const LayerSpan sp = resolve_via_span(b, fv);
+                    const LayerSpan sp = effective_via_span(b, fv);
                     const int l0 = sp.valid(ctx.nl) ? sp.from : 0;
                     const int l1 = sp.valid(ctx.nl) ? sp.to : std::max(0, ctx.nl - 1);
                     qr.static_shapes.push_back({l0, l1, Shape::circle(fv.pos, 0.5 * vp.diameter)});

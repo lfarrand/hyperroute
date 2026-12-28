@@ -1,0 +1,3577 @@
+{
+  "generated_utc": "2026-12-27T22:12:04+00:00",
+  "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+  "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+  "kelvin_version": "0.2.6",
+  "kelvin_licence": "GPL-3.0-or-later",
+  "kelvin_binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+  "kicad_version": "10.0.9",
+  "host": "WSL2 Ubuntu 24.04 on Lee's PC (AMD Ryzen 9 9950X3D2, PC in use, no speed claims)",
+  "toolchain": {
+    "rustc_before": "rustc 1.89.0 (29483883e 2025-08-04)",
+    "rustc_after": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "cargo_after": "cargo 1.101.0 (6b5fa4792 2026-12-16)"
+  },
+  "options": {
+    "max_seconds": 120,
+    "json": true,
+    "block_network": true,
+    "network_isolation_method": "unshare -rn",
+    "kelvin_offline_env": true,
+    "isolated_home": true
+  },
+  "summary": {
+    "total_boards": 29,
+    "complete": 19,
+    "partial": 7,
+    "failed": 3,
+    "unavailable": 0,
+    "scored": 26,
+    "routed_connections": 5383,
+    "total_connections": 5769,
+    "off_board_connections": 40,
+    "open_pad_groups": 386,
+    "new_drc_violations": 0,
+    "refusals": {
+      "StickHub": {
+        "status": "partial",
+        "reason": "1 open pad groups remaining"
+      },
+      "multichannel_mixer-unrouted": {
+        "status": "partial",
+        "reason": "8 open pad groups remaining"
+      },
+      "esp_prog": {
+        "status": "partial",
+        "reason": "1 open pad groups remaining"
+      },
+      "fb_t2q_human": {
+        "status": "partial",
+        "reason": "2 open pad groups remaining"
+      },
+      "glasgow_revC": {
+        "status": "partial",
+        "reason": "68 open pad groups remaining"
+      },
+      "haasoscope_pro_max_test": {
+        "status": "partial",
+        "reason": "time limit reached with open pad groups"
+      },
+      "orangecrab_ext_pll": {
+        "status": "failed",
+        "reason": "tracks: all\n      zones: as_filled\n    errors: 432 (was 940)\n    library_checks: skipped (no library table)\n    scope: board\n    warnings: 8 (was 3)\n    worse[2]{more,rule,severity,spots}:\n      1,unconnected_items,error,[{detail:Missing connection between items,ids:\"#8816fc\",items:\"U3.M2, track USB_D- F.Cu\",n:191,x:159.15,y:97.15}]\n      5,track_dangling,warning,[{detail:Track has unconnected end,ids:\"#2013cf\",items:track RAM_LDQS- In1.Cu,n:433,x:162.3509,y:106.4791}]\n--force writes it anyway"
+      },
+      "rp2350_fpga_eensy_prePlane": {
+        "status": "partial",
+        "reason": "33 open pad groups remaining"
+      },
+      "ulx3s": {
+        "status": "failed",
+        "reason": "time limit reached without usable output"
+      },
+      "watchy": {
+        "status": "failed",
+        "reason": "altered design rules: keepout rule areas changed"
+      }
+    }
+  },
+  "by_suite": {
+    "demos": {
+      "total_boards": 8,
+      "complete": 6,
+      "partial": 2,
+      "failed": 0,
+      "unavailable": 0,
+      "scored": 8,
+      "routed_connections": 2826,
+      "total_connections": 2835,
+      "off_board_connections": 40,
+      "open_pad_groups": 9,
+      "new_drc_violations": 0,
+      "refusals": {
+        "StickHub": {
+          "status": "partial",
+          "reason": "1 open pad groups remaining"
+        },
+        "multichannel_mixer-unrouted": {
+          "status": "partial",
+          "reason": "8 open pad groups remaining"
+        }
+      }
+    },
+    "krt-boards": {
+      "total_boards": 21,
+      "complete": 13,
+      "partial": 5,
+      "failed": 3,
+      "unavailable": 0,
+      "scored": 18,
+      "routed_connections": 2557,
+      "total_connections": 2934,
+      "off_board_connections": 0,
+      "open_pad_groups": 377,
+      "new_drc_violations": 0,
+      "refusals": {
+        "esp_prog": {
+          "status": "partial",
+          "reason": "1 open pad groups remaining"
+        },
+        "fb_t2q_human": {
+          "status": "partial",
+          "reason": "2 open pad groups remaining"
+        },
+        "glasgow_revC": {
+          "status": "partial",
+          "reason": "68 open pad groups remaining"
+        },
+        "haasoscope_pro_max_test": {
+          "status": "partial",
+          "reason": "time limit reached with open pad groups"
+        },
+        "orangecrab_ext_pll": {
+          "status": "failed",
+          "reason": "tracks: all\n      zones: as_filled\n    errors: 432 (was 940)\n    library_checks: skipped (no library table)\n    scope: board\n    warnings: 8 (was 3)\n    worse[2]{more,rule,severity,spots}:\n      1,unconnected_items,error,[{detail:Missing connection between items,ids:\"#8816fc\",items:\"U3.M2, track USB_D- F.Cu\",n:191,x:159.15,y:97.15}]\n      5,track_dangling,warning,[{detail:Track has unconnected end,ids:\"#2013cf\",items:track RAM_LDQS- In1.Cu,n:433,x:162.3509,y:106.4791}]\n--force writes it anyway"
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "status": "partial",
+          "reason": "33 open pad groups remaining"
+        },
+        "ulx3s": {
+          "status": "failed",
+          "reason": "time limit reached without usable output"
+        },
+        "watchy": {
+          "status": "failed",
+          "reason": "altered design rules: keepout rule areas changed"
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "suite": "demos",
+      "board": "ecc83-pp",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.473,
+      "score": {
+        "connections": 20,
+        "routed": 20,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 46,
+        "track_mm": 248.5,
+        "vias": 0
+      },
+      "inputs": {
+        "{kicad_demos}/ecc83/ecc83-pp.kicad_pcb": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+        "{kicad_demos}/ecc83/ecc83-pp.kicad_pro": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+        "{outdir}/ecc83-pp.dsn": "4cf09e6d7cf7697d2cd4f5dd8db4db7d35d46055921c9c51acc3372a2d077c69"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/ecc83/ecc83-pp.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/ecc83/ecc83-pp.kicad_pcb": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+          "{kicad_demos}/ecc83/ecc83-pp.kicad_pro": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+          "<out>/demos/ecc83-pp.kicad_pcb": "b265ccde5067df023f198150e9b25dc96eea8dd7d092bc0e27dcfec9d24bee8e",
+          "<out>/demos/ecc83-pp.kicad_pro": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "b2fd11352b853622f83b357237d215715c10740ad93a896289a24996afc1d361",
+        "copper_sha256": "2e729d226d22d1dfa4e82821e95bf5e24bd1869120da6b532df7df4d906cf01d",
+        "kelvin_report": {
+          "routed": 20,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 0,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/ecc83-pp.kicad_pcb",
+              "-o",
+              "<work>/output/ecc83-pp.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.314,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "interf_u",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 3.431,
+      "score": {
+        "connections": 200,
+        "routed": 200,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 1158,
+        "track_mm": 4493.4,
+        "vias": 57
+      },
+      "inputs": {
+        "{kicad_demos}/interf_u/interf_u.kicad_pcb": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+        "{kicad_demos}/interf_u/interf_u.kicad_pro": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9",
+        "{outdir}/interf_u.dsn": "35d3812cb8e8b55285547e24d89d592e369e8651b3e18807a2033f6b9130861e"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/interf_u/interf_u.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/interf_u/interf_u.kicad_pcb": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+          "{kicad_demos}/interf_u/interf_u.kicad_pro": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9",
+          "<out>/demos/interf_u.kicad_pcb": "595a9d104b3939c4b75ecf27baefbe7193a4ba4b08498fed9f3f8bd7efd6432d",
+          "<out>/demos/interf_u.kicad_pro": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "de4331b66171a324f4df2eb22d4bbea1a50d5a763462a20f65bce860896d12e7",
+        "copper_sha256": "3a215f36d0b2d19554bd2246e281b4df6e2cbae40046ac0b6b334d1f135139ce",
+        "kelvin_report": {
+          "routed": 200,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 57,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/interf_u.kicad_pcb",
+              "-o",
+              "<work>/output/interf_u.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 3.163,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "pic_programmer",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 3.987,
+      "score": {
+        "connections": 125,
+        "routed": 125,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 362,
+        "track_mm": 1879.5,
+        "vias": 2
+      },
+      "inputs": {
+        "{kicad_demos}/pic_programmer/pic_programmer.kicad_pcb": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+        "{kicad_demos}/pic_programmer/pic_programmer.kicad_pro": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3",
+        "{outdir}/pic_programmer.dsn": "2e27403aea5137bc8db86c123ab9138b9edb37347e0a33ca9876593e252e3a71"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/pic_programmer/pic_programmer.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/pic_programmer/pic_programmer.kicad_pcb": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+          "{kicad_demos}/pic_programmer/pic_programmer.kicad_pro": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3",
+          "<out>/demos/pic_programmer.kicad_pcb": "12c0ec32691638b1dd2286428222b42b84ddf75ed67a1d5bfe551213ba37a0a3",
+          "<out>/demos/pic_programmer.kicad_pro": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "2a4fdbabdb0f2aff5ba7779e2415abd317d3bdec77fa871b8f2aa36c43c3a638",
+        "copper_sha256": "f660572fa9c9d4234e1ba084d55ef94075a555294c08c155b15978a812f420b3",
+        "kelvin_report": {
+          "routed": 125,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 2,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/pic_programmer.kicad_pcb",
+              "-o",
+              "<work>/output/pic_programmer.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 3.572,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "StickHub",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "1 open pad groups remaining",
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 7.715,
+      "score": {
+        "connections": 226,
+        "routed": 225,
+        "unconnected": 1,
+        "percent": 99.56,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 1,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 805,
+        "track_mm": 709.0,
+        "vias": 54
+      },
+      "inputs": {
+        "{kicad_demos}/stickhub/StickHub.kicad_pcb": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+        "{kicad_demos}/stickhub/StickHub.kicad_pro": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7",
+        "{outdir}/StickHub.dsn": "791d9a42e75f4c5f7fdff1b8d812330f136ff94711664d41d9ff5688ea59cd18"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/stickhub/StickHub.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/stickhub/StickHub.kicad_pcb": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+          "{kicad_demos}/stickhub/StickHub.kicad_pro": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7",
+          "<out>/demos/StickHub.kicad_pcb": "962c3f92de6596eb27ea42d9cef9cc19ee3cea15c6d821d8644f59d79afd63a7",
+          "<out>/demos/StickHub.kicad_pro": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "49535042537c9e8a7651ef16a2c22c390d6952f8d70a11dd8fe33312463ec660",
+        "copper_sha256": "11af7a27e79b92376559ab56d5e0a9b9936509d017367b7cf843b3c85970b1a1",
+        "kelvin_report": {
+          "routed": 225,
+          "board_opens": 1,
+          "stopped": null,
+          "vias": 54,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/StickHub.kicad_pcb",
+              "-o",
+              "<work>/output/StickHub.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 7.343,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "multichannel_mixer-unrouted",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "8 open pad groups remaining",
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 29.546,
+      "score": {
+        "connections": 160,
+        "routed": 152,
+        "unconnected": 8,
+        "percent": 95.0,
+        "off_board": 40,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 8,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 573,
+        "track_mm": 2163.4,
+        "vias": 23
+      },
+      "inputs": {
+        "{kicad_demos}/multichannel/multichannel_mixer-unrouted.kicad_pcb": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+        "{outdir}/multichannel_mixer-unrouted.dsn": "a54bd04bd21e6644e6de1ab3db23cba2187ba0cb9751b26244515abf19271a84"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/multichannel/multichannel_mixer-unrouted.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/multichannel/multichannel_mixer-unrouted.kicad_pcb": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+          "<out>/demos/multichannel_mixer-unrouted.kicad_pcb": "dff94a42ebfac6e940dabbf8e30cae4b76b0791a12635e18d075cfc100836daf"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "32ce89fb149c943fc373d7328a5b212c656affe7c45655c6636aaad2d09103a4",
+        "copper_sha256": "c12d58c14f4c7caae937156760866b36bfa790295a76c43ed4b73982fe985a06",
+        "kelvin_report": {
+          "routed": 184,
+          "board_opens": 16,
+          "stopped": null,
+          "vias": 23,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/multichannel_mixer-unrouted.kicad_pcb",
+              "-o",
+              "<work>/output/multichannel_mixer-unrouted.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 28.928,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "complex_hierarchy",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 2.115,
+      "score": {
+        "connections": 112,
+        "routed": 112,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 304,
+        "track_mm": 1348.7,
+        "vias": 0
+      },
+      "inputs": {
+        "{kicad_demos}/complex_hierarchy/complex_hierarchy.kicad_pcb": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+        "{kicad_demos}/complex_hierarchy/complex_hierarchy.kicad_pro": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3",
+        "{outdir}/complex_hierarchy.dsn": "2eb18ebdce12fac44a225cdcfb0f7ab74e65ff9bddc240f5d7145b1ed7ad24aa"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/complex_hierarchy/complex_hierarchy.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/complex_hierarchy/complex_hierarchy.kicad_pcb": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+          "{kicad_demos}/complex_hierarchy/complex_hierarchy.kicad_pro": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3",
+          "<out>/demos/complex_hierarchy.kicad_pcb": "b66a350ef5c59e7478e4d274b157a594b7faba529be7943bdfacd145a29ec447",
+          "<out>/demos/complex_hierarchy.kicad_pro": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "8ff5e8514a4a2b18ceb6e9c3e3e46ad66fc1891aee3202ca1467dad3685683c5",
+        "copper_sha256": "db6cd6e09b655781d718cc28503405893119b121800c1efbb4ce87503f818bbb",
+        "kelvin_report": {
+          "routed": 112,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 0,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/complex_hierarchy.kicad_pcb",
+              "-o",
+              "<work>/output/complex_hierarchy.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 1.767,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 20.409,
+      "score": {
+        "connections": 534,
+        "routed": 534,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 2794,
+        "track_mm": 8683.9,
+        "vias": 157
+      },
+      "inputs": {
+        "{kicad_demos}/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+        "{kicad_demos}/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pro": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0",
+        "{outdir}/kit-dev-coldfire-xilinx_5213.dsn": "89531e405fbce7e3eeb14d1b8cc26c885645fc18a7edcbc3c3e3f738982568ad"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+          "{kicad_demos}/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pro": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0",
+          "<out>/demos/kit-dev-coldfire-xilinx_5213.kicad_pcb": "cc4437260f8bf263295d5ef361820cfd2723701247769beaaee1613bae0fa650",
+          "<out>/demos/kit-dev-coldfire-xilinx_5213.kicad_pro": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "9deebcd8444a542d753cb9a7a5c36a4f7dc95854b95b7889150310b5ce2d28b2",
+        "copper_sha256": "4b00f40687a2a09e1d8a55aee2409f5072b3bc96d3d6abd58dffb26e0f231689",
+        "kelvin_report": {
+          "routed": 534,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 157,
+          "skipped_count": 0,
+          "warning_count": 1,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+              "-o",
+              "<work>/output/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 19.81,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "video",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 30.416,
+      "score": {
+        "connections": 1458,
+        "routed": 1458,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 6091,
+        "track_mm": 34089.9,
+        "vias": 515
+      },
+      "inputs": {
+        "{kicad_demos}/video/video.kicad_pcb": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+        "{kicad_demos}/video/video.kicad_pro": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9",
+        "{outdir}/video.dsn": "053d88b97e81675efea19f4502b315bef79dd189967643dd84cae3f5d80d8277"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "{kicad_demos}/video/video.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "{kicad_demos}/video/video.kicad_pcb": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+          "{kicad_demos}/video/video.kicad_pro": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9",
+          "<out>/demos/video.kicad_pcb": "4aeab9da52207865ee48b02469a62d6347ff998427a42b8d1e5670db95882269",
+          "<out>/demos/video.kicad_pro": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "1502e04aee2a2dacac8078cec108ec4c211fddda54122d1dc00b9916325b2ec2",
+        "copper_sha256": "22b6aa9449a0486cbe72f70f1b0c0b8d564c3465189b151fa94568a11e02f59b",
+        "kelvin_report": {
+          "routed": 1458,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 515,
+          "skipped_count": 0,
+          "warning_count": 1,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/video.kicad_pcb",
+              "-o",
+              "<work>/output/video.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 29.592,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "cap_chain",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.392,
+      "score": {
+        "connections": 4,
+        "routed": 4,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 33,
+        "track_mm": 39.0,
+        "vias": 0
+      },
+      "inputs": {
+        "bench/corpus/krt/cap_chain.kicad_pcb": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+        "{outdir}/cap_chain.dsn": "9e658a83daa46d6ff26e38973d4664ee170e5e2a653e9fc20376bf0637518a5b"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/cap_chain.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/cap_chain.kicad_pcb": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+          "<out>/krt-boards/cap_chain.kicad_pcb": "0935061c3ff6058c3326ec8d57d21c492674fbbaf4405fc00ddf7f2616204bc7"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "859aacd0cdafc37bec6c0437dbdd2b29ab08d63bbd0f3a44d0461064e0481d15",
+        "copper_sha256": "2722ff11958251be54d183cd358281a79dce19b7d6896e6a301eddcb8087d9d6",
+        "kelvin_report": {
+          "routed": 4,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 0,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/cap_chain.kicad_pcb",
+              "-o",
+              "<work>/output/cap_chain.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.24,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "esp_prog",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "1 open pad groups remaining",
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 2.72,
+      "score": {
+        "connections": 46,
+        "routed": 45,
+        "unconnected": 1,
+        "percent": 97.83,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 1,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 212,
+        "track_mm": 322.6,
+        "vias": 13
+      },
+      "inputs": {
+        "bench/corpus/krt/esp_prog.kicad_pcb": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+        "{outdir}/esp_prog.dsn": "2a25bf3d116f0c9f523262cb90c684b4047e2e1642b71b45f6f1f13e2dba6dec"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/esp_prog.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/esp_prog.kicad_pcb": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+          "<out>/krt-boards/esp_prog.kicad_pcb": "e5c6a2875e5ba82a2cf0132038bfd8148e81ed3492f29c3b0cdf1d783ecc1179"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "2001272a24483071e64f785b7313478e878c1dbf119340263d302e23d971bf33",
+        "copper_sha256": "f3883e3cfc65aab7200eb05cd7e2c8c99f2409dfb976649e370898f219aaf587",
+        "kelvin_report": {
+          "routed": 44,
+          "board_opens": 1,
+          "stopped": null,
+          "vias": 13,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/esp_prog.kicad_pcb",
+              "-o",
+              "<work>/output/esp_prog.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 2.546,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "fb_t2q_fresh",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 18.414,
+      "score": {
+        "connections": 139,
+        "routed": 139,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 1766,
+        "track_mm": 1619.8,
+        "vias": 219
+      },
+      "inputs": {
+        "bench/corpus/krt/fb_t2q_fresh.kicad_pcb": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+        "bench/corpus/krt/fb_t2q_fresh.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+        "{outdir}/fb_t2q_fresh.dsn": "5490f7d9152a5b61713fdc47a7ee3893fbf09968d06e45eb9b54f57b3c308a7c"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/fb_t2q_fresh.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/fb_t2q_fresh.kicad_pcb": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+          "bench/corpus/krt/fb_t2q_fresh.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+          "<out>/krt-boards/fb_t2q_fresh.kicad_pcb": "2d1ca42ea091116f54c3d2f11d618f45b11d29a1ada120304370c6a045d54e90",
+          "<out>/krt-boards/fb_t2q_fresh.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "db9d1284272a60362963d267cde0758fb628eca4c5bfbf992fe908f005cb4645",
+        "copper_sha256": "4fe53ae534c3f5368c82ef25d2aa8bdad273500764a9eaee9f5b1914b86ff4b0",
+        "kelvin_report": {
+          "routed": 139,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 219,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/fb_t2q_fresh.kicad_pcb",
+              "-o",
+              "<work>/output/fb_t2q_fresh.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 18.179,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "fb_t2q_human",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "2 open pad groups remaining",
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 82.589,
+      "score": {
+        "connections": 139,
+        "routed": 137,
+        "unconnected": 2,
+        "percent": 98.56,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 2,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 2199,
+        "track_mm": 1515.9,
+        "vias": 183
+      },
+      "inputs": {
+        "bench/corpus/krt/fb_t2q_human.kicad_pcb": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+        "bench/corpus/krt/fb_t2q_human.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+        "{outdir}/fb_t2q_human.dsn": "b38f882f00cf6ae5279eacedaceebe4c1197da69b7b8353ca2f659843c9bf239"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/fb_t2q_human.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/fb_t2q_human.kicad_pcb": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+          "bench/corpus/krt/fb_t2q_human.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+          "<out>/krt-boards/fb_t2q_human.kicad_pcb": "5fc59c43e07692d2223318911ca33e92461dfe50fbe9ae45b9b300754b5967cc",
+          "<out>/krt-boards/fb_t2q_human.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "327b94c640ea53504b22ced4f28f70a2064d2182924bead0f7794c70a9d4fe56",
+        "copper_sha256": "e255d94b4c133bdb868f58d26f8ad2dd21d0420599ba794a1b5cce64a4a6a7de",
+        "kelvin_report": {
+          "routed": 137,
+          "board_opens": 2,
+          "stopped": null,
+          "vias": 183,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/fb_t2q_human.kicad_pcb",
+              "-o",
+              "<work>/output/fb_t2q_human.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 82.366,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "fb_t2q_pairs",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 18.671,
+      "score": {
+        "connections": 139,
+        "routed": 139,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 1766,
+        "track_mm": 1619.8,
+        "vias": 219
+      },
+      "inputs": {
+        "bench/corpus/krt/fb_t2q_pairs.kicad_pcb": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+        "bench/corpus/krt/fb_t2q_pairs.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+        "{outdir}/fb_t2q_pairs.dsn": "1427b5cd59bf6986cb670a254fd7a3cc3a468eccca497cb053198b9baaebd6e1"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/fb_t2q_pairs.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/fb_t2q_pairs.kicad_pcb": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+          "bench/corpus/krt/fb_t2q_pairs.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+          "<out>/krt-boards/fb_t2q_pairs.kicad_pcb": "2d1ca42ea091116f54c3d2f11d618f45b11d29a1ada120304370c6a045d54e90",
+          "<out>/krt-boards/fb_t2q_pairs.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "db9d1284272a60362963d267cde0758fb628eca4c5bfbf992fe908f005cb4645",
+        "copper_sha256": "4fe53ae534c3f5368c82ef25d2aa8bdad273500764a9eaee9f5b1914b86ff4b0",
+        "kelvin_report": {
+          "routed": 139,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 219,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/fb_t2q_pairs.kicad_pcb",
+              "-o",
+              "<work>/output/fb_t2q_pairs.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 18.412,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "fb_t2q_pairs2",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 20.819,
+      "score": {
+        "connections": 139,
+        "routed": 139,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 1714,
+        "track_mm": 1618.2,
+        "vias": 214
+      },
+      "inputs": {
+        "bench/corpus/krt/fb_t2q_pairs2.kicad_pcb": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+        "bench/corpus/krt/fb_t2q_pairs2.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+        "{outdir}/fb_t2q_pairs2.dsn": "717d9fe1cd40399913846ffd34dc2fda6747c32454d87a272b46dfb140a48622"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/fb_t2q_pairs2.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/fb_t2q_pairs2.kicad_pcb": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+          "bench/corpus/krt/fb_t2q_pairs2.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+          "<out>/krt-boards/fb_t2q_pairs2.kicad_pcb": "2d1ca42ea091116f54c3d2f11d618f45b11d29a1ada120304370c6a045d54e90",
+          "<out>/krt-boards/fb_t2q_pairs2.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "c52828a7ff853caef5ba9c9199389a8d963f6b60f6e255a6d837c91570456a6a",
+        "copper_sha256": "cf316cfe83a4c95b7376a6328a40c84568c4b2c526aca3940c49485102759e3c",
+        "kelvin_report": {
+          "routed": 139,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 214,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/fb_t2q_pairs2.kicad_pcb",
+              "-o",
+              "<work>/output/fb_t2q_pairs2.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 20.591,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "flat_hierarchy",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 9.884,
+      "score": {
+        "connections": 127,
+        "routed": 127,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 338,
+        "track_mm": 1927.3,
+        "vias": 1
+      },
+      "inputs": {
+        "bench/corpus/krt/flat_hierarchy.kicad_pcb": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+        "bench/corpus/krt/flat_hierarchy.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+        "{outdir}/flat_hierarchy.dsn": "e0dbef0982bf535b3d5eb3428f620d96f91e9d6ee8911dc276478c6e54a22bb4"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/flat_hierarchy.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/flat_hierarchy.kicad_pcb": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+          "bench/corpus/krt/flat_hierarchy.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+          "<out>/krt-boards/flat_hierarchy.kicad_pcb": "a2ca82ce5108df819dc302182df479a8c63ff321a86b508a079a82464e553842",
+          "<out>/krt-boards/flat_hierarchy.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "b50793cf1df1829f29ebe07274ef007cd877f5f5175c1769646ce582d999f3a9",
+        "copper_sha256": "60c142ea7c83a314a19dd3bcc816fe97cb3d1e3ca885041ee76dff01a37c358c",
+        "kelvin_report": {
+          "routed": 127,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 1,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/flat_hierarchy.kicad_pcb",
+              "-o",
+              "<work>/output/flat_hierarchy.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 9.462,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "glasgow_revC",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "68 open pad groups remaining",
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 96.308,
+      "score": {
+        "connections": 811,
+        "routed": 743,
+        "unconnected": 68,
+        "percent": 91.62,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 68,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 2747,
+        "track_mm": 3466.2,
+        "vias": 308
+      },
+      "inputs": {
+        "bench/corpus/krt/glasgow_revC.kicad_pcb": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+        "bench/corpus/krt/glasgow_revC.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+        "{outdir}/glasgow_revC.dsn": "f5f3561163235529c710bab1c948778f4267b4f1b8e53e5d284a7cbd66cde960"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/glasgow_revC.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/glasgow_revC.kicad_pcb": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+          "bench/corpus/krt/glasgow_revC.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+          "<out>/krt-boards/glasgow_revC.kicad_pcb": "0aa100f21687e9a498573c80bda32ebcbd74366a80e320fa6e197559570f965d",
+          "<out>/krt-boards/glasgow_revC.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "6fddbe605705f1f4e54d0b15957ae670c5f5b1dd7b4c1340700c27a5b2ae8798",
+        "copper_sha256": "5dd9232d2511bcec818e8ec4546bdf0a4b6565e66dacc8b3e30d15af21669965",
+        "kelvin_report": {
+          "routed": 733,
+          "board_opens": 68,
+          "stopped": null,
+          "vias": 308,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/glasgow_revC.kicad_pcb",
+              "-o",
+              "<work>/output/glasgow_revC.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 95.495,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "haasoscope_pro_max_test",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "time limit reached with open pad groups",
+      "kicad_version": "10.0.9",
+      "router_exit": 2,
+      "timed_out": true,
+      "route_seconds": 108.04,
+      "score": {
+        "connections": 544,
+        "routed": 271,
+        "unconnected": 273,
+        "percent": 49.82,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 273,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 935,
+        "track_mm": 975.2,
+        "vias": 60
+      },
+      "inputs": {
+        "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+        "{outdir}/haasoscope_pro_max_test.dsn": "f2450f5d444d1768956cf755e4d6065cc415a80f63490716028aa1d5de496e1e"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "partial",
+        "outcome": "time_limit",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+          "<out>/krt-boards/haasoscope_pro_max_test.kicad_pcb": "a117c76cd045e0f65cd18d88b2613b947b6e748c66e943e33629eee64bf5acd3"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 2,
+        "signal": null,
+        "timed_out": true,
+        "output_sha256": "646cb7bb852d83a27174ed6824676320d65a7ee63f598c9c18050cce86805af5",
+        "copper_sha256": "fea0b5b9b82b825f9f86693e91ed7c3ffb49188bde3a6b6a10272d7c79be8b50",
+        "kelvin_report": {
+          "routed": 248,
+          "board_opens": 273,
+          "stopped": "time_limit",
+          "vias": 60,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "time_limit",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/haasoscope_pro_max_test.kicad_pcb",
+              "-o",
+              "<work>/output/haasoscope_pro_max_test.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 2,
+            "timed_out": true,
+            "seconds": 107.797,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "lvds_converter_dualclk",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.657,
+      "score": {
+        "connections": 54,
+        "routed": 54,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 272,
+        "track_mm": 508.5,
+        "vias": 17
+      },
+      "inputs": {
+        "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+        "{outdir}/lvds_converter_dualclk.dsn": "435de10ad5f0f24be9b3f19fe41dcdbb3f66b1d458388940910b5beca77011ce"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+          "<out>/krt-boards/lvds_converter_dualclk.kicad_pcb": "33f6073b7c1d16f41c68831ba40cfea4cd5a0eae4d9bb45add01915430484e6e"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "0c2142a94bb6f8688741a501049c51d8c770d115ccbc83a9174f412513a45fe8",
+        "copper_sha256": "c00077ef1c7b5a85637111a903bac0e0a550bd9012775b396a6bf4795f4fe642",
+        "kelvin_report": {
+          "routed": 54,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 17,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/lvds_converter_dualclk.kicad_pcb",
+              "-o",
+              "<work>/output/lvds_converter_dualclk.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.492,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "orangecrab_ext_pll",
+      "label": "kelvin",
+      "status": "failed",
+      "clean": false,
+      "refusal_reason": "tracks: all\n      zones: as_filled\n    errors: 432 (was 940)\n    library_checks: skipped (no library table)\n    scope: board\n    warnings: 8 (was 3)\n    worse[2]{more,rule,severity,spots}:\n      1,unconnected_items,error,[{detail:Missing connection between items,ids:\"#8816fc\",items:\"U3.M2, track USB_D- F.Cu\",n:191,x:159.15,y:97.15}]\n      5,track_dangling,warning,[{detail:Track has unconnected end,ids:\"#2013cf\",items:track RAM_LDQS- In1.Cu,n:433,x:162.3509,y:106.4791}]\n--force writes it anyway",
+      "kicad_version": "10.0.9",
+      "router_exit": 124,
+      "timed_out": true,
+      "route_seconds": 110.499,
+      "score": null,
+      "open_pad_groups": null,
+      "new_violation_count": null,
+      "new_violations": null,
+      "drc_truncated": false,
+      "copper": null,
+      "inputs": {
+        "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+        "{outdir}/orangecrab_ext_pll.dsn": "c1284d122348cc0600abb4e32f57aeefeb99d67a140d7a5612cc157186ea9cf8"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "failed",
+        "outcome": "time_limit",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+          "<out>/krt-boards/orangecrab_ext_pll.kicad_pcb": "b90d6e6a854c5d0e5a91a664048b92e0bea19116668650f6aa630d7ab9479ad8"
+        },
+        "source_unchanged": true,
+        "rules_preserved": null,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 2,
+        "signal": null,
+        "timed_out": true,
+        "output_sha256": null,
+        "copper_sha256": null,
+        "kelvin_report": {
+          "routed": 468,
+          "board_opens": 227,
+          "stopped": "time_limit",
+          "vias": 111,
+          "skipped_count": 0,
+          "warning_count": 1,
+          "written_count": 0
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "time_limit",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/orangecrab_ext_pll.kicad_pcb",
+              "-o",
+              "<work>/output/orangecrab_ext_pll.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 2,
+            "timed_out": true,
+            "seconds": 110.245,
+            "shims": [],
+            "error": "tracks: all\n      zones: as_filled\n    errors: 432 (was 940)\n    library_checks: skipped (no library table)\n    scope: board\n    warnings: 8 (was 3)\n    worse[2]{more,rule,severity,spots}:\n      1,unconnected_items,error,[{detail:Missing connection between items,ids:\"#8816fc\",items:\"U3.M2, track USB_D- F.Cu\",n:191,x:159.15,y:97.15}]\n      5,track_dangling,warning,[{detail:Track has unconnected end,ids:\"#2013cf\",items:track RAM_LDQS- In1.Cu,n:433,x:162.3509,y:106.4791}]\n--force writes it anyway"
+          }
+        ],
+        "failed_stage": "route",
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline",
+        "refusal_reason": "tracks: all\n      zones: as_filled\n    errors: 432 (was 940)\n    library_checks: skipped (no library table)\n    scope: board\n    warnings: 8 (was 3)\n    worse[2]{more,rule,severity,spots}:\n      1,unconnected_items,error,[{detail:Missing connection between items,ids:\"#8816fc\",items:\"U3.M2, track USB_D- F.Cu\",n:191,x:159.15,y:97.15}]\n      5,track_dangling,warning,[{detail:Track has unconnected end,ids:\"#2013cf\",items:track RAM_LDQS- In1.Cu,n:433,x:162.3509,y:106.4791}]\n--force writes it anyway",
+        "error": "tracks: all\n      zones: as_filled\n    errors: 432 (was 940)\n    library_checks: skipped (no library table)\n    scope: board\n    warnings: 8 (was 3)\n    worse[2]{more,rule,severity,spots}:\n      1,unconnected_items,error,[{detail:Missing connection between items,ids:\"#8816fc\",items:\"U3.M2, track USB_D- F.Cu\",n:191,x:159.15,y:97.15}]\n      5,track_dangling,warning,[{detail:Track has unconnected end,ids:\"#2013cf\",items:track RAM_LDQS- In1.Cu,n:433,x:162.3509,y:106.4791}]\n--force writes it anyway"
+      },
+      "error": "timeout"
+    },
+    {
+      "suite": "krt-boards",
+      "board": "qfn_csi_underpad_diff",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.472,
+      "score": {
+        "connections": 4,
+        "routed": 4,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 58,
+        "track_mm": 92.8,
+        "vias": 2
+      },
+      "inputs": {
+        "bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+        "{outdir}/qfn_csi_underpad_diff.dsn": "bcf8bba5e48a7eaa3ed6b0503d255f7ffa81b87e06e93472ac1cc8a03c17b7c9"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+          "<out>/krt-boards/qfn_csi_underpad_diff.kicad_pcb": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "7bfc2974059373587923026b95edf563662eaaee9ae830ee6a179a318cfb64e8",
+        "copper_sha256": "a95ddec7f8cb4f7ac8f01323648567ed32c3913a97ed5b37eb6d8d6b1177ca62",
+        "kelvin_report": {
+          "routed": 4,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 2,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/qfn_csi_underpad_diff.kicad_pcb",
+              "-o",
+              "<work>/output/qfn_csi_underpad_diff.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.314,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "qfn_diffpair_escape",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.246,
+      "score": {
+        "connections": 1,
+        "routed": 1,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 1,
+        "track_mm": 0.5,
+        "vias": 0
+      },
+      "inputs": {
+        "bench/corpus/krt/qfn_diffpair_escape.kicad_pcb": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+        "{outdir}/qfn_diffpair_escape.dsn": "d43f41fe045dea439adc40a5327f37adedd71ca12a90ba87d3e518fb5864d8a6"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/qfn_diffpair_escape.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/qfn_diffpair_escape.kicad_pcb": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+          "<out>/krt-boards/qfn_diffpair_escape.kicad_pcb": "39003a2cff5a7d5af48defa59460d80ffb261675fe68de70d55419b060c688e7"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "2a1e279c0cd6e081a9afe4b5021167c08886d3362a4287ec717469605d1cc74c",
+        "copper_sha256": "40942a96da85946a1263d0881c71e35b872e3dadc10e1f1b4b3a209abb2dd0ca",
+        "kelvin_report": {
+          "routed": 1,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 0,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/qfn_diffpair_escape.kicad_pcb",
+              "-o",
+              "<work>/output/qfn_diffpair_escape.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.108,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "qfn_interior_pads",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.262,
+      "score": {
+        "connections": 3,
+        "routed": 3,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 9,
+        "track_mm": 4.6,
+        "vias": 0
+      },
+      "inputs": {
+        "bench/corpus/krt/qfn_interior_pads.kicad_pcb": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+        "{outdir}/qfn_interior_pads.dsn": "46df8ad9fad88360d4393da3afbfbf6aa8c2bb04bbe7d14cfa029d0fa45d0769"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/qfn_interior_pads.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/qfn_interior_pads.kicad_pcb": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+          "<out>/krt-boards/qfn_interior_pads.kicad_pcb": "cd6acc423e1c28de4c7df33f40917d5ab9d3ac1e274c5874de87361b46146654"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "8096dba582dc6dcb0cd657d0889cbe2229603d9e369b40c6988d3d453aa4b1cd",
+        "copper_sha256": "f399c05bdd6c41fe8bb9422ac6a608f62e1baea4e1fb4ca46d7cec87a67d48c0",
+        "kelvin_report": {
+          "routed": 3,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 0,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/qfn_interior_pads.kicad_pcb",
+              "-o",
+              "<work>/output/qfn_interior_pads.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.124,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "qfn_underpad_coupling",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 0.189,
+      "score": {
+        "connections": 0,
+        "routed": 0,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 0,
+        "track_mm": 0.0,
+        "vias": 0
+      },
+      "inputs": {
+        "bench/corpus/krt/qfn_underpad_coupling.kicad_pcb": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+        "{outdir}/qfn_underpad_coupling.dsn": "341de096ac01cb16eda6474c60b6e737a5ddcbdb82c59ae78a76379e1c8d0845"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/qfn_underpad_coupling.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/qfn_underpad_coupling.kicad_pcb": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+          "<out>/krt-boards/qfn_underpad_coupling.kicad_pcb": "2a9e7ea473724cb2e1c7881c1678170c01b1af314bb3a9dcd22f7cb668071e9a"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "2a9e7ea473724cb2e1c7881c1678170c01b1af314bb3a9dcd22f7cb668071e9a",
+        "copper_sha256": "beb87608a58bc24a05fbd90e115b980eb63c4031f4378959fea942341f770d95",
+        "kelvin_report": {
+          "routed": 0,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 0,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/qfn_underpad_coupling.kicad_pcb",
+              "-o",
+              "<work>/output/qfn_underpad_coupling.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.036,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "label": "kelvin",
+      "status": "partial",
+      "clean": false,
+      "refusal_reason": "33 open pad groups remaining",
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 41.346,
+      "score": {
+        "connections": 227,
+        "routed": 194,
+        "unconnected": 33,
+        "percent": 85.46,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 33,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 980,
+        "track_mm": 912.1,
+        "vias": 93
+      },
+      "inputs": {
+        "bench/corpus/krt/rp2350_fpga_eensy_prePlane.kicad_pcb": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+        "{outdir}/rp2350_fpga_eensy_prePlane.dsn": "28f04efd6dd43b7998991fe637be6f4ab176cbb6b608fb75fdae01d198074784"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/rp2350_fpga_eensy_prePlane.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/rp2350_fpga_eensy_prePlane.kicad_pcb": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+          "<out>/krt-boards/rp2350_fpga_eensy_prePlane.kicad_pcb": "94cfc92398944a64ab1aea42aecdaa1b27d95076e09d6f6d95e11161d9c26a77"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "0bbeff82178ecd76301fd8f75c095d5c5c528fb58468f145611fbb6195450e55",
+        "copper_sha256": "ab4dca469aff57d3bec7c67db9f79242e012567a9f1011b1d26742ed355ae5fd",
+        "kelvin_report": {
+          "routed": 187,
+          "board_opens": 33,
+          "stopped": null,
+          "vias": 93,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/rp2350_fpga_eensy_prePlane.kicad_pcb",
+              "-o",
+              "<work>/output/rp2350_fpga_eensy_prePlane.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 41.105,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "sonde_u",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 1.159,
+      "score": {
+        "connections": 66,
+        "routed": 66,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 163,
+        "track_mm": 649.9,
+        "vias": 1
+      },
+      "inputs": {
+        "bench/corpus/krt/sonde_u.kicad_pcb": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+        "{outdir}/sonde_u.dsn": "f625e843d90518c199249533202127676d041a3d95e034a34f4af495a740d66d"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/sonde_u.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/sonde_u.kicad_pcb": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+          "<out>/krt-boards/sonde_u.kicad_pcb": "41f3aa0d244da9e6305cef00552244defe984bb800c991b01bc0419049e54be0"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "e5aa848cadd4d9515829e363e7ce1233c00e0710c532e5ea2bc06ab3a79d8b9c",
+        "copper_sha256": "d81a4d004e21dac7802311c94d05fa35208a8198885ed22d9f2f29014450c29b",
+        "kelvin_report": {
+          "routed": 66,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 1,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/sonde_u.kicad_pcb",
+              "-o",
+              "<work>/output/sonde_u.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 0.913,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "splitflap_driver",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 2.307,
+      "score": {
+        "connections": 201,
+        "routed": 201,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 921,
+        "track_mm": 2767.8,
+        "vias": 72
+      },
+      "inputs": {
+        "bench/corpus/krt/splitflap_driver.kicad_pcb": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+        "{outdir}/splitflap_driver.dsn": "8b2e8c7db480522fc9e33f9858e05bba73af5bf4a68e2bb02f695a1e15bc70ca"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/splitflap_driver.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/splitflap_driver.kicad_pcb": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+          "<out>/krt-boards/splitflap_driver.kicad_pcb": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "5c4a82f6a3e76b632771c616f3989b93e77d1144081991e204edf89d9e9ca127",
+        "copper_sha256": "46bd3246fb2fedfc6999fc53ec7848233d4d0ef16ef17d29430762465d88b0f8",
+        "kelvin_report": {
+          "routed": 201,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 72,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/splitflap_driver.kicad_pcb",
+              "-o",
+              "<work>/output/splitflap_driver.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 2.077,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "tigard",
+      "label": "kelvin",
+      "status": "complete",
+      "clean": true,
+      "refusal_reason": null,
+      "kicad_version": "10.0.9",
+      "router_exit": 0,
+      "timed_out": false,
+      "route_seconds": 2.809,
+      "score": {
+        "connections": 290,
+        "routed": 290,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "open_pad_groups": 0,
+      "new_violation_count": 0,
+      "new_violations": [],
+      "drc_truncated": false,
+      "copper": {
+        "tracks": 1050,
+        "track_mm": 1857.3,
+        "vias": 94
+      },
+      "inputs": {
+        "bench/corpus/krt/tigard.kicad_pcb": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+        "{outdir}/tigard.dsn": "79f53f7e4e0861bdc37e8d518ff951e055fb61045ab83ad0cd9261d0fb318b8b"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/tigard.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "complete",
+        "outcome": "ok",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/tigard.kicad_pcb": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+          "<out>/krt-boards/tigard.kicad_pcb": "77d93d73a01dee01eca6f3977dfaa5529930512c1d1dd5fe5b3afcb53aba36de"
+        },
+        "source_unchanged": true,
+        "rules_preserved": true,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": "2ba43691aa46484f763945b533eafad7ef175d38304791c446e6eccd4a122193",
+        "copper_sha256": "7a29ff880c3ec4676865d0a60c349a7e484080b0941c59874ccc3b583f474330",
+        "kelvin_report": {
+          "routed": 290,
+          "board_opens": 0,
+          "stopped": null,
+          "vias": 94,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "ok",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/tigard.kicad_pcb",
+              "-o",
+              "<work>/output/tigard.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 2.428,
+            "shims": []
+          }
+        ],
+        "failed_stage": null,
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline"
+      }
+    },
+    {
+      "suite": "krt-boards",
+      "board": "ulx3s",
+      "label": "kelvin",
+      "status": "failed",
+      "clean": false,
+      "refusal_reason": "time limit reached without usable output",
+      "kicad_version": "10.0.9",
+      "router_exit": 124,
+      "timed_out": true,
+      "route_seconds": 138.22,
+      "score": null,
+      "open_pad_groups": null,
+      "new_violation_count": null,
+      "new_violations": null,
+      "drc_truncated": false,
+      "copper": null,
+      "inputs": {
+        "bench/corpus/krt/ulx3s.kicad_pcb": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+        "{outdir}/ulx3s.dsn": "173e4addad19ff06a7faad8141480cae757920b81720c8f4714486cad10067c3"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/ulx3s.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "failed",
+        "outcome": "time_limit",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/ulx3s.kicad_pcb": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+          "<out>/krt-boards/ulx3s.kicad_pcb": "72208184477bd195a075e3b996e69363b8b615706e41ef2a691006a9ea4fd361"
+        },
+        "source_unchanged": true,
+        "rules_preserved": null,
+        "rule_diffs": [],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": null,
+        "signal": null,
+        "timed_out": true,
+        "output_sha256": null,
+        "copper_sha256": null,
+        "kelvin_report": null,
+        "stages": [
+          {
+            "stage": "route",
+            "outcome": "time_limit",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/ulx3s.kicad_pcb",
+              "-o",
+              "<work>/output/ulx3s.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": null,
+            "timed_out": true,
+            "seconds": 137.888,
+            "shims": [],
+            "error": "time limit reached without usable output"
+          }
+        ],
+        "failed_stage": "route",
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline",
+        "refusal_reason": "time limit reached without usable output",
+        "error": "time limit reached without usable output"
+      },
+      "error": "timeout"
+    },
+    {
+      "suite": "krt-boards",
+      "board": "watchy",
+      "label": "kelvin",
+      "status": "failed",
+      "clean": false,
+      "refusal_reason": "altered design rules: keepout rule areas changed",
+      "kicad_version": "10.0.9",
+      "router_exit": 1,
+      "timed_out": false,
+      "route_seconds": 27.866,
+      "score": null,
+      "open_pad_groups": null,
+      "new_violation_count": null,
+      "new_violations": null,
+      "drc_truncated": false,
+      "copper": null,
+      "inputs": {
+        "bench/corpus/krt/watchy.kicad_pcb": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+        "{outdir}/watchy.dsn": "c097b4a24d32cd8931a3373fc64ab0ebfb307fa5ec7ea6f082020839852dc942"
+      },
+      "command": [
+        "python3",
+        "tools/kicad_roundtrip.py",
+        "run",
+        "bench/corpus/krt/watchy.kicad_pcb",
+        "{outdir}",
+        "{router}",
+        "--route-timeout",
+        "150.0"
+      ],
+      "provenance": {
+        "router": "kelvin",
+        "backend": "cpu",
+        "status": "failed",
+        "outcome": "rule_changed",
+        "binary_path": "<kelvin>/target/release/kelvin",
+        "binary_sha256": "d2c3f55fb994a4f0acfbf94a439ee101dafa874be26ad1b75af730b5781cddbb",
+        "kelvin_version": "0.2.6",
+        "kelvin_commit": "0d1240dd7e09b11d510196b60a660a9a8cc5f366",
+        "kelvin_describe": "board-diff-v1-100-g0d1240dd7",
+        "options": {
+          "max_seconds": 120,
+          "json": true,
+          "extra_args": [],
+          "block_network": true
+        },
+        "inputs": {
+          "bench/corpus/krt/watchy.kicad_pcb": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+          "<out>/krt-boards/watchy.kicad_pcb": "93b09107eb2bf29330462640fb69be6205ef9b3ee0c36c2bbac0552f90d2007b"
+        },
+        "source_unchanged": true,
+        "rules_preserved": false,
+        "rule_diffs": [
+          "keepout rule areas changed"
+        ],
+        "network_isolation": {
+          "blocked": true,
+          "method": "unshare -rn",
+          "kelvin_offline_env": true,
+          "isolated_home": true
+        },
+        "exit_code": 0,
+        "signal": null,
+        "timed_out": false,
+        "output_sha256": null,
+        "copper_sha256": null,
+        "kelvin_report": {
+          "routed": 184,
+          "board_opens": 6,
+          "stopped": null,
+          "vias": 112,
+          "skipped_count": 0,
+          "warning_count": 0,
+          "written_count": 1
+        },
+        "stages": [
+          {
+            "stage": "rule_guard",
+            "outcome": "rule_changed",
+            "command": [
+              "unshare",
+              "-rn",
+              "--",
+              "<kelvin>/target/release/kelvin",
+              "pcb",
+              "autoroute",
+              "<work>/input/watchy.kicad_pcb",
+              "-o",
+              "<work>/output/watchy.kicad_pcb",
+              "--json",
+              "--max-seconds",
+              "120"
+            ],
+            "exit_code": 0,
+            "timed_out": false,
+            "seconds": 27.572,
+            "shims": [],
+            "error": "altered design rules: keepout rule areas changed"
+          }
+        ],
+        "failed_stage": "rule_guard",
+        "shims": [],
+        "format_downgrade": null,
+        "zone_refill": "bench_kicad_pipeline",
+        "refusal_reason": "altered design rules: keepout rule areas changed",
+        "error": "altered design rules: keepout rule areas changed"
+      },
+      "error": "altered design rules: keepout rule areas changed"
+    }
+  ]
+}

@@ -19,6 +19,7 @@ Sub-commands:
   gpuroute-stage      Execute one KiCad 10 shimmed gpuroute export or import stage.
   run-topola          Run Topola headlessly with timeout and crash/build outcome provenance.
   run-gridless        Run GridLess headlessly with timeout and crash/build outcome provenance.
+  run-kelvin          Run Kelvin headlessly on private copies with blocked network and rule checks.
 """
 import argparse
 import datetime
@@ -54,16 +55,28 @@ GPUROUTE_BACKENDS = ("cpu", "hip")
 GPUROUTE_OPTIN_LABELS = {"gpuroute-hip": ("gpuroute", "hip")}
 
 OUTCOME_OK = "ok"
+OUTCOME_PARTIAL = "partial"
 OUTCOME_BUILD_FAILURE = "build_failure"
+OUTCOME_UNAVAILABLE = "unavailable"
+OUTCOME_NETWORK_BLOCK_UNAVAILABLE = "network_block_unavailable"
 OUTCOME_CRASH = "crash"
 OUTCOME_TIME_LIMIT = "time_limit"
 OUTCOME_NO_OUTPUT = "no_output"
+OUTCOME_RULE_CHANGED = "rule_changed"
+OUTCOME_SOURCE_MUTATED = "source_mutated"
+OUTCOME_DRC_FAILED = "drc_failed"
 KNOWN_OUTCOMES = (
     OUTCOME_OK,
+    OUTCOME_PARTIAL,
     OUTCOME_BUILD_FAILURE,
+    OUTCOME_UNAVAILABLE,
+    OUTCOME_NETWORK_BLOCK_UNAVAILABLE,
     OUTCOME_CRASH,
     OUTCOME_TIME_LIMIT,
     OUTCOME_NO_OUTPUT,
+    OUTCOME_RULE_CHANGED,
+    OUTCOME_SOURCE_MUTATED,
+    OUTCOME_DRC_FAILED,
 )
 
 
@@ -205,6 +218,19 @@ ROUTERS["gridless"] = {
         "--provenance {report} {pcb} {pcb_out}"
     ),
     "licence": "MIT",
+}
+
+# Kelvin (Rust KiCad 10 design tool and autorouter), kept strictly outside the engine and plugins.
+ROUTERS["kelvin"] = {
+    "repo": "https://github.com/hridaya423/kelvin.git",
+    "build": ["cargo", "build", "--release", "-p", "kelvin-cli", "--bin", "kelvin"],
+    "backend": "cpu",
+    "template": (
+        "{python} {tools}/other_routers.py run-kelvin "
+        "--kelvin-dir {dir} --time-limit {time_limit} "
+        "--provenance {report} {pcb} {pcb_out}"
+    ),
+    "licence": "GPL-3.0-or-later",
 }
 
 # Modules that come with an application, not from pip: what to tell the user instead.
@@ -350,6 +376,8 @@ def router_binary_path(label, path, backend="cpu", jar=None):
         return os.path.join(path, "target", "release", "topola" + exe)
     if label == "gridless":
         return os.path.join(path, "target", "release", "gridless" + exe)
+    if label == "kelvin":
+        return os.path.join(path, "target", "release", "kelvin" + exe)
     return None
 
 
@@ -1042,6 +1070,20 @@ def run_gridless(gridless_dir, pcb, pcb_out, time_limit=None, provenance_path=No
     )
 
 
+def run_kelvin(kelvin_dir, pcb, pcb_out, time_limit=None, provenance_path=None,
+               source_board=None, kelvin_bin=None, extra_args=(),
+               stage_runner=None):
+    """Run Kelvin headlessly through tools/kelvin_adapter.py with private copies and rule checks."""
+    import kelvin_adapter
+    return kelvin_adapter.run_kelvin(
+        kelvin_dir, pcb, pcb_out,
+        time_limit=time_limit, provenance_path=provenance_path,
+        source_board=source_board, kelvin_bin=kelvin_bin,
+        extra_args=extra_args,
+        stage_runner=stage_runner,
+    )
+
+
 def classify_result(row=None, manifest=None, label=None):
     """Classify a router build or run result into build_failure, crash, time_limit, no_output, or ok."""
     if manifest is not None and label is not None:
@@ -1168,6 +1210,16 @@ def main(argv=None):
     rgl.add_argument("pcb")
     rgl.add_argument("pcb_out")
 
+    rk = sub.add_parser("run-kelvin")
+    rk.add_argument("--kelvin-dir", default=None)
+    rk.add_argument("--kelvin-bin", default=None)
+    rk.add_argument("--time-limit", type=float, default=None)
+    rk.add_argument("--provenance", default=None)
+    rk.add_argument("--source-board", default=None)
+    rk.add_argument("--extra-arg", action="append", default=[])
+    rk.add_argument("pcb")
+    rk.add_argument("pcb_out")
+
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     stage_args = []
     if raw_argv and raw_argv[0] == "gpuroute-stage" and "--" in raw_argv:
@@ -1197,6 +1249,13 @@ def main(argv=None):
         return run_gridless(
             args.gridless_dir, args.pcb, args.pcb_out,
             time_limit=args.time_limit, provenance_path=args.provenance,
+        )
+    if args.cmd == "run-kelvin":
+        return run_kelvin(
+            args.kelvin_dir, args.pcb, args.pcb_out,
+            time_limit=args.time_limit, provenance_path=args.provenance,
+            source_board=args.source_board, kelvin_bin=args.kelvin_bin,
+            extra_args=args.extra_arg,
         )
     return gpuroute_stage(args.stage, args.gpuroute_dir, stage_args, shim_meta=args.shim_meta)
 

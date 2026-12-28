@@ -41,6 +41,7 @@
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
+#include "kr/track_targets.hpp"
 
 namespace kr {
 
@@ -167,6 +168,8 @@ struct RouteStageParams {
     int place_rounds = 4;             // 1..20
     std::string floorplan = {};       // optional JSON floorplan path
 
+    std::vector<TrackTarget> track_targets{};
+
     bool operator==(const RouteStageParams& o) const {
         return wide_batch == o.wide_batch && parallel_astar == o.parallel_astar &&
                global_route == o.global_route && portfolio == o.portfolio && threads == o.threads &&
@@ -174,7 +177,7 @@ struct RouteStageParams {
                protect_nets == o.protect_nets && incremental == o.incremental &&
                clearance_scale == o.clearance_scale && bus_corridors == o.bus_corridors &&
                guide_layers == o.guide_layers && guide_mode == o.guide_mode && place_mode == o.place_mode &&
-               place_rounds == o.place_rounds && floorplan == o.floorplan;
+               place_rounds == o.place_rounds && floorplan == o.floorplan && track_targets == o.track_targets;
     }
 };
 
@@ -320,6 +323,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan);
 
 // Strictly parse and validate a JSON routing plan (rejecting unknown keys,
 // duplicate object keys, wrong types, malformed syntax, and out-of-range values).
+// For enabled plugin stages, report unsupported requests at stages[i].options.<key>.
 PlanParseResult parse_routing_plan_json(std::string_view json_text);
 
 // Canonical deterministic JSON serializer (kind = "hyperroute_pipeline_plan").
@@ -361,8 +365,8 @@ struct StageMetrics {
     bool operator==(const StageMetrics&) const = default;
 };
 
-// Compute deterministic exact clearance + connectivity + via + quantized track
-// metrics for a RouteResult on `board`.
+// Include static pad pairs in the clearance check. Estimate plane connectivity from
+// the outlines. A thermal gap needs proof of a spoke from the actual fill.
 StageMetrics compute_stage_metrics(
     const Board& board,
     const RouteResult& result,
@@ -458,6 +462,7 @@ struct PlanStageOutcome {
     bool partial = false;
     std::vector<StagePair> pairs;
     std::vector<StageViolation> violations;
+    std::vector<TrackShortfall> shortfalls{};
 };
 
 namespace detail {
@@ -498,6 +503,7 @@ struct StageExecutionReport {
     bool partial = false;
     std::vector<StagePair> pairs;
     std::vector<StageViolation> violations;  // of the candidate, also if the runner removed it
+    std::vector<TrackShortfall> shortfalls{};
 };
 
 struct PinAudit {

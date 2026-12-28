@@ -78,6 +78,7 @@ def is_gui_header(rel, path):
 def select_templates(entries, root):
     """Find exact, sibling, core, GUI and test template entries in compile_commands.json."""
     exact = {}
+    gui_sources = {}
     by_dir_stem = {}
     by_src_stem = {}
     core_template = None
@@ -109,13 +110,22 @@ def select_templates(entries, root):
             by_src_stem.setdefault(stem, entry)
             if core_template is None:
                 core_template = entry
-        if rel.startswith("src/") and has_project_incs and has_imgui and gui_template is None:
-            gui_template = entry
+        if rel.startswith("src/") and has_project_incs and has_imgui:
+            if gui_template is None:
+                gui_template = entry
+            # The app and its headless tests compile the same sources. Use one command
+            # with the actual ImGui include paths for each source and its sibling header.
+            gui_sources.setdefault(rel, entry)
         if rel.startswith("tests/") and has_project_incs:
             if any(arg.startswith("-DKR_SOURCE_DIR=") for arg in args) and tests_template is None:
                 tests_template = entry
             elif tests_fallback is None:
                 tests_fallback = entry
+
+    for rel, entry in gui_sources.items():
+        exact[rel] = [entry]
+        path = Path(rel)
+        by_dir_stem[(path.parent.as_posix(), path.stem)] = entry
 
     return {
         "exact": exact,

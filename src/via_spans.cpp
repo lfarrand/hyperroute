@@ -7,11 +7,14 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <utility>
 
 #include "kr/board.hpp"
 #include "kr/router.hpp"
+#include "existing.hpp"
+#include "obstacles.hpp"
 
 namespace kr {
 
@@ -151,6 +154,12 @@ bool check_backdrill_spec(const ViaPadstack& vp, LayerSpan raw_span, int nl, boo
         msg = "backdrill removes the entire via barrel";
         return false;
     }
+    if (!valid_length_um(vp.backdrill_diameter) || vp.backdrill_diameter <= 0 ||
+        vp.backdrill_diameter < vp.drill) {
+        code = "invalid_backdrill";
+        msg = "backdrill diameter must be positive and at least the drill diameter";
+        return false;
+    }
     return true;
 }
 
@@ -168,6 +177,7 @@ struct ViaInstance {
 };
 
 void collect_net_connected_layers(const Board& board, const RouteResult* result,
+                                  const std::vector<ViaInstance>& vias, const detail::SpatialIndex& index,
                                   const ViaInstance& v, int& conn_min, int& conn_max) {
     const int nl = static_cast<int>(board.layers.size());
     conn_min = nl;
@@ -180,6 +190,15 @@ void collect_net_connected_layers(const Board& board, const RouteResult* result,
     };
     const double touch_r = v.radius + kSpanTol;
     if (v.net >= 0 && v.net < static_cast<int>(board.nets.size())) {
+        // Use the other via's remaining copper. Check our full span to detect a cut connection.
+        index.query(Shape::circle(v.pos, touch_r).bbox(), [&](int i) {
+            const auto& other = vias[static_cast<std::size_t>(i)];
+            if (&other == &v || other.net != v.net || !other.eff_span.valid(nl) ||
+                !spans_overlap(v.raw_span, other.eff_span) || norm(v.pos - other.pos) > touch_r + other.radius)
+                return;
+            mark(std::max(v.raw_span.from, other.eff_span.from));
+            mark(std::min(v.raw_span.to, other.eff_span.to));
+        });
         for (int pi : board.nets[static_cast<std::size_t>(v.net)].pads) {
             const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
             for (const auto& cs : pad.copper) {
@@ -215,20 +234,62 @@ void collect_net_connected_layers(const Board& board, const RouteResult* result,
     }
 }
 
+// A class can add a permission, but it cannot reduce a global floor or increase a limit.
+template <class T>
+T tighter_limit(T a, T b) {
+    return a < 0 ? b : b < 0 ? a : std::min(a, b);
+}
+
+struct MicroLimits {
+    bool allow_stack;
+    int max_stack;
+    double min_stagger;
+};
+
 void validate_instances(const Board& board, const RouteResult* result,
                         const ViaSpanRules& rules, const std::vector<ViaInstance>& vias,
+                        std::size_t fixed_count, std::optional<double> same_net_hole_gap,
                         std::vector<ViaSpanIssue>& issues) {
     const int nl = static_cast<int>(board.layers.size());
     const double align_tol = std::max(kSpanTol, rules.stack_alignment_tol_um);
+    detail::SpatialIndex index;
+    auto build_index = [&] {
+        if (index.size()) return;
+        std::vector<Box> boxes;
+        boxes.reserve(vias.size());
+        for (const auto& via : vias) boxes.push_back(Shape::circle(via.pos, via.radius).bbox());
+        index.build(boxes, 2000);
+    };
 
-    // 1. Per-via drill-pair, size, via-in-pad, and stub/backdrill checks.
-    for (const auto& v : vias) {
+    std::vector<std::optional<MicroLimits>> micro;
+    double reach = align_tol;
+    for (std::size_t i = 0; i < vias.size(); ++i) {
+        const auto& v = vias[i];
         const std::string net_class =
             (v.net >= 0 && v.net < static_cast<int>(board.nets.size()))
                 ? board.nets[static_cast<std::size_t>(v.net)].class_name
                 : std::string{};
-        const DrillPairRule* matched = match_drill_pair(rules, v.kind, v.raw_span, net_class, nl);
-        const int max_micro_step = matched ? std::max(1, matched->max_microvia_span) : 1;
+        bool matched = false;
+        int max_micro_step = 1;
+        double min_diameter = 0, min_drill = 0;
+        bool bd_allowed = rules.backdrill_allowed;
+        int max_stub_layers = rules.max_stub_layers;
+        double max_stub_um = rules.max_stub_um;
+        MicroLimits limits{rules.allow_stacked_microvias, rules.max_stacked_microvias, rules.min_stagger_um};
+        for (const auto& rule : rules.drill_pairs) {
+            if (rule.kind != v.kind || rule.resolved_span(nl) != v.raw_span ||
+                (!rule.net_class.empty() && !class_matches(rule.net_class, net_class))) continue;
+            max_micro_step = matched ? std::min(max_micro_step, rule.max_microvia_span) : rule.max_microvia_span;
+            matched = true;
+            min_diameter = std::max(min_diameter, rule.min_diameter_um);
+            min_drill = std::max(min_drill, rule.min_drill_um);
+            bd_allowed |= rule.backdrill_allowed;
+            max_stub_layers = tighter_limit(max_stub_layers, rule.max_stub_layers);
+            max_stub_um = tighter_limit(max_stub_um, rule.max_stub_um);
+            limits.allow_stack &= rule.allow_stacked;
+            limits.max_stack = std::min(limits.max_stack, rule.max_stacked_microvias);
+            limits.min_stagger = std::max(limits.min_stagger, rule.min_stagger_um);
+        }
 
         std::string code, msg;
         if (!check_kind_and_span(v.kind, v.raw_span, nl, max_micro_step, code, msg)) {
@@ -241,23 +302,28 @@ void validate_instances(const Board& board, const RouteResult* result,
                << "] is not in allowed drill-pair rules";
             issues.push_back({"forbidden_drill_pair", ss.str(), v.net, v.pos});
         }
-        if (matched) {
-            if (matched->min_diameter_um > 0.0 && v.radius * 2.0 < matched->min_diameter_um - kSpanTol) {
-                std::ostringstream ss;
-                ss << "via diameter " << (v.radius * 2.0) << " um < drill-pair minimum "
-                   << matched->min_diameter_um << " um";
-                issues.push_back({"via_diameter_too_small", ss.str(), v.net, v.pos});
-            }
-            if (matched->min_drill_um > 0.0 && v.drill > 0.0 && v.drill < matched->min_drill_um - kSpanTol) {
-                std::ostringstream ss;
-                ss << "via drill " << v.drill << " um < drill-pair minimum "
-                   << matched->min_drill_um << " um";
-                issues.push_back({"via_drill_too_small", ss.str(), v.net, v.pos});
-            }
+        if (v.kind == ViaKind::Micro) {
+            if (micro.empty()) micro.resize(vias.size());
+            micro[i] = limits;
+            reach = std::max({reach, limits.min_stagger, v.drill + same_net_hole_gap.value_or(0)});
+        }
+        if (v.radius * 2.0 < min_diameter - kSpanTol) {
+            std::ostringstream ss;
+            ss << "via diameter " << (v.radius * 2.0) << " um < drill-pair minimum " << min_diameter << " um";
+            issues.push_back({"via_diameter_too_small", ss.str(), v.net, v.pos});
+        }
+        if (min_drill > 0 && !(v.drill > 0)) {
+            issues.push_back({"via_drill_too_small", "via drill diameter is unknown for a positive drill minimum",
+                              v.net, v.pos});
+        } else if (v.drill < min_drill - kSpanTol) {
+            std::ostringstream ss;
+            ss << "via drill " << v.drill << " um < drill-pair minimum " << min_drill << " um";
+            issues.push_back({"via_drill_too_small", ss.str(), v.net, v.pos});
         }
 
-        // Via-in-pad check when policy is active.
-        if (rules.via_in_pad.active() && v.net >= 0 && v.net < static_cast<int>(board.nets.size())) {
+        // The verifier checks routed vias against its pad index. Fixed vias still need this check.
+        if ((!same_net_hole_gap || i < fixed_count) && rules.via_in_pad.active() &&
+            v.net >= 0 && v.net < static_cast<int>(board.nets.size())) {
             const double drill_r = v.drill > 0.0 ? v.drill / 2.0 : 0.0;
             for (int pi : board.nets[static_cast<std::size_t>(v.net)].pads) {
                 const Pad& pad = board.pads[static_cast<std::size_t>(pi)];
@@ -282,19 +348,15 @@ void validate_instances(const Board& board, const RouteResult* result,
 
         // Backdrill definition & active-copper check and stub-span limit.
         if (v.has_backdrill && v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < board.vias.size()) {
-            const bool bd_allowed = rules.backdrill_allowed || (matched && matched->backdrill_allowed);
             std::string bd_code, bd_msg;
             if (!check_backdrill_spec(board.vias[static_cast<std::size_t>(v.padstack)], v.raw_span, nl,
                                       bd_allowed, bd_code, bd_msg))
                 issues.push_back({bd_code, bd_msg, v.net, v.pos});
         }
-        const int max_stub_layers =
-            (matched && matched->max_stub_layers >= 0) ? matched->max_stub_layers : rules.max_stub_layers;
-        const double max_stub_um =
-            (matched && matched->max_stub_um >= 0.0) ? matched->max_stub_um : rules.max_stub_um;
         if (v.has_backdrill || max_stub_layers >= 0 || max_stub_um >= 0.0) {
             int conn_min = nl, conn_max = -1;
-            collect_net_connected_layers(board, result, v, conn_min, conn_max);
+            build_index();
+            collect_net_connected_layers(board, result, vias, index, v, conn_min, conn_max);
             if (conn_min <= conn_max) {
                 if (v.has_backdrill && (conn_min < v.eff_span.from || conn_max > v.eff_span.to)) {
                     issues.push_back({"backdrill_cuts_copper",
@@ -310,7 +372,8 @@ void validate_instances(const Board& board, const RouteResult* result,
                            << max_stub_layers << ")";
                         issues.push_back({"stub_span", ss.str(), v.net, v.pos});
                     }
-                    if (max_stub_um >= 0.0 && rules.dielectric_thickness_um > 0.0 &&
+                    if (max_stub_um >= 0.0 && std::isfinite(rules.dielectric_thickness_um) &&
+                        rules.dielectric_thickness_um > 0.0 &&
                         stub_layers * rules.dielectric_thickness_um > max_stub_um + kSpanTol) {
                         std::ostringstream ss;
                         ss << "via stub length " << (stub_layers * rules.dielectric_thickness_um)
@@ -323,60 +386,38 @@ void validate_instances(const Board& board, const RouteResult* result,
     }
 
     // 2. Micro-via stacking alignment, stagger spacing, and consecutive stack-depth checks.
-    std::vector<std::size_t> micro_idx;
-    for (std::size_t i = 0; i < vias.size(); ++i)
-        if (vias[i].kind == ViaKind::Micro && vias[i].raw_span.valid(nl)) micro_idx.push_back(i);
-    if (micro_idx.size() < 2) return;
-
-    auto effective_micro_limits = [&](const ViaInstance& a, const ViaInstance& b,
-                                      bool& allow_stack, int& max_stack, double& min_stagger) {
-        const std::string nc =
-            (a.net >= 0 && a.net < static_cast<int>(board.nets.size()))
-                ? board.nets[static_cast<std::size_t>(a.net)].class_name
-                : std::string{};
-        const DrillPairRule* ra = match_drill_pair(rules, a.kind, a.raw_span, nc, nl);
-        const DrillPairRule* rb = match_drill_pair(rules, b.kind, b.raw_span, nc, nl);
-        allow_stack = rules.allow_stacked_microvias;
-        max_stack = rules.max_stacked_microvias;
-        min_stagger = rules.min_stagger_um;
-        for (const DrillPairRule* r : {ra, rb}) {
-            if (!r) continue;
-            allow_stack = allow_stack && r->allow_stacked;
-            max_stack = std::min(max_stack, r->max_stacked_microvias);
-            min_stagger = std::max(min_stagger, r->min_stagger_um);
-        }
-    };
-
-    const std::size_t M = micro_idx.size();
+    if (micro.empty()) return;
+    build_index();
+    const std::size_t M = vias.size();
     std::vector<std::vector<std::size_t>> stack_adj(M);
     for (std::size_t ia = 0; ia < M; ++ia) {
-        const ViaInstance& a = vias[micro_idx[ia]];
-        for (std::size_t ib = ia + 1; ib < M; ++ib) {
-            const ViaInstance& b = vias[micro_idx[ib]];
-            if (a.net != b.net || !spans_adjacent(a.raw_span, b.raw_span)) continue;
-            bool allow_stack = true;
-            int max_stack = 2;
-            double min_stagger = 0.0;
-            effective_micro_limits(a, b, allow_stack, max_stack, min_stagger);
+        const ViaInstance& a = vias[ia];
+        if (!micro[ia]) continue;
+        index.query(index.box(static_cast<int>(ia)).inflated(reach), [&](int j) {
+            const auto ib = static_cast<std::size_t>(j);
+            const ViaInstance& b = vias[ib];
+            if (ib <= ia || !micro[ib] || a.net != b.net || !spans_adjacent(a.raw_span, b.raw_span)) return;
+            const auto& ma = *micro[ia];
+            const auto& mb = *micro[ib];
             const double d = norm(a.pos - b.pos);
             if (d <= align_tol) {
-                if (!allow_stack || max_stack < 2) {
-                    issues.push_back({"microvia_stack_forbidden",
-                                      "stacked micro-vias are forbidden by drill-pair rules",
-                                      a.net, a.pos});
+                if (!ma.allow_stack || !mb.allow_stack || std::min(ma.max_stack, mb.max_stack) < 2) {
+                    issues.push_back({"microvia_stack_forbidden", "stacked micro-vias forbidden", a.net, a.pos});
                 } else {
                     stack_adj[ia].push_back(ib);
                     stack_adj[ib].push_back(ia);
                 }
             } else {
-                const double req = min_stagger > 0.0 ? min_stagger : (a.radius + b.radius);
+                const double hole_pitch = a.drill > 0 && b.drill > 0
+                    ? (a.drill + b.drill) / 2 + same_net_hole_gap.value_or(0) : 0;
+                const double req = std::max({ma.min_stagger, mb.min_stagger, a.radius + b.radius, hole_pitch});
                 if (d < req - kSpanTol) {
                     std::ostringstream ss;
-                    ss << "staggered micro-via spacing " << d << " um < minimum " << req << " um";
+                    ss << "staggered micro-vias too close (" << d << " um < minimum " << req << " um)";
                     issues.push_back({"microvia_stagger", ss.str(), a.net, a.pos});
                 }
             }
-        }
+        });
     }
 
     // Connected components of concentrically stacked micro-vias -> verify chain depth.
@@ -398,16 +439,8 @@ void validate_instances(const Board& board, const RouteResult* result,
             }
         }
         int limit = rules.max_stacked_microvias;
-        const ViaInstance& rep = vias[micro_idx[comp[0]]];
-        const std::string nc =
-            (rep.net >= 0 && rep.net < static_cast<int>(board.nets.size()))
-                ? board.nets[static_cast<std::size_t>(rep.net)].class_name
-                : std::string{};
-        for (std::size_t u : comp) {
-            const ViaInstance& vi = vias[micro_idx[u]];
-            if (const DrillPairRule* r = match_drill_pair(rules, vi.kind, vi.raw_span, nc, nl))
-                limit = std::min(limit, r->max_stacked_microvias);
-        }
+        const ViaInstance& rep = vias[start];
+        for (std::size_t u : comp) limit = std::min(limit, micro[u]->max_stack);
         if (static_cast<int>(comp.size()) > limit) {
             std::ostringstream ss;
             ss << "stacked micro-via depth " << comp.size() << " exceeds max_stacked_microvias (" << limit << ")";
@@ -419,6 +452,12 @@ void validate_instances(const Board& board, const RouteResult* result,
 void validate_rules_and_padstacks(const Board& board, const ViaSpanRules& rules,
                                   std::vector<ViaSpanIssue>& issues) {
     const int nl = static_cast<int>(board.layers.size());
+
+    const bool physical_limit = rules.max_stub_um >= 0 ||
+        std::any_of(rules.drill_pairs.begin(), rules.drill_pairs.end(),
+                    [](const DrillPairRule& r) { return r.max_stub_um >= 0; });
+    if (physical_limit && (!std::isfinite(rules.dielectric_thickness_um) || rules.dielectric_thickness_um <= 0))
+        issues.push_back({"invalid_rule", "max_stub_um requires a finite positive dielectric_thickness_um", -1, {}});
 
     // 1. Validate declared DrillPairRules.
     for (std::size_t i = 0; i < rules.drill_pairs.size(); ++i) {
@@ -451,25 +490,26 @@ void validate_rules_and_padstacks(const Board& board, const ViaSpanRules& rules,
                                    vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
         if (!explicit_span && !rules.enforce_drill_pairs) continue;
         const LayerSpan sp = resolve_via_span(vp, nl);
-        const DrillPairRule* matched = match_drill_pair(rules, vp.kind, sp, "", nl);
-        const int max_micro_step = matched ? std::max(1, matched->max_microvia_span) : 1;
+        // A library padstack has no net class. Check the actual class on each instance.
+        bool matched = false;
+        bool bd_allowed = rules.backdrill_allowed;
+        int max_micro_step = 1;
+        for (const auto& rule : rules.drill_pairs) {
+            if (rule.kind != vp.kind || rule.resolved_span(nl) != sp) continue;
+            matched = true;
+            bd_allowed |= rule.backdrill_allowed;
+            max_micro_step = std::max(max_micro_step, rule.max_microvia_span);
+        }
         std::string code, msg;
         if (!check_kind_and_span(vp.kind, sp, nl, max_micro_step, code, msg)) {
             issues.push_back({code, msg, -1, {}});
             continue;
         }
-        const bool bd_allowed = rules.backdrill_allowed || (matched && matched->backdrill_allowed);
         if (!check_backdrill_spec(vp, sp, nl, bd_allowed, code, msg))
             issues.push_back({code, msg, -1, {}});
         if (rules.enforce_drill_pairs && !matched) {
-            bool any_class_match = false;
-            for (const auto& r : rules.drill_pairs)
-                if (r.kind == vp.kind && r.resolved_span(nl) == sp) any_class_match = true;
-            if (!any_class_match) {
-                issues.push_back({"forbidden_drill_pair",
-                                  "padstack '" + vp.name + "' does not match any allowed drill pair",
-                                  -1, {}});
-            }
+            issues.push_back({"forbidden_drill_pair",
+                              "padstack '" + vp.name + "' does not match any allowed drill pair", -1, {}});
         }
     }
 }
@@ -510,8 +550,10 @@ bool parse_via_kind(std::string_view text, ViaKind& out) {
 LayerSpan resolve_via_span(const ViaPadstack& via, int num_layers) {
     if (via.layer_from >= 0 && via.layer_to >= 0) return normalize_span(via.layer_from, via.layer_to);
     if (via.layer_from >= 0 || via.layer_to >= 0) return {via.layer_from, via.layer_to};
+    // Legacy DSN limits apply when the span is implicit. Default 0/0 denotes a through via.
+    if (via.top >= 0 && via.bot >= 0 && via.top != via.bot)
+        return normalize_span(via.top, via.bot);
     if (via.kind == ViaKind::Through) return {0, num_layers > 0 ? num_layers - 1 : 0};
-    if (via.top >= 0 && via.bot >= 0 && via.top != via.bot) return normalize_span(via.top, via.bot);
     return {-1, -1};
 }
 
@@ -530,13 +572,20 @@ LayerSpan resolve_via_span(const Board& board, const FixedVia& via) {
 
 ViaKind resolve_via_kind(const Board& board, const FixedVia& via) {
     if (via.kind != ViaKind::Through || via.layer_from >= 0 || via.layer_to >= 0) return via.kind;
-    if (via.padstack >= 0 && static_cast<std::size_t>(via.padstack) < board.vias.size())
-        return board.vias[static_cast<std::size_t>(via.padstack)].kind;
+    if (via.padstack >= 0 && static_cast<std::size_t>(via.padstack) < board.vias.size()) {
+        const auto& vp = board.vias[static_cast<std::size_t>(via.padstack)];
+        // Legacy DSN padstacks specify the layers without a via kind.
+        const int nl = static_cast<int>(board.layers.size());
+        const LayerSpan sp = resolve_via_span(vp, nl);
+        if (vp.kind == ViaKind::Through && vp.layer_from < 0 && vp.layer_to < 0 &&
+            sp.valid(nl) && sp.layer_step() > 0 && !sp.is_full_through(nl))
+            return sp.touches_outer(nl) ? ViaKind::Blind : ViaKind::Buried;
+        return vp.kind;
+    }
     return ViaKind::Through;
 }
 
-LayerSpan effective_via_span(const ViaPadstack& via, int num_layers) {
-    const LayerSpan raw = resolve_via_span(via, num_layers);
+static LayerSpan subtract_backdrill(const ViaPadstack& via, LayerSpan raw, int num_layers) {
     if (via.backdrill_from < 0 || via.backdrill_to < 0 || !raw.valid(num_layers)) return raw;
     const LayerSpan bd = normalize_span(via.backdrill_from, via.backdrill_to);
     if (!bd.valid(num_layers) || bd.from < raw.from || bd.to > raw.to) return raw;
@@ -546,16 +595,26 @@ LayerSpan effective_via_span(const ViaPadstack& via, int num_layers) {
     return raw;
 }
 
+LayerSpan effective_via_span(const ViaPadstack& via, int num_layers) {
+    return subtract_backdrill(via, resolve_via_span(via, num_layers), num_layers);
+}
+
 LayerSpan effective_via_span(const Board& board, const ViaPadstack& via) {
     return effective_via_span(via, static_cast<int>(board.layers.size()));
 }
 
+LayerSpan effective_via_span(const Board& board, const FixedVia& via) {
+    const LayerSpan raw = resolve_via_span(board, via);
+    if (via.padstack < 0 || static_cast<std::size_t>(via.padstack) >= board.vias.size()) return raw;
+    return subtract_backdrill(board.vias[static_cast<std::size_t>(via.padstack)], raw,
+                              static_cast<int>(board.layers.size()));
+}
 bool via_touches_layer(const Board& board, const ViaPadstack& via, int layer) {
     return via_touches_layer(effective_via_span(board, via), layer);
 }
 
 bool via_touches_layer(const Board& board, const FixedVia& via, int layer) {
-    return via_touches_layer(resolve_via_span(board, via), layer);
+    return via_touches_layer(effective_via_span(board, via), layer);
 }
 
 bool is_through_only_board(const Board& board) {
@@ -563,10 +622,7 @@ bool is_through_only_board(const Board& board) {
     const int nl = static_cast<int>(board.layers.size());
     for (const auto& vp : board.vias) {
         if (vp.kind != ViaKind::Through || vp.backdrill_from >= 0 || vp.backdrill_to >= 0) return false;
-        if (vp.layer_from >= 0 || vp.layer_to >= 0) {
-            const LayerSpan sp = normalize_span(vp.layer_from, vp.layer_to);
-            if (!sp.is_full_through(nl)) return false;
-        }
+        if (!resolve_via_span(vp, nl).is_full_through(nl)) return false;
     }
     for (const auto& fv : board.fixed_vias) {
         if (fv.kind != ViaKind::Through || fv.layer_from >= 0 || fv.layer_to >= 0) return false;
@@ -699,55 +755,26 @@ const DrillPairRule* match_drill_pair(const ViaSpanRules& rules, ViaKind kind, L
     return fallback;
 }
 
-std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const ViaSpanRules& rules) {
+static std::vector<ViaSpanIssue> validate_written(const Board& board, const RouteResult* result,
+                                                  const ViaSpanRules& rules, std::optional<double> same_net_hole_gap) {
     std::vector<ViaSpanIssue> issues;
     const int nl = static_cast<int>(board.layers.size());
     validate_rules_and_padstacks(board, rules, issues);
+    if (!result && !rules.enabled() && is_through_only_board(board)) return issues;
 
-    // 3. Validate FixedVias.
-    std::vector<ViaInstance> fixed_instances;
+    std::vector<ViaInstance> all_vias;
     for (const auto& fv : board.fixed_vias) {
         if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
         const ViaKind kind = resolve_via_kind(board, fv);
         const LayerSpan raw = resolve_via_span(board, fv);
-        const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
-        const LayerSpan eff = has_override ? raw : effective_via_span(vp, nl);
-        fixed_instances.push_back({fv.net, fv.padstack, fv.pos, vp.diameter / 2.0, vp.drill, kind, raw, eff,
-                                   vp.plugged_or_capped,
-                                   !has_override && (vp.backdrill_from >= 0 || vp.backdrill_to >= 0)});
+        all_vias.push_back({fv.net, fv.padstack, fv.pos, vp.diameter / 2.0, vp.drill, kind, raw,
+                            effective_via_span(board, fv), vp.plugged_or_capped,
+                            vp.backdrill_from >= 0 || vp.backdrill_to >= 0});
     }
-    if (!fixed_instances.empty() && (rules.enabled() || !is_through_only_board(board)))
-        validate_instances(board, nullptr, rules, fixed_instances, issues);
-
-    return issues;
-}
-
-std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board) {
-    return validate_via_span_rules(board, board.via_span_rules);
-}
-
-std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const RouteResult& result,
-                                                  const ViaSpanRules& rules) {
-    std::vector<ViaSpanIssue> issues;
-    const int nl = static_cast<int>(board.layers.size());
-    validate_rules_and_padstacks(board, rules, issues);
-
-    std::vector<ViaInstance> all_vias;
-    for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
-        if (i < result.fixed_via_removed.size() && result.fixed_via_removed[i]) continue;
-        const FixedVia& fv = board.fixed_vias[i];
-        if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
-        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
-        const ViaKind kind = resolve_via_kind(board, fv);
-        const LayerSpan raw = resolve_via_span(board, fv);
-        const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
-        const LayerSpan eff = has_override ? raw : effective_via_span(vp, nl);
-        all_vias.push_back({fv.net, fv.padstack, fv.pos, vp.diameter / 2.0, vp.drill, kind, raw, eff,
-                            vp.plugged_or_capped, !has_override && (vp.backdrill_from >= 0 || vp.backdrill_to >= 0)});
-    }
-    for (std::size_t ni = 0; ni < result.nets.size() && ni < board.nets.size(); ++ni) {
-        for (const auto& rv : result.nets[ni].vias) {
+    const std::size_t fixed_count = all_vias.size();
+    for (std::size_t ni = 0; result && ni < result->nets.size() && ni < board.nets.size(); ++ni) {
+        for (const auto& rv : result->nets[ni].vias) {
             if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= board.vias.size()) {
                 issues.push_back({"invalid_padstack", "routed via references unknown padstack index",
                                   static_cast<int>(ni), rv.pos});
@@ -760,8 +787,28 @@ std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const Rout
                                 eff, vp.plugged_or_capped, vp.backdrill_from >= 0 || vp.backdrill_to >= 0});
         }
     }
-    validate_instances(board, &result, rules, all_vias, issues);
+    validate_instances(board, result, rules, all_vias, fixed_count, same_net_hole_gap, issues);
     return issues;
+}
+
+std::vector<ViaSpanIssue> detail::validate_written_via_spans(const Board& board, const RouteResult& result,
+                                                            double same_net_hole_gap) {
+    return validate_written(board, &result, board.via_span_rules, same_net_hole_gap);
+}
+
+std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const ViaSpanRules& rules) {
+    return validate_written(board, nullptr, rules, std::nullopt);
+}
+
+std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board) {
+    return validate_via_span_rules(board, board.via_span_rules);
+}
+
+std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const RouteResult& result,
+                                                  const ViaSpanRules& rules) {
+    if (!result.fixed_via_removed.empty() || !result.fixed_wire_removed.empty())
+        return validate_written(detail::board_as_written(board, result), &result, rules, std::nullopt);
+    return validate_written(board, &result, rules, std::nullopt);
 }
 
 std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const RouteResult& result) {

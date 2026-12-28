@@ -368,7 +368,8 @@ class PowerPlanesLiveTests(unittest.TestCase):
             with open(plan, "w", encoding="utf-8") as file:
                 json.dump({"schema_version": 1, "stages": [
                     {"id": "planes", "stage": "auto_planes",
-                     "params": {"auto_detect": True, "allow_split_planes": False}},
+                     "params": {"auto_detect": True, "allow_split_planes": False,
+                                "solid_nets": ["GND", "+12V"]}},
                     {"id": "route", "stage": "route", "params": {"wide_batch": False}},
                     {"id": "verify", "stage": "verify", "params": {}},
                 ]}, file)

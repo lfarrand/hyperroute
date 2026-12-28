@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -277,6 +279,43 @@ jobs:
             self.assertIn(path, suites)
             self.assertIn(path, ctest)
 
+    def test_coverage_includes_the_headless_tests_and_gui_executable(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        job = ci.split("\n  coverage:\n", 1)[1].split("\n  sanitizers:\n", 1)[0]
+        for dependency in ("libglfw3-dev", "libgl-dev", "-DKR_BUILD_GUI=ON", "-DKR_COVERAGE=ON"):
+            self.assertIn(dependency, job)
+        run = job.index("(cd tests/fixtures && ../../build/tests/kr_gui_tests)")
+        self.assertLess(job.index("export LLVM_PROFILE_FILE"), run)
+        self.assertLess(job.index("unset DISPLAY WAYLAND_DISPLAY"), run)
+        self.assertIn("build/hyperroute-gui --version", job)
+        objects = job.split("objects=(", 1)[1].split(")", 1)[0].split()
+        for target in ("build/tests/kr_tests", "build/hyperroute", "build/tests/kr_gui_tests", "build/hyperroute-gui"):
+            self.assertIn(target, objects)
+        self.assertIn('report "${objects[@]}"', job)
+        self.assertIn('export --summary-only "${objects[@]}"', job)
+
+    def test_coverage_rejects_missing_or_unexecuted_gui_code_and_totals_below_90(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        script = textwrap.dedent(ci.split("python3 - build/coverage-summary.json <<'PY'\n", 1)[1]
+                                 .split("\n          PY", 1)[0])
+        with tempfile.TemporaryDirectory() as d:
+            summary = Path(d, "summary.json")
+
+            def check(percent=90, covered=1, omit=None):
+                files = [{"filename": str(path), "summary": {"lines": {"covered": covered}}}
+                         for path in (ROOT / "src").glob("gui_*.cpp") if path.name != omit]
+                lines = {"count": 100, "covered": percent, "percent": percent}
+                summary.write_text(json.dumps({"data": [{"files": files, "totals": {"lines": lines}}]}))
+                return subprocess.run([sys.executable, "-", str(summary)], input=script, cwd=ROOT,
+                                      capture_output=True, text=True)
+
+            result = check()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for result, reason in ((check(89), "below 90%"), (check(covered=0), "gui_app.cpp"),
+                                   (check(omit="gui_main.cpp"), "gui_main.cpp")):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+
     def test_quality_clang_tidy_configures_gui_and_prepares_compile_db(self):
         quality = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
         job = quality.split("\n  clang-tidy:\n", 1)[1].split("\n  hardened:\n", 1)[0]
@@ -284,7 +323,10 @@ jobs:
         self.assertIn("libgl-dev", job)
         self.assertIn("-DKR_BUILD_GUI=ON", job)
         self.assertIn("python3 tools/clang_tidy_db.py", job)
-        self.assertIn("clang-tidy-18 -p build/clang-tidy", job)
+        self.assertIn("gui=(src/gui_*.cpp)", job)
+        self.assertIn('--out build/clang-tidy/compile_commands.json -- "${gui[@]}" "${files[@]}"', job)
+        self.assertIn("clang-tidy-18 -p build/clang-tidy --warnings-as-errors='*' \"${gui[@]}\"", job)
+        self.assertIn('clang-tidy-18 -p build/clang-tidy "${files[@]}"', job)
         self.assertNotIn("-checks=-*", job)
         self.assertIn("'src/*.hpp'", job)
         self.assertIn("'tests/*.hpp'", job)

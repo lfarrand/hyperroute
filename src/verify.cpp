@@ -70,8 +70,8 @@ struct SpanStaticItem {
     bool is_fixed_via = false;
     bool outer_edge = false;
     ViaKind via_kind = ViaKind::Through;
-    double fixed_via_drill = 0;
     double via_radius = 0;
+    LayerSpan fixed_drill_span;
 };
 
 struct SpanRItem {
@@ -86,24 +86,26 @@ struct SpanRItem {
     bool plugged_or_capped = false;
 };
 
-void effective_micro_limits(const Board& b, int net, LayerSpan sa, LayerSpan sb,
-                            bool& allow_stack, int& max_stack, double& min_stagger) {
-    const int nl = static_cast<int>(b.layers.size());
-    const std::string nc =
-        (net >= 0 && static_cast<std::size_t>(net) < b.nets.size())
-            ? b.nets[static_cast<std::size_t>(net)].class_name
-            : std::string{};
-    const DrillPairRule* ra = match_drill_pair(b.via_span_rules, ViaKind::Micro, sa, nc, nl);
-    const DrillPairRule* rb = match_drill_pair(b.via_span_rules, ViaKind::Micro, sb, nc, nl);
-    allow_stack = b.via_span_rules.allow_stacked_microvias;
-    max_stack = b.via_span_rules.max_stacked_microvias;
-    min_stagger = b.via_span_rules.min_stagger_um;
-    for (const DrillPairRule* r : {ra, rb}) {
-        if (!r) continue;
-        allow_stack = allow_stack && r->allow_stacked;
-        max_stack = std::min(max_stack, r->max_stacked_microvias);
-        min_stagger = std::max(min_stagger, r->min_stagger_um);
-    }
+// Only the layers that the tool enters have the larger hole.
+LayerSpan backdrill_span(const ViaPadstack& vp) {
+    return normalize_span(vp.backdrill_from, vp.backdrill_to);
+}
+
+double drill_on(const ViaPadstack& vp, LayerSpan span) {
+    const auto bd = backdrill_span(vp);
+    if (!bd.well_formed() || !spans_overlap(bd, span) || !valid_length_um(vp.backdrill_diameter)) return vp.drill;
+    return std::max(vp.drill, vp.backdrill_diameter);
+}
+
+double hole_pitch(const Board& board, const SpanRItem& a, const SpanRItem& b) {
+    const auto& pa = board.vias[static_cast<std::size_t>(a.padstack)];
+    const auto& pb = board.vias[static_cast<std::size_t>(b.padstack)];
+    const double da = drill_on(pa, b.drill_span);
+    const double db = drill_on(pb, a.drill_span);
+    // Opposite backdrills can both enter the common span without sharing a layer.
+    if (da > a.drill && db > b.drill && !spans_overlap(backdrill_span(pa), backdrill_span(pb)))
+        return std::max(da + b.drill, a.drill + db) / 2;
+    return (da + db) / 2;
 }
 
 std::vector<SpanStaticItem> build_span_static_items(const Board& b, const RouterOptions& opt) {
@@ -178,7 +180,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= b.vias.size()) continue;
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
         const LayerSpan fraw = resolve_via_span(b, v);
-        const LayerSpan feff = (v.layer_from >= 0 || v.layer_to >= 0) ? fraw : effective_via_span(b, vp);
+        const LayerSpan feff = effective_via_span(b, v);
         const ViaKind fkind = resolve_via_kind(b, v);
         SpanStaticItem it;
         it.kind = StaticItem::Kind::FixedCopper;
@@ -188,17 +190,20 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         it.multilayer = true;
         it.is_fixed_via = true;
         it.via_kind = fkind;
-        it.fixed_via_drill = vp.drill;
         it.via_radius = vp.diameter / 2;
+        it.fixed_drill_span = fraw;
         it.shape = Shape::circle(v.pos, vp.diameter / 2);
         items.push_back(it);
-        if (vp.drill > 0) {
-            it.span = fraw;
-            it.shape = Shape::circle(v.pos, vp.drill / 2);
+        auto add_hole = [&](LayerSpan span, double diameter) {
+            if (!(diameter > 0)) return;
+            it.span = span;
+            it.shape = Shape::circle(v.pos, diameter / 2);
             it.clearance = opt.hole_clearance_um;
-            it.drill = vp.drill;
+            it.drill = diameter;
             items.push_back(it);
-        }
+        };
+        add_hole(it.span, vp.drill);
+        if (feff != fraw) add_hole(backdrill_span(vp), drill_on(vp, fraw));
     }
     const auto holes = opt.edge_pad_windows ? detail::classify_boundary_holes(b) : std::vector<uint8_t>{};
     for (std::size_t bi = 0; bi < b.boundaries.size(); ++bi) {
@@ -303,7 +308,7 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
     for (const auto& s : statics) max_c = std::max({max_c, s.clearance, s.mask_via_clearance});
     max_c = std::max(max_c, b.default_clearance);
     double max_drill = 0.0;
-    for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
+    for (const auto& v : b.vias) max_drill = std::max(max_drill, drill_on(v, all_layers));
     max_c = std::max(max_c, opt.hole_clearance_um + max_drill * 0.5);
     if (pol_on) {
         max_c = std::max(max_c, std::max(pol->global_max_hard_ka, pol->global_max_dru_clearance) +
@@ -411,8 +416,7 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
         int net = -1;
         LayerSpan copper_span;
         LayerSpan drill_span;
-        bool via = false;
-        double drill = 0.0;
+        const ViaPadstack* padstack = nullptr;
         Shape shape;
     };
     std::vector<WireViaItem> ritems;
@@ -422,7 +426,7 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
             const LayerSpan wsp{w.layer, w.layer};
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
                 ritems.push_back(
-                    {static_cast<int>(ni), wsp, wsp, false, 0.0, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)});
+                    {static_cast<int>(ni), wsp, wsp, nullptr, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5)});
             }
         }
         for (const auto& v : nr.vias) {
@@ -431,7 +435,7 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
             const LayerSpan eff = effective_via_span(vp, nl);
             const LayerSpan raw = resolve_via_span(vp, nl);
             ritems.push_back({static_cast<int>(ni), eff.valid(nl) ? eff : all_layers, raw.valid(nl) ? raw : all_layers,
-                              true, vp.drill, Shape::circle(v.pos, vp.diameter * 0.5)});
+                              &vp, Shape::circle(v.pos, vp.diameter * 0.5)});
         }
     }
     if (!ritems.empty()) {
@@ -448,13 +452,14 @@ void verify_routed_arcs(const Board& b, const RouteResult& r, const RouterOption
                 const WireViaItem& o = ritems[static_cast<std::size_t>(ri)];
                 if (o.net == ae.net) return;
                 const bool copper_hit = spans_overlap(asp, o.copper_span);
-                const bool drill_hit = o.via && o.drill > 0.0 && spans_overlap(asp, o.drill_span);
+                const double drill = o.padstack ? drill_on(*o.padstack, asp) : 0;
+                const bool drill_hit = drill > 0 && spans_overlap(asp, o.drill_span);
                 if (!copper_hit && !drill_hit) return;
                 if (drill_hit) {
                     const double hc = pol_on ? pol->dru_hole_clearance(o.net, ae.layer, o.shape.a,
                                                                        opt.hole_clearance_um, rm)
                                              : opt.hole_clearance_um;
-                    if (ae.arc.distance_um(o.shape.a) - hw < o.drill * 0.5 + hc - kTol) {
+                    if (ae.arc.distance_um(o.shape.a) - hw < drill * 0.5 + hc - kTol) {
                         out.push_back(
                             {describe(b, "via hole too close to arc", ae.net, o.net), ae.net, o.net, ae.arc.mid_um});
                         return;
@@ -587,10 +592,6 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         }
     }
 
-    const double align_tol = std::max(kTol, b.via_span_rules.stack_alignment_tol_um);
-    double max_stagger = b.via_span_rules.min_stagger_um;
-    for (const auto& dp : b.via_span_rules.drill_pairs) max_stagger = std::max(max_stagger, dp.min_stagger_um);
-
     if (!items.empty()) {
         const std::vector<SpanStaticItem> statics = build_span_static_items(b, opt);
         SpatialIndex sidx;
@@ -606,8 +607,8 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         for (const auto& s : statics) max_c = std::max({max_c, s.clearance, s.mask_via_clearance});
         max_c = std::max(max_c, b.default_clearance);
         double max_drill = 0;
-        for (const auto& v : b.vias) max_drill = std::max(max_drill, v.drill);
-        max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2, opt.hole_gap(false) + max_drill, max_stagger});
+        for (const auto& v : b.vias) max_drill = std::max(max_drill, drill_on(v, all_layers));
+        max_c = std::max({max_c, opt.hole_clearance_um + max_drill / 2, opt.hole_gap(false) + max_drill});
         for (const auto& s : statics)
             if (s.pad_floor > 0) max_c = std::max(max_c, s.clearance + max_drill / 2);
         if (pol_on) {
@@ -656,6 +657,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         std::max(it.drill_span.from, s.span.from), std::min(it.drill_span.to, s.span.to)};
                     return scope.minimum(*pol, it.net == s.net, base, opt.clearance_margin_um);
                 };
+                const double drill = it.via ? drill_on(b.vias[static_cast<std::size_t>(it.padstack)], s.span) : 0;
                 double need = 0;
                 switch (s.kind) {
                     case StaticItem::Kind::Edge:
@@ -681,38 +683,16 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         break;
                     case StaticItem::Kind::Pad:
                     case StaticItem::Kind::FixedCopper:
-                        // Same-net adjacent micro-via against fixed micro-via: check stack/stagger once on copper item.
+                        // The span validator checks every adjacent pair once, including fixed pairs.
                         if (it.via && s.is_fixed_via && it.net == s.net && it.kind == ViaKind::Micro &&
-                            s.via_kind == ViaKind::Micro && spans_adjacent(it.drill_span, s.span)) {
-                            if (s.drill > 0) return;  // copper item handles the pair once
-                            bool allow_stack = true;
-                            int max_stack = 2;
-                            double min_stagger = 0.0;
-                            effective_micro_limits(b, it.net, it.drill_span, s.span, allow_stack, max_stack, min_stagger);
-                            const double dist = norm(it.shape.a - s.shape.a);
-                            if (dist <= align_tol) {
-                                if (!allow_stack || max_stack < 2)
-                                    out.push_back({describe(b, "stacked micro-vias forbidden", it.net, s.net),
-                                                   it.net, s.net, it.shape.a});
-                            } else {
-                                const double drill_req =
-                                    (it.drill > 0.0 && s.fixed_via_drill > 0.0)
-                                        ? (it.drill + s.fixed_via_drill) / 2.0 + hole_gap()
-                                        : 0.0;
-                                const double req = std::max({min_stagger, it.shape.r + s.shape.r, drill_req});
-                                if (dist < req - kTol)
-                                    out.push_back({describe(b, "staggered micro-vias too close", it.net, s.net),
-                                                   it.net, s.net, it.shape.a});
-                            }
-                            return;
-                        }
-                        if (drill_hit && it.via && it.drill > 0 && s.drill > 0 &&
-                            norm(it.shape.a - s.shape.a) < (it.drill + s.drill) / 2 + hole_gap() - kTol) {
+                            s.via_kind == ViaKind::Micro && spans_adjacent(it.drill_span, s.fixed_drill_span)) return;
+                        if (drill_hit && it.via && drill > 0 && s.drill > 0 &&
+                            norm(it.shape.a - s.shape.a) < (drill + s.drill) / 2 + hole_gap() - kTol) {
                             out.push_back({describe(b, "via holes too close", it.net, s.net), it.net, s.net, it.shape.a});
                             return;
                         }
-                        if (drill_hit && s.pad_hole && it.via && it.drill > 0 &&
-                            dist_point_shape(it.shape.a, s.shape) < it.drill / 2 + hole_gap() - kTol) {
+                        if (drill_hit && s.pad_hole && it.via && drill > 0 &&
+                            dist_point_shape(it.shape.a, s.shape) < drill / 2 + hole_gap() - kTol) {
                             out.push_back({describe(b, "via hole too close to pad hole", it.net, s.net),
                                            it.net, s.net, it.shape.a});
                             return;
@@ -720,7 +700,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         if (s.net == it.net && s.net >= 0) {
                             if (copper_hit && it.via && s.kind == StaticItem::Kind::Pad && s.pad_index >= 0 &&
                                 b.via_span_rules.via_in_pad.active()) {
-                                const double drill_r = it.drill > 0 ? it.drill / 2.0 : 0.0;
+                                const double drill_r = drill > 0 ? drill / 2.0 : 0.0;
                                 const bool hits = dist_point_shape(it.shape.a, s.shape) < drill_r + kTol ||
                                                   (s.multilayer && dist_shape_shape(it.shape, s.shape) < kTol);
                                 if (hits && checked_pads.insert(s.pad_index).second) {
@@ -733,10 +713,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                                 }
                                 return;
                             }
-                            if (it.via && s.multilayer && !s.is_fixed_via && dist_shape_shape(it.shape, s.shape) < kTol)
+                            if (copper_hit && it.via && s.multilayer && !s.is_fixed_via && dist_shape_shape(it.shape, s.shape) < kTol)
                                 out.push_back({describe(b, detail::via_on_pad_reason(b), it.net, s.net),
                                                it.net, s.net, it.shape.a});
-                            else if (it.via && s.is_fixed_via && s.drill == 0 &&
+                            else if (copper_hit && it.via && s.is_fixed_via && s.drill == 0 &&
                                      dist_shape_shape(it.shape, s.shape) < kTol)
                                 out.push_back({describe(b, "overlapping vias", it.net, s.net),
                                                it.net, s.net, it.shape.a});
@@ -758,7 +738,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                     copper_hit || s.kind == StaticItem::Kind::Edge || s.kind == StaticItem::Kind::ViaKeepout ||
                     s.kind == StaticItem::Kind::Keepout;
                 const Shape& check_shape =
-                    (!copper_hit && it.via) ? Shape::circle(it.shape.a, it.drill / 2) : it.shape;
+                    (!copper_hit && it.via) ? Shape::circle(it.shape.a, drill / 2) : it.shape;
                 const double d = check_copper ? dist_shape_shape(check_shape, s.shape) : 1e300;
                 if (check_copper && too_close(d, need, kTol)) {
                     std::ostringstream ss;
@@ -768,11 +748,11 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                         out.back().clearance = ClearanceMeasurement{
                             d, item_origin(b, s.pad_index, s.shape, s.kind == StaticItem::Kind::Pad),
                             common_layer(it.span, s.span)};
-                } else if (drill_hit && it.via && it.drill > 0 && !s.rule_area && s.kind != StaticItem::Kind::Edge &&
+                } else if (drill_hit && it.via && drill > 0 && !s.rule_area && s.kind != StaticItem::Kind::Edge &&
                            s.kind != StaticItem::Kind::ViaKeepout && s.kind != StaticItem::Kind::WireKeepout &&
                            s.kind != StaticItem::Kind::MaskKeepout &&
                            dist_point_shape(it.shape.a, s.shape) <
-                               it.drill / 2 + std::max(opt.hole_clearance_um, s.pad_floor) - kTol) {
+                               drill / 2 + std::max(opt.hole_clearance_um, s.pad_floor) - kTol) {
                     out.push_back({describe(b, "via hole too close to copper", it.net, s.net),
                                    it.net, s.net, it.shape.a});
                 }
@@ -804,40 +784,22 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                     return scope.minimum(*pol, a.net == o.net, base, rm);
                 };
                 if (a.via && o.via && a.net == o.net && a.kind == ViaKind::Micro && o.kind == ViaKind::Micro &&
-                    spans_adjacent(a.drill_span, o.drill_span)) {
-                    bool allow_stack = true;
-                    int max_stack = 2;
-                    double min_stagger = 0.0;
-                    effective_micro_limits(b, a.net, a.drill_span, o.drill_span, allow_stack, max_stack, min_stagger);
-                    const double dist = norm(a.shape.a - o.shape.a);
-                    if (dist <= align_tol) {
-                        if (!allow_stack || max_stack < 2)
-                            out.push_back({describe(b, "stacked micro-vias forbidden", a.net, o.net),
-                                           a.net, o.net, a.shape.a});
-                    } else {
-                        const double drill_req =
-                            (a.drill > 0.0 && o.drill > 0.0) ? (a.drill + o.drill) / 2.0 + hole_gap() : 0.0;
-                        const double req = std::max({min_stagger, a.shape.r + o.shape.r, drill_req});
-                        if (dist < req - kTol)
-                            out.push_back({describe(b, "staggered micro-vias too close", a.net, o.net),
-                                           a.net, o.net, a.shape.a});
-                    }
-                    return;
-                }
+                    spans_adjacent(a.drill_span, o.drill_span)) return;
                 if (drill_hit && a.via && o.via && a.drill > 0 && o.drill > 0 &&
-                    norm(a.shape.a - o.shape.a) < (a.drill + o.drill) / 2 + hole_gap() - kTol) {
+                    norm(a.shape.a - o.shape.a) < hole_pitch(b, a, o) + hole_gap() - kTol) {
                     out.push_back({describe(b, "via holes too close", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
                 if (a.net == o.net) {
-                    if ((copper_hit || drill_hit) && a.via && o.via &&
+                    if (copper_hit && a.via && o.via &&
                         norm(a.shape.a - o.shape.a) < a.shape.r + o.shape.r - kTol)
                         out.push_back({describe(b, "overlapping vias", a.net, o.net), a.net, o.net, a.shape.a});
                     return;
                 }
                 auto hole_hit = [&](const SpanRItem& v, const SpanRItem& other) {
-                    return v.via && v.drill > 0 && spans_overlap(v.drill_span, other.span) &&
-                           dist_point_shape(v.shape.a, other.shape) < v.drill / 2 + opt.hole_clearance_um - kTol;
+                    if (!v.via || !spans_overlap(v.drill_span, other.span)) return false;
+                    const double drill = drill_on(b.vias[static_cast<std::size_t>(v.padstack)], other.span);
+                    return drill > 0 && dist_point_shape(v.shape.a, other.shape) < drill / 2 + opt.hole_clearance_um - kTol;
                 };
                 if (hole_hit(a, o) || hole_hit(o, a)) {
                     out.push_back({describe(b, "via hole too close to copper", a.net, o.net), a.net, o.net, a.shape.a});
@@ -864,15 +826,16 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
         }
     }
 
-    // 3. Drill-pair rules, micro-via stack chain depth, backdrill & stub-span rules on routed vias.
-    const std::vector<ViaSpanIssue> issues = validate_via_span_rules(b, r, b.via_span_rules);
-    for (const auto& iss : issues) {
-        if (iss.code == "via_in_pad" || iss.code == "microvia_stack_forbidden" || iss.code == "microvia_stagger" ||
-            iss.code == "invalid_padstack")
-            continue;  // already emitted above with exact net_a / net_b
-        if (iss.net < 0 && iss.code != "invalid_rule")
-            continue;  // unused library padstacks in b.vias do not fail routed verification
-        out.push_back({iss.message, iss.net, -1, iss.where});
+    // 3. The board already contains only the fixed copper that remains.
+    for (const auto& iss : detail::validate_written_via_spans(b, r, opt.hole_gap(true))) {
+        if (iss.code == "invalid_padstack") continue;  // Reported when we built the routed items.
+        if (iss.net < 0 && iss.code != "invalid_rule") continue;  // Ignore unused library padstacks.
+        const bool same_net = iss.code == "via_in_pad" || iss.code == "microvia_stack_forbidden" ||
+                              iss.code == "microvia_stagger";
+        if (same_net && static_cast<std::size_t>(iss.net) < b.nets.size())
+            out.push_back({describe(b, iss.message, iss.net, iss.net), iss.net, iss.net, iss.where});
+        else
+            out.push_back({iss.message, iss.net, -1, iss.where});
     }
 
     verify_routed_arcs(b, r, opt, pol, out);
@@ -1300,7 +1263,7 @@ std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, con
             if (w.net >= 0 && wire_contact(w, at)) existing[w.net] = true;
         }
         for (const auto& v : b.fixed_vias)
-            if (v.net >= 0 && touches(-1, Shape::circle(v.pos, via_radius(v.padstack)), true, resolve_via_span(b, v)))
+            if (v.net >= 0 && touches(-1, Shape::circle(v.pos, via_radius(v.padstack)), true, effective_via_span(b, v)))
                 existing[v.net] = true;
         std::map<int, Vec2> routed;  // net -> where it first touches
         for (std::size_t ni = 0; ni < r.nets.size() && ni < b.nets.size(); ++ni) {

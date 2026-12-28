@@ -168,6 +168,7 @@ Keep the boards, licences and working files together outside the repository.
 | [Topola](https://codeberg.org/topola/topola) | MIT | Rust topological (rubberband) router (`topola-cli`), headless CLI; official mirror at [GitHub](https://github.com/mikwielgus/topola) | DSN → SES | yes, since 2026-12-25 |
 | [GridLess](https://github.com/bat654321/GridLess) | MIT | Rust gridless topological autorouter (`gridless-cli`) for KiCad 10 | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-25 |
 | [KouRoute](https://github.com/kouhei1970/KouRoute) | MIT | Python, NumPy and C99, headless A* and PathFinder with KiCad CLI checks | `.kicad_pcb` → `.kicad_pcb` | upstream demos only, see below |
+| [Kelvin](https://github.com/hridaya423/kelvin) | GPL-3.0-or-later | Rust autorouter for KiCad 10. The adapter uses private copies and blocks network access. | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-27 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
@@ -332,16 +333,16 @@ Run `update` first and record the versions. Do not compare a new run with an old
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 
-- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute, Topola, GridLess) are taken at the tip
-  of their default branch, the newest code there is. `--releases` takes their newest
-  `vX.Y.Z` tag instead.
+- The tool builds fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute, Topola, GridLess and Kelvin from source.
+  It uses the latest commit on the default branch. The `--releases` option selects the latest `vX.Y.Z` tag.
 - The update tool reads the class version of the main class in the Freerouting jar.
   If Java is too old, the tool gives the necessary version and the installed version.
   Set `KR_JAVA` to the Java 25 executable for Freerouting 2.6.0.
 - Freerouting, run from its release jar, is taken at its newest release; pre-releases are
   skipped.
-- `--only fastroute,krt,pcb-routing,gpuroute,topola,gridless` updates a subset. `--gpuroute-backend hip` (or `--only gpuroute-hip`) builds the optional ROCm HIP library and writes a separate `gpuroute-hip` entry. A router that fails to fetch or build is left out
-  of the manifest with the reason, and the rest still run.
+- Use `--only` to select routers. For example, `--only fastroute,krt,pcb-routing,gpuroute,topola,gridless,kelvin` selects seven routers.
+  The `--gpuroute-backend hip` or `--only gpuroute-hip` option builds the optional ROCm HIP library and adds a separate `gpuroute-hip` entry.
+  If a download or build fails, the manifest gives the reason. The other routers can still run.
 
 `routers.json` holds each router's command template, version, backend, binary path, and binary
 SHA-256. `bench.py` writes a `provenance` object on every external router row in `--json` output.
@@ -371,6 +372,32 @@ How routers are given:
 - `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
 
 ## Reading the results fairly
+
+- **Kelvin** runs outside the HyperRoute engine and plugins (plan item 495).
+  The update tool uses `cargo build --release -p kelvin-cli --bin kelvin`.
+  The [29-board check](../bench/sweeps/2026-12-27_item495-kelvin/README.md) used Kelvin 0.2.6 at commit `0d1240dd7`.
+  The PC was in use. The 120 s limit differs from the 1,200 s limit in the benchmark workflow.
+  The times do not show relative speed.
+
+  On Linux, `tools/other_routers.py run-kelvin` calls `tools/kelvin_adapter.py`.
+  The adapter uses private copies of the stripped board and the original project rules.
+  It sets `KELVIN_OFFLINE=1` and uses `unshare -rn` to block network access.
+  If the system cannot isolate the network, the adapter reports `unavailable`.
+  It rejects a change to a source file or a design rule.
+
+  KiCad 10.0.9 found no open pad groups on 19 boards. Seven boards had open pad groups.
+  KiCad found no new DRC violations on the 26 boards with scores.
+  Three runs failed. The [record](../bench/sweeps/2026-12-27_item495-kelvin/results.json) gives each reason.
+  Kelvin routed 5,383 of 7,523 connections across both suites.
+
+  To repeat the procedure with the latest Kelvin version, use the Python interpreter with `pcbnew`.
+  Set `ROUTERS` to a directory outside the repository.
+
+  ```bash
+  python3 tools/other_routers.py update "$ROUTERS" --only kelvin &&
+  python3 tools/kelvin_adapter.py evaluate --kelvin-dir "$ROUTERS/kelvin" \
+    --demos --boards bench/corpus/krt --time-limit 120 --out kelvin-out --json kelvin.json
+  ```
 
 - **Topola** ([`codeberg.org/topola/topola`](https://codeberg.org/topola/topola), official mirror
   [`mikwielgus/topola`](https://github.com/mikwielgus/topola), MIT, added 2026-12-25) builds from

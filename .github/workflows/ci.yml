@@ -75,7 +75,7 @@ jobs:
     # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
     # see the diagnostics of these two. Required on main since 2026-12-23. ubuntu-24.04 has both compilers.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +106,7 @@ jobs:
     # three golden sessions and the item 220 regression paths. Stays optional until it passes
     # five consecutive runs on main.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Verify host architecture
@@ -140,8 +140,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Ensure Ninja
-        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Install Ninja and GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libglfw3-dev libgl-dev
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -150,7 +152,7 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_COVERAGE=ON
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_COVERAGE=ON -DKR_BUILD_GUI=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build --parallel 4
@@ -159,6 +161,10 @@ jobs:
           set -euo pipefail
           mkdir -p build/prof
           export LLVM_PROFILE_FILE="$PWD/build/prof/%p-%m.profraw"
+          # The headless ImGui tests open boards by name in CTest's fixture directory.
+          unset DISPLAY WAYLAND_DISPLAY
+          (cd tests/fixtures && ../../build/tests/kr_gui_tests)
+          build/hyperroute-gui --version
           pids=()
           for i in 0 1 2 3; do
             build/tests/kr_tests --order rand --rng-seed 1 --shard-index "$i" --shard-count 4 \
@@ -185,14 +191,23 @@ jobs:
           LLVM_COV=$([ -x "$LLVM_BIN/llvm-cov" ] && echo "$LLVM_BIN/llvm-cov" || command -v llvm-cov)
           test -n "$LLVM_PROFDATA" && test -n "$LLVM_COV"
           "$LLVM_PROFDATA" merge -sparse build/prof/*.profraw -o build/coverage.profdata
-          "$LLVM_COV" report build/tests/kr_tests -object build/hyperroute \
+          objects=(build/tests/kr_tests -object build/hyperroute -object build/tests/kr_gui_tests -object build/hyperroute-gui)
+          "$LLVM_COV" report "${objects[@]}" \
             -instr-profile=build/coverage.profdata src include
-          "$LLVM_COV" export --summary-only build/tests/kr_tests -object build/hyperroute \
+          "$LLVM_COV" export --summary-only "${objects[@]}" \
             -instr-profile=build/coverage.profdata src include > build/coverage-summary.json
           python3 - build/coverage-summary.json <<'PY'
           import json, sys
+          from pathlib import Path
           with open(sys.argv[1], encoding="utf-8") as f:
-              s = json.load(f)["data"][0]["totals"]["lines"]
+              data = json.load(f)["data"][0]
+          files = {Path(f["filename"]).resolve(): f["summary"]["lines"] for f in data["files"]}
+          missing = set(Path("src").resolve().glob("gui_*.cpp")) - files.keys()
+          if missing:
+              sys.exit(f"FAIL: GUI sources missing from coverage: {sorted(p.name for p in missing)}")
+          if not files[Path("src/gui_app.cpp").resolve()]["covered"]:
+              sys.exit("FAIL: the GUI tests did not cover gui_app.cpp")
+          s = data["totals"]["lines"]
           pct = s["percent"]
           print(f"Line coverage (src + include): {s['covered']}/{s['count']} ({pct:.2f}%)")
           if pct < 90.0:
@@ -449,6 +464,7 @@ jobs:
           }
           run_bg test_route_identity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_identity.py || rc=1'
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
+          run_bg test_kicad11_differences 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kicad11_differences.py || rc=1'
           run_bg test_fab_rules 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_rules.py || rc=1'
           run_bg test_native_roundtrip 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_roundtrip.py || rc=1'
           # The manual comparison in this suite skips if the runner lacks kicad-doc-en.
@@ -474,6 +490,8 @@ jobs:
           run_bg test_corpus_power 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_power.py || rc=1'
           run_bg test_hard_regions 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hard_regions.py || rc=1'
           run_bg test_other_routers_238 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_other_routers_238.py || rc=1'
+          run_bg test_kelvin_adapter 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kelvin_adapter.py || rc=1'
+          run_bg test_topor_lite_adapter 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_topor_lite_adapter.py || rc=1'
           run_bg test_copperhead 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead.py || rc=1'
           run_bg test_ulx3s_drc_repros 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1'
           run_bg test_escape_dangling 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_escape_dangling.py || rc=1'
@@ -529,12 +547,14 @@ jobs:
           run_bg test_visual_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_visual_report.py || rc=1'
           run_bg test_route_pictures 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_pictures.py || rc=1'
           run_bg test_review_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_review_record.py || rc=1'
+          run_bg test_review_time_study 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_review_time_study.py || rc=1'
           run_bg test_interface_diff 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_interface_diff.py || rc=1'
           run_bg test_review_anchors 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_review_anchors.py || rc=1'
           run_bg test_plugin_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_tabs.py || rc=1'
           run_bg test_part_data_fetch 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_part_data_fetch.py || rc=1'
           run_bg test_part_archive_import 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_part_archive_import.py || rc=1'
           run_bg test_layout_template 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_layout_template.py || rc=1'
+          run_bg test_physics_verify_matrix 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_physics_verify_matrix.py || rc=1'
           run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
           run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
           run_bg test_cable_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_check.py || rc=1'
@@ -566,6 +586,7 @@ jobs:
           run_bg test_item385_kicad 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item385_kicad.py || rc=1'
           run_bg test_item396_kicad 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item396_kicad.py || rc=1'
           run_bg test_design_query_mcp 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_design_query_mcp.py || rc=1'
+          run_bg test_circuit_memory 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_circuit_memory.py || rc=1'
           run_bg test_reproducible_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reproducible_release.py || rc=1'
           run_bg test_arc_fillets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_arc_fillets.py || rc=1'
           run_bg test_topology_lock 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_topology_lock.py || rc=1'

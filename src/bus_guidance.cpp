@@ -52,14 +52,6 @@ std::string trim_ascii(std::string_view s) {
     return std::string(s.substr(a, b - a));
 }
 
-bool starts_with_sv(std::string_view s, std::string_view pre) {
-    return s.size() >= pre.size() && s.substr(0, pre.size()) == pre;
-}
-
-bool ends_with_sv(std::string_view s, std::string_view suf) {
-    return s.size() >= suf.size() && s.substr(s.size() - suf.size()) == suf;
-}
-
 std::int64_t round_nm(double um) {
     if (!std::isfinite(um)) return 0;
     return static_cast<std::int64_t>(std::llround(um * 1000.0));
@@ -142,92 +134,9 @@ std::string json_escape(std::string_view s) {
     return out;
 }
 
-// Shared power/ground name-classification helpers matching src/power_planes.cpp.
-bool has_power_signal_suffix(std::string_view up) {
-    static constexpr std::string_view kSuf[] = {
-        "_EN",     "_ENABLE", "_PG",    "_PGOOD", "_OK",    "_FB",    "_DET",   "_SENSE",
-        "_SNS",    "_FAULT",  "_FLT",   "_SW",    "_CTL",   "_CTRL",  "_MON",   "_GOOD",
-        "_RST",    "_RESET",  "_INT",   "_SDA",   "_SCL",   "_TX",    "_RX",    "_CLK",
-        "_CS",     "_PWM",    "_ALERT", "_FLAG",  "_STAT",  "_SHDN",  "_DIS",   "_SEL",
-        "_DIV",    "_N",      "_P",
-    };
-    for (std::string_view suf : kSuf) {
-        if (up.size() > suf.size() && ends_with_sv(up, suf)) return true;
-    }
-    return false;
-}
-
-bool is_voltage_rail_token(std::string_view tok) {
-    if (tok.empty()) return false;
-    if (tok[0] == '+' || tok[0] == '-') {
-        if (tok.size() < 2) return false;
-        const std::string_view rest = tok.substr(1);
-        if (rest[0] == 'V' || starts_with_sv(rest, "BAT") || starts_with_sv(rest, "PWR")) return true;
-        if (std::isdigit(static_cast<unsigned char>(rest[0]))) return true;
-        return false;
-    }
-    // Bare voltage rails: 3V3, 3.3V, 5V, 12V, 24V, 1V8, 1.8V, 5V_USB, 3V3_DIG, 3V3A
-    if (std::isdigit(static_cast<unsigned char>(tok[0]))) {
-        std::size_t p = 0;
-        while (p < tok.size() && std::isdigit(static_cast<unsigned char>(tok[p]))) ++p;
-        if (p < tok.size() && tok[p] == '.') {
-            ++p;
-            const std::size_t d0 = p;
-            while (p < tok.size() && std::isdigit(static_cast<unsigned char>(tok[p]))) ++p;
-            if (p == d0) return false;
-        }
-        if (p < tok.size() && tok[p] == 'V') {
-            ++p;
-            while (p < tok.size() && std::isdigit(static_cast<unsigned char>(tok[p]))) ++p;
-            if (p == tok.size() || tok[p] == '_' || tok[p] == '-' || tok[p] == 'A' || tok[p] == 'D' ||
-                tok[p] == 'P' || tok[p] == 'S') {
-                return true;
-            }
-        }
-        return false;
-    }
-    // V3V3, V3P3, V5P0, V1P8, V12, V5, V33
-    if (tok.size() >= 2 && tok[0] == 'V' && std::isdigit(static_cast<unsigned char>(tok[1]))) {
-        std::size_t p = 1;
-        while (p < tok.size() && std::isdigit(static_cast<unsigned char>(tok[p]))) ++p;
-        if (p == tok.size() || tok[p] == 'V' || tok[p] == 'P' || tok[p] == '_' || tok[p] == '-' ||
-            tok[p] == 'A' || tok[p] == 'D') {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool is_named_power_token(std::string_view tok) {
-    static constexpr std::string_view kExactOrPrefix[] = {
-        "VCC",   "VDD",   "VBUS",  "VBAT",  "VBATT", "VIN",   "VSYS",  "VOUT",
-        "VREF",  "SVREF", "AVCC",  "DVCC",  "AVDD",  "DVDD",  "VDDIO", "VCORE",
-        "VCCA",  "VCCD",  "VDDA",  "VDDD",  "VPP",   "VEE",   "VLED",  "VPWR",
-        "PWR",   "POWER", "VREG",  "VSUP",  "BATT",
-    };
-    for (std::string_view pre : kExactOrPrefix) {
-        if (tok == pre) return true;
-        if (tok.size() > pre.size() && starts_with_sv(tok, pre)) {
-            const char next = tok[pre.size()];
-            if (next == '_' || next == '-' || std::isdigit(static_cast<unsigned char>(next)) ||
-                next == 'A' || next == 'D' || next == 'P' || next == 'I' || next == 'O' ||
-                next == 'C' || next == 'M' || next == 'Q') {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 bool is_power_pin_type(std::string_view pin_type) {
     const std::string low = to_lower_ascii(trim_ascii(pin_type));
     return low == "power_in" || low == "power_out" || low == "pwr_in" || low == "pwr_out";
-}
-
-std::vector<Vec2> approximate_arc_3pt(Vec2 p1, Vec2 pm, Vec2 p2, int segments);
-
-bool is_power_pad(const KiCadPad& pad, std::string_view net_name) {
-    return is_power_or_ground_net_name(net_name) || is_power_pin_type(pad.pin_type);
 }
 
 std::vector<const KiCadPad*> find_all_pads(const KiCadPcb& pcb, std::string_view ref,
@@ -243,6 +152,8 @@ std::vector<const KiCadPad*> find_all_pads(const KiCadPcb& pcb, std::string_view
 }
 
 bool pad_has_attached_copper(const KiCadPcb& pcb, const KiCadPad& pad) {
+    // The anchor alone does not bound the copper of a custom pad.
+    if (pad.pad_shape == "custom") return true;
     if (pad.copper_layers.empty()) return false;
     const Shape pad_shape = pad.copper_shape_world();
 
@@ -252,28 +163,24 @@ bool pad_has_attached_copper(const KiCadPcb& pcb, const KiCadPad& pad) {
         if (dist_shape_shape(pad_shape, seg_shape) <= kCoordEpsUm) return true;
     }
 
-    // Top-level routed copper (arc ...) tracks stay in pcb.root rather than pcb.segments.
-    for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
-        const auto& item = pcb.root.items[idx];
-        if (!item.is_list || item.head() != "arc") continue;
-        const auto* ln = item.find("layer");
-        if (!ln || ln->size() < 2 || ln->items[1].is_list || !pad.on_layer(ln->items[1].atom)) continue;
-        const auto* st = item.find("start");
-        const auto* md = item.find("mid");
-        const auto* en = item.find("end");
-        if (!st || st->size() < 3 || !md || md->size() < 3 || !en || en->size() < 3) continue;
-        double width_um = 0.0;
-        if (const auto* w = item.find("width"); w && w->size() >= 2 && !w->items[1].is_list) {
-            width_um = std::max(0.0, w->number_at(1) * 1000.0);
-        }
-        const double half_w = width_um * 0.5;
-        const Vec2 p1{st->number_at(1) * 1000.0, st->number_at(2) * 1000.0};
-        const Vec2 pm{md->number_at(1) * 1000.0, md->number_at(2) * 1000.0};
-        const Vec2 p2{en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
-        const auto pts = approximate_arc_3pt(p1, pm, p2, 16);
-        for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
-            const Shape chord = Shape::capsule(pts[k], pts[k + 1], half_w);
-            if (dist_shape_shape(pad_shape, chord) <= kCoordEpsUm) return true;
+    for (const auto& arc : pcb.arcs) {
+        if (pad.on_layer(arc.layer) &&
+            arc.distance_to_shape_um(pad_shape) <= 0.5 * arc.width_um + kCoordEpsUm) return true;
+    }
+
+    // An empty net name does not connect two pads.
+    if (!pad.net_name.empty()) {
+        for (const auto& fp : pcb.footprints) {
+            for (const auto& other : fp.pads) {
+                if (&other == &pad || other.net_name != pad.net_name ||
+                    (fp.reference == pad.footprint_ref && other.pad_number == pad.pad_number)) continue;
+                for (const auto& layer : other.copper_layers) {
+                    if (!pad.on_layer(layer)) continue;
+                    if (other.pad_shape == "custom" ||
+                        dist_shape_shape(pad_shape, other.copper_shape_world()) <= kCoordEpsUm) return true;
+                    break;
+                }
+            }
         }
     }
 
@@ -313,17 +220,11 @@ bool any_physical_pad_has_copper(const KiCadPcb& pcb, std::string_view ref, std:
     return false;
 }
 
-bool any_physical_pad_is_power(const KiCadPcb& pcb, std::string_view ref, std::string_view pad_num,
-                               std::string_view net_name) {
-    for (const auto* pad : find_all_pads(pcb, ref, pad_num)) {
-        if (is_power_pad(*pad, net_name)) return true;
-    }
-    return false;
-}
-
 bool pad_less(const BusEndpointPad& a, const BusEndpointPad& b) {
-    return std::make_tuple(a.ref, round_nm(a.pos_um.x), round_nm(a.pos_um.y), a.pin) <
-           std::make_tuple(b.ref, round_nm(b.pos_um.x), round_nm(b.pos_um.y), b.pin);
+    return std::make_tuple(a.ref, round_nm(a.pos_um.x), round_nm(a.pos_um.y), a.pin,
+                           a.pos_um.x, a.pos_um.y, a.preferred_layer) <
+           std::make_tuple(b.ref, round_nm(b.pos_um.x), round_nm(b.pos_um.y), b.pin,
+                           b.pos_um.x, b.pos_um.y, b.preferred_layer);
 }
 
 // Compute common net prefix for deterministic cluster naming, or fall back to "BUS_<id>".
@@ -661,20 +562,20 @@ void compute_combined_net_metrics(const KiCadPcb& pcb, const WorkingPadNetMap& p
             const PadKey key{fp.reference, pad.pad_number};
             auto it = pad_nets.find(key);
             const std::string& cur_net = (it != pad_nets.end()) ? it->second : pad.net_name;
-            if (active_nets.count(cur_net)) {
-                net_pts[cur_net].push_back(pad.position_um);
-            }
+            if (!cur_net.empty()) net_pts[cur_net].push_back(pad.position_um);
         }
     }
 
-    std::vector<std::pair<Vec2, Vec2>> segs;
+    // Only affected nets contribute length. A crossing counts if either net is affected.
+    std::vector<std::pair<Vec2, Vec2>> affected, fixed;
     for (auto& [net_name, pts] : net_pts) {
-        (void)net_name;
+        const bool active = active_nets.contains(net_name);
+        auto& segs = active ? affected : fixed;
         if (pts.size() < 2) continue;
         std::sort(pts.begin(), pts.end(), [](Vec2 a, Vec2 b) { return compare_point_full(a, b) < 0; });
         if (pts.size() == 2) {
             segs.push_back({pts[0], pts[1]});
-            out_wirelength_um += norm(pts[1] - pts[0]);
+            if (active) out_wirelength_um += norm(pts[1] - pts[0]);
             continue;
         }
         // Deterministic Prim MST for >2-pin nets.
@@ -699,7 +600,7 @@ void compute_combined_net_metrics(const KiCadPcb& pcb, const WorkingPadNetMap& p
             if (pick == n) break;
             in_tree[pick] = true;
             segs.push_back({pts[parent[pick]], pts[pick]});
-            out_wirelength_um += pick_d;
+            if (active) out_wirelength_um += pick_d;
             for (std::size_t i = 0; i < n; ++i) {
                 if (!in_tree[i]) {
                     const double d = norm(pts[i] - pts[pick]);
@@ -712,11 +613,13 @@ void compute_combined_net_metrics(const KiCadPcb& pcb, const WorkingPadNetMap& p
         }
     }
 
-    for (std::size_t i = 0; i < segs.size(); ++i) {
-        for (std::size_t j = i + 1; j < segs.size(); ++j) {
-            if (strict_segments_cross(segs[i].first, segs[i].second, segs[j].first, segs[j].second)) {
-                ++out_crossings;
-            }
+    for (std::size_t i = 0; i < affected.size(); ++i) {
+        const auto& [a, b] = affected[i];
+        for (std::size_t j = i + 1; j < affected.size(); ++j) {
+            if (strict_segments_cross(a, b, affected[j].first, affected[j].second)) ++out_crossings;
+        }
+        for (const auto& [c, d] : fixed) {
+            if (strict_segments_cross(a, b, c, d)) ++out_crossings;
         }
     }
 }
@@ -806,6 +709,61 @@ double channel_wirelength(const std::vector<ChannelSlot>& channels,
     return total;
 }
 
+using SwapSegment = std::pair<Vec2, Vec2>;
+
+// Each slot has one segment for a pin or two for a channel. Only the two
+// selected slots change. Count each internal and mutual crossing once.
+template <std::size_t N, typename Segments>
+void refine_assignment(std::vector<int>& assign, const PinSwapOptions& opt, const Segments& segments) {
+    const std::size_t k = assign.size();
+    auto score = [&](std::size_t i, std::size_t j) {
+        const auto left = segments(i, static_cast<std::size_t>(assign[i]));
+        const auto right = segments(j, static_cast<std::size_t>(assign[j]));
+        std::array<SwapSegment, 2 * N> moved;
+        std::copy(right.begin(), right.end(), std::copy(left.begin(), left.end(), moved.begin()));
+        int crossings = 0;
+        double length = 0.0;
+        for (std::size_t u = 0; u < moved.size(); ++u) {
+            const auto& [a, b] = moved[u];
+            length += norm(a - b);
+            for (std::size_t v = 0; v < u; ++v) {
+                if (strict_segments_cross(a, b, moved[v].first, moved[v].second)) ++crossings;
+            }
+        }
+        for (std::size_t t = 0; t < k; ++t) {
+            if (t == i || t == j) continue;
+            for (const auto& [c, d] : segments(t, static_cast<std::size_t>(assign[t]))) {
+                for (const auto& [a, b] : moved) {
+                    if (strict_segments_cross(a, b, c, d)) ++crossings;
+                }
+            }
+        }
+        return std::pair{crossings, length};
+    };
+
+    for (std::size_t pass = 0; pass < k * k; ++pass) {
+        bool improved = false;
+        for (std::size_t i = 0; i < k && !improved; ++i) {
+            for (std::size_t j = i + 1; j < k; ++j) {
+                const auto [before, old_length] = score(i, j);
+                std::swap(assign[i], assign[j]);
+                const auto [after, new_length] = score(i, j);
+                const double delta = new_length - old_length;
+                // Channels prioritize crossings. Single pins also require a lower weighted cost.
+                const bool lower_cost = N == 2 ||
+                                        delta + kCoordEpsUm < opt.crossing_penalty_um * (before - after);
+                if ((after < before && delta <= opt.max_wirelength_increase_for_uncrossing_um && lower_cost) ||
+                    (after == before && delta < -kCoordEpsUm)) {
+                    improved = true;
+                    break;
+                }
+                std::swap(assign[i], assign[j]);
+            }
+        }
+        if (!improved) break;
+    }
+}
+
 std::string footprint_reference_from_sexpr(const KiCadSExpr& fp_node) {
     for (const auto* pn : fp_node.find_all("property")) {
         if (pn->size() >= 3 && !pn->items[1].is_list && !pn->items[2].is_list &&
@@ -865,33 +823,6 @@ bool is_bus_power_pin_type(std::string_view pin_type) {
     return is_power_pin_type(pin_type);
 }
 
-bool is_power_or_ground_net_name(std::string_view net_name) {
-    std::string_view leaf = net_name;
-    const std::size_t slash = leaf.find_last_of('/');
-    if (slash != std::string_view::npos && slash + 1 < leaf.size()) {
-        leaf = leaf.substr(slash + 1);
-    }
-    const std::string up = to_upper_ascii(trim_ascii(leaf));
-    if (up.empty()) return false;
-
-    if (has_power_signal_suffix(up)) return false;
-
-    // 1. Ground / return rails (matches src/power_planes.cpp)
-    static constexpr std::string_view kGroundExact[] = {
-        "GND", "AGND", "DGND", "PGND", "GNDA", "GNDD", "GNDP", "SGND", "CGND", "FGND",
-        "VSS", "AVSS", "DVSS", "VSSA", "VSSD", "0V",   "EARTH", "PE",  "COM",  "RTN", "RETURN",
-    };
-    for (std::string_view g : kGroundExact) {
-        if (up == g) return true;
-    }
-    if (up.find("GND") != std::string::npos || up.find("VSS") != std::string::npos) {
-        return true;
-    }
-
-    // 2. Power supply / voltage-reference rails by canonical naming convention
-    return is_voltage_rail_token(up) || is_named_power_token(up);
-}
-
 int count_bus_inversions(const std::vector<BusMember>& members, Vec2 start_origin, Vec2 end_origin,
                          Vec2 perp, bool same_layer_only) {
     const std::size_t m = members.size();
@@ -931,9 +862,21 @@ int count_bus_segment_crossings(const std::vector<BusMember>& members, bool same
 
 void optimize_bus_stub_layers(BusCluster& cluster, const std::vector<int>& available_layers) {
     cluster.stub_layer_swaps.clear();
-    // Use exact 2D segment crossings on the same layer (handles staggered endpoints accurately).
-    cluster.same_layer_crossings_before =
-        count_bus_segment_crossings(cluster.members, /*same_layer_only=*/true);
+    // The geometry stays fixed when a stub changes layers.
+    const std::size_t m = cluster.members.size();
+    std::vector<std::vector<std::size_t>> crossings(m);
+    cluster.same_layer_crossings_before = 0;
+    for (std::size_t i = 0; i < m; ++i) {
+        const auto& a = cluster.members[i];
+        for (std::size_t j = i + 1; j < m; ++j) {
+            const auto& b = cluster.members[j];
+            if (!strict_segments_cross(a.start_pad.pos_um, a.end_pad.pos_um,
+                                       b.start_pad.pos_um, b.end_pad.pos_um)) continue;
+            crossings[i].push_back(j);
+            crossings[j].push_back(i);
+            if (a.assigned_layer == b.assigned_layer) ++cluster.same_layer_crossings_before;
+        }
+    }
     cluster.same_layer_crossings_after = cluster.same_layer_crossings_before;
     cluster.vias_saved_estimate = 0;
 
@@ -943,8 +886,16 @@ void optimize_bus_stub_layers(BusCluster& cluster, const std::vector<int>& avail
     layers.erase(std::unique(layers.begin(), layers.end()), layers.end());
     if (layers.size() < 2 || cluster.members.size() < 2) return;
 
-    const std::size_t m = cluster.members.size();
     int cur_crossings = cluster.same_layer_crossings_before;
+    auto layer_delta = [&](std::size_t i, int layer, std::size_t partner) {
+        int delta = 0;
+        for (std::size_t j : crossings[i]) {
+            if (j == partner) continue;  // A swap preserves the mutual layer difference.
+            const int other = cluster.members[j].assigned_layer;
+            delta += (other == layer) - (other == cluster.members[i].assigned_layer);
+        }
+        return delta;
+    };
 
     // Step 1: deterministic pairwise stub layer swaps between members currently on different layers.
     bool improved = true;
@@ -959,9 +910,8 @@ void optimize_bus_stub_layers(BusCluster& cluster, const std::vector<int>& avail
         for (std::size_t i = 0; i < m; ++i) {
             for (std::size_t j = i + 1; j < m; ++j) {
                 if (cluster.members[i].assigned_layer == cluster.members[j].assigned_layer) continue;
-                std::swap(cluster.members[i].assigned_layer, cluster.members[j].assigned_layer);
-                const int after = count_bus_segment_crossings(cluster.members, /*same_layer_only=*/true);
-                std::swap(cluster.members[i].assigned_layer, cluster.members[j].assigned_layer);
+                const int after = cur_crossings + layer_delta(i, cluster.members[j].assigned_layer, j) +
+                                  layer_delta(j, cluster.members[i].assigned_layer, i);
                 if (after < best_after) {
                     best_after = after;
                     best_i = i;
@@ -1000,9 +950,7 @@ void optimize_bus_stub_layers(BusCluster& cluster, const std::vector<int>& avail
             const int old_l = cluster.members[idx].assigned_layer;
             for (int cand_l : layers) {
                 if (cand_l == old_l) continue;
-                cluster.members[idx].assigned_layer = cand_l;
-                const int after = count_bus_segment_crossings(cluster.members, /*same_layer_only=*/true);
-                cluster.members[idx].assigned_layer = old_l;
+                const int after = cur_crossings + layer_delta(idx, cand_l, m);
                 if (after < best_after) {
                     best_after = after;
                     best_idx = idx;
@@ -1344,11 +1292,35 @@ double bus_neighbour_attraction_cost(
         cost += lane_dist * params.lane_deviation_weight;
     }
 
-    const double target_pitch = std::max(cluster.lane_pitch_um, member.track_width_um + member.clearance_um);
+    double target_pitch = 0.0;
     double best_neighbour_dist = std::numeric_limits<double>::infinity();
-    for (const auto& path : routed_neighbour_paths) {
+    for (std::size_t i = 0; i < routed_neighbour_paths.size(); ++i) {
+        const auto& path = routed_neighbour_paths[i];
         if (path.empty()) continue;
-        best_neighbour_dist = std::min(best_neighbour_dist, dist_point_polyline_open(pos_um, path));
+        const double d = dist_point_polyline_open(pos_um, path);
+        if (d >= best_neighbour_dist) continue;
+
+        const BusMember* neighbour = nullptr;
+        if (routed_neighbour_paths.size() == cluster.members.size()) {
+            neighbour = &cluster.members[i];
+        } else {
+            // Older callers supply a compact list. Match either path direction to the pad pair.
+            double best = std::numeric_limits<double>::infinity();
+            for (const auto& candidate : cluster.members) {
+                if (candidate.lane_index == member.lane_index) continue;
+                const Vec2 a = candidate.start_pad.pos_um;
+                const Vec2 b = candidate.end_pad.pos_um;
+                const double error = std::min(norm(path.front() - a) + norm(path.back() - b),
+                                              norm(path.front() - b) + norm(path.back() - a));
+                if (error < best) {
+                    best = error;
+                    neighbour = &candidate;
+                }
+            }
+        }
+        if (!neighbour) continue;
+        best_neighbour_dist = d;
+        target_pitch = std::abs(neighbour->lane_offset_um - member.lane_offset_um);
     }
 
     if (std::isfinite(best_neighbour_dist) && best_neighbour_dist <= params.max_neighbour_influence_um) {
@@ -1613,7 +1585,7 @@ std::vector<GuidePolyline> parse_user_guide_polylines(std::string_view pcb_text,
         std::vector<std::vector<std::size_t>> inc(verts.size());
         for (std::size_t ei = 0; ei < edges.size(); ++ei) {
             inc[edges[ei].u].push_back(ei);
-            if (edges[ei].v != edges[ei].u) inc[edges[ei].v].push_back(ei);
+            inc[edges[ei].v].push_back(ei);  // A loop contributes two ends.
         }
 
         std::vector<bool> used(edges.size(), false);
@@ -1649,7 +1621,7 @@ std::vector<GuidePolyline> parse_user_guide_polylines(std::string_view pcb_text,
                         }
                     }
                     cur_v = next_v;
-                    if (cur_v == start_v) break;  // closed loop
+                    if (cur_v == start_v || inc[cur_v].size() != 2) break;
 
                     std::size_t next_e = edges.size();
                     std::size_t unused_cnt = 0;
@@ -1755,12 +1727,12 @@ std::vector<GuidePolyline> parse_user_guide_polylines(std::string_view pcb_text,
     std::vector<bool> label_claimed(labels.size(), false);
     std::vector<bool> guide_tagged(guides.size(), false);
     for (const auto& cand : candidates) {
-        if (guide_tagged[cand.guide_idx]) continue;
         if (!cand.is_bus && label_claimed[cand.label_idx]) continue;
+        if (!cand.is_bus) label_claimed[cand.label_idx] = true;
+        if (guide_tagged[cand.guide_idx]) continue;
         guides[cand.guide_idx].tag = labels[cand.label_idx].text;
         guides[cand.guide_idx].matched_net = strip_label_prefix(labels[cand.label_idx].text);
         guide_tagged[cand.guide_idx] = true;
-        if (!cand.is_bus) label_claimed[cand.label_idx] = true;
     }
 
     return guides;
@@ -2046,19 +2018,32 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
 
     // Initialize working pad-net state from `pcb` so sequential swap groups observe earlier
     // groups' committed assignments (preventing double-swaps on two-ended allow-listed buses).
+    // No permitted swap can move a power pin, so its net stays protected across groups.
+    std::set<std::string> power_nets;
+    std::set<PadKey> power_pads;
     WorkingPadNetMap initial_pad_nets;
     for (const auto& fp : pcb.footprints) {
         for (const auto& pad : fp.pads) {
             initial_pad_nets[{fp.reference, pad.pad_number}] = pad.net_name;
+            if (!opt.allow_power_pins && is_power_pin_type(pad.pin_type)) {
+                power_pads.emplace(fp.reference, pad.pad_number);
+                if (!pad.net_name.empty()) power_nets.insert(pad.net_name);
+            }
         }
     }
     WorkingPadNetMap working_pad_nets = initial_pad_nets;
     std::set<std::string> touched_nets;
 
-    // Canonical order of allow-listed groups by (ref, name).
+    auto protected_pin = [&](const PadKey& key, const std::string& net) {
+        return power_pads.contains(key) ||
+               (!net.empty() && (power_nets.contains(net) || is_power_or_ground_net_name(net)));
+    };
+
+    // Resolve overlaps in the same order even if two groups have the same name.
     std::vector<SwappablePinGroup> groups = allow_list;
     std::sort(groups.begin(), groups.end(), [](const SwappablePinGroup& a, const SwappablePinGroup& b) {
-        return std::tie(a.ref, a.name) < std::tie(b.ref, b.name);
+        return std::tie(a.ref, a.name, a.kind, a.pads, a.channel_pairs, a.allow_channel_flip) <
+               std::tie(b.ref, b.name, b.kind, b.pads, b.channel_pairs, b.allow_channel_flip);
     });
 
     // Build global set of all explicitly allow-listed (ref, pad) keys to check requested candidates.
@@ -2130,9 +2115,8 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
                 }
                 const std::string& net_a = working_pad_nets[{group.ref, pa_num}];
                 const std::string& net_b = working_pad_nets[{group.ref, pb_num}];
-                if (!opt.allow_power_pins &&
-                    (any_physical_pad_is_power(pcb, group.ref, pa_num, net_a) ||
-                     any_physical_pad_is_power(pcb, group.ref, pb_num, net_b))) {
+                if (!opt.allow_power_pins && (protected_pin({group.ref, pa_num}, net_a) ||
+                                              protected_pin({group.ref, pb_num}, net_b))) {
                     plan.refusals.push_back({group.name, group.ref, pa_num + "/" + pb_num,
                                              "power/ground pin refused from swapping"});
                     continue;
@@ -2193,40 +2177,16 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
 
             const HungarianResult hung = solve_hungarian(cost);
             std::vector<int> assign = hung.assignment;
+            refine_assignment<2>(assign, opt, [&](std::size_t i, std::size_t j) {
+                const auto& src = channels[j];
+                const bool flip = best_flip_choice[i][j];
+                return std::array<SwapSegment, 2>{{
+                    {channels[i].pos_a_um, flip ? src.target_b_um : src.target_a_um},
+                    {channels[i].pos_b_um, flip ? src.target_a_um : src.target_b_um}}};
+            });
             std::vector<bool> flips(k, false);
             for (std::size_t i = 0; i < k; ++i) {
                 flips[i] = best_flip_choice[i][static_cast<std::size_t>(assign[i])];
-            }
-
-            // 2-opt crossing refinement across channels.
-            bool improved = true;
-            std::size_t guard = 0;
-            while (improved && guard++ < k * k) {
-                improved = false;
-                const int cur_cr = count_channel_crossings(channels, assign, flips);
-                const double cur_wl = channel_wirelength(channels, assign, flips);
-                for (std::size_t i = 0; i < k; ++i) {
-                    for (std::size_t j = i + 1; j < k; ++j) {
-                        std::swap(assign[i], assign[j]);
-                        const bool old_fi = flips[i];
-                        const bool old_fj = flips[j];
-                        flips[i] = best_flip_choice[i][static_cast<std::size_t>(assign[i])];
-                        flips[j] = best_flip_choice[j][static_cast<std::size_t>(assign[j])];
-                        const int new_cr = count_channel_crossings(channels, assign, flips);
-                        const double new_wl = channel_wirelength(channels, assign, flips);
-                        const bool better =
-                            (new_cr < cur_cr && new_wl <= cur_wl + opt.max_wirelength_increase_for_uncrossing_um) ||
-                            (new_cr == cur_cr && new_wl + kCoordEpsUm < cur_wl);
-                        if (better) {
-                            improved = true;
-                            break;
-                        }
-                        std::swap(assign[i], assign[j]);
-                        flips[i] = old_fi;
-                        flips[j] = old_fj;
-                    }
-                    if (improved) break;
-                }
             }
 
             // Validate final acceptance against exact live-board MST wirelength and crossings
@@ -2361,7 +2321,7 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
                 continue;
             }
             const std::string& cur_net = working_pad_nets[{group.ref, pad_num}];
-            if (!opt.allow_power_pins && any_physical_pad_is_power(pcb, group.ref, pad_num, cur_net)) {
+            if (!opt.allow_power_pins && protected_pin({group.ref, pad_num}, cur_net)) {
                 plan.refusals.push_back({group.name, group.ref, pad_num,
                                          "power/ground pin refused from swapping"});
                 continue;
@@ -2422,37 +2382,9 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
             }
             assign = solve_hungarian(cost).assignment;
 
-            // Deterministic 2-opt planar crossing refinement.
-            bool improved = true;
-            std::size_t guard = 0;
-            while (improved && guard++ < k * k) {
-                improved = false;
-                const int cur_cr = count_assignment_crossings(slots, assign);
-                const double cur_wl = assignment_wirelength(slots, assign);
-                const double cur_obj = cur_wl + opt.crossing_penalty_um * static_cast<double>(cur_cr);
-
-                for (std::size_t i = 0; i < k; ++i) {
-                    for (std::size_t j = i + 1; j < k; ++j) {
-                        std::swap(assign[i], assign[j]);
-                        const int new_cr = count_assignment_crossings(slots, assign);
-                        const double new_wl = assignment_wirelength(slots, assign);
-                        const double new_obj =
-                            new_wl + opt.crossing_penalty_um * static_cast<double>(new_cr);
-
-                        const bool better =
-                            (new_cr < cur_cr &&
-                             new_wl <= cur_wl + opt.max_wirelength_increase_for_uncrossing_um &&
-                             new_obj + kCoordEpsUm < cur_obj) ||
-                            (new_cr == cur_cr && new_wl + kCoordEpsUm < cur_wl);
-                        if (better) {
-                            improved = true;
-                            break;
-                        }
-                        std::swap(assign[i], assign[j]);
-                    }
-                    if (improved) break;
-                }
-            }
+            refine_assignment<1>(assign, opt, [&](std::size_t i, std::size_t j) {
+                return std::array<SwapSegment, 1>{{{slots[i].pos_um, slots[j].initial_target_um}}};
+            });
         }
 
         // Validate final acceptance against exact live-board MST wirelength and crossings
@@ -2583,55 +2515,54 @@ std::string format_pin_swap_eco_json(const PinSwapPlan& plan) {
     return os.str();
 }
 
+std::vector<PinFinalAssignment> checked_pin_assignments(const PinSwapPlan& plan,
+                                                        std::vector<std::string>* warnings) {
+    auto fail = [&](const std::string& error) {
+        if (warnings) warnings->push_back(error);
+        throw std::runtime_error(error);
+    };
+    using Change = std::pair<std::string, std::string>;
+    std::map<PadKey, Change> declared, replay;
+    for (const auto& fa : plan.final_assignments) {
+        if (!declared.emplace(PadKey{fa.ref, fa.pad}, Change{fa.old_net, fa.new_net}).second) {
+            fail("conflicting final_assignments for " + fa.ref + "." + fa.pad);
+        }
+    }
+    for (const auto& sw : plan.swaps) {
+        if (sw.pad_a == sw.pad_b || sw.old_net_a != sw.new_net_b || sw.old_net_b != sw.new_net_a) {
+            fail("invalid swap on " + sw.ref + "." + sw.pad_a + " and " + sw.pad_b);
+        }
+        auto apply = [&](const std::string& pad, const std::string& old_net, const std::string& new_net) {
+            auto [it, inserted] = replay.try_emplace({sw.ref, pad}, old_net, new_net);
+            if (!inserted && it->second.second != old_net) {
+                fail("inconsistent swap sequence on " + sw.ref + "." + pad);
+            }
+            it->second.second = new_net;
+        };
+        apply(sw.pad_a, sw.old_net_a, sw.new_net_a);
+        apply(sw.pad_b, sw.old_net_b, sw.new_net_b);
+    }
+    // A sequence can return a pad to its original net. Only net changes need a patch.
+    auto unchanged = [](const auto& entry) { return entry.second.first == entry.second.second; };
+    std::erase_if(declared, unchanged);
+    std::erase_if(replay, unchanged);
+    if (!plan.swaps.empty() && !plan.final_assignments.empty() && replay != declared) {
+        fail("swap sequence does not match final_assignments");
+    }
+    std::vector<PinFinalAssignment> result;
+    for (const auto& [key, change] : plan.swaps.empty() ? declared : replay) {
+        result.push_back({key.first, key.second, change.first, change.second});
+    }
+    return result;
+}
+
 std::string apply_pin_swaps_to_pcb_text(std::string_view pcb_text, const PinSwapPlan& plan,
                                         std::vector<std::string>* warnings,
                                         bool allow_routed_pads) {
-    struct TargetSpec {
-        std::string expected_old_net;
-        std::string new_net;
-    };
-    std::map<PadKey, TargetSpec> targets;
+    std::map<PadKey, PinFinalAssignment> targets;
+    for (const auto& fa : checked_pin_assignments(plan, warnings)) targets.emplace(PadKey{fa.ref, fa.pad}, fa);
     std::vector<std::string> errors;
-
-    if (!plan.final_assignments.empty()) {
-        for (const auto& fa : plan.final_assignments) {
-            if (fa.old_net == fa.new_net) continue;
-            const PadKey key{fa.ref, fa.pad};
-            auto it = targets.find(key);
-            if (it != targets.end()) {
-                errors.push_back("conflicting final_assignments for " + fa.ref + "." + fa.pad);
-                continue;
-            }
-            targets.emplace(key, TargetSpec{fa.old_net, fa.new_net});
-        }
-    } else if (!plan.swaps.empty()) {
-        std::map<PadKey, std::string> init_net;
-        std::map<PadKey, std::string> cur_net;
-        for (const auto& sw : plan.swaps) {
-            auto apply_half = [&](const std::string& pad_num, const std::string& old_n, const std::string& new_n) {
-                const PadKey key{sw.ref, pad_num};
-                if (init_net.find(key) == init_net.end()) {
-                    init_net[key] = old_n;
-                    cur_net[key] = new_n;
-                } else {
-                    if (cur_net[key] != old_n) {
-                        errors.push_back("inconsistent swap sequence on " + sw.ref + "." + pad_num +
-                                         ": expected '" + cur_net[key] + "', got '" + old_n + "'");
-                    }
-                    cur_net[key] = new_n;
-                }
-            };
-            apply_half(sw.pad_a, sw.old_net_a, sw.new_net_a);
-            apply_half(sw.pad_b, sw.old_net_b, sw.new_net_b);
-        }
-        for (const auto& [key, final_n] : cur_net) {
-            if (init_net[key] != final_n) {
-                targets.emplace(key, TargetSpec{init_net[key], final_n});
-            }
-        }
-    }
-
-    if (targets.empty() && errors.empty()) return std::string(pcb_text);
+    if (targets.empty()) return std::string(pcb_text);
 
     KiCadSExpr root = parse_kicad_sexpr(pcb_text);
     std::optional<KiCadPcb> parsed_pcb;
@@ -2684,7 +2615,7 @@ std::string apply_pin_swaps_to_pcb_text(std::string_view pcb_text, const PinSwap
             if (it == targets.end()) continue;
 
             matched_keys.insert(key);
-            const TargetSpec& spec = it->second;
+            const PinFinalAssignment& spec = it->second;
             const auto* net_node = padn->find("net");
 
             // Extract current pad net name from the S-expression for stale-plan verification.
@@ -2713,9 +2644,9 @@ std::string apply_pin_swaps_to_pcb_text(std::string_view pcb_text, const PinSwap
                 }
             }
 
-            if (actual_old_net != spec.expected_old_net) {
+            if (actual_old_net != spec.old_net) {
                 errors.push_back("stale swap plan on " + ref + "." + pad_num + ": expected old_net '" +
-                                 spec.expected_old_net + "', found '" + actual_old_net + "'");
+                                 spec.old_net + "', found '" + actual_old_net + "'");
                 continue;
             }
 

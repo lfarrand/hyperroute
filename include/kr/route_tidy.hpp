@@ -200,6 +200,7 @@ struct ArcFilletStats {
     int corners_considered = 0;
     int corners_filleted = 0;
     int corners_rejected = 0;
+    int tangent_paths = 0;
     int arcs_created = 0;
     int ses_chords_total = 0;
     double max_chord_error_um = 0.0;

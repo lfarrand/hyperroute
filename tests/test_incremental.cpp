@@ -673,6 +673,11 @@ const std::string manual_json = R"({
 
 TEST_CASE("checked manual paths and via join the pads and survive a local rip-up", "[incremental][manual][preroute]") {
     Board b = manual_board();
+    SECTION("The through via has explicit bounds") {}
+    SECTION("The through via has default bounds") {
+        REQUIRE(b.vias.size() == 1);
+        b.vias[0].top = b.vias[0].bot = 0;
+    }
     detail::apply_preroute_json(b, manual_json, opts());
     REQUIRE(b.fixed_wires.size() == 3);
     REQUIRE(b.fixed_vias.size() == 1);
@@ -752,7 +757,8 @@ TEST_CASE("manual copper errors identify the JSON field and commit nothing", "[i
     reject(R"({"schema_version":1,"paths":[null],"vias":[]})", "$.paths[0]");
     reject(R"({"schema_version":1,"paths":[],"vias":[{"locked":1}]})", "$.vias[0].locked");
     change("\"at\":[7000,4000]", "\"at\":[-100,4000]", "$.vias[0]");
-    b.vias.front().bot = b.vias.front().top;
+    // An explicit single layer cannot connect the two sides. Legacy 0/0 means through.
+    b.vias.front().layer_from = b.vias.front().layer_to = 0;
     reject(manual_json, "$.vias[0].padstack");
     b.nets[net_of(b, "A")].min_width = 260;
     reject(manual_json, "$.paths[0].width_um");
@@ -860,4 +866,31 @@ TEST_CASE("box edges keep millimetre DSN copper after conversion to micrometres"
     check({2007, -4004, 4004, -2007}, Removal::Kept);
     check({2006.9, -4004.1, 4004.1, -2006.9}, Removal::Rerouted);
     check({2007.1, -4003.9, 4003.9, -2007.1}, Removal::Kept);
+}
+
+TEST_CASE("A default through via joins both layers after normalization", "[existing][incremental][item576]") {
+    BoardSpec spec;
+    spec.comps = {{"SMD1", "S1", 2000, 5000}, {"SMD1", "S2", 12000, 5000}};
+    spec.nets = {{"A", {"S1-1", "S2-1"}}};
+    Board b = read_dsn(make_dsn(spec));
+    const int n = net_of(b, "A");
+    b.pads[pad_of(b, "S2")].copper.front().layer = 1;
+    b.vias = {{"through", 600, 300}};
+    b.fixed_vias = {{n, 0, {7000, 5000}}};
+    b.fixed_wires = {{n, 0, 250, {{2000, 5000}, {7000, 5000}}, true},
+                     {n, 1, 250, {{7001, 5000}, {12000, 5000}}}};
+    REQUIRE(detail::normalize_existing_copper(b).endpoints_snapped_to_via == 1);
+    auto options = opts();
+    options.drop_dangling = true;
+    options.threads = 2;
+    const auto result = route_board(b, options);
+    CHECK(result.connections_existing == 1);
+    CHECK(result.removed_copper.empty());
+    CHECK(copper_connected(b, result, n, true));
+    CHECK(verify_routes(b, result, options).empty());
+    options.threads = 1;
+    std::ostringstream serial, parallel;
+    write_ses(parallel, b, result, "t.ses", "t.dsn");
+    write_ses(serial, b, route_board(b, options), "t.ses", "t.dsn");
+    CHECK(serial.str() == parallel.str());
 }

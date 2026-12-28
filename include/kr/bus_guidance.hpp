@@ -173,6 +173,8 @@ struct BusAttractionParams {
     double max_neighbour_influence_um = 2000.0;
 };
 
+// Index paths by cluster member. Leave unrouted lanes and the current lane empty.
+// For a compact list, the endpoint pairs identify the neighbours.
 double bus_neighbour_attraction_cost(
     Vec2 pos_um, const BusMember& member, const BusCluster& cluster,
     const std::vector<std::vector<Vec2>>& routed_neighbour_paths,
@@ -362,6 +364,11 @@ PinSwapPlan optimize_pin_swaps(const KiCadPcb& pcb,
 
 // Emit a deterministic, schema_version=1 machine-readable ECO swap JSON report.
 std::string format_pin_swap_eco_json(const PinSwapPlan& plan);
+
+// Replay the swaps and check that the two lists agree if both are present.
+// Throw std::runtime_error before either board writer can apply a partial plan.
+std::vector<PinFinalAssignment> checked_pin_assignments(const PinSwapPlan& plan,
+                                                        std::vector<std::string>* warnings = nullptr);
 
 // Losslessly rewrite ONLY the swapped pads' `(net ...)` tokens in `.kicad_pcb` text,
 // preserving every unrelated byte verbatim (supports both KiCad 10 named nets and

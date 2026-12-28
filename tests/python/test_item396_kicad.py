@@ -108,7 +108,7 @@ class PourConnections(unittest.TestCase):
                 ("partial", zone(1, 14), 1, 1),
                 ("cutout", zone(1, 23, cutout), 1, None),
                 ("missing", zone(1, 23, connect="no"), 2, 2),
-                ("overlap", zone(1, 15) + zone(14, 23), 0, 1)):
+                ("overlap", zone(1, 15) + zone(14, 23), 0, 2)):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 source, dsn = root / "board.kicad_pcb", root / "board.dsn"
@@ -132,9 +132,15 @@ class PourConnections(unittest.TestCase):
                 root = Path(tmp)
                 source, dsn, ses = root / "test.kicad_pcb", root / "test.dsn", root / "out.ses"
                 report, audit, stages = (root / f"{name}.json" for name in ("route", "audit", "stages"))
-                # Two zones hide the link from the outline estimate. The native stage can keep the second route.
-                spans = [(1, 10), (9, 23)] if mode == "native" else [(1, 23)]
-                pours = "".join(zone(a, b, layer="B.Cu", top=5, bottom=7) for a, b in spans)
+                # A track-only keepout blocks the DSN outline estimate while KiCad refills the pour cleanly,
+                # so the native stage keeps the second route until refill verification checks it.
+                track_ko = (
+                    '(zone (net 0) (net_name "") (layer "B.Cu") (hatch edge 0.5)'
+                    ' (keepout (tracks not_allowed) (vias allowed) (pads allowed)'
+                    ' (copperpour allowed) (footprints allowed))'
+                    ' (polygon (pts (xy 5.5 4.5) (xy 6.5 4.5) (xy 6.5 7.5) (xy 5.5 7.5))))'
+                ) if mode == "native" else ""
+                pours = zone(1, 23, layer="B.Cu", top=5, bottom=7) + track_ko
                 source.write_text(board(pads + pours, pad_width=7.1, pad_net=""))
                 self.assertEqual(self.refill(source), 1)
                 rt.export_for_routing(str(source), str(dsn))
@@ -214,7 +220,7 @@ class PourConnections(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(data["pour_connections"], result["pour_connections"])
             row, = result["pour_connections"]
-            self.assertEqual((row["estimated"], row["verified"]), (1, 2))
+            self.assertEqual((row["estimated"], row["verified"]), (2, 2))
 
     def test_stale_fill(self):
         with tempfile.TemporaryDirectory() as tmp:

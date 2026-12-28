@@ -127,6 +127,17 @@ struct CheckResult {
     int findings_count = 0;
 };
 
+struct PairUncoupledTotal {
+    std::string rule;
+    std::string severity;
+    std::optional<double> limit_um;
+    double length_p_um = 0.0;
+    double length_n_um = 0.0;
+    double credited_n_um = 0.0;
+    double total_um = 0.0;
+    CheckResult check;
+};
+
 struct PeakMismatchLocation {
     bool valid = false;
     double signed_value = 0.0;  // um for length peak, ps for delay peak (P minus N)
@@ -271,6 +282,7 @@ enum class InspectorFindingKind {
     SplitReferencePlane,
     TrunkWidthViolation,
     UncoupledRunExceeded,
+    UncoupledTotalExceeded,
     UnpermittedViaTransition,
 };
 
@@ -353,6 +365,7 @@ struct DiffPairInspectReport {
     CheckResult check_length_skew;
     CheckResult check_delay_skew;
     CheckResult check_uncoupled_length;
+    std::vector<PairUncoupledTotal> uncoupled_totals;
     CheckResult check_trunk_and_breakout;
     CheckResult check_impedance_band;
     CheckResult check_reference_copper;

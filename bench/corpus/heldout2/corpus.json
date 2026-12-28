@@ -1,0 +1,651 @@
+{
+ "schema": 1,
+ "synthetic": false,
+ "source": "Item 284 sealed public KiCad boards. See manifest.json for the Item 134 access rule and upstream licences.",
+ "boards": [
+  {
+   "board": "AnothaOne_2",
+   "file": "real/AnothaOne_2.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "ByteSizedEncoderDecoder",
+   "file": "real/ByteSizedEncoderDecoder.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.25,
+   "pours": {
+    "zones": 0,
+    "nets": []
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "DoughLee2",
+   "file": "real/DoughLee2.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.2,
+     "patterns": 7
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 3,
+    "nets": [
+     "+3.3V",
+     "GND",
+     "PFAN+"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "HW_Radar",
+   "file": "real/HW_Radar.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.25,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.25,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 15,
+    "nets": [
+     "+3V0",
+     "+5V",
+     "GND",
+     "Net-(U8-NC1)",
+     "Net-(U8-NC2)",
+     "Net-(U8-NO1)",
+     "Net-(U8-NO2)",
+     "RADAR_I_1",
+     "RADAR_I_2",
+     "RADAR_OUT_I",
+     "RADAR_OUT_Q",
+     "RADAR_Q_1",
+     "RADAR_Q_2"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "Plant1337",
+   "file": "real/Plant1337.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.2,
+     "patterns": 7
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 3,
+    "nets": [
+     "+3.3V",
+     "+5V",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "RP2040_Fan_Controller",
+   "file": "real/RP2040_Fan_Controller.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 4,
+    "nets": [
+     "+12V",
+     "ADC_GND",
+     "ADC_VREF",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "chaos_papagali",
+   "file": "real/chaos_papagali.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 2,
+    "nets": [
+     "GNDREF"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "diy-ert",
+   "file": "real/diy-ert.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 1,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "esp-led-dimmer",
+   "file": "real/esp-led-dimmer.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.5,
+     "clearance_mm": 0.3,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.3,
+   "widest_track_mm": 0.5,
+   "pours": {
+    "zones": 2,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "flight_controller_rev2",
+   "file": "real/flight_controller_rev2.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "Battery",
+     "track_width_mm": 1.2,
+     "clearance_mm": 0.25,
+     "patterns": 2
+    },
+    {
+     "name": "Power3V3",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 1
+    },
+    {
+     "name": "Power5V",
+     "track_width_mm": 0.6,
+     "clearance_mm": 0.2,
+     "patterns": 1
+    },
+    {
+     "name": "Signal",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 12
+    },
+    {
+     "name": "USB",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.25,
+   "widest_track_mm": 1.2,
+   "pours": {
+    "zones": 2,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "mfk5",
+   "file": "real/mfk5.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.35,
+     "clearance_mm": 0.127,
+     "patterns": 3
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.127,
+   "widest_track_mm": 0.35,
+   "pours": {
+    "zones": 2,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "mgm210l_sensor",
+   "file": "real/mgm210l_sensor.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 2,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "progetto",
+   "file": "real/progetto.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "Charge",
+     "track_width_mm": 0.6,
+     "clearance_mm": 0.2,
+     "patterns": 5
+    },
+    {
+     "name": "Power",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.2,
+     "patterns": 2
+    },
+    {
+     "name": "USB",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 4
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.6,
+   "pours": {
+    "zones": 1,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "raspberry-pi-power-hub",
+   "file": "real/raspberry-pi-power-hub.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 5
+    },
+    {
+     "name": "USB",
+     "track_width_mm": 0.2764,
+     "clearance_mm": 0.15,
+     "patterns": 1
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.2764,
+   "pours": {
+    "zones": 3,
+    "nets": [
+     "GND",
+     "Net-(U5-SW)",
+     "VBUS"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "resonant-converter",
+   "file": "real/resonant-converter.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    },
+    {
+     "name": "GND",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 1
+    },
+    {
+     "name": "PWR",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 32,
+    "nets": [
+     "+12V",
+     "+60V",
+     "/+12V_R",
+     "/HS",
+     "/TRAFO_BOT",
+     "/TRAFO_TOP",
+     "GND",
+     "GND_ISO",
+     "Net-(D5-C)",
+     "Net-(D6-C)",
+     "VCCP"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "sht45-qt",
+   "file": "real/sht45-qt.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 2,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "skibidi-usb-c-hub",
+   "file": "real/skibidi-usb-c-hub.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.1,
+     "patterns": 8
+    },
+    {
+     "name": "QSPI",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 1
+    },
+    {
+     "name": "USB 2.0",
+     "track_width_mm": 0.255524,
+     "clearance_mm": 0.1016,
+     "patterns": 4
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.1016,
+   "widest_track_mm": 0.255524,
+   "pours": {
+    "zones": 1,
+    "nets": [
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "stm32_board",
+   "file": "real/stm32_board.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.25,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.25,
+   "pours": {
+    "zones": 4,
+    "nets": [
+     "+3.3V",
+     "GND",
+     "VBUS"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "stm32c5-evaluation-board",
+   "file": "real/stm32c5-evaluation-board.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    },
+    {
+     "name": "GND",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 1
+    },
+    {
+     "name": "PWR",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 1
+    },
+    {
+     "name": "SWD",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 1
+    },
+    {
+     "name": "USB",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 1
+    },
+    {
+     "name": "XTAL",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 2
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.15,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 4,
+    "nets": [
+     "+3V3",
+     "+5VF",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "trailcurrent-tapper",
+   "file": "real/trailcurrent-tapper.kicad_pcb",
+   "layers": 2,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.2,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 7,
+    "nets": [
+     "+3.3V",
+     "GND"
+    ]
+   },
+   "keep_pours": false
+  }
+ ]
+}

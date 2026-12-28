@@ -358,13 +358,13 @@ All 15 gaps have an item. No TopoR run forms part of this audit.
 | 5 | Ball grid array escape | Items 15, 55 and 70 cover the escape planner, lanes and dense arrays. | Item 84 covers complete array boards. |
 | 6 | Copper pours | Item 68 adds native zones, thermal reliefs and plane connections. | Item 17 remains in progress. Item 237 covers isolated copper islands. |
 | 7 | Choice of route by via price | Item 78 selects one portfolio result. | Item 280 lists the Pareto set. Item 498 gives the price intervals and ties on the lower convex hull. |
-| 8 | Minimum and nominal clearance and width | Item 16 separates parallel tracks. Item 99 scales clearance by stage. Item 67 resolves rule limits. | Item 499 applies both values across the board and reports each shortfall. |
+| 8 | Minimum and nominal clearance and width | Item 16 separates parallel tracks. Item 99 scales clearance by stage. Item 67 resolves rule limits. Item 499 adds [track targets](USER_GUIDE.md#track-widths-and-clearances) and reports each shortfall. | No separate item. |
 | 9 | Flexible fixing | Items 6 and 139 protect existing copper. Item 233 removed the trial shove. | Item 500 permits a [single bend move](USER_GUIDE.md#move-one-bend-with-a-topology-lock) through the C++ API. KiCad locks stay rigid. |
 | 10 | Pin and gate swaps | Items 65 and 70 cover board edits and the change report. Items 256 and 259 verify swaps of complete gates. Item 400 edits schematics. | Item 260 covers manual back-annotation. Item 501 applies the verified record to the schematic automatically. |
 | 11 | Permitted layers for each net | Item 67 restricts layers by net or class. | No separate item. |
 | 12 | Complete draft with marked violations | Items 62 and 63 explain open connections and show a route preview. | Item 279 shows one proposal. Item 502 checks all proposals together in a preview without Apply or export. |
 | 13 | Automatic jumpers on a single-sided board | Items 67 and 68 cover layer restrictions and plane connections. A track on a second layer requires copper on that side. | Item 503 inserts physical jumpers and checks the circuit with the parts installed. |
-| 14 | Teardrops, narrow channels, layer widths and regional rules | Items 67 and 68 cover layer and area rules and width reduction. Item 71 adds teardrops. | Item 499 checks the return to nominal width after a narrow channel. |
+| 14 | Teardrops, narrow channels, layer widths and regional rules | Items 67 and 68 cover layer and area rules and width reduction. Item 71 adds teardrops. Item 499 restores nominal width after a narrow channel. | No separate item. |
 | 15 | Placement and motion after routing | Items 42 to 49 and 61 cover placement. Items 6 and 7 cover incremental routing. | Item 504 selects a small automatic move and adjusts the attached tracks. |
 
 **Scope of the geometry work.** [Item 240](../bench/sweeps/2026-12-25_item240-free-angle-open/README.md)

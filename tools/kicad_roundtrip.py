@@ -653,6 +653,20 @@ def seeded_uuids(pcbnew, *paths):
         pcbnew.KIID.SeedGenerator(int.from_bytes(os.urandom(4), "big"))
 
 
+def normalize_board_kicad(path, expected_version="10.0.9"):
+    """Load and re-save a board through KiCad so legacy boards match the target format."""
+    import tempfile
+    pcbnew = _pcbnew()
+    if pcbnew.GetBuildVersion().split("-")[0] != expected_version:
+        raise ValueError(f"Use KiCad {expected_version}")
+    with tempfile.TemporaryDirectory() as tmp, seeded_uuids(pcbnew, str(path)):
+        dest = os.path.join(tmp, "copy.kicad_pcb")
+        if not pcbnew.SaveBoard(dest, pcbnew.LoadBoard(str(path))):
+            raise ValueError("KiCad cannot save the board")
+        with open(dest, "r", encoding="utf-8") as f:
+            return f.read()
+
+
 def prepare(board_path, outdir, keep_pours=False, reader=None):
     if use_no_swig(reader):
         return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,
@@ -1751,9 +1765,9 @@ def new_violations(routed, baseline):
     return new
 
 
-_ITEM_NET = re.compile(r"\[(.*)\]")  # "Pad 2 [GND] of C115 on F.Cu": the net, brackets in it included
-# KiCad writes a net name's awkward characters as {codes} in a session and a DSN, and plainly in
-# a DRC report. Both sides of a comparison go through plain_net_name().
+# Match the net field in "Pad A[1] [BUS[3]] of R[1] on F.Cu". Keep bus indices in the name.
+_ITEM_NET = re.compile(r"(?<!\S)\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?= (?:of|on) |$)")
+# Only DSN names in router reports use these codes. DRC and pour names are plain text.
 _NET_ESCAPES = {"{slash}": "/", "{space}": " ", "{colon}": ":", "{backslash}": "\\", "{dblquote}": '"',
                 "{quote}": "'", "{lt}": "<", "{gt}": ">", "{tab}": "\t", "{return}": "\n", "{brace}": "{"}
 
@@ -1776,7 +1790,7 @@ def open_nets(unconnected_items):
             m = _ITEM_NET.search(item.get("description", ""))
             if m:
                 break
-        name = plain_net_name(m.group(1)) if m else ""
+        name = m.group(1) if m else ""
         nets[name] = nets.get(name, 0) + 1
     return nets
 
@@ -1793,7 +1807,7 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     # A pad off the board (plan item 36) is named in the report with its net: KiCad still
     # counts its connection open, and the router has said why it is.
     told |= {plain_net_name(p.get("net", "")) for p in report.get("off_board_pads", [])}
-    told |= {plain_net_name(n) for n in left_alone}
+    told.update(left_alone)
     return sorted(n for n in open_by_kicad if n not in told)
 
 
@@ -1803,7 +1817,7 @@ DRC_TYPE_CAP = 199
 
 def _copper_key(items, layer):
     # KiCad reports positions in mm to 1 nm. The gap text has less precision.
-    return layer, tuple(sorted((plain_net_name(net), round(x, 6), round(y, 6)) for net, x, y in items))
+    return layer, tuple(sorted((net, round(x, 6), round(y, 6)) for net, x, y in items))
 
 
 def _kicad_key(error):
@@ -1841,8 +1855,8 @@ def compare_clearances(report, routed, baseline):
             result["uncompared"].append({"reason": "unknown_items", "verifier": finding})
             continue
         # The DSN Y axis points up. KiCad reports Y down.
-        key = _copper_key([(finding["net"], finding["x_mm"], -finding["y_mm"]),
-                           (finding["other"], gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
+        key = _copper_key([(plain_net_name(finding["net"]), finding["x_mm"], -finding["y_mm"]),
+                           (plain_net_name(finding["other"]), gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
         pairs.setdefault(key, ([], []))[0].append(finding)
 
     remaining = Counter(baseline["signatures"])
@@ -2993,8 +3007,7 @@ def selected_fab_changes(report):
 def attribute_fab_error(violation, changes):
     """A dimension match explains an error. It never removes the error."""
     kind = violation["type"]
-    nets = sorted({plain_net_name(m[1]) for item in violation["items"]
-                   if (m := _ITEM_NET.search(item["description"]))})
+    nets = sorted({m[1] for item in violation["items"] if (m := _ITEM_NET.search(item["description"]))})
     related = [name for name in nets if name in changes]
     dim = {"track_width": "width", "clearance": "clearance"}.get(kind)
     actual = re.search(r"\bactual (\d+(?:\.\d+)?) mm\b", violation["description"])
@@ -3198,6 +3211,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         rule_options = project_rules(board_path)
     kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
+    kelvin = kind == "template-pcb" and "run-kelvin" in cmd
+    if kelvin and "--source-board" not in cmd:
+        cmd.extend(["--source-board", board_path])
     output = routed if kind == "template-pcb" else ses
     t0 = time.perf_counter()
     code, out, err = run_tree(cmd, route_timeout)
@@ -3240,6 +3256,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         result["provenance"] = build_external_provenance(
             kind, cmd, code, timed_out, elapsed, refill_routed, ok and usable, report_path=report,
         )
+        if kelvin:
+            from kelvin_adapter import classify_result, verified_output
+            ok = code in (0, 2) and verified_output(result["provenance"])
         if result["provenance"].get("outcome") == "time_limit":
             timed_out = True
             result["timed_out"] = True
@@ -3250,20 +3269,22 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             result["error"] = "timeout"
         elif prov_outcome == "build_failure":
             result["error"] = "build_failure"
+        elif prov_outcome in ("unavailable", "network_block_unavailable", "rule_changed", "source_mutated"):
+            result["error"] = prov.get("refusal_reason") or prov_outcome
         elif prov_outcome == "crash":
             sig = prov.get("signal")
             result["error"] = (
                 f"crash (signal {sig})" if sig else f"crash (exit {prov.get('exit_code', code)})"
             )
         else:
-            result["error"] = f"router exited with {code}"
+            result["error"] = prov.get("refusal_reason") or f"router exited with {code}"
             if code > 0 and "-jar" in cmd:
                 java_error = diagnose_java_error(err)
                 if java_error:
                     result["error"] += f": {java_error}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
-        return result
+        return classify_result(result) if kelvin else result
     t_stage = time.perf_counter()
     if kind == "template-pcb":
         finish_routed_board(stripped, routed, reader=reader)
@@ -3331,7 +3352,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         write_run_file(run_file, board_path, router, rule_options, skip + list(router_args), result,
                        [stripped, dsn, ses, report, routed, baseline.get("report", ""), result["drc"].get("report", "")]
                        + [stem + ext for stem in stems for ext in (".kicad_pro", ".kicad_dru")] + schematic)
-    return result
+    return classify_result(result) if kelvin else result
 
 
 def round_trip_share(stages):

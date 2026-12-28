@@ -1559,3 +1559,289 @@ TEST_CASE("The groups of kept copper agree with the distance of each pair of pie
     CHECK(joined > 1000);
     CHECK(alone > 100);
 }
+
+TEST_CASE("Scope regex classes decode escaped bytes and reject invalid bounds", "[existing][item576]") {
+    std::string error;
+    for (const char c : std::string("\n\t\r-]\\")) {
+        CHECK(NetScopeFilter::pattern_matches(R"(re:[\t\n\r\-\]\\])", std::string(1, c), true, &error));
+        CHECK(error.empty());
+    }
+    NetScopeFilter scope;
+    scope.protected_nets = {R"(re:[^\n]+)"};
+    CHECK(scope.net_protected("GND"));
+    CHECK_FALSE(scope.net_protected("G\nD"));
+    CHECK_FALSE(NetScopeFilter::pattern_matches(R"(re:[\t\n\r])", "n"));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:[\t-\r][\w-][\d])", "\n-3"));
+    CHECK(NetScopeFilter::pattern_matches(R"(re:[^\r])", "r"));
+    for (const auto* pattern : {R"(re:[\q])", R"(re:[\1])", R"(re:[a-\x])", R"(re:[\w-z])",
+                                R"(re:[0-\d])", R"(re:[\r-\n])", R"(re:[a-\)"}) {
+        CAPTURE(pattern);
+        CHECK_FALSE(NetScopeFilter::pattern_matches(pattern, "a", true, &error));
+        CHECK_FALSE(error.empty());
+    }
+}
+
+TEST_CASE("Only editable wires move or split, and locked wires remain targets", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "SELECT");
+    b.fixed_wires = {{n, 0, 100, {{2000, 4000}, {5001, 4000}}},
+                     {n, 0, 100, {{5000, 4000}, {9000, 4000}}},
+                     {n, 0, 100, {{7000, 4000}, {7000, 7000}}, true},
+                     {n, 0, 100, {{3000, 4000}, {3000, 7000}}, true}};
+    add_pad(b, "P1", "1", n, {9001, 4000}, 0, Shape::circle({9001, 4000}, 150));
+    add_pad(b, "P2", "1", n, {7000, 7001}, 0, Shape::circle({7000, 7001}, 150));
+    NetScopeFilter scope;
+    scope.fixed_wire_ids = {"free", "z", "a", "b"};
+    scope.fixed_via_ids = {"v", "missing"};
+    scope.locked_copper_ids = {"z", "v", "a", "z", ""};
+    CHECK(scope.via_locked(0));
+    CHECK_FALSE(scope.via_locked(1));
+    CHECK_FALSE(scope.copper_id_locked(""));
+    RouterOptions route;
+    route.only_parts = {"P2"};
+    ExistingNormalizeOptions opt;
+    opt.editable_wires = scope.editable_wires(b, route);
+    CHECK(opt.editable_wires == std::vector<uint8_t>{1, 0, 0, 0});
+    const auto st = detail::normalize_existing_copper(b, opt);
+    CHECK(st.endpoints_snapped_to_wire == 1);
+    CHECK(st.endpoints_snapped_to_pad == 0);
+    CHECK(st.t_joints_split == 1);
+    CHECK(b.fixed_wires[0].pts.back().x == 5000);
+    CHECK(b.fixed_wires[1].pts.size() == 2);
+    CHECK(b.fixed_wires[1].pts.back().x == 9000);
+    CHECK(b.fixed_wires[2].pts.back().y == 7000);
+    CHECK(detail::split_existing_t_joints(b, detail::kTouchTol, opt.editable_wires).t_joints_split == 0);
+
+    route.only_parts.clear();
+    route.only_nets = {"OTHER"};
+    CHECK(scope.editable_wires(b, route)[0] == 0);
+    route.reroute_nets = {"SELECT"};
+    CHECK(scope.editable_wires(b, route)[0] == 1);
+    route.protected_nets = {"SELECT"};
+    CHECK(scope.editable_wires(b, route)[0] == 0);
+    route.protected_nets.clear();
+    scope.exclude_patterns = {"SEL*"};
+    CHECK(scope.editable_wires(b, route)[0] == 0);
+    scope.exclude_patterns.clear();
+    scope.protected_nets = {R"(re:[\q])"};
+    CHECK(scope.editable_wires(b, route)[0] == 0);
+
+    b.fixed_wires[1].locked = true;
+    CHECK(detail::normalize_existing_copper(b).t_joints_split == 0);
+    CHECK(b.fixed_wires[1].pts.back().x == 9000);
+    CHECK(b.fixed_wires[2].pts.back().y == 7000);
+}
+
+TEST_CASE("A snap must keep the clearance to each obstacle", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "A"), foreign = add_net(b, "B");
+    b.fixed_wires.push_back({n, 0, 200, {{2000, 5000}, {8000, 5000}}});
+    add_pad(b, "J1", "1", n, {8000, 5001.5}, 0, Shape::circle({8000, 5001.5}, 50));
+    ExistingNormalizeOptions opt;
+    opt.edge_clearance_um = 700;
+    SECTION("pad clearance floor exceeds the net clearance") {
+        b.pad_clearances.push_back({"pad", foreign, 700, {{0, Shape::circle({8000, 5900}, 100)}}, {}});
+    }
+    SECTION("the hole clearance applies on all layers") {
+        opt.hole_clearance_um = 700;
+        b.pad_clearances.push_back({"hole", foreign, 0, {}, {Shape::circle({8000, 5900}, 100)}});
+    }
+    SECTION("cutout") {
+        b.cutouts.push_back(Shape::rect(7800, 5800, 8200, 6200));
+    }
+    SECTION("outline edge with both endpoints inside") {
+        b.boundaries.front()[2].y = b.boundaries.front()[3].y = 5800;
+    }
+    SECTION("a new crossing of an interior boundary") {
+        b.boundaries.push_back({{7600, 5800}, {7800, 5800}, {7800, 6100}, {7600, 6100}});
+    }
+    SECTION("minimum clearance to a via") {
+        opt.min_clearance_um = 700;
+        b.fixed_vias.push_back({foreign, 0, {8000, 6100}});
+    }
+    CHECK(detail::normalize_existing_copper(b, opt).endpoints_snapped_to_pad == 0);
+    CHECK(b.fixed_wires[0].pts.back().y == 5000);
+    b.pad_clearances.clear();
+    b.cutouts.clear();
+    b.boundaries = minimal_board().boundaries;
+    b.fixed_vias.clear();
+    CHECK(detail::normalize_existing_copper(b, opt).endpoints_snapped_to_pad == 1);
+}
+
+TEST_CASE("A snap must preserve each same-net contact along the segment", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "A");
+    b.fixed_wires.push_back({n, 0, 200, {{2000, 5000}, {8000, 5000}}});
+    add_pad(b, "J1", "1", n, {8000, 5001.5}, 0, Shape::circle({8000, 5001.5}, 50));
+    SECTION("pad") {
+        add_pad(b, "J2", "1", n, {7000, 4801}, 0, Shape::circle({7000, 4801}, 100));
+    }
+    SECTION("locked wire") {
+        b.fixed_wires.push_back({n, 0, 200, {{7000, 2000}, {7000, 4801}}, true});
+    }
+    SECTION("via") {
+        b.fixed_vias.push_back({n, 0, {7000, 4601}});
+    }
+    SECTION("pour") {
+        b.planes.push_back({n, 0, {{7000, 4000}, {7600, 4000}, {7600, 4901}, {7000, 4901}}, {}});
+    }
+    CHECK(detail::normalize_existing_copper(b).endpoints_snapped_to_pad == 0);
+    CHECK(b.fixed_wires[0].pts.back().y == 5000);
+}
+
+TEST_CASE("A pad snap cannot disconnect a branch from its host", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "N");
+    add_pad(b, "J1", "1", n, {2000, 5000}, 0, Shape::circle({2000, 5000}, 200));
+    add_pad(b, "J2", "1", n, {5000, 5251.3}, 0, Shape::circle({5000, 5251.3}, 50));
+    b.fixed_wires = {{n, 0, 250, {{2000, 5000}, {8000, 5000}}},
+                     {n, 0, 250, {{5000, 5249.8}, {5000, 8000}}}};
+    CHECK(detail::normalize_existing_copper(b).endpoints_snapped_to_pad == 0);
+    const auto ec = detail::analyse_existing(b, {}, {});
+    REQUIRE(ec.pad_group[0] >= 0);
+    CHECK(ec.pad_group[0] == ec.pad_group[1]);
+}
+
+TEST_CASE("A wire can leave a keepout that permits its net", "[existing][item576]") {
+    for (auto kind : {Keepout::Kind::Wire, Keepout::Kind::All}) {
+        for (auto source : {Keepout::Source::Other, Keepout::Source::RuleArea}) {
+            CAPTURE(kind, source);
+            Board b = minimal_board();
+            const int n = add_net(b, "N");
+            add_pad(b, "P1", "1", n, {8000, 5001.5}, 0, Shape::circle({8000, 5001.5}, 50));
+            b.fixed_wires.push_back({n, 0, 200, {{2000, 5000}, {8000, 5000}}});
+            Keepout ko{kind, 0, Shape::rect(7000, 4500, 8100, 4901)};
+            ko.allowed_net = n;
+            ko.source = source;
+            b.keepouts.push_back(ko);
+            REQUIRE(detail::normalize_existing_copper(b).endpoints_snapped_to_pad == 1);
+            const auto& pts = b.fixed_wires[0].pts;
+            CHECK(pts.back().y == 5001.5);
+            CHECK(dist_segment_shape(pts.front(), pts.back(), ko.shape) > 100);
+        }
+    }
+}
+
+TEST_CASE("A snap must keep the net clearance to a fixed drill on a layer without copper", "[existing][item576]") {
+    Board b = minimal_board(4);
+    const int n = add_net(b, "N");
+    const int other = add_net(b, "OTHER");
+    add_pad(b, "P1", "1", n, {8000, 5001.5}, 3, Shape::circle({8000, 5001.5}, 50));
+    b.fixed_wires.push_back({n, 3, 200, {{2000, 5000}, {8000, 5000}}});
+    b.vias[0].backdrill_from = 2;
+    b.vias[0].backdrill_to = 3;
+    b.fixed_vias.push_back({other, 0, {7000, 5450}});
+    ExistingNormalizeOptions opt;
+    opt.hole_clearance_um = 100;
+    CHECK(detail::normalize_existing_copper(b, opt).endpoints_snapped_to_pad == 0);
+    b.fixed_vias[0].pos.y += 2;
+    CHECK(detail::normalize_existing_copper(b, opt).endpoints_snapped_to_pad == 1);
+}
+
+TEST_CASE("A single DSN layer stays distinct from the default through span", "[existing][item576]") {
+    BoardSpec s;
+    s.layers = 4;
+    s.comps = {{"SMD1", "S1", 2000, 5000, "back"}};
+    s.nets = {{"N", {"S1-1"}}};
+    s.extra_library = "    (padstack ViaFront (shape (circle F.Cu 600)) (attach off))\n";
+    s.wiring = "    (via ViaFront 7000 5000 (net N))\n"
+               "    (wire (path B.Cu 200 2000 5000 7001 5000) (net N))\n";
+    Board b = read_dsn(make_dsn(s));
+    REQUIRE(b.fixed_vias.size() == 1);
+    const auto& fv = b.fixed_vias.front();
+    CHECK(resolve_via_span(b, fv) == LayerSpan{0, 0});
+    CHECK_FALSE(via_touches_layer(b, fv, 3));
+    CHECK(detail::normalize_existing_copper(b).endpoints_snapped_to_via == 0);
+    int copper = 0;
+    for (const auto& item : detail::build_static_items(b, {})) {
+        if (!item.is_fixed_via) continue;
+        CHECK(item.layer == 0);
+        ++copper;
+    }
+    CHECK(copper == 1);
+    std::ostringstream ses;
+    // Inspection retains the layer. Routing cannot use a via with no layer change.
+    CHECK_THROWS_AS(write_ses(ses, b, {}, "front.ses", "front.dsn"), std::invalid_argument);
+    CHECK(ses.str().empty());
+}
+
+TEST_CASE("Different index sizes and legacy via spans preserve the correct targets", "[existing][item576]") {
+    Board b = minimal_board(4);
+    const int n = add_net(b, "N");
+    b.vias = {{"through", 600, 300}, {"front", 600, 300}};
+    b.vias[1].layer_from = b.vias[1].layer_to = 0;
+    add_pad(b, "P1", "1", n, {2000, 5000}, 3, Shape::circle({2000, 5000}, 250));
+    b.fixed_vias = {{n, 0, {6000, 5000}}, {n, 1, {12000, 5000}}};
+    b.fixed_wires = {{n, 3, 200, {{2001, 5000}, {6001, 5000}}},
+                     {n, 0, 200, {{3000, 5000}, {15000, 5000}}},
+                     {n, 3, 200, {{9000, 5000}, {12001, 5000}}}};
+    const auto stats = detail::normalize_existing_copper(b);
+    CHECK(stats.endpoints_snapped_to_pad == 1);
+    CHECK(stats.endpoints_snapped_to_via == 1);
+    CHECK(stats.t_joints_split == 2);
+    CHECK(b.fixed_wires[0].pts.back().x == 6000);
+    CHECK(b.fixed_wires[2].pts.back().x == 12001);
+    const auto ec = detail::analyse_existing(b, {}, {});
+    REQUIRE(ec.pad_group[0] >= 0);
+    CHECK(ec.pad_group[0] == ec.via_group[0]);
+    CHECK(ec.pad_group[0] == ec.via_group[1]);
+    CHECK(ec.seg_group.back() == -1);
+}
+
+TEST_CASE("A single-pad ring survives only if its segment reaches the pour", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "GND");
+    add_pad(b, "J1", "1", n, {2000, 3000}, 0, Shape::circle({2000, 3000}, 300));
+    b.fixed_wires.push_back({n, 0, 200, {{2000, 3000}, {9000, 3000}, {9000, 7000}, {2000, 7000}, {2000, 3000}}});
+    b.planes.push_back({n, 0, {{4000, 6000}, {6000, 6000}, {6000, 8000}, {4000, 8000}}, {}});
+    const auto kept = detail::analyse_existing(b, {}, {1});
+    CHECK(kept.seg_removed == std::vector<Removal>(4, Removal::Kept));
+    REQUIRE(kept.pad_group[0] >= 0);
+    CHECK(kept.group_pour[kept.pad_group[0]] == 1);
+    b.planes[0].windows = {{{4200, 6400}, {5800, 6400}, {5800, 7600}, {4200, 7600}}};
+    // The solid rim still crosses the wire on both sides of the window.
+    CHECK(detail::analyse_existing(b, {}, {1}).seg_removed == kept.seg_removed);
+    b.planes[0].layer = 1;
+    CHECK(detail::analyse_existing(b, {}, {1}).seg_removed == std::vector<Removal>(4, Removal::Dangling));
+}
+
+TEST_CASE("An edge pad must contain the full off-board sweep", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "N");
+    auto covered = [&](const Shape& trace, const Shape& pad) {
+        EdgePadOutlineWindow w;
+        w.net = n;
+        w.pad_shape = pad;
+        return detail::shape_outline_ok_with_windows(b, {w}, n, 0, false, trace);
+    };
+    // The tangent side crosses y = 0 at x = 1995.01. The three old disks miss this point.
+    const Shape trace = Shape::capsule({2000, 100}, {3000, 0}, 100);
+    CHECK_FALSE(covered(trace, Shape::rect(1998, -150, 3200, 200)));
+    CHECK(covered(trace, Shape::rect(1994, -150, 3200, 200)));
+    CHECK_FALSE(covered(Shape::capsule(trace.b, trace.a, trace.r), Shape::rect(1998, -150, 3200, 200)));
+    CHECK_FALSE(covered(Shape::capsule({5885, 125}, {5750, 0}, 125), Shape::circle({5400, 300}, 610)));
+    // A notch between the old samples leaves the centerline outside the pad.
+    const Shape notch = Shape::polygon({{1000, -500}, {4000, -500}, {4000, -100}, {4200, -100},
+                                        {4200, -500}, {12000, -500}, {12000, 200}, {1000, 200}});
+    CHECK_FALSE(covered(Shape::capsule({2000, -300}, {10000, -300}, 50), notch));
+    CHECK(covered(Shape::capsule({2000, -300}, {10000, -300}, 50), Shape::rect(1000, -500, 12000, 200)));
+    CHECK(covered(Shape::capsule({2000, -300}, {10000, -300}, 0), Shape::rect(1000, -500, 12000, 200)));
+    b.boundaries.push_back({{2800, 15}, {2900, 15}, {2900, 25}, {2800, 25}});
+    CHECK_FALSE(covered(Shape::circle({2850, 100}, 105), Shape::rect(2600, -50, 3100, 5)));
+    // Neither rim intersects the outline. The small disk surrounds only the hole.
+    CHECK(covered(Shape::circle({2850, 150}, 149), Shape::rect(2700, 5, 3000, 40)));
+    CHECK_FALSE(covered(Shape::circle({10000, 5000}, 30000), Shape::rect(-1, -1, 20001, 10001)));
+}
+
+TEST_CASE("A pad across one edge keeps the clearance to the next edge", "[existing][item576]") {
+    Board b = minimal_board();
+    const int n = add_net(b, "N");
+    add_pad(b, "J1", "1", n, {300, 400}, 0, Shape::rect(-100, 200, 700, 600));
+    const auto windows = detail::edge_pad_outline_windows(b, 500);
+    REQUIRE(windows.size() == 1);
+    REQUIRE(windows[0].crosses_outline);
+    CHECK_FALSE(detail::edge_window_exempts(windows, n, 0, false, Shape::circle({300, 250}, 100),
+                                            {0, 0}, {20000, 0}, 500));
+    CHECK(detail::edge_window_exempts(windows, n, 0, false, Shape::circle({300, 300}, 100),
+                                      {0, 0}, {20000, 0}, 500));
+}

@@ -363,7 +363,7 @@ StaticSelectorChoice select_variant_arms(const BoardStaticFeatures& features, in
 RouterOptions make_variant_arm_options(const RouterOptions& base_opt, VariantArmKind kind) {
     RouterOptions opt = base_opt;
     opt.portfolio = kind == VariantArmKind::Portfolio8 ? 8 : 1;
-    opt.pass_rollback = kind == VariantArmKind::PassRollback;
+    opt.pass_rollback = true;
     opt.prune_unroutable = kind == VariantArmKind::PruneUnroutable;
     opt.parallel_astar = kind == VariantArmKind::ParallelAstar;
     opt.global_route = kind == VariantArmKind::GlobalRoute;

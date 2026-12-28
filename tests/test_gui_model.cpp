@@ -344,11 +344,15 @@ TEST_CASE("GUI CLI argument generation, quoting, parsing, and JSON presets round
         REQUIRE(kr::gui_parse_cli_args({"--doctor"}, sp, errs));
         CHECK(kr::gui_build_cli_args(sp) == std::vector<std::string>{"--doctor"});
 
-        REQUIRE(kr::gui_parse_cli_args({"--live=8123", "-v", "--no-incremental"}, sp, errs));
+        REQUIRE(kr::gui_parse_cli_args({"--live=8123", "-v", "--no-incremental", "--no-pass-rollback"}, sp, errs));
         CHECK(sp.value("live").bool_val);
         CHECK(sp.value("live_port").int_val == 8123);
         CHECK(sp.value("verbose").bool_val);
         CHECK(sp.value("incremental").tri_val == kr::GuiTriState::Off);
+        CHECK_FALSE(sp.value("pass_rollback").bool_val);
+        CHECK(kr::gui_build_cli_args(sp) ==
+              std::vector<std::string>{"--verbose", "--no-incremental", "--no-pass-rollback", "--live", "--live-port",
+                                       "8123"});
 
         REQUIRE(kr::gui_parse_cli_args({"--board-facts", "--", "board.kicad_pcb"}, sp, errs));
         CHECK(kr::gui_build_cli_args(sp) == std::vector<std::string>{"--board-facts", "board.kicad_pcb"});

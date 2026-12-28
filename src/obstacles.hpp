@@ -472,6 +472,8 @@ struct PolicyContext {
 
     static PolicyContext build(const Board& b, const RouterOptions& opt,
                                const EscalatedNetFloorMap* escalated = nullptr);
+    // Use the same class names and aliases as the keep-away and width policies.
+    std::vector<uint8_t> class_members(const Board& b, const std::string& pattern) const;
 
     // Exact Board (DSN Y-up) <-> KiCad / DruRuleEngine (Y-down) coordinate transform.
     static inline Vec2 to_kicad(Vec2 p) { return {p.x, -p.y}; }

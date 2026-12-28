@@ -18,7 +18,7 @@ from bench import DEMOS
 NAMES = {"hyperroute": "HyperRoute", "freerouting": "Freerouting", "fastroute": "fastroute",
          "autoroute": "AutoRoute", "krt": "KiCad Routing Tools", "pcb-routing": "pcb-routing",
          "tscircuit": "tscircuit", "tracemaker": "TraceMaker", "gpuroute": "gpuroute",
-         "topola": "Topola", "gridless": "GridLess"}
+         "topola": "Topola", "gridless": "GridLess", "kelvin": "Kelvin"}
 
 
 def suites():
@@ -85,7 +85,8 @@ def summarize(boards, rows):
             result.scored += 1
             result.routed += score["routed"]
             result.errors += len(row["new_violations"])
-            result.clean += int(score["routed"] == score["connections"] and not row["new_violations"])
+            result.clean += int(score["routed"] == score["connections"] and not row["new_violations"]
+                                and (label != "kelvin" or row.get("status") == "complete"))
             result.tracks += row["copper"]["tracks"]
             result.vias += row["copper"]["vias"]
     if not any(r.scored for name, r in results.items() if name != "hyperroute"):
@@ -100,7 +101,7 @@ def render(groups, revision, run_url):
     height = header + len(groups) * panel + 87
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
            f'width="{width}" height="{height}" role="img" aria-labelledby="title desc">',
-           '<title id="title">HyperRoute and ten other autorouters</title>',
+           '<title id="title">HyperRoute and eleven other autorouters</title>',
            '<desc id="desc">KiCad connections, clean boards, new DRC errors, timeouts and routing time. '
            'The accompanying table gives the values and versions.</desc>',
            '<rect width="100%" height="100%" fill="#ffffff"/>',

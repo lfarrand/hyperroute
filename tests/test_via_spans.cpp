@@ -21,6 +21,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/via_spans.hpp"
+#include "existing.hpp"
 #include "obstacles.hpp"
 #include "region_oracle.hpp"
 #include "route_checks.hpp"
@@ -111,6 +112,7 @@ int add_via_padstack(Board& b, const std::string& name, double dia, double drill
     vp.plugged_or_capped = plugged;
     vp.backdrill_from = bd_from;
     vp.backdrill_to = bd_to;
+    if (bd_from >= 0 && bd_to >= 0) vp.backdrill_diameter = drill + 50;
     b.vias.push_back(std::move(vp));
     return static_cast<int>(b.vias.size()) - 1;
 }
@@ -167,6 +169,38 @@ static void check_glasgow_transition(bool save_sessions) {
     check("through.ses", true);
     route.vias.back().padstack = blind;  // The via stops at In2.Cu.
     check("blind.ses", false);
+}
+
+TEST_CASE("Fixed vias use the same legacy span in the verifier and both writers", "[via_spans][item576]") {
+    Board b = make_multilayer_board(4);
+    const int net = add_net(b, "N");
+    b.vias.push_back({"Legacy", 600, 300, 0, 0});
+    b.fixed_vias.push_back({net, 0, {8000, 6000}});
+    const auto& fv = b.fixed_vias.front();
+    for (LayerSpan span : {LayerSpan{0, 3}, LayerSpan{0, 1}, LayerSpan{1, 2}}) {
+        CAPTURE(span.from, span.to);
+        if (!span.is_full_through(4)) {
+            b.vias[0].top = span.from;
+            b.vias[0].bot = span.to;
+        }
+        CHECK(resolve_via_span(b, b.vias[0]) == span);
+        CHECK(effective_via_span(b, fv) == span);
+        CHECK(is_through_only_board(b) == span.is_full_through(4));
+        CHECK(validate_via_span_rules(b).empty());
+        const auto via = make_kicad_via(b, net, 0, fv.pos, false);
+        std::ostringstream ses;
+        write_ses(ses, b, {}, "legacy.ses", "legacy.dsn");
+        for (int l = 0; l < 4; ++l) {
+            const auto& name = b.layers[static_cast<std::size_t>(l)].name;
+            CHECK(via_touches_layer(b, fv, l) == span.contains(l));
+            CHECK((ses.str().find("(shape (circle " + name + " ") != std::string::npos) == span.contains(l));
+            CHECK((std::find(via.span_layers.begin(), via.span_layers.end(), name) != via.span_layers.end()) ==
+                  span.contains(l));
+        }
+    }
+    b.fixed_vias[0].layer_from = 1;
+    std::ostringstream invalid;
+    CHECK_THROWS_AS(write_ses(invalid, b, {}, "invalid.ses", "invalid.dsn"), std::invalid_argument);
 }
 
 TEST_CASE("Glasgow: the via must connect the In2.Cu endpoint to the B.Cu bend", "[via_spans][glasgow]") {
@@ -1090,6 +1124,266 @@ TEST_CASE("backdrill, max stub-span, and drill-pair validation rules", "[via_spa
     }
 }
 
+TEST_CASE("The verifier checks each kept fixed via once", "[via_spans][verify][item574]") {
+    Board b = make_multilayer_board(4);
+    const int net = add_net(b, "SIG");
+    const Vec2 xy{10000, 6000};
+    const int u01 = add_via_padstack(b, "U01", 220, 100, ViaKind::Micro, 0, 1);
+    const int u12 = add_via_padstack(b, "U12", 220, 100, ViaKind::Micro, 1, 2);
+    const int u23 = add_via_padstack(b, "U23", 220, 100, ViaKind::Micro, 2, 3);
+    b.fixed_vias = {{net, u23, {4000, 6000}}, {net, u01, xy}, {net, u12, xy}};
+    RouteResult r;
+    r.nets.resize(1);
+    r.fixed_via_removed = {1, 0, 0};
+
+    SECTION("The first kept via completes a three-via stack") {
+        r.nets[net].vias.push_back({u23, xy});
+        CHECK(has_issue_code(validate_via_span_rules(b, r), "microvia_stack_depth"));
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "exceeds max_stacked_microvias"));
+        r.fixed_via_removed[1] = 1;
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+    }
+
+    SECTION("Only the fixed via enters the pad") {
+        add_smd_pad(b, net, "U1", "1", 0, xy);
+        b.via_span_rules.via_in_pad.enforce = true;
+        const auto issues = verify_routes(b, r, clean_opts());
+        REQUIRE(issues.size() == 1);
+        CHECK(has_violation(issues, "via-in-pad forbidden"));
+        r.fixed_via_removed[1] = 1;
+        r.nets[net].vias.push_back({u01, xy});
+        CHECK(verify_routes(b, r, clean_opts()).size() == 1);
+    }
+
+    SECTION("All fixed and routed pairs use the same stack and hole limits") {
+        for (int fixed = 2; fixed >= 0; --fixed) {
+            CAPTURE(fixed);
+            b.fixed_vias.resize(1);
+            r.nets[net].vias.clear();
+            auto place = [&](int count, int ps, Vec2 p) {
+                if (count <= fixed) b.fixed_vias.push_back({net, ps, p});
+                else r.nets[net].vias.push_back({ps, p});
+            };
+            b.via_span_rules.allow_stacked_microvias = false;
+            place(1, u01, xy);
+            place(2, u12, xy);
+            const auto issues = verify_routes(b, r, clean_opts());
+            REQUIRE(issues.size() == 1);
+            CHECK(has_violation(issues, "stacked micro-vias forbidden"));
+            auto& pos = fixed == 2 ? b.fixed_vias.back().pos : r.nets[net].vias.back().pos;
+            pos.x += 349;
+            CHECK(has_violation(verify_routes(b, r, clean_opts()), "staggered micro-vias too close"));
+            pos.x += 1;
+            CHECK(verify_routes(b, r, clean_opts()).empty());
+        }
+    }
+
+    SECTION("A class limit reaches across spatial index cells") {
+        DrillPairRule rule;
+        rule.kind = ViaKind::Micro;
+        rule.layer_from = 0;
+        rule.layer_to = 1;
+        rule.net_class = "Default";
+        rule.min_stagger_um = 4200;
+        b.via_span_rules.drill_pairs = {rule};
+        b.fixed_vias.back().pos.x += 4199;
+        CHECK(has_issue_code(validate_via_span_rules(b, r), "microvia_stagger"));
+        b.fixed_vias.back().pos.x += 1;
+        CHECK(validate_via_span_rules(b, r).empty());
+    }
+
+    SECTION("The two vias share the only contact on L1") {
+        b.via_span_rules.max_stub_layers = 0;
+        add_smd_pad(b, net, "U1", "1", 0, {4000, 6000});
+        add_smd_pad(b, net, "U2", "1", 2, {16000, 6000});
+        r.nets[net].wires = {{0, 200, {{4000, 6000}, xy}}, {2, 200, {xy, {16000, 6000}}}};
+        CHECK(krtest::copper_connected(b, r, net, true));
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        r.fixed_via_removed.back() = 1;
+        CHECK(has_issue_code(validate_via_span_rules(b, r), "stub_span"));
+        r.nets[net].vias.push_back({u12, xy});
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        CHECK(krtest::copper_connected(b, r, net, true));
+    }
+}
+
+TEST_CASE("Drill-pair limits apply to all classes of a net", "[via_spans][verify][item574]") {
+    Board b = make_multilayer_board(4);
+    const int net = add_net(b, "CLK", 150, 150, "HDI,HS");
+    const int ps = add_via_padstack(b, "TH", 300, 100, ViaKind::Through, 0, 3);
+    b.fixed_vias.push_back({net, ps, {10000, 6000}});
+    DrillPairRule global, hdi, hs;
+    global.min_diameter_um = 350;
+    hdi.net_class = "HDI";
+    hdi.min_diameter_um = 250;
+    hs.net_class = "HS";
+    hs.min_drill_um = 125;
+    auto& rules = b.via_span_rules;
+    rules.drill_pairs = {global, hdi, hs};
+    for (int i = 0; i < 2; ++i) {
+        const auto issues = validate_via_span_rules(b);
+        CHECK(has_issue_code(issues, "via_diameter_too_small"));
+        CHECK(has_issue_code(issues, "via_drill_too_small"));
+        std::reverse(rules.drill_pairs.begin(), rules.drill_pairs.end());
+    }
+    b.vias[ps].diameter = 350;
+    b.vias[ps].drill = 0;
+    CHECK(has_issue_code(validate_via_span_rules(b), "via_drill_too_small"));
+    CHECK(has_violation(verify_routes(b, {}, clean_opts()), "drill diameter is unknown"));
+    b.vias[ps].drill = 125;
+    CHECK(validate_via_span_rules(b).empty());
+
+    SECTION("Both physical limits require a positive finite dielectric thickness") {
+        for (bool pair : {false, true}) {
+            rules.max_stub_um = pair ? -1 : 0;
+            rules.drill_pairs.back().max_stub_um = pair ? 0 : -1;
+            for (double t : {0.0, -1.0, std::numeric_limits<double>::infinity(),
+                             std::numeric_limits<double>::quiet_NaN()}) {
+                rules.dielectric_thickness_um = t;
+                CHECK(has_issue_code(validate_via_span_rules(b), "invalid_rule"));
+                CHECK(has_violation(verify_routes(b, {}, clean_opts()), "dielectric_thickness_um"));
+            }
+            rules.dielectric_thickness_um = 100;
+            CHECK(validate_via_span_rules(b).empty());
+        }
+    }
+
+    SECTION("A class cannot increase a global stub limit") {
+        rules.drill_pairs.front().max_stub_layers = 1;
+        rules.drill_pairs.back().max_stub_layers = 3;
+        b.fixed_wires.push_back({net, 0, 150, {{10000, 6000}}});
+        CHECK(has_issue_code(validate_via_span_rules(b), "stub_span"));
+    }
+}
+
+TEST_CASE("A fixed via inherits the backdrill after a span override", "[via_spans][verify][item574]") {
+    Board b = make_multilayer_board(6);
+    const int net = add_net(b, "CLK", 150, 150, "HS");
+    const int other = add_net(b, "OTHER");
+    const Vec2 xy{10000, 6000};
+    const int ps = add_via_padstack(b, "BD", 800, 200, ViaKind::Through, 0, 5, false, 2, 5);
+    DrillPairRule rule;
+    rule.net_class = "HS";
+    rule.backdrill_allowed = true;
+    b.via_span_rules.drill_pairs = {rule};
+    b.fixed_vias.push_back({net, ps, xy});
+    auto& v = b.fixed_vias.front();
+    RouteResult r;
+    r.nets.resize(2);
+    CHECK_FALSE(via_touches_layer(b, v, 5));
+    v.layer_from = 0;
+    v.layer_to = 5;
+    CHECK(resolve_via_span(b, v) == LayerSpan{0, 5});
+    CHECK(effective_via_span(b, v) == LayerSpan{0, 1});
+    CHECK(via_touches_layer(b, v, 1));
+    CHECK_FALSE(via_touches_layer(b, v, 2));
+    CHECK(validate_via_span_rules(b).empty());
+    CHECK(validate_via_span_rules(b, r).empty());
+
+    SECTION("Only a net in the specified class can use the backdrill") {
+        v.net = other;
+        CHECK(has_issue_code(validate_via_span_rules(b), "backdrill_forbidden"));
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "backdrill declared"));
+        v.kind = ViaKind::Blind;
+        v.layer_to = 4;
+        b.via_span_rules.backdrill_allowed = true;
+        CHECK(has_issue_code(validate_via_span_rules(b, r), "invalid_backdrill"));
+    }
+
+    SECTION("Only kept wire parts can form a connection on a removed layer") {
+        b.fixed_wires = {{net, 5, 150, {xy, {16000, 6000}}}, {net, 0, 150, {{4000, 6000}, xy}}};
+        CHECK(has_issue_code(validate_via_span_rules(b, r), "backdrill_cuts_copper"));
+        r.fixed_wire_removed = {1, 0};
+        r.fixed_wire_kept_parts = {{0, {net, 5, 150, {{14000, 6000}, {16000, 6000}}}}};
+        CHECK(validate_via_span_rules(b, r).empty());
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        r.fixed_wire_kept_parts.front().second.pts.front() = xy;
+        CHECK(has_issue_code(validate_via_span_rules(b, r), "backdrill_cuts_copper"));
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "backdrill removes a layer"));
+    }
+
+    SECTION("A removed layer has no annular copper and no mask claim") {
+        b.keepouts.push_back({Keepout::Kind::Mask, 5, Shape::rect(9700, 5600, 10300, 6600),
+                              50.0, -1, "bottom", 50.0, true});
+        r.nets[other].wires.push_back({5, 100, {{9000, 6400}, {11000, 6400}}});
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        r.nets[other].wires.front().layer = 1;
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "clearance"));
+    }
+
+    SECTION("A wire on a removed layer cannot connect to the fixed via") {
+        add_smd_pad(b, net, "U1", "1", 0, {4000, 6000});
+        add_smd_pad(b, net, "U2", "1", 5, {16000, 6000});
+        b.fixed_wires = {{net, 5, 150, {{10001, 6000}, {16000, 6000}}}, {net, 0, 150, {{4000, 6000}, xy}}};
+        CHECK_FALSE(krtest::copper_connected(b, r, net, true));
+        detail::ExistingNormalizeOptions opt;
+        opt.snap_tolerance_um = 2;
+        detail::normalize_existing_copper(b, opt);
+        CHECK(b.fixed_wires.front().pts.front().x == 10001);
+    }
+}
+
+TEST_CASE("The hole diameter changes only on backdrilled layers", "[via_spans][verify][item574]") {
+    Board b = make_multilayer_board(6);
+    const int net = add_net(b, "SIG");
+    const int other = add_net(b, "OTHER");
+    const Vec2 xy{10000, 6000};
+    const int bd = add_via_padstack(b, "BD", 350, 200, ViaKind::Through, 0, 5, false, 4, 5);
+    const int top = add_via_padstack(b, "TOP", 300, 200, ViaKind::Blind, 0, 1);
+    const int bot = add_via_padstack(b, "BOT", 300, 200, ViaKind::Blind, 4, 5);
+    b.vias[bd].backdrill_diameter = 500;
+    b.via_span_rules.backdrill_allowed = true;
+    RouteResult r;
+    r.nets.resize(2);
+    r.nets[net].vias.push_back({bd, xy});
+
+    SECTION("The hole pitch is 450 um at the top and 600 um at the bottom") {
+        r.nets[net].vias.push_back({top, xy + Vec2{500, 0}});
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        r.nets[net].vias.back().padstack = bot;
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "via holes too close"));
+        r.nets[net].vias.back().pos.x += 100;
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        b.fixed_vias.push_back({net, bd, xy, ViaKind::Through, 0, 5});
+        r.nets[net].vias.erase(r.nets[net].vias.begin());
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        r.nets[net].vias.front().pos.x -= 1;
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "via holes too close"));
+        r.nets[net].vias.front().padstack = top;
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+    }
+
+    SECTION("Two opposite backdrills share no enlarged layer") {
+        const int opposite = add_via_padstack(b, "OPP", 350, 200, ViaKind::Through, 0, 5, false, 0, 1);
+        b.vias[opposite].backdrill_diameter = 500;
+        r.nets[net].vias.push_back({opposite, xy + Vec2{600, 0}});
+        CHECK(verify_routes(b, r, clean_opts()).empty());
+        r.nets[net].vias.back().padstack = bd;
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "via holes too close"));
+    }
+
+    SECTION("The tool needs clearance from routed and fixed copper") {
+        r.nets[other].wires.push_back({5, 100, {{9000, 6499}, {11000, 6499}}});
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "via hole too close to copper"));
+        r.nets[other].wires.clear();
+        b.fixed_wires.push_back({other, 5, 100, {{9000, 6499}, {11000, 6499}}});
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "via hole too close to copper"));
+        b.fixed_wires.clear();
+        r.nets[other].arcs.push_back({5, 100, {9000, 7499}, {10000, 6499}, {11000, 7499}});
+        CHECK(has_violation(verify_routes(b, r, clean_opts()), "via hole too close to arc"));
+    }
+
+    SECTION("The backdrill needs a known diameter at least as large as the drill") {
+        for (double diameter : {0.0, 199.0, std::numeric_limits<double>::infinity()}) {
+            b.vias[bd].backdrill_diameter = diameter;
+            CHECK(has_issue_code(validate_via_span_rules(b), "invalid_backdrill"));
+            CHECK(has_violation(verify_routes(b, r, clean_opts()), "backdrill diameter"));
+        }
+    }
+}
+
 TEST_CASE("span-aware verifier respects keepouts, cutouts, mask claims, and through-via fast path",
           "[via_spans][verify]") {
     Board b = make_multilayer_board(4);
@@ -1111,10 +1405,7 @@ TEST_CASE("span-aware verifier respects keepouts, cutouts, mask claims, and thro
     r.nets[nA].vias.push_back({bl01, {10000, 6000}});
     // Buried L1-L2 via at (4500, 4500) under F.Mask claimable aperture (L0): does NOT claim it!
     r.nets[nB].vias.push_back({bu12, {4500, 4500}});
-    r.nets[nA].vias.push_back({bl01, {4500, 4500}});  // only Net A touches L0 mask aperture!
-    // Note: keep BL01 and BU12 separated on L1 by placing Net B's buried via at (4500, 4500) and Net A's at (4900, 4500)?
-    // Better: test mask claim with buried via on Net B at (4500, 4500) and wire on Net A on L0 at (4500, 4500):
-    r.nets[nA].vias.pop_back();
+    // Only the wire on L0 touches the mask aperture.
     r.nets[nA].wires.push_back({0, 200, {{4200, 4500}, {4800, 4500}}});
     CHECK(verify_routes(b, r, clean_opts()).empty());
 
@@ -2169,6 +2460,7 @@ TEST_CASE("PR #246 review regressions: native KiCad via conversion and write_ses
     // #3: backdrilled 0-3 padstack (backdrill 2-3) preserved as native (backdrill (layers "In2.Cu" "B.Cu")),
     // while invalid interior backdrill 1-2 throws std::invalid_argument.
     const int ps_bd_ok = add_via_padstack(b, "TH_BD", 500, 250, ViaKind::Through, 0, 3, false, 2, 3);
+    b.vias[ps_bd_ok].backdrill_diameter = 350;
     const int ps_bd_bad = add_via_padstack(b, "TH_BD_BAD", 500, 250, ViaKind::Through, 0, 3, false, 1, 2);
 
     const KiCadVia v_cap = make_kicad_via(b, n0, ps_cap, {5000, 5000}, /*flip_y=*/false, &alias_pcb);
@@ -2197,7 +2489,7 @@ TEST_CASE("PR #246 review regressions: native KiCad via conversion and write_ses
     CHECK(v_bd.end_layer == "B.Cu");
     CHECK(v_bd.backdrill_start_layer == "In2.Cu");
     CHECK(v_bd.backdrill_end_layer == "B.Cu");
-    v_bd.backdrill_size_um = 350.0;
+    CHECK(v_bd.backdrill_size_um == 350.0);
 
     KiCadEditSet edits;
     edits.add_vias = {v_cap, v_nd_std, v_bd};
@@ -2995,7 +3287,7 @@ TEST_CASE("PR #246 Round-2b review regressions: incremental spans, backdrill spa
         CHECK(v_def00.span_layers.size() == 4);
     }
 
-    SECTION("R2b #4: allow_partial_vias + cleanup + via_renegotiate preserves validated padstacks") {
+    SECTION("R2b #4: allow_partial_vias + cleanup preserves validated padstacks") {
         Board b = make_multilayer_board(4);
         const int n0 = add_net(b, "CLN_UV", 200, 150);
         add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);
@@ -3013,7 +3305,6 @@ TEST_CASE("PR #246 Round-2b review regressions: incremental spans, backdrill spa
         opt.threads = 1;
         opt.allow_partial_vias = true;
         opt.cleanup = true;
-        opt.via_renegotiate = true;
         opt.self_check = true;
         RouteResult r = route_board(b, opt);
         REQUIRE(r.connections_routed == 1);

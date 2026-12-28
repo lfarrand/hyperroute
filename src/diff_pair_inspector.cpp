@@ -2,9 +2,11 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_channel_audit.hpp"
+#include "kr/dru_rules.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <iomanip>
 #include <limits>
@@ -42,6 +44,7 @@ const char* inspector_finding_kind_name(InspectorFindingKind kind) {
         case InspectorFindingKind::SplitReferencePlane: return "split_reference_plane";
         case InspectorFindingKind::TrunkWidthViolation: return "trunk_width_violation";
         case InspectorFindingKind::UncoupledRunExceeded: return "uncoupled_run_exceeded";
+        case InspectorFindingKind::UncoupledTotalExceeded: return "uncoupled_total_exceeded";
         case InspectorFindingKind::UnpermittedViaTransition: return "unpermitted_via_transition";
     }
     return "delay_skew_exceeded";
@@ -1433,6 +1436,293 @@ void evaluate_leg_transitions(const KiCadPcb& pcb, const DiffPairIntent& intent,
     }
 }
 
+// Use the native tracks for KiCad totals. The run check uses the ordered path
+// and its chord segments. Chords do not give the radius or the arc length.
+struct PairTrack {
+    const KiCadSegment& track;
+    const KiCadArc* arc;
+    const KiCadDruConstraint* gap;
+};
+
+struct PairProjection {
+    Vec2 p, n;  // Test the copper on this line across the gap.
+    double min_gap_um, max_gap_um, credit_um;
+    Vec2 other_p, other_n;
+};
+
+Vec2 pair_nm(Vec2 v) {
+    return {std::round(v.x * 1000), std::round(v.y * 1000)};
+}
+
+// KiCad 10.0.9 tests the infinite lines. A distant intersection outside
+// the signed 32-bit board coordinates counts as parallel.
+bool pair_lines_intersect(const KiCadSegment& p, const KiCadSegment& n) {
+    const Vec2 a = pair_nm(p.start_um), b = pair_nm(n.start_um);
+    const Vec2 u = pair_nm(p.end_um) - a, v = pair_nm(n.end_um) - b;
+    const double det = cross(v, u);
+    const double offset = cross(u, b - a);
+    if (det == 0) return offset == 0;
+    const Vec2 delta = v * (offset / det);
+    auto fits = [](double nm) {
+        return nm >= std::numeric_limits<std::int32_t>::min() && nm <= std::numeric_limits<std::int32_t>::max();
+    };
+    return fits(b.x + std::round(delta.x)) && fits(b.y + std::round(delta.y));
+}
+
+std::optional<PairProjection> project_tracks(const KiCadSegment& p, const KiCadSegment& n) {
+    const Vec2 dp = p.end_um - p.start_um, dn = n.end_um - n.start_um;
+    if (dot(dp, dp) <= 2e-6 || dot(dn, dn) <= 2e-6 || pair_lines_intersect(p, n)) return std::nullopt;
+    auto fraction = [&](Vec2 v) { return dot(v - p.start_um, dp) / dot(dp, dp); };
+    const double a = fraction(n.start_um), b = fraction(n.end_um);
+    const double lo = std::max(0.0, std::min(a, b)), hi = std::min(1.0, std::max(a, b));
+    if (hi <= lo) return std::nullopt;
+    const Vec2 p0 = p.start_um + dp * lo, p1 = p.start_um + dp * hi;
+    auto mate = [&](Vec2 v) { return n.start_um + dn * (dot(v - n.start_um, dn) / dot(dn, dn)); };
+    const Vec2 n0 = mate(p0), n1 = mate(p1);
+    const double half_width = 0.5 * (p.width_um + n.width_um);
+    const double d0 = norm(p0 - n0) - half_width, d1 = norm(p1 - n1) - half_width;
+    return PairProjection{d0 <= d1 ? p0 : p1, d0 <= d1 ? n0 : n1,
+                          std::min(d0, d1), std::max(d0, d1), norm(pair_nm(n1) - pair_nm(n0)) / 1000,
+                          d0 <= d1 ? p1 : p0, d0 <= d1 ? n1 : n0};
+}
+
+struct PairArc {
+    Vec2 center;
+    double radius, start, sweep;
+};
+
+PairArc pair_arc(const KiCadArc& arc) {
+    const Vec2 a = arc.mid_um - arc.start_um, b = arc.end_um - arc.start_um;
+    const double d = 2 * cross(a, b);
+    if (d == 0) return {};
+    const Vec2 c = arc.start_um + Vec2{(dot(a, a) * b.y - dot(b, b) * a.y) / d,
+                                       (dot(b, b) * a.x - dot(a, a) * b.x) / d};
+    // A small sweep magnifies the error of the three points. Prefer a center on
+    // the 100 or 10 nm grid if all three radii agree to the resolution of the file.
+    auto snap = [&](double scale) { return Vec2{std::round(c.x * scale) / scale, std::round(c.y * scale) / scale}; };
+    Vec2 center = snap(1000);
+    for (double scale : {10.0, 100.0}) {
+        const Vec2 candidate = snap(scale);
+        const auto [lo, hi] = std::minmax({norm(arc.start_um - candidate), norm(arc.mid_um - candidate),
+                                          norm(arc.end_um - candidate)});
+        if (hi - lo <= 0.001) {
+            center = candidate;
+            break;
+        }
+    }
+    const Vec2 start = (d > 0 ? arc.start_um : arc.end_um) - center;
+    const Vec2 end = (d > 0 ? arc.end_um : arc.start_um) - center;
+    const double sweep = std::atan2(cross(start, end), dot(start, end));
+    return {center, norm(arc.start_um - center), std::atan2(start.y, start.x), sweep < 0 ? sweep + 2 * kPi : sweep};
+}
+
+std::optional<PairProjection> project_arcs(const KiCadArc& p, const KiCadArc& n) {
+    const auto a = pair_arc(p), b = pair_arc(n);
+    const double half = 0.5 * std::max(a.radius, b.radius);
+    const double offset = norm(a.center - b.center);
+    if (offset >= p.width_um || offset > half || std::abs(a.radius - b.radius) > half + kEpsUm)
+        return std::nullopt;
+    // Express both sweeps in the positive direction and include a wrap at +/- pi.
+    for (int turn = -1; turn <= 1; ++turn) {
+        const double start = b.start + turn * 2 * kPi;
+        const double lo = std::max(a.start, start), hi = std::min(a.start + a.sweep, start + b.sweep);
+        if (hi - lo <= 0.001 * kPi / 180) continue;
+        const double mid = (lo + hi) * 0.5;
+        const Vec2 radial{std::cos(mid), std::sin(mid)};
+        auto clipped = [&](const KiCadArc& arc, const PairArc& g) {
+            KiCadArc part = arc;
+            part.start_um = g.center + Vec2{std::cos(lo), std::sin(lo)} * g.radius;
+            part.mid_um = g.center + radial * g.radius;
+            part.end_um = g.center + Vec2{std::cos(hi), std::sin(hi)} * g.radius;
+            return part;
+        };
+        const auto cp = clipped(p, a), cn = clipped(n, b);
+        const double gap = cp.arc_distance_um(cn) - 0.5 * (p.width_um + n.width_um);
+        return PairProjection{cp.mid_um, cn.mid_um, gap, gap, b.radius * (hi - lo), {}, {}};
+    }
+    return std::nullopt;
+}
+
+bool pair_gap_blocked(const KiCadPcb& pcb, const PairTrack& p, const PairTrack& n, const PairProjection& span) {
+    const auto& layer = p.track.layer;
+    const auto probe = Shape::capsule(span.p, span.n, 0);
+    auto connected = [&](const std::string& net, auto distance, double radius) {
+        if (p.arc) return net == p.track.net_name || net == n.track.net_name;
+        return distance(span.p) <= radius || distance(span.n) <= radius ||
+               distance(span.other_p) <= radius || distance(span.other_n) <= radius;
+    };
+    for (const auto& s : pcb.segments) {
+        if (s.layer != layer || &s == &p.track || &s == &n.track) continue;
+        if (dist_segment_segment(span.p, span.n, s.start_um, s.end_um) <= s.width_um / 2 &&
+            !connected(s.net_name, [&](Vec2 v) { return dist_point_segment(v, s.start_um, s.end_um); }, s.width_um / 2))
+            return true;
+    }
+    for (const auto& a : pcb.arcs) {
+        if (a.layer != layer || &a == p.arc || &a == n.arc) continue;
+        if (a.distance_to_shape_um(probe) <= a.width_um / 2 &&
+            !connected(a.net_name, [&](Vec2 v) { return a.distance_um(v); }, a.width_um / 2)) return true;
+    }
+    for (const auto& v : pcb.vias) {
+        if (!v.spans_layer(layer)) continue;
+        if (dist_point_segment(v.position_um, span.p, span.n) <= v.size_um / 2 &&
+            !connected(v.net_name, [&](Vec2 x) { return norm(x - v.position_um); }, v.size_um / 2)) return true;
+    }
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (!pad.on_layer(layer)) continue;
+            const Shape shape = pad.copper_shape_world();
+            auto exits = [&](const KiCadSegment& t) {
+                return point_in_shape(t.start_um, shape) != point_in_shape(t.end_um, shape);
+            };
+            if (!exits(p.track) && !exits(n.track) && dist_segment_shape(span.p, span.n, shape) == 0) return true;
+        }
+    }
+    return false;
+}
+
+// KiCad adds whole nanometers for each track and each overlap.
+double whole_nm_um(double length_um) {
+    return std::floor(length_um * 1000 + 1e-6) / 1000;
+}
+
+double pair_credit(const KiCadPcb& pcb, const PairTrack& p, const PairTrack& n) {
+    if (p.track.layer != n.track.layer || bool(p.arc) != bool(n.arc)) return 0;
+    const auto span = p.arc ? project_arcs(*p.arc, *n.arc) : project_tracks(p.track, n.track);
+    if (!span) return 0;
+    for (const auto* gap : {p.gap, n.gap}) {
+        if (!gap) continue;
+        constexpr double epsilon_um = 0.5;  // KiCad 10.0.9 default DRC tolerance for the gap only.
+        if (gap->min_um && span->min_gap_um < *gap->min_um - epsilon_um) return 0;
+        if (gap->max_um && *gap->max_um >= 0 && span->max_gap_um > *gap->max_um + epsilon_um) return 0;
+    }
+    return pair_gap_blocked(pcb, p, n, *span) ? 0 : whole_nm_um(span->credit_um);
+}
+
+struct PairRuleScope {
+    const KiCadDruRule* rule = nullptr;
+    const KiCadDruConstraint* total = nullptr;
+    const KiCadDruConstraint* gap = nullptr;
+    std::string unknown;
+    std::string severity;
+};
+
+void keep_highest_severity(std::string& current, const std::string& candidate) {
+    if (current.empty() || current == "ignore" || candidate == "error") current = candidate;
+}
+
+PairRuleScope pair_scope(const KiCadPcb& pcb, const KiCadDesignRules& rules, const DiffPairIntent& pair,
+                         const KiCadSegment& track) {
+    PairRuleScope scope;
+    bool total_resolved = false;
+    // The last applicable rule wins separately for each constraint.
+    for (auto it = rules.custom_rules.rbegin(); it != rules.custom_rules.rend(); ++it) {
+        for (const auto& c : it->constraints) {
+            const bool total = c.kind == "diff_pair_uncoupled" && !total_resolved;
+            const bool gap = c.kind == "diff_pair_gap" && !scope.gap;
+            if (!total && !gap) continue;
+            const auto match = DruRuleEngine::pair_track_matches(pcb, rules, *it, pair, track);
+            if (match == false) continue;
+            if (!match && scope.unknown.empty()) scope.unknown = it->name.empty() ? "(unnamed)" : it->name;
+            if (total) {
+                // An unknown condition can be false. Keep the highest possible
+                // severity until a definite match excludes all earlier rules.
+                if (!scope.rule) {
+                    scope.rule = &*it;
+                    scope.total = &c;
+                }
+                keep_highest_severity(scope.severity, it->severity);
+                total_resolved = match.has_value();
+            } else {
+                static const KiCadDruConstraint no_gap;
+                scope.gap = it->severity == "ignore" ? &no_gap : &c;
+            }
+        }
+    }
+    return scope;
+}
+
+void check_uncoupled_totals(const KiCadPcb& pcb, const KiCadDesignRules& rules, DiffPairInspectReport& rep) {
+    if (std::none_of(rules.custom_rules.begin(), rules.custom_rules.end(), [](const auto& r) {
+            return std::any_of(r.constraints.begin(), r.constraints.end(),
+                               [](const auto& c) { return c.kind == "diff_pair_uncoupled"; });
+        })) return;
+
+    std::set<std::string> tuned;
+    for (const auto* gen : pcb.root.find_all("generated")) {
+        const auto* type = gen->find("type");
+        const auto* members = gen->find("members");
+        if (!type || type->size() < 2 || type->atom_at(1) != "tuning_pattern" || !members) continue;
+        for (std::size_t i = 1; i < members->size(); ++i) tuned.insert(members->atom_at(i));
+    }
+
+    struct Group {
+        PairUncoupledTotal result;
+        std::vector<PairTrack> positive, negative;
+    };
+    std::map<const KiCadDruRule*, Group> groups;
+    std::map<std::pair<std::string, std::string>, PairRuleScope> scopes;
+    auto add = [&](const KiCadSegment& s, const KiCadArc* arc) {
+        const bool positive = s.net_name == rep.intent.net_p;
+        if (!positive && s.net_name != rep.intent.net_n) return;
+        auto [it, fresh] = scopes.try_emplace(std::make_pair(s.net_name, s.layer));
+        if (fresh) it->second = pair_scope(pcb, rules, rep.intent, s);
+        const auto& scope = it->second;
+        if (!scope.rule || (scope.unknown.empty() && scope.severity == "ignore")) return;
+        auto& group = groups[scope.rule];
+        auto& r = group.result;
+        r.rule = scope.rule->name;
+        keep_highest_severity(r.severity, scope.severity);
+        r.limit_um = scope.total->max_um;
+        if (!scope.unknown.empty()) r.check.unavailable_reason = "Unknown scope for rule '" + scope.unknown + "'.";
+        if (!r.limit_um || *r.limit_um < 0) r.check.unavailable_reason = "The rule has no valid maximum.";
+        if (tuned.contains(s.uuid)) return;
+        (positive ? group.positive : group.negative).push_back({s, arc, scope.gap});
+        double length = s.length_um();
+        if (arc) {
+            const auto g = pair_arc(*arc);
+            if (g.radius > 0) length = g.radius * g.sweep;
+        }
+        (positive ? r.length_p_um : r.length_n_um) += whole_nm_um(length);
+    };
+    for (const auto& s : pcb.segments) add(s, nullptr);
+    for (const auto& a : pcb.arcs) add(a, &a);
+
+    // Emit in file order. The address of a rule must not affect the report.
+    for (const auto& rule : rules.custom_rules) {
+        const auto it = groups.find(&rule);
+        if (it == groups.end()) continue;
+        auto& group = it->second;
+        auto& r = group.result;
+        if (!r.check.unavailable_reason.empty()) {
+            r.check.summary = "Unassessed. " + r.check.unavailable_reason;
+            rep.warnings.push_back(r.check.summary);
+        } else {
+            for (const auto& p : group.positive)
+                for (const auto& n : group.negative) r.credited_n_um += pair_credit(pcb, p, n);
+            r.total_um = std::max(0.0, std::max(r.length_p_um, r.length_n_um) - r.credited_n_um);
+            const bool exceeded = r.total_um > *r.limit_um + kEpsUm;
+            r.check.status = exceeded ? CheckStatus::Fail : CheckStatus::Pass;
+            r.check.summary = "Rule '" + r.rule + "' permits " + format_clean_num(*r.limit_um / 1000, 6) +
+                              " mm. The total uncoupled length is " + format_clean_num(r.total_um / 1000, 6) + " mm.";
+            if (exceeded) {
+                r.check.findings_count = 1;
+                const auto& first = (group.positive.empty() ? group.negative : group.positive).front().track;
+                InspectorFinding f;
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::UncoupledTotalExceeded);
+                f.check = "diff_pair_uncoupled";
+                f.severity = r.severity;
+                f.leg = "pair";
+                f.layer = first.layer;
+                f.pos_um = first.start_um;
+                f.length_um = r.total_um;
+                f.summary = r.check.summary;
+                rep.findings.push_back(std::move(f));
+            }
+        }
+        rep.uncoupled_totals.push_back(std::move(r));
+    }
+}
+
 bool rule_condition_matches_pair(const std::string& cond, const DiffPairIntent& intent) {
     if (cond.empty()) return true;
     // Extract quoted patterns from NetName / inDiffPair predicates if present; if none are
@@ -1477,7 +1767,7 @@ void pull_rule_budgets_if_missing(const KiCadDesignRules* rules, const DiffPairI
         if (!rule_condition_matches_pair(dr.condition, intent)) continue;
         for (const auto& c : dr.constraints) {
             if (c.kind == "skew" && !had_skew && c.max_ps) tighten_opt(skew_ps, *c.max_ps);
-            if ((c.kind == "diff_pair_uncoupled" || c.kind == "uncoupled_length") && !had_unc && c.max_um) {
+            if (c.kind == "uncoupled_length" && !had_unc && c.max_um) {
                 tighten_opt(uncoupled_um, *c.max_um);
             }
         }
@@ -2065,6 +2355,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         rep.check_connectivity.findings_count = static_cast<int>(rep.findings.size());
     }
 
+    if (rules) check_uncoupled_totals(pcb, *rules, rep);
     if (!rep.geometry_complete) {
         const std::string unavail = "pair copper is incomplete";
         rep.delay_unavailable_reason = unavail;
@@ -2674,9 +2965,14 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         if (ck->status == CheckStatus::Fail) any_fail = true;
         if (ck->status == CheckStatus::Pass) any_pass = true;
     }
+    bool unassessed = false;
+    for (const auto& total : rep.uncoupled_totals) {
+        if (total.check.status == CheckStatus::Fail) any_fail = true;
+        if (total.check.status == CheckStatus::Unavailable) unassessed = true;
+    }
     if (any_fail) {
         rep.overall_status = CheckStatus::Fail;
-    } else if (!rep.delay_available || !rep.impedance_available) {
+    } else if (unassessed || !rep.delay_available || !rep.impedance_available) {
         rep.overall_status = CheckStatus::Unavailable;
     } else if (any_pass) {
         rep.overall_status = CheckStatus::Pass;
@@ -2936,6 +3232,22 @@ std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
       << ", \"findings_count\": " << r.check_uncoupled_length.findings_count
       << ", \"summary\": " << json_escape(r.check_uncoupled_length.summary)
       << ", \"unavailable_reason\": " << json_opt_str(r.check_uncoupled_length.unavailable_reason) << "},\n";
+    if (!r.uncoupled_totals.empty()) {
+        o << "    \"diff_pair_uncoupled\": [";
+        for (const auto& t : r.uncoupled_totals) {
+            const bool known = t.check.status != CheckStatus::Unavailable;
+            auto mm = [known](double length) { return known ? json_num(length / 1000, 6) : "null"; };
+            if (&t != &r.uncoupled_totals.front()) o << ",";
+            o << "\n      {\"rule\": " << json_escape(t.rule)
+              << ", \"severity\": " << json_escape(t.severity)
+              << ", \"status\": " << json_escape(known ? check_status_name(t.check.status) : "unassessed")
+              << ", \"length_p_mm\": " << mm(t.length_p_um) << ", \"length_n_mm\": " << mm(t.length_n_um)
+              << ", \"credited_n_mm\": " << mm(t.credited_n_um) << ", \"total_mm\": " << mm(t.total_um)
+              << ", \"limit_mm\": " << json_opt_num(t.limit_um, 0.001, 6)
+              << ", \"summary\": " << json_escape(t.check.summary) << "}";
+        }
+        o << "\n    ],\n";
+    }
     o << "    \"trunk_and_breakout\": {\"status\": "
       << json_escape(check_status_name(r.check_trunk_and_breakout.status))
       << ", \"max_breakout_mm\": " << json_num(r.max_breakout_distance_um / 1000.0, 4)

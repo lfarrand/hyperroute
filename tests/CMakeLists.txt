@@ -85,6 +85,7 @@ add_executable(kr_tests
   test_sense_tap.cpp
   test_bypass_reserve.cpp
   test_length_match.cpp
+  test_trapezoid_serpentine.cpp
   test_movable_fills.cpp
   test_antipad_sliver_audit.cpp
   test_parallel_runs.cpp
@@ -131,6 +132,7 @@ add_executable(kr_tests
   test_topology_lock.cpp
   test_auto_part_move.cpp
   test_clearance_metrics.cpp
+  test_track_targets.cpp
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
@@ -199,6 +201,7 @@ add_executable(kr_tests
   test_bus_guidance.cpp
   test_bus_router.cpp
   test_swap_contract.cpp
+  test_pin_permutation.cpp
   test_channel_swap.cpp
   test_swap_change_record.cpp
   test_swap_schematic_apply.cpp
@@ -227,6 +230,7 @@ add_executable(kr_tests
   test_signal_boundary_audit.cpp
   test_finding_order.cpp
   test_assembly_variant.cpp
+  test_variant_cost.cpp
   test_pick_and_place_audit.cpp
   test_passive_entry_audit.cpp
   test_assembler_gap_audit.cpp
@@ -257,8 +261,10 @@ add_executable(kr_tests
   test_pex_extract.cpp
   test_receiver_noise_inspect.cpp
   test_schematic_sweeps.cpp
+  test_em3d_contract.cpp
   test_spice_sim.cpp
   test_spice_gpu.cpp
+  test_sparse_lu.cpp
   test_ibis.cpp
   test_canvas_focus_notes.cpp
   test_dense_hit_picker.cpp
@@ -276,6 +282,7 @@ add_executable(kr_tests
   test_cross_probe.cpp
   test_schematic_guided_place.cpp
   test_pad_align_snap.cpp
+  test_gui_layer_grid.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
@@ -297,7 +304,7 @@ add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header)
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
-target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
+kr_link_core(kr_tests Catch2::Catch2WithMain)
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp)
   target_link_libraries(kr_tests PRIVATE kr_imgui)
@@ -332,10 +339,11 @@ if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
+    ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
-  target_link_libraries(kr_gui_tests PRIVATE kr_core kr_imgui Catch2::Catch2WithMain)
+  kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)
   endif()
@@ -355,12 +363,13 @@ if(Python3_Interpreter_FOUND)
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
   add_executable(kr_verify_fixture verify_fixture.cpp)
-  target_link_libraries(kr_verify_fixture PRIVATE kr_core)
+  kr_link_core(kr_verify_fixture)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_test(NAME python_live_scene COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_live_scene.py)
   set_tests_properties(python_live_scene PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 25)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_kicad11_differences COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kicad11_differences.py)
   add_test(NAME python_external_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_external_bench.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
     "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -524,6 +533,7 @@ if(Python3_Interpreter_FOUND)
   # Item 277: review record for each routed board (the live case needs KiCad).
   add_test(NAME python_review_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_record.py)
   set_tests_properties(python_review_record PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_review_time_study COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_time_study.py)
   add_test(NAME python_interface_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_interface_diff.py)
   set_tests_properties(python_interface_diff PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_review_anchors COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_anchors.py)
@@ -561,6 +571,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_datasheet_claim_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_datasheet_claim_check.py)
   add_test(NAME python_part_archive_import COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_archive_import.py)
   add_test(NAME python_layout_template COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_template.py)
+  add_test(NAME python_physics_verify_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_physics_verify_matrix.py)
   # Plan item 326: zone cutouts compared with KiCad DRC, zone fill and the DSN of pcbnew.
   add_test(NAME python_zone_cutouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_cutouts.py)
   set_tests_properties(python_zone_cutouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -580,7 +591,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 198: schematic-to-board parity and schema-version pre-flight checks.
   add_test(NAME python_schematic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_parity.py)
   add_executable(kr_sheet_plot_scene sheet_plot_scene.cpp)
-  target_link_libraries(kr_sheet_plot_scene PRIVATE kr_core)
+  kr_link_core(kr_sheet_plot_scene)
   add_test(NAME python_sheet_plot_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_sheet_plot_compare.py)
   set_tests_properties(python_sheet_plot_compare PROPERTIES ENVIRONMENT "KR_SHEET_SCENE=$<TARGET_FILE:kr_sheet_plot_scene>")
   add_test(NAME python_project_save_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_project_save_check.py)
@@ -635,6 +646,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_gpuroute_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gpuroute_harness.py)
   # Plan item 238: Topola and GridLess adapters, build/crash/time-limit separation, and repeatability.
   add_test(NAME python_other_routers_238 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_other_routers_238.py)
+  # Plan item 495: external Kelvin adapter, rule/source guards, network isolation, and status classification.
+  add_test(NAME python_kelvin_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kelvin_adapter.py)
+  add_test(NAME python_topor_lite_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topor_lite_adapter.py)
   # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
   # Plan item 148: the verdict of the overhead script. A loss of 50% must not pass.
@@ -720,4 +734,5 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_gerber_pad_locator PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_git_history_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_git_history_trace.py)
   add_test(NAME python_kouroute_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kouroute_bench.py)
+  add_test(NAME python_circuit_memory COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_circuit_memory.py)
 endif()

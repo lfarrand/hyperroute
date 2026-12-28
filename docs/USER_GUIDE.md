@@ -883,6 +883,29 @@ hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
   for each distinct part and a copy of each matching record. A missing key differs
   from a stored negative result (`not_found`). The operation makes no network requests.
 
+### Check branch currents against independent loads
+
+Use the C++ function `compare_branch_currents` for one board and one operating condition at a time.
+Give the board a name that identifies its revision. Record the supply voltage, load state and temperature.
+
+Keep the reference table separate from the board data and the overrides.
+For each branch, give the net, both pin identifiers, the reference current in amperes and the source.
+Use the same tree for the reference and the calculation. A part rating alone does not establish the load.
+
+The first pass excludes voltage, current and power overrides. The second pass uses the specified overrides.
+The JSON report gives both results, the limiting part, the derivation and each shortfall.
+
+For positive references, each ratio is the calculated maximum divided by the reference current.
+The summary gives the minimum, median and maximum of these ratios. A zero reference has a null ratio.
+An unknown current fails the comparison even if the reference is zero.
+
+Check `ready_for_sizing` before you use `current_specs`.
+The comparison requires one reference per branch, a source for each value and complete final estimates.
+If a final estimate is below its reference, the comparison supplies no currents to item 17.
+
+An override on a tap does not change the feed. Check both branches.
+The [private board check](../bench/sweeps/2026-12-28_item177-branch-currents/README.md) lists the missing evidence.
+
 ### Check a pin swap against a contract
 
 KiCad does not check that two pins are equivalent. Write the permitted swaps in a contract file.
@@ -2514,9 +2537,20 @@ routes the other nets and adds teardrops. Change the example limit to the design
   `max_leg_length_mm` limits the length of one contiguous narrow leg run. `narrow_leg_layers` lists
   the copper layers that permit narrow legs (`[]` forbids narrow legs on every layer).
   `max_narrow_share` (0 to 1) limits the narrow length as a fraction of each leg's routed copper
-  length. `uncoupled_length_limit_mm` limits each uncoupled run. When no trunk or breakout limit is
-  set, routing does not change. If a pair cannot obey a limit, the router refuses the pair and
-  names the limit in `reason`.
+  length. `uncoupled_length_limit_mm` limits each uncoupled run.
+- The KiCad rule `diff_pair_uncoupled` limits the total uncoupled length. The inspector subtracts
+  the coupled length on the negative leg from the length of the longer leg. Two separate ends of
+  1 mm each give a total of 2 mm. A run limit of 1 mm permits both ends. A total limit of 1.5 mm
+  rejects the pair.
+
+  The inspector gives the length and location of each run.
+  It gives one result per applicable rule in `checks.diff_pair_uncoupled`. Each result
+  gives the rule name, both leg lengths, the credit on the negative leg, the total and the limit.
+  Only tracks on the same layer can get credit. The check excludes tune patterns and applies the
+  gap limits. For arcs, the radius difference cannot exceed half the larger radius.
+
+  An unknown rule scope gives `unassessed`. The pair stage restores both legs if a required check fails
+  or if a required total is unassessed. The field `reason` gives the cause.
 - If the router finds no path for a pair, the reason gives the obstacle nearest to the load, its place
   in the frame of the board file, and the grid of the search. It also says if the search used its full budget.
 - A large board gets a coarse grid. If the search on this grid finds no path, the router searches in a window around the pads of
@@ -2825,7 +2859,19 @@ For each eligible corner, HyperRoute tests a tangent circular arc at `1 nm` prec
 
 HyperRoute leaves matched lengths, differential pairs and nets with a protected intent unchanged (`--protect-nets`, Kelvin, sense-tap, quiet-zone, soft keep-away, bus-guided, locked copper and teardrop junctions).
 
-The JSON report writes an `arc_fillets` object with `nets_considered`, `nets_skipped_protected`, `nets_filleted`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `nets_rejected_ses`, `corners_considered`, `corners_filleted`, `corners_rejected`, `arcs_created`, `ses_chords_total`, `max_chord_error_um`, `length_before_um`, `length_after_um`, `length_delta_um`, `vias_before` and `vias_after`.
+The JSON report writes an `arc_fillets` object with `nets_considered`, `nets_skipped_protected`, `nets_filleted`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `nets_rejected_ses`, `corners_considered`, `corners_filleted`, `corners_rejected`, `tangent_paths`, `arcs_created`, `ses_chords_total`, `max_chord_error_um`, `length_before_um`, `length_after_um`, `length_delta_um`, `vias_before` and `vias_after`.
+
+### Route around round pads
+
+Use `--tangent-paths` for a final pass on connected nets. The option is off by default.
+It includes `--taut-corridor` and `--arc-fillets`.
+It tries straight tangents and circular arcs around round pads on one layer at a time.
+It keeps the pad and via positions, layer changes and the order of obstacles.
+A wire with an interior contact or a reversal along its axis keeps the result of the earlier passes.
+The router accepts a new path only if the native tracks and the session tracks both get shorter and pass the checks.
+The `arc_fillets.tangent_paths` field counts the paths that pass all checks.
+The `arcs_created` count includes obstacle arcs. The `corners_filleted` count excludes them.
+Run KiCad DRC on the output that you use.
 
 ### Editor limits on arc tracks
 
@@ -3106,6 +3152,53 @@ The audit verdict gives the counts `ground_join_failures` and `ground_join_unass
 The plugin plan format cannot store `ground_joins`.
 
 The plugin plan format cannot store `protection_checks`.
+
+## Track widths and clearances
+
+Use `track_targets` in a `route` stage to set a minimum and a nominal value in micrometers.
+Each rule needs a unique name. These targets apply only to the new tracks of this stage.
+
+```json
+{
+  "schema_version": 1,
+  "stages": [
+    {"stage": "route", "params": {"track_targets": [
+      {"name": "feed", "kind": "width", "class": "Power", "minimum_um": 250, "nominal_um": 500},
+      {"name": "patch", "kind": "width", "class": "Power", "layer": "F.Cu", "area": "Supply", "minimum_um": 500, "nominal_um": 700},
+      {"name": "quiet", "kind": "pair", "class": "Power", "other_class": "RF*", "minimum_um": 300, "nominal_um": 600},
+      {"name": "socket", "kind": "part", "part": "J1", "minimum_um": 250, "nominal_um": 400},
+      {"name": "outline", "kind": "edge", "minimum_um": 500, "nominal_um": 800}
+    ]}}
+  ]
+}
+```
+
+- `width` selects a net class. The optional `layer` selects one copper layer by name.
+  The optional `area` selects a named KiCad rule area. Use `--pcb-in` to supply the board with the rule area.
+- `pair` sets the clearance between two net classes in both directions.
+- `part` sets the clearance from tracks to the pads of other nets on the specified part.
+- `edge` sets the clearance to the board edge and the cutouts.
+
+Use `*` or `?` in class names, part references and area names for a pattern.
+The stage rejects a selector that matches nothing.
+The largest applicable minimum and the largest nominal width govern each interval.
+Where rules overlap, each nominal value must meet the highest applicable minimum.
+For example, the minimum width in `Supply` cannot exceed the nominal width of `feed`.
+A part minimum also applies to a pair at the specified pads.
+The order of the rules has no effect on the minimum.
+
+The original track width, the rule floors and the electrical width remain lower limits.
+The stage rejects a nominal value below the applicable minimum.
+A class in `--no-neckdown-classes` must keep the nominal width.
+The router adds its usual safety margins to clearance rules.
+Do not use these targets with arc fillets, a fabrication tier that permits smaller dimensions or power width fallback.
+
+Use `--plan-report` to read the results. A stage with a shortfall gives `width_reductions` and `shortfalls`.
+Each entry gives the rule, net, layer, start and end points, length, minimum, nominal value and actual value.
+
+The coordinates use the DSN axes in micrometers. A clearance entry also identifies the other object.
+The actual gap is the smallest gap on that section. A bend starts a new straight section.
+Check `rolled_back` before you use the results. The report describes the trial before a rollback.
 
 ## Copper clearance
 
@@ -3427,6 +3520,7 @@ Before placement, routing or an audit starts, HyperRoute compares each rule with
 | `hole_to_hole` | no | `min` for the full board, a rule area, or a comparison of two nets | no |
 | `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
 | `diff_pair_gap` | no | only in the differential pair stage of a plan | as the target gap of a channel without `coupled_gap_um` in the plan. This is not a check of the gap |
+| `diff_pair_uncoupled` | no | `max` in the differential pair stage | The pair inspector checks the total for each applicable rule. |
 | `courtyard_clearance` | `min` | no | `min` |
 | `physical_clearance` | `min`, in part: only between two courtyards, and between a courtyard and `Edge.Cuts` | no | `min`, in part, as for placement |
 | Each other type of KiCad 10 | no | no | no |
@@ -4857,7 +4951,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `GateLoopHazard`, `copper-overlap.capacitance-exceeded`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
 | `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via`, `si.plane-edge-proximity`, `si.board-edge-proximity`, `si.foreign-region-crossing` | The return current has a long path or enters another functional area, so there is more noise and radiation. A foreign region crossing is a review point and not an error. |
-| `si.impedance-deviation`, `impedance_out_of_band`, `trunk_width_violation`, `breakout_length_exceeded`, `narrow_leg_layer_forbidden`, `narrow_leg_share_exceeded`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
+| `si.impedance-deviation`, `impedance_out_of_band`, `trunk_width_violation`, `breakout_length_exceeded`, `narrow_leg_layer_forbidden`, `narrow_leg_share_exceeded`, `uncoupled_run_exceeded`, `uncoupled_total_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
 | `parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed` | Two nets run together for too long or with high coupling, or the stackup data is absent for a coupling limit. |
 | `emc.clock-plane-split`, `emc.return-path-discontinuity`, `emc.switching-loop-area`, `emc.harmonic-band-exposure`, `emc.edge-radiation-perimeter`, `emc.slot-antenna-resonance`, `emc.io-esd-distance`, `emc.crosstalk-coupling`, `emc.via-stub-resonance`, `emc.ground-join-risk`, `emc.unassessed` | Pre-compliance EMC geometry screening found a radiator, a distant ESD filter, an aggregated return-path hazard or missing clock or switching timing inputs. This screening does not replace chamber testing. |
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
@@ -5264,6 +5358,7 @@ or `status` field is an explanation and has no row.
 | [`length_skew_exceeded`](troubleshooting/more-drc-errors.md) | The length difference of a pair exceeds its budget. | P length less N length against the limit in mm. | Tune the shorter net near the source of the difference. |
 | [`delay_skew_exceeded`](troubleshooting/more-drc-errors.md) | The delay difference of a pair exceeds its budget. | P delay less N delay against the limit in ps. | Tune the faster net and check the stackup data. |
 | [`uncoupled_run_exceeded`](troubleshooting/more-drc-errors.md) | One net of a pair runs too far without the other net. | Length of the uncoupled run against the limit. | Move the two nets together again. |
+| [`uncoupled_total_exceeded`](troubleshooting/more-drc-errors.md) | The total uncoupled length exceeds the KiCad limit. | Both leg lengths, the credit on the negative leg and the total against the rule limit. | Decrease the length of the separate runs. Check the gap and the bend radii. |
 | [`trunk_width_violation`](troubleshooting/more-drc-errors.md) | A track of a differential pair is narrower than the required trunk or breakout width. | Track width against `trunk_width_um` or `breakout_width_um`. | Widen the track to the trunk width or permit a narrow breakout at the pad or via. |
 | [`breakout_length_exceeded`](troubleshooting/more-drc-errors.md) | A narrow breakout or narrow leg run of a pair is too long or too far from a pad or via. | Path distance from the nearest pad or via against `max_breakout_mm`, or run length against `max_leg_length_mm`. | Widen the pair to its trunk width closer to the pad or via. |
 | [`narrow_leg_layer_forbidden`](troubleshooting/more-drc-errors.md) | A differential pair uses a narrow leg on a copper layer that does not permit narrow legs. | Layer of each track narrower than `trunk_width_um` against `narrow_leg_layers`. | Route that layer at full trunk width or permit the layer in `narrow_leg_layers`. |

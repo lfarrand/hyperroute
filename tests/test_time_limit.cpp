@@ -30,17 +30,18 @@ namespace {
 
 Board grid_board() {
     BoardSpec s;
+    s.h = 12000;
     int k = 0;
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 4; ++col) {
             std::string a = "A" + std::to_string(k), b = "B" + std::to_string(k);
-            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
-            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 2500.0 + row * 3000});
+            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 3500.0 + row * 3000});
             s.nets.push_back({"N" + std::to_string(k), {a + "-1", b + "-1"}});
             ++k;
         }
-    s.comps.push_back({"TP1", "L0", 1500.0, 500.0});
-    s.comps.push_back({"TP1", "L1", 18500.0, 9500.0});
+    s.comps.push_back({"TP1", "L0", 3750.0, 1200.0});
+    s.comps.push_back({"TP1", "L1", 18500.0, 10800.0});
     s.nets.push_back({"LONG", {"L0-1", "L1-1"}});
     return read_dsn(make_dsn(s));
 }
@@ -452,17 +453,18 @@ TEST_CASE("time_limit: CLI report records phase times, time_limit_phase, legal S
     const fs::path rep_limited = tmp / "limited.json";
 
     BoardSpec s;
+    s.h = 12000;
     int k = 0;
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < 4; ++col) {
             std::string a = "A" + std::to_string(k), b = "B" + std::to_string(k);
-            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 1500.0 + row * 3000});
-            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 2500.0 + row * 3000});
+            s.comps.push_back({"TP1", a, 1500.0 + col * 4500, 2500.0 + row * 3000});
+            s.comps.push_back({"TP1", b, 3500.0 + col * 4500, 3500.0 + row * 3000});
             s.nets.push_back({"N" + std::to_string(k), {a + "-1", b + "-1"}});
             ++k;
         }
-    s.comps.push_back({"TP1", "L0", 1500.0, 500.0});
-    s.comps.push_back({"TP1", "L1", 18500.0, 9500.0});
+    s.comps.push_back({"TP1", "L0", 3750.0, 1200.0});
+    s.comps.push_back({"TP1", "L1", 18500.0, 10800.0});
     s.nets.push_back({"LONG", {"L0-1", "L1-1"}});
     {
         std::ofstream f(dsn);

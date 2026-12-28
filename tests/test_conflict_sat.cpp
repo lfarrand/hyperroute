@@ -1390,6 +1390,18 @@ TEST_CASE("conflict_sat: certification rejects 1-point wires, invalid vias, wron
         REQUIRE_THAT(cert_fb.violations[0].what, ContainsSubstring("disconnected copper"));
         board.fixed_vias.clear();
 
+        // With explicit single-layer bounds at layer 0, only layer 0 has copper.
+        board.vias[0] = ViaPadstack{"OnlyF", 400.0, 200.0, 0, 0};
+        board.vias[0].layer_from = 0;
+        board.vias[0].layer_to = 0;
+        const auto single = certify_and_apply_conflict_solution(board, opt, blind_zone, blind_sol, rr);
+        REQUIRE_FALSE(single.committed);
+        REQUIRE_FALSE(single.violations.empty());
+        CHECK(std::any_of(single.violations.begin(), single.violations.end(), [](const Violation& v) {
+            return v.what.find("disconnected copper") != std::string::npos;
+        }));
+        CHECK(rr.nets.empty());
+
         // 3c. Full through-via (0..3) connects layer-0 to layer-3 cleanly!
         ConflictZone thru_zone = blind_zone;
         thru_zone.nets[0].candidates[0].vias[0].padstack = 1;
@@ -1979,13 +1991,15 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         backdrilled.layer_to = 3;
         backdrilled.backdrill_from = 2;
         backdrilled.backdrill_to = 3;
+        backdrilled.backdrill_diameter = 250;
         board.vias.push_back(backdrilled);
-        // Default Through via with narrow legacy top/bot: resolve_via_span spans full 0..3 stackup.
-        ViaPadstack default_thru{"Via[0-3]_DEF_400:200_um", 400.0, 200.0, 0, 1};
+        // Default 0/0 bounds span the board. Legacy 0/1 bounds stop at In1.Cu.
+        ViaPadstack default_thru{"Via[0-3]_DEF_400:200_um", 400.0, 200.0, 0, 0};
         default_thru.kind = ViaKind::Through;
         default_thru.layer_from = -1;
         default_thru.layer_to = -1;
         board.vias.push_back(default_thru);
+        board.vias.push_back({"Via[0-1]_400:200_um", 400.0, 200.0, 0, 1});
 
         add_smd_pad(board, 0, "B0", "1", 0, {2000.0, 6000.0});
         add_smd_pad(board, 0, "B0", "2", 1, {14000.0, 6000.0});
@@ -2013,7 +2027,24 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         // Both backdrilled and default-Through vias MUST conflict with layer-3 wire (matching verify_routes()).
         REQUIRE(candidates_conflict(board, opt, 0, n0_bd, 1, n1_direct));
         REQUIRE(candidates_conflict(board, opt, 0, n0_def, 1, n1_direct));
+        CandidateRoute partial;
+        partial.vias.push_back(RoutedVia{2, {8000.0, 6000.0}});
+        REQUIRE_FALSE(candidates_conflict(board, opt, 0, partial, 1, n1_direct));
+        CandidateRoute inner = n1_direct;
+        inner.wires[0].layer = 1;
+        REQUIRE(candidates_conflict(board, opt, 0, partial, 1, inner));
         REQUIRE_FALSE(candidates_conflict(board, opt, 0, n0_bd, 1, n1_detour));
+
+        // The aperture covers the via and the detour. Only the intact via claims it on B.Cu.
+        Keepout aperture;
+        aperture.kind = Keepout::Kind::Mask;
+        aperture.claimable = true;
+        aperture.layer = 3;
+        aperture.shape = Shape::rect(7600.0, 5800.0, 11200.0, 6200.0);
+        board.keepouts.push_back(aperture);
+        CHECK(candidates_conflict(board, opt, 0, n0_def, 1, n1_detour));
+        CHECK_FALSE(candidates_conflict(board, opt, 0, n0_bd, 1, n1_detour));
+        CHECK(find_candidate_conflict_sites(board, opt, 0, n0_bd, 1, n1_detour).empty());
 
         ConflictZone z;
         z.nets.push_back(ConflictZoneNet{0, {n0_bd}});
@@ -2025,6 +2056,9 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         const auto cert = certify_and_apply_conflict_solution(board, opt, z, sol, rr);
         REQUIRE(cert.committed);
         REQUIRE(cert.violations.empty());
+        CHECK(verify_routes(board, rr, opt).empty());
+        CHECK(krtest::copper_connected(board, rr, 0));
+        CHECK(krtest::copper_connected(board, rr, 1));
     }
 
     // 8. Partial commit must guard total routed_connections_delta >= 0 as well as routed_nets_delta >= 0.
@@ -2074,4 +2108,190 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         REQUIRE(incumbent.nets[1].wires.size() == 1);
         REQUIRE(incumbent.nets[0].wires.empty());
     }
+}
+
+TEST_CASE("conflict_sat: a split plane needs a sample on pad copper", "[conflict_sat]") {
+    Board board = make_synthetic_board(1);
+    const auto opt = test_router_options();
+    add_smd_pad(board, 0, "U1", "1", 0, {6000, 6000});
+    Plane plane;
+    plane.layer = 0;
+    plane.net = 0;
+    plane.outline = {{5500, 5500}, {6500, 5500}, {6500, 7000}, {5500, 7000}};
+    plane.windows.push_back({{6200, 5400}, {6300, 5400}, {6300, 7100}, {6200, 7100}});
+    board.planes.push_back(plane);
+    Shape& pad = board.pads[0].copper[0].shape;
+    SECTION("the vertex average lies in a cutout") {
+        pad = Shape::rect(4000, 4000, 8000, 8000);
+        pad.holes.push_back(Shape::rect(5000, 5000, 7000, 7500));
+    }
+    SECTION("the capsule midpoint lies in a cutout") {
+        pad = Shape::capsule({4500, 6000}, {7500, 6000}, 1500);
+        pad.holes.push_back(Shape::rect(5200, 4800, 6800, 7200));
+    }
+    SECTION("the vertex average lies outside a concave pad") {
+        pad = Shape::polygon({{4000, 4000}, {8000, 4000}, {8000, 8000}, {7000, 8000},
+                              {7000, 5000}, {5000, 5000}, {5000, 8000}, {4000, 8000}});
+    }
+    const ConflictZone zone{{{0, {CandidateRoute{}}, 1}}};
+    const auto sol = solve_conflict_zone(board, opt, zone);
+    RouteResult rr;
+    const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, rr);
+    REQUIRE_FALSE(cert.committed);
+    REQUIRE(cert.violations.size() == 1);
+    CHECK_THAT(cert.violations.front().what, ContainsSubstring("disconnected copper"));
+    CHECK(rr.nets.empty());
+
+    pad = Shape::rect(4000, 4000, 8000, 8000);
+    REQUIRE(certify_and_apply_conflict_solution(board, opt, zone, sol, rr).committed);
+    CHECK(verify_routes(board, rr, opt).empty());
+    CHECK(krtest::copper_connected(board, rr, 0));
+}
+
+TEST_CASE("conflict_sat: fanout counts only required drops and checks plane contact", "[conflict_sat]") {
+    Board board = make_synthetic_board(1);
+    auto opt = test_router_options();
+    opt.skip_nets = {board.nets[0].name};
+    add_smd_pad(board, 0, "U1", "1", 0, {3000, 6000});
+    add_smd_pad(board, 0, "U1", "2", 0, {9000, 6000});
+    Plane plane;
+    plane.layer = 0;
+    plane.net = 0;
+    plane.outline = {{1000, 1000}, {12000, 1000}, {12000, 10000}, {1000, 10000}};
+    board.planes.push_back(plane);
+
+    SECTION("an incumbent with one drop for two pads still needs a plane") {
+        opt.skip_nets.clear();
+        board.planes[0].layer = 1;
+        const ConflictZone zone{{{0, {make_fcu_route(0, {{3000, 6000}, {9000, 6000}})}}}};
+        const auto sol = solve_conflict_zone(board, opt, zone);
+        RouteResult rr;
+        rr.nets.resize(1);
+        rr.nets[0].fanout = true;
+        rr.nets[0].connections = 1;
+        const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, rr);
+        REQUIRE_FALSE(cert.committed);
+        REQUIRE(cert.violations.size() == 1);
+        CHECK_THAT(cert.violations.front().what, ContainsSubstring("disconnected copper"));
+        CHECK(rr.nets[0].wires.empty());
+    }
+
+    SECTION("pads on the plane need no drops") {
+        ConflictZone zone{{{0, {CandidateRoute{}}}}};
+        zone.nets[0].candidates[0].connections_routed = 0;
+        const auto sol = solve_conflict_zone(board, opt, zone);
+        REQUIRE(sol.status == ConflictSatStatus::Sat);
+        RouteResult rr;
+        REQUIRE(certify_and_apply_conflict_solution(board, opt, zone, sol, rr).committed);
+        CHECK(rr.nets[0].connections == 0);
+        CHECK(rr.connections_routed == 0);
+        CHECK(rr.nets_to_route == 0);
+        CHECK(verify_routes(board, rr, opt).empty());
+    }
+
+    SECTION("one pad on the plane layer does not remove the other pad's drop") {
+        board.planes[0].layer = 1;
+        board.planes[0].outline = {{1000, 1000}, {12000, 1000}, {12000, 3000}, {1000, 3000}};
+        board.pads[0].copper[0].layer = -1;
+        const ConflictZone zone{{{0, {make_fcu_route(0, {{3000, 6000}, {9000, 6000}})}}}};
+        const auto sol = solve_conflict_zone(board, opt, zone);
+        RouteResult rr;
+        const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, rr);
+        REQUIRE_FALSE(cert.committed);
+        REQUIRE(cert.violations.size() == 1);
+        CHECK_THAT(cert.violations.front().what, ContainsSubstring("disconnected copper"));
+    }
+
+    SECTION("a skipped net without active fanout allows an explicit zero") {
+        opt.plane_fanout_um = 0;
+        board.planes[0].layer = 1;
+        const ConflictZone zone{{{0, {CandidateRoute{}}, 0}}};
+        const auto sol = solve_conflict_zone(board, opt, zone);
+        RouteResult rr;
+        REQUIRE(certify_and_apply_conflict_solution(board, opt, zone, sol, rr).committed);
+        CHECK(rr.connections == 0);
+    }
+}
+
+TEST_CASE("conflict_sat: zero cannot suppress required connections", "[conflict_sat]") {
+    Board board = make_synthetic_board(1);
+    const auto opt = test_router_options();
+    add_smd_pad(board, 0, "U1", "1", 0, {3000, 6000});
+    add_smd_pad(board, 0, "U1", "2", 0, {9000, 6000});
+    ConflictZone zone{{{0, {CandidateRoute{}}}}};
+    const auto sol = solve_conflict_zone(board, opt, zone);
+    zone.nets[0].required_connections = 0;
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, zone), std::invalid_argument);
+    RouteResult rr;
+    const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, rr);
+    CHECK_FALSE(cert.committed);
+    CHECK_THAT(cert.reject_reason, ContainsSubstring("required_connections"));
+    CHECK(rr.nets.empty());
+    rr.nets.resize(1);
+    rr.nets[0].connections = 1;
+    CHECK_FALSE(certify_and_apply_core_grow_solution(board, opt, zone, sol, 0, rr).committed);
+    add_smd_pad(board, 0, "U1", "3", 0, {15000, 6000});
+    rr.nets[0].connections = 2;
+    const auto partial = certify_and_apply_core_grow_solution(board, opt, zone, sol, 0, rr);
+    CHECK_FALSE(partial.committed);
+    CHECK_THAT(partial.reject_reason, ContainsSubstring("required_connections"));
+}
+
+TEST_CASE("conflict_sat: the net width floor applies after SES rounding", "[conflict_sat]") {
+    Board board = make_synthetic_board(1);
+    const auto opt = test_router_options();
+    add_smd_pad(board, 0, "U1", "1", 0, {3000, 6000});
+    add_smd_pad(board, 0, "U1", "2", 0, {9000, 6000});
+    add_smd_pad(board, 0, "U1", "3", 0, {15000, 6000});
+    board.nets[0].min_width = 600;
+    ConflictZone zone{{{0, {make_fcu_route(0, {{3000, 6000}, {15000, 6000}}, 599.96)}}}};
+    const auto sol = solve_conflict_zone(board, opt, zone);
+    RouteResult rr;
+    REQUIRE(certify_and_apply_conflict_solution(board, opt, zone, sol, rr).committed);
+    CHECK(rr.nets[0].wires[0].width == 600);
+    CHECK(verify_routes(board, rr, opt).empty());
+    CHECK(krtest::copper_connected(board, rr, 0));
+
+    board.nets[0].min_width = 600.02;
+    zone.nets[0].candidates[0].wires[0].width = 600.04;  // rounds down to 600
+    CHECK_THROWS_AS(build_conflict_graph(board, opt, zone), std::invalid_argument);
+    RouteResult empty;
+    empty.nets.resize(1);
+    empty.nets[0].connections = 2;
+    const auto cert = certify_and_apply_conflict_solution(board, opt, zone, sol, empty);
+    CHECK_FALSE(cert.committed);
+    CHECK_THAT(cert.reject_reason, ContainsSubstring("min_width"));
+    const auto partial = certify_and_apply_core_grow_solution(board, opt, zone, sol, 0, empty);
+    CHECK_FALSE(partial.committed);
+    CHECK_THAT(partial.reject_reason, ContainsSubstring("width"));
+    CHECK(empty.nets[0].wires.empty());
+}
+
+TEST_CASE("conflict_sat: conflict radii use the SES via diameter", "[conflict_sat]") {
+    Board board = make_synthetic_board(2);
+    const auto opt = test_router_options();
+    board.vias[0].diameter = 600.04;
+    add_smd_pad(board, 0, "U1", "1", 0, {1500, 6000});
+    add_smd_pad(board, 0, "U1", "2", 1, {10500, 6000});
+    add_smd_pad(board, 1, "U2", "1", 0, {3000, 6601});
+    add_smd_pad(board, 1, "U2", "2", 0, {9000, 6601});
+    auto via = make_fcu_route(0, {{1500, 6000}, {6000, 6000}});
+    via.wires.push_back({1, 200, {{6000, 6000}, {10500, 6000}}});
+    via.vias.push_back({0, {6000, 6000}});
+    const auto wire = make_fcu_route(0, {{3000, 6601}, {9000, 6601}});
+    const ConflictZone zone{{{0, {via}}, {1, {wire}}}};
+    // 601 - 300 - 100 = 201 um, exactly the routed clearance.
+    CHECK_FALSE(candidates_conflict(board, opt, 0, via, 1, wire));
+    CHECK(find_candidate_conflict_sites(board, opt, 0, via, 1, wire).empty());
+    const auto sol = solve_conflict_zone(board, opt, zone);
+    REQUIRE(sol.status == ConflictSatStatus::Sat);
+    RouteResult rr;
+    REQUIRE(certify_and_apply_conflict_solution(board, opt, zone, sol, rr).committed);
+    board.vias[0].diameter = 600.0;
+    CHECK(verify_routes(board, rr, opt).empty());
+    CHECK(krtest::copper_connected(board, rr, 0));
+    CHECK(krtest::copper_connected(board, rr, 1));
+    board.vias[0].diameter = 600.06;
+    CHECK(candidates_conflict(board, opt, 0, via, 1, wire));
+    CHECK(solve_conflict_zone(board, opt, zone).status == ConflictSatStatus::Unsat);
 }

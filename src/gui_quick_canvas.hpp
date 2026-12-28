@@ -9,6 +9,7 @@
 #include "gui_runner.hpp"
 #include "gui_xray_canvas.hpp"
 #include "imgui.h"
+#include "kr/gui_layer_grid.hpp"
 #include "kr/gui_quick_view.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -21,6 +22,7 @@ enum class GuiQuickSplitMode {
     Only2D = 1,
     Only3D = 2,
     Xray = 3,
+    Layers = 4,
 };
 
 struct GuiQuickViewState {
@@ -30,6 +32,7 @@ struct GuiQuickViewState {
     GuiCamera2D cam2d;
     GuiCamera3D cam3d;
     XrayCanvas xray;
+    GuiLayerGridState layer_grid;
     GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;
     bool needs_fit = true;
 };
@@ -41,6 +44,7 @@ struct GuiQuickCallbacks {
     std::function<void()> on_route_board;
     std::function<void()> on_stop_run;
     std::function<void()> on_open_webgl_3d;
+    std::function<void()> on_export_layers_png;
     std::function<void(ImDrawList*, ImVec2, float)> draw_brand_icon;
 };
 

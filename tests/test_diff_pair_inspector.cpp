@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -15,6 +16,8 @@
 #include "kr/cli.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/kicad_rule_support.hpp"
+#include "native_plan.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -87,6 +90,7 @@ struct BoardBuilder {
 
     std::string build() const {
         std::ostringstream os;
+        os << std::setprecision(9);  // Keep one-nanometer changes to track and pad coordinates.
         os << "(kicad_pcb\n";
         os << "\t(version 20260206)\n";
         os << "\t(generator \"pcbnew\")\n";
@@ -410,6 +414,316 @@ TEST_CASE("The inspector measures both directions of a semicircular pair", "[dif
     CHECK(report.leg_n.copper_length_um == Approx(4600 * std::acos(-1.0)));
     CHECK(report.delay_available);
     CHECK(pcb.serialize() == raw);
+}
+
+namespace {
+BoardBuilder pair_total_board() {
+    BoardBuilder b;
+    b.num_layers = 2;
+    b.include_in1_plane = b.include_in2_plane = false;
+    b.pads = {
+        {"U1", "1", 10, 10, "F.Cu", "DP_P", {}, {}}, {"J1", "1", 20, 10, "F.Cu", "DP_P", {}, {}},
+        {"U1", "2", 11, 10.5, "F.Cu", "DP_N", {}, {}}, {"J1", "2", 19, 10.5, "F.Cu", "DP_N", {}, {}},
+    };
+    b.segs = {{10, 10, 20, 10, 0.2, "F.Cu", "DP_P"}, {11, 10.5, 19, 10.5, 0.2, "F.Cu", "DP_N"}};
+    return b;
+}
+
+KiCadDesignRules total_rules() {
+    KiCadDesignRules rules;
+    rules.custom_rules = parse_kicad_dru_rules(R"rules((version 1)
+        (rule "total" (constraint diff_pair_gap (min 0.29mm) (max 0.31mm))
+                      (constraint diff_pair_uncoupled (max 1.5mm))))rules");
+    return rules;
+}
+
+void add_launch_rule(KiCadDesignRules& rules, const std::string& severity) {
+    auto rule = parse_kicad_dru_rules(R"rules((version 1)
+        (rule "launch" (condition "A.intersectsArea('launch')")
+                       (constraint diff_pair_uncoupled (max 10mm))))rules").at(0);
+    rule.severity = severity;
+    rules.custom_rules.push_back(rule);
+}
+}  // namespace
+
+TEST_CASE("Only a plan with a pair stage applies the KiCad total", "[diff_pair_inspector][item569]") {
+    const auto pcb = read_kicad_pcb(pair_total_board().build());
+    const auto text = R"((rule "total" (constraint diff_pair_uncoupled (max 1.5mm))))";
+    RuleJob job{{RuleStage::Routing}, {}};
+    CHECK_FALSE(analyze_kicad_rules(text, pcb, {}, job).ignored.empty());
+    job.features.push_back(RuleFeature::DiffPairStage);
+    const auto report = analyze_kicad_rules(text, pcb, {}, job);
+    CHECK(report.ignored.empty());
+    const auto& stages = report.rules.at(0).constraints.at(0).stages;
+    CHECK(stages.at(static_cast<std::size_t>(RuleStage::Routing)).state == RuleState::Applied);
+}
+
+TEST_CASE("Two separate ends exceed the total uncoupled length", "[diff_pair_inspector][item569]") {
+    auto b = pair_total_board();
+    auto rules = total_rules();
+    const auto pcb = read_kicad_pcb(b.build());
+    DiffPairInspectOptions opt;
+    opt.uncoupled_length_limit_um = 1000;
+    const auto report = inspect_diff_pair_by_name(pcb, "DP", &rules, opt);
+    REQUIRE(report.geometry_complete);
+    CHECK(report.check_uncoupled_length.status == CheckStatus::Pass);
+    CHECK(report.max_uncoupled_length_um == Approx(1000));
+    REQUIRE(report.uncoupled_runs.size() == 2);
+    CHECK(report.uncoupled_runs.front().start_um.x == Approx(10000));
+    CHECK(report.uncoupled_runs.back().end_um.x == Approx(20000));
+    REQUIRE(report.uncoupled_totals.size() == 1);
+    const auto& t = report.uncoupled_totals.front();
+    CHECK(t.rule == "total");
+    CHECK(t.limit_um == 1500);
+    CHECK(t.length_p_um == Approx(10000));
+    CHECK(t.length_n_um == Approx(8000));
+    CHECK(t.credited_n_um == Approx(8000));
+    CHECK(t.total_um == Approx(2000));
+    CHECK(t.check.status == CheckStatus::Fail);
+    CHECK(report.overall_status == CheckStatus::Fail);
+    const auto json = format_diff_pair_report_json(report);
+    CHECK_THAT(json, ContainsSubstring("\"kind\": \"uncoupled_total_exceeded\""));
+    CHECK_THAT(json, ContainsSubstring("\"credited_n_mm\": 8, \"total_mm\": 2, \"limit_mm\": 1.5"));
+    rules.custom_rules.front().constraints.back().max_um = 2000;
+    const auto equal = inspect_diff_pair_by_name(pcb, "DP", &rules);
+    CHECK_FALSE(equal.uncoupled_length_limit_um);
+    CHECK(equal.uncoupled_totals.at(0).check.status == CheckStatus::Pass);
+    opt.uncoupled_length_limit_um = 999;
+    CHECK(inspect_diff_pair_by_name(pcb, "DP", &rules, opt).check_uncoupled_length.status == CheckStatus::Fail);
+    CHECK(inspect_diff_pair_by_name(pcb, "DP").uncoupled_totals.empty());
+}
+
+TEST_CASE("KiCad credit follows the track layer, gap and rule scope", "[diff_pair_inspector][item569]") {
+    auto b = pair_total_board();
+    auto rules = total_rules();
+    b.segs[1].x1 = 15;
+    b.segs.push_back({19, 10.5, 15, 10.5, 0.2, "F.Cu", "DP_N"});
+    auto inspect = [&] { return inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "DP", &rules); };
+    SECTION("A split and reversed track retains its credit") {
+        CHECK(inspect().uncoupled_totals.at(0).total_um == Approx(2000));
+    }
+    SECTION("The layer changes at a via") {
+        b.segs.back().layer = b.pads.back().layer = "B.Cu";
+        b.vias.push_back({15, 10.5, 0.5, 0.3, "F.Cu", "B.Cu", "DP_N"});
+        CHECK(inspect().uncoupled_totals.at(0).total_um == Approx(6000));
+        auto back = rules.custom_rules.front();
+        back.name = "back";
+        back.layer_filter = "B.Cu";
+        rules.custom_rules.push_back(back);
+        const auto r = inspect();
+        REQUIRE(r.uncoupled_totals.size() == 2);
+        CHECK(r.uncoupled_totals[0].length_n_um == Approx(4000));
+        CHECK(r.uncoupled_totals[1].rule == "back");
+        CHECK(r.uncoupled_totals[1].total_um == Approx(4000));
+        CHECK_THAT(format_diff_pair_report_json(r), ContainsSubstring("\"rule\": \"back\""));
+    }
+    SECTION("Both gap limits apply") {
+        for (double y : {10.4, 10.6}) {
+            b.segs[1].y0 = b.segs[1].y1 = b.segs[2].y0 = b.segs[2].y1 = y;
+            b.pads[2].y = b.pads[3].y = y;
+            CHECK(inspect().uncoupled_totals.at(0).total_um == Approx(10000));
+        }
+    }
+    SECTION("Other copper separates the tracks") {
+        b.segs.push_back({10.5, 10.25, 19.5, 10.25, 0.1, "F.Cu", "OTHER"});
+        CHECK(inspect().uncoupled_totals.at(0).credited_n_um == 0);
+        b.segs.back().layer = "B.Cu";
+        CHECK(inspect().uncoupled_totals.at(0).credited_n_um == Approx(8000));
+        b.vias.push_back({11, 10.25, 0.1, 0.05, "F.Cu", "B.Cu", "OTHER"});
+        CHECK(inspect().uncoupled_totals.at(0).credited_n_um == Approx(4000));
+    }
+    SECTION("A tune pattern excludes a member from both lengths") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb((generated (type tuning_pattern)
+            (members "20000000-0000-4000-8000-000000000006")) )pcb");
+        const auto r = inspect_diff_pair_by_name(read_kicad_pcb(text), "DP", &rules);
+        CHECK(r.uncoupled_totals.at(0).length_n_um == Approx(4000));
+        CHECK(r.uncoupled_totals.at(0).credited_n_um == Approx(4000));
+    }
+    SECTION("Only the last applicable rule for each constraint has effect") {
+        auto& rule = rules.custom_rules.front();
+        rule.condition = "A.inDiffPair('DP') && A.NetName != 'OTHER' && A.hasNetclass('Default')";
+        CHECK(inspect().uncoupled_totals.at(0).total_um == Approx(2000));
+        rule.condition = "A.NetName == 'OTHER'";
+        CHECK(inspect().uncoupled_totals.empty());
+        rule.condition = "A.intersectsArea('launch')";
+        const auto r = inspect();
+        CHECK(r.uncoupled_totals.at(0).check.status == CheckStatus::Unavailable);
+        CHECK_THAT(format_diff_pair_report_json(r), ContainsSubstring("\"status\": \"unassessed\""));
+        rule.condition.clear();
+        rule.severity = "ignore";
+        CHECK(inspect().uncoupled_totals.empty());
+    }
+}
+
+TEST_CASE("KiCad excludes diverging tracks from the coupled length", "[diff_pair_inspector][item569]") {
+    auto b = pair_total_board();
+    auto rules = total_rules();
+    auto& gap = rules.custom_rules.front().constraints.front();
+    b.segs[1].x0 = b.pads[2].x = 10;
+    auto inspect = [&](double end_x, double dy) {
+        b.segs[0].x1 = b.segs[1].x1 = b.pads[1].x = b.pads[3].x = end_x;
+        b.segs[1].y1 = b.pads[3].y = 10.5 + dy;
+        const auto r = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "DP", &rules);
+        REQUIRE(r.geometry_complete);
+        return r.uncoupled_totals.at(0);
+    };
+    SECTION("A 45-degree breakout starts within the gap limits") {
+        gap.min_um = 100;
+        gap.max_um = 500;
+        const auto t = inspect(12, 2);
+        CHECK(t.credited_n_um == 0);
+        CHECK(t.total_um == Approx(2828.427));
+        CHECK(t.check.status == CheckStatus::Fail);
+    }
+    SECTION("The intersection crosses each KiCad coordinate limit") {
+        for (double dy : {0.175, 0.003, 0.002318, -0.002340}) {
+            CAPTURE(dy);
+            const auto t = inspect(20, dy);
+            CHECK(t.check.status == CheckStatus::Fail);
+            CHECK(t.credited_n_um == 0);
+            CHECK(t.total_um == Approx(std::hypot(10.0, dy) * 1000).margin(0.001));
+        }
+        for (double dy : {0.002, 0.002317, -0.002339}) {
+            CAPTURE(dy);
+            const auto t = inspect(20, dy);
+            CHECK(t.check.status == CheckStatus::Pass);
+            CHECK(t.credited_n_um == Approx(10000).margin(0.001));
+        }
+    }
+    SECTION("The far end of a nearly parallel track exceeds the gap limit") {
+        gap.max_um = 301;
+        CHECK(inspect(20, 0.002).credited_n_um == 0);
+    }
+    SECTION("The projection leaves one nanometer above a zero limit") {
+        rules.custom_rules.front().constraints.back().max_um = 0;
+        const auto t = inspect(20, -0.002339);
+        CHECK(t.check.status == CheckStatus::Fail);
+        CHECK(t.total_um == Approx(0.001));
+        CHECK_THAT(t.check.summary, ContainsSubstring("0.000001 mm"));
+        CHECK(inspect(20, 0.002317).check.status == CheckStatus::Pass);
+    }
+}
+
+TEST_CASE("An unknown exception cannot suppress a possible error", "[diff_pair_inspector][item569]") {
+    const auto pcb = read_kicad_pcb(pair_total_board().build());
+    for (const auto* severity : {"ignore", "warning"}) {
+        CAPTURE(severity);
+        auto rules = total_rules();
+        add_launch_rule(rules, severity);
+        auto inspect = [&] { return inspect_diff_pair_by_name(pcb, "DP", &rules).uncoupled_totals.at(0); };
+        const auto t = inspect();
+        CHECK(t.check.status == CheckStatus::Unavailable);
+        CHECK_THAT(t.check.unavailable_reason, ContainsSubstring("launch"));
+        CHECK(t.severity == "error");
+        rules.custom_rules.front().condition = "A.intersectsArea('other')";
+        CHECK(inspect().severity == "error");
+        rules.custom_rules.front().condition = "A.NetName == 'OTHER'";
+        CHECK(inspect().severity == severity);
+        auto definite = rules.custom_rules.front();
+        definite.condition.clear();
+        definite.severity = "warning";
+        rules.custom_rules.front().condition.clear();
+        rules.custom_rules.insert(rules.custom_rules.begin() + 1, definite);
+        CHECK(inspect().severity == "warning");
+    }
+}
+
+TEST_CASE("KiCad credits the negative arc at the radius limit", "[diff_pair_inspector][item569]") {
+    auto rules = total_rules();
+    rules.custom_rules.front().constraints.back().max_um = 50;
+    auto inspect = [&](double inner, bool partial = false) {
+        auto b = pair_total_board();
+        b.segs.clear();
+        std::ostringstream arcs;
+        arcs << std::fixed << std::setprecision(6);
+        for (int leg = 0; leg < 2; ++leg) {
+            const double radius = inner + 0.5 * leg;
+            const double sweep = std::acos(-1.0) / (partial && !leg ? 4 : 2);
+            auto& a = b.pads[2 * leg];
+            auto& z = b.pads[2 * leg + 1];
+            a.x = 10 + radius;
+            a.y = 10;
+            z.x = 10 + radius * std::cos(sweep);
+            z.y = 10 + radius * std::sin(sweep);
+            arcs << "(arc (start " << a.x << " " << a.y << ") (mid " << 10 + radius * std::cos(sweep / 2)
+                 << " " << 10 + radius * std::sin(sweep / 2) << ") (end " << z.x << " " << z.y
+                 << ") (width 0.2) (layer \"F.Cu\") (net \"" << a.net << "\"))\n";
+        }
+        auto raw = b.build();
+        raw.insert(raw.rfind(')'), arcs.str());
+        const auto r = inspect_diff_pair_by_name(read_kicad_pcb(raw), "DP", &rules);
+        REQUIRE(r.geometry_complete);
+        return r.uncoupled_totals.at(0);
+    };
+    const auto small = inspect(0.4);
+    CHECK(small.check.status == CheckStatus::Fail);
+    CHECK(small.total_um == Approx(1413.7).margin(0.05));
+    const auto equal = inspect(0.5);
+    CHECK(equal.credited_n_um == Approx(1570.8).margin(0.05));
+    CHECK(equal.check.status == CheckStatus::Pass);
+    CHECK(inspect(0.6).check.status == CheckStatus::Pass);
+    CHECK(inspect(0.5, true).total_um == Approx(785.4).margin(0.05));
+    rules.custom_rules.front().constraints.back().max_um = 0;
+    CHECK(inspect(0.5).check.status == CheckStatus::Pass);
+    CHECK(inspect(0.499999).check.status == CheckStatus::Fail);
+    CHECK(inspect(0.500001).check.status == CheckStatus::Pass);
+}
+
+TEST_CASE("The pair stage restores both legs when the total fails", "[diff_pair_inspector][item569]") {
+    auto b = pair_total_board();
+    b.segs.clear();
+    const auto pcb = read_kicad_pcb(b.build());
+    Board board;
+    board.layers = {{"F.Cu"}, {"B.Cu"}};
+    board.vias.push_back({"Via[0-1]_600:300_um", 600, 300, 0, 1});
+    for (int i = 0; i < 2; ++i) {
+        Net net;
+        net.name = i == 0 ? "DP_P" : "DP_N";
+        net.width = 200;
+        net.clearance = 150;
+        net.via = 0;
+        for (const auto& pad : b.pads) {
+            if (pad.net != net.name) continue;
+            const Vec2 at{pad.x * 1000, -pad.y * 1000};
+            const auto box = Shape::polygon({at + Vec2{-250, -125}, at + Vec2{250, -125},
+                                             at + Vec2{250, 125}, at + Vec2{-250, 125}});
+            net.pads.push_back(static_cast<int>(board.pads.size()));
+            board.pads.push_back({pad.ref, pad.num, i, at, {{0, box}}});
+        }
+        board.nets.push_back(net);
+    }
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    DiffPairsStageParams params;
+    auto& spec = params.pair_rules.emplace_back();
+    spec.name = "DP";
+    spec.width_um = 200;
+    spec.gap_um = 300;
+    RoutingPlan plan;
+    plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, params},
+                   {"verify", PlanStageKind::Verify, true, true, false, VerifyStageParams{}}};
+    const auto pass = RoutingPlanRunner(options).run(board, plan);
+    INFO(pass.stages.at(0).error);
+    REQUIRE(pass.stages.at(0).ok);
+    CHECK_FALSE(read_kicad_pcb(pass.native_pcb_text).segments.empty());
+    for (const char* raw_severity : {"", "ignore", "warning"}) {
+        const std::string severity(raw_severity);
+        CAPTURE(severity);
+        inputs.rules = total_rules();
+        if (!severity.empty()) add_launch_rule(inputs.rules, severity);
+        const auto fail = RoutingPlanRunner(options).run(board, plan);
+        REQUIRE_FALSE(fail.stages.at(0).ok);
+        const auto reason = severity.empty() ? "total uncoupled length" : "Unknown scope for rule 'launch'";
+        CHECK_THAT(fail.stages.at(0).error, ContainsSubstring(reason));
+        CHECK(fail.native_pcb_text == pcb.raw_text);
+        REQUIRE(fail.result.nets.size() == 2);
+        for (const auto& net : fail.result.nets) {
+            CHECK(net.wires.empty());
+            CHECK(net.vias.empty());
+        }
+    }
 }
 
 TEST_CASE("Two opposite bends cancel end-to-end while locating signed peak at first bend", "[diff_pair_inspector]") {

@@ -163,3 +163,101 @@ The [earlier proposal](../2026-12-19_item136-kicad-reference/README.md) specifie
 Use a separate candidate job with the exact package hash. Check the full version and block SWIG.
 Repeat the four stages and retain the raw DRC reports and identity differences as artifacts.
 Keep all required checks on KiCad 10.0.9.
+
+## 5. Item 311. Causes of the differences, 28 December 2026
+
+**Keep decision 42 at KiCad 10.0.9. Keep item 162 on hold.**
+RC1 changes which errors the CLI reports. The headless server cannot check the editor's Undo command.
+The native file and preview restrictions above also apply. No change to the router, plugin, DRC identities or baselines is necessary.
+
+The repeat used HyperRoute `930db4da9`, the RC1 package above and `kicad-python 0.9.3` in WSL.
+Two direct CLI runs per version checked each of the seven inputs before any export or route.
+Six boards reproduced the saved input differences. On RP2350 the KiCad 10 report changed between runs.
+The differences already exist in the raw JSON. The harness preserves the type, item IDs and number of occurrences.
+
+### Error identities on seven boards
+
+#### Board edges on interf_u, sonde_u, splitflap_driver, RP2350 and ulx3s
+
+Each substitution keeps the copper item and changes one Edge.Cuts segment.
+The copper item is a zone on the first two boards and a plated pad on the other three.
+The [edge check](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/pcbnew/drc/drc_test_provider_edge_clearance.cpp)
+stops at the first hit by default. KiCad changed the [spatial index](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/pcbnew/drc/drc_rtree.h)
+from an R-tree with successive inserts to a packed R-tree. This changes the order of the hits.
+
+On the fixture, track 13 is near two edges. KiCad 10 reports edge 2 and RC1 reports edge 4.
+With `--all-track-errors`, the track exposes both edges. The numbers here are the decimal suffixes of the fixture UUIDs.
+
+#### OrangeCrab
+
+A rule area has the all-zero UUID. KiCad 10 lists that area as a second item on 551 single-item errors.
+RC1 omits it. The 551 comprise 199 track widths, 138 drills, 136 via diameters, 77 annular widths and one courtyard.
+After that comparison, 114 clearance entries and one short disappear and 72 clearance entries appear.
+
+The [copper check](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/pcbnew/drc/drc_test_provider_copper_clearance.cpp)
+checks two ordinary vias once on their first common layer. KiCad 10 checks each common layer.
+The fixture gives two copies of the same via pair in 10 and one in RC1.
+On OrangeCrab, via-to-via clearance entries fell from 51 to 4. Other clearance entries rose by five.
+
+The first hit also depends on the spatial index. With all track errors, both versions report 22 shorts and reach the clearance limit.
+Do not remove zero UUIDs or duplicate entries from the gate.
+
+#### Mask apertures on ulx3s
+
+Five mask segments each expose two pads on different nets.
+[KiCad 10](https://gitlab.com/kicad/code/kicad/-/blob/10.0.9/pcbnew/drc/drc_test_provider_solder_mask.cpp)
+takes the first net that a worker finds. [RC1](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/pcbnew/drc/drc_test_provider_solder_mask.cpp)
+sorts the items by UUID first. The JSON shows the aperture and one participant.
+The reported pad changes. The count stays at 162 bridges.
+
+#### Watchy
+
+Two 0.2 mm mask expansions meet at a 0.400 mm copper gap.
+Only RC1 reports a bridge at contact. Both versions report one at 0.399 mm. Neither reports one at 0.401 mm.
+
+The report limit hides other pairs. On a copy without U4, the count rose from 88 to 120.
+All 29 additions in the saved difference occur in those 32 extra pairs.
+
+With U4 alone, both versions report the same 106 bridges.
+Together these checks recover all 26 displaced pairs. On the complete board, RC1 stops at 199 bridges and KiCad 10 reports 196.
+
+### Windows and WSL counts
+
+KiCad 10.0.9 produced different totals on the same host with the same RP2350 input hash as the matrix.
+The original totals alone give no evidence of a platform difference.
+
+| Host and CLI | Errors in successive runs | Hole clearance errors | With all track errors |
+|---|---|---|---|
+| Windows 10.0.9 | 1010, 1062, 1057 | 97, 149, 144 | 1112, 1112 |
+| WSL 10.0.9 | 1057, 1001 | 144, 88 | 1112 |
+| WSL 11.0.0-rc1 | 992, 992 | 79, 79 | 1112 |
+
+Of the 913 other errors in each run, 499 were clearance errors.
+[KiCad 10](https://gitlab.com/kicad/code/kicad/-/blob/10.0.9/pcbnew/drc/drc_test_provider_copper_clearance.cpp)
+normally stops at a copper clearance error before the hole check.
+Once workers use all 499 slots, later pairs can reach the hole check. Worker order determines which pairs reach it.
+
+[RC1](https://gitlab.com/kicad/code/kicad/-/blob/11.0.0-rc1/pcbnew/drc/drc_engine.cpp)
+defers the limit until it sorts the reports. The saved WSL difference includes 203 substitutions at the clearance limit and 20 fewer hole errors.
+The original Windows digest cannot identify the individual 41 extra errors.
+
+The synthetic case uses one plated slot and 500 tracks, one more pair than the limit.
+Five KiCad 10 runs gave 499 clearance errors and zero or one hole error. RC1 gave 499 and zero.
+With `--all-track-errors`, RC1 gave 499 and 199. Equal totals at the limits do not establish equal identities.
+
+### Selection and Undo
+
+The plugin removed one of three tracks in one IPC commit on a temporary copy.
+The server returned `AS_UNIMPLEMENTED` (8) for `GetSelection`, `ClearSelection` and `RunAction` with `common.Interactive.undo`.
+Each reply said the command was unavailable in headless mode. Two tracks remained.
+
+This is a limit of `api-server`. The two commits in the original test restored copper but did not exercise Undo.
+The graphical editor still needs a separate check. These IPC calls do not use SWIG.
+
+### Repeat the checks
+
+Run `python3 tests/python/test_kicad11_differences.py` from the repository root.
+The [suite](../../../tests/python/test_kicad11_differences.py) checks both saved JSON files and the
+[synthetic board](../../../tests/fixtures/kicad11-identities.kicad_pcb) offline. It generates the 500 tracks in memory.
+For a private candidate, set `KICAD11_CLI` to its executable. The IPC check also needs `kicad-python`.
+With only 10.0.9, the suite skips the candidate checks and gives the reason.

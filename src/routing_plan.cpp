@@ -2472,6 +2472,82 @@ void write_gate_loop_pin_json(std::ostringstream& os, const GateLoopPinRef& pin)
     os << "{\"ref\": " << json_escape(pin.ref) << ", \"pin\": " << json_escape(pin.pin) << "}";
 }
 
+void read_track_targets(const JsonValue& array, const std::string& path, RouteStageParams& out,
+                        std::vector<PlanValidationError>& errors) {
+    if (array.kind != JsonValue::Kind::Array) {
+        push_err(errors, path, "expected an array", &array);
+        return;
+    }
+    for (const auto& obj : array.arr_val) {
+        const auto at = index_path(path, out.track_targets.size());
+        auto& t = out.track_targets.emplace_back();
+        if (obj.kind != JsonValue::Kind::Object) {
+            push_err(errors, at, "expected a track target", &obj);
+            continue;
+        }
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            const auto& k = obj.obj_keys[i];
+            const auto& v = obj.obj_vals[i];
+            const auto kp = join_path(at, k);
+            if (k == "minimum_um") read_double(v, kp, t.minimum_um, errors);
+            else if (k == "nominal_um") read_double(v, kp, t.nominal_um, errors);
+            else if (k == "name") read_string(v, kp, t.name, errors);
+            else if (k == "kind") read_string(v, kp, t.kind, errors);
+            else if (k == "class") read_string(v, kp, t.net_class, errors);
+            else if (k == "other_class") read_string(v, kp, t.other_class, errors);
+            else if (k == "part") read_string(v, kp, t.part, errors);
+            else if (k == "layer") read_string(v, kp, t.layer, errors);
+            else if (k == "area") read_string(v, kp, t.area, errors);
+            else push_unknown_key(errors, kp, v, "track target", k,
+                                  {"name", "kind", "minimum_um", "nominal_um", "class", "other_class", "part", "layer", "area"});
+            if (v.kind == JsonValue::Kind::String && v.str_val.find_first_not_of(" \t\r\n") == std::string::npos)
+                push_err(errors, kp, "expected a non-empty name", &v);
+        }
+    }
+}
+
+void check_track_targets(const RouteStageParams& route, const std::string& path,
+                         std::vector<PlanValidationError>& errors) {
+    std::set<std::string> names;
+    for (std::size_t i = 0; i < route.track_targets.size(); ++i) {
+        const auto at = index_path(join_path(path, "track_targets"), i);
+        const auto& t = route.track_targets[i];
+        if (t.name.empty() || !names.insert(t.name).second)
+            push_err(errors, at + ".name", "each track target needs a unique name");
+        if (!valid_length_um(t.minimum_um) || t.minimum_um <= 0)
+            push_err(errors, at + ".minimum_um", "expected a positive length");
+        if (!valid_length_um(t.nominal_um) || t.nominal_um <= 0 || t.nominal_um < t.minimum_um)
+            push_err(errors, at + ".nominal_um", "expected a positive length at or above the minimum");
+        if (t.kind != "width" && t.kind != "pair" && t.kind != "part" && t.kind != "edge")
+            push_err(errors, at + ".kind", "expected width, pair, part or edge");
+        if ((t.kind == "width" || t.kind == "pair") != !t.net_class.empty())
+            push_err(errors, at + ".class", "only width and pair targets require a class");
+        if ((t.kind == "pair") != !t.other_class.empty())
+            push_err(errors, at + ".other_class", "only a pair target requires another class");
+        if ((t.kind == "part") != !t.part.empty())
+            push_err(errors, at + ".part", "only a part target requires a reference");
+        if (t.kind != "width" && (!t.layer.empty() || !t.area.empty()))
+            push_err(errors, at, "only a width target can specify a layer or a rule area");
+    }
+}
+
+void write_track_targets(std::ostringstream& os, const RouteStageParams& p) {
+    if (p.track_targets.empty()) return;
+    os << "        \"track_targets\": [";
+    for (std::size_t i = 0; i < p.track_targets.size(); ++i) {
+        const auto& t = p.track_targets[i];
+        os << (i ? ", " : "") << "{\"name\": " << json_escape(t.name) << ", \"kind\": " << json_escape(t.kind)
+           << ", \"minimum_um\": " << json_double(t.minimum_um) << ", \"nominal_um\": " << json_double(t.nominal_um);
+        if (!t.net_class.empty()) os << ", \"class\": " << json_escape(t.net_class);
+        if (!t.other_class.empty()) os << ", \"other_class\": " << json_escape(t.other_class);
+        if (!t.part.empty()) os << ", \"part\": " << json_escape(t.part);
+        if (!t.layer.empty()) os << ", \"layer\": " << json_escape(t.layer);
+        if (!t.area.empty()) os << ", \"area\": " << json_escape(t.area);
+        os << "}";
+    }
+    os << "],\n";
+}
+
 void read_clearance_scale(const JsonValue& v, const std::string& path, RouteStageParams& out,
                           std::vector<PlanValidationError>& errors) {
     double scale = 0;
@@ -2513,6 +2589,8 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             read_int(v, kp, out.threads, errors);
         } else if (k == "max_iterations") {
             if (read_int(v, kp, out.max_iterations, errors)) out.max_iterations_explicit = true;
+        } else if (k == "track_targets") {
+            read_track_targets(v, kp, out, errors);
         } else if (k == "clearance_scale") {
             read_clearance_scale(v, kp, out, errors);
         } else if (k == "net_patterns") {
@@ -2533,7 +2611,7 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             push_unknown_key(errors, kp, v, "route parameter", k,
                              {"wide_batch", "parallel_astar", "global_route", "portfolio",
                               "bus_corridors", "guide_layers", "guide_mode", "place_mode", "place_rounds", "floorplan", "threads",
-                              "max_iterations", "clearance_scale", "net_patterns", "protect_nets", "incremental"});
+                              "max_iterations", "track_targets", "clearance_scale", "net_patterns", "protect_nets", "incremental"});
         }
     }
 }
@@ -2704,10 +2782,57 @@ LayerSpan resolved_fixed_via_span(const Board& board, const FixedVia& fv) {
     return has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
 }
 
+// The route verifier compares new copper with pads. Check each pair of static pads once.
+std::vector<Violation> check_pad_pairs(const Board& board, const RouterOptions& raw) {
+    std::vector<Violation> out;
+    const auto policy = detail::PolicyContext::build(board, raw);
+    std::vector<Box> boxes;
+    for (const Pad& pad : board.pads) {
+        Box box;
+        for (const auto& c : pad.copper) box.add(c.shape.bbox());
+        const double clearance = std::max({detail::net_clearance(board, pad.net, raw),
+                                           policy.global_max_hard_ka, policy.global_max_dru_clearance, kZeroGap});
+        boxes.push_back(box.inflated(clearance));
+    }
+    detail::SpatialIndex index;
+    index.build(boxes, 2000.0);
+    for (std::size_t i = 0; i < board.pads.size(); ++i) {
+        const Pad& a = board.pads[i];
+        index.query(boxes[i], [&](int other) {
+            if (static_cast<std::size_t>(other) <= i) return;
+            const Pad& b = board.pads[other];
+            if (a.net >= 0 && a.net == b.net) return;
+            const double base = std::max(detail::net_clearance(board, a.net, raw),
+                                         detail::net_clearance(board, b.net, raw));
+            for (const auto& x : a.copper) {
+                for (const auto& y : b.copper) {
+                    if (x.layer >= 0 && y.layer >= 0 && x.layer != y.layer) continue;
+                    const int layer = std::max(x.layer, y.layer);
+                    const double need = policy.effective_pair_clearance_span(
+                        a.net, b.net, std::max(0, layer), layer < 0 ? static_cast<int>(board.layers.size()) - 1 : layer,
+                        x.shape, y.shape, base, 0.0, x.layer < 0 ? DruItemType::PTH : DruItemType::Pad,
+                        y.layer < 0 ? DruItemType::PTH : DruItemType::Pad);
+                    const double gap = dist_shape_shape(x.shape, y.shape);
+                    if (gap <= kZeroGap || gap < need - 1e-3) {
+                        out.push_back({"pad clearance between " + a.ref + "." + a.pin + " and " + b.ref + "." + b.pin,
+                                       a.net, b.net, a.pos});
+                        return;
+                    }
+                }
+            }
+        });
+    }
+    return out;
+}
+
 std::vector<Violation> check_retained_existing_violations(const Board& board, const RouteResult& result,
                                                         const RouterOptions& verify_opt) {
     Board written = detail::board_as_written(board, result);
-    if (written.fixed_wires.empty() && written.fixed_vias.empty()) return {};
+    RouterOptions raw = verify_opt;
+    raw.clearance_margin_um = 0.0;
+    raw.routed_margin_um = 0.0;
+    auto out = check_pad_pairs(board, raw);
+    if (written.fixed_wires.empty() && written.fixed_vias.empty()) return out;
 
     // Check retained existing copper using the span-aware verify_routes() path by promoting
     // retained net-owned fixed wires (>= 2 pts, matching write_ses) and fixed vias (preserving
@@ -2801,12 +2926,9 @@ std::vector<Violation> check_retained_existing_violations(const Board& board, co
         any_item = true;
     }
 
-    if (!any_item) return {};
-
-    RouterOptions raw = verify_opt;
-    raw.clearance_margin_um = 0.0;
-    raw.routed_margin_um = 0.0;
-    std::vector<Violation> out = verify_routes(base, existing_as_routed, raw);
+    if (!any_item) return out;
+    const auto fixed = verify_routes(base, existing_as_routed, raw);
+    out.insert(out.end(), fixed.begin(), fixed.end());
 
     // Check drill clearance on backdrilled-away layers (raw_span \ eff_span) against foreign pads
     // and wires so removed copper never triggers false shorts while drill rules remain enforced.
@@ -2898,18 +3020,97 @@ Vec2 closest_point_on_shape(Vec2 target, const Shape& shape) {
     return target;
 }
 
+// Check each interval between boundary crossings. A notch can fit between two samples.
+bool inside_zone_edge(Vec2 a, Vec2 b, const Shape& zone, const Board& board) {
+    std::vector<double> cuts;
+    auto split = [&](const std::vector<Vec2>& ring) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            if (!segments_intersect(a, b, ring[i], ring[(i + 1) % ring.size()])) continue;
+            // Both endpoints can lie on the rim of a notch. Check the interval
+            // between them even if the segment has no interior crossing.
+            if (cuts.empty()) cuts = {0, 1};
+            detail::split_round_boundary(a, b, Shape::polygon(ring), cuts);
+            break;
+        }
+    };
+    split(zone.pts);
+    for (const auto& ring : board.boundaries) split(ring);
+    if (cuts.empty()) return true;  // Both endpoints passed the point check.
+    std::sort(cuts.begin(), cuts.end());
+    for (std::size_t i = 1; i < cuts.size(); ++i) {
+        if (cuts[i] == cuts[i - 1]) continue;
+        const Vec2 p = a + (b - a) * ((cuts[i - 1] + cuts[i]) / 2);
+        if (dist_point_shape(p, zone) > kZeroGap || (!board.boundaries.empty() && !board.inside_outline(p)))
+            return false;
+    }
+    return true;
+}
+
+struct ZoneFill {
+    int layer;
+    Shape polygon;
+    double clearance;
+    double thickness;
+    const PlannedPlaneZone* plan = nullptr;
+
+    double step() const {
+        const Box b = polygon.bbox();
+        return std::max({100.0, thickness, (b.x1 - b.x0) / 160, (b.y1 - b.y0) / 160});
+    }
+};
+
+// A contact point has its own union-find entry. Only the two flood fills can join it
+// to copper. An overlap of outlines alone gives no connection through a window or a keepout.
+void add_zone_contacts(const ZoneFill& a, const ZoneFill& b, std::vector<CopperItem>& items) {
+    if (a.layer != b.layer) return;
+    const Box x = a.polygon.bbox(), y = b.polygon.bbox();
+    const Box overlap{std::max(x.x0, y.x0), std::max(x.y0, y.y0), std::min(x.x1, y.x1), std::min(x.y1, y.y1)};
+    if (overlap.empty()) return;
+    auto contact = [&](Vec2 p) {
+        if (dist_point_shape(p, a.polygon) > kZeroGap || dist_point_shape(p, b.polygon) > kZeroGap) return;
+        items.push_back({{a.layer, a.layer}, Shape::circle(p, 0), {p.x, p.y, p.x, p.y}});
+    };
+    contact({(overlap.x0 + overlap.x1) / 2, (overlap.y0 + overlap.y1) / 2});
+    const double step = std::min(a.step(), b.step());
+    auto edges = [&](const Shape& from, const Shape& to) {
+        for (std::size_t i = 0; i < from.pts.size(); ++i) {
+            const Vec2 u = from.pts[i], v = from.pts[(i + 1) % from.pts.size()];
+            std::vector<double> cuts{0, 1};
+            detail::split_round_boundary(u, v, to, cuts);
+            for (const auto& hole : from.holes) detail::split_round_boundary(u, v, hole, cuts);
+            for (const auto& hole : to.holes) detail::split_round_boundary(u, v, hole, cuts);
+            std::sort(cuts.begin(), cuts.end());
+            for (std::size_t k = 1; k < cuts.size(); ++k) {
+                if (cuts[k] == cuts[k - 1]) continue;
+                contact(u + (v - u) * cuts[k]);
+                // A keepout can cover the midpoint of a common edge. Sample the
+                // rest of the edge at the resolution of the finer fill.
+                const Vec2 start = u + (v - u) * cuts[k - 1];
+                const Vec2 delta = (v - u) * (cuts[k] - cuts[k - 1]);
+                if (dist_point_shape(start + delta * 0.5, to) > kZeroGap) continue;
+                const int n = std::max(1, static_cast<int>(std::ceil(norm(delta) / step)));
+                for (int j = 0; j < n; ++j) contact(start + delta * ((j + 0.5) / n));
+            }
+        }
+    };
+    edges(a.polygon, b.polygon);
+    edges(b.polygon, a.polygon);
+}
+
 // Flood-fill a plane/zone polygon on `zone_layer` after subtracting cutouts, window holes,
 // blocking copper keepouts, and foreign copper inflated by `clearance_um` (accelerated with a
 // SpatialIndex), uniting items of net `ni` only when an obstacle-clear path joins the item to the
 // same connected filled copper island.
 template <typename FindFn, typename UniteFn>
 void unite_zone_components(const Board& board, const Board& written, const RouteResult& result,
-                           std::size_t ni, int zone_layer, const Shape& zone_poly, double clearance_um,
-                           double min_thickness_um, const std::vector<CopperItem>& items, FindFn&& find,
-                           UniteFn&& unite) {
+                           std::size_t ni, const ZoneFill& zone, const std::vector<CopperItem>& items,
+                           FindFn&& find, UniteFn&& unite) {
+    const int zone_layer = zone.layer;
+    const Shape& zone_poly = zone.polygon;
+    const auto* plan = zone.plan;
     if (zone_poly.pts.size() < 3 || zone_layer < 0 || zone_layer >= static_cast<int>(board.layers.size())) return;
     const Box zb = zone_poly.bbox();
-    if (zb.empty()) return;
+    if (zb.x0 >= zb.x1 || zb.y0 >= zb.y1) return;
 
     const LayerSpan zspan{zone_layer, zone_layer};
     // Fast skip: if fewer than two distinct union-find components overlap this zone's bbox on
@@ -2928,11 +3129,10 @@ void unite_zone_components(const Board& board, const Board& written, const Route
     }
     if (!has_two_components) return;
 
-    const double clr = std::max(0.0, clearance_um);
+    const double clr = std::max(0.0, zone.clearance);
 
     struct ZoneObs {
         Shape shape;
-        Box bbox_inflated;
         double clearance = 0.0;
     };
     std::vector<ZoneObs> obs;
@@ -2940,7 +3140,7 @@ void unite_zone_components(const Board& board, const Board& written, const Route
     auto add_obs = [&](const Shape& s, double item_clr) {
         const Box b = s.bbox().inflated(item_clr + 1.0);
         if (b.x1 < zb.x0 || zb.x1 < b.x0 || b.y1 < zb.y0 || zb.y1 < b.y0) return;
-        obs.push_back({s, b, item_clr});
+        obs.push_back({s, item_clr});
         obs_boxes.push_back(b);
     };
 
@@ -2953,9 +3153,17 @@ void unite_zone_components(const Board& board, const Board& written, const Route
         add_obs(ko.shape, clr);
     }
     for (const Pad& pad : board.pads) {
-        if (pad.net == static_cast<int>(ni)) continue;
+        double gap = clr;
+        if (pad.net == static_cast<int>(ni)) {
+            // Without a refill, no spoke can prove contact across the thermal gap.
+            if (!plan || plan->connect_pads_mode == "yes") continue;
+            if (plan->connect_pads_mode == "thru_hole_only" &&
+                std::all_of(pad.copper.begin(), pad.copper.end(),
+                            [&](const LayerShape& cs) { return cs.layer == zone_layer; })) continue;
+            gap = plan->thermal_gap_um;
+        }
         for (const LayerShape& cs : pad.copper) {
-            if (cs.layer < 0 || cs.layer == zone_layer) add_obs(cs.shape, clr);
+            if (cs.layer < 0 || cs.layer == zone_layer) add_obs(cs.shape, gap);
         }
     }
     for (const FixedWire& fw : written.fixed_wires) {
@@ -2996,7 +3204,7 @@ void unite_zone_components(const Board& board, const Board& written, const Route
 
     const double w = zb.x1 - zb.x0;
     const double h = zb.y1 - zb.y0;
-    const double step = std::max({std::max(100.0, min_thickness_um), w / 160.0, h / 160.0});
+    const double step = zone.step();
     const int nx = std::max(1, std::min(160, static_cast<int>(std::ceil(w / step))));
     const int ny = std::max(1, std::min(160, static_cast<int>(std::ceil(h / step))));
     const double dx = w / nx;
@@ -3006,6 +3214,9 @@ void unite_zone_components(const Board& board, const Board& written, const Route
         return {zb.x0 + (ix + 0.5) * dx, zb.y0 + (iy + 0.5) * dy};
     };
 
+    auto blocks = [](double distance, double clearance) {
+        return distance <= kZeroGap || distance <= clearance - kZeroGap;
+    };
     auto point_clear = [&](Vec2 p) -> bool {
         if (dist_point_shape(p, zone_poly) > kZeroGap) return false;
         if (!board.boundaries.empty() && !board.inside_outline(p)) return false;
@@ -3014,12 +3225,13 @@ void unite_zone_components(const Board& board, const Board& written, const Route
         oidx.query(Box{p.x, p.y, p.x, p.y}, [&](int idx) {
             if (blocked) return;
             const ZoneObs& o = obs[static_cast<std::size_t>(idx)];
-            if (dist_point_shape(p, o.shape) <= o.clearance - kZeroGap) blocked = true;
+            if (blocks(dist_point_shape(p, o.shape), o.clearance)) blocked = true;
         });
         return !blocked;
     };
 
     auto edge_clear = [&](Vec2 a, Vec2 b) -> bool {
+        if (!inside_zone_edge(a, b, zone_poly, board)) return false;
         if (obs.empty()) return true;
         const Shape seg = Shape::capsule(a, b, 0.0);
         const Box sb = seg.bbox();
@@ -3027,38 +3239,16 @@ void unite_zone_components(const Board& board, const Board& written, const Route
         oidx.query(sb, [&](int idx) {
             if (blocked) return;
             const ZoneObs& o = obs[static_cast<std::size_t>(idx)];
-            if (dist_shape_shape(seg, o.shape) <= o.clearance - kZeroGap) blocked = true;
+            if (blocks(dist_segment_shape(a, b, o.shape), o.clearance)) blocked = true;
         });
         return !blocked;
     };
 
     const std::size_t ncells = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
     std::vector<uint8_t> filled(ncells, 0);
-    std::vector<uint8_t> near_obs(ncells, 0);
-    const bool has_outline = !board.boundaries.empty();
     for (int iy = 0; iy < ny; ++iy) {
         for (int ix = 0; ix < nx; ++ix) {
-            const Vec2 p = cell_center(ix, iy);
-            if (dist_point_shape(p, zone_poly) <= kZeroGap && (!has_outline || board.inside_outline(p))) {
-                filled[static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(ix)] = 1;
-            }
-        }
-    }
-    // Rasterize obstacles directly onto the grid so obstacle-free cells skip spatial queries.
-    for (const ZoneObs& o : obs) {
-        const int ox0 = std::max(0, static_cast<int>(std::floor((o.bbox_inflated.x0 - zb.x0) / dx)) - 1);
-        const int ox1 = std::min(nx - 1, static_cast<int>(std::floor((o.bbox_inflated.x1 - zb.x0) / dx)) + 1);
-        const int oy0 = std::max(0, static_cast<int>(std::floor((o.bbox_inflated.y0 - zb.y0) / dy)) - 1);
-        const int oy1 = std::min(ny - 1, static_cast<int>(std::floor((o.bbox_inflated.y1 - zb.y0) / dy)) + 1);
-        for (int iy = oy0; iy <= oy1; ++iy) {
-            const std::size_t row = static_cast<std::size_t>(iy) * static_cast<std::size_t>(nx);
-            for (int ix = ox0; ix <= ox1; ++ix) {
-                const std::size_t cidx = row + static_cast<std::size_t>(ix);
-                near_obs[cidx] = 1;
-                if (filled[cidx] && dist_point_shape(cell_center(ix, iy), o.shape) <= o.clearance - kZeroGap) {
-                    filled[cidx] = 0;
-                }
-            }
+            filled[static_cast<std::size_t>(iy * nx + ix)] = point_clear(cell_center(ix, iy));
         }
     }
 
@@ -3078,9 +3268,6 @@ void unite_zone_components(const Board& board, const Board& written, const Route
             while (!q.empty()) {
                 const auto [cx, cy] = q.front();
                 q.pop();
-                const std::size_t cidx =
-                    static_cast<std::size_t>(cy) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(cx);
-                const bool c_near = near_obs[cidx] != 0;
                 const Vec2 pc = cell_center(cx, cy);
                 for (int d = 0; d < 4; ++d) {
                     const int tx = cx + dir_x[d];
@@ -3089,7 +3276,7 @@ void unite_zone_components(const Board& board, const Board& written, const Route
                     const std::size_t tidx =
                         static_cast<std::size_t>(ty) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(tx);
                     if (!filled[tidx] || comp[tidx] >= 0) continue;
-                    if ((c_near || near_obs[tidx] != 0) && !edge_clear(pc, cell_center(tx, ty))) continue;
+                    if (!edge_clear(pc, cell_center(tx, ty))) continue;
                     comp[tidx] = cid;
                     q.push({tx, ty});
                 }
@@ -3118,12 +3305,7 @@ void unite_zone_components(const Board& board, const Board& written, const Route
                 // Require an obstacle-clear line from the closest contact point on the item to the
                 // verified cell centre so a thin keepout inside a coarse cell cannot bridge islands.
                 const Vec2 contact = closest_point_on_shape(pc, items[i].shape);
-                if (near_obs[cidx] != 0) {
-                    if (!point_clear(contact) || !edge_clear(contact, pc)) continue;
-                } else if (dist_point_shape(contact, zone_poly) > kZeroGap ||
-                           (has_outline && !board.inside_outline(contact))) {
-                    continue;
-                }
+                if (!point_clear(contact) || !edge_clear(contact, pc)) continue;
                 if (comp_first_item[static_cast<std::size_t>(cid)] < 0) {
                     comp_first_item[static_cast<std::size_t>(cid)] = static_cast<int>(i);
                 } else {
@@ -3253,21 +3435,24 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             }
         }
 
+        std::vector<Box> boxes;
+        boxes.reserve(items.size());
+        for (const auto& item : items) boxes.push_back(item.box);
+        detail::SpatialIndex index;
+        index.build(boxes, 2000.0);
         for (std::size_t i = 0; i < items.size(); ++i) {
-            const Box bi = items[i].box.inflated(kZeroGap);
-            for (std::size_t j = i + 1; j < items.size(); ++j) {
-                if (find(static_cast<int>(i)) == find(static_cast<int>(j))) continue;
-                if (!spans_overlap(items[i].span, items[j].span)) continue;
-                const Box& bj = items[j].box;
-                if (bi.x1 < bj.x0 || bj.x1 < bi.x0 || bi.y1 < bj.y0 || bj.y1 < bi.y0) continue;
+            index.query(items[i].box.inflated(kZeroGap), [&](int j) {
+                if (j <= static_cast<int>(i) || !spans_overlap(items[i].span, items[j].span)) return;
+                if (find(static_cast<int>(i)) == find(j)) return;
                 if (estimate ? dist_shape_shape(items[i].shape, items[j].shape) <= kZeroGap
                              : shapes_connect(items[i].shape, items[j].shape)) {
-                    unite(static_cast<int>(i), static_cast<int>(j));
+                    unite(static_cast<int>(i), j);
                 }
-            }
+            });
         }
 
         if (estimate) {
+            std::vector<ZoneFill> zones;
             const double net_clr = net.clearance > 0.0 ? net.clearance : board.default_clearance;
             for (const Plane& pl : board.planes) {
                 if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
@@ -3275,13 +3460,29 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
                 for (const auto& win : pl.windows) {
                     if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
                 }
-                unite_zone_components(board, written, result, ni, pl.layer, s, net_clr, 200.0, items, find, unite);
+                zones.push_back({pl.layer, std::move(s), net_clr, 200.0});
             }
             for (const PlannedPlaneZone& pz : result.power_planes.zones) {
                 if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
-                unite_zone_components(board, written, result, ni, pz.layer, Shape::polygon(pz.outline_dsn),
-                                      pz.clearance_um, pz.min_thickness_um, items, find, unite);
+                auto add_layer = [&](int layer) {
+                    zones.push_back({layer, Shape::polygon(pz.outline_dsn), pz.clearance_um, pz.min_thickness_um, &pz});
+                };
+                if (pz.layers.empty()) add_layer(pz.layer);
+                else for (int layer : pz.layers) add_layer(layer);
             }
+            if (zones.size() > 1) {
+                boxes.clear();
+                for (const auto& zone : zones) boxes.push_back(zone.polygon.bbox());
+                index.build(boxes, 2000.0);
+                for (std::size_t i = 0; i < zones.size(); ++i) {
+                    index.query(boxes[i], [&](int j) {
+                        if (j < static_cast<int>(i)) add_zone_contacts(zones[i], zones[j], items);
+                    });
+                }
+            }
+            while (parent.size() < items.size()) parent.push_back(static_cast<int>(parent.size()));
+            for (const auto& zone : zones)
+                unite_zone_components(board, written, result, ni, zone, items, find, unite);
         }
 
         if (pad_groups) {
@@ -3644,30 +3845,53 @@ void merge_power_planes(PowerPlanePlanReport& dst, const PowerPlanePlanReport& s
     dst.stitching_vias_placed += step.stitching_vias_placed;
     dst.return_vias_placed += step.return_vias_placed;
 
-    std::set<std::string> replaced_nets;
-    for (const PlannedPlaneZone& z : step.zones) {
-        if (!protected_nets.count(z.net_name)) replaced_nets.insert(z.net_name);
-    }
-
-    std::vector<PlannedPlaneZone> merged_zones;
-    merged_zones.reserve(dst.zones.size() + step.zones.size());
-    for (const PlannedPlaneZone& z : dst.zones) {
-        const bool is_prot = protected_nets.count(z.net_name) > 0;
-        const bool is_sel =
-            z.net >= 0 && static_cast<std::size_t>(z.net) < selected_mask.size() && selected_mask[static_cast<std::size_t>(z.net)] != 0;
-        if (is_prot || !is_sel || replaced_nets.count(z.net_name) == 0) {
-            merged_zones.push_back(z);
-        }
-    }
-    for (const PlannedPlaneZone& z : step.zones) {
-        if (protected_nets.count(z.net_name) > 0) continue;
-        merged_zones.push_back(z);
-    }
-    dst.zones = std::move(merged_zones);
+    auto selected = [&](const PlannedPlaneZone& z) {
+        return !protected_nets.count(z.net_name) && z.net >= 0 &&
+               static_cast<std::size_t>(z.net) < selected_mask.size() && selected_mask[z.net];
+    };
+    std::set<int> replaced;
+    for (const auto& zone : step.zones)
+        if (selected(zone)) replaced.insert(zone.net);
+    std::erase_if(dst.zones, [&](const auto& zone) { return replaced.count(zone.net); });
+    for (const auto& zone : step.zones)
+        if (selected(zone)) dst.zones.push_back(zone);
 
     std::set<std::string> seen_notes(dst.notes.begin(), dst.notes.end());
     for (const std::string& note : step.notes) {
         if (seen_notes.insert(note).second) dst.notes.push_back(note);
+    }
+}
+
+// GridRouter installs the planes it plans itself. Restore the accepted planes that
+// this stage will not plan, including their inner-layer track exclusions.
+void promote_planes(Board& board, const PowerPlanePlanReport& accepted, const RouterOptions& options) {
+    if (accepted.zones.empty()) return;
+    const auto next = plan_power_planes(board, options);
+    for (const auto& zone : accepted.zones) {
+        if (zone.outline_dsn.size() < 3) continue;
+        const auto promote = [&](int layer) {
+            const int last = static_cast<int>(board.layers.size()) - 1;
+            if (layer < 0 || layer > last) return;
+            if (std::any_of(next.zones.begin(), next.zones.end(), [&](const auto& z) {
+                    return z.net == zone.net && (z.layers.empty() ? z.layer == layer :
+                        std::find(z.layers.begin(), z.layers.end(), layer) != z.layers.end());
+                })) return;
+            board.planes.push_back({zone.net, layer, zone.outline_dsn, {}});
+            if (layer == 0 || layer == last || zone.topology != PlaneTopology::Whole) return;
+            for (const auto& pad : board.pads) {
+                if (pad.net >= 0 && pad.net != zone.net && !pad.copper.empty() &&
+                    std::all_of(pad.copper.begin(), pad.copper.end(),
+                                [&](const auto& c) { return c.layer == layer; })) return;
+            }
+            Keepout ko;
+            ko.kind = Keepout::Kind::Wire;
+            ko.layer = layer;
+            ko.shape = Shape::polygon(zone.outline_dsn);
+            ko.name = "power_plane_" + board.layers[layer].name + "_" + zone.net_name;
+            board.keepouts.push_back(std::move(ko));
+        };
+        if (zone.layers.empty()) promote(zone.layer);
+        else for (int layer : zone.layers) promote(layer);
     }
 }
 
@@ -3696,8 +3920,13 @@ ViolationKey make_violation_key(const Violation& v) {
 
 // Apply the scale to the copper rule before the router adds its safety margins.
 // The 500 um limit applies only to the increase. Keep larger rules intact.
-RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const RouteStageParams& params) {
-    if (!params.clearance_scale || *params.clearance_scale == 1.0) return route_board(board, opt);
+RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const RouteStageParams& params,
+                             std::vector<TrackShortfall>& shortfalls) {
+    auto route = [&](const Board& b) {
+        if (params.track_targets.empty()) return route_board(b, opt);
+        return detail::route_with_targets(b, opt, params.track_targets, shortfalls);
+    };
+    if (!params.clearance_scale || *params.clearance_scale == 1.0) return route(board);
     const double scale = *params.clearance_scale;
     auto scaled = [scale](double rule) {
         if (rule <= 0 || rule >= 500.0) return rule;
@@ -3706,7 +3935,7 @@ RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const
     Board stage = board;
     stage.default_clearance = scaled(std::max(board.default_clearance, opt.min_clearance_um));
     for (Net& net : stage.nets) net.clearance = scaled(std::max(net.clearance, opt.min_clearance_um));
-    return route_board(stage, opt);
+    return route(stage);
 }
 
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
@@ -3736,6 +3965,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                     unresolved.push_back("unresolved plane layer '" + ps.layer_name + "' in spec '" + raw + "'");
                 }
             }
+            ctx.options.protected_nets.assign(protected_nets.begin(), protected_nets.end());
             ctx.options.plane_specs = p.plane_specs;
             ctx.options.plane_share_um = p.plane_share_um;
             ctx.options.plane_solid_nets = p.solid_nets;
@@ -3752,7 +3982,11 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                     note << plan_report.notes[i];
                 }
             }
-            ctx.result.power_planes = std::move(plan_report);
+            if (ctx.result.power_planes.zones.empty() && protected_nets.empty())
+                ctx.result.power_planes = std::move(plan_report);
+            else
+                merge_power_planes(ctx.result.power_planes, plan_report, protected_nets,
+                                   std::vector<uint8_t>(ctx.board.nets.size(), 1));
             out.note = note.str();
             if (!unresolved.empty()) {
                 out.ok = false;
@@ -3829,27 +4063,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 }
                 stage_opt.plane_specs = std::move(kept_specs);
             }
-            // If inherited auto_planes would assign a plane to a protected net, convert auto_planes
-            // into explicit plane_specs covering only the non-protected auto-detected rails.
-            if (!protected_nets.empty() && stage_opt.auto_planes) {
-                const PowerPlanePlanReport probe = plan_power_planes(ctx.board, stage_opt);
-                bool hits_protected = false;
-                for (const PlannedPlaneZone& z : probe.zones) {
-                    if (protected_nets.count(z.net_name) > 0) {
-                        hits_protected = true;
-                        break;
-                    }
-                }
-                if (hits_protected) {
-                    stage_opt.auto_planes = false;
-                    std::set<std::string> seen_specs(stage_opt.plane_specs.begin(), stage_opt.plane_specs.end());
-                    for (const PlannedPlaneZone& z : probe.zones) {
-                        if (protected_nets.count(z.net_name) > 0) continue;
-                        const std::string spec = z.net_name + ":" + z.layer_name;
-                        if (seen_specs.insert(spec).second) stage_opt.plane_specs.push_back(spec);
-                    }
-                }
-            }
+            stage_opt.protected_nets.assign(protected_nets.begin(), protected_nets.end());
             // Protect multi-layer plane nets in protected_nets from stitch_spacing_mm via placement.
             if (!protected_nets.empty() && stage_opt.stitch_spacing_mm > 0.0 &&
                 std::isfinite(stage_opt.stitch_spacing_mm)) {
@@ -3953,7 +4167,12 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
 
             if (!has_prior_route_state(ctx)) {
                 PowerPlanePlanReport prev_planes = std::move(ctx.result.power_planes);
-                RouteResult routed = route_with_scale(ctx.board, stage_opt, p);
+                std::optional<Board> working;
+                if (!prev_planes.zones.empty()) {
+                    working = ctx.board;
+                    promote_planes(*working, prev_planes, stage_opt);
+                }
+                RouteResult routed = route_with_scale(working ? *working : ctx.board, stage_opt, p, out.shortfalls);
                 via_pass = ran_via_pass(routed);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
@@ -3990,7 +4209,8 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 working_opt.incremental = (p.incremental == IncrementalMode::Off) ? 0 : 1;
                 working_opt.drop_dangling = false;
 
-                RouteResult step = route_with_scale(wmap.working, working_opt, p);
+                promote_planes(wmap.working, ctx.result.power_planes, working_opt);
+                RouteResult step = route_with_scale(wmap.working, working_opt, p, out.shortfalls);
                 via_pass = ran_via_pass(step);
                 out.expansions = step.expansions;
                 out.searches = step.searches;
@@ -4274,8 +4494,9 @@ void detail::apply_preroute_json(Board& board, std::string_view json, const Rout
         const auto& name = stack.name();
         const auto ps = std::find_if(board.vias.begin(), board.vias.end(),
                                      [&](const ViaPadstack& v) { return v.name == name; });
-        if (ps == board.vias.end() || ps->top < 0 || ps->top >= ps->bot ||
-            ps->bot >= static_cast<int>(board.layers.size()) || !(ps->drill > 0 && ps->diameter > ps->drill))
+        const int nl = static_cast<int>(board.layers.size());
+        const auto span = ps == board.vias.end() ? LayerSpan{} : resolve_via_span(*ps, nl);
+        if (!span.valid(nl) || span.layer_step() == 0 || !(ps->drill > 0 && ps->diameter > ps->drill))
             stack.fail("Use a via padstack with a valid layer span, drill and copper ring.");
         const int id = static_cast<int>(ps - board.vias.begin());
         const Vec2 at = via.field("at").point(scale);
@@ -4506,6 +4727,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                 if (p.max_iterations < 1 || p.max_iterations > 10000) {
                     push_err(errors, join_path(pp, "max_iterations"), "max_iterations must be in range [1, 10000]");
                 }
+                check_track_targets(p, pp, errors);
                 if (p.clearance_scale && (!std::isfinite(*p.clearance_scale) || *p.clearance_scale < 1.0)) {
                     push_err(errors, join_path(pp, "clearance_scale"), "clearance_scale must be finite and at least 1");
                 }
@@ -4709,11 +4931,13 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
     }
 
     std::vector<std::string> rules_protect_nets;
+    std::string protect_path;
     bool rules_enabled = false;
     bool route_drop_dangling = false;
     bool route_enabled_flag = false;
     bool matching_add_teardrops = false;
     bool matching_enabled_flag = false;
+    bool verify_refill = false;
 
     if (stages_val != nullptr) {
         if (stages_val->kind != JsonValue::Kind::Array || stages_val->arr_val.empty()) {
@@ -4769,6 +4993,48 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                     continue;
                 }
 
+                // Keep disabled tabs editable. Reject unsupported requests before the
+                // conversion changes the stage indices or removes the original option.
+                if (st_enabled) {
+                    for (std::size_t oi = 0; oi < opts_val->obj_keys.size(); ++oi) {
+                        const auto& key = opts_val->obj_keys[oi];
+                        const auto& v = opts_val->obj_vals[oi];
+                        bool unsupported = false;
+                        if (sid == "rules") {
+                            unsupported = ((key == "keep_away" || key == "obstacle_zones") && !v.arr_val.empty()) ||
+                                          (key == "layer_cost_multipliers" && !v.obj_keys.empty()) ||
+                                          (key == "neckdown_um" && v.num_val != 1000) ||
+                                          (key == "clearance_margin_um" && v.num_val != 10);
+                        } else if (sid == "planes") {
+                            unsupported = (key == "net_currents" && !v.arr_val.empty()) ||
+                                          (key == "temp_rise_c" && v.num_val != 10) ||
+                                          (key == "stitch_spacing_mm" && v.num_val > 0) ||
+                                          (key == "starved_thermal_recovery" && v.bool_val);
+                        } else if (sid == "fanout") {
+                            unsupported = ((key == "bga_escape_mode" || key == "qfn_escape_mode") && v.str_val != "auto") ||
+                                          (key == "via_span" && v.str_val != "through") ||
+                                          (key == "via_span_layers" && !v.str_val.empty());
+                        } else if (sid == "differential") {
+                            unsupported = key == "target_impedance_ohm" || key == "impedance_tolerance_pct" ||
+                                          (key == "return_via_check" && v.bool_val);
+                        } else if (sid == "route") {
+                            unsupported = ((key == "only_parts" || key == "reroute_nets" || key == "skip_nets") &&
+                                           !v.arr_val.empty()) ||
+                                          ((key == "time_limit_s" || key == "watchdog_s" || key == "live_port") && v.num_val > 0) ||
+                                          (key == "live" && v.bool_val) ||
+                                          ((key == "checkpoint" || key == "initial_session") && !v.str_val.empty()) ||
+                                          (key == "incremental_scope" && v.str_val != "all");
+                        } else if (sid == "matching_audit") {
+                            unsupported = ((key == "impedance_audit" || key == "si_audit" || key == "hygiene_audit") &&
+                                           v.bool_val) ||
+                                          (key == "max_drill_mm" && v.num_val > 0) ||
+                                          (key == "html_audit_report" && !v.str_val.empty()) ||
+                                          (key == "html_selective_color" && !v.bool_val);
+                        }
+                        if (unsupported)
+                            push_err(res.errors, join_path(op, key), "The routing plan cannot enforce this option.", &v);
+                    }
+                }
                 if (sid == "rules") {
                     rules_enabled = st_enabled;
                     bool strict_sizes = true;
@@ -4810,6 +5076,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                                 }
                             }
                         } else if (ok == "protect_nets") {
+                            protect_path = okp;
                             read_trimmed_non_empty_array(ov, okp, rules_protect_nets, res.errors);
                         } else if (ok == "fab_tier") {
                             read_choice_str(ov, okp, {"none", "standard", "advanced", "hdi"}, tier, res.errors);
@@ -4869,7 +5136,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                                 push_err(res.errors, okp, "stitch_spacing_mm must be >= 0", &ov);
                             }
                         } else if (ok == "verify_refill" || ok == "starved_thermal_recovery") {
-                            read_bool(ov, okp, b, res.errors);
+                            if (read_bool(ov, okp, b, res.errors) && ok == "verify_refill") verify_refill = st_enabled && b;
                         } else {
                             push_unknown_key(res.errors, okp, ov, "planes option", ok,
                                              {"auto_planes", "planes", "plane_share_um", "plane_solid_nets",
@@ -5025,6 +5292,8 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             read_int(ov, okp, rp.threads, res.errors);
                         } else if (ok == "max_iterations") {
                             if (read_int(ov, okp, rp.max_iterations, res.errors)) rp.max_iterations_explicit = true;
+                        } else if (ok == "track_targets") {
+                            read_track_targets(ov, okp, rp, res.errors);
                         } else if (ok == "clearance_scale") {
                             read_clearance_scale(ov, okp, rp, res.errors);
                         } else if (ok == "time_limit_s" || ok == "watchdog_s") {
@@ -5054,7 +5323,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             push_unknown_key(res.errors, okp, ov, "route option", ok,
                                              {"wide_batch", "parallel_astar", "global_route", "portfolio",
                                               "bus_corridors", "guide_layers", "guide_mode", "place_mode", "place_rounds", "floorplan",
-                                              "threads", "max_iterations", "clearance_scale", "time_limit_s",
+                                              "threads", "max_iterations", "track_targets", "clearance_scale", "time_limit_s",
                                               "watchdog_s", "live", "live_port", "checkpoint", "initial_session",
                                               "incremental_scope", "incremental", "drop_dangling", "only_nets",
                                               "only_parts", "reroute_nets", "skip_nets"});
@@ -5126,6 +5395,8 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
     }
 
     if (rules_enabled && !rules_protect_nets.empty()) {
+        if (!route_enabled_flag)
+            push_err(res.errors, protect_path, "Net protection requires an enabled route stage.");
         for (PlanStage& st : res.plan.stages) {
             if (st.kind == PlanStageKind::Route) {
                 auto& rp = std::get<RouteStageParams>(st.params);
@@ -5147,11 +5418,11 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
         st.params = cp;
         res.plan.stages.push_back(std::move(st));
     }
-    if (gate_zero_new_drc || gate_single_verdict || res.plan.stages.empty()) {
+    if (gate_zero_new_drc || gate_single_verdict || verify_refill || res.plan.stages.empty()) {
         VerifyStageParams vp;
         vp.require_zero_drc = true;
         vp.min_routed_ratio = 1.0;
-        vp.refill_zones = false;
+        vp.refill_zones = verify_refill;
         PlanStage st;
         st.id = "verify";
         st.kind = PlanStageKind::Verify;
@@ -6000,6 +6271,7 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 os << "        \"portfolio\": " << p.portfolio << ",\n";
                 os << "        \"threads\": " << p.threads << ",\n";
                 os << "        \"max_iterations\": " << p.max_iterations << ",\n";
+                write_track_targets(os, p);
                 if (p.clearance_scale)
                     os << "        \"clearance_scale\": " << json_double(*p.clearance_scale) << ",\n";
                 os << "        \"net_patterns\": ";
@@ -6116,6 +6388,7 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     cp.cleanup = false;
     bool cleanup_enabled = false;
     bool single_verdict = false;
+    bool verify_refill = false;
     bool improvement_gate = false;
     bool rollback_gate = false;
 
@@ -6162,7 +6435,10 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
                 }
                 break;
             case PlanStageKind::Verify:
-                if (st.enabled) single_verdict = true;
+                if (st.enabled) {
+                    single_verdict = true;
+                    verify_refill = std::get<VerifyStageParams>(st.params).refill_zones;
+                }
                 break;
         }
     }
@@ -6239,7 +6515,7 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "        \"net_currents\": [],\n";
     os << "        \"temp_rise_c\": 10,\n";
     os << "        \"stitch_spacing_mm\": 0,\n";
-    os << "        \"verify_refill\": true,\n";
+    os << "        \"verify_refill\": " << (verify_refill ? "true" : "false") << ",\n";
     os << "        \"starved_thermal_recovery\": false\n";
     os << "      }\n";
     os << "    },\n";
@@ -6267,11 +6543,13 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "      \"options\": {\n";
     os << "        \"enabled\": " << (diff_enabled ? "true" : "false") << ",\n";
     os << "        \"routing_mode\": " << json_escape(diff_pair_stage_mode_name(dp.mode)) << ",\n";
-    os << "        \"target_impedance_ohm\": 90,\n";
-    os << "        \"impedance_tolerance_pct\": 10,\n";
+    if (!diff_enabled) {
+        os << "        \"target_impedance_ohm\": 90,\n";
+        os << "        \"impedance_tolerance_pct\": 10,\n";
+    }
     os << "        \"max_skew_ps\": " << json_double(dp.skew_budget_ps.value_or(5.0)) << ",\n";
     os << "        \"max_skew_mm\": " << json_double(dp.skew_budget_mm.value_or(0.5)) << ",\n";
-    os << "        \"return_via_check\": true,\n";
+    os << "        \"return_via_check\": false,\n";
     os << "        \"pairs\": ";
     write_string_array(os, diff_pair_names);
     os << "\n";
@@ -6296,6 +6574,7 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "        \"portfolio\": " << rp.portfolio << ",\n";
     os << "        \"threads\": " << rp.threads << ",\n";
     os << "        \"max_iterations\": " << rp.max_iterations << ",\n";
+    write_track_targets(os, rp);
     if (rp.clearance_scale)
         os << "        \"clearance_scale\": " << json_double(*rp.clearance_scale) << ",\n";
     os << "        \"time_limit_s\": 0,\n";
@@ -7082,7 +7361,12 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                 outcome.error = e.what();
             }
         } else {
-            outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass, stage_selection);
+            try {
+                outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass, stage_selection);
+            } catch (const detail::TrackTargetError& e) {
+                outcome.ok = false;
+                outcome.error = e.what();
+            }
         }
         for (const auto& [ck, cv] : outcome.checker_versions) report.checker_versions[ck] = cv;
         if (native && outcome.ok && !builtin_refill_verify) {
@@ -7146,6 +7430,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         const auto new_violations = detail::new_violations(current_violations, after_violations);
         const int new_drc_count = static_cast<int>(new_violations.size());
         srep.partial = outcome.partial;
+        srep.shortfalls = std::move(outcome.shortfalls);
         srep.pairs = std::move(outcome.pairs);
         srep.violations = std::move(outcome.violations);
         for (auto& v : detail::describe_violations(board, active_result, new_violations))
@@ -7510,6 +7795,25 @@ PlanExecutionReport RoutingPlanRunner::run_json(const Board& board, std::string_
 // Canonical execution report JSON serializer
 // ---------------------------------------------------------------------------
 
+std::string detail::track_shortfalls_json(const std::vector<TrackShortfall>& shortfalls) {
+    std::ostringstream os;
+    os << "[";
+    for (std::size_t i = 0; i < shortfalls.size(); ++i) {
+        const auto& t = shortfalls[i];
+        os << (i ? ", " : "") << "{\"rule\": " << json_escape(t.rule) << ", \"kind\": " << json_escape(t.kind)
+           << ", \"net\": " << json_escape(t.net) << ", \"other\": " << json_escape(t.other)
+           << ", \"layer\": " << json_escape(t.layer)
+           << ", \"start_um\": [" << json_double(t.start.x) << ", " << json_double(t.start.y) << "]"
+           << ", \"end_um\": [" << json_double(t.end.x) << ", " << json_double(t.end.y) << "]"
+           << ", \"length_um\": " << json_double(norm(t.end - t.start))
+           << ", \"minimum_um\": " << json_double(t.minimum_um)
+           << ", \"nominal_um\": " << json_double(t.nominal_um)
+           << ", \"actual_um\": " << json_double(t.actual_um) << "}";
+    }
+    os << "]";
+    return os.str();
+}
+
 std::string format_plan_report_json(const PlanExecutionReport& report, bool include_timing) {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -7663,6 +7967,11 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
             }
             os << "\n      ]";
         };
+        if (!s.shortfalls.empty()) {
+            os << ",\n      \"width_reductions\": " << std::count_if(s.shortfalls.begin(), s.shortfalls.end(),
+                [](const TrackShortfall& t) { return t.kind == "width"; });
+            os << ",\n      \"shortfalls\": " << detail::track_shortfalls_json(s.shortfalls);
+        }
         list("pairs", s.pairs, [&](const StagePair& p) {
             os << "\"name\": " << json_escape(p.name) << ", \"net_p\": " << json_escape(p.net_p) << ", \"net_n\": "
                << json_escape(p.net_n) << ", \"ok\": " << (p.ok ? "true" : "false") << ", \"reason\": "

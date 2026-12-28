@@ -180,12 +180,13 @@ def sealed_board(source, root=ROOT):
 
     The protocol of plan item 134 lets the held-out boards run only for a final decision on a default."""
     repos = set(_extract_repos(source))
-    for item in load(Path(root) / "bench/corpus/heldout/manifest.json")["boards"]:
-        origin = item["source"]
-        if not isinstance(origin, dict) or "upstream_repo" not in origin:
-            continue
-        if source == "PCBench/" + origin["pcbench_path"].rsplit("/", 1)[0] or origin["upstream_repo"].lower() in repos:
-            return item["board"]
+    for name in heldout_mod.SEALED_SETS:
+        for item in heldout_mod.load_manifest(Path(root) / "bench/corpus" / name)["boards"]:
+            origin = item["source"]
+            pcbench = origin.get("pcbench_path")
+            if (pcbench and source == "PCBench/" + pcbench.rsplit("/", 1)[0]
+                    or origin.get("upstream_repo", "").lower() in repos):
+                return item["board"]
     return None
 
 

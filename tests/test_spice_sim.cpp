@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "kr/board_input.hpp"
@@ -102,7 +103,7 @@ kr::GeneratedSchematicFile schematic() {
     return kr::generate_schematic_project(spec).at(0);
 }
 
-std::string coupled_pex() {
+std::string coupled_pex(bool large = false) {
     const auto pcb = kr::read_kicad_pcb(R"((kicad_pcb (version 20240108) (generator "test")
       (general (thickness 1.54))
       (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (31 "B.Cu" signal))
@@ -125,10 +126,13 @@ std::string coupled_pex() {
         (pad "1" smd rect (at 0 0) (size 0.3 0.3) (layers "F.Cu") (net 2 "B")))
       (segment (start 10 10) (end 20 10) (width 0.2) (layer "F.Cu") (net 1))
       (segment (start 10 10.4) (end 20 10.4) (width 0.2) (layer "F.Cu") (net 2))))");
-    const auto pex = kr::extract_pex(pcb);
+    kr::PexOptions options;
+    if (large) options.segments_per_wavelength = 6000;  // 200 sections per line at the 50 um limit.
+    const auto pex = kr::extract_pex(pcb, options);
     REQUIRE(pex.ok);
     REQUIRE(pex.ports.size() == 4);
     REQUIRE_FALSE(pex.mutual_inductances.empty());
+    if (large) REQUIRE(pex.inductors.size() >= 400);
     return kr::format_pex_spice_subckt(pex);
 }
 }  // namespace
@@ -199,6 +203,54 @@ TEST_CASE("SPICE connects the four schematic pins to the coupled PEX lines", "[s
     CHECK_THROWS_WITH(kr::simulate_spice(input + ".op\n.probe a", settings), "PEX connectivity differs at r3.2");
     settings.pex = ".subckt pins R1.2 R2.1\nC1 R1.2 R2.1 1p\n.ends";
     CHECK_THROWS_WITH(kr::simulate_spice(input + ".op\n.probe a", settings), "PEX connectivity differs at r2.1");
+}
+
+TEST_CASE("Sparse SPICE resolves both probes of a large coupled PEX circuit", "[spice_sim][sparse_lu]") {
+    const auto file = schematic();
+    const auto netlist = kr::extract_schematic_netlist_memory(file.relative_path, {{file.relative_path, file.content}});
+    kr::SpiceOptions options;
+    options.schematic = &netlist;
+    options.pex = coupled_pex(true);
+    const std::string deck = "V1 IN 0 pulse(0 1 10p 200p 200p 3n 5n)\n.tran .5p 1n\n"
+                             ".probe r2.1 r4.1\n.assert final_voltage r2.1 .49 .51";
+    const auto wave = kr::simulate_spice(deck, options);
+    CAPTURE(wave.probes.at(0).metrics.at("final_voltage"));
+    REQUIRE(wave.passed);
+    REQUIRE(wave.json.find("\"solver\":\"sparse-lu\"") != std::string::npos);
+    REQUIRE(wave.probes.size() == 2);
+    CHECK(wave.probes[1].metrics.at("crosstalk_peak") > .01);
+    REQUIRE(wave.axis.size() == 2001);
+    kr::detail::JsonValue report;
+    std::string error;
+    REQUIRE(kr::detail::StrictJsonParser(wave.json).parse(report, error));
+    const auto& stats = report.obj_val.at("convergence").obj_val;
+    CHECK(stats.at("fill").num_val < 10*stats.at("nonzeros").num_val);
+    CHECK(stats.at("factorizations").num_val == 2);
+    CHECK(stats.at("max_scaled_residual").num_val <= 1);
+    if (!cross_check()) return;
+
+    options.engine = "ngspice";
+    const auto reference = kr::simulate_spice(deck, options);
+    REQUIRE(reference.passed);
+    REQUIRE(reference.axis.front() == 0);
+    REQUIRE(reference.axis.back() == Approx(wave.axis.back()));
+    for (std::size_t p = 0; p < wave.probes.size(); ++p) {
+        const auto& y = reference.probes.at(p).samples;
+        double squares = 0, peak = 0;
+        std::size_t j = 1;
+        for (std::size_t i = 0; i < wave.axis.size(); ++i) {
+            const double t = wave.axis[i];
+            while (j+1 < y.size() && reference.axis[j] < t) ++j;
+            const double f = (t-reference.axis[j-1])/(reference.axis[j]-reference.axis[j-1]);
+            const auto v = y[j-1] + f*(y[j]-y[j-1]);
+            const double error = std::abs(wave.probes[p].samples.at(i)-v);
+            squares += error*error;
+            peak = std::max(peak, error);
+        }
+        CAPTURE(p);
+        CHECK(std::sqrt(squares/wave.axis.size()) <= .001);
+        CHECK(peak <= .005);
+    }
 }
 
 TEST_CASE("SPICE rejects incomplete models, singular matrices and missing metrics", "[spice_sim]") {
@@ -337,14 +389,15 @@ TEST_CASE("SPICE pulse includes the fall, the next period and a short final step
         CHECK(wave.probes[0].samples.at(i).real() == Approx(expected[i]).margin(1e-12));
 }
 
-TEST_CASE("SPICE CLI preserves inputs and produces identical reports with one or four threads", "[spice_sim]") {
+TEST_CASE("SPICE CLI preserves inputs and produces identical reports with one or four threads", "[spice_sim][sparse_lu]") {
     const auto dir = fs::temp_directory_path()/("spice-test-" + std::to_string(std::random_device{}()));
     REQUIRE(fs::create_directory(dir));
     const auto file = schematic();
     const auto sch = (dir/file.relative_path).string(), deck = (dir/"test.cir").string();
     const auto pex = (dir/"test.spice").string(), json = (dir/"test.json").string(), html = (dir/"test.html").string();
     std::ofstream(sch, std::ios::binary) << file.content;
-    std::ofstream(pex) << coupled_pex();
+    const bool large = GENERATE(false, true);
+    std::ofstream(pex) << coupled_pex(large);
     std::ostringstream out, err;
     const auto invoke = [&](const std::string& threads, const std::string& dest) {
         return kr::run_cli({"--spice", deck, "--spice-pex", pex, "--spice-schematic", sch, "--threads", threads,
@@ -356,6 +409,7 @@ TEST_CASE("SPICE CLI preserves inputs and produces identical reports with one or
         std::ofstream(deck) << "V1 IN 0 ac 1 pulse(0 1 10p 40p 40p 200p 500p)\n" << command << '\n';
         REQUIRE(invoke("1", json) == 0);
         const auto first = kr::read_file(json), page = kr::read_file(html);
+        CHECK((first.find("\"solver\":\"sparse-lu\"") != std::string::npos) == large);
         REQUIRE(invoke("4", json) == 0);
         CHECK(kr::read_file(json) == first);
         CHECK(kr::read_file(html) == page);

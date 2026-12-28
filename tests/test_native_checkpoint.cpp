@@ -367,6 +367,18 @@ PlanExecutionReport run_native_until_stage(const std::string& dsn_in, const std:
 
 }  // namespace
 
+TEST_CASE("native checkpoints distinguish tangent paths from fillets alone", "[native_checkpoint][tangent_paths]") {
+    const NativeCheckpointOptionContext context{};
+    RouterOptions opt;
+    opt.taut_corridor = opt.arc_fillets = true;
+    const auto control = build_native_checkpoint_options_json(opt, context);
+    CHECK(control.find("tangent_paths") == std::string::npos);
+    opt.tangent_paths = true;
+    const auto candidate = build_native_checkpoint_options_json(opt, context);
+    CHECK_THAT(candidate, ContainsSubstring("\"tangent_paths\": true"));
+    CHECK(input_sha256(control) != input_sha256(candidate));
+}
+
 TEST_CASE("native checkpoint distinguishes the two optional recovery passes", "[native_checkpoint][clear_path]") {
     const NativeCheckpointOptionContext context{};
     RouterOptions opt;
@@ -1065,6 +1077,7 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     sr.executed = true;
     sr.ok = true;
     sr.pairs.push_back({"USB", "USB_P", "USB_N", true, ""});
+    sr.shortfalls.push_back({"bus", "width", "BUS0", {}, "F.Cu", {10, 20}, {40, 60}, 100, 300, 200});
     sr.violations.push_back({"clearance", "USB_P", "BUS0", "F.Cu", {1000.0, -2000.0}});
     st.stages.push_back(std::move(sr));
 
@@ -1137,6 +1150,7 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     CHECK(loaded.result.power_planes.solid_pad_overrides.size() == 1);
     CHECK(loaded.result.power_planes.thermal_pad_overrides.size() == 1);
     CHECK(loaded.stages[0].violations.size() == 1);
+    CHECK(detail::track_shortfalls_json(loaded.stages[0].shortfalls) == detail::track_shortfalls_json(st.stages[0].shortfalls));
 
     // Exercise companion file mismatch branches (modified and missing).
     {
@@ -1178,6 +1192,12 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     check_mutated("\"checkpoint_pcb_sha256\": \"", "\"checkpoint_pcb_sha256\": \"ZZZZ", "SHA-256");
     check_mutated("\"options_sha256\": \"", "\"options_sha256\": \"ZZZZ", "SHA-256");
     check_mutated("\"total_stages\": 6", "\"total_stages\": 5", "stage count");
+    check_mutated("\"length_um\": 50", "\"length_um\": 51", "Invalid length");
+    check_mutated("\"actual_um\": 200", "\"actual_um\": 99", "Invalid track shortfall");
+    check_mutated("\"actual_um\": 200", "\"actual_um\": 300", "Invalid track shortfall");
+    check_mutated("\"kind\": \"width\"", "\"kind\": \"unknown\"", "Invalid track shortfall");
+    check_mutated("\"shortfalls\": " + detail::track_shortfalls_json(st.stages[0].shortfalls),
+                  "\"shortfalls\": 0", "Expected an array");
     check_mutated("\"stage\": \"escape\"", "\"stage\": \"not_a_stage\"", "Unknown stage kind");
     check_mutated("\"id\": \"esc\"", "\"id\": \"wrong_id\"", "does not match plan stage");
     check_mutated("\"topology\": 1", "\"topology\": 9", "Invalid plane topology");
@@ -1533,11 +1553,14 @@ TEST_CASE("native checkpoint keeps non-native writeback hash parity with teardro
         "ov/route.plan.json",
         "{\"schema_version\": 1, \"name\": \"ov-route\", \"stages\": [{\"id\": \"rt\", \"stage\": \"route\"}]}\n");
     const std::string ov_base_pcb = d.at("ov_base/out.kicad_pcb");
+    // Planned thermal-relief plane pads remain unverified without a KiCad refill stage (item 578),
+    // so the route-only plan exits incomplete while still writing the solid pad override and
+    // keeping byte-identical output across checkpoint and resume.
     const CliRun ov_base = run_cli_capture({"--input", ov_dsn_in, "--output", d.at("ov_base/out.ses"), "--pcb-in",
                                             ov_pcb_in, "--pcb-out", ov_base_pcb, "--plan", ov_plan, "--plane",
                                             "GND:In1.Cu", "--plane", "+3V3:In2.Cu", "--threads", "1"});
     INFO(ov_base.err);
-    REQUIRE(ov_base.code == kExitOk);
+    REQUIRE(ov_base.code == kExitPartial);
     const std::string ov_base_bytes = read_file(ov_base_pcb);
     REQUIRE(ov_base_bytes.find("(zone_connect 2)") != std::string::npos);
 
@@ -1547,14 +1570,14 @@ TEST_CASE("native checkpoint keeps non-native writeback hash parity with teardro
                                           "--pcb-out", ov_ck_pcb, "--plan", ov_plan, "--plane", "GND:In1.Cu",
                                           "--plane", "+3V3:In2.Cu", "--checkpoint", "--threads", "1"});
     INFO(ov_ck.err);
-    REQUIRE(ov_ck.code == kExitOk);
+    REQUIRE(ov_ck.code == kExitPartial);
     CHECK(read_file(ov_ck_pcb) == ov_base_bytes);
     const CliRun ov_res = run_cli_capture({"--input", ov_dsn_in, "--output", ov_ck_ses, "--pcb-in", ov_pcb_in,
                                            "--pcb-out", ov_ck_pcb, "--plan", ov_plan, "--plane", "GND:In1.Cu",
                                            "--plane", "+3V3:In2.Cu", "--resume",
                                            default_native_checkpoint_path(ov_ck_pcb).string(), "--threads", "1"});
     INFO(ov_res.err);
-    REQUIRE(ov_res.code == kExitOk);
+    REQUIRE(ov_res.code == kExitPartial);
     CHECK(read_file(ov_ck_pcb) == ov_base_bytes);
 
     // 5. Unit test update_native_checkpoint_pcb_sha256 error and success paths.

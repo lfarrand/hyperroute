@@ -52,10 +52,10 @@ Vec2 quantize_ses_vec(Vec2 p, double upu) {
     return {quantize_ses_scalar(p.x, upu), quantize_ses_scalar(p.y, upu)};
 }
 
-bool valid_ses_wire_width(double width_um, double upu) {
+bool valid_ses_wire_width(double width_um, double upu, double min_width = 0.0) {
     if (!std::isfinite(width_um) || width_um <= 0.0) return false;
-    if (upu > 0.0 && std::llround(width_um * upu) <= 0) return false;
-    return true;
+    const double width = quantize_ses_scalar(width_um, upu);
+    return width > 0.0 && width >= min_width;
 }
 
 // Conflict/clearance via span matching verify.cpp:241-243 (resolve_via_span, keeping full drilled
@@ -71,33 +71,20 @@ LayerSpan verifier_via_span(const Board& board, const ViaPadstack& vp) {
 LayerSpan connectivity_via_span(const Board& board, const ViaPadstack& vp) {
     const int nl = static_cast<int>(board.layers.size());
     const LayerSpan all_layers{0, std::max(0, nl - 1)};
-    if (vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through || vp.backdrill_from >= 0) {
-        const LayerSpan eff = effective_via_span(board, vp);
-        if (eff.valid(nl)) return eff;
-    }
-    if (vp.top >= 0 && vp.bot >= 0 && vp.top != vp.bot) {
-        const LayerSpan tb = normalize_span(vp.top, vp.bot);
-        if (tb.valid(nl)) return tb;
-    }
-    const LayerSpan raw = resolve_via_span(board, vp);
-    return raw.valid(nl) ? raw : all_layers;
+    const LayerSpan eff = effective_via_span(board, vp);
+    return eff.valid(nl) ? eff : all_layers;
 }
 
 LayerSpan fixed_via_connectivity_span(const Board& board, const FixedVia& fv) {
     const int nl = static_cast<int>(board.layers.size());
     const LayerSpan all_layers{0, std::max(0, nl - 1)};
-    if (fv.layer_from >= 0 && fv.layer_to >= 0) {
-        const LayerSpan sp = normalize_span(fv.layer_from, fv.layer_to);
-        return sp.valid(nl) ? sp : all_layers;
-    }
-    if (fv.padstack >= 0 && fv.padstack < static_cast<int>(board.vias.size())) {
-        return connectivity_via_span(board, board.vias[static_cast<std::size_t>(fv.padstack)]);
-    }
-    return all_layers;
+    const LayerSpan eff = effective_via_span(board, fv);
+    return eff.valid(nl) ? eff : all_layers;
 }
 
 struct GeomItem {
     LayerSpan span;  // inclusive copper/drill layer span matching verify_routes()
+    LayerSpan mask_span;  // backdrilled layers do not claim mask apertures
     bool via = false;
     Vec2 p0;
     Vec2 p1;
@@ -124,7 +111,7 @@ CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& c
         const LayerSpan wsp{w.layer, w.layer};
         if (w.pts.size() == 1) {
             GeomItem it;
-            it.span = wsp;
+            it.span = it.mask_span = wsp;
             it.via = false;
             it.p0 = quantize_ses_vec(w.pts[0], upu);
             it.p1 = it.p0;
@@ -136,7 +123,7 @@ CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& c
         } else {
             for (std::size_t k = 0; k + 1 < w.pts.size(); ++k) {
                 GeomItem it;
-                it.span = wsp;
+                it.span = it.mask_span = wsp;
                 it.via = false;
                 it.p0 = quantize_ses_vec(w.pts[k], upu);
                 it.p1 = quantize_ses_vec(w.pts[k + 1], upu);
@@ -150,17 +137,19 @@ CandidateGeom extract_candidate_geom(const Board& board, const CandidateRoute& c
         }
     }
     for (const auto& v : cand.vias) {
-        const bool known = v.padstack >= 0 && v.padstack < static_cast<int>(board.vias.size());
-        const double dia = known ? board.vias[static_cast<std::size_t>(v.padstack)].diameter : 0.0;
-        const double drill = known ? board.vias[static_cast<std::size_t>(v.padstack)].drill : 0.0;
+        const ViaPadstack* vp = v.padstack >= 0 && v.padstack < static_cast<int>(board.vias.size())
+                                    ? &board.vias[static_cast<std::size_t>(v.padstack)] : nullptr;
         const Vec2 q_pos = quantize_ses_vec(v.pos, upu);
         GeomItem it;
-        it.span = known ? verifier_via_span(board, board.vias[static_cast<std::size_t>(v.padstack)]) : all_layers;
+        it.span = vp ? verifier_via_span(board, *vp) : all_layers;
+        it.mask_span = vp ? effective_via_span(board, *vp) : all_layers;
         it.via = true;
         it.p0 = q_pos;
         it.p1 = q_pos;
-        it.radius = std::max(0.0, dia * 0.5);
-        it.drill = std::max(0.0, drill);
+        if (vp) {
+            it.radius = std::max(0.0, quantize_ses_scalar(vp->diameter, upu) * 0.5);
+            it.drill = std::max(0.0, vp->drill);
+        }
         it.bbox.add(q_pos);
         it.bbox = it.bbox.inflated(std::max(it.radius, it.drill * 0.5));
         g.bbox.add(it.bbox);
@@ -256,7 +245,7 @@ bool geom_touches_claimable_mask(const Board& board, const CandidateGeom& g, con
     if (g.items.empty() || !boxes_within(g.bbox, m.inflated_bbox, 0.0)) return false;
     const Keepout& ko = board.keepouts[m.keepout_index];
     for (const auto& it : g.items) {
-        if (m.layer >= 0 && !via_touches_layer(it.span, m.layer)) continue;
+        if (m.layer >= 0 && !via_touches_layer(it.mask_span, m.layer)) continue;
         if (!boxes_within(it.bbox, m.inflated_bbox, 0.0)) continue;
         const Shape s = it.via ? Shape::circle(it.p0, it.radius) : Shape::capsule(it.p0, it.p1, it.radius);
         if (too_close_um(dist_shape_shape(s, ko.shape), it.via ? m.via_reach : m.reach)) return true;
@@ -1313,8 +1302,13 @@ int count_on_board_pads(const Board& board, int net_id) {
     return count;
 }
 
+struct ConnectionRequirement {
+    int count;
+    bool fanout;
+};
+
 // Compute default required connections matching GridRouter::plan_fanout() / export_result().
-int default_required_connections(const Board& board, const RouterOptions& router_opt, int net_id) {
+ConnectionRequirement default_required_connections(const Board& board, const RouterOptions& router_opt, int net_id) {
     const Net& net = board.nets[static_cast<std::size_t>(net_id)];
     const bool skipped =
         std::find(router_opt.skip_nets.begin(), router_opt.skip_nets.end(), net.name) != router_opt.skip_nets.end();
@@ -1337,10 +1331,10 @@ int default_required_connections(const Board& board, const RouterOptions& router
                 }
                 if (!on_plane) ++fanout_count;
             }
-            if (fanout_count > 0) return fanout_count;
+            return {fanout_count, fanout_count > 0};
         }
     }
-    return std::max(0, count_on_board_pads(board, net_id) - 1);
+    return {skipped ? 0 : std::max(0, count_on_board_pads(board, net_id) - 1), false};
 }
 
 bool polyline_boundary_closer_than(const std::vector<Vec2>& a, const std::vector<Vec2>& b, double limit) {
@@ -1409,37 +1403,27 @@ bool plane_is_provably_single_island(const Plane& pl) {
 }
 
 bool shape_interior_point_in_plane(const Shape& s, const Plane& pl, Vec2& out_pt) {
+    // A vertex average can fall in a concavity, and a hole can remove any sample.
+    auto contact = [&](Vec2 p) {
+        if (!point_strictly_in_plane(p, pl) || !point_in_shape(p, s)) return false;
+        out_pt = p;
+        return true;
+    };
     switch (s.kind) {
         case Shape::Kind::Circle:
-            if (point_strictly_in_plane(s.a, pl)) {
-                out_pt = s.a;
-                return true;
-            }
-            return false;
+            return contact(s.a);
         case Shape::Kind::Capsule: {
             const Vec2 mid{(s.a.x + s.b.x) * 0.5, (s.a.y + s.b.y) * 0.5};
-            for (const Vec2& p : {s.a, s.b, mid}) {
-                if (point_strictly_in_plane(p, pl)) {
-                    out_pt = p;
-                    return true;
-                }
-            }
-            return false;
+            return contact(s.a) || contact(s.b) || contact(mid);
         }
         case Shape::Kind::Polygon: {
             if (s.pts.empty()) return false;
             Vec2 c{0.0, 0.0};
             for (const Vec2& p : s.pts) c = c + p;
             c = c * (1.0 / static_cast<double>(s.pts.size()));
-            if (point_strictly_in_plane(c, pl)) {
-                out_pt = c;
-                return true;
-            }
+            if (contact(c)) return true;
             for (const Vec2& p : s.pts) {
-                if (point_strictly_in_plane(p, pl)) {
-                    out_pt = p;
-                    return true;
-                }
+                if (contact(p)) return true;
             }
             return false;
         }
@@ -1657,7 +1641,8 @@ bool net_copper_pad_components(const Board& board,
     unique_roots.erase(std::unique(unique_roots.begin(), unique_roots.end()), unique_roots.end());
     const int distinct_roots = static_cast<int>(unique_roots.size());
 
-    const bool fanout_net = (on_board_pads.size() == 1 || nr.connections >= static_cast<int>(on_board_pads.size()));
+    const bool fanout_net = nr.fanout || on_board_pads.size() == 1 ||
+                            nr.connections >= static_cast<int>(on_board_pads.size());
     if (fanout_net) {
         out_routed_pairs = plane_connected;
         out_all_connected = (distinct_roots == 1 && plane_connected == static_cast<int>(on_board_pads.size()));
@@ -2037,8 +2022,15 @@ ConflictGraph build_conflict_graph(const Board& board,
             throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
                                         " exceeds kMaxCandidatesPerNet (" + std::to_string(kMaxCandidatesPerNet) + ")");
         }
-        const int req_conns = zn.required_connections >= 0 ? zn.required_connections
-                                                           : default_required_connections(board, router_opt, zn.net_id);
+        int req_conns = zn.required_connections;
+        if (req_conns <= 0) {
+            const int required = default_required_connections(board, router_opt, zn.net_id).count;
+            if (req_conns == 0 && required > 0) {
+                throw std::invalid_argument("ConflictZone cannot set required_connections to zero for net_id " +
+                                            std::to_string(zn.net_id));
+            }
+            req_conns = required;
+        }
         ConflictGraph::NormalizedNet nn;
         nn.net_id = zn.net_id;
         nn.source_net_index = src_i;
@@ -2060,10 +2052,10 @@ ConflictGraph build_conflict_graph(const Board& board,
                                                 " candidate_id " + std::to_string(c.candidate_id) +
                                                 " references out-of-range wire layer " + std::to_string(w.layer));
                 }
-                if (!valid_ses_wire_width(w.width, upu)) {
+                if (!valid_ses_wire_width(w.width, upu, board.nets[static_cast<std::size_t>(zn.net_id)].min_width)) {
                     throw std::invalid_argument("ConflictZone net_id " + std::to_string(zn.net_id) +
                                                 " candidate_id " + std::to_string(c.candidate_id) +
-                                                " has invalid non-positive or sub-tick wire width");
+                                                " has invalid wire width or violates min_width after SES rounding");
                 }
             }
             if (c.connections_routed > req_conns) {
@@ -2535,11 +2527,16 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
 
     for (const auto& zn : zone.nets) {
         NetRoute& nr = candidate.nets[static_cast<std::size_t>(zn.net_id)];
-        const int default_req = default_required_connections(board, router_opt, zn.net_id);
+        const auto default_req = default_required_connections(board, router_opt, zn.net_id);
+        if (zn.required_connections == 0 && (default_req.count > 0 || nr.connections > 0)) {
+            cert.reject_reason = "cannot set required_connections to zero for net_id " + std::to_string(zn.net_id);
+            return cert;
+        }
+        nr.fanout = nr.fanout || default_req.fanout;
         if (zn.required_connections >= 0) {
             nr.connections = zn.required_connections;
         } else if (nr.connections <= 0) {
-            nr.connections = default_req;
+            nr.connections = default_req.count;
         }
 
         const ChosenCandidate* cc = chosen_by_net[static_cast<std::size_t>(zn.net_id)];
@@ -2579,9 +2576,9 @@ ConflictCertificationResult certify_and_apply_conflict_solution(const Board& boa
                                          " references out-of-range wire layer " + std::to_string(w.layer);
                     return cert;
                 }
-                if (!valid_ses_wire_width(w.width, upu)) {
+                if (!valid_ses_wire_width(w.width, upu, board.nets[static_cast<std::size_t>(zn.net_id)].min_width)) {
                     cert.reject_reason = "chosen candidate for net_id " + std::to_string(zn.net_id) +
-                                         " has invalid non-positive or sub-tick wire width";
+                                         " has invalid wire width or violates min_width after SES rounding";
                     return cert;
                 }
             }
@@ -2753,7 +2750,7 @@ ConflictCertificationResult certify_and_apply_core_grow_solution(const Board& bo
             result.nets[static_cast<std::size_t>(target_net_id)].connections) {
         ConflictZone full_zone = zone;
         for (auto& zn : full_zone.nets) {
-            if (zn.net_id == target_net_id) {
+            if (zn.net_id == target_net_id && zn.required_connections != 0) {
                 zn.required_connections = result.nets[static_cast<std::size_t>(target_net_id)].connections;
             }
         }
@@ -2766,8 +2763,14 @@ ConflictCertificationResult certify_and_apply_core_grow_solution(const Board& bo
     std::vector<std::uint8_t> seen_net(board.nets.size(), 0);
     for (const auto& zn : zone.nets) {
         if (zn.net_id < 0 || zn.net_id >= static_cast<int>(board.nets.size()) ||
-            seen_net[static_cast<std::size_t>(zn.net_id)]) {
+            static_cast<std::size_t>(zn.net_id) >= result.nets.size() || seen_net[static_cast<std::size_t>(zn.net_id)]) {
             cert.reject_reason = "invalid or duplicate net_id in ConflictZone";
+            return cert;
+        }
+        if (zn.required_connections == 0 &&
+            (default_required_connections(board, router_opt, zn.net_id).count > 0 ||
+             result.nets[static_cast<std::size_t>(zn.net_id)].connections > 0)) {
+            cert.reject_reason = "cannot set required_connections to zero for net_id " + std::to_string(zn.net_id);
             return cert;
         }
         seen_net[static_cast<std::size_t>(zn.net_id)] = 1;
@@ -2853,7 +2856,8 @@ ConflictCertificationResult certify_and_apply_core_grow_solution(const Board& bo
         }
         const CandidateRoute& cr = zn.candidates[static_cast<std::size_t>(cidx)];
         for (const auto& w : cr.wires) {
-            if (w.layer < 0 || w.layer >= nl || !valid_ses_wire_width(w.width, upu)) {
+            if (w.layer < 0 || w.layer >= nl ||
+                !valid_ses_wire_width(w.width, upu, board.nets[static_cast<std::size_t>(zn.net_id)].min_width)) {
                 cert.reject_reason = "invalid wire layer or width in core-grow candidate";
                 return cert;
             }

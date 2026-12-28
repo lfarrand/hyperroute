@@ -44,7 +44,7 @@ struct CandidateRoute {
     int candidate_id = 0;            // canonical non-negative ID, unique per net
     std::vector<RoutedWire> wires;
     std::vector<RoutedVia> vias;
-    int connections_routed = -1;     // < 0 => auto (net's on-board pad count - 1)
+    int connections_routed = -1;     // < 0 => auto (all required connections)
     int via_count = -1;              // < 0 => auto (static_cast<int>(vias.size()))
     std::int64_t track_um = -1;      // < 0 => auto (quantized integer micrometres via llround)
 };
@@ -53,8 +53,8 @@ struct CandidateRoute {
 struct ConflictZoneNet {
     int net_id = -1;                 // index into Board::nets
     std::vector<CandidateRoute> candidates;
-    // Required connections for this net (< 0 => auto: max(0, on_board_pads - 1); set explicitly
-    // for plane fan-out nets where each pad needing a plane drop counts as one connection).
+    // Negative selects the router count (on-board pads minus one, or the number of
+    // plane drops for skipped nets). Zero cannot override a positive requirement.
     int required_connections = -1;
 };
 
@@ -191,7 +191,7 @@ struct ConflictGraph {
 
 // Validate `zone` (at most kMaxConflictZoneNets, unique valid Board::nets indices, at most
 // kMaxCandidatesPerNet per net, non-negative unique candidate_id per net, valid wire layers and
-// SES-positive widths) and build the exact SES-quantized pairwise incompatibility graph
+// positive SES widths at or above the net's min_width) and build the SES-quantized incompatibility graph
 // (excluding explicitly incomplete candidates). Stops early with `edge_budget_exceeded = true`
 // if pairwise conflicts exceed `max_conflict_edges` (< 0 => unlimited).
 // Throws std::invalid_argument on validation failure.

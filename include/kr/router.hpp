@@ -334,15 +334,15 @@ struct RouterOptions {
     int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool taut_corridor = false;       // plan item 242: opt-in rule-aware taut-path corridor shortening
+    bool tangent_paths = false;       // item 496: compare whole spans with the taut path and its fillets
     bool arc_fillets = false;         // plan item 243: opt-in checked tangent arc fillets on corners
     bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
-    // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
-    // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
-    // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
-    // All off by default so default routing stays 100% byte-identical.
-    bool via_renegotiate = false;
+    // Plan item 87 (Step C12): opt-in mid-negotiation solo-unroutable pruning with rip-up
+    // cascade capping.
     bool prune_unroutable = false;
-    bool pass_rollback = false;
+    // Plan item 87 (Step C12) & Decision 52: mid-negotiation bad-pass explosion rollback and
+    // end-of-negotiation best-snapshot dual-settlement. Default on; --no-pass-rollback turns it off.
+    bool pass_rollback = true;
     // Incremental routing. Existing copper (the DSN's wiring) joins the pads it touches: those
     // connections count as routed (NetRoute::connections_existing), and a new connection may
     // end anywhere on that copper. -1 = on when the DSN has wiring, 0 = off (existing copper is
@@ -1353,11 +1353,7 @@ struct RouteResult {
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
     CurrentSizingReport current_sizing;
-    // Plan item 87 (Step C12): opt-in telemetry counters (all 0 when flags are off).
-    int via_reneg_attempts = 0;
-    int via_reneg_commits = 0;
-    int via_reneg_fallbacks = 0;
-    int via_reneg_vias_removed = 0;
+    // Plan item 87 (Step C12): negotiation pruning and pass-rollback telemetry counters.
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;

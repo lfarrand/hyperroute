@@ -5877,11 +5877,12 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
     if (share_r > 0.0) {
         for (const FixedVia& fv : b_.fixed_vias) {
             if (fv.net != net || fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
-            const ViaPadstack& ps = b_.vias[static_cast<std::size_t>(fv.padstack)];
+            const LayerSpan span = effective_via_span(b_, fv);
+            if (!span.valid(nl_)) continue;
             bool hits_zone = false;
             for (const auto& pl : b_.planes) {
                 if (pl.net != net) continue;
-                if (pl.layer < std::min(ps.top, ps.bot) || pl.layer > std::max(ps.top, ps.bot)) continue;
+                if (!span.contains(pl.layer)) continue;
                 if (point_in_polygon(fv.pos, pl.outline) && !pour_blocked(fv.pos, pl.layer, via_r)) {
                     hits_zone = true;
                     break;
@@ -5891,7 +5892,7 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             const int vx = std::clamp(to_cx(fv.pos.x), 0, nx_ - 1);
             const int vy = std::clamp(to_cy(fv.pos.y), 0, ny_ - 1);
             const Vec2 vc = center(vx, vy);
-            for (int l = std::max(0, std::min(ps.top, ps.bot)); l <= std::max(ps.top, ps.bot) && l < nl_; ++l) {
+            for (int l = span.from; l <= span.to; ++l) {
                 if (l >= 0 && l < 32 && (plane_mask & (1u << l))) continue;
                 if (exact_ok(cx, net, l, vc, vc, p.w)) {
                     shared_taps.push_back({l, vx, vy, vc});

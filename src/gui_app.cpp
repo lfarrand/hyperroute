@@ -260,14 +260,37 @@ bool GuiApp::open_quick_board(const std::string& path) {
     const bool ok = gui_quick_open_board(path, state_, quick_view_.scene, quick_view_.filter, quick_view_.sync);
     xray().sync(quick_view_.scene, state_.value("pcb_out").str_val);
     if (!ok) {
+        quick_view_.layer_grid.scene = GuiLayerGridScene{};
+        quick_view_.layer_grid.reset_view();
         toast_message_ = quick_view_.sync.load_error;
         toast_until_time_ = ImGui::GetTime() + 4.5;
         return false;
     }
+    std::string lg_err;
+    if (!gui_layer_grid_sync_from_quick_scene(quick_view_.scene, quick_view_.layer_grid.scene, lg_err)) {
+        quick_view_.layer_grid.scene = GuiLayerGridScene{};
+    }
+    quick_view_.layer_grid.reset_view();
     quick_view_.needs_fit = true;
     gui_prefs_record_recent(prefs_.recent_inputs, path);
     save_prefs_if_enabled();
     return true;
+}
+
+std::string GuiApp::take_pending_export_png() {
+    std::string out = std::move(pending_export_png_path_);
+    pending_export_png_path_.clear();
+    return out;
+}
+
+void GuiApp::notify_export_png_result(bool ok, const std::string& path, const std::string& error) {
+    if (ok) {
+        toast_message_ = "Exported PNG: " + fs::path(path).filename().string();
+        toast_until_time_ = ImGui::GetTime() + 3.5;
+    } else {
+        toast_message_ = "Export failed: " + error;
+        toast_until_time_ = ImGui::GetTime() + 4.5;
+    }
 }
 
 bool GuiApp::trigger_run() {
@@ -492,6 +515,16 @@ void GuiApp::render_frame() {
             quick_view_.needs_fit = true;
             xray().sync(quick_view_.scene, output);
         }
+        if (synced_changed ||
+            quick_view_.scene.loaded != quick_view_.layer_grid.scene.loaded ||
+            quick_view_.scene.file_path != quick_view_.layer_grid.scene.file_path) {
+            std::string lg_err;
+            if (!gui_layer_grid_sync_from_quick_scene(quick_view_.scene, quick_view_.layer_grid.scene, lg_err)) {
+                quick_view_.layer_grid.scene = GuiLayerGridScene{};
+            }
+            quick_view_.layer_grid.reset_view();
+            quick_view_.needs_fit = true;
+        }
         render_quick_header_bar(total_w, header_h, quick_header_rows);
     } else {
         render_header_bar(total_w, header_h, sidebar_w, header_two_row);
@@ -555,6 +588,18 @@ void GuiApp::render_frame() {
             runner_.start(bin, live_args);
             toast_message_ = "Starting WebGL 3D viewer...";
             toast_until_time_ = ImGui::GetTime() + 3.0;
+        };
+        cb.on_export_layers_png = [this]() {
+            std::string initial;
+            if (!quick_view_.scene.file_path.empty()) {
+                const fs::path p(quick_view_.scene.file_path);
+                initial = (p.parent_path() / (p.stem().string() + "_layers.png")).string();
+            }
+            std::string out_path;
+            if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export Multi-Layer Copper Preview PNG",
+                                     "PNG Image (*.png)", initial, out_path) && !out_path.empty()) {
+                pending_export_png_path_ = out_path;
+            }
         };
         cb.draw_brand_icon = [this](ImDrawList* dl, ImVec2 pos, float sz) { draw_brand_icon(dl, pos, sz); };
 

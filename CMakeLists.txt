@@ -13,6 +13,7 @@ option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 8
 option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
+option(KR_EXACT_SIMD_NEON "Use the experimental Arm64 NEON exact clearance checks (item 297)" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
 option(KR_REPRODUCIBLE_BUILD "Use deterministic compiler and linker flags for reproducible binaries" OFF)
 # Plan item 32: build experiments that must leave every route as it is. None is part of the
@@ -115,6 +116,7 @@ add_library(kr_core STATIC
   src/sense_tap.cpp
   src/bypass_reserve.cpp
   src/length_match.cpp
+  src/trapezoid_serpentine.cpp
   src/movable_fills.cpp
   src/channel_arrays.cpp
   src/connector_edges.cpp
@@ -137,6 +139,7 @@ add_library(kr_core STATIC
   src/finding_order.cpp
   src/finding_page.cpp
   src/assembly_variant.cpp
+  src/variant_cost.cpp
   src/pick_and_place_audit.cpp
   src/passive_entry_audit.cpp
   src/assembler_gap_audit.cpp
@@ -232,8 +235,10 @@ add_library(kr_core STATIC
   src/pex_extract.cpp
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
+  src/em3d_contract.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
+  src/sparse_lu.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
@@ -255,6 +260,7 @@ add_library(kr_core STATIC
   src/topology_lock.cpp
   src/auto_part_move.cpp
   src/clearance_metrics.cpp
+  src/track_targets.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
   src/ses_import_compat.cpp
@@ -298,6 +304,7 @@ add_library(kr_core STATIC
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
+  src/gui_layer_grid.cpp
   src/gui_options.cpp
   src/gui_quick_view.cpp
   src/gui_xray_view.cpp
@@ -394,6 +401,10 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
 endif()
 if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
   set(KR_ARCH_X86_64 FALSE)
+endif()
+if(KR_EXACT_SIMD_NEON)
+  target_sources(kr_core PRIVATE src/exact_copper_simd_neon.cpp)
+  set_source_files_properties(src/exact_copper_simd.cpp PROPERTIES COMPILE_DEFINITIONS KR_EXACT_SIMD_NEON=1)
 endif()
 if(KR_ARCH_X86_64)
   target_sources(kr_core PRIVATE
@@ -506,11 +517,23 @@ if(KR_PERSISTENT_RT)
   add_dependencies(kr_core kr_ray_shader)
 endif()
 
+# CMake does not copy the IPO property from a library to its consumers.
+function(kr_link_core target)
+  target_link_libraries(${target} PRIVATE kr_core ${ARGN})
+  if(KR_LTO OR NOT KR_PGO STREQUAL "OFF")
+    set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+  endif()
+endfunction()
+
 add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
-target_link_libraries(kr_drc_refill_repair PRIVATE kr_core)
+kr_link_core(kr_drc_refill_repair)
 
 add_executable(hyperroute src/main.cpp)
-target_link_libraries(hyperroute PRIVATE kr_core)
+kr_link_core(hyperroute)
+
+# Item 257 is a separate study. Build only on request.
+add_executable(kr_pin_permutation EXCLUDE_FROM_ALL tools/pin_permutation.cpp)
+kr_link_core(kr_pin_permutation)
 
 if(KR_BUILD_GUI)
   set(KR_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
@@ -552,12 +575,13 @@ if(KR_BUILD_GUI)
     src/gui_app.cpp
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
+    src/gui_layer_grid_canvas.cpp
     src/gui_quick_canvas.cpp
     src/gui_xray_canvas.cpp
     src/gui_xray_canvas.hpp
     src/gui_dialogs.cpp
   )
-  target_link_libraries(hyperroute-gui PRIVATE kr_core kr_imgui)
+  kr_link_core(hyperroute-gui kr_imgui)
   target_include_directories(hyperroute-gui PRIVATE src)
   if(MSVC)
     target_compile_options(hyperroute-gui PRIVATE /W4 /permissive- /utf-8)
@@ -574,8 +598,27 @@ if(KR_BUILD_GUI)
   if(WIN32)
     target_sources(hyperroute-gui PRIVATE src/gui_icon.rc)
     target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
+  elseif(APPLE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    find_program(KR_ICONUTIL iconutil REQUIRED)
+    set(kr_iconset "${CMAKE_CURRENT_BINARY_DIR}/HyperRoute.iconset")
+    set(kr_icns "${CMAKE_CURRENT_BINARY_DIR}/HyperRoute.icns")
+    add_custom_command(OUTPUT "${kr_icns}"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gui_icon.py" --iconset "${kr_iconset}"
+      COMMAND "${KR_ICONUTIL}" -c icns -o "${kr_icns}" "${kr_iconset}"
+      DEPENDS tools/gui_icon.py
+      VERBATIM)
+    target_sources(hyperroute-gui PRIVATE "${kr_icns}")
+    set_source_files_properties("${kr_icns}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(hyperroute-gui PROPERTIES
+      MACOSX_BUNDLE TRUE
+      MACOSX_BUNDLE_BUNDLE_NAME HyperRoute
+      MACOSX_BUNDLE_GUI_IDENTIFIER com.github.lfarrand.hyperroute.gui
+      MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_ICON_FILE HyperRoute.icns)
   endif()
-  install(TARGETS hyperroute-gui RUNTIME DESTINATION bin)
+  install(TARGETS hyperroute-gui RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT GUI)
 endif()
 
 if(KR_REPRODUCIBLE_BUILD)
@@ -671,7 +714,7 @@ if(KR_LTO OR NOT KR_PGO STREQUAL "OFF")
   if(NOT kr_ipo)
     message(FATAL_ERROR "KR_LTO / KR_PGO need link-time optimisation, which this toolchain lacks: ${kr_ipo_why}")
   endif()
-  set_property(TARGET kr_core hyperroute PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
+  set_property(TARGET kr_core PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
 endif()
 
 if(NOT KR_PGO STREQUAL "OFF")
@@ -712,7 +755,7 @@ if(NOT KR_PGO STREQUAL "OFF")
     endif()
     target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
     target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
-    target_link_options(hyperroute PRIVATE ${kr_pgo_link})
+    target_link_options(kr_core INTERFACE ${kr_pgo_link})
   else()  # GCC
     if(KR_PGO STREQUAL "GENERATE")
       set(kr_pgo_flags -fprofile-generate "-fprofile-dir=${KR_PGO_DATA}" -fprofile-update=atomic)
@@ -723,7 +766,7 @@ if(NOT KR_PGO STREQUAL "OFF")
     endif()
     target_compile_options(kr_core PRIVATE ${kr_pgo_flags})
     target_compile_options(hyperroute PRIVATE ${kr_pgo_flags})
-    target_link_options(hyperroute PRIVATE ${kr_pgo_link})
+    target_link_options(kr_core INTERFACE ${kr_pgo_link})
   endif()
 endif()
 
@@ -745,19 +788,19 @@ install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
 if(KR_BUILD_TESTS OR KR_FUZZ)
   add_executable(fuzz_kicad_pcb fuzz/fuzz_kicad_pcb.cpp)
-  target_link_libraries(fuzz_kicad_pcb PRIVATE kr_core)
+  kr_link_core(fuzz_kicad_pcb)
 endif()
 if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   # The libFuzzer harnesses link with Clang's libFuzzer only. Compile them with GCC, so that
   # their diagnostics are seen (plan items 220 and 314).
   add_library(fuzz_dsn_compile OBJECT fuzz/fuzz_dsn.cpp)
-  target_link_libraries(fuzz_dsn_compile PRIVATE kr_core)
+  kr_link_core(fuzz_dsn_compile)
   add_library(fuzz_altium_reader_compile OBJECT fuzz/fuzz_altium_reader.cpp)
-  target_link_libraries(fuzz_altium_reader_compile PRIVATE kr_core)
+  kr_link_core(fuzz_altium_reader_compile)
   add_library(fuzz_allegro_reader_compile OBJECT fuzz/fuzz_allegro_reader.cpp)
-  target_link_libraries(fuzz_allegro_reader_compile PRIVATE kr_core)
+  kr_link_core(fuzz_allegro_reader_compile)
   add_library(fuzz_gerber_reader_compile OBJECT fuzz/fuzz_gerber_reader.cpp)
-  target_link_libraries(fuzz_gerber_reader_compile PRIVATE kr_core)
+  kr_link_core(fuzz_gerber_reader_compile)
 endif()
 
 if(KR_BUILD_TESTS)
@@ -791,6 +834,9 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  if(KR_EXACT_SIMD_NEON)
+    target_compile_definitions(kr_tests PRIVATE KR_EXACT_SIMD_NEON=1)
+  endif()
 endif()
 
 if(KR_FUZZ)

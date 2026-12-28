@@ -166,13 +166,7 @@ void GridRouter::add_existing_terms(Ctx& cx, int net) {
             const FixedVia& fv = existing_vias_[v];
             if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
             const ViaPadstack& ps = b_.vias[static_cast<std::size_t>(fv.padstack)];
-            const bool has_explicit = ps.layer_from >= 0 || ps.layer_to >= 0 || ps.backdrill_from >= 0 ||
-                                      ps.backdrill_to >= 0 || ps.kind != ViaKind::Through;
-            const LayerSpan vspan =
-                (fv.layer_from >= 0 || fv.layer_to >= 0)
-                    ? resolve_via_span(b_, fv)
-                    : ((!has_explicit && ps.top >= 0 && ps.bot > ps.top) ? normalize_span(ps.top, ps.bot)
-                                                                         : effective_via_span(b_, ps));
+            const LayerSpan vspan = effective_via_span(b_, fv);
             if (!vspan.valid(nl_)) continue;
             const double half_d = ps.diameter * 0.5;
             const double limit = half_d > kZeroGap ? half_d - kZeroGap : half_d;

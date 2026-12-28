@@ -124,6 +124,7 @@ AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const Assemb
         PartNumber base;
         for (const auto* prop : node->find_all("property")) {
             const auto& name = prop->atom_at(1);
+            if (name == "Manufacturer") p.manufacturer = prop->atom_at(2);
             if (name == "MPN" || name == "Manufacturer Part Number") base.read(name, prop->atom_at(2));
         }
         base.apply(p, "property.");
@@ -144,6 +145,7 @@ AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const Assemb
                 origin = source + "field." + name;
             };
             alternate.read(name, data);
+            if (name == "Manufacturer") p.manufacturer = data;
             if (name == "Reference") set(p.reference, p.reference_source);
             if (name == "Footprint") set(p.package, p.package_source);
             if (name == "Value") set(p.value, p.value_source);

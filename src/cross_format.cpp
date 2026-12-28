@@ -284,9 +284,7 @@ void populate_board_facts_common(const Board& board, CanonicalBoardFacts& facts)
     for (const auto& fv : board.fixed_vias) {
         if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
-        int lf = fv.layer_from >= 0 ? fv.layer_from : (vp.layer_from >= 0 ? vp.layer_from : vp.top);
-        int lt = fv.layer_to >= 0 ? fv.layer_to : (vp.layer_to >= 0 ? vp.layer_to : vp.bot);
-        if (lf > lt) std::swap(lf, lt);
+        const auto [lf, lt] = resolve_via_span(board, fv);
         CanonicalViaSpanFact vs;
         vs.net = (fv.net >= 0 && static_cast<std::size_t>(fv.net) < board.nets.size())
                      ? board.nets[static_cast<std::size_t>(fv.net)].name
@@ -362,8 +360,7 @@ void attach_kicad_existing_copper(Board& board, const KiCadPcb& pcb) {
     auto find_or_add_via_ps = [&](double dia, double drill, int from_l, int to_l, ViaKind kind) -> int {
         for (std::size_t i = 0; i < board.vias.size(); ++i) {
             const auto& vp = board.vias[i];
-            const int vfrom = vp.layer_from >= 0 ? vp.layer_from : vp.top;
-            const int vto = vp.layer_to >= 0 ? vp.layer_to : vp.bot;
+            const auto [vfrom, vto] = resolve_via_span(board, vp);
             if (std::abs(vp.diameter - dia) <= 1e-3 && std::abs(vp.drill - drill) <= 1e-3 && vfrom == from_l &&
                 vto == to_l && vp.kind == kind) {
                 return static_cast<int>(i);

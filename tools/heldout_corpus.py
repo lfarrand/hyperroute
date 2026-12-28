@@ -22,6 +22,7 @@ Provides:
      connectivity, vias, wire length, missing outputs, work/expansions, and zero-new-DRC checks).
 
 Sub-commands:
+  check               Check both seals and all benchmark records (default)
   fingerprint         Print canonical geometry fingerprints and strata for .kicad_pcb files
   dedupe              Deduplicate candidate .kicad_pcb files against reference folders
   generate-synthetic  Generate the deterministic stratified synthetic KiCad 10 suite
@@ -30,13 +31,17 @@ Sub-commands:
 """
 import argparse
 from collections import Counter, defaultdict
+import gzip
 import hashlib
 import json
 import math
 import os
+from pathlib import Path
 import random
+import re
 import sys
 import uuid
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -50,6 +55,22 @@ import kicad_roundtrip as rt  # noqa: E402
 
 SCHEMA_VERSION = 1
 MANIFEST_FILENAME = "manifest.json"
+BENCH_DIR = Path(HERE).parent / "bench"
+SEALED_SETS = ("heldout", "heldout2")
+
+# The original evaluation and the external suites' exclusion records already
+# named set 1 at 930db4da9. Only these exact files can retain those references.
+_FIRST_SET_RECORDS = {
+    "sweeps/2026-12-13_e4-heldout-corpus/README.md": "86941bdfa20d8d4fffc1447b39b4eb1054823cf109ff4d4c20001f94bb73c21e",
+    "sweeps/2026-12-13_e4-heldout-corpus/scores.json": "4e602814ac7f1b264f9d29b792f947a3b871beb6683c8939cbb585523364f1f8",
+    "sweeps/2026-12-21_item133-external-bench/inputs.json": "afb9e848e3625ad39b8c2d6609cb81519478ff0f12a7be044b98421f49a7a6ae",
+    "sweeps/2026-12-23_item133-external-suites/pcbworld-causes.csv": "8c5f383f294b46c049e0d7a7fe3244193ca7d2fd5220471491e1f0d03717932b",
+    "sweeps/2026-12-23_item133-external-suites/pcbworld.csv": "524c90f7ea239c30ae888e37f90b910a9c314da1d07385ac3438a90c3be6bd4c",
+    "sweeps/2026-12-23_item133-external-suites/pcbworld.json": "aa9a497b8605b06d0b7a53f2028ff6401dd4ddf8bff74bacebf074f161346e22",
+    "sweeps/2026-12-23_item133-external-suites/README.md": "576153766123548098021ad36e49c7b65bad24d403cf8540810125b48055b6ea",
+    "sweeps/2026-12-26_item289-pcbench/pcbench.csv": "61210ed890b0d5e5a9904f44368688536215dd07bcbe881d9f9c2173b15ae35f",
+    "sweeps/2026-12-26_item289-pcbench/pcbench.json": "3a2d0dfffbf3a1e000aa2890665db76de96749ee3ba3fdb9c970f5b376837136",
+}
 
 ALLOWED_LAYER_STRATA = ("2L", "4L", "6L")
 ALLOWED_DENSITY_STRATA = ("low", "medium", "high")
@@ -1286,6 +1307,111 @@ def write_manifest(corpus_dir, manifest):
     return path
 
 
+def _identities(boards):
+    for entry in boards:
+        for key in (entry["board"], entry["sha256"], entry["source"].get("upstream_repo")):
+            if key:
+                yield key.lower().encode(), entry["board"]
+
+
+def _record_parts(path):
+    """Read archive members in memory. Do not extract files from a benchmark."""
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            for member in archive.infolist():
+                yield member.filename.encode()
+                yield archive.read(member)
+    elif path.suffix.lower() == ".gz":
+        with gzip.open(path) as stream:
+            yield stream.read()
+    else:
+        yield path.read_bytes()
+
+
+def check_seals(bench_dir):
+    """Stop at the first identity collision. Never evaluate a board."""
+    root = Path(bench_dir)
+    first, second = [load_manifest(root / "corpus" / name) for name in SEALED_SETS]
+    if second.keys() != first.keys() or second["schema"] != SCHEMA_VERSION:
+        return ["unexpected second manifest schema"]
+    boards = second["boards"]
+    if len(boards) < 20:
+        return ["the second sealed set needs at least 20 boards"]
+    policy = second["sources"][0]
+    if (policy.get("may_open") != "Lee Farrand"
+            or policy.get("decision") != "Item 225 and subsequent default decisions"):
+        return ["invalid access rule for the second sealed set"]
+    template = first["boards"][0]
+    sources = {s["name"]: s for s in second["sources"][1:]}
+    identities = {}
+    for entry in boards:
+        if (entry.keys() != template.keys()
+                or any(entry[k].keys() != template[k].keys() for k in ("metrics", "strata", "rules"))):
+            return ["unexpected second board fields: only input metadata is allowed"]
+        source = entry["source"]
+        name = entry["board"]
+        repo = source.get("upstream_repo", "")
+        upstream = sources.get(repo, {})
+        if (entry["origin"] != "real" or not re.fullmatch("[0-9a-f]{40}", source.get("commit", ""))
+                or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo)
+                or source.get("url") != "https://github.com/" + repo
+                or upstream.get("url") != source["url"] or upstream.get("commit") != source["commit"]
+                or upstream.get("repo_licence") != entry["licence"]
+                or upstream.get("usage") != source.get("upstream_path")
+                or Path(source.get("upstream_path", "")).name != name + ".kicad_pcb"
+                or entry["file"] != f"real/{name}.kicad_pcb"
+                or entry.get("project_file") != f"real/{name}.kicad_pro"):
+            return [f"{name}: invalid public board provenance"]
+        for key, board in _identities([entry]):
+            if key in identities:
+                return [f"{name}: duplicate sealed identity with {identities[key]}"]
+            identities[key] = board
+
+    for suite in second["reference_suites_checked"]:
+        for ref in suite["boards"]:
+            if any(ref[k].lower().encode() in identities for k in ("board", "sha256")):
+                return [f"sealed board in reference suite {suite['suite']}"]
+
+    # Check each other corpus, including original hashes before a KiCad conversion.
+    # Git LFS pointers contain the SHA-256 of the materialised board.
+    for path in (root / "corpus").rglob("*"):
+        suite = path.relative_to(root / "corpus").parts[0]
+        if suite == SEALED_SETS[1] or not path.is_file():
+            continue
+        if path.suffix == ".kicad_pcb" and suite != SEALED_SETS[0]:
+            with path.open("rb") as stream:
+                header = stream.read(150)
+            digest = header if header.startswith(b"version https://git-lfs.") else file_sha256(path).encode()
+            if path.stem.lower().encode() in identities or any(k in digest for k in identities):
+                return [f"sealed board in corpus: {path}"]
+        elif path.suffix == ".json":
+            data = path.read_bytes().lower()
+            for key, board in identities.items():
+                if key in data:
+                    return [f"{board}: sealed board in {path}"]
+
+    all_ids = dict(_identities(first["boards"]))
+    all_ids.update(identities)
+    for folder in ("history", "sweeps"):
+        for path in (root / folder).rglob("*"):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            legacy = _FIRST_SET_RECORDS.get(rel)
+            keys = identities if legacy and file_sha256(path) == legacy else all_ids
+            filename = rel.lower().encode()
+            for part in _record_parts(path):
+                # A renamed board can be an attachment with no hash in the text.
+                digest = bytes_sha256(part).encode()
+                if digest in keys:
+                    return [f"{keys[digest]}: sealed board in benchmark record {rel}"]
+                data = part.lower()
+                for key, board in keys.items():
+                    if key in data or key in filename:
+                        return [f"{board}: sealed board in benchmark record {rel}"]
+    return []
+
+
 def validate_manifest(corpus_dir, *, reference_fps=None, near_threshold=NEAR_DUPLICATE_JACCARD):
     """Validate `manifest.json` against files on disk, licences, strata, and geometry deduplication.
 
@@ -1719,7 +1845,8 @@ def format_evaluation_markdown(summary):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("check", help="Check both sealed corpora and all benchmark records")
 
     p_fp = sub.add_parser("fingerprint", help="Fingerprint .kicad_pcb files and classify their strata")
     p_fp.add_argument("boards", nargs="+")
@@ -1807,14 +1934,23 @@ def main(argv=None):
         print(json.dumps(written, indent=2))
         return 0
 
-    if args.cmd == "validate":
-        refs = collect_reference_fingerprints(_parse_refs(args.references), include_demos=args.check_demos)
-        probs = validate_manifest(args.corpus_dir, reference_fps=refs)
+    if args.cmd in (None, "check", "validate"):
+        sealed = [(BENCH_DIR / "corpus" / name).resolve() for name in SEALED_SETS]
+        folders = [Path(args.corpus_dir).resolve()] if args.cmd == "validate" else sealed
+        try:
+            probs = check_seals(BENCH_DIR) if folders[0] in sealed else []
+        except (OSError, ValueError, KeyError, IndexError, TypeError, zipfile.BadZipFile) as error:
+            probs = [f"cannot check sealed sets: {error}"]
+        if not probs:
+            refs = (collect_reference_fingerprints(_parse_refs(args.references), include_demos=args.check_demos)
+                    if args.cmd == "validate" else [])
+            for folder in folders:
+                probs.extend(validate_manifest(folder, reference_fps=refs))
         if probs:
             for p in probs:
                 print(f"FAIL: {p}", file=sys.stderr)
             return 1
-        print(f"OK: {args.corpus_dir} passed manifest, licence, strata, and deduplication checks")
+        print(f"OK: {', '.join(map(str, folders))} passed manifest, licence, strata, and deduplication checks")
         return 0
 
     if args.cmd == "evaluate":

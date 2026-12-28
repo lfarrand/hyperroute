@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <regex>
@@ -900,11 +901,7 @@ TEST_CASE("Teardrops review regression: scoped layer_constraints and .kicad_dru 
 
 TEST_CASE("Teardrops review regression: rotated offset oval NPTH drill slot capsule (Finding 5)",
           "[teardrops][review]") {
-    // NPTH slot at (6.5, 12.2) with (at 0 0 90) and (drill oval 3.0 0.6 (offset -0.5 0)).
-    // In KiCad Y-down board frame, 90 deg CCW rotation turns local (-0.5, 0) into (0, +0.5)
-    // and turns the 3.0 mm X slot into a vertical 3.0 mm slot centered at (6.5, 12.7).
-    // Its bottom end reaches y = 14.20 (~0.18 mm from J1's teardrop < 0.26 mm hole clearance),
-    // whereas an unrotated/unoffset 0.6 mm circle at (6.5, 12.2) would sit > 1.8 mm away.
+    // The slot ends at y = 13.7 mm. The offset moves only the copper to y = 14.2 mm.
     const std::string extra =
         "\t(footprint \"Test:SlotMH\" (layer \"F.Cu\") (uuid \"85000000-0000-4000-8000-000000000001\") (at 6.5 12.2)\n"
         "\t\t(property \"Reference\" \"H9\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"85000000-0000-4000-8000-000000000002\"))\n"
@@ -912,9 +909,50 @@ TEST_CASE("Teardrops review regression: rotated offset oval NPTH drill slot caps
         "(layers \"*.Cu\" \"*.Mask\") (uuid \"85000000-0000-4000-8000-000000000003\"))\n"
         "\t)\n";
     const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
+    REQUIRE(plan.skipped_for_clearance == 0);
+
+    // Move the drill near J1 and reverse the copper offset. The hole must now block J1.
+    auto near = extra;
+    near.replace(near.find("12.2"), 4, "12.7");
+    near.erase(near.find("-0.5"), 1);
+    const auto blocked = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(near)));
+    REQUIRE(blocked.skipped_for_clearance == 1);
+    REQUIRE(blocked.skipped.at(0).footprint_ref == "J1");
+    REQUIRE(blocked.skipped.at(0).reason == kr::TeardropSkipReason::ClearanceHole);
+}
+
+TEST_CASE("The pad offset moves the copper boundary relative to the track endpoint", "[teardrops]") {
+    auto pcb = kr::read_kicad_pcb(make_synthetic_teardrop_board_v10());
+    auto& pad = pcb.footprints.at(0).pads.at(0);
+    SECTION("Round pad") { pad.pad_shape = "circle"; }
+    SECTION("Rectangular pad") { pad.pad_shape = "rect"; }
+    pad.rotation_deg = 90;
+    const auto original = kr::plan_teardrops(pcb);
+    pad.drill_offset_um = {0, 250};
+    const auto shifted = kr::plan_teardrops(pcb);
+    REQUIRE(shifted.generated.size() == original.generated.size());
+    const auto at_j1 = [](const auto& td) { return td.footprint_ref == "J1"; };
+    const auto before = std::find_if(original.generated.begin(), original.generated.end(), at_j1);
+    const auto after = std::find_if(shifted.generated.begin(), shifted.generated.end(), at_j1);
+    REQUIRE(before != original.generated.end());
+    REQUIRE(after != shifted.generated.end());
+    CHECK(after->anchor_pos_um.x == Approx(6000));
+    CHECK(after->tip_pos_um.x == Approx(before->tip_pos_um.x + 250));
+}
+
+TEST_CASE("The offset moves a rotated custom pad primitive into the teardrop", "[teardrops]") {
+    const auto extra = R"pcb(
+        (footprint "Test:Custom" (layer "F.Cu") (at 6.6 13.4)
+            (property "Reference" "J3")
+            (pad "1" thru_hole custom (at 0 0 270) (size 0.8 0.8)
+                (drill 0.1 (offset 0.3 0)) (layers "*.Cu") (net "GND")
+                (options (anchor circle))
+                (primitives (gr_line (start 0 0) (end 0.9 0) (width 0.1)))))
+    )pcb";
+    const auto plan = kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra)));
     REQUIRE(plan.skipped_for_clearance == 1);
-    REQUIRE(plan.skipped[0].footprint_ref == "J1");
-    REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceHole);
+    CHECK(plan.skipped.at(0).footprint_ref == "J1");
+    CHECK(plan.skipped.at(0).reason == kr::TeardropSkipReason::ClearanceForeignPad);
 }
 
 TEST_CASE("Teardrops review regression: native routed (arc ...) copper tracks (Finding 6)",

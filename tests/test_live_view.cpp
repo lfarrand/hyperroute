@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <mutex>
 #include <random>
 #include <sstream>
@@ -372,6 +373,147 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(cjson, ContainsSubstring("{\"k\":\"circle\",\"x\":18000,\"y\":8000,\"r\":800}"));
     CHECK_THAT(cjson, ContainsSubstring("{\"k\":\"capsule\",\"x0\":8000,\"y0\":11000,\"x1\":10000,\"y1\":11000,\"r\":400}"));
     server.stop();
+}
+
+TEST_CASE("live_view: poll each board once and send only changes to each tab", "[live_view]") {
+    LiveViewServer server;
+    REQUIRE(server.start(read_dsn(crossing_board_dsn())));
+    const auto get = [&](const std::string& query) {
+        return server.handle_http_request("GET /api/state" + query + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    };
+    CHECK_THAT(LiveViewServer::index_html(), ContainsSubstring("if (polling || (state && state.done)) return;"));
+    const auto first = get("");
+    REQUIRE_THAT(first, ContainsSubstring("\"revision\":1,\"board_revision\":1"));
+    CHECK_THAT(first, ContainsSubstring("\"pads\":[{"));
+    CHECK_THAT(get("?board=1&since=1"), ContainsSubstring("204 No Content\r\n"));
+    server.append_log("message");
+    CHECK_THAT(get("?board=1&since=1"), ContainsSubstring("\"logs\":[\"message\"]"));
+    LiveSnapshot next;
+    next.pass = 2;
+    server.publish(next);
+    const auto delta = get("?board=1&since=2");
+    CHECK_THAT(delta, ContainsSubstring("\"pass\":2"));
+    CHECK_THAT(delta, !ContainsSubstring("\"board\":"));
+    CHECK_THAT(delta, !ContainsSubstring("\"parts\":"));
+    CHECK_THAT(get(""), ContainsSubstring("\"pads\":[{"));
+    server.set_board_details({});
+    CHECK_THAT(get("?board=1&since=3"), ContainsSubstring("\"board\":"));
+    server.request_stop();
+    next.done = true;
+    server.publish(next);
+    const auto last = get("?board=4&since=4");
+    CHECK_THAT(last, ContainsSubstring("\"stopped\":true"));
+    CHECK_THAT(last, ContainsSubstring("\"done\":true"));
+    CHECK_THAT(last, !ContainsSubstring("\"pads\":"));
+}
+
+TEST_CASE("live_view: a local decimal comma cannot change JSON or HTTP lengths", "[live_view]") {
+    struct Punct : std::numpunct<char> {
+        char do_decimal_point() const override { return ','; }
+        char do_thousands_sep() const override { return '_'; }
+        std::string do_grouping() const override { return "\3"; }
+    };
+    auto board = read_dsn(crossing_board_dsn());
+    board.cutouts.push_back(Shape::circle({2000.5, 3000}, 325.5));
+    struct Restore {
+        std::locale previous;
+        ~Restore() { std::locale::global(previous); }
+    } restore{std::locale::global(std::locale(std::locale::classic(), new Punct))};
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    LiveSnapshot snap;
+    snap.seconds = 12.375;
+    snap.expansions = 123456;
+    server.publish(snap);
+    auto resp = server.handle_http_request("GET /api/state HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    const auto header = resp.find("\r\n\r\n");
+    REQUIRE(header != std::string::npos);
+    CHECK_THAT(resp, ContainsSubstring("Content-Length: " + std::to_string(resp.size() - header - 4) + "\r\n"));
+    CHECK_THAT(resp, ContainsSubstring("\"x\":2000.5,\"y\":3000,\"r\":325.5"));
+    CHECK_THAT(resp, ContainsSubstring("\"expansions\":123456,\"seconds\":12.375"));
+    CHECK_THAT(resp, ContainsSubstring("\"width_mm\":24.000"));
+    CHECK(server.stop_token().size() == 32);
+}
+
+TEST_CASE("live_view: show round drills and slots without pad clearance overrides", "[live_view]") {
+    KiCadPcb pcb;
+    auto& fp = pcb.footprints.emplace_back();
+    auto& pad = fp.pads.emplace_back();
+    pad.position_um = {2500, 4100};
+    pad.drill_um = 600;
+    auto& slot = fp.pads.emplace_back();
+    slot.position_um = {8000, 2000};
+    slot.drill_is_oval = true;
+    slot.drill_size_um = {1200, 400};
+    Board b;
+    LiveViewServer server;
+    REQUIRE(server.start(b, 0, nullptr, &pcb));
+    const auto state = server.state_json();
+    CHECK_THAT(state, ContainsSubstring(R"("x0":2500,"y0":-4100,"x1":2500,"y1":-4100,"r":300)"));
+    CHECK_THAT(state, ContainsSubstring(R"("x0":7600,"y0":-2000,"x1":8400,"y1":-2000,"r":200)"));
+    server.stop();
+    auto& npth = b.keepouts.emplace_back();
+    npth.is_hole = true;
+    npth.shape = Shape::circle({4000, 1000}, 150);
+    REQUIRE(server.start(b));
+    CHECK_THAT(server.state_json(), ContainsSubstring(R"("holes":[{"k":"circle","x":4000,"y":1000,"r":150}])"));
+    const auto html = LiveViewServer::index_html();
+    const auto drills = html.find("for (const hole of state.board.holes) drawShape2D");
+    REQUIRE(drills != std::string::npos);
+    CHECK(html.find("for (const s of state.segments)") < drills);
+}
+
+TEST_CASE("live_view: fit only the 2D camera on the first poll and resize", "[live_view]") {
+    const auto html = LiveViewServer::index_html();
+    CHECK_THAT(html, ContainsSubstring("if (viewMode === '2d' && !fitted) fitView(); else renderActiveView(false);"));
+    CHECK_THAT(html, ContainsSubstring("if (state && viewMode === '2d' && !fitted) fitView();"));
+    CHECK_THAT(html, ContainsSubstring("state.revision, ui.showPlanes"));
+}
+
+TEST_CASE("live_view: infer a substrate for a board with no outline", "[live_view]") {
+    Board board;
+    auto& pad = board.pads.emplace_back();
+    pad.pos = {2000, 4000};
+    pad.copper.push_back({-1, Shape::circle(pad.pos, 600)});
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    CHECK_THAT(server.state_json(), ContainsSubstring("\"bbox\":[900,2900,3100,5100]"));
+    const auto html = LiveViewServer::index_html();
+    CHECK_THAT(html, ContainsSubstring("if (!state.board.outline.some(poly => poly.length >= 3))"));
+    CHECK_THAT(html, ContainsSubstring("offCtx.rect(mapX(b[0]), mapY(b[3])"));
+}
+
+TEST_CASE("live_view: keep each inner copper layer and all visible through pads in X-Ray", "[live_view]") {
+    Board board;
+    board.layers.resize(10);
+    board.pads.emplace_back().copper.push_back({-1, Shape::circle({3000, 5000}, 400)});
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    const auto json = server.state_json();
+    CHECK_THAT(json, ContainsSubstring("\"layers\":[0,1,2,3,4,5,6,7,8,9]"));
+    CHECK_THAT(json, ContainsSubstring("\"shapes\":[{\"l\":-1"));
+    const auto html = LiveViewServer::index_html();
+    CHECK_THAT(html, ContainsSubstring("innerCount = nLayers - 2"));
+    CHECK_THAT(html, ContainsSubstring("if (sh.l < 0 || sh.l === layer) drawShapeToOff"));
+    CHECK_THAT(html, ContainsSubstring("const visible = layer > 0 && ui.layerVis[layer] !== false"));
+    CHECK_THAT(html, ContainsSubstring("texture(uStack, vec3(uv, float(i)))"));
+}
+
+TEST_CASE("live_view: blind and buried drills stop at the last layer of each span", "[live_view]") {
+    Board board;
+    board.layers.resize(8);
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    LiveSnapshot snap;
+    snap.vias_list = {{0, 1000, 2000, 600, 0, 2}, {1, 3500, 2000, 500, 3, 5}, {2, 5500, 2000, 600, 6, 7}};
+    server.publish(snap);
+    CHECK_THAT(server.state_json(), ContainsSubstring("[0,1000,2000,600,0,2],[1,3500,2000,500,3,5],[2,5500,2000,600,6,7]"));
+    const auto html = LiveViewServer::index_html();
+    CHECK_THAT(html, ContainsSubstring("if (layer < lo || layer > hi) continue;"));
+    CHECK_THAT(html, ContainsSubstring("if (layer < hi) {"));
+    CHECK_THAT(html, ContainsSubstring("float depth = (1.0 - p.z / uHalfH) * 0.5"));
+    CHECK_THAT(html, ContainsSubstring("bool cap = before.b > 0.5 && before.a != mf.a"));
+    CHECK_THAT(html, !ContainsSubstring("sampleMask(p.xy)"));
 }
 
 TEST_CASE("live_view: serializes exact per-layer pad shapes (PCI gold fingers, capsules, circles) and real drill holes",
@@ -761,6 +903,8 @@ TEST_CASE("live_view: routing with --live produces byte-identical .ses and exact
     // 2. Self-managed LiveViewServer via opt.live = true, opt.live_port = 0 announces URL via opt.log.
     RouterOptions auto_opt = base_opt;
     auto_opt.live = true;
+    auto_opt.time_limit_s = 30.0;
+    auto_opt.profile_clock = [] { return std::chrono::steady_clock::time_point{}; };
     auto_opt.live_port = 0;
     std::vector<std::string> auto_logs;
     auto_opt.log = [&](const std::string& line) { auto_logs.push_back(line); };
@@ -781,6 +925,51 @@ TEST_CASE("live_view: routing with --live produces byte-identical .ses and exact
     fail_opt.live_port = busy.port();
     CHECK_THROWS_AS(route_board(board, fail_opt), std::runtime_error);
     busy.stop();
+}
+
+TEST_CASE("live_view: the job clock excludes snapshot work and counts route work", "[live_view]") {
+    const auto board = read_dsn(crossing_board_dsn());
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    RouterOptions opt;
+    opt.threads = 1;
+    opt.live_view = &server;
+    opt.time_limit_s = 1.0;
+    using Clock = std::chrono::steady_clock;
+    auto now = Clock::time_point{};
+    bool published = false;
+    opt.profile_clock = [&] {
+        // Advance the clock exactly when the setup snapshot first reaches the server.
+        if (!published && server.state_json().find("\"history\":[{") != std::string::npos) {
+            published = true;
+            now += std::chrono::seconds(2);
+        }
+        return now;
+    };
+    SECTION("the viewer takes longer than the budget") {
+        const auto res = route_board(board, opt);
+        REQUIRE(published);
+        CHECK_FALSE(res.stopped_early);
+        CHECK(res.time_limit_phase.empty());
+        CHECK(res.connections_routed == res.connections);
+        CHECK(verify_routes(board, res, opt).empty());
+    }
+    SECTION("an earlier stage already consumed the budget") {
+        opt.time_limit_start = now - std::chrono::seconds(2);
+        detail::configure_live_clock(opt);
+        const auto res = route_board(board, opt);
+        CHECK(res.stopped_early);
+        CHECK(res.iterations == 0);
+    }
+    SECTION("a route pass exhausts the budget") {
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "negotiate") now += std::chrono::seconds(2);
+        };
+        const auto res = route_board(board, opt);
+        REQUIRE(published);
+        CHECK(res.stopped_early);
+        CHECK_FALSE(res.time_limit_phase.empty());
+    }
 }
 
 TEST_CASE("live_view: --portfolio publishes done=true only once after outer winner selection", "[live_view]") {
@@ -1203,6 +1392,33 @@ TEST_CASE("live_view: POST /api/stop halts routing cleanly at pass, repair, and 
         server.stop();
     }
 
+    // Stop at the end of pass 3 must prevent the global replan.
+    {
+        RouterOptions opt;
+        opt.global_route = true;
+        opt.global_min_cells = 1;
+        opt.max_iterations = 5;
+        opt.edge_clearance_um = 300;
+        opt.threads = 1;
+        const auto control = route_board(board, opt);
+        const auto replanned = [](const auto& result) {
+            return std::any_of(result.phases.begin(), result.phases.end(),
+                               [](const auto& ph) { return ph.name == "global replan"; });
+        };
+        REQUIRE(replanned(control));
+        LiveViewServer server;
+        REQUIRE(server.start(board));
+        opt.live_view = &server;
+        opt.progress = [&](const Progress& p) {
+            if (p.phase == "negotiate" && p.pass == 3) server.request_stop();
+        };
+        const auto res = route_board(board, opt);
+        CHECK(res.stopped_early);
+        CHECK(res.iterations == 3);
+        CHECK_FALSE(replanned(res));
+        CHECK(verify_routes(board, res, opt).empty());
+    }
+
     // I. Stop requested during progress("verify") latches stopped_early and skips mask-claim retry
     //    while still completing exact clearance verification cleanly.
     {
@@ -1274,6 +1490,53 @@ TEST_CASE("live_view: order disconnected islands in setup and final snapshots", 
     CHECK(res.stage_hashes.front().airlines == res.stage_hashes.back().airlines);
     CHECK_THAT(setup, ContainsSubstring(expected));
     CHECK_THAT(server.state_json(), ContainsSubstring(expected));
+}
+
+TEST_CASE("live_view: nearest root pads retain board order on distance ties", "[live_view]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "P1", 3000, 3000}, {"SMD1", "P2", 9000, 3000}, {"SMD1", "P3", 15000, 3000},
+               {"SMD1", "P4", 6000, 7000}, {"SMD1", "P5", 16000, 7000}};
+    s.nets = {{"A", {"P1-1", "P2-1", "P3-1", "P4-1", "P5-1"}}};
+    s.wiring = "(wire (path F.Cu 250 3000 3000 9000 3000 15000 3000) (net A))";
+    s.extra_structure = "(keepout \"\" (circle F.Cu 2400 6000 7000)) (keepout \"\" (circle F.Cu 2400 16000 7000))";
+    const auto board = read_dsn(krtest::make_dsn(s));
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    RouterOptions opt;
+    opt.live_view = &server;
+    std::string setup;
+    opt.progress = [&](const Progress& p) {
+        if (p.phase == "negotiate" && setup.empty()) setup = server.state_json();
+    };
+    const auto res = route_board(board, opt);
+    REQUIRE(verify_routes(board, res, opt).empty());
+    const std::string lines = "\"airlines\":[[0,6000,7000,3000,3000],[0,16000,7000,15000,3000]]";
+    CHECK_THAT(setup, ContainsSubstring(lines));
+    CHECK_THAT(server.state_json(), ContainsSubstring(lines));
+}
+
+TEST_CASE("live_view: keep both fragments of each removed wire in source order", "[live_view]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A1", 2000, 3000}, {"SMD1", "A2", 12000, 3000},
+               {"SMD1", "B1", 2000, 7000}, {"SMD1", "B2", 12000, 7000}};
+    s.nets = {{"A", {"A1-1", "A2-1"}}, {"B", {"B1-1", "B2-1"}}};
+    s.wiring = "(wire (path F.Cu 250 2000 3000 4000 3000 10000 3000 12000 3000) (net A))"
+               "(wire (path F.Cu 250 2000 7000 4000 7000 10000 7000 12000 7000) (net B))";
+    const auto board = read_dsn(krtest::make_dsn(s));
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    RouterOptions opt;
+    opt.only_nets = opt.reroute_nets = {"A", "B"};
+    opt.reroute_box = Box{3000, 2000, 11000, 8000};
+    opt.live_view = &server;
+    const auto res = route_board(board, opt);
+    REQUIRE(res.fixed_wire_kept_parts.size() == 4);
+    CHECK(verify_routes(board, res, opt).empty());
+    CHECK(krtest::copper_connected(board, res, 0, true));
+    CHECK(krtest::copper_connected(board, res, 1, true));
+    CHECK_THAT(server.state_json(), ContainsSubstring(
+        "\"segments\":[[0,0,250,2000,3000,4000,3000],[0,0,250,10000,3000,12000,3000],"
+        "[1,0,250,2000,7000,4000,7000],[1,0,250,10000,7000,12000,7000]"));
 }
 
 TEST_CASE("live_view: final and intermediate snapshots draw retained incremental copper and respect kTouchTol",
@@ -1553,6 +1816,51 @@ TEST_CASE("live_view: final airlines respect effective blind/backdrilled via spa
     }
 }
 
+TEST_CASE("live_view: include native zones with windows on each copper layer", "[live_view]") {
+    Board board;
+    board.layers = {{"F.Cu", false}, {"B.Cu", false}};
+    board.nets.emplace_back().name = "GND";
+    KiCadPcb pcb;
+    auto& zone = pcb.zones.emplace_back();
+    zone.net_name = "GND";
+    zone.layers = {"F.Cu", "B.Cu"};
+    zone.outline_um = {{0, 0}, {3000, 0}, {3000, 3000}, {0, 3000}};
+    zone.cutouts_um = {{{100, 100}, {200, 100}, {200, 200}}};
+    LiveViewServer server;
+    REQUIRE(server.start(board, 0, nullptr, &pcb));
+    const auto json = server.state_json();
+    CHECK_THAT(json, ContainsSubstring(R"("planes":[{"net":0,"shape":{"l":0)"));
+    CHECK_THAT(json, ContainsSubstring(R"("net":0,"shape":{"l":1)"));
+    CHECK_THAT(json, ContainsSubstring(R"("holes":[[[100,-100],[200,-100],[200,-200]]])"));
+}
+
+TEST_CASE("live_view: generated planes reach both views at setup and after route selection", "[live_view]") {
+    krtest::BoardSpec s;
+    s.layers = 8;
+    s.comps = {{"TP1", "G1", 5000, 5000}, {"TP1", "G2", 15000, 5000}};
+    s.nets = {{"GND", {"G1-1", "G2-1"}}};
+    const auto board = read_dsn(krtest::make_dsn(s));
+    LiveViewServer server;
+    REQUIRE(server.start(board));
+    RouterOptions opt;
+    opt.plane_specs = {"GND:In5.Cu"};
+    opt.live_view = &server;
+    std::string mid;
+    opt.progress = [&](const Progress& p) {
+        if (p.phase == "verify") mid = server.state_json();
+    };
+    const auto res = route_board(board, opt);
+    REQUIRE(res.power_planes.zones.size() == 1);
+    const std::string plane = R"("generated_planes":[{"net":0,"shape":{"l":5,"k":"poly")";
+    CHECK_THAT(mid, ContainsSubstring(plane));
+    CHECK_THAT(server.state_json(), ContainsSubstring(plane));
+    const auto html = LiveViewServer::index_html();
+    CHECK_THAT(html, ContainsSubstring("['Planes',"));
+    CHECK_THAT(html, ContainsSubstring("layerVis[shape.l] === false"));
+    CHECK_THAT(html, ContainsSubstring("drawPlanes(layerIdx, false)"));
+    CHECK_THAT(html, ContainsSubstring("drawPlanes(layer, true)"));
+}
+
 TEST_CASE("live_view: conductive planes and fanout airlines appear in intermediate and final snapshots",
           "[live_view]") {
     // A. Skipped fanout net with a B.Cu pour: F1 fans out to the pour, F2 is boxed in by a
@@ -1600,6 +1908,8 @@ TEST_CASE("live_view: conductive planes and fanout airlines appear in intermedia
 
         // Intermediate snapshot (captured before verify) and final done snapshot both emit ONLY F2's airline.
         REQUIRE_FALSE(mid_state.empty());
+        CHECK_THAT(mid_state, ContainsSubstring(R"("planes":[{"net":0,"shape":{"l":1,"k":"poly")"));
+        CHECK_THAT(mid_state, ContainsSubstring(R"("holes":[[[13000,4000],[17000,4000])"));
         CHECK_THAT(mid_state, ContainsSubstring("[0,15000,6000,"));
         CHECK_THAT(mid_state, !ContainsSubstring("[0,22000,6000,"));
         const std::string st = srv.state_json();

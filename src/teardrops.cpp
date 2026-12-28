@@ -695,46 +695,8 @@ bool eval_custom_clearance_rules(const KiCadPcb& pcb, const KiCadDesignRules* ru
     return true;
 }
 
-// Build exact pad drill Shape (circular or rotated/offset oval capsule) from pad AST.
-bool extract_pad_drill_shape_from_ast(const KiCadPad& pad, const KiCadSExpr* pad_node,
-                                      Shape& out_shape) {
-    double d1 = pad.drill_um;
-    double d2 = 0.0;
-    Vec2 offset_local{0.0, 0.0};
-    if (pad_node) {
-        if (const auto* dr = pad_node->find("drill"); dr && dr->size() >= 2) {
-            int num_found = 0;
-            for (std::size_t k = 1; k < dr->size(); ++k) {
-                if (!dr->items[k].is_list) {
-                    double val = 0.0;
-                    if (parse_number_strict(dr->items[k].atom, val)) {
-                        if (num_found == 0) d1 = val * 1000.0;
-                        else if (num_found == 1) d2 = val * 1000.0;
-                        ++num_found;
-                    }
-                }
-            }
-            if (const auto* off = dr->find("offset"); off && off->size() >= 3) {
-                offset_local = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};
-            }
-        }
-    }
-    if (d1 <= 0.0 && d2 <= 0.0) return false;
-    const Vec2 center = pad.position_um + kicad_rotate(offset_local, pad.rotation_deg);
-    if (d2 > 0.0) {
-        const double r = 0.5 * std::min(d1, d2);
-        const double half_span = 0.5 * std::max(d1, d2) - r;
-        if (half_span <= 1e-6) {
-            out_shape = Shape::circle(center, r);
-        } else {
-            const Vec2 axis = (d1 >= d2) ? Vec2{half_span, 0.0} : Vec2{0.0, half_span};
-            const Vec2 d = kicad_rotate(axis, pad.rotation_deg);
-            out_shape = Shape::capsule(center - d, center + d, r);
-        }
-    } else {
-        out_shape = Shape::circle(center, 0.5 * d1);
-    }
-    return true;
+Vec2 pad_copper_center(const KiCadPad& pad) {
+    return pad.position_um + kicad_rotate(pad.drill_offset_um, pad.rotation_deg);
 }
 
 struct RoutedArcObstacle {
@@ -800,9 +762,9 @@ bool pad_anchor_metrics(const KiCadPad& pad, Vec2 anchor_pt, Vec2 u,
     const double hy = 0.5 * pad.size_um.y;
     if (hx <= 1.0 || hy <= 1.0) return false;
 
+    const Vec2 rel = anchor_pt - pad_copper_center(pad);
     if (pad.pad_shape == "circle") {
         const double r = std::min(hx, hy);
-        const Vec2 rel = anchor_pt - pad.position_um;
         const double off_perp = std::abs(cross(u, rel));
         const double off_along = dot(u, rel);
         if (off_perp >= r - 1.0) return false;
@@ -815,7 +777,7 @@ bool pad_anchor_metrics(const KiCadPad& pad, Vec2 anchor_pt, Vec2 u,
     // Transform `u` and `rel` into the pad's local frame (inverse rotation = -pad.rotation_deg).
     const Vec2 u_loc = kicad_rotate(u, -pad.rotation_deg);
     const Vec2 n_loc = {-u_loc.y, u_loc.x};
-    const Vec2 rel_loc = kicad_rotate(anchor_pt - pad.position_um, -pad.rotation_deg);
+    const Vec2 rel_loc = kicad_rotate(rel, -pad.rotation_deg);
 
     // Inscribed half-width perpendicular to track direction inside [-hx, hx] x [-hy, hy].
     auto ray_dist_box = [&](Vec2 p, Vec2 dir) -> double {
@@ -955,8 +917,9 @@ void extract_custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr* pad_no
     const auto* prims = pad_node->find("primitives");
     if (!prims) return;
 
+    const Vec2 center = pad_copper_center(pad);
     auto xform = [&](Vec2 p_local) -> Vec2 {
-        return pad.position_um + kicad_rotate(p_local, pad.rotation_deg);
+        return center + kicad_rotate(p_local, pad.rotation_deg);
     };
     auto prim_filled = [](const KiCadSExpr& node) -> bool {
         if (const auto* fl = node.find("fill"); fl && fl->size() >= 2 && !fl->items[1].is_list) {
@@ -1164,7 +1127,8 @@ struct ClearanceContext {
                 for (const auto& sh : e.copper_shapes) e.copper_bbox.add(sh.bbox());
                 const double pad_clr = read_local_clearance_um(pn);
                 e.local_clearance_um = (pad_clr > 0.0) ? pad_clr : fp_clearance_um;
-                if (extract_pad_drill_shape_from_ast(pad, pn, e.drill_shape)) {
+                if (const auto drill = pad.hole_shape_world()) {
+                    e.drill_shape = *drill;
                     e.has_drill = true;
                     e.drill_bbox = e.drill_shape.bbox();
                 }

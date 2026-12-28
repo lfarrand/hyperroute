@@ -1036,6 +1036,134 @@ and the corrected export and router give no new error there.
 The default order routed 2,712 of 3,009 bus connections. The previous limit and the new limit for `--bus-lane-orders` gave 2,718.
 KiCad found no new DRC violations in the selected sessions. The PC was in use. These counts give no measure of speed.
 
+## Public complex boards (item 585, 28 December 2026)
+
+**PC in use.** This [first record](../bench/history/complex-boards/0001_2026-12-28_item-585-complex-boards_930db4d.json)
+gives functional counts and memory use. Do not use the times to compare speed.
+The [19 complex boards](../bench/corpus/complex/README.md) form a separate series.
+The eight demos and 21 KRT boards keep their baselines.
+
+KiCad counted 26,773 of 29,215 connections. This total includes five rejected sessions with at least 839 new errors.
+The other 14 boards had 18,615 of 20,444 connections and no new reported errors.
+The JSON field `new_drc_findings` gives each new report with the affected items and their positions in mm.
+
+StudyPC ran the Release build of `930db4da9` with ordinary pages and KiCad 10.0.9 (`pcbnew` and `kicad-cli`).
+Each board had one negotiation pass and zero repair rounds. The router kept its normal endgame and cleanup budgets.
+The harness ran one board at a time without a time limit.
+
+To repeat the run, use the Python interpreter from KiCad with `kicad-cli` on the path.
+The command below disables the default 1,800-second limit on the complete round trip.
+
+```bash
+git lfs pull --include="bench/corpus/complex/**"
+KR_NO_SWIG=0 python -c "
+import sys
+sys.path.insert(0, 'tools')
+import bench, kicad_roundtrip as kr
+bench.run_tree = lambda cmd, outer: kr.run_tree(cmd, None)
+sys.exit(bench.main())" \
+  --boards bench/corpus/complex --router hyperroute=build/hyperroute.exe --out complex-out --json complex.json \
+  -- --threads 8 --max-iterations 1 --repair-rounds 0
+```
+
+KiCad counted connections on the board after removal of tracks, vias and copper pours, then after session import.
+The counts exclude off-board pads. KiCad used the project rules and rule areas. It did not refill zones.
+
+The DRC columns give error counts before and after import. A plus sign marks a lower bound.
+Each new error lacks a match by type and item IDs in the first report. Each match consumes one entry.
+
+Peak memory is the maximum of `phases[].memory.peak_working_set_bytes` for the router, divided by 1,024.
+The record includes the command, rule arguments, input and session hashes, worker count and DRC error types for each board.
+
+| Board | Routed | Total | DRC before | DRC after | New DRC | Expansions | Vias | Peak (KiB) | Workers |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `obc-adcs-board` | 837 | 938 | 26 | 26 | 0 | 159,395,494 | 325 | 2,854,780 | 8 |
+| `artix-dc-scm` | 1,579 | 1,710 | 0 | 0 | 0 | 424,520,815 | 710 | 5,334,680 | 8 |
+| `Marble` | 3,577 | 3,766 | 23 | 23 | 0 | 1,272,885,876 | 1,982 | 6,708,144 | 8 |
+| `EDA-03613-V3-1` | 596 | 622 | 201+ | 201+ | 0 | 66,408,914 | 308 | 1,727,964 | 8 |
+| `ddr5-testbed` | 228 | 255 | 0 | 0 | 0 | 83,954,072 | 82 | 1,514,056 | 8 |
+| `ducktop2-center` | 2,033 | 2,313 | 0 | 555+ | 555+ | 553,355,004 | 1,043 | 8,840,164 | 8 |
+| `haasoscope_pro_adc_fpga_board` | 1,709 | 1,820 | 0 | 0 | 0 | 465,073,952 | 596 | 9,334,160 | 8 |
+| `linecard` | 2,553 | 2,643 | 0 | 0 | 0 | 451,507,808 | 766 | 6,832,752 | 8 |
+| `switch-engine` | 1,530 | 1,581 | 0 | 199+ | 199+ | 569,983,305 | 574 | 9,768,176 | 8 |
+| `lpddr5-testbed` | 736 | 863 | 1 | 1 | 0 | 110,207,539 | 219 | 1,577,060 | 8 |
+| `oculink-to-10gbe-adapter` | 1,271 | 1,311 | 6 | 6 | 0 | 171,668,976 | 356 | 3,532,200 | 8 |
+| `iMX8MPLUS-SOM-EVB_Rev_B` | 893 | 997 | 4 | 4 | 0 | 206,700,511 | 626 | 4,092,032 | 8 |
+| `bmc-reference-osm` | 1,506 | 1,627 | 0 | 0 | 0 | 429,546,727 | 704 | 3,712,832 | 8 |
+| `satnogs-comms` | 1,106 | 1,631 | 11 | 11 | 0 | 377,218,097 | 296 | 9,168,536 | 8 |
+| `sdi-mipi-video-converter` | 964 | 1,079 | 5 | 88 | 83 | 375,564,862 | 476 | 3,759,816 | 8 |
+| `sodimm-ddr5-tester` | 1,813 | 1,915 | 5 | 6 | 1 | 717,561,135 | 794 | 11,469,836 | 8 |
+| `thunderbolt-to-10gbe-adapter` | 1,818 | 1,883 | 2 | 3 | 1 | 622,508,256 | 526 | 5,567,824 | 8 |
+| `thunderbolt-gpu-adapter` | 1,016 | 1,074 | 70 | 70 | 0 | 168,669,256 | 307 | 4,062,004 | 8 |
+| `DFTBoard` | 1,008 | 1,187 | 180 | 180 | 0 | 262,312,548 | 397 | 3,917,944 | 8 |
+| All boards | 26,773 | 29,215 | 534+ | 1,373+ | 839+ | 7,489,043,147 | 11,087 |  |  |
+
+On SatNOGS, removal of 13 off-board pads splits a group of connected pads. The count increases from 1,628 to 1,631.
+The history gives the difference as `-3 off-board`. Marble excludes two connections and CERN excludes one.
+
+The harness marks 199 or more reports of one type as a possible truncation. Both CERN reports reached this limit for `malformed_courtyard`.
+All 199 entries and the two `copper_edge_clearance` errors matched by item ID.
+All 198 footprint blocks matched byte for byte after conversion to LF. Session import left the courtyards unchanged.
+The CERN row in the generated history shows `0+` new errors because of this limit.
+
+### Ducktop2 Center
+
+Reject this session. The [project rules](../bench/corpus/complex/ducktop2-center/ducktop2-center.kicad_dru)
+include constraints that the DSN route did not enforce.
+The harness also flagged the 290 clearance reports as a possible lower bound.
+
+| KiCad error | Reports | Cause and correction |
+|---|---:|---|
+| `clearance` | 290 | The 0.15 mm class clearance did not enforce the NextPCB minimum for vias on different nets (239) or vias near tracks (51). Apply the 0.20 mm and 0.18 mm limits to the respective pairs. |
+| `items_not_allowed` | 199+ | The router omitted both track restrictions. Reserve In1, In3 and In6 for GND (192 reports). Restrict controlled impedance tracks to F.Cu, B.Cu and In2.Cu (7 reports). |
+| `diff_pair_gap_out_of_range` | 39 | The router omitted the outer layer gap limits. Enforce the 0.1524 mm maximum for DIFF_85 (27) and 0.2032 mm for DIFF_90 (12). |
+| `track_width` | 27 | Class width floors applied the outer widths on In2.Cu. Use 0.114 mm for DIFF_85 (18) and 0.111 mm for DIFF_90 (9) on that layer. |
+
+A separate `pcbnew` check applied the two layer restrictions to all 7,031 track segments.
+Of the 825 non-GND segments on ground layers and 104 differential segments on prohibited layers, 61 met both conditions.
+The 868 distinct segments include all 199 that KiCad reported.
+The record lists the other 669 segments separately. They do not increase the KiCad report count.
+
+### LatentRed switch engine
+
+Reject this session. The [ViaToPlaneClearance rule](../bench/corpus/complex/latentred-switch-engine/switch-engine.kicad_dru)
+specifies 0.25 mm on inner layers. It has two separate conditions, first for a zone and then for a via.
+The router used the project minimum of 0.20 mm. The harness did not apply the custom hole clearance.
+
+KiCad reported 85 track-to-via and 114 via-to-via errors at 0.2186 to 0.2481 mm.
+These 199 reports cover 101 distinct item pairs. The report reached the limit.
+
+Two checks on copies of the routed board kept the same copper and removed one condition at a time.
+With only the via condition, KiCad 10.0.9 reported 199 errors. With only the zone condition, it reported zero.
+Apply the 0.25 mm limit to the affected inner layer copper or refuse the rule before routing.
+
+### SDI-MIPI video converter
+
+Reject this session. All 83 new errors concern tracks in the `50Ohm-se_SDI_D` class on inner layers.
+The [SDI_D_inner rule](../bench/corpus/complex/sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_dru)
+requires exactly 0.13 mm. The router used one 0.15 mm minimum across all layers and retained the 0.20 mm class width.
+Apply both width limits per layer or refuse the class before routing.
+
+### SO-DIMM DDR5 tester
+
+Reject this session. KiCad reported one `track_dangling` error on F.Cu for `/Supply/12V_aux_fused`.
+The DSN polygon for Q12 pad 5 spans a notch in the custom pad.
+The session ends a 0.10 mm track at (187.1648, 131.2126) mm inside that notch.
+At this Y coordinate, the gap extends from X = 187.083001 to 187.338001 mm.
+The track radius leaves 0.031799 mm to the nearest copper.
+
+The KiCad pad hit test confirmed that the endpoint lies outside the pad.
+Preserve the concave pad outline and check terminal contact against the actual copper.
+
+### Thunderbolt 10GbE adapter
+
+Reject this session. KiCad reported one edge clearance error between the GND track on B.Cu and the non-plated slot in J1.
+The 0.10 mm track runs from (125, 150.05) to (125.8, 149.25) mm.
+The DSN hole record specifies 0.20 mm clearance for the 0.88 × 0.53 mm slot at (125.975, 150.135) mm.
+
+The actual clearance of 0.3108 mm satisfies that limit. KiCad applies the 0.40 mm board edge minimum to this slot.
+Apply the edge minimum to non-plated slots during export and verification.
+
 ## A corpus of your own boards
 
 Plan item 25. A corpus is a folder of KiCad projects; `tools/bench.py --boards DIR` routes every

@@ -415,7 +415,9 @@ void write_stage_report_json(std::ostringstream& os, const StageExecutionReport&
         }
         os << "}";
     }
-    os << "], \"violations\": [";
+    os << "]";
+    if (!s.shortfalls.empty()) os << ", \"shortfalls\": " << detail::track_shortfalls_json(s.shortfalls);
+    os << ", \"violations\": [";
     for (std::size_t i = 0; i < s.violations.size(); ++i) {
         if (i) os << ", ";
         const auto& v = s.violations[i];
@@ -440,7 +442,7 @@ bool parse_stage_report_json(const JsonValue& v, const std::string& path, StageE
         "index", "id", "stage", "enabled", "executed", "skipped", "ok", "escalated", "stopped_early",
         "rollback_on_regression", "strict_objective", "rolled_back", "rollback_reason", "expansions",
         "searches", "seconds", "before", "after", "kept", "delta_drc", "delta_unrouted", "delta_vias",
-        "delta_track_um", "note", "error", "partial", "pairs", "violations",
+        "delta_track_um", "note", "error", "partial", "pairs", "violations", "shortfalls",
     };
     if (!check_only_keys(v, kKeys, path, error)) return false;
     const JsonValue* f = nullptr;
@@ -523,6 +525,46 @@ bool parse_stage_report_json(const JsonValue& v, const std::string& path, StageE
             }
         }
         s.pairs.push_back(std::move(sp));
+    }
+
+    if (const auto it = v.obj_val.find("shortfalls"); it != v.obj_val.end()) {
+        const auto& rows = it->second;
+        if (rows.kind != JsonValue::Kind::Array) {
+            error = "Expected an array at " + path + ".shortfalls";
+            return false;
+        }
+        static const std::set<std::string> keys = {"rule", "kind", "net", "other", "layer", "start_um", "end_um",
+                                                   "length_um", "minimum_um", "nominal_um", "actual_um"};
+        for (std::size_t i = 0; i < rows.arr_val.size(); ++i) {
+            const auto& row = rows.arr_val[i];
+            const auto at = path + ".shortfalls[" + std::to_string(i) + "]";
+            if (!check_only_keys(row, keys, at, error)) return false;
+            TrackShortfall t{};
+            double length = 0;
+            auto field = [&](const char* key, auto& dest, auto read) {
+                const auto* value = req_field(row, key, at, error);
+                return value && read(*value, at + "." + key, dest, error);
+            };
+            if (!field("rule", t.rule, read_string) || !field("kind", t.kind, read_string) ||
+                !field("net", t.net, read_string) || !field("other", t.other, read_string) ||
+                !field("layer", t.layer, read_string) || !field("start_um", t.start, read_vec2) ||
+                !field("end_um", t.end, read_vec2) || !field("length_um", length, read_double) ||
+                !field("minimum_um", t.minimum_um, read_double) || !field("nominal_um", t.nominal_um, read_double) ||
+                !field("actual_um", t.actual_um, read_double)) return false;
+            if (length <= 0 || std::abs(length - norm(t.end - t.start)) > kZeroGap) {
+                error = "Invalid length at " + at;
+                return false;
+            }
+            const bool width = t.kind == "width";
+            if ((!width && t.kind != "pair" && t.kind != "edge" && t.kind != "part") ||
+                t.rule.empty() || t.layer.empty() || width != t.other.empty() ||
+                t.minimum_um <= 0 || !valid_length_um(t.nominal_um) ||
+                t.actual_um + kZeroGap < t.minimum_um || t.actual_um >= t.nominal_um) {
+                error = "Invalid track shortfall at " + at;
+                return false;
+            }
+            s.shortfalls.push_back(std::move(t));
+        }
     }
 
     const JsonValue* viols = req_field(v, "violations", path, error);
@@ -1280,6 +1322,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << "\"add_teardrops\": " << (ctx.add_teardrops ? "true" : "false");
     os << ", \"allow_partial_vias\": " << (opt.allow_partial_vias ? "true" : "false");
     os << ", \"allow_split_planes\": " << (opt.allow_split_planes ? "true" : "false");
+    if (opt.tangent_paths) os << ", \"tangent_paths\": true";
     os << ", \"arc_fillets\": " << (opt.arc_fillets ? "true" : "false");
     os << ", \"astar_weight\": " << json_double(opt.astar_weight);
     os << ", \"auto_planes\": " << (opt.auto_planes ? "true" : "false");
@@ -1454,7 +1497,6 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"temp_rise_c\": " << json_double(opt.temp_rise_c);
     os << ", \"use_route_via_reduction\": " << (ctx.use_route_via_reduction ? "true" : "false");
     os << ", \"via_cost\": " << json_double(opt.via_cost);
-    os << ", \"via_renegotiate\": " << (opt.via_renegotiate ? "true" : "false");
     os << ", \"via_spans\": ";
     write_string_array(os, ctx.via_spans);
     os << ", \"wide_batch\": " << (opt.wide_batch ? "true" : "false");

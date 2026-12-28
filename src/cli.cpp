@@ -581,15 +581,15 @@ Options:
                          with a protected-intent guard (default off)
   --taut-corridor        shorten single-ended routes with a taut path in a rule-aware corridor
                          and check clearance and connectivity (plan item 242, default off)
+  --tangent-paths        try complete paths around round pads after taut shortening and fillets (default off)
   --arc-fillets          replace eligible corners with checked tangent arcs after routing; write
                          native arcs to --pcb-out and chords to --output .ses (default off)
-  --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
-                         (2.5x via cost, falling back to 1.6x on non-improvement; default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
                          cap whole-net rip-up cascades, and skip pruned nets in recovery/repair
                          once all reachable connections are routed (default off)
-  --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
-                         or unrouted explosion while retaining accumulated history (default off)
+  --pass-rollback        plan item 87 & decision 52: track the best negotiation pass snapshot,
+                         roll back exploding passes while retaining history, and settle the best
+                         snapshot at endgame (default on; --no-pass-rollback turns it off)
 )" R"(  --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
                          default when the DSN has wiring. --no-incremental routes every
@@ -3265,16 +3265,10 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
             if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
             const ViaPadstack& ps = board.vias[static_cast<std::size_t>(fv.padstack)];
             const int nl_pcb = static_cast<int>(board.layers.size());
-            LayerSpan sp = resolve_via_span(board, ps);
-            ViaKind ps_kind = ps.kind;
-            if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
-                const LayerSpan tb = normalize_span(ps.top, ps.bot);
-                if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
-                    sp = tb;
-                    if (ps_kind == ViaKind::Through)
-                        ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
-                }
-            }
+            const LayerSpan sp = resolve_via_span(board, fv);
+            ViaKind ps_kind = resolve_via_kind(board, fv);
+            if (ps_kind == ViaKind::Through && sp.valid(nl_pcb) && !sp.is_full_through(nl_pcb))
+                ps_kind = sp.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
             if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
                 static_cast<std::size_t>(sp.to) >= board.layers.size())
                 continue;
@@ -3367,16 +3361,10 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
             if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
             const ViaPadstack& ps = board.vias[static_cast<std::size_t>(v.padstack)];
             const int nl_pcb = static_cast<int>(board.layers.size());
-            LayerSpan sp = resolve_via_span(board, ps);
+            const LayerSpan sp = resolve_via_span(board, ps);
             ViaKind ps_kind = ps.kind;
-            if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
-                const LayerSpan tb = normalize_span(ps.top, ps.bot);
-                if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
-                    sp = tb;
-                    if (ps_kind == ViaKind::Through)
-                        ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
-                }
-            }
+            if (ps_kind == ViaKind::Through && sp.valid(nl_pcb) && !sp.is_full_through(nl_pcb))
+                ps_kind = sp.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
             if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
                 static_cast<std::size_t>(sp.to) >= board.layers.size())
                 continue;
@@ -3505,7 +3493,7 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
-    const auto cli_job_start = std::chrono::steady_clock::now();
+    auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
         if (a == "--certify-gerber-netlist") {
@@ -3693,6 +3681,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::vector<RuleFloor> floors;
     std::vector<fs::path> list_file_inputs;
     bool max_iterations_set = false;
+    bool pass_rollback_set = false;
     bool temp_rise_set = false;
     bool edge_clearance_set = false;
     bool min_clearance_set = false;
@@ -5313,12 +5302,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.taut_corridor = true;
             continue;
         }
-        if (a == "--arc-fillets") {
-            opt.arc_fillets = true;
+        if (a == "--tangent-paths") {
+            opt.tangent_paths = true;
             continue;
         }
-        if (a == "--via-renegotiate") {
-            opt.via_renegotiate = true;
+        if (a == "--arc-fillets") {
+            opt.arc_fillets = true;
             continue;
         }
         if (a == "--prune-unroutable") {
@@ -5327,6 +5316,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--pass-rollback") {
             opt.pass_rollback = true;
+            pass_rollback_set = true;
+            continue;
+        }
+        if (a == "--no-pass-rollback") {
+            opt.pass_rollback = false;
+            pass_rollback_set = true;
             continue;
         }
         if (a == "--incremental") {
@@ -6196,7 +6191,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (variant_portfolio) {
         const char* conflict = nullptr;
         if (opt.portfolio > 1) conflict = "--portfolio";
-        else if (opt.pass_rollback) conflict = "--pass-rollback";
+        else if (pass_rollback_set) conflict = opt.pass_rollback ? "--pass-rollback" : "--no-pass-rollback";
         else if (opt.prune_unroutable) conflict = "--prune-unroutable";
         else if (opt.parallel_astar) conflict = "--parallel-astar";
         else if (opt.global_route) conflict = "--global-route";
@@ -6494,15 +6489,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // must never replace a primary input, a companion, or an earlier output.
     InputReport status{!match_lengths_file.empty() ? match_lengths_file :
                        !input.empty() ? input : !pcb_in.empty() ? pcb_in : plan_file, {}, {}};
-    // A usage error already has a one-line hint. Only record the code in its JSON report.
-    auto report_failure = [&](const std::string& code, const std::string& object, const std::string& message) {
-        if (report.empty()) return kExitError;
-#ifdef _WIN32
-        if (report.ends_with('.') || report.ends_with(' ')) {
-            err << "error: --report must not end with a period or space on Windows\n";
-            return kExitUsage;
-        }
-#endif
+    auto report_paths = [&] {
         std::vector<fs::path> paths = list_file_inputs;
         for (const auto& p : {input, pcb_in, match_lengths_file, plan_file, currents_file, floorplan_file,
                               opt.initial_session, cancel_file, output, pcb_out, audit_json_path, report_html_path,
@@ -6516,7 +6503,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         for (const auto& arg : length_group_args)
             if (arg.starts_with('@')) paths.emplace_back(arg.substr(1));
-        if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+        return paths;
+    };
+    // A usage error already has a one-line hint. Only record the code in its JSON report.
+    auto report_failure = [&](const std::string& code, const std::string& object, const std::string& message) {
+        if (report.empty()) return kExitError;
+#ifdef _WIN32
+        if (report.ends_with('.') || report.ends_with(' ')) {
+            err << "error: --report must not end with a period or space on Windows\n";
+            return kExitUsage;
+        }
+#endif
+        if (!check_no_path_alias(report, "--report", report_paths(), err)) return kExitUsage;
         return status.fail(report, err, code, object, message);
     };
     auto fail = [&](const std::string& code, const std::string& object, const std::string& message) {
@@ -7383,10 +7381,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
         }
-        if (!effective_report.empty() && same_file(effective_report, in_path)) {
-            err << "error: --length-report must not be the input file\n";
+        if (!effective_report.empty() && !check_no_path_alias(effective_report, "--length-report", report_paths(), err))
             return kExitUsage;
-        }
 
         LengthMatchOptions lm_opts;
         lm_opts.mode = time_matching ? LengthMatchMode::Time : LengthMatchMode::Length;
@@ -7457,7 +7453,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return true;
         };
 
-        if (!output.empty()) {
+        if (!output.empty() && lm_res.ok) {
             if (!write_atomic(fs::path(output), lm_res.tuned_pcb_text, "output"))
                 return fail("output.write", output, "Cannot write the board.");
             if (!report.empty()) status.completed.push_back(output);
@@ -7472,12 +7468,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             out << "matched " << lm_res.groups.size() << " group(s): all_matched="
                 << (lm_res.all_matched ? "true" : "false") << ", modified="
                 << (lm_res.modified ? "true" : "false") << " (report written to " << effective_report << ")\n";
-        } else if (output.empty()) {
-            out << json;
         } else {
-            out << "matched " << lm_res.groups.size() << " group(s): all_matched="
-                << (lm_res.all_matched ? "true" : "false") << ", modified="
-                << (lm_res.modified ? "true" : "false") << " (board written to " << output << ")\n";
+            out << json;
         }
         if (!lm_res.ok) return fail("operation.failed", match_lengths_file, "Length matching failed.");
         return kExitOk;
@@ -8375,13 +8367,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::map<std::string, double> decoupling_limits;
     // These edits precede the first route stage. Preserve all protected copper here
     // without changing the order in which the route stages select their nets.
-    std::vector<std::string> plan_protection;
+    std::vector<std::string> plan_protection, plan_selection;
+    bool unrestricted_stage = false;
     if (parsed_plan) {
         for (const auto& stage : parsed_plan->stages) {
             if (!stage.enabled) continue;
             if (stage.kind == PlanStageKind::Route) {
-                const auto& patterns = std::get<RouteStageParams>(stage.params).protect_nets;
-                plan_protection.insert(plan_protection.end(), patterns.begin(), patterns.end());
+                const auto& route = std::get<RouteStageParams>(stage.params);
+                plan_protection.insert(plan_protection.end(), route.protect_nets.begin(), route.protect_nets.end());
+                unrestricted_stage |= route.net_patterns.empty();
+                plan_selection.insert(plan_selection.end(), route.net_patterns.begin(), route.net_patterns.end());
             }
             if (stage.kind != PlanStageKind::Verify) continue;
             for (const auto& [cls, mm] : std::get<VerifyStageParams>(stage.params).decoupling_mm_by_class) {
@@ -9120,21 +9115,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", opt.initial_session, e.what());
         }
     }
-    if (pcb_in_doc && (normalize || (!opt.protected_nets.empty() && !local_copper))) {
-        // Keep the original vertices on protected nets. The normalizer edits wire points in place.
-        std::vector<std::pair<std::size_t, FixedWire>> saved;
-        for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
-            const auto& wire = board.fixed_wires[i];
-            if (wire.net < 0) continue;
-            const auto& name = board.nets[wire.net].name;
-            if (protection.net_protected(name) ||
-                std::any_of(plan_protection.begin(), plan_protection.end(),
-                            [&](const auto& pattern) { return glob_match(pattern, name); }))
-                saved.emplace_back(i, wire);
-        }
-        detail::normalize_existing_copper(board);
-        for (auto& [i, wire] : saved) board.fixed_wires[i] = std::move(wire);
-    }
     std::mutex err_mu;
     if (progress)
         opt.progress = [&err, &err_mu](const Progress& p) {
@@ -9190,10 +9170,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } live_flush{&live_server};
     if (opt.live) {
         std::string live_err;
-        if (!live_server.start(board, opt.live_port, &live_err)) {
+        const auto before_live = std::chrono::steady_clock::now();
+        if (!live_server.start(board, opt.live_port, &live_err, pcb_in_doc ? &*pcb_in_doc : nullptr)) {
             err << "error: live viewer failed to start on 127.0.0.1:" << opt.live_port << ": " << live_err << "\n";
             return fail("operation.failed", "live viewer", live_err);
         }
+        cli_job_start += std::chrono::steady_clock::now() - before_live;
         if (live_hold) live_server.prepare_scene();
         err << "Live viewer: " << live_server.url() << "\n";
         opt.live = false;
@@ -9228,6 +9210,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             native_hole_clr = std::max(native_hole_clr, *native_design_rules.board_rules.min_hole_clearance_um);
         }
         detail::apply_native_pad_clearances(board, *pcb_in_doc, native_hole_clr, opt.min_clearance_um);
+        if (normalize || (!opt.protected_nets.empty() && !local_copper)) {
+            detail::ExistingNormalizeOptions settings;
+            settings.editable_wires = protection.editable_wires(board, opt);
+            for (std::size_t i = 0; i < settings.editable_wires.size(); ++i) {
+                if (!settings.editable_wires[i]) continue;
+                const auto& name = board.nets[board.fixed_wires[i].net].name;
+                const auto matches = [&](const auto& pattern) { return glob_match(pattern, name); };
+                const bool excluded = !unrestricted_stage && !plan_selection.empty() &&
+                    std::none_of(plan_selection.begin(), plan_selection.end(), matches) &&
+                    std::find(opt.reroute_nets.begin(), opt.reroute_nets.end(), name) == opt.reroute_nets.end();
+                if (excluded || std::any_of(plan_protection.begin(), plan_protection.end(), matches))
+                    settings.editable_wires[i] = 0;
+            }
+            settings.edge_clearance_um = opt.edge_clearance_um;
+            settings.hole_clearance_um = native_hole_clr;
+            settings.min_clearance_um = opt.min_clearance_um;
+            detail::normalize_existing_copper(board, settings);
+        }
         const std::string raw_dru = load_companion_dru_text(pcb_in);
         if (route_surface) {
             try {
@@ -9259,7 +9259,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 has_keepout_zone = true;
             }
         }
-        if (!raw_dru.empty() || has_kelvin_group || has_keepout_zone || policy_flag_set) {
+        const bool track_targets = parsed_plan && std::any_of(parsed_plan->stages.begin(), parsed_plan->stages.end(),
+            [](const PlanStage& s) {
+                const auto* route = std::get_if<RouteStageParams>(&s.params);
+                return s.enabled && route && !route->track_targets.empty();
+            });
+        if (!raw_dru.empty() || has_kelvin_group || has_keepout_zone || policy_flag_set || track_targets) {
             DruEngineConfig dcfg;
             dcfg.raw_dru_text = raw_dru;
             dcfg.layer_cost_multipliers = opt.layer_cost_multipliers;
@@ -9370,6 +9375,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
     route_opt.protected_areas.clear();
+    detail::configure_live_clock(route_opt);
     if (route_opt.time_limit_s > 0.0 && !route_opt.time_limit_start) {
         route_opt.time_limit_start = cli_job_start;
     }
@@ -10355,11 +10361,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
         r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
-        r << "],\n  \"via_reneg_attempts\": " << res.via_reneg_attempts
-          << ",\n  \"via_reneg_commits\": " << res.via_reneg_commits
-          << ",\n  \"via_reneg_fallbacks\": " << res.via_reneg_fallbacks
-          << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
-          << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
+        r << "],\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
           << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks
           << ",\n  \"rule_checks\": " << rule_checks.to_json()
           << ",\n  \"used_fab_floor_escalation\": " << (res.used_fab_floor_escalation ? "true" : "false")

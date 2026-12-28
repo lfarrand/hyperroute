@@ -55,7 +55,7 @@ def _find_router() -> str | None:
     return None
 
 
-def _write_fixture_board(folder: str) -> str:
+def _write_fixture_board(folder: str, *, tangents: bool = False) -> str:
     """Create a 2-layer KiCad 10 board with corners, an obstacle pad, and a differential pair."""
     def pad(ref: str, net_id: int, net_name: str, x: float, y: float) -> str:
         return (
@@ -92,17 +92,28 @@ def _write_fixture_board(folder: str) -> str:
         '\t(net 5 "OBS")\n'
         '\t(gr_rect (start 0 0) (end 30 22) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts") '
         '(uuid "00000000-0000-4000-8000-000000000001"))\n'
-        + pad("A1", 1, "SIG_A", 3.0, 3.0)
-        + pad("A2", 1, "SIG_A", 25.0, 12.0)
-        + pad("B1", 2, "SIG_B", 3.0, 9.0)
-        + pad("B2", 2, "SIG_B", 25.0, 3.0)
-        + pad("P1", 3, "USB_P", 4.0, 16.0)
-        + pad("P2", 3, "USB_P", 24.0, 18.0)
-        + pad("N1", 4, "USB_N", 4.0, 18.0)
-        + pad("N2", 4, "USB_N", 24.0, 20.0)
-        + pad("X1", 5, "OBS", 14.0, 7.5)
-        + ')\n'
     )
+    if tangents:
+        # Each obstacle has one pin on its own net. The direct chord crosses both clearance disks.
+        pcb_text += (
+            pad("A1", 1, "SIG_A", 3.0, 11.0)
+            + pad("A2", 1, "SIG_A", 27.0, 11.0)
+            + pad("X1", 5, "OBS", 11.0, 10.9)
+            + pad("X2", 2, "SIG_B", 19.0, 11.1)
+        )
+    else:
+        pcb_text += (
+            pad("A1", 1, "SIG_A", 3.0, 3.0)
+            + pad("A2", 1, "SIG_A", 25.0, 12.0)
+            + pad("B1", 2, "SIG_B", 3.0, 9.0)
+            + pad("B2", 2, "SIG_B", 25.0, 3.0)
+            + pad("P1", 3, "USB_P", 4.0, 16.0)
+            + pad("P2", 3, "USB_P", 24.0, 18.0)
+            + pad("N1", 4, "USB_N", 4.0, 18.0)
+            + pad("N2", 4, "USB_N", 24.0, 20.0)
+            + pad("X1", 5, "OBS", 14.0, 7.5)
+        )
+    pcb_text += ')\n'
     with open(pcb_path, "w", encoding="utf-8") as f:
         f.write(pcb_text)
     with open(pro_path, "w", encoding="utf-8") as f:
@@ -205,6 +216,53 @@ class ArcFilletsRoundTripTests(unittest.TestCase):
         proc = subprocess.run([router, "--help"], capture_output=True, text=True, timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--arc-fillets", proc.stdout)
+
+    def test_tangent_paths_after_native_and_session_import(self):
+        router = _find_router()
+        if not router or not shutil.which("kicad-cli") or pcbnew is None:
+            if REQUIRE_LIVE:
+                self.fail("The live tangent test needs the router, kicad-cli and pcbnew")
+            self.skipTest("Live KiCad test unavailable")
+
+        with tempfile.TemporaryDirectory(prefix="kr_tangent_") as td:
+            source = _write_fixture_board(td, tangents=True)
+            dsn = os.path.join(td, "offset.dsn")
+            kr.export_for_routing(source, dsn)
+            lengths = {}
+            outputs = {}
+            for arm, flags in (("reference", ["--taut-corridor", "--arc-fillets"]),
+                               ("one", ["--tangent-paths"]), ("four", ["--tangent-paths"])):
+                os.mkdir(os.path.join(td, arm))
+                stem = os.path.join(td, arm, "offset")
+                native, ses, report = stem + ".kicad_pcb", stem + ".ses", stem + ".json"
+                imported = stem + "-ses.kicad_pcb"
+                proc = subprocess.run(
+                    [router, "--input", dsn, "--pcb-in", source, "--output", ses, "--pcb-out", native,
+                     "--report", report, "--threads", "4" if arm == "four" else "1", *flags],
+                    capture_output=True, text=True, timeout=120,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                with open(report, encoding="utf-8") as f:
+                    stats = json.load(f)["arc_fillets"]
+                self.assertEqual(stats["tangent_paths"], 0 if arm == "reference" else 1)
+                self.assertLessEqual(stats["max_chord_error_um"], 0.5)
+                if arm != "reference":
+                    self.assertIn("tangent-paths accepted 1", proc.stderr)
+                    self.assertNotIn("arc-fillets replaced 0 corners", proc.stderr)
+                with open(native, "rb") as a, open(ses, "rb") as b:
+                    outputs[arm] = a.read(), b.read(), stats
+                kr.copy_project_rules(source, native)
+                kr.import_ses(source, ses, imported)
+                for fmt, board in (("native", native), ("session", imported)):
+                    drc = kr.drc(board)
+                    self.assertEqual(drc["violations"], 0, drc)
+                    self.assertEqual(drc["unconnected"], 0, drc)
+                    lengths_um, arcs = _kicad_pcbnew_lengths_um(board)
+                    lengths[arm, fmt] = lengths_um["SIG_A"]
+                    if arm != "reference":
+                        self.assertEqual(arcs.get("SIG_A", 0), 2 if fmt == "native" else 0)
+                        self.assertLess(lengths[arm, fmt], lengths["reference", fmt])
+            self.assertEqual(outputs["one"], outputs["four"])
 
     def test_live_kicad_10_roundtrip_native_arcs_and_ses_chords(self):
         router = _find_router()

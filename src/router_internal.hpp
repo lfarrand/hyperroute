@@ -3467,7 +3467,7 @@ private:
     // Number of vias removed by pair removal and the elevated via-cost reroute.
     int reduce_layer_changes(RouteResult& res, const std::vector<int>& order);
     // RAII guard that temporarily saves and clears all non-zero negotiation history entries
-    // via blk_nz_h_ and restores them on exit (shared by reduce_layer_changes and soft_via_renegotiate).
+    // via blk_nz_h_ and restores them on exit (used by reduce_layer_changes).
     struct ScopedHistoryClear {
         GridRouter* self = nullptr;
         std::vector<std::pair<std::size_t, float>> saved;
@@ -3475,16 +3475,7 @@ private:
         ~ScopedHistoryClear();
         ScopedHistoryClear(const ScopedHistoryClear&) = delete;
         ScopedHistoryClear& operator=(const ScopedHistoryClear&) = delete;
-        void clear_touched(std::vector<std::size_t>& touched);
     };
-    // Plan item 87 (Step C12): opt-in bounded post-negotiation soft high-via-cost renegotiation
-    // (2.5x via cost, falling back to 1.6x under strict routed/via/conflict acceptance).
-    std::size_t test_via_reneg_cluster_cap_ = 0;
-    void soft_via_renegotiate(RouteResult& res, const std::vector<int>& order);
-    // Verify every net preserved its pre-pass routed count and joined pads (no pad swaps or
-    // cross-net losses offsetting another net's gain).
-    bool soft_via_reneg_preserves_nets(const std::vector<int>& order, const std::vector<NetState>& saved_states,
-                                       const std::vector<std::vector<uint8_t>>& saved_joined) const;
     // Every on-board pad has copper on every signal layer (a through-hole-only net).
     bool through_hole_only(int net) const;
     // The next A-B-A via pair on `net` whose B-run is not shared with another connection.
@@ -3545,11 +3536,6 @@ public:
                                         int& reachable_out, std::vector<uint8_t>& unreach_out,
                                         bool route_first = false, long long exp_budget = kSoloProbePerNetBudget,
                                         long long* exp_used_out = nullptr, long long* comp_visits_out = nullptr);
-    // Tests only: verify soft_via_reneg_preserves_nets rejects within-net pad swaps and
-    // cross-net routed-count trades while accepting connectivity-preserving improvements.
-    bool probe_soft_via_reneg_gate_for_test(RouteResult& res, bool swap_pad_within_net, bool trade_across_nets);
-    // Tests only: run full route with a custom soft_via_renegotiate cluster cap.
-    void run_with_via_reneg_cluster_cap_for_test(RouteResult& res, std::size_t cluster_cap);
     // Tests only: run negotiation and copy out cap_whole_ripup_iter_ (1-based pass per net).
     bool probe_prune_ripup_cap_for_test(RouteResult& res, std::vector<int>& cap_pass_out);
     // Tests only: exercise settle_with_rollback_fallback on a prepared router with a clean or

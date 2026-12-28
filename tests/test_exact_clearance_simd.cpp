@@ -2,17 +2,20 @@
 // Copyright (C) 2026 Lee Farrand
 //
 // Step MC6(a) (plan item 78): exhaustive unit tests for 64B-aligned SoA exact-copper buckets,
-// runtime CPUID + OS XGETBV dispatch, and 100% bit-identical Scalar vs AVX2 vs AVX-512 results.
+// dispatch, and identical results for the scalar and SIMD kernels.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <random>
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "exact_copper_simd.hpp"
@@ -36,6 +39,8 @@ std::vector<const ExactCopperOps*> available_backends() {
     out.push_back(exact_copper_ops_for(SimdLevel::Scalar));
     if (const auto* avx2 = exact_copper_ops_for(SimdLevel::Avx2)) out.push_back(avx2);
     if (const auto* avx512 = exact_copper_ops_for(SimdLevel::Avx512)) out.push_back(avx512);
+    const auto* active = &exact_copper_ops();
+    if (std::find(out.begin(), out.end(), active) == out.end()) out.push_back(active);
     return out;
 }
 
@@ -90,6 +95,10 @@ struct DefSegmentOracle {
 
 struct HitRecorder {
     std::vector<std::tuple<std::size_t, uint32_t, int64_t>> hits;
+    bool operator==(const HitRecorder&) const = default;
+    static bool record_def(void* raw, std::size_t bi, uint32_t i) {
+        return record(raw, bi, i, 0);
+    }
     static bool record(void* raw, std::size_t bi, uint32_t i, int64_t d2) {
         auto* r = static_cast<HitRecorder*>(raw);
         r->hits.emplace_back(bi, i, d2);
@@ -115,7 +124,7 @@ Bounds make_bounds(double thr_um, double g) {
 
 }  // namespace
 
-TEST_CASE("Via scans include the squared distance limit", "[exact_simd]") {
+TEST_CASE("Via scans include the squared distance limit", "[exact_simd][exact_clearance_simd]") {
     // Fill a complete vector. Only the last via is on the circle. The others
     // are inside its bounding box but outside the circle.
     ExactViaBucket bucket;
@@ -124,7 +133,7 @@ TEST_CASE("Via scans include the squared distance limit", "[exact_simd]") {
     const auto query = make_via_box_query(0, false, nullptr, 0, 0, 0, 0, 0, 0, true, 25);
     REQUIRE(query.fast32);
     for (const auto* ops : available_backends()) {
-        DYNAMIC_SECTION(simd_level_name(ops->level)) {
+        DYNAMIC_SECTION((ops == &exact_copper_ops_scalar() ? "reference" : simd_level_name(ops->level))) {
             HitRecorder result;
             ops->scan_via_bucket(bucket, query, &HitRecorder::record, &result);
             REQUIRE(result.hits.size() == 1);
@@ -134,8 +143,14 @@ TEST_CASE("Via scans include the squared distance limit", "[exact_simd]") {
     }
 }
 
-TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_simd]") {
+TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_simd][exact_clearance_simd]") {
     const SimdLevel hw = detected_simd_level();
+    const auto* initial = &exact_copper_ops();
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+    REQUIRE(initial != &exact_copper_ops_scalar());
+    CHECK(exact_copper_ops_for(SimdLevel::Avx2) == nullptr);
+    CHECK(exact_copper_ops_for(SimdLevel::Avx512) == nullptr);
+#endif
     CHECK(exact_copper_ops().level == hw);
     CHECK(exact_copper_ops_for(SimdLevel::Scalar) != nullptr);
     CHECK(std::string(simd_level_name(SimdLevel::Scalar)) == "scalar");
@@ -146,7 +161,9 @@ TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_sim
         ScopedSimdOverride ov(SimdLevel::Scalar);
         CHECK(ov.active());
         CHECK(exact_copper_ops().level == SimdLevel::Scalar);
+        CHECK(&exact_copper_ops() == &exact_copper_ops_scalar());
     }
+    CHECK(&exact_copper_ops() == initial);
     CHECK(exact_copper_ops().level == hw);
 
     if (hw >= SimdLevel::Avx2) {
@@ -164,7 +181,7 @@ TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_sim
     CHECK(exact_copper_ops().level == hw);
 }
 
-TEST_CASE("SoA exact-copper buckets support growth, swap-pop erase, copy, and move", "[exact_simd]") {
+TEST_CASE("SoA exact-copper buckets support growth, swap-pop erase, copy, and move", "[exact_simd][exact_clearance_simd]") {
     SECTION("ExactDefBucket") {
         ExactDefBucket b;
         CHECK(b.empty());
@@ -247,7 +264,51 @@ TEST_CASE("SoA exact-copper buckets support growth, swap-pop erase, copy, and mo
     }
 }
 
-TEST_CASE("Scalar, AVX2, and AVX-512 agree across 10,000+ randomized and boundary cases", "[exact_simd]") {
+TEST_CASE("Each clearance kernel agrees with scalar on one million random shape pairs", "[exact_simd][exact_clearance_simd]") {
+    const auto backends = available_backends();
+    std::mt19937 rng(0x297u);
+    constexpr int count = 32;
+    for (int batch = 0; batch < 1'000'000 / count; ++batch) {
+        ExactDefBucket def;
+        ExactWideBucket wide;
+        ExactViaBucket vias;
+        const auto step = [&] { return static_cast<int8_t>(static_cast<int>(rng() % 3) - 1); };
+        const int radius = batch % 5 == 0 ? kFast32MaxRadius : static_cast<int>(rng() % 12);
+        const auto offset = [&] { return static_cast<int>(rng() % (2 * radius + 5)) - radius - 2; };
+        for (int i = 0; i < count; ++i) {
+            const int x = offset(), y = offset();
+            const int8_t dx = step(), dy = step();
+            const uint8_t flags = (dx || dy) ? 2u : 0u;
+            def.push_back(1, x, y, dx, dy, flags);
+            wide.push_back(1, x, y, dx, dy, flags, 250.0, 200.0);
+            vias.push_back(1, x, y, 0, 300.0, 150.0, 200.0, 125.0);
+        }
+        // Zero lower bounds send every possible hit to the recorder. No early return
+        // can hide a difference in a later lane.
+        const int r2 = radius * radius;
+        const auto v = make_def_vertex_query(0, false, nullptr, 0, 0, true, r2, 0, 2 * r2, 0);
+        const int sx = step(), sy = step();
+        const auto s = make_def_segment_query(0, false, nullptr, 0, 0, sx, sy, true, r2, 0, 2 * r2, 0);
+        const auto w = make_track_box_query(0, false, nullptr, 0, 0, s.qx0, s.qx1, s.qy0, s.qy1, true, r2);
+        const auto h = make_via_box_query(0, false, nullptr, 0, 0, s.qx0, s.qx1, s.qy0, s.qy1, true, r2);
+        const auto collect = [&](const ExactCopperOps& ops) {
+            std::array<HitRecorder, 4> hits;
+            REQUIRE_FALSE(ops.scan_def_vertex_bucket(def, v, HitRecorder::record_def, &hits[0]));
+            REQUIRE_FALSE(ops.scan_def_segment_bucket(def, s, HitRecorder::record_def, &hits[1]));
+            REQUIRE_FALSE(ops.scan_wide_bucket(wide, w, HitRecorder::record, &hits[2]));
+            REQUIRE_FALSE(ops.scan_via_bucket(vias, h, HitRecorder::record, &hits[3]));
+            return hits;
+        };
+        const auto expected = collect(exact_copper_ops_scalar());
+        for (std::size_t i = 1; i < backends.size(); ++i) {
+            CAPTURE(batch, radius, i);
+            const auto actual = collect(*backends[i]);
+            REQUIRE(actual == expected);
+        }
+    }
+}
+
+TEST_CASE("Scalar and SIMD agree across 10,000+ randomized and boundary cases", "[exact_simd][exact_clearance_simd]") {
     const auto backends = available_backends();
     const ExactCopperOps* scalar = backends[0];
     REQUIRE(scalar != nullptr);
@@ -369,7 +430,8 @@ TEST_CASE("Scalar, AVX2, and AVX-512 agree across 10,000+ randomized and boundar
     REQUIRE(total_cases >= 10000);
 }
 
-TEST_CASE("Overflow boundaries, degenerate segments, and 2D bitmap grid scans match across ISAs", "[exact_simd]") {
+TEST_CASE("Overflow boundaries, degenerate segments, and 2D bitmap grid scans match across ISAs",
+          "[exact_simd][exact_clearance_simd]") {
     const auto backends = available_backends();
     const ExactCopperOps* scalar = backends[0];
 
@@ -410,6 +472,34 @@ TEST_CASE("Overflow boundaries, degenerate segments, and 2D bitmap grid scans ma
         CHECK(ref_nf);
         for (std::size_t bi = 1; bi < backends.size(); ++bi) {
             CHECK(backends[bi]->scan_def_segment_bucket(b, q_nofast, &DefSegmentOracle::check, &o_nf) == ref_nf);
+        }
+    }
+
+    SECTION("Non-unit grid queries keep the bucket index and the scalar callback order") {
+        const uint64_t bits = 2;
+        ExactDefBucket def[2];
+        ExactWideBucket wide[2];
+        ExactViaBucket vias[2];
+        for (int i = 0; i < 5; ++i) {
+            def[1].push_back(i, i, 0, 1, 0, 2u);
+            wide[1].push_back(i, i, 0, 1, 0, 2u, 250.0, 200.0);
+            vias[1].push_back(i, i, 0, 0, 300.0, 150.0, 200.0, 125.0);
+        }
+        const auto v = make_def_vertex_query(1, false, nullptr, 0, 0, false, 0, 0, 0, 0);
+        const auto s = make_def_segment_query(1, false, nullptr, 0, 0, 5, 0, false, 0, 0, 0, 0);
+        const auto w = make_track_box_query(1, false, nullptr, 0, 0, 0, 5, 0, 0, false, 0);
+        const auto h = make_via_box_query(1, false, nullptr, 0, 0, 0, 5, 0, 0, false, 0);
+        const HitRecorder expected{{{1, 0, 0}, {1, 2, 0}, {1, 3, 0}, {1, 4, 0}}};
+        for (const auto* ops : backends) {
+            HitRecorder a, b, c, d;
+            CHECK_FALSE(ops->scan_def_vertex_grid(&bits, 0, 1, 0, 0, 1, 2, def, v, HitRecorder::record_def, &a));
+            CHECK_FALSE(ops->scan_def_segment_grid(&bits, 0, 1, 0, 0, 1, 2, def, s, HitRecorder::record_def, &b));
+            CHECK_FALSE(ops->scan_wide_grid(&bits, 0, 1, 0, 0, 1, 2, wide, w, HitRecorder::record, &c));
+            CHECK_FALSE(ops->scan_via_grid(&bits, 0, 1, 0, 0, 1, 2, vias, h, HitRecorder::record, &d));
+            CHECK(a == expected);
+            CHECK(b == expected);
+            CHECK(c == expected);
+            CHECK(d == expected);
         }
     }
 
@@ -529,7 +619,7 @@ TEST_CASE("Overflow boundaries, degenerate segments, and 2D bitmap grid scans ma
     }
 }
 
-TEST_CASE("Full router produces 100% bit-identical sessions across Scalar, AVX2, and AVX-512", "[exact_simd][router]") {
+TEST_CASE("Full router produces identical sessions across clearance kernels", "[exact_simd][exact_clearance_simd][router]") {
     BoardSpec s;
     s.w = 24000;
     s.h = 16000;
@@ -555,10 +645,10 @@ TEST_CASE("Full router produces 100% bit-identical sessions across Scalar, AVX2,
         long long ref_exp = -1;
         int ref_routed = -1;
 
-        for (SimdLevel lvl : {SimdLevel::Scalar, SimdLevel::Avx2, SimdLevel::Avx512}) {
-            if (!exact_copper_ops_for(lvl)) continue;
-            ScopedSimdOverride ov(lvl);
-            REQUIRE(ov.active());
+        for (const auto* ops : available_backends()) {
+            std::optional<ScopedSimdOverride> ov;
+            if (ops != &exact_copper_ops()) ov.emplace(ops->level);
+            REQUIRE(&exact_copper_ops() == ops);
             const RouteResult r = route_board(board, opt);
             CHECK(r.connections_routed == r.connections);
             CHECK(r.work.self_check.net_boxes == 0);

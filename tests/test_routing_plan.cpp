@@ -124,6 +124,232 @@ bool has_error_at(const std::vector<PlanValidationError>& errs, const std::strin
 
 }  // namespace
 
+TEST_CASE("A verify-only plan checks clearance between static pads", "[routing_plan][item578]") {
+    BoardSpec spec;
+    spec.comps = {{"SMD1", "A", 5000, 5000}, {"SMD1", "B", 5100, 5000}};
+    spec.nets = {{"A", {"A-1"}}, {"B", {"B-1"}}};
+    Board board = read_dsn(make_dsn(spec));
+    RoutingPlan plan;
+    plan.stages = {{"verify", PlanStageKind::Verify, true, false, false, VerifyStageParams{}}};
+    const auto report = RoutingPlanRunner().run(board, plan);
+    REQUIRE_FALSE(report.ok);
+    REQUIRE(report.violations.size() == 1);
+    CHECK_THAT(report.violations.front().what, ContainsSubstring("pad clearance"));
+    CHECK(report.final_metrics.drc_violations == 1);
+    board.pads[1].copper[0].layer = 1;
+    CHECK(RoutingPlanRunner().run(board, plan).ok);
+    board.pads[0].copper = {{-1, Shape::circle({5000, 5000}, 100)}};
+    board.pads[1].copper = {{1, Shape::circle({5350, 5000}, 100)}};
+    board.nets[0].clearance = 150;
+    board.nets[1].clearance = 150;
+    CHECK(compute_stage_metrics(board, {}, {}).drc_violations == 0);
+    board.nets[1].clearance = 151;
+    CHECK(compute_stage_metrics(board, {}, {}).drc_violations == 1);
+    board.pads[1].net = board.pads[0].net;
+    CHECK(compute_stage_metrics(board, {}, {}).drc_violations == 0);
+}
+
+TEST_CASE("The plan joins only accessible copper on a common layer", "[routing_plan][item578]") {
+    BoardSpec spec;
+    spec.w = 12000;
+    spec.h = 6000;
+    spec.comps = {{"SMD1", "A", 2000, 3000}, {"SMD1", "B", 10000, 3000}};
+    spec.nets = {{"GND", {"A-1", "B-1"}}};
+    Board b = read_dsn(make_dsn(spec));
+    RouteResult r;
+    r.nets.resize(1);
+    auto connected = [&] { return compute_stage_metrics(b, r, {}).connections_routed == 1; };
+    const auto rect = [](double x, double y, double u, double v) { return Shape::rect(x, y, u, v).pts; };
+    b.planes.push_back({0, 0, rect(1000, 1000, 11000, 5000), {}});
+    REQUIRE(connected());
+
+    SECTION("A narrow window cuts an edge or covers a sample point") {
+        for (double x : {6000., 6100.}) {
+            b.planes[0].windows = {rect(x - 1, 1000, x + 1, 5000)};
+            CHECK_FALSE(connected());
+        }
+    }
+    SECTION("A notch crosses a cell edge or the path from a small pad to its cell") {
+        const bool in_board = GENERATE(false, true);
+        const bool at_pad = GENERATE(false, true);
+        const double x = at_pad ? 6060 : 6000;
+        if (at_pad) {
+            b.pads[0].pos = {6030, 3000};
+            b.pads[0].copper = {{0, Shape::circle(b.pads[0].pos, 10)}};
+            REQUIRE(connected());
+        }
+        if (in_board) {
+            b.boundaries = {{{0, 0}, {12000, 0}, {12000, 6000}, {x + 1, 6000},
+                             {x + 1, 100}, {x - 1, 100}, {x - 1, 6000}, {0, 6000}}};
+        } else {
+            b.planes[0].outline = {{1000, 1000}, {11000, 1000}, {11000, 5000}, {x + 1, 5000},
+                                   {x + 1, 1001}, {x - 1, 1001}, {x - 1, 5000}, {1000, 5000}};
+        }
+        CHECK_FALSE(connected());
+    }
+    SECTION("A chain of existing and planned zones needs contact in the same filled island") {
+        b.planes[0].outline = rect(1000, 1000, 4400, 5000);
+        b.planes.push_back({0, 0, rect(4000, 1000, 6000, 5000), {}});
+        auto& mid = r.power_planes.zones.emplace_back();
+        mid.net = mid.layer = 0;
+        mid.connect_pads_mode = "yes";
+        mid.outline_dsn = rect(6000, 1200, 8000, 4800);
+        auto end = mid;
+        end.outline_dsn = rect(7700, 1000, 11000, 5000);
+        r.power_planes.zones.push_back(end);
+        REQUIRE(connected());
+        r.power_planes.zones[0].layer = 1;
+        CHECK_FALSE(connected());
+        r.power_planes.zones[0].layers = {0, 1};
+        REQUIRE(connected());
+        b.planes[1].windows = {rect(4900, 1000, 4901, 5000)};
+        CHECK_FALSE(connected());
+        b.planes[1].windows.clear();
+        // The middle and both ends of the common edge have no copper.
+        // One open interval still joins the two zones.
+        b.planes[1].windows = {rect(5700, 1000, 6100, 1400)};
+        Keepout ko;
+        ko.shape = Shape::rect(5900, 2700, 6100, 3300);
+        b.keepouts.push_back(ko);
+        ko.shape = Shape::rect(5900, 4500, 6100, 5100);
+        b.keepouts.push_back(ko);
+        REQUIRE(connected());
+        ko.shape = Shape::rect(5900, 900, 6100, 5100);
+        b.keepouts.push_back(ko);
+        CHECK_FALSE(connected());
+    }
+    SECTION("Thermal pads need proof of a spoke") {
+        auto& zone = r.power_planes.zones.emplace_back();
+        zone.net = zone.layer = 0;
+        zone.outline_dsn = b.planes[0].outline;
+        b.planes.clear();
+        CHECK_FALSE(connected());
+        zone.connect_pads_mode = "thru_hole_only";
+        CHECK(connected());
+        b.pads[0].copper[0].layer = -1;
+        CHECK_FALSE(connected());
+        zone.connect_pads_mode = "yes";
+        CHECK(connected());
+    }
+    SECTION("The index joins adjacent segments and excludes copper on another layer") {
+        b.planes.clear();
+        auto& wire = r.nets[0].wires.emplace_back();
+        wire.width = 150;
+        wire.layer = 0;
+        for (int x = 2000; x <= 10000; x += 10) wire.pts.push_back({static_cast<double>(x), 3000});
+        CHECK(connected());
+        CHECK(copper_connected(b, r, 0));
+        CHECK(verify_routes(b, r, {}).empty());
+        wire.layer = 1;
+        CHECK_FALSE(connected());
+    }
+}
+
+TEST_CASE("Route stages preserve each accepted plane once", "[routing_plan][item578]") {
+    Board b = make_4layer_plane_board();
+    auto plan = make_power_plane_autoroute_plan({"GND:In1.Cu"}, 0, {"GND"}, true);
+    auto& route = std::get<RouteStageParams>(plan.stages[1].params);
+    route.net_patterns = {"DATA*"};
+    RoutingPlanRunnerOptions opt;
+    opt.threads_override = 1;
+    SECTION("Two filtered routes leave the GND zone intact") {
+        auto second = plan.stages[1];
+        second.id = "again";
+        plan.stages.insert(plan.stages.end() - 1, second);
+        const auto report = RoutingPlanRunner(opt).run(b, plan);
+        REQUIRE(report.stages_executed == 4);
+        REQUIRE(report.result.power_planes.zones.size() == 1);
+        CHECK(report.result.power_planes.zones.front().net_name == "GND");
+        CHECK(copper_connected(b, report.result, b.net_index("DATA0")));
+        CHECK(verify_routes(b, report.result, {}).empty());
+    }
+    SECTION("A later plane stage cannot move a protected plane or add one to a protected net") {
+        route.protect_nets = {"GND", "+5V"};
+        auto next = plan.stages[0];
+        next.id = "next";
+        std::get<AutoPlanesStageParams>(next.params).plane_specs = {"GND:In2.Cu", "+5V:In2.Cu", "+3V3:In2.Cu"};
+        auto again = plan.stages[1];
+        again.id = "again";
+        plan.stages.insert(plan.stages.end() - 1, {next, again});
+        const auto report = RoutingPlanRunner(opt).run(b, plan);
+        REQUIRE(report.stages_executed == 5);
+        REQUIRE(report.result.power_planes.zones.size() == 2);
+        CHECK(report.result.power_planes.zones[0].net_name == "GND");
+        CHECK(report.result.power_planes.zones[0].layer == 1);
+        CHECK(report.result.power_planes.zones[1].net_name == "+3V3");
+        CHECK(verify_routes(b, report.result, {}).empty());
+    }
+    SECTION("The first route cannot cross a protected plane on the only open layer") {
+        BoardSpec spec;
+        spec.w = 30000;
+        spec.h = 18000;
+        spec.layers = 4;
+        spec.comps = {{"TP1", "G1", 5000, 4000}, {"TP1", "G2", 25000, 4000},
+                      {"TP1", "A", 5000, 12000}, {"TP1", "B", 25000, 12000}};
+        spec.nets = {{"GND", {"G1-1", "G2-1"}}, {"DATA", {"A-1", "B-1"}}};
+        b = read_dsn(make_dsn(spec));
+        for (int layer : {0, 2, 3}) {
+            Keepout wall;
+            wall.layer = layer;
+            wall.shape = Shape::rect(14000, 0, 16000, 18000);
+            b.keepouts.push_back(wall);
+        }
+        route.protect_nets = {"GND"};
+        auto control = plan;
+        control.stages.erase(control.stages.begin());
+        const int data = b.net_index("DATA");
+        const auto bare = RoutingPlanRunner(opt).run(b, control);
+        REQUIRE(copper_connected(b, bare.result, data));
+        CHECK(verify_routes(b, bare.result, {}).empty());
+        const auto report = RoutingPlanRunner(opt).run(b, plan);
+        REQUIRE(report.result.power_planes.zones.size() == 1);
+        CHECK_FALSE(copper_connected(b, report.result, data));
+        CHECK(verify_routes(b, report.result, {}).empty());
+    }
+}
+
+TEST_CASE("Plugin import refuses unsupported requests at the original stage index", "[routing_plan][item578]") {
+    const std::string stages = R"([
+        {"id":"matching_audit","enabled":true,"options":{"impedance_audit":true,"si_audit":true,
+         "hygiene_audit":true,"max_drill_mm":1,"html_audit_report":"a.html","html_selective_color":false}},
+        {"id":"rules","enabled":true,"options":{"clearance_margin_um":100,"neckdown_um":800,
+         "layer_cost_multipliers":{"F.Cu":2},"obstacle_zones":["A"],"keep_away":["A:B"]}},
+        {"id":"route","enabled":true,"options":{"only_parts":["U1"],"skip_nets":["GND"],"reroute_nets":["N"],
+         "incremental_scope":"selected_parts","time_limit_s":1,"watchdog_s":2,"live":true,"live_port":12,
+         "checkpoint":"a","initial_session":"b"}},
+        {"id":"planes","enabled":true,"options":{"net_currents":["GND=2.5"],"temp_rise_c":15,
+         "stitch_spacing_mm":2,"starved_thermal_recovery":true}},
+        {"id":"fanout","enabled":true,"options":{"bga_escape_mode":"dogbone","qfn_escape_mode":"fan45",
+         "via_span":"custom","via_span_layers":"F.Cu:In1.Cu"}},
+        {"id":"differential","enabled":true,"options":{"target_impedance_ohm":100,
+         "impedance_tolerance_pct":5,"return_via_check":true}}])";
+    const std::string prefix = R"({"schema_version":1,"kind":"hyperroute_routing_plan","gates":{},"stages":)";
+    const auto result = parse_routing_plan_json(prefix + stages + "}");
+    REQUIRE_FALSE(result.ok);
+    const std::vector<std::vector<std::string>> keys{
+        {"impedance_audit", "si_audit", "hygiene_audit", "max_drill_mm", "html_audit_report", "html_selective_color"},
+        {"clearance_margin_um", "neckdown_um", "layer_cost_multipliers", "obstacle_zones", "keep_away"},
+        {"only_parts", "skip_nets", "reroute_nets", "incremental_scope", "time_limit_s", "watchdog_s", "live",
+         "live_port", "checkpoint", "initial_session"},
+        {"net_currents", "temp_rise_c", "stitch_spacing_mm", "starved_thermal_recovery"},
+        {"bga_escape_mode", "qfn_escape_mode", "via_span", "via_span_layers"},
+        {"target_impedance_ohm", "impedance_tolerance_pct", "return_via_check"}};
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        for (const auto& key : keys[i]) {
+            CAPTURE(i, key);
+            CHECK(has_error_at(result.errors, "stages[" + std::to_string(i) + "].options." + key, "cannot enforce"));
+        }
+    }
+    auto disabled = stages;
+    const std::string enabled = "enabled\":true";
+    for (auto i = disabled.find(enabled); i != std::string::npos; i = disabled.find(enabled))
+        disabled.replace(i, enabled.size(), "enabled\":false");
+    CHECK(parse_routing_plan_json(prefix + disabled + "}").ok);
+    const auto orphan = parse_routing_plan_json(prefix +
+        R"([{"id":"rules","enabled":true,"options":{"protect_nets":["GND"]}}]})");
+    CHECK(has_error_at(orphan.errors, "stages[0].options.protect_nets", "enabled route"));
+}
+
 TEST_CASE("routing_plan: enum conversions and validation error formatting", "[routing_plan]") {
     for (PlanStageKind k : {PlanStageKind::AutoPlanes, PlanStageKind::Escape, PlanStageKind::DiffPairs,
                             PlanStageKind::Route, PlanStageKind::LengthMatch, PlanStageKind::CleanupHygiene,
@@ -851,8 +1077,9 @@ TEST_CASE("routing_plan: live execution, presets, and 1t vs 4t byte-identical re
         RoutingPlan plan;
         plan.name = "all-adapters";
 
+        // This job has no refill adapter to check thermal spokes on the GND pads.
         PlanStage ap{"auto_planes", PlanStageKind::AutoPlanes, true, true, false,
-                     AutoPlanesStageParams{{}, 0.0, {}, true, true}};
+                     AutoPlanesStageParams{{}, 0.0, {"GND"}, true, true}};
         PlanStage esc{"escape", PlanStageKind::Escape, true, true, false,
                       EscapeStageParams{true, false, {}, {}}};
         PlanStage dp{"diff_pairs", PlanStageKind::DiffPairs, true, true, false, DiffPairsStageParams{}};
@@ -1688,13 +1915,16 @@ TEST_CASE("routing_plan: follow-up regressions for via spans, split planned zone
         CHECK(rep.verdict == PlanVerdict::Incomplete);
         CHECK(rep.final_metrics.unrouted_connections == 1);
 
-        // When ONLY In1.Cu is blocked (leaving F.Cu open), P0-1 automatic bridge stitching connects
-        // the split In1.Cu plane cleanly across F.Cu and reaches CompleteClean.
+        // The bridge on F.Cu joins the two islands. It cannot prove thermal contact at the pads.
         BoardSpec s_bridge = s;
         s_bridge.extra_structure =
             "    (keepout \"plane_split\" (polygon In1.Cu 0  17500 -100  18500 -100  18500 20100  17500 20100))\n";
         const Board board_bridge = read_dsn(make_dsn(s_bridge));
-        const PlanExecutionReport rep_bridge = RoutingPlanRunner(opt).run(board_bridge, plan);
+        const auto thermal = RoutingPlanRunner(opt).run(board_bridge, plan);
+        CHECK(thermal.verdict == PlanVerdict::Incomplete);
+        CHECK(thermal.final_metrics.unrouted_connections == 1);
+        const auto solid = make_power_plane_autoroute_plan({"GND:In1.Cu"}, 0.0, {"GND"}, true);
+        const PlanExecutionReport rep_bridge = RoutingPlanRunner(opt).run(board_bridge, solid);
         CHECK(rep_bridge.ok);
         CHECK(rep_bridge.verdict == PlanVerdict::CompleteClean);
         CHECK(rep_bridge.final_metrics.unrouted_connections == 0);
@@ -1905,14 +2135,14 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
       "options": {
         "strict_sizes": false,
         "no_neckdown_classes": ["Power"],
-        "keep_away": ["RF:CLK"],
-        "layer_cost_multipliers": {"F.Cu": 1.0, "B.Cu": 1.25},
+        "keep_away": [],
+        "layer_cost_multipliers": {},
         "protect_nets": ["GND"],
-        "obstacle_zones": ["ANT1"],
+        "obstacle_zones": [],
         "fab_tier": "standard",
         "fab_escalation": "disclosed_stepdown",
-        "neckdown_um": 800,
-        "clearance_margin_um": 12
+        "neckdown_um": 1000,
+        "clearance_margin_um": 10
       }
     },
     {
@@ -1923,8 +2153,8 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         "planes": ["GND:In1.Cu"],
         "plane_share_um": 1500,
         "plane_solid_nets": ["GND"],
-        "net_currents": ["GND=2.5"],
-        "temp_rise_c": 15,
+        "net_currents": [],
+        "temp_rise_c": 10,
         "stitch_spacing_mm": 0,
         "verify_refill": true,
         "starved_thermal_recovery": false
@@ -2019,6 +2249,7 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
             REQUIRE(restored.ok);
             CHECK(restored.plan.fab_tier == parsed.plan.fab_tier);
             CHECK(restored.plan.no_neckdown_classes == parsed.plan.no_neckdown_classes);
+            CHECK(std::get<VerifyStageParams>(restored.plan.stages.back().params).refill_zones);
         }
         bool saw_planes = false;
         bool saw_route = false;
@@ -2146,6 +2377,7 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         pz.layer = 1;
         pz.layer_name = "In1.Cu";
         pz.clearance_um = 150.0;
+        pz.connect_pads_mode = "yes";
         pz.outline_dsn = {{1000.0, 1000.0}, {119000.0, 1000.0}, {119000.0, 119000.0}, {1000.0, 119000.0}};
         res.power_planes.zones.push_back(pz);
 
@@ -2438,6 +2670,7 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         b.vias[0].layer_to = 3;
         b.vias[0].backdrill_from = 2;
         b.vias[0].backdrill_to = 3;
+        b.vias[0].backdrill_diameter = 450;
         // Put NET_B pad on B.Cu (layer 3) centered at x=10900 with half-width 400 (x in [10500, 11300]):
         //   - distance to 800 um copper (r=400) at x=10000 is 100 um < 200 um clr (would violate if NOT backdrilled!)
         //   - distance to 400 um drill (r=200) at x=10000 is 300 um >= 250 um hole_clearance_um (CLEAN when backdrilled!)
@@ -2821,9 +3054,33 @@ TEST_CASE("Native plans validate stage order, units and input identity before ex
 }
 
 TEST_CASE("Native matching receives the accepted tracks and protects them from cleanup", "[plan_contract]") {
-    const auto pcb = read_kicad_pcb(bare_native_board);
+    const auto pcb = read_kicad_pcb(R"pcb((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "DATA") (net 2 "CLK")
+        (footprint "T:P" (layer "F.Cu") (at 1 2) (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "DATA")))
+        (footprint "T:P" (layer "F.Cu") (at 11 2) (property "Reference" "U2" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "DATA")))
+        (footprint "T:P" (layer "B.Cu") (at 1 4) (property "Reference" "U3" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "B.Cu") (net 2 "CLK")))
+        (footprint "T:P" (layer "B.Cu") (at 11 4) (property "Reference" "U4" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "B.Cu") (net 2 "CLK")))))pcb");
     NativePlanInputs inputs{pcb, {}, {}, {}};
     auto board = bare_plan_board();
+    auto add_pad = [&](int net, int layer, double x, double y, const char* ref) {
+        Pad p;
+        p.net = net;
+        p.ref = ref;
+        p.pin = "1";
+        p.pos = {x, y};
+        p.copper = {{layer, Shape::rect(x - 250.0, y - 250.0, x + 250.0, y + 250.0)}};
+        board.nets[static_cast<std::size_t>(net)].pads.push_back(static_cast<int>(board.pads.size()));
+        board.pads.push_back(std::move(p));
+    };
+    add_pad(0, 0, 1000.0, -2000.0, "U1");
+    add_pad(0, 0, 11000.0, -2000.0, "U2");
+    add_pad(1, 1, 1000.0, -4000.0, "U3");
+    add_pad(1, 1, 11000.0, -4000.0, "U4");
     RouterOptions options;
     RouteResult copper;
     copper.nets.resize(2);

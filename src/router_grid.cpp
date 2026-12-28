@@ -820,9 +820,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                 const RoutedVia& rv = vias[vi];
                 if (rv.padstack < 0 || static_cast<std::size_t>(rv.padstack) >= work_.vias.size()) continue;
                 const ViaPadstack& vps = work_.vias[static_cast<std::size_t>(rv.padstack)];
-                const int lo = std::min(vps.top, vps.bot);
-                const int hi = std::max(vps.top, vps.bot);
-                if (l < lo || l > hi) continue;
+                if (!via_touches_layer(work_, vps, l)) continue;
                 objs.push_back({Shape::circle(rv.pos, 0.5 * std::max(vps.diameter, 1.0)), static_cast<int>(vi)});
             }
             if (objs.empty() || non_via_count == 0) continue;
@@ -4400,14 +4398,8 @@ void GridRouter::build_partial_via_tables() {
             // mode so router, verify_routes(), validate_via_span_rules(), and make_kicad_via() agree.
             if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter) || vp.drill <= 0.0 || !std::isfinite(vp.drill))
                 continue;
-            // Round-2 #5: exclude unclassified legacy DSN partial-span padstacks (top/bot narrower
-            // than full stackup with kind==Through and explicit span unset), while exempting unset
-            // default legacy bounds (top == 0 && bot == 0) which mean full-stack through copper.
-            const bool legacy_unset = (vp.top == 0 && vp.bot == 0);
-            if (vp.kind == ViaKind::Through && vp.layer_from < 0 && vp.layer_to < 0 && !legacy_unset &&
-                (vp.top != 0 || vp.bot != nl_ - 1))
-                continue;
             const LayerSpan raw = resolve_via_span(vp, nl_);
+            if (vp.kind == ViaKind::Through && !raw.is_full_through(nl_)) continue;
             // Restrict full-span through-vias (including backdrilled through-vias) to the net's own
             // assigned padstack (`p.via`) so a net cannot silently borrow another class's smaller via.
             const bool has_backdrill = vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
@@ -4566,11 +4558,8 @@ bool GridRouter::net_has_partial_via_candidate(int net) const {
         const ViaPadstack& vp = b_.vias[ps];
         if (vp.diameter <= 0.0 || !std::isfinite(vp.diameter) || vp.drill <= 0.0 || !std::isfinite(vp.drill))
             continue;
-        const bool legacy_unset = (vp.top == 0 && vp.bot == 0);
-        if (vp.kind == ViaKind::Through && vp.layer_from < 0 && vp.layer_to < 0 && !legacy_unset &&
-            (vp.top != 0 || vp.bot != nl_ - 1))
-            continue;
         const LayerSpan raw = resolve_via_span(vp, nl_);
+        if (vp.kind == ViaKind::Through && !raw.is_full_through(nl_)) continue;
         if (vp.kind == ViaKind::Through && raw.is_full_through(nl_) && static_cast<int>(ps) != bn.via)
             continue;
         const DrillPairRule* matched = match_drill_pair(rules, vp.kind, raw, bn.class_name, nl_);

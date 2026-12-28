@@ -675,8 +675,13 @@ def _pad_inner_box_and_radius(pad: dict[str, Any]) -> tuple[float, float, float]
     return hx, hy, 0.0
 
 
+def _copper_center(pad: dict[str, Any]) -> tuple[float, float]:
+    return pad["copper_x_um"], pad["copper_y_um"]
+
+
 def _world_to_pad_local(wx: float, wy: float, pad: dict[str, Any]) -> tuple[float, float]:
-    return _kicad_rotate_point(wx - pad["x_um"], wy - pad["y_um"], -pad.get("rot_deg", 0.0))
+    cx, cy = _copper_center(pad)
+    return _kicad_rotate_point(wx - cx, wy - cy, -pad.get("rot_deg", 0.0))
 
 
 def _dist_point_to_geom(wx: float, wy: float, geom: dict[str, Any]) -> float:
@@ -811,7 +816,7 @@ def _dist_segment_to_pad(
 def _pad_world_inner_poly_and_r(pad: dict[str, Any]) -> tuple[list[tuple[float, float]], float]:
     ix, iy, cr = _pad_inner_box_and_radius(pad)
     rot = pad.get("rot_deg", 0.0)
-    cx, cy = pad["x_um"], pad["y_um"]
+    cx, cy = _copper_center(pad)
     local = [(-ix, -iy), (ix, -iy), (ix, iy), (-ix, iy)]
     return [
         (cx + rx, cy + ry)
@@ -950,7 +955,7 @@ def fp_graphic_overlaps_pad(geom: dict[str, Any], pad: dict[str, Any], tol_um: f
     if any(_dist_segment_to_pad(pts[k], pts[(k + 1) % n], pad) <= lim for k in range(n)):
         return True
     if geom["filled"]:
-        if _point_in_polygon(pad["x_um"], pad["y_um"], pts):
+        if _point_in_polygon(*_copper_center(pad), pts):
             return True
         if any(_dist_point_to_pad(vx, vy, pad) <= tol_um for vx, vy in pts):
             return True
@@ -977,10 +982,10 @@ def pads_copper_overlap(pa: dict[str, Any], pb: dict[str, Any], tol_um: float = 
     sb = pb.get("custom_anchor_shape", "rect") if pb["pad_shape"] == "custom" else pb["pad_shape"]
     if sa == "circle":
         ra = max(pa["size_x_um"], pa["size_y_um"]) * 0.5
-        return _dist_point_to_pad(pa["x_um"], pa["y_um"], pb) < ra - tol_um
+        return _dist_point_to_pad(*_copper_center(pa), pb) < ra - tol_um
     if sb == "circle":
         rb = max(pb["size_x_um"], pb["size_y_um"]) * 0.5
-        return _dist_point_to_pad(pb["x_um"], pb["y_um"], pa) < rb - tol_um
+        return _dist_point_to_pad(*_copper_center(pb), pa) < rb - tol_um
     for p_oval, p_other, s_oval in ((pa, pb, sa), (pb, pa, sb)):
         if s_oval == "oval":
             hx, hy = p_oval["size_x_um"] * 0.5, p_oval["size_y_um"] * 0.5
@@ -988,8 +993,9 @@ def pads_copper_overlap(pa: dict[str, Any], pb: dict[str, Any], tol_um: float = 
             span = max(hx, hy) - r
             axis = (span, 0.0) if hx >= hy else (0.0, span)
             dx, dy = _kicad_rotate_point(axis[0], axis[1], p_oval.get("rot_deg", 0.0))
-            c0 = (p_oval["x_um"] - dx, p_oval["y_um"] - dy)
-            c1 = (p_oval["x_um"] + dx, p_oval["y_um"] + dy)
+            cx, cy = _copper_center(p_oval)
+            c0 = (cx - dx, cy - dy)
+            c1 = (cx + dx, cy + dy)
             return _dist_segment_to_pad(c0, c1, p_other) < r - tol_um
     poly_a, cr_a = _pad_world_inner_poly_and_r(pa)
     poly_b, cr_b = _pad_world_inner_poly_and_r(pb)
@@ -998,7 +1004,7 @@ def pads_copper_overlap(pa: dict[str, Any], pb: dict[str, Any], tol_um: float = 
         return dist < cr_a + cr_b - tol_um
     if dist > 0.0:
         return False
-    if math.hypot(pa["x_um"] - pb["x_um"], pa["y_um"] - pb["y_um"]) <= 1.0:
+    if math.dist(_copper_center(pa), _copper_center(pb)) <= 1.0:
         return True
     shrunk_a = dict(pa, size_x_um=max(0.0, pa["size_x_um"] - 2.0 * tol_um), size_y_um=max(0.0, pa["size_y_um"] - 2.0 * tol_um))
     sp_a, _ = _pad_world_inner_poly_and_r(shrunk_a)
@@ -1356,7 +1362,7 @@ def extract_native_board(
                     if prims_node is not None:
                         for pchild in prims_node.items[1:]:
                             if pchild.is_list and pchild.head() in _PRIM_GRAPHIC_HEADS:
-                                pg = _extract_graphic_geom(pchild, wx, wy, prot)
+                                pg = _extract_graphic_geom(pchild, cx_um, cy_um, prot)
                                 if pg is not None:
                                     custom_primitives.append(pg)
 
@@ -1510,7 +1516,7 @@ def extract_native_board(
                 if not shared:
                     continue
                 if pads_copper_overlap(pa, pb, tol_um=0.5):
-                    dist_um = round(math.hypot(pa["x_um"] - pb["x_um"], pa["y_um"] - pb["y_um"]), 3)
+                    dist_um = round(math.dist(_copper_center(pa), _copper_center(pb)), 3)
                     a_id = f"{pa['ref']}-{pa['pad_number']}"
                     b_id = f"{pb['ref']}-{pb['pad_number']}"
                     if a_id > b_id:
@@ -2271,6 +2277,8 @@ def _unit_to_um(unit: str) -> float:
         return 1.0
     if u == "mm":
         return 1000.0
+    if u == "cm":
+        return 10000.0
     if u == "mil":
         return 25.4
     if u == "inch":
@@ -2351,7 +2359,7 @@ def _transform_padstack_world(
     kinds: set[str] = set()
     xs: list[float] = []
     ys: list[float] = []
-    per_layer_kinds: dict[str, set[str]] = defaultdict(set)
+    per_layer_shapes: dict[str, list[dict[str, Any]]] = defaultdict(list)
     per_layer_xs: dict[str, list[float]] = defaultdict(list)
     per_layer_ys: dict[str, list[float]] = defaultdict(list)
 
@@ -2368,9 +2376,9 @@ def _transform_padstack_world(
         for lname in target_layers:
             if lname not in layers:
                 layers.append(lname)
-            per_layer_kinds[lname].add(sh["kind"])
         kinds.add(sh["kind"])
         pr = sh["pad_r_um"]
+        points = []
         sh_xs: list[float] = []
         sh_ys: list[float] = []
         for sx, sy in sh["local_pts"]:
@@ -2381,11 +2389,13 @@ def _transform_padstack_world(
             wx, wy = _dsn_rotate_point(mx, ly, comp_rot)
             kx = px + wx
             ky = -(py + wy)
+            points.append((kx, ky))
             sh_xs.extend((kx - pr, kx + pr))
             sh_ys.extend((ky - pr, ky + pr))
         xs.extend(sh_xs)
         ys.extend(sh_ys)
         for lname in target_layers:
+            per_layer_shapes[lname].append({"kind": sh["kind"], "points": points, "radius": pr})
             per_layer_xs[lname].extend(sh_xs)
             per_layer_ys[lname].extend(sh_ys)
 
@@ -2394,7 +2404,8 @@ def _transform_padstack_world(
         lxs = per_layer_xs[lname]
         lys = per_layer_ys[lname]
         per_layer[lname] = {
-            "kinds": sorted(per_layer_kinds[lname]),
+            "kinds": sorted({sh["kind"] for sh in per_layer_shapes[lname]}),
+            "shapes": per_layer_shapes[lname],
             "bbox": (min(lxs), min(lys), max(lxs), max(lys)) if lxs else None,
         }
 
@@ -2581,29 +2592,20 @@ def extract_dsn_summary(dsn_text: str) -> dict[str, Any]:
                             ps_name = atoms[0]
                             vx = float(atoms[1]) * scale_um
                             vy = -float(atoms[2]) * scale_um
-                            ps_shapes = padstacks.get(ps_name)
-                            via_size: Optional[float] = None
-                            via_layers: Optional[list[str]] = None
-                            if ps_shapes:
-                                dias = [s["diameter_um"] for s in ps_shapes if s.get("diameter_um")]
-                                via_size = round(max(dias), 3) if dias else None
-                                vls: list[str] = []
-                                for s in ps_shapes:
-                                    l = s["layer"]
-                                    if l in ("signal", "pcb"):
-                                        for cl in copper_layers:
-                                            if cl not in vls:
-                                                vls.append(cl)
-                                    elif l not in vls:
-                                        vls.append(l)
-                                via_layers = vls
+                            copper = _transform_padstack_world(
+                                padstacks.get(ps_name, []), copper_layers, vx, -vy, False, 0, 0, 0, 0
+                            )
+                            # KiCad encodes the drill in Via[top-bottom]_diameter:drill_unit.
+                            drill = re.search(r":([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)_(um|mm|cm|mil|inch)$",
+                                              ps_name, re.I)
                             wiring_vias.append({
                                 "x_um": round(vx, 3),
                                 "y_um": round(vy, 3),
                                 "net": vnet,
                                 "padstack": ps_name,
-                                "size_um": via_size,
-                                "span_layers": via_layers,
+                                "per_layer": copper["per_layer"],
+                                "drill_um": float(drill[1]) * _unit_to_um(drill[2]) if drill else None,
+                                "span_layers": copper["layers"] or None,
                             })
                         except ValueError:
                             pass
@@ -2692,6 +2694,103 @@ def _shape_compatible(nat_shape: str, nat_sx: float, nat_sy: float, dsn_kinds: l
     return True
 
 
+def _placed_outline_matches(pad: dict[str, Any], shapes: list[dict[str, Any]]) -> Optional[bool]:
+    """Compare the placed copper boundary. None means that the outline is unsupported."""
+    kind = pad["pad_shape"]
+    if len(shapes) != 1 or kind not in ("rect", "roundrect", "oval", "circle"):
+        return None
+    shape = shapes[0]
+    hx, hy = pad["size_x_um"] / 2, pad["size_y_um"] / 2
+    pts = [_world_to_pad_local(x, y, pad) for x, y in shape["points"]]
+    # Limit the boundary tolerance to 5% of the smaller pad dimension on small pads.
+    tol = min(PAD_SIZE_TOL_UM, 0.1 * min(hx, hy))
+    if shape["kind"] == "circle":
+        # A circle has a unique outline for a given center and diameter.
+        return kind == "circle" or (kind == "oval" and abs(hx - hy) <= tol)
+    ix, iy, r = _pad_inner_box_and_radius(pad)
+    if kind == "oval":
+        r = min(hx, hy)
+        ix, iy = hx - r, hy - r
+    if shape["kind"] == "path":
+        if kind != "oval" or len(pts) != 2:
+            return None
+        ends = [(-ix, -iy), (ix, iy)]
+        return (abs(shape["radius"] - r) <= tol and
+                any(all(math.dist(a, b) <= tol for a, b in zip(order, ends)) for order in (pts, pts[::-1])))
+    if shape["radius"] != 0:
+        return None
+    if not _point_in_polygon(0, 0, pts):
+        return False
+
+    # The native shape is convex. Every vertex must lie inside its outer tolerance
+    # boundary. No edge can cross the inner boundary, even between valid vertices.
+    inset = max(0.0, tol - r)
+    for i, (x, y) in enumerate(pts):
+        if math.hypot(max(0, abs(x) - ix), max(0, abs(y) - iy)) > r + tol:
+            return False
+        d = _dist_segment_to_aabb(pts[i - 1], (x, y), ix - inset, iy - inset)
+        if d <= max(0.0, r - tol):
+            return False
+    return True
+
+
+def _track_covered(track: dict[str, Any], candidates: list[dict[str, Any]]) -> bool:
+    """Project equal-width copper onto the track and check the union of its intervals."""
+    x, y = track["x0_um"], track["y0_um"]
+    dx, dy = track["x1_um"] - x, track["y1_um"] - y
+    length = math.hypot(dx, dy)
+    ux, uy = (dx / length, dy / length) if length else (0, 0)
+    intervals = []
+    for s in candidates:
+        if abs(track["width_um"] - s["width_um"]) > WIRE_WIDTH_TOL_UM:
+            continue
+        tol = WIRE_ARC_TOL_UM if track.get("arc") or s.get("arc") else WIRE_POS_TOL_UM
+        # A sub-micron track can round to a single DSN point (StickHub).
+        if length <= 1.0:
+            if all(_dist_point_segment(px, py, s["x0_um"], s["y0_um"], s["x1_um"], s["y1_um"]) <= tol
+                   for px, py in ((x, y), (x + dx, y + dy))):
+                return True
+            continue
+        ax, ay = s["x0_um"] - x, s["y0_um"] - y
+        bx, by = s["x1_um"] - x, s["y1_um"] - y
+        # Clip each candidate to the strip around the track before projection.
+        h0, h1 = ay * ux - ax * uy, by * ux - bx * uy
+        if min(h0, h1) > tol or max(h0, h1) < -tol:
+            continue
+        a, b = ax * ux + ay * uy, bx * ux + by * uy
+        if abs(h0) > tol or abs(h1) > tol:
+            slope = (b - a) / (h1 - h0)
+            a += (max(-tol, min(tol, h0)) - h0) * slope
+            b += (max(-tol, min(tol, h1)) - h1) * slope
+        if a > b:
+            a, b = b, a
+        if a < b and a < length and b > 0:
+            # Only the endpoints can use the full placement tolerance. Interior
+            # joins must meet to within one micron of DSN coordinate precision.
+            intervals.append((0.0 if a <= tol else a, length if b >= length - tol else b))
+    end = 0.0
+    for start, stop in sorted(intervals):
+        if start > end + 1.0:
+            break
+        end = max(end, stop)
+        if end >= length:
+            return True
+    return False
+
+
+def _arc_chords(arc: dict[str, Any]) -> list[dict[str, Any]]:
+    # Keep the maximum chord error below the straight-track tolerance.
+    params = _arc_circle_params(*arc["pts_um"])
+    steps = 16
+    if params:
+        _, _, radius, _, sweep = params
+        steps = max(steps, math.ceil(abs(sweep) * math.sqrt(radius / (8 * WIRE_POS_TOL_UM))))
+    pts = _sample_arc_world(*arc["pts_um"], steps=steps)
+    return [{"x0_um": a[0], "y0_um": a[1], "x1_um": b[0], "y1_um": b[1],
+             "width_um": arc["width_um"], "arc": True}
+            for a, b in zip(pts, pts[1:])]
+
+
 def _compare_full_board_wiring(
     native: dict[str, Any], dsn: dict[str, Any], layer_map: dict[str, str]
 ) -> dict[str, Any]:
@@ -2717,7 +2816,9 @@ def _compare_full_board_wiring(
 
     mismatches: list[str] = []
 
-    # 1. Via count, position, diameter, and layer span parity
+    unchecked_drills: set[str] = set()
+
+    # 1. Via count, position, diameter, drill, and layer span parity
     if len(nat_vias) != len(dsn_vias):
         mismatches.append(f"via count mismatch: native={len(nat_vias)} dsn={len(dsn_vias)}")
     elif nat_vias:
@@ -2736,13 +2837,22 @@ def _compare_full_board_wiring(
                 if delta > WIRE_POS_TOL_UM:
                     mismatches.append(f"via position delta on net '{nname}': {delta:.1f} um")
                     break
-                if nv["size_um"] > 0.0:
-                    if dv["size_um"] is None:
-                        mismatches.append(f"unresolved DSN via padstack size on net '{nname}' (padstack '{dv['padstack']}')")
-                        break
-                    if abs(dv["size_um"] - nv["size_um"]) > VIA_SIZE_TOL_UM:
-                        mismatches.append(f"via size mismatch on net '{nname}': native={nv['size_um']} dsn={dv['size_um']} um")
-                        break
+                if dv["drill_um"] is None or nv["drill_um"] <= 0:
+                    unchecked_drills.add(dv["padstack"])
+                elif abs(dv["drill_um"] - nv["drill_um"]) > VIA_SIZE_TOL_UM:
+                    mismatches.append(f"via drill mismatch on net '{nname}': native={nv['drill_um']} dsn={dv['drill_um']} um")
+                    break
+                for layer, info in dv["per_layer"].items():
+                    for shape in info["shapes"]:
+                        if (shape["kind"] != "circle" or
+                                math.dist(shape["points"][0], (nv["x_um"], nv["y_um"])) > WIRE_POS_TOL_UM):
+                            mismatches.append(f"via copper mismatch on net '{nname}' layer '{layer}'")
+                            break
+                        diameter = 2 * shape["radius"]
+                        if abs(diameter - nv["size_um"]) > VIA_SIZE_TOL_UM:
+                            mismatches.append(f"via size mismatch on net '{nname}' layer '{layer}': "
+                                              f"native={nv['size_um']} dsn={diameter} um")
+                            break
                 if nv["span_layers"]:
                     if dv["span_layers"] is None:
                         mismatches.append(f"unresolved DSN via padstack span on net '{nname}' (padstack '{dv['padstack']}')")
@@ -2822,49 +2932,20 @@ def _compare_full_board_wiring(
             mismatches.append(f"wire length mismatch on net '{net}' layer '{layer}': native={nat_len:.1f} dsn={dsn_len:.1f} um")
             continue
 
-        # Straight-segment coverage & width checks remain active even on arc-bearing nets/layers.
-        for ns in nsegs:
-            mx = 0.5 * (ns["x0_um"] + ns["x1_um"])
-            my = 0.5 * (ns["y0_um"] + ns["y1_um"])
-            best_d = float("inf")
-            best_d_same_w = float("inf")
-            for ds in dsegs:
-                d = _dist_point_segment(mx, my, ds["x0_um"], ds["y0_um"], ds["x1_um"], ds["y1_um"])
-                if d < best_d:
-                    best_d = d
-                if abs(ns["width_um"] - ds["width_um"]) <= WIRE_WIDTH_TOL_UM and d < best_d_same_w:
-                    best_d_same_w = d
-                    if best_d_same_w <= 1.0:
-                        break
-            if best_d > WIRE_POS_TOL_UM:
-                mismatches.append(f"missing native track on net '{net}' layer '{layer}' (nearest DSN {best_d:.1f} um)")
-                break
-            if best_d_same_w > WIRE_POS_TOL_UM:
-                mismatches.append(f"track width mismatch on net '{net}' layer '{layer}' (native {ns['width_um']} um)")
-                break
-
-        # Arc midpoint coverage & width checks against DSN tessellation.
-        for na in narcs:
-            amx, amy = na["pts_um"][1]
-            best_d = float("inf")
-            best_d_same_w = float("inf")
-            for ds in dsegs:
-                d = _dist_point_segment(amx, amy, ds["x0_um"], ds["y0_um"], ds["x1_um"], ds["y1_um"])
-                if d < best_d:
-                    best_d = d
-                if abs(na["width_um"] - ds["width_um"]) <= WIRE_WIDTH_TOL_UM and d < best_d_same_w:
-                    best_d_same_w = d
-                    if best_d_same_w <= 1.0:
-                        break
-            if best_d > WIRE_ARC_TOL_UM:
-                mismatches.append(f"missing native arc on net '{net}' layer '{layer}' (nearest DSN {best_d:.1f} um)")
-                break
-            if best_d_same_w > WIRE_ARC_TOL_UM:
-                mismatches.append(f"arc width mismatch on net '{net}' layer '{layer}' (native {na['width_um']} um)")
+        # Check both directions. A DSN split or reversal must preserve every width interval.
+        chords = [chord for arc in narcs for chord in _arc_chords(arc)]
+        for label, tracks, peers in (
+            ("native track", nsegs, dsegs),
+            ("native arc", chords, dsegs),
+            ("DSN track", dsegs, nsegs + chords),
+        ):
+            if any(not _track_covered(track, peers) for track in tracks):
+                mismatches.append(f"{label} coverage or width mismatch on net '{net}' layer '{layer}'")
                 break
 
     return {
         "wiring_mode": "full_board_dsn",
+        "unchecked_via_drills": sorted(unchecked_drills),
         "wiring_parity_checked": True,
         "wiring_parity_ok": not mismatches,
         "wiring_unchecked_reason": None,
@@ -2886,12 +2967,17 @@ def _resolve_pro_net_class(pro: dict[str, Any], native_net_name: str) -> Optiona
     for pat in pro["netclass_patterns"]:
         if fnmatch.fnmatchcase(native_net_name, pat["pattern"]) and pat["netclass"] in by_name:
             matched.append(by_name[pat["netclass"]])
-    if not matched and "Default" in by_name:
+    matched.sort(key=lambda c: (c["priority"], c["name"]))
+    if "Default" in by_name:
         matched.append(by_name["Default"])
     if not matched:
         return None
-    matched.sort(key=lambda c: (c["priority"], c["name"]))
-    return matched[0]
+    # Each property comes from the first class that specifies it.
+    effective = {}
+    for cls in matched:
+        for key, value in cls.items():
+            effective.setdefault(key, value)
+    return effective
 
 
 def _compare_effective_rules(
@@ -3102,11 +3188,13 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
             })
 
     # Placed pad world position + per-layer padstack copper geometry parity
-    pad_pos_checked = dsn["has_library_geometry"]
+    missing_placement = bool(native_pad_records) and not dsn["pin_placements"]
+    pad_pos_checked = dsn["has_library_geometry"] and not missing_placement
     # Always validate padstack resolution & geometry whenever placed pins exist (never skip if all fail to resolve).
     pad_geom_checked = pad_pos_checked
     pad_pos_mismatches: list[dict[str, Any]] = []
     pad_geom_mismatches: list[dict[str, Any]] = []
+    unchecked_outlines: list[str] = []
     max_pad_pos_delta_um = 0.0
     if pad_pos_checked:
         for key in sorted(native_pad_records):
@@ -3143,8 +3231,11 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
                     for raw_l, info in (dg.get("per_layer") or {}).items():
                         canon = layer_map.get(raw_l, raw_l)
                         if canon not in dsn_per_layer:
-                            dsn_per_layer[canon] = {"kinds": list(info["kinds"]), "bbox": info["bbox"]}
+                            dsn_per_layer[canon] = {
+                                "kinds": list(info["kinds"]), "bbox": info["bbox"], "shapes": list(info["shapes"])
+                            }
                         else:
+                            dsn_per_layer[canon]["shapes"].extend(info["shapes"])
                             dsn_per_layer[canon]["kinds"] = sorted(set(dsn_per_layer[canon]["kinds"]) | set(info["kinds"]))
                             if info["bbox"] is not None:
                                 prev_b = dsn_per_layer[canon]["bbox"]
@@ -3195,6 +3286,15 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
                                 "reason": f"layer {cl} copper centre delta={cdelta:.1f} um",
                             })
                             break
+                        outline = _placed_outline_matches(np, linfo["shapes"])
+                        if outline is None:
+                            unchecked_outlines.append(f"{key[1]}-{key[2]} {cl} ({np['pad_shape']})")
+                        elif not outline:
+                            pad_geom_mismatches.append({
+                                "net": key[0], "pad": f"{key[1]}-{key[2]}",
+                                "reason": f"layer {cl} copper outline mismatch",
+                            })
+                            break
 
     layer_parity_ok = (
         native["copper_layers"] == dsn["copper_layers"]
@@ -3203,6 +3303,8 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
     net_parity_ok = not only_native_nets and not only_dsn_nets
     pad_parity_ok = not pad_mismatches
     pad_position_parity_ok: Optional[bool] = (not pad_pos_mismatches) if pad_pos_checked else None
+    if unchecked_outlines and not pad_geom_mismatches:
+        pad_geom_checked = False
     pad_geometry_parity_ok: Optional[bool] = (not pad_geom_mismatches) if pad_geom_checked else None
 
     wiring = _compare_full_board_wiring(native, dsn, layer_map)
@@ -3213,6 +3315,7 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
         layer_parity_ok
         and net_parity_ok
         and pad_parity_ok
+        and not missing_placement
         and (pad_position_parity_ok is not False)
         and (pad_geometry_parity_ok is not False)
         and (wiring["wiring_parity_ok"] is not False)
@@ -3237,10 +3340,12 @@ def compare_native_vs_dsn(native: dict[str, Any], dsn: dict[str, Any]) -> dict[s
         "dsn_pins": dsn["pins_total"],
         "pad_mismatches": pad_mismatches,
         "pad_position_parity_checked": pad_pos_checked,
+        "pad_position_unchecked_reason": "missing_placement_or_image" if missing_placement else None,
         "pad_position_parity_ok": pad_position_parity_ok,
         "max_pad_pos_delta_um": round(max_pad_pos_delta_um, 3) if pad_pos_checked else None,
         "pad_position_mismatches": pad_pos_mismatches[:20],
         "pad_geometry_parity_checked": pad_geom_checked,
+        "unchecked_pad_outlines": unchecked_outlines,
         "pad_geometry_parity_ok": pad_geometry_parity_ok,
         "pad_geometry_mismatches": pad_geom_mismatches[:20],
         "structural_deltas": {
@@ -3438,7 +3543,13 @@ def format_markdown_table(report: dict[str, Any]) -> str:
             drc_cell = "skipped"
         dsn = r["dsn_parity"]
         if dsn.get("compared"):
-            dsn_cell = f"{'PASS' if dsn['overall_ok'] else 'FAIL'} ({dsn['dsn_nets']}/{dsn['dsn_pins']})"
+            status = "PASS" if dsn["overall_ok"] else "FAIL"
+            if dsn.get("pad_position_unchecked_reason"):
+                status = "INCOMPLETE"
+            elif dsn["overall_ok"] and (dsn.get("unchecked_pad_outlines") or
+                                        dsn["existing_copper"].get("unchecked_via_drills")):
+                status = "PARTIAL"
+            dsn_cell = f"{status} ({dsn['dsn_nets']}/{dsn['dsn_pins']})"
             sd = dsn["structural_deltas"]
             deltas = []
             if sd["dsn_at_mangled_pin_count"]:

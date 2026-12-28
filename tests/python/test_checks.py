@@ -1594,6 +1594,22 @@ class ClangTidyDatabase(unittest.TestCase):
             })
         return entries
 
+    def test_gui_source_and_header_use_one_command_with_imgui_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            self._make_tree(root)
+            db = self._sample_db(root)
+            gui = db[-1]
+            # A target without ImGui precedes the app and a second GUI target.
+            other = dict(gui, command=f'clang++ -I"{root.as_posix()}/src" -c "{gui["file"]}"')
+            result = ctdb.build_database([other, *db, gui], root, ["src/gui_app.cpp", "src/gui_app.hpp"])
+            source, header = result
+            self.assertEqual(source, gui)
+            for entry in (source, header):
+                incs = ctdb.include_dirs(ctdb.entry_args(entry), entry["directory"])
+                self.assertIn(root / "third_party/imgui", incs)
+                self.assertIn(root / "third_party/imgui/backends", incs)
+
     def test_maps_gui_headers_test_headers_and_standalone_files(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d).resolve()

@@ -301,7 +301,7 @@ struct NetlessPadObstacle {
     std::string uuid;
     std::string pad_type;  // "smd", "thru_hole", "np_thru_hole", "connect"
     Vec2 position_um;
-    Vec2 hole_position_um;    // world drill center (accounts for KiCad (drill ... (offset x y)))
+    Vec2 hole_position_um;    // World drill center at (at ...). The offset moves only the copper.
     Shape copper_shape;
     std::vector<Shape> custom_copper;
     Box copper_bbox_um;
@@ -539,6 +539,11 @@ public:
     DruRuleEngine(const DruRuleEngine&) = delete;
     DruRuleEngine& operator=(const DruRuleEngine&) = delete;
 
+    // KiCad checks each track separately. An unknown scope gives no result.
+    static std::optional<bool> pair_track_matches(const KiCadPcb& pcb, const KiCadDesignRules& rules,
+                                                  const KiCadDruRule& rule, const DiffPairIntent& pair,
+                                                  const KiCadSegment& track);
+
     // Compile all board rules, net classes, .kicad_dru rules, zones/rule-areas,
     // pad overrides, mask openings, netless pads/mounting holes, Kelvin groups,
     // and policy controls into deterministic pre-compiled lookup tables.
@@ -621,6 +626,8 @@ public:
 
     // Spatial rule-area and keepout queries
     std::size_t rule_area_count() const;
+    bool has_rule_area(const std::string& pattern, int layer_idx = -1) const;
+    bool rule_areas_overlap(const std::string& first, const std::string& second, int layer_idx) const;
     std::vector<int> rule_areas_containing_point(Vec2 p, int layer_idx = -1) const;
     std::vector<int> rule_areas_intersecting_segment(Vec2 a, Vec2 b, int layer_idx = -1) const;
     bool point_in_rule_area(Vec2 p, std::string_view area_name, int layer_idx = -1) const;

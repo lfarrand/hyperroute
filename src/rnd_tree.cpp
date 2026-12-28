@@ -36,12 +36,6 @@ double snap_to_dsn(double v, double upu) {
     return v;
 }
 
-bool via_spans_layer(const ViaPadstack& vp, int layer) {
-    const int lo = std::min(vp.top, vp.bot);
-    const int hi = std::max(vp.top, vp.bot);
-    return layer >= lo && layer <= hi;
-}
-
 // Compute reachable signal layers for a 2-terminal connection and whether its net can switch
 // layers between hops using `Net::via`.
 void compute_conn_layer_constraints(const Board& board, int net_idx, int pad_a_idx, int pad_b_idx,
@@ -56,12 +50,8 @@ void compute_conn_layer_constraints(const Board& board, int net_idx, int pad_a_i
     const Pad& pad_b = board.pads[static_cast<std::size_t>(pad_b_idx)];
 
     const bool has_via = net.via >= 0 && net.via < static_cast<int>(board.vias.size());
-    const int v_lo = has_via ? std::min(board.vias[static_cast<std::size_t>(net.via)].top,
-                                        board.vias[static_cast<std::size_t>(net.via)].bot)
-                             : 1;
-    const int v_hi = has_via ? std::max(board.vias[static_cast<std::size_t>(net.via)].top,
-                                        board.vias[static_cast<std::size_t>(net.via)].bot)
-                             : 0;
+    const auto [v_lo, v_hi] = has_via ? effective_via_span(board, board.vias[static_cast<std::size_t>(net.via)])
+                                      : LayerSpan{1, 0};
 
     auto pad_touches_layer = [&](const Pad& pad, int l) {
         if (pad.copper.empty()) return true;
@@ -464,7 +454,7 @@ bool fragment_reaches_portal(const Board& board, const RndFragmentRoute& route, 
     for (const auto& v : route.vias) {
         if (v.padstack < 0 || v.padstack >= static_cast<int>(board.vias.size())) continue;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
-        if (!via_spans_layer(vp, portal.layer)) continue;
+        if (!via_touches_layer(board, vp, portal.layer)) continue;
         const double r = 0.5 * vp.diameter;
         if (norm(v.pos - portal.pos) <= r + kZeroGap) return true;
     }
@@ -579,19 +569,16 @@ int count_routed_connections_exact(const Board& board, int net_idx, const NetRou
     };
 
     const int nl = static_cast<int>(board.layers.size());
-    auto append_via_items = [&](std::vector<CopperItem>& items, int& next_via_group, int padstack, Vec2 pos) {
+    auto append_via_items = [&](std::vector<CopperItem>& items, int& next_via_group, int padstack, Vec2 pos,
+                                const FixedVia* fixed = nullptr) {
         if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return;
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(padstack)];
         const double r = 0.5 * vp.diameter;
-        int lo = std::min(vp.top, vp.bot);
-        int hi = std::max(vp.top, vp.bot);
-        if (nl > 0) {
-            lo = std::clamp(lo, 0, nl - 1);
-            hi = std::clamp(hi, 0, nl - 1);
-        }
+        const auto span = fixed ? effective_via_span(board, *fixed) : effective_via_span(board, vp);
+        if (!span.valid(nl)) return;
         const int vg = next_via_group++;
         const Shape disk = Shape::circle(pos, r);
-        for (int l = lo; l <= hi; ++l) items.push_back({l, disk, -1, vg});
+        for (int l = span.from; l <= span.to; ++l) items.push_back({l, disk, -1, vg});
     };
 
     auto append_fixed_wire_items = [&](std::vector<CopperItem>& items, const FixedWire& w) {
@@ -692,7 +679,7 @@ int count_routed_connections_exact(const Board& board, int net_idx, const NetRou
     for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
         if (i < res.fixed_via_removed.size() && res.fixed_via_removed[i]) continue;
         const FixedVia& fv = board.fixed_vias[i];
-        if (fv.net == net_idx) append_via_items(items, next_via_group, fv.padstack, fv.pos);
+        if (fv.net == net_idx) append_via_items(items, next_via_group, fv.padstack, fv.pos, &fv);
     }
     if (items.size() > pad_item_count) out_existing = score_items(items, next_via_group);
 
@@ -1830,7 +1817,7 @@ RndStitchResult stitch_rnd_fragments(const Board& board, const RndDecomposition&
         auto via_span_width = [&](int padstack) {
             if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return 0;
             const auto& vp = board.vias[static_cast<std::size_t>(padstack)];
-            return std::abs(vp.bot - vp.top) + 1;
+            return effective_via_span(board, vp).layer_step() + 1;
         };
         auto via_diam = [&](int padstack) {
             if (padstack < 0 || padstack >= static_cast<int>(board.vias.size())) return 0.0;
@@ -1859,8 +1846,8 @@ RndStitchResult stitch_rnd_fragments(const Board& board, const RndDecomposition&
                     k.padstack >= 0 && k.padstack < static_cast<int>(board.vias.size())) {
                     const auto& vp = board.vias[static_cast<std::size_t>(v.padstack)];
                     const auto& kp = board.vias[static_cast<std::size_t>(k.padstack)];
-                    const int v_lo = std::min(vp.top, vp.bot), v_hi = std::max(vp.top, vp.bot);
-                    const int k_lo = std::min(kp.top, kp.bot), k_hi = std::max(kp.top, kp.bot);
+                    const auto [v_lo, v_hi] = effective_via_span(board, vp);
+                    const auto [k_lo, k_hi] = effective_via_span(board, kp);
                     if (k_lo <= v_lo && k_hi >= v_hi && kp.diameter >= vp.diameter - kZeroGap) {
                         dup = true;
                         break;

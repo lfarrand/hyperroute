@@ -1,0 +1,114 @@
+{
+  "boards": [
+    {
+      "board_id": "P01",
+      "candidates": [
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "A",
+          "seconds": null
+        },
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "B",
+          "seconds": null
+        }
+      ],
+      "preference": null
+    },
+    {
+      "board_id": "P02",
+      "candidates": [
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "A",
+          "seconds": null
+        },
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "B",
+          "seconds": null
+        }
+      ],
+      "preference": null
+    },
+    {
+      "board_id": "P03",
+      "candidates": [
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "A",
+          "seconds": null
+        },
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "B",
+          "seconds": null
+        }
+      ],
+      "preference": null
+    },
+    {
+      "board_id": "P04",
+      "candidates": [
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "A",
+          "seconds": null
+        },
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "B",
+          "seconds": null
+        }
+      ],
+      "preference": null
+    },
+    {
+      "board_id": "P05",
+      "candidates": [
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "A",
+          "seconds": null
+        },
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "B",
+          "seconds": null
+        }
+      ],
+      "preference": null
+    },
+    {
+      "board_id": "P06",
+      "candidates": [
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "A",
+          "seconds": null
+        },
+        {
+          "completed_at": null,
+          "edits": null,
+          "label": "B",
+          "seconds": null
+        }
+      ],
+      "preference": null
+    }
+  ],
+  "packet_sha256": null,
+  "reviewer_id": null
+}

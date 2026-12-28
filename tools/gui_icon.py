@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Generate the HyperRoute desktop GUI application icon (multi-resolution .ico).
+"""Generate the HyperRoute desktop GUI application icon.
 
   python3 tools/gui_icon.py [OUTPUT_ICO]      default: src/gui_icon.ico
+  python3 tools/gui_icon.py --iconset DIR     write macOS PNGs for iconutil
 
 Draws the copper-trace and two-via-pads emblem matching GuiApp::draw_brand_icon
 in src/gui_app.cpp using only the Python standard library. Produces a Windows
 .ico containing 32-bit BGRA DIB images (16, 24, 32, 48, 64) and a 256x256 PNG
 image for Explorer, taskbar, Alt+Tab, and window titlebars.
 """
+import argparse
 import math
 import os
+from pathlib import Path
 import struct
 import sys
 import zlib
@@ -325,9 +328,29 @@ def parse_ico(data):
     return entries
 
 
+def write_iconset(directory):
+    """Write the standard and Retina representations that macOS iconutil expects."""
+    directory.mkdir(parents=True, exist_ok=True)
+    images = {}
+    for size in (16, 32, 128, 256, 512):
+        for scale, suffix in ((1, ""), (2, "@2x")):
+            pixels = size * scale
+            if pixels not in images:
+                images[pixels] = png_bytes(pixels)
+            (directory / f"icon_{size}x{size}{suffix}.png").write_bytes(images[pixels])
+
+
 def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("ico", nargs="?")
+    output.add_argument("--iconset", type=Path)
+    args = parser.parse_args(argv)
+    if args.iconset:
+        write_iconset(args.iconset)
+        return 0
     here = os.path.dirname(os.path.abspath(__file__))
-    out_path = argv[0] if argv else os.path.join(here, "..", "src", "gui_icon.ico")
+    out_path = args.ico or os.path.join(here, "..", "src", "gui_icon.ico")
     data = ico_bytes()
     with open(out_path, "wb") as f:
         f.write(data)

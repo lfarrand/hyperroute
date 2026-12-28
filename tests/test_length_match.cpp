@@ -84,6 +84,7 @@ struct LmBoardBuilder {
 
     std::string build() const {
         std::ostringstream os;
+        os.precision(10);
         os << "(kicad_pcb\n";
         os << "\t(version 20260206)\n";
         os << "\t(generator \"pcbnew\")\n";
@@ -514,7 +515,7 @@ TEST_CASE("length_match: pad die_length, die_delay, and stackup via-barrel delay
     const auto arc_result = match_board_lengths(read_kicad_pcb(inner_text), nullptr, opts);
     REQUIRE(arc_result.groups.size() == 1);
     const auto& arc_chain = arc_result.groups.front().members.at(0).chain;
-    CHECK(arc_chain.copper_length_um == Approx(10000 + 3750 * std::acos(-1.0)));
+    CHECK(arc_chain.copper_length_um == Approx(10000 + 2500 * std::acos(-1.0)).margin(0.1));
     CHECK(arc_chain.via_barrel_length_um == Approx(235.0));
     const double expected_via_ps = 1565.0 * std::sqrt(4.3) / 299.792458;
     CHECK(ma.chain.via_barrel_delay_ps == Approx(expected_via_ps).margin(0.05));
@@ -552,7 +553,7 @@ TEST_CASE("length_match: cross-series resistor and capacitor end-to-end chain ma
     bb.segs.push_back({12.5, 25.0, 20.5, 25.0, 0.20, "F.Cu", "TX1_AC"});
 
     // Decoupling cap C2 from TX1 to GND must NOT pull GND into Chain 1!
-    bb.pads.push_back({"C2", "1", 11.0, 28.0, "F.Cu", "TX1"});
+    bb.pads.push_back({"C2", "1", 9.0, 25.0, "F.Cu", "TX1"});
     bb.pads.push_back({"C2", "2", 12.5, 28.0, "F.Cu", "GND"});
 
     const KiCadPcb pcb = read_kicad_pcb(bb.build());
@@ -991,6 +992,43 @@ TEST_CASE("length_match: CLI --match-lengths, --time-matching, --length-group, -
         CHECK_THAT(o, ContainsSubstring("\"DDR3_byte_lane_0\""));
     }
 
+    // The board output must leave the complete report on stdout.
+    {
+        auto [code, o, e] = run({"--match-lengths", in_pcb, "--output", td.at("stdout.kicad_pcb")});
+        CHECK(code == kExitOk);
+        REQUIRE_FALSE(o.empty());
+        CHECK(o.front() == '{');
+        CHECK_THAT(o, ContainsSubstring("\"shortfall_mm\""));
+    }
+
+    // Protect the group file and both companion files, including hard links.
+    {
+        const auto link = td.at("alias.json");
+        fs::create_hard_link(grp_json, link);
+        for (const auto& path : {grp_json, link, td.at("board.kicad_pro"), td.at("board.kicad_dru")}) {
+            CAPTURE(path);
+            auto [code, o, e] = run({"--match-lengths", in_pcb, "--length-group", "@" + grp_json,
+                                     "--length-report", path});
+            CHECK(code == kExitUsage);
+            CHECK_THAT(e, ContainsSubstring("--length-report"));
+        }
+        CHECK(fs::equivalent(link, grp_json));
+        CHECK_FALSE(fs::exists(td.at("board.kicad_pro")));
+        CHECK_FALSE(fs::exists(td.at("board.kicad_dru")));
+    }
+
+    // A failure report also protects each input. Do not write a board for invalid units.
+    {
+        const auto missing = td.at("missing.kicad_pcb");
+        const auto failure = td.at("failure.json");
+        CHECK(std::get<0>(run({"--match-lengths", missing, "--report", failure})) == kExitError);
+        CHECK(fs::exists(failure));
+        const auto invalid = td.at("invalid.kicad_pcb");
+        CHECK(std::get<0>(run({"--match-lengths", in_pcb, "--time-matching", "--length-group",
+                               "wrong:DDR3_*;target=17mm", "--output", invalid})) != kExitOk);
+        CHECK_FALSE(fs::exists(invalid));
+    }
+
     // Full output + JSON group file + report file
     {
         auto [code, o, e] = run({"--match-lengths", in_pcb, "--time-matching", "--length-group", "@" + grp_json,
@@ -1039,7 +1077,8 @@ TEST_CASE("length_match: copper arc obstacles, arc lengths, and edge-case diagno
     const auto& m_tune = res.groups[0].members[1];
     CHECK(m_ref.name == "ARC_REF");
     REQUIRE(pcb.arcs.size() == 2);
-    CHECK(m_ref.initial_length_um == Approx(20000 + pcb.arcs[0].length_um() + pcb.arcs[1].length_um()));
+    // One arc is disconnected. The other continues past the terminal pad.
+    CHECK(m_ref.initial_length_um == Approx(20000));
     auto arc_only = pcb;
     arc_only.segments.clear();
     arc_only.arcs.front().start_um = {5000, 10000};
@@ -2063,4 +2102,395 @@ TEST_CASE("item366: impossible group, zero-stub branch, copper loop, disconnecte
         CHECK(r4.all_matched);
         CHECK(r4.groups[0].members[0].chain.die_delay_source == "mixed");
     }
+}
+
+namespace {
+LmBoardBuilder lm_line(const std::string& net = "DATA") {
+    LmBoardBuilder b;
+    b.pads = {{"U1", "1", 5, 15, "F.Cu", net}, {"U2", "1", 25, 15, "F.Cu", net}};
+    b.segs = {{5, 15, 25, 15, 0.2, "F.Cu", net}};
+    return b;
+}
+
+LengthMatchOptions lm_options(std::string_view spec = "bus:DATA;target=24mm;tol=0.1mm") {
+    LengthMatchOptions opts;
+    REQUIRE(parse_length_group_spec(spec, opts.groups.emplace_back()));
+    return opts;
+}
+
+LmBoardBuilder lm_pair() {
+    auto b = lm_line("BUS_P");
+    b.pads.push_back({"U1", "2", 5, 15.5, "F.Cu", "BUS_N"});
+    b.pads.push_back({"U2", "2", 25, 15.5, "F.Cu", "BUS_N"});
+    b.segs.push_back({5, 15.5, 25, 15.5, 0.2, "F.Cu", "BUS_N"});
+    return b;
+}
+}  // namespace
+
+TEST_CASE("Length group JSON checks the depth of each container", "[length_match]") {
+    std::vector<LengthMatchGroupSpec> groups;
+    std::string error;
+    auto nested = [](int n) {
+        return R"({"groups":[{"nets":["A"]}],"extra":)" + std::string(n, '[') + "0" + std::string(n, ']') + "}";
+    };
+    CHECK(parse_length_groups_json(nested(511), groups, &error));
+    CHECK_FALSE(parse_length_groups_json(nested(512), groups, &error));
+    CHECK_THAT(error, ContainsSubstring("512"));
+    CHECK_FALSE(parse_length_groups_json(std::string(100000, '['), groups));
+}
+
+TEST_CASE("Length group Unicode escapes preserve the literal net name", "[length_match]") {
+    std::vector<LengthMatchGroupSpec> groups;
+    REQUIRE(parse_length_groups_json(R"([{"nets":["\u00e9\u20ac\ud83d\ude80"]}])", groups));
+    CHECK(groups.at(0).net_patterns.at(0) == "\xc3\xa9\xe2\x82\xac\xf0\x9f\x9a\x80");
+    for (const auto* bad : {R"(\ud800)", R"(\ud800\u0001)", R"(\udc00)", R"(\q)", "\n"}) {
+        std::string err;
+        CHECK_FALSE(parse_length_groups_json(std::string(R"([{"nets":[")") + bad + R"("]}])", groups, &err));
+        CHECK_FALSE(err.empty());
+    }
+}
+
+TEST_CASE("An invalid length group cannot enable automatic discovery", "[length_match]") {
+    std::vector<LengthMatchGroupSpec> groups;
+    std::string error;
+    for (const auto* bad : {R"({"groups":[]})", R"([{}])", R"([{"net":["A"]}])", R"([{"nets":"A"}])",
+                            R"([{"nets":["A"]},{"patterns":[1]}])", R"([{"diff_pairs":["  "]}])",
+                            R"([{"nets":["A"],"tolerance_mm":-1}])", R"([{"nets":["A"],"target_ps":"1"}])",
+                            R"([{"nets":["A"],"include_diff_pairs":1}])", R"([{"name":12,"nets":["A"]}])",
+                            R"([{"nets":["A"],"nets":["B"]}])", R"([{"nets":["A"],"tol":1}])",
+                            R"([{"nets":["A"],"target_mm":01}])", R"([{"nets":["A"],"target_mm":1.}])"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(parse_length_groups_json(bad, groups, &error));
+        CHECK(groups.empty());
+    }
+}
+
+TEST_CASE("DDR discovery needs memory context for data and commands", "[length_match]") {
+    LmBoardBuilder b;
+    SECTION("QSPI data") { b.extra_nets = {"DQ0", "DQ1", "DQS0_P", "DQS0_N"}; }
+    SECTION("Commands") { b.extra_nets = {"/CS", "/WE", "/ACT", "/RAS", "/CAS", "/CMD1", "/CKE", "/ODT"}; }
+    SECTION("An integer suffix cannot wrap to lane zero") {
+        b.extra_nets = {"DDR3_DQ0", "DDR3_DQ4294967297", "DDR3_DQS2147483648_P"};
+    }
+    CHECK(discover_auto_ddr_groups(read_kicad_pcb(b.build())).empty());
+}
+
+TEST_CASE("A DDR termination rail cannot extend the signal path", "[length_match]") {
+    for (const auto* rail : {"DDR3_VTT", "VTT_DDR", "LPDDR_VPP"}) {
+        auto b = lm_line();
+        b.pads[1].ref = "R1";
+        b.pads.push_back({"R1", "2", 26, 15, "F.Cu", rail});
+        const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, lm_options());
+        CHECK(result.groups.at(0).members.at(0).initial_length_um == Approx(20000));
+        CHECK(result.groups.at(0).members.at(0).chain.series_components.empty());
+    }
+}
+
+TEST_CASE("A shunt across the pair does not join the leg paths", "[length_match]") {
+    auto b = lm_pair();
+    b.pads[1].ref = b.pads[3].ref = "R7";
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, lm_options("pair:BUS_*"));
+    REQUIRE(result.all_matched);
+    const auto& pair = result.groups.at(0).members.at(0);
+    CHECK(pair.leg_p->net_names == std::vector<std::string>{"BUS_P"});
+    CHECK(pair.leg_n->net_names == std::vector<std::string>{"BUS_N"});
+    CHECK(pair.initial_length_um == Approx(20000));
+    CHECK(result.protected_nets.empty());
+}
+
+TEST_CASE("Only the connected pad path contributes to a length target", "[length_match]") {
+    auto b = lm_line();
+    b.segs.push_back({15, 15, 15, 28, 0.2, "F.Cu", "DATA"});
+    b.segs.push_back({30, 30, 55, 30, 0.2, "F.Cu", "DATA"});
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, lm_options());
+    const auto& m = result.groups.at(0).members.at(0);
+    CHECK(m.initial_length_um == Approx(20000));
+    CHECK_FALSE(result.modified);
+    CHECK_FALSE(result.all_matched);
+}
+
+TEST_CASE("An incomplete path cannot set a target or pass as matched", "[length_match]") {
+    for (bool pair : {false, true}) {
+        auto b = pair ? lm_pair() : lm_line();
+        b.segs.back().x1 = 24;
+        const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, lm_options("g:*"));
+        REQUIRE_FALSE(result.all_matched);
+        CHECK_FALSE(result.modified);
+        CHECK(result.groups.at(0).target_length_um == 0);
+        CHECK(result.groups.at(0).members.back().status == "unrouted");
+    }
+}
+
+TEST_CASE("Overlapping groups measure the result of the first edit", "[length_match]") {
+    auto opts = lm_options();
+    REQUIRE(parse_length_group_spec("again:DATA;target=24mm;tol=0.1mm", opts.groups.emplace_back()));
+    const auto result = match_board_lengths(read_kicad_pcb(lm_line().build()), nullptr, opts);
+    REQUIRE(result.all_matched);
+    REQUIRE(result.groups.size() == 2);
+    CHECK(result.groups[1].members.at(0).initial_length_um ==
+          Approx(result.groups[0].members.at(0).achieved_length_um).margin(0.1));
+    CHECK(result.groups[1].total_meanders == 0);
+    CHECK(result.groups[1].members.at(0).status == "protected");
+}
+
+TEST_CASE("A later group cannot move a path beyond the first target", "[length_match]") {
+    auto b = lm_line();
+    b.segs = {{5, 15, 15, 15, 0.2, "F.Cu", "DATA"}, {15, 15, 25, 15, 0.2, "F.Cu", "DATA"}};
+    auto opts = lm_options("first:DATA;target=22mm;tol=0.1mm");
+    REQUIRE(parse_length_group_spec("second:DATA;target=24mm;tol=0.1mm", opts.groups.emplace_back()));
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, opts);
+    REQUIRE(result.groups.at(0).all_matched);
+    CHECK_FALSE(result.all_matched);
+    CHECK(result.groups.at(1).total_meanders == 0);
+    CHECK(result.groups.at(1).members.at(0).achieved_length_um == Approx(22000).margin(100));
+    verify_native_with_core_verifier(read_kicad_pcb(result.tuned_pcb_text), 200, {"DATA"});
+}
+
+TEST_CASE("Length and delay targets must use the selected units", "[length_match]") {
+    const auto pcb = read_kicad_pcb(lm_line().build());
+    for (const auto* spec : {"g:DATA;tol=1ps", "g:DATA;target=90ps", "g:DATA;max_diff=3ps"}) {
+        const auto result = match_board_lengths(pcb, nullptr, lm_options(spec));
+        CHECK_FALSE(result.ok);
+        CHECK_FALSE(result.modified);
+    }
+    auto opts = lm_options();
+    opts.mode = LengthMatchMode::Time;
+    CHECK_FALSE(match_board_lengths(pcb, nullptr, opts).ok);
+}
+
+TEST_CASE("An over-target path reports its absolute error without an edit", "[length_match]") {
+    const auto result = match_board_lengths(read_kicad_pcb(lm_line().build()), nullptr, lm_options("g:DATA;target=15mm"));
+    CHECK_FALSE(result.all_matched);
+    CHECK_FALSE(result.modified);
+    CHECK(result.groups.at(0).max_shortfall_um == Approx(5000));
+}
+
+TEST_CASE("Only a real lock protects a net", "[length_match]") {
+    const auto pcb = read_kicad_pcb(lm_line().build());
+    auto opts = lm_options();
+    opts.lock_tuned_segments = false;
+    const auto tuned = match_board_lengths(pcb, nullptr, opts);
+    REQUIRE(tuned.modified);
+    CHECK(tuned.protected_nets.empty());
+    CHECK(read_protected_nets_from_pcb(read_kicad_pcb(tuned.tuned_pcb_text)).empty());
+    const auto same = match_board_lengths(pcb, nullptr, lm_options("ref:DATA"));
+    CHECK(same.groups.at(0).members.at(0).protected_nets.empty());
+    CHECK(same.groups.at(0).protected_nets.empty());
+    CHECK(same.protected_nets.empty());
+}
+
+TEST_CASE("A trombone preserves existing pad and via junctions", "[length_match]") {
+    auto b = lm_line();
+    SECTION("A pad touches the interior") { b.pads.push_back({"U3", "1", 15, 15, "F.Cu", "DATA"}); }
+    SECTION("A via touches the interior") { b.vias.push_back({15, 15, 0.5, 0.2, "F.Cu", "B.Cu", "DATA"}); }
+    SECTION("An offset via touches the track edge") { b.vias.push_back({15, 15.3, 0.5, 0.2, "F.Cu", "B.Cu", "DATA"}); }
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, lm_options());
+    CHECK_FALSE(result.modified);
+    CHECK_FALSE(result.all_matched);
+    verify_native_with_core_verifier(read_kicad_pcb(result.tuned_pcb_text), 200, {"DATA"});
+}
+
+TEST_CASE("Length matcher cleanup checks the full replacement chord", "[length_match]") {
+    auto b = lm_line();
+    b.segs = {{5, 15, 15, 15.06, 0.2, "F.Cu", "DATA"}, {15, 15.06, 25, 15, 0.2, "F.Cu", "DATA"}};
+    REQUIRE(cleanup_native_length_matched(read_kicad_pcb(b.build())).modified);
+    SECTION("A pad at the join") { b.pads.push_back({"U3", "1", 15, 15.06, "F.Cu", "DATA"}); }
+    SECTION("A via at the join") { b.vias.push_back({15, 15.06, 0.5, 0.2, "F.Cu", "B.Cu", "DATA"}); }
+    SECTION("A track inside the new clearance") { b.segs.push_back({14, 14.62, 16, 14.62, 0.2, "F.Cu", "AUX"}); }
+    SECTION("A local zone floor") {
+        b.foreign_zones.push_back({14, 13, 16, 14.42, "F.Cu", "AUX", true});
+        auto pcb = read_kicad_pcb(b.build());
+        REQUIRE(cleanup_native_length_matched(pcb).modified);
+        pcb.zones.at(0).clearance_um = 500;
+        CHECK_FALSE(cleanup_native_length_matched(pcb).modified);
+        return;
+    }
+    SECTION("An oval hole on all copper layers") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb(
+        (footprint "Hole" (layer "F.Cu") (at 15 13.66) (property "Reference" "H1")
+          (pad "" np_thru_hole oval (at 0 0) (size 0.6 2) (drill oval 0.6 2) (layers "B.Cu"))))pcb");
+        CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(text)).modified);
+        return;
+    }
+    SECTION("Custom copper outside the anchor") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb(
+        (footprint "Custom" (layer "F.Cu") (at 15 12) (property "Reference" "J1")
+          (pad "1" smd custom (at 0 0) (size 0.4 0.4) (layers "F.Cu") (net 1 "GND")
+            (options (clearance outline) (anchor rect))
+            (primitives (gr_line (start 0 0) (end 0 2.62) (width 0.2))))))pcb");
+        CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(text)).modified);
+        return;
+    }
+    SECTION("An unknown custom pad primitive prevents a merge") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb(
+        (footprint "Custom" (layer "F.Cu") (at 15 10) (property "Reference" "J1")
+          (pad "1" smd custom (at 0 0) (size 0.4 0.4) (layers "F.Cu") (net 1 "GND")
+            (primitives (unknown (start 0 0) (end 0 5))))))pcb");
+        const auto result = cleanup_native_length_matched(read_kicad_pcb(text));
+        CHECK_FALSE(result.modified);
+        CHECK_FALSE(result.notes.empty());
+        return;
+    }
+    SECTION("The custom edge floor applies to the replacement") {
+        KiCadDesignRules rules;
+        rules.custom_rules = parse_kicad_dru_rules(R"((rule "edge" (constraint edge_clearance (min 5mm))))");
+        CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(b.build()), &rules).modified);
+        return;
+    }
+    SECTION("The circular cutout reaches the clearance") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb((gr_circle (center 15 4.36) (end 25 4.36)
+                    (stroke (width 0.1)) (layer "Edge.Cuts")))pcb");
+        CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(text)).modified);
+        return;
+    }
+    SECTION("The arc of the edge reaches the clearance") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb((gr_arc (start 5 4.36) (mid 15 14.36) (end 25 4.36)
+                    (stroke (width 0.1)) (layer "Edge.Cuts")))pcb");
+        CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(text)).modified);
+        return;
+    }
+    SECTION("The copper arc reaches the clearance") {
+        auto text = b.build();
+        text.insert(text.rfind(')'), R"pcb((arc (start 5 4.6) (mid 15 14.6) (end 25 4.6)
+                    (width 0.2) (layer "F.Cu") (net 1)))pcb");
+        CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(text)).modified);
+        return;
+    }
+    CHECK_FALSE(cleanup_native_length_matched(read_kicad_pcb(b.build())).modified);
+}
+
+TEST_CASE("Length matcher clearance uses both objects and all applicable class floors", "[length_match]") {
+    auto b = lm_line();
+    b.segs.push_back({5, 15.8, 25, 15.8, 0.2, "F.Cu", "AUX"});
+    const auto pcb = read_kicad_pcb(b.build());
+    REQUIRE(match_board_lengths(pcb, nullptr, lm_options()).all_matched);
+    KiCadDesignRules rules;
+    SECTION("A track restriction cannot pass as a clearance rule") {
+        rules.custom_rules = parse_kicad_dru_rules(R"((rule "track" (constraint disallow track)))");
+    }
+    SECTION("The lower priority class has the larger floor") {
+        KiCadNetClass small, large;
+        small.name = "small";
+        small.clearance_um = 200;
+        large.name = "large";
+        large.priority = 10;
+        large.clearance_um = 900;
+        rules.net_classes = {small, large};
+        rules.netclass_assignments.push_back({"DATA", {"small", "large"}});
+    }
+    SECTION("The rule applies to this layer and these two nets") {
+        rules.custom_rules = parse_kicad_dru_rules(R"((rule "gap" (layer "B.Cu")
+            (condition "A.NetName == 'DATA' && B.NetName == 'AUX'") (constraint clearance (min 1mm))))");
+        REQUIRE(match_board_lengths(pcb, &rules, lm_options()).all_matched);
+        rules.custom_rules.at(0).layer_filter = "F.Cu";
+    }
+    SECTION("An unsupported condition prevents unsafe edits") {
+        rules.custom_rules = parse_kicad_dru_rules(R"rule((rule "unsupported"
+            (condition "A.unknownPredicate()") (constraint clearance (min 1mm))))rule");
+    }
+    const auto result = match_board_lengths(pcb, &rules, lm_options());
+    CHECK_FALSE(result.modified);
+    CHECK_FALSE(result.all_matched);
+}
+
+TEST_CASE("Length matcher checks the mate floor and the pair budgets before commit", "[length_match]") {
+    auto b = lm_pair();
+    auto opts = lm_options("pair:BUS_*;target=24mm;tol=0.1mm");
+    REQUIRE(match_board_lengths(read_kicad_pcb(b.build()), nullptr, opts).all_matched);
+    KiCadDesignRules rules;
+    DiffPairIntent pair;
+    pair.name = "BUS";
+    pair.net_p = "BUS_P";
+    pair.net_n = "BUS_N";
+    SECTION("A minimum gap in a custom rule protects both legs") {
+        rules.custom_rules = parse_kicad_dru_rules(R"((rule "minimum" (constraint diff_pair_gap (min 0.5mm))))");
+    }
+    SECTION("A custom skew rule prevents a one-sided edit") {
+        rules.custom_rules = parse_kicad_dru_rules(R"((rule "skew" (constraint skew (max 0.1mm))))");
+        b.segs.back().locked = true;
+    }
+    SECTION("The negative leg has a larger floor") {
+        KiCadNetClass nc;
+        nc.name = "negative";
+        nc.clearance_um = 500;
+        rules.net_classes.push_back(nc);
+        rules.netclass_patterns.push_back({"BUS_N", "negative"});
+    }
+    SECTION("A layer budget tightens an explicit limit") {
+        pair.budgets.uncoupled_length_limit_um = 50000;
+        auto& layer = rules.layer_constraints.emplace_back();
+        layer.layer_pattern = "F.Cu";
+        layer.net_pattern = "BUS_*";
+        layer.max_uncoupled_length_um = 1000;
+    }
+    SECTION("A hard maximum gap excludes an outward excursion") { pair.max_gap_um = 320; }
+    SECTION("A rule limits the uncoupled length") {
+        rules.custom_rules = parse_kicad_dru_rules(R"((rule "pair" (constraint diff_pair_uncoupled (max 1mm))))");
+    }
+    SECTION("A locked leg prevents a legal residual skew") {
+        pair.budgets.skew_limit_um = 100;
+        b.segs.back().locked = true;
+    }
+    b.props.push_back(encode_pair_intent_property(pair));
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), &rules, opts);
+    CHECK_FALSE(result.all_matched);
+    CHECK_FALSE(result.modified);
+    CHECK(result.edits.empty());
+    CHECK(result.groups.at(0).members.at(0).status == "shortfall");
+}
+
+TEST_CASE("The final pair verdict checks skew even when the mean is within tolerance", "[length_match]") {
+    auto b = lm_pair();
+    b.segs.back().locked = true;
+    b.segs.back().x1 = b.pads.back().x = 24.6;
+    auto opts = lm_options("pair:BUS_*;target=20mm;tol=0.25mm");
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), nullptr, opts);
+    CHECK_FALSE(result.all_matched);
+    CHECK(result.groups.at(0).max_shortfall_um == Approx(400));
+}
+
+TEST_CASE("Near equal runs use the longest segment first", "[length_match]") {
+    auto b = lm_line();
+    b.pads[1].x = 35.00225;
+    b.segs = {{5, 15, 15, 15, 0.2, "F.Cu", "DATA"}, {15, 15, 25.00075, 15, 0.2, "F.Cu", "DATA"},
+              {25.00075, 15, 35.00225, 15, 0.2, "F.Cu", "DATA"}};
+    const auto pcb = read_kicad_pcb(b.build());
+    const auto result = match_board_lengths(pcb, nullptr, lm_options("g:DATA;target=32mm"));
+    REQUIRE(result.modified);
+    CHECK(result.edits.remove_top_level_indices.at(0) == pcb.segments.back().top_level_index);
+}
+
+TEST_CASE("A permitted pair edit keeps its locks and stays within the gap limit", "[length_match]") {
+    auto b = lm_pair();
+    DiffPairIntent pair;
+    pair.name = "BUS";
+    pair.net_p = "BUS_P";
+    pair.net_n = "BUS_N";
+    SECTION("Maximum gap") { pair.max_gap_um = 5000; }
+    SECTION("Delay skew") { pair.budgets.skew_limit_ps = 1; }
+    KiCadDesignRules rules;
+    SECTION("Both limits") {
+        pair.max_gap_um = 5000;
+        pair.budgets.skew_limit_ps = 1;
+    }
+    SECTION("Other pairs and layers do not limit this pair") {
+        rules.custom_rules = parse_kicad_dru_rules(R"rule(
+            (rule "other net" (condition "A.NetName == 'OTHER*'") (constraint diff_pair_uncoupled (max 0.1mm)))
+            (rule "other pair" (condition "A.inDiffPair('OTHER')") (constraint diff_pair_uncoupled (max 0.1mm)))
+            (rule "other layer" (layer "B.Cu") (constraint diff_pair_uncoupled (max 0.1mm))))rule");
+        REQUIRE(rules.custom_rules.size() == 3);
+    }
+    b.props.push_back(encode_pair_intent_property(pair));
+    const auto result = match_board_lengths(read_kicad_pcb(b.build()), &rules,
+                                            lm_options("pair:BUS_*;target=21mm;tol=0.1mm"));
+    INFO(format_length_match_report_json(result));
+    REQUIRE(result.all_matched);
+    REQUIRE(result.modified);
+    CHECK(result.protected_nets == std::vector<std::string>{"BUS_N", "BUS_P"});
+    verify_native_with_core_verifier(read_kicad_pcb(result.tuned_pcb_text), 200, {"BUS_N", "BUS_P"});
 }

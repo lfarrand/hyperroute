@@ -2916,6 +2916,41 @@ struct DruRuleEngine::Impl {
     }
 };
 
+std::optional<bool> DruRuleEngine::pair_track_matches(const KiCadPcb& pcb, const KiCadDesignRules& rules,
+                                                      const KiCadDruRule& rule, const DiffPairIntent& pair,
+                                                      const KiCadSegment& track) {
+    // Reuse the condition compiler without the routing tables or a second item.
+    Impl d;
+    d.layers = pcb.copper_layer_names();
+    const auto layer = std::find(d.layers.begin(), d.layers.end(), track.layer);
+    if (layer == d.layers.end() || d.layers.size() > 64) return std::nullopt;
+    EvalEnv env;
+    env.layer_a = static_cast<int>(layer - d.layers.begin());
+    env.layer_mask_a = std::uint64_t{1} << env.layer_a;
+    for (std::size_t i = 0; i < d.layers.size(); ++i) {
+        if (const auto* l = pcb.find_layer(d.layers[i]); l && !l->user_name.empty())
+            d.layer_aliases.emplace_back(l->user_name, std::uint64_t{1} << i);
+    }
+    if (!(d.custom_layer_mask(rule.layer_filter, true) & env.layer_mask_a)) return false;
+    if (rule.condition.empty()) return true;
+    env.net_a = 0;
+    env.nets_known = true;
+    d.nets = {track.net_name};
+    d.net_pair_name = {pair.name};
+    d.net_is_diff_pair = {1};
+    d.net_classes = {rules.net_classes_for_net(track.net_name)};
+    if (d.net_classes.front().empty()) d.net_classes.front().push_back("Default");
+    const auto tokens = tokenize_condition(rule.condition);
+    bool area = false, second_item = false;
+    Impl::ExprCompiler compiler(d, tokens, rule.name, rule.condition, area, second_item,
+                                d.errors, d.non_fatal_error_count);
+    const auto expr = compiler.compile();
+    if (area || second_item || !d.errors.empty()) return std::nullopt;
+    const auto match = d.eval_expr(*expr, env);
+    if (match == Tri::Unknown) return std::nullopt;
+    return match == Tri::True;
+}
+
 // ---------------------------------------------------------------------------
 // Extraction helpers for KiCadPcb::root (zones, pad overrides, masks, drills)
 // ---------------------------------------------------------------------------
@@ -5038,6 +5073,29 @@ DisallowCheck DruRuleEngine::query_disallow(DruItemType item_type, int net_idx, 
 // ---------------------------------------------------------------------------
 
 std::size_t DruRuleEngine::rule_area_count() const { return impl_->areas.size(); }
+
+bool DruRuleEngine::has_rule_area(const std::string& pattern, int layer_idx) const {
+    for (const auto& area : impl_->areas) {
+        if (layer_idx >= 0 && !area.all_layers &&
+            (layer_idx >= 64 || !(area.layer_mask & (std::uint64_t{1} << layer_idx)))) continue;
+        if (!area.name.empty() && glob_match(pattern, area.name)) return true;
+    }
+    return false;
+}
+
+bool DruRuleEngine::rule_areas_overlap(const std::string& first, const std::string& second, int layer_idx) const {
+    auto matches = [layer_idx](const CompiledRuleArea& area, const std::string& pattern) {
+        return (area.all_layers || (layer_idx >= 0 && layer_idx < 64 &&
+                (area.layer_mask & (std::uint64_t{1} << layer_idx)))) &&
+               !area.name.empty() && glob_match(pattern, area.name);
+    };
+    for (const auto& a : impl_->areas) {
+        if (!matches(a, first)) continue;
+        for (const auto& b : impl_->areas)
+            if (matches(b, second) && dist_shape_shape(a.polygon_shape, b.polygon_shape) <= kZeroGap) return true;
+    }
+    return false;
+}
 
 std::vector<int> DruRuleEngine::rule_areas_containing_point(Vec2 p, int layer_idx) const {
     const Impl& d = *impl_;

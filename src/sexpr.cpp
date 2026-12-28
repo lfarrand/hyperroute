@@ -78,7 +78,8 @@ private:
                 node.items.push_back(std::move(a));
                 continue;
             }
-            node.items.push_back(read_atom());
+            // Only a (pins ...) list combines a component ID and a pin ID.
+            node.items.push_back(read_atom(node.head() == "pins"));
         }
     }
 
@@ -111,7 +112,7 @@ private:
         a.atom += text_.substr(start, pos_ - start);
     }
 
-    SNode read_atom() {
+    SNode read_atom(bool pin_ref) {
         SNode a;
         a.line = line_;
         if (text_[pos_] == quote_) {
@@ -125,7 +126,7 @@ private:
             a.quoted = true;
             ++pos_;
             // `"REF"-PIN` and `"REF"-"PIN"`: a quoted component id with its pin.
-            if (pos_ < text_.size() && text_[pos_] == '-') {
+            if (pin_ref && pos_ < text_.size() && text_[pos_] == '-') {
                 a.pin_dash = static_cast<int>(a.atom.size());
                 a.atom += '-';
                 ++pos_;
@@ -136,7 +137,7 @@ private:
         std::size_t start = pos_;
         while (!at_token_end(pos_)) {
             // `REF-"PIN"`: a bare component id with a quoted pin id.
-            if (text_[pos_] == quote_ && pos_ > start && text_[pos_ - 1] == '-' &&
+            if (pin_ref && text_[pos_] == quote_ && pos_ > start && text_[pos_ - 1] == '-' &&
                 closing_quote_of_pin(pos_) != std::string_view::npos) {
                 a.atom = std::string(text_.substr(start, pos_ - start));
                 a.pin_dash = static_cast<int>(a.atom.size()) - 1;

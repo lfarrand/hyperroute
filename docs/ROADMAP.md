@@ -4,6 +4,12 @@
 This page records what was built and why. Where a "Next" list below disagrees with the plan, the
 plan is right: speed and incremental routing now come before the remaining completion work.
 
+## Track width and clearance (item 499, 26 December 2026)
+
+A [route stage](USER_GUIDE.md#track-widths-and-clearances) can use a nominal value above each minimum.
+This lets a track cross a narrow channel and return to its nominal width.
+The plan report identifies each section below target.
+
 ## Topology lock (item 500, 26 December 2026)
 
 The [native board API](USER_GUIDE.md#move-one-bend-with-a-topology-lock) can move one bend to increase clearance.
