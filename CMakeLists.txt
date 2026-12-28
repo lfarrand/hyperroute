@@ -219,6 +219,7 @@ add_library(kr_core STATIC
   src/workflow_parity.cpp
   src/gui_document.cpp
   src/gui_pcb.cpp
+  src/board_search.cpp
   src/gui_schematic.cpp
   src/gui_options.cpp
   src/gui_quick_view.cpp

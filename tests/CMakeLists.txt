@@ -206,6 +206,7 @@ add_executable(kr_tests
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
   test_scene_worker.cpp
+  test_board_search.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
