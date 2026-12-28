@@ -68,6 +68,8 @@ class Offline(Case):
         with patch.object(adapter, "referee", side_effect=ImportError("pcbnew missing")):
             self.assertIn("pcbnew", self.invoke("prepare", *OPTIONS, status="unavailable")["reason"])
         with patch.object(adapter, "run", return_value="10.0.9"), patch.object(adapter.rt, "_pcbnew") as api:
+            api.return_value.GetBuildVersion.return_value = "10.0.9-10.0.9~ubuntu24.04.1"
+            adapter.referee()
             api.return_value.GetBuildVersion.return_value = "10.0.8"
             with self.assertRaisesRegex(ValueError, "10.0.8"):
                 adapter.referee()

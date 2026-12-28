@@ -51,7 +51,7 @@ def run(cmd):
 def referee():
     cli = run(["kicad-cli", "version"])
     api = rt._pcbnew().GetBuildVersion()
-    if cli != KICAD or api != KICAD:
+    if cli.split("-")[0] != KICAD or api.split("-")[0] != KICAD:
         raise ValueError(f"Need KiCad {KICAD}. Found kicad-cli {cli}, pcbnew {api}.")
 
 

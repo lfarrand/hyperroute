@@ -131,6 +131,10 @@ TEST_CASE("Sparse complex LU solves the ordinary transpose with the same factors
     CHECK(lu.solve(a, {{2, 4}, {9, 1}}, 0) == x);
     CHECK(lu.solve(a, {{4, -2}, {5, 3}}, 1, {}, true) == x);
     CHECK(lu.stats().factorizations == 1);
+    kr::SpiceSparseLU<double> real_lu;
+    kr::SpiceCsc<double> empty_offsets(1, [](auto&&) {});
+    empty_offsets.offsets.clear();
+    CHECK_THROWS_WITH(real_lu.solve(empty_offsets, {}, 0), Catch::Matchers::ContainsSubstring("Invalid SPICE right side"));
 }
 
 TEST_CASE("Sparse and dense MNA agree on ideal and controlled sources and coupled coils", "[sparse_lu]") {

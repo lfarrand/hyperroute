@@ -161,7 +161,9 @@ template<class T>
 std::vector<T> SpiceSparseLU<T>::solve(const SpiceCsc<T>& a, const std::vector<T>& rhs,
                                       std::size_t sample, const std::set<std::size_t>& voltage_rows,
                                       bool transpose) {
-    if (rhs.size()+1 != a.offsets.size()) throw std::invalid_argument("Invalid SPICE right side");
+    const std::size_t n = rhs.size();
+    if (a.offsets.empty() || n != a.offsets.size() - 1 || n > SpiceCsc<T>::max_rows)
+        throw std::invalid_argument("Invalid SPICE right side");
     if (a.offsets != offsets_ || a.rows != rows_) analyze(a);
     bool refactor = !coefficients_.empty() && coefficients_ != a.values;
     for (;;) {
@@ -170,13 +172,13 @@ std::vector<T> SpiceSparseLU<T>::solve(const SpiceCsc<T>& a, const std::vector<T
             ++stats_.solves;
             auto x = substitute(rhs, transpose);
             auto delta = rhs;
-            std::vector<double> scale(rhs.size());
-            for (std::size_t i = 0; i < rhs.size(); ++i) {
+            std::vector<double> scale(n);
+            for (std::size_t i = 0; i < n; ++i) {
                 if (!std::isfinite(std::abs(x[i]))) throw SpicePivotError{"Non-finite SPICE solution", i};
                 delta[i] = -rhs[i];
                 scale[i] = std::abs(rhs[i]);
             }
-            for (std::size_t j = 0; j < rhs.size(); ++j) {
+            for (std::size_t j = 0; j < n; ++j) {
                 for (auto p = offsets_[j]; p < offsets_[j+1]; ++p) {
                     const auto row = transpose ? j : rows_[p];
                     const auto term = a.values[p]*x[transpose ? rows_[p] : j];
@@ -185,7 +187,7 @@ std::vector<T> SpiceSparseLU<T>::solve(const SpiceCsc<T>& a, const std::vector<T
                 }
             }
             double worst = 0;
-            for (std::size_t r = 0; r < rhs.size(); ++r) {
+            for (std::size_t r = 0; r < n; ++r) {
                 const double absolute = voltage_rows.contains(r) ? 1e-9 : 1e-12;
                 const double error = std::abs(delta[r])/(absolute+1e-6*scale[r]);
                 if (!std::isfinite(scale[r]) || !(error <= 1))

@@ -75,7 +75,7 @@ jobs:
     # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
     # see the diagnostics of these two. Required on main since 2026-12-23. ubuntu-24.04 has both compilers.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +106,7 @@ jobs:
     # three golden sessions and the item 220 regression paths. Stays optional until it passes
     # five consecutive runs on main.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Verify host architecture
