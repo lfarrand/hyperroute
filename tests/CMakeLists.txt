@@ -374,6 +374,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_reduce_case PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 62 (Selected-pad open explanation, shareable findings, stale revision check, native-fact verifier).
   add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
+  add_test(NAME python_open_connection_locator COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_open_connection_locator.py)
   # Step S11: pass-by-pass negotiation tail pricing and marginal-yield stop-rule analysis (no KiCad required).
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
   # Plan item 181: sequential marginal-yield stop-rule replay on synthetic tiled video (no KiCad required).
