@@ -11,6 +11,7 @@ add_executable(kr_tests
   test_board_input.cpp
   test_native_board_model.cpp
   test_cross_format.cpp
+  test_native_copper_writer.cpp
   test_native_order.cpp
   test_allegro_reader.cpp
   test_eagle_reader.cpp

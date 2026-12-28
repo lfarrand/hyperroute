@@ -42,8 +42,10 @@ add_library(kr_core STATIC
   src/native_board_model.cpp
   src/cross_format.cpp
   src/allegro_reader.cpp
+  src/allegro_writer.cpp
   src/eagle_reader.cpp
   src/altium_reader.cpp
+  src/altium_writer.cpp
   src/gerber_netlist_cert.cpp
   src/easyeda_reader.cpp
   src/gerber_reader.cpp

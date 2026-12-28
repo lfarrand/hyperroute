@@ -116,15 +116,22 @@ See [Return a routed session to Altium Designer and Cadence Allegro](USER_GUIDE.
 
 ## Write native copper to a copy (item 536)
 
-The opt-in C++ function `kr::write_native_copper(source, board, route)` returns a binary image.
+Include `kr/native_copper_writer.hpp`. The opt-in C++ function `kr::write_native_copper(source, board, route)` returns a binary image.
 Use the original bytes and the unchanged board from `read_altium_input` or `read_allegro_input`.
-Route that board, then pass its `RouteResult`. Save the returned bytes to a new file in binary mode.
-Keep the original file. The CLI and the Specctra session writer do not call this function.
+Route that board, then pass its `RouteResult`. To save a copy, call
+`kr::write_native_copper_file(destination, source, board, route)`. The function writes a temporary
+file in the destination directory. It closes the file before it creates a hard link at the new path.
+Use a filesystem that supports hard links. An existing file or link stays unchanged. A refusal
+leaves no partial file at the destination. The CLI and the Specctra session writer do not call this function.
 
 | Input | Write limits |
 |---|---|
-| Altium `.PcbDoc` | PCB 6.0 binary, version 6.21. Compact MS-CFB v3 with one FAT sector, one MiniFAT sector and up to 128 mini sectors. Each stream must be smaller than 4096 bytes. Only known sections with plain directory metadata are accepted. Track, arc and via bodies use 33, 45 and 31 bytes. Dimensions and positions must fit the 0.00254 µm grid. |
-| Allegro `.brd` | The reader's little-endian 17.4 `ALGR` layout, minor version 1. The string table, object directory and payloads must be contiguous. Use an existing via padstack. All positions and widths must fit the source database units. |
+| Altium `.PcbDoc` | PCB 6.0 binary, version 6.21. MS-CFB v3 or v4 with one FAT sector, a 4096-byte stream cutoff and fully assigned sectors. Regular streams and multiple MiniFAT sectors are supported. Only known sections with plain directory metadata are accepted. Track, arc and via bodies use 33, 45 and 31 bytes. Dimensions and positions must fit the 0.00254 µm grid. |
+| Allegro `.brd` | The reader's `ALGR` layout, minor version 1, in either byte order. The supported revision tags are 16.0, 16.2, 16.3, 16.5, 16.6, 17.2, 17.4, 22.1 and 23.1. The string table, object directory and payloads must be contiguous. Use an existing via padstack. All positions and widths must fit the source database units. |
+
+The primary readers require binary boards. Altium ASCII property records inside CFB streams
+stay intact. A standalone ASCII board, a project file or an Extracta report cannot serve as the
+source board. Extracta is a read-only supplement.
 
 The writer appends tracks, circular arcs and vias. It checks the source digest and rejects supplements,
 project variants and removal of old copper. Altium stream contents stay intact except for the new copper
@@ -133,10 +140,17 @@ string table, directory entries and object payloads. The header points to the ex
 
 The reader opens the result in memory. The writer checks the new geometry, pad connectivity on each
 changed net, and clearance against existing and new copper. The verifier uses the reader's arc chords.
-A refusal throws `std::invalid_argument` and returns no bytes. Typical codes include
-`native.source_mismatch`, `native.unsupported_input`, `native.unsupported_section`,
-`native.unsupported_record`, `native.unsupported_edit`, `native.capacity`, `native.precision_loss`,
-`native.readback_mismatch`, `native.disconnected` and `native.clearance_broken`.
+A refusal throws `std::invalid_argument` and returns no bytes. The codes use the `native.` prefix.
+
+| Code after the prefix | Cause |
+|---|---|
+| `source_mismatch`, `unsupported_format`, `unsupported_input` | The bytes, input scope or board mapping do not match, or the primary reader cannot use this board. |
+| `unsupported_section`, `unsupported_record`, `unsupported_layer` | The layout, flags, record size or layer cannot be written safely. |
+| `unsupported_edit`, `ambiguous_id` | The route removes copper or an old ID would bind to a new object. |
+| `capacity`, `precision_loss` | The file exceeds the writer limit or a value cannot fit the native grid. |
+| `invalid_track`, `invalid_arc`, `invalid_via` | A primitive is degenerate or has an invalid layer or padstack. |
+| `readback_mismatch`, `disconnected`, `clearance_broken` | The decoded result fails the geometry, connectivity or clearance check. |
+| `output_exists`, `output_io` | The destination exists or the filesystem cannot publish the copy. |
 
 The automated tests use the CC0 boards under `tests/fixtures/cross_format` and synthetic variants.
 These clean-room layouts have not been verified in a licensed editor. For each vendor, open the copy
