@@ -292,12 +292,15 @@ SpiceWaveforms simulate_pex_transient(const PexResult& p, const SpiceTransient& 
         }
         std::unique_ptr<Solver> solver;
 #ifdef KR_SPICE_VULKAN
-        if (t.backend == SpiceBackend::Vulkan) solver = vulkan(net.a, t.pcg_iterations);
+        if (t.backend == SpiceBackend::Vulkan) solver = vulkan(net.a, t.pcg_iterations, t.vulkan_device);
 #endif
 #ifdef KR_SPICE_CUDSS
         if (t.backend == SpiceBackend::Cudss) solver = std::make_unique<Host>(net.a, true);
 #endif
-        if (!solver) throw Failure(SpiceRefusal::NotBuilt, "Requested SPICE backend was not built");
+        if (!solver)
+            throw Failure(SpiceRefusal::NotBuilt, t.backend == SpiceBackend::Cudss
+                                                      ? "CUDA cuDSS unavailable in this build"
+                                                      : "Vulkan SPICE unavailable in this build");
         auto result = run(net, t, *solver, t.backend);
         for (std::size_t i = 0; i < result.volts.size(); ++i) {
             double sum = 0;

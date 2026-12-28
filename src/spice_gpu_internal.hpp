@@ -40,7 +40,7 @@ struct Solver {
     virtual void accept() = 0;
 };
 #ifdef KR_SPICE_VULKAN
-std::unique_ptr<Solver> vulkan(const Matrix&, Index iterations);
+std::unique_ptr<Solver> vulkan(const Matrix&, Index iterations, const std::string& device);
 #endif
 #ifdef KR_SPICE_CUDSS
 Vec cudss(const Matrix&, const Vec& values, const Vec& rhs);

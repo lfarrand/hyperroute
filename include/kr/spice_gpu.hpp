@@ -39,6 +39,8 @@ struct SpiceTransient {
     std::optional<gpu::Capabilities> device_limits;
     bool chord = false;
     std::uint32_t pcg_iterations = 64;  // Zero selects direct factorization.
+    // Optional, case-sensitive substring of the Vulkan physical device name.
+    std::string vulkan_device;
 };
 
 struct SpiceWaveforms {
@@ -49,6 +51,7 @@ struct SpiceWaveforms {
     double rms_v = 0, peak_v = 0;            // Worst probe against CPU replay.
     double max_charge_error_c = 0;
     std::uint64_t direct_solves = 0, pcg_solves = 0, polish_steps = 0;
+    std::uint64_t vulkan_factorizations = 0;
 };
 
 // Class D only. Backward Euler for grounded positive RLC networks without mutual inductance.

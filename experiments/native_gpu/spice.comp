@@ -55,7 +55,9 @@ void main() {
         uint j=LOAD(i);
         precise double g=d[SLOPE+i];
         if(chord==0) d[SNAP+i]=g;
-        d[A+DIAG(j)]+=d[SNAP+i];
+        uint k=DIAG(j);
+        precise double base=d[G+k]+(d[C+k]/dt+d[L+k]*dt);
+        d[A+k]=base+d[SNAP+i];
         precise double delta=d[OFFSET+i]+(d[SNAP+i]-g)*d[guess+j];
         d[RHS+j]+=delta;
     } else if(op==3) {
@@ -76,6 +78,12 @@ void main() {
             d[F+k]=v;
         }
         d[x+u]=b;
+    } else if(op==15) {
+        // Forward substitution for an unchanged numeric factor.
+        uint u=ORDER(start+i);
+        precise double b=d[RHS+u];
+        for(uint k=ROW(u);k<DIAG(u);++k) b-=d[F+k]*d[x+COL(k)];
+        d[x+u]=b;
     } else if(op==4) {
         uint u=ORDER(start+i);
         precise double v=d[x+u]/d[F+DIAG(u)];
@@ -92,7 +100,9 @@ void main() {
             q+=d[C+k]*(d[x+j]-2.0LF*d[prev+j]+d[old+j]);
         }
         double pivot=d[F+DIAG(i)];
-        bool singular=start==0 && (bad(pivot)||pivot<=0);
+        // A pivot within 32 binary64 epsilons of cancellation is unsafe
+        // even if the current excitation happens to give a zero residual.
+        bool singular=start==0 && (bad(pivot)||pivot<=7.105427357601002e-15LF*d[A+DIAG(i)]);
         bool invalid=singular||bad(v)||bad(q)||bad(scale)||bad(residual)||abs(residual)>1e-12LF*(1.0LF+scale);
         d[STATUS+i]=invalid?3:(abs(v-last)>1e-9LF+1e-6LF*max(abs(last),abs(v))?1:0);
         d[CHARGE+i]=0.5LF*abs(q);
