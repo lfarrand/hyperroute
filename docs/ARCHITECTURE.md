@@ -3816,7 +3816,12 @@ CTest runs the live checks for each configured helper when tests are enabled.
 For a direct run of `tests/python/test_local_circuit_gpu.py`, set `KR_ADVICE_VULKAN` or
 `KR_ADVICE_CUDA` in the environment to the corresponding executable path.
 Windows Vulkan has run on a Radeon RX 9070 XT. Linux Vulkan has run under WSL on
-Mesa llvmpipe. Linux GPU execution and native CUDA execution on both systems remain pending.
+Mesa llvmpipe and on both AMD GPUs in `ub-5` (Ubuntu 26.04.1, Mesa RADV 26.2.4,
+commit `4c7c50196`). The default run used the RX 7900 XTX. A second test set
+`MESA_VK_DEVICE_SELECT=1002:15bf!` in the child environment to select the 780M.
+Both passed the live comparison, including the 4,096-row model. On each device
+`strace` recorded four successful `DRM_IOCTL_AMDGPU_CS` calls and no socket calls.
+Native CUDA execution on Windows and Linux remains pending.
 
 ## Release packages (item 137)
 
