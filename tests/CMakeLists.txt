@@ -211,6 +211,7 @@ add_executable(kr_tests
   test_outline_shapes.cpp
   test_time_limit.cpp
   test_pex_extract.cpp
+  test_receiver_noise_inspect.cpp
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_ibis.cpp

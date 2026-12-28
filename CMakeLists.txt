@@ -188,6 +188,7 @@ add_library(kr_core STATIC
   src/native_checkpoint.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
+  src/receiver_noise_inspect.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/ibis.cpp
