@@ -662,7 +662,7 @@ TEST_CASE("Item 400: forward and backward PCB sync preserves placement and coppe
         CHECK(pcb1.find_footprint("R1")->value == "4.7k");
 
         // Verify untouched footprints kept exact placement coordinates.
-        for (const std::string& ref : {"C1", "J1", "L1", "R1"}) {
+        for (const char* ref : {"C1", "J1", "L1", "R1"}) {
             const auto* before_fp = pcb0.find_footprint(ref);
             const auto* after_fp = pcb1.find_footprint(ref);
             REQUIRE(before_fp != nullptr);
@@ -799,7 +799,7 @@ TEST_CASE("Item 400: CLI create, edit, sync, and error validation", "[schematic_
     CHECK(out.str().find("renamed label") != std::string::npos);
 
     // Error paths: missing values, invalid flags, missing required options, bad files, malformed JSON.
-    for (const std::string& flag : {"--sch-create", "--sch-edit", "--sch-in", "--sch-out", "--sch-sync"}) {
+    for (const char* flag : {"--sch-create", "--sch-edit", "--sch-in", "--sch-out", "--sch-sync"}) {
         out.str("");
         err.str("");
         CHECK(kr::run_cli({flag}, out, err) == 64);

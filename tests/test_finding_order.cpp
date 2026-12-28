@@ -484,10 +484,7 @@ TEST_CASE("The finding order has the findings of each audit", "[finding-order]")
     b.assembly_variant.emplace();
     b.assembly_variant->findings = {{kr::AssemblyIssue::Missing, "id", "U1", "absent"}, {kr::AssemblyIssue::Unassessed, "file", "", "no data"}};
     b.pick_and_place.emplace();
-    kr::PositionFinding moved{kr::PositionIssue::X, "id", "U2", "moved"};
-    moved.error = 2;
-    moved.limit = 0.1;
-    moved.units = "mm";
+    kr::PositionFinding moved{kr::PositionIssue::X, "id", "U2", "moved", 0, 2, 0.1, "mm"};
     b.pick_and_place->findings = {moved};
     b.tool_access.emplace();
     b.tool_access->findings = {{kr::ToolAccessIssue::Fixed, "U1", "U2", -100, 200}, {kr::ToolAccessIssue::Cycle, "", "", {}, 0}};

@@ -17,14 +17,19 @@ const url=source==='--report' ? pathToFileURL(report).href : source;
 if (source!=='--report') assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
 assert.ok(existsSync(chrome));
 const profile = mkdtempSync(join(tmpdir(), 'hr-scene-'));
+const softwareGL = process.env.CI && process.platform === 'linux';
 const browser = spawn(chrome, [
   '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
   '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--enable-gpu',
+  // Linux CI has no hardware GPU. Use Chrome's software WebGL for this loopback fixture.
+  ...(softwareGL ? ['--enable-unsafe-swiftshader'] : []),
   '--user-data-dir=' + profile, 'about:blank'
 ], {windowsHide:true, stdio:'ignore'});
 
 async function until(condition) {
-  for (let i=0; i<400; ++i) {
+  // The PNG export renders 96 more samples. Software rendering can take minutes.
+  const deadline=Date.now()+(softwareGL?300000:30000);
+  while (Date.now()<deadline) {
     if (await condition()) return;
     await pause(75);
   }
@@ -67,7 +72,10 @@ async function test() {
     if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception.description);
     return reply.result.value;
   }
-  const click=selector=>evaluate("document.querySelector('"+selector+"').click()");
+  const click=selector=>{
+    if (softwareGL) console.log('Click',selector);
+    return evaluate("document.querySelector('"+selector+"').click()");
+  };
   const ready=()=>until(()=>evaluate("document.querySelector('#scene-viewer output')?.value==='Ready'"));
   async function mouse(type,x,y) {
     await send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});

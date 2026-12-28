@@ -59,6 +59,17 @@ jobs:
       - name: Test
         shell: bash
         run: ctest --test-dir build --output-on-failure --parallel 6
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: 22
+      - name: Test the 3D viewer and camera motion in Chrome
+        if: runner.os == 'Linux'
+        timeout-minutes: 55
+        env:
+          KR_ROUTER: build/hyperroute
+        # tests/live_scene.mjs runs the checks from tests/live_scene_motion.mjs in the same scene.
+        run: python3 tests/python/test_live_scene.py --browser "$(command -v google-chrome)"
   gcc-werror:
     # GCC 13 and GCC 14 at -O3 with each warning an error, in the library, the program, the tests
     # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
@@ -79,7 +90,7 @@ jobs:
           key: gcc-werror-${{ matrix.gcc }}
           max-size: 500M
       - name: Configure
-        # KR_WERROR covers kr_core only. CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
+        # KR_WERROR covers kr_core and kr_tests. CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
           -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
@@ -110,7 +121,7 @@ jobs:
           key: golden-aarch64-ubuntu-24.04-arm
           max-size: 500M
       - name: Configure
-        # KR_WERROR covers kr_core; CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
+        # KR_WERROR covers kr_core and kr_tests; CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
         # CMakeLists.txt sets -ffp-contract=off as a PUBLIC compile option on kr_core.
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON

@@ -855,13 +855,13 @@ TEST_CASE("Item 115 edge cases, error paths, and branch coverage", "[copperhead_
         b.parts.push_back(c1);
 
         FloorplanSpec sp;
-        sp.part_rules.push_back({"MISSING", std::nullopt, "", 2.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"U1", Vec2{1000, 1000}, "east", 1.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"U1", std::nullopt, "north", 1.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"U1", std::nullopt, "south", 1.0, "", "", 0.0, 0});
-        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "NO_PART", "1", 3.0, 0});
-        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "NO_PIN", 3.0, 0});
-        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "VIN", 2.0, 0});
+        sp.part_rules.push_back({"MISSING", std::nullopt, "", 2.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"U1", Vec2{1000, 1000}, "east", 1.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"U1", std::nullopt, "north", 1.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"U1", std::nullopt, "south", 1.0, "", "", 0.0, 0, {}});
+        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "NO_PART", "1", 3.0, 0, {}});
+        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "NO_PIN", 3.0, 0, {}});
+        sp.part_rules.push_back({"C1", std::nullopt, "", 2.0, "U1", "VIN", 2.0, 0, {}});
 
         const PartFloorplanCheckReport chk = evaluate_part_floorplan_rules(b, sp);
         CHECK(!chk.ok);

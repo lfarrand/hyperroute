@@ -1961,7 +1961,7 @@ TEST_CASE("Heat paths isolate overlapping sources on a masked grid", "[thermal_d
     b.stackup = ThermalDcStackup::make_uniform(2);
     b.thermal_outline_um = make_rect_poly(0, 0, 4000, 2000);
     b.thermal_cutouts_um = {make_rect_poly(3000, 0, 4000, 2000)};
-    b.vias.push_back({"", {500, 500}});
+    b.vias.emplace_back().pos_um = {500, 500};
     const Box spot{0, 0, 1000, 1000};
     b.heat_sources = {{"U1", 0, spot, 0.01}, {"U2", 0, spot, 0.02},
                       {"U3", 1, spot, 0.04}};

@@ -1265,12 +1265,12 @@ TEST_CASE("conflict_sat: certification guards for zone coverage, regressions, st
     inc_existing.nets[0].connections = 1;
     inc_existing.nets[0].connections_routed = 0;
     inc_existing.nets[0].issues = {"old failure"};
-    inc_existing.nets[0].explain.push_back(UnroutedExplain{"C0-2", "old", "blocked by other nets", {}, 0, 0, 0.0, 0, 0.0, {}});
+    inc_existing.nets[0].explain.push_back(UnroutedExplain{"C0-2", "old", "blocked by other nets", {}, 0, 0, 0.0, 0, 0.0, {}, {}});
     // Net 1 has 2 required connections, 1 already made by existing copper (will be omitted -> must keep 1!).
     inc_existing.nets[1].connections = 2;
     inc_existing.nets[1].connections_existing = 1;
     inc_existing.nets[1].connections_routed = 1;
-    inc_existing.nets[1].explain.push_back(UnroutedExplain{"C1-3", "old", "blocked by other nets", {}, 0, 0, 0.0, 0, 0.0, {}});
+    inc_existing.nets[1].explain.push_back(UnroutedExplain{"C1-3", "old", "blocked by other nets", {}, 0, 0, 0.0, 0, 0.0, {}, {}});
 
     const auto cert_ex = certify_and_apply_conflict_solution(
         board, opt, zone, stale_partial, inc_existing, /*allow_partial_commit=*/true);

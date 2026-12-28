@@ -330,7 +330,7 @@ TEST_CASE("Fixture 2: Wide notch accepts connector facing out with zero blocked 
     };
 
     FloorplanSpec fp;
-    fp.connectors.push_back({"J1", "right", std::nullopt});
+    fp.connectors.push_back({"J1", "right", std::nullopt, {}});
 
     PlacerOptions opt;
     opt.connector_plug_clearance_um = 2000.0;
@@ -389,7 +389,7 @@ TEST_CASE("Fixture 3: Narrow slot is refused by placer and reported by board aud
 
     SECTION("Forced right edge refuses to place the connector inside the narrow slot") {
         FloorplanSpec fp;
-        fp.connectors.push_back({"J1", "right", std::nullopt});
+        fp.connectors.push_back({"J1", "right", std::nullopt, {}});
         const PlacerResult placed = place_board(board, fp, opt);
         CHECK_FALSE(placed.ok);
         CHECK(placed.report.unplaced_parts == std::vector<std::string>{"J1"});
@@ -422,7 +422,7 @@ TEST_CASE("Fixture 3: Narrow slot is refused by placer and reported by board aud
         exact_tie.keepouts.push_back(PlacerKeepout::from_box("ear_lo", {34000, 0, 40000, 12000}));
         exact_tie.keepouts.push_back(PlacerKeepout::from_box("ear_hi", {34000, 18000, 40000, 30000}));
         FloorplanSpec fp;
-        fp.connectors.push_back({"J1", "right", std::nullopt});
+        fp.connectors.push_back({"J1", "right", std::nullopt, {}});
         CHECK_FALSE(place_board(exact_tie, fp, opt).ok);
     }
 

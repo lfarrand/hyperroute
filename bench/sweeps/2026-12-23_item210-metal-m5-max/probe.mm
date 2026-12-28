@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #import <Metal/Metal.h>
 #include <cstdio>
 int main(){@autoreleasepool{id<MTLDevice> d=MTLCreateSystemDefaultDevice();

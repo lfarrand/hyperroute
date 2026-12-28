@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "test_environment.hpp"
 #include "kr/cross_format.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/ses_reader.hpp"
@@ -343,21 +344,21 @@ TEST_CASE("free_angle_formats: KiCad PCB writer refuses 1 nm rounding that break
 TEST_CASE("free_angle_formats: dump measured format reports for Python and live KiCad verification",
           "[.free_angle_dump]") {
     const double margin = []() {
-        const char* env = std::getenv("KR_FREE_ANGLE_MARGIN_UM");
-        return (env && *env) ? std::stod(env) : 1.0;
+        const auto env = krtest::environment("KR_FREE_ANGLE_MARGIN_UM");
+        return (env && !env->empty()) ? std::stod(*env) : 1.0;
     }();
     const FreeAngleFixture fix = make_free_angle_format_fixture(margin);
 
     // Optional: evaluate an externally plotted KiCad Gerber file when KR_FREE_ANGLE_GERBER_PATH is set.
-    const char* ext_gbr = std::getenv("KR_FREE_ANGLE_GERBER_PATH");
-    if (ext_gbr && *ext_gbr) {
-        std::ifstream ifs(ext_gbr, std::ios::binary);
+    const auto ext_gbr = krtest::environment("KR_FREE_ANGLE_GERBER_PATH");
+    if (ext_gbr && !ext_gbr->empty()) {
+        std::ifstream ifs(*ext_gbr, std::ios::binary);
         REQUIRE(ifs.good());
         std::ostringstream ss;
         ss << ifs.rdbuf();
         const int dec = []() {
-            const char* env = std::getenv("KR_FREE_ANGLE_GERBER_DEC");
-            return (env && *env) ? std::stoi(env) : 6;
+            const auto env = krtest::environment("KR_FREE_ANGLE_GERBER_DEC");
+            return (env && !env->empty()) ? std::stoi(*env) : 6;
         }();
         const FormatGeometryReport rep = check_free_angle_gerber(fix, dec, ss.str());
         std::cout << "FREE_ANGLE_JSON:" << format_report_json(rep) << "\n";
@@ -365,9 +366,9 @@ TEST_CASE("free_angle_formats: dump measured format reports for Python and live 
     }
 
     // Optional: emit fixture coordinates + SES text to KR_FREE_ANGLE_EXPORT_DIR for live KiCad 10.0.9 checks.
-    const char* out_dir = std::getenv("KR_FREE_ANGLE_EXPORT_DIR");
-    if (out_dir && *out_dir) {
-        const std::string dir(out_dir);
+    const auto out_dir = krtest::environment("KR_FREE_ANGLE_EXPORT_DIR");
+    if (out_dir && !out_dir->empty()) {
+        const std::string& dir = *out_dir;
         std::ostringstream j;
         j.imbue(std::locale::classic());
         j << std::fixed << std::setprecision(9);
@@ -405,13 +406,13 @@ TEST_CASE("free_angle_formats: dump measured format reports for Python and live 
         // Also write Specctra .ses (checked or unchecked when KR_FREE_ANGLE_UNCHECKED_SES=1).
         Board b;
         b.name = "free_angle.dsn";
-        const char* env_unit = std::getenv("KR_FREE_ANGLE_SES_UNIT");
-        const char* env_val = std::getenv("KR_FREE_ANGLE_SES_VALUE");
-        b.resolution_unit = (env_unit && *env_unit) ? std::string(env_unit) : std::string("um");
-        b.resolution_value = (env_val && *env_val) ? std::stod(env_val) : 10.0;
+        const auto env_unit = krtest::environment("KR_FREE_ANGLE_SES_UNIT");
+        const auto env_val = krtest::environment("KR_FREE_ANGLE_SES_VALUE");
+        b.resolution_unit = (env_unit && !env_unit->empty()) ? *env_unit : "um";
+        b.resolution_value = (env_val && !env_val->empty()) ? std::stod(*env_val) : 10.0;
         b.default_width = 200.0;
-        const char* unchecked = std::getenv("KR_FREE_ANGLE_UNCHECKED_SES");
-        b.default_clearance = (unchecked && std::string(unchecked) == "1") ? 0.0 : fix.min_clearance_um;
+        const auto unchecked = krtest::environment("KR_FREE_ANGLE_UNCHECKED_SES");
+        b.default_clearance = unchecked == "1" ? 0.0 : fix.min_clearance_um;
         b.layers = {{"F.Cu", false}, {"B.Cu", false}};
         b.boundaries = {{{0.0, 0.0}, {fix.width_um, 0.0}, {fix.width_um, -fix.height_um}, {0.0, -fix.height_um}}};
         std::map<std::string, int> nmap;

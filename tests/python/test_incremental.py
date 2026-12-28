@@ -82,17 +82,29 @@ class Parsing(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_resolution(self):
-        self.assertEqual(ic._resolution("(resolution um 10)"), 10.0)
-        self.assertEqual(ic._resolution("(resolution mil 2.5)"), 2.5)
-        self.assertEqual(ic._resolution("nothing"), 1.0)
+    def test_quoted_names_reversed_path_and_half_units(self):
+        with open(self.dsn, "w") as f:
+            f.write('(pcb "x (resolution um 1)" (resolution um 10) (wiring '
+                    '(wire (polyline_path "Top layer" 2.05 3 -1 0.05 -0.05) (net "A B"))))')
+        with open(self.ses, "w") as f:
+            f.write('(session x (routes (network_out (net "A B" '
+                    '(wire (path "Top layer" 21 1 -1 30 -10))))))')
+        expected = {"A B": [("wire", "Top layer", 21, ((1, -1), (30, -10)))]}
+        self.assertEqual(ic.dsn_copper(self.dsn), expected)
+        self.assertEqual(ic.session_copper(self.ses), expected)
+
+    def test_missing_resolution_is_an_error(self):
+        with open(self.dsn, "w") as f:
+            f.write('(pcb x (wiring))')
+        with self.assertRaisesRegex(ValueError, "resolution"):
+            ic.dsn_copper(self.dsn)
 
     def test_the_session_repeats_the_dsn_in_its_units(self):
         dsn, ses = ic.dsn_copper(self.dsn), ic.session_copper(self.ses)
         self.assertEqual(set(dsn), {"Net-(A)", "B"})
         self.assertEqual(dsn["Net-(A)"], ses["Net-(A)"])  # 3000.4 um is 30004 units; names unquoted
         self.assertEqual(dsn["B"], ses["B"])               # a three-point path
-        self.assertEqual(ses["C"], [("wire", "B.Cu", 2500, (0, 0, 10, 0))])
+        self.assertEqual(ses["C"], [("wire", "B.Cu", 2500, ((0, 0), (10, 0)))])
         self.assertEqual(ses["Net-(A)"][0], ("via", "Via[0-1]_600:400_um", 30000, -20000))
 
 
@@ -171,8 +183,8 @@ class Pipeline(unittest.TestCase):
         self.unconnected = {"routed": 1, "moved": 3, "rerouted": 1}
         self.copper = {"routed": {"SIG": [("track", "F.Cu", 0, 0, 1, 1, 200)], "PART": []},
                        "rerouted": {"SIG": [("track", "F.Cu", 0, 0, 1, 1, 200)], "PART": [("via", "", 1, 1, 1, 1, 600)]}}
-        self.wiring = {"SIG": [("wire", "F.Cu", 2000, (0, 0, 10, 10))]}
-        self.session = {"SIG": [("wire", "F.Cu", 2000, (0, 0, 10, 10))], "PART": []}
+        self.wiring = {"SIG": [("wire", "F.Cu", 2000, ((0, 0), (10, 10)))]}
+        self.session = {"SIG": [("wire", "F.Cu", 2000, ((0, 0), (10, 10)))], "PART": []}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -270,7 +282,7 @@ class Pipeline(unittest.TestCase):
 
     def test_the_part_may_change_its_own_nets(self):
         self.copper["rerouted"]["PART"] = [("track", "B.Cu", 5, 5, 6, 6, 200)]
-        self.session["PART"] = [("wire", "B.Cu", 2000, (5, 5, 6, 6))]
+        self.session["PART"] = [("wire", "B.Cu", 2000, ((5, 5), (6, 6)))]
         self.assertEqual(self.go()["failures"], [])
 
     def test_full_route_first_unless_given(self):

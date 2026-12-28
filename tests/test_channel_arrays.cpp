@@ -8,6 +8,7 @@
 #include <map>
 #include <numeric>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "kr/board.hpp"
@@ -252,7 +253,7 @@ kr::PlacementBoard to_placement_board(const kr::PlacerBoard& pb) {
     return out;
 }
 
-const kr::PlacerPart& find_part(const kr::PlacerBoard& b, const std::string& ref) {
+const kr::PlacerPart& find_part(const kr::PlacerBoard& b, std::string_view ref) {
     for (const auto& p : b.parts) {
         if (p.ref == ref) return p;
     }

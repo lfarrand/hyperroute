@@ -271,8 +271,8 @@ TEST_CASE("ses_reader: polyline_path, library padstack import, deduplication, an
     // Additional edge cases: distinct width/endpoint, degenerate SesWire, padstack on "signal"
     // layer (full through span), and unknown-layer padstack rejected cleanly.
     SesData extra;
-    extra.padstacks.push_back({"Via[0-1]_500:250_um", 500.0, 250.0, {"signal"}});
-    extra.padstacks.push_back({"Via[0-1]_550:250_um", 550.0, 250.0, {"UNKNOWN_L"}});
+    extra.padstacks.push_back({"Via[0-1]_500:250_um", 500.0, 250.0, {"signal"}, {}});
+    extra.padstacks.push_back({"Via[0-1]_550:250_um", 550.0, 250.0, {"UNKNOWN_L"}, {}});
     extra.wires.push_back({"A", "F.Cu", 300.0, {{2000, 5000}, {12000, 5000}}});  // width 300
     extra.wires.push_back({"A", "F.Cu", 250.0, {{2000, 5000}, {11000, 5000}}});  // endpoint 11000
     extra.wires.push_back({"A", "F.Cu", 250.0, {{2000, 5000}}});                 // degenerate (<2 pts)

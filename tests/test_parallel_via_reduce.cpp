@@ -13,6 +13,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fixtures.hpp"
@@ -50,10 +51,10 @@ int total_vias(const RouteResult& r) {
     return v;
 }
 
-const PhaseProfile& find_phase(const RouteResult& r, const std::string& name) {
+const PhaseProfile& find_phase(const RouteResult& r, std::string_view name) {
     for (const auto& p : r.phases)
         if (p.name == name) return p;
-    FAIL("missing phase: " + name);
+    FAIL("missing phase: " << name);
     return r.phases.front();
 }
 

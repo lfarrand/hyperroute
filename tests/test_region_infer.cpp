@@ -9,6 +9,7 @@
 #include <numeric>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kr/kicad_pcb.hpp"
@@ -19,6 +20,25 @@
 using namespace kr;
 
 namespace {
+
+InferPart make_part(std::string ref, std::string value, std::string footprint, int pads, double pitch_um = 0.0) {
+    InferPart part;
+    part.refdes = std::move(ref);
+    part.value = std::move(value);
+    part.footprint_lib_id = std::move(footprint);
+    part.pad_count = pads;
+    part.min_pad_pitch_um = pitch_um;
+    return part;
+}
+
+InferNet make_net(std::string name, std::vector<std::size_t> parts, int pads, bool diff_pair = false) {
+    InferNet net;
+    net.name = std::move(name);
+    net.part_indices = std::move(parts);
+    net.pad_count = pads;
+    net.is_diff_pair = diff_pair;
+    return net;
+}
 
 InferBoard permute_board(const InferBoard& src) {
     InferBoard dst = src;
@@ -188,12 +208,12 @@ TEST_CASE("region_infer enum and parsing helpers", "[region_infer]") {
 TEST_CASE("region_infer net role classification and power_planes rail alignment", "[region_infer]") {
     InferBoard b;
     // Parts for topological switching-node & pin-incidence tests
-    InferPart p_ind{"L1", "4.7uH", "Inductor_SMD:L_6.3x6.3", 2};
-    InferPart p_fet{"Q1", "AO3400", "Package_TO_SOT_SMD:SOT-23", 3};
-    InferPart p_dio{"D1", "SS34", "Diode_SMD:D_SMA", 2};
-    InferPart p_rf_ind{"L2", "12nH", "Inductor_SMD:L_0402", 2};
-    InferPart p_res{"R1", "50", "Resistor_SMD:R_0402", 2};
-    InferPart p_reg{"U1", "LM2596", "Package_TO_SOT_SMD:TO-263-5", 5};
+    auto p_ind = make_part("L1", "4.7uH", "Inductor_SMD:L_6.3x6.3", 2);
+    auto p_fet = make_part("Q1", "AO3400", "Package_TO_SOT_SMD:SOT-23", 3);
+    auto p_dio = make_part("D1", "SS34", "Diode_SMD:D_SMA", 2);
+    auto p_rf_ind = make_part("L2", "12nH", "Inductor_SMD:L_0402", 2);
+    auto p_res = make_part("R1", "50", "Resistor_SMD:R_0402", 2);
+    auto p_reg = make_part("U1", "LM2596", "Package_TO_SOT_SMD:TO-263-5", 5);
     p_reg.pins.push_back({"2", "Net-(U1-Pad2)", "SW", "output"});
     p_ind.pins.push_back({"1", "Net-(U1-Pad2)", "", "passive"});
     b.parts = {p_ind, p_fet, p_dio, p_rf_ind, p_res, p_reg};
@@ -442,7 +462,7 @@ TEST_CASE("region_infer Louvain modularity separates weakly-coupled blocks and s
     b.board_name = "louvain_coupled";
 
     auto add = [&](std::string ref, std::string val, std::string lib, int pads) {
-        b.parts.push_back(InferPart{std::move(ref), std::move(val), std::move(lib), pads});
+        b.parts.push_back(make_part(std::move(ref), std::move(val), std::move(lib), pads));
         return b.parts.size() - 1;
     };
 
@@ -544,43 +564,43 @@ TEST_CASE("region_infer 4-tier priority cascade: floorplan > kicad_group > sheet
     b.board_name = "cascade_precedence";
 
     // P1 & P2 carry ALL three hints -> Floorplan must win!
-    InferPart p1{"U1", "TPS5430", "SOIC-8", 8};
+    auto p1 = make_part("U1", "TPS5430", "SOIC-8", 8);
     p1.kicad_groups = {"GrpPower"};
     p1.sheet_name = "SheetPower";
-    InferPart p2{"L1", "10uH", "Inductor_SMD", 2};
+    auto p2 = make_part("L1", "10uH", "Inductor_SMD", 2);
     p2.kicad_groups = {"GrpPower"};
     p2.sheet_name = "SheetPower";
 
     // P3 & P4 carry KiCad group AND sheet -> KiCadGroup must win!
-    InferPart p3{"U2", "OPA2376", "SOIC-8", 8};
+    auto p3 = make_part("U2", "OPA2376", "SOIC-8", 8);
     p3.kicad_groups = {"GrpRF", "GrpZ"};
     p3.sheet_name = "SheetAnalog";
-    InferPart p4{"R1", "10k", "R_0603", 2};
+    auto p4 = make_part("R1", "10k", "R_0603", 2);
     p4.kicad_groups = {"GrpRF"};
     p4.sheet_name = "SheetAnalog";
 
     // P5, P6 (SheetA via sheet_name) and P7, P8 (SheetB via named sheet_path) -> Tier 3 Sheet!
-    InferPart p5{"U3", "STM32F405", "LQFP-64", 64};
+    auto p5 = make_part("U3", "STM32F405", "LQFP-64", 64);
     p5.sheet_name = "SheetMCU";
-    InferPart p6{"Y1", "8MHz", "Crystal", 4};
+    auto p6 = make_part("Y1", "8MHz", "Crystal", 4);
     p6.sheet_name = "SheetMCU";
-    InferPart p7{"U4", "W25Q128", "SOIC-8", 8};
+    auto p7 = make_part("U4", "W25Q128", "SOIC-8", 8);
     p7.sheet_path = "/storage/flash";
-    InferPart p8{"R2", "10k", "R_0402", 2};
+    auto p8 = make_part("R2", "10k", "R_0402", 2);
     p8.sheet_path = "/storage/flash";
 
     // P9 & P10 have only UUID path (no named sheet) -> Tier 4 NetlistCluster!
-    InferPart p9{"U5", "74HC595", "SOIC-16", 16};
+    auto p9 = make_part("U5", "74HC595", "SOIC-16", 16);
     p9.sheet_path = "/00000000-0000-0000-0000-000058d82bd0";
-    InferPart p10{"R3", "1k", "R_0402", 2};
+    auto p10 = make_part("R3", "1k", "R_0402", 2);
     p10.sheet_path = "/00000000-0000-0000-0000-000058d82bd0";
 
     b.parts = {p1, p2, p3, p4, p5, p6, p7, p8, p9, p10};
-    b.nets.push_back(InferNet{"SW", {0, 1}, 2});
-    b.nets.push_back(InferNet{"AIN", {2, 3}, 2});
-    b.nets.push_back(InferNet{"XIN", {4, 5}, 2});
-    b.nets.push_back(InferNet{"FLASH_IO", {6, 7}, 2});
-    b.nets.push_back(InferNet{"SHIFT_DATA", {8, 9}, 2});
+    b.nets.push_back(make_net("SW", {0, 1}, 2));
+    b.nets.push_back(make_net("AIN", {2, 3}, 2));
+    b.nets.push_back(make_net("XIN", {4, 5}, 2));
+    b.nets.push_back(make_net("FLASH_IO", {6, 7}, 2));
+    b.nets.push_back(make_net("SHIFT_DATA", {8, 9}, 2));
 
     // Explicit floorplan hint with keep_away and adjacency
     b.floorplan.blocks.push_back({"FP_Buck", "power", {"U1", "L1"}});
@@ -648,13 +668,13 @@ TEST_CASE("region_infer no-evidence defaults, ForceMode, smoothness (no cliff), 
     // 2. Board with zero discriminating evidence -> digital defaults + explicit note
     InferBoard plain;
     plain.board_name = "no_evidence";
-    plain.parts.push_back(InferPart{"Z1", "GenericA", "Custom:PkgA", 4});
-    plain.parts.push_back(InferPart{"Z2", "GenericB", "Custom:PkgB", 4});
-    plain.nets.push_back(InferNet{"N1", {0, 1}, 2});
+    plain.parts.push_back(make_part("Z1", "GenericA", "Custom:PkgA", 4));
+    plain.parts.push_back(make_part("Z2", "GenericB", "Custom:PkgB", 4));
+    plain.nets.push_back(make_net("N1", {0, 1}, 2));
     // Wait: N1 is an internal DigitalSignal; test a 1-part isolated active part with no nets for zero evidence.
     InferBoard zero_ev;
     zero_ev.board_name = "zero_ev";
-    zero_ev.parts.push_back(InferPart{"Z1", "Unknown", "Custom:Pkg", 4});
+    zero_ev.parts.push_back(make_part("Z1", "Unknown", "Custom:Pkg", 4));
     {
         const RegionInferReport rep = discover_functional_regions(zero_ev);
         REQUIRE(rep.regions.size() == 1);
@@ -969,20 +989,20 @@ TEST_CASE("region_infer item 301 cause 1: non-power dissipation, ThermalVias, co
     {
         InferBoard b;
         b.board_name = "digital_dissipation";
-        InferPart cpu{"U1", "MCF5213", "Package_QFP:LQFP-100_ThermalPad", 100, 500.0};
+        auto cpu = make_part("U1", "MCF5213", "Package_QFP:LQFP-100_ThermalPad", 100, 500.0);
         cpu.power_diss_w = 2.5;
         cpu.max_current_a = 1.2;
-        InferPart r1{"R1", "10k", "Resistor_SMD:R_0603", 2};
+        auto r1 = make_part("R1", "10k", "Resistor_SMD:R_0603", 2);
         r1.power_diss_w = 0.25;
-        InferPart r2{"R2", "10k", "Resistor_SMD:R_0603", 2};
+        auto r2 = make_part("R2", "10k", "Resistor_SMD:R_0603", 2);
         r2.power_diss_w = 0.25;
         b.parts = {cpu, r1, r2};
 
-        InferNet vcc{"+3.3V", {0, 1, 2}, 3};
+        auto vcc = make_net("+3.3V", {0, 1, 2}, 3);
         vcc.current_a = 3.0;
-        InferNet gnd{"GND", {0, 1, 2}, 3};
-        InferNet clk{"SYS_CLK", {0, 1}, 2};
-        InferNet sig{"DATA0", {0, 2}, 2};
+        auto gnd = make_net("GND", {0, 1, 2}, 3);
+        auto clk = make_net("SYS_CLK", {0, 1}, 2);
+        auto sig = make_net("DATA0", {0, 2}, 2);
         b.nets = {vcc, gnd, clk, sig};
 
         const RegionInferReport rep = discover_functional_regions(b);
@@ -1001,25 +1021,25 @@ TEST_CASE("region_infer item 301 cause 1: non-power dissipation, ThermalVias, co
     {
         InferBoard b;
         b.board_name = "thermal_vias_vs_thermistor";
-        InferPart mcu{"U6", "RP2354A", "Package_DFN_QFN:QFN-60_ThermalVias", 60, 400.0};
+        auto mcu = make_part("U6", "RP2354A", "Package_DFN_QFN:QFN-60_ThermalVias", 60, 400.0);
         mcu.pins = {{"1", "+3V3", "IOVDD", "power_in"},
                     {"2", "GND", "GND", "power_in"},
                     {"3", "SPI_SCLK", "GPIO2", "bidirectional"}};
-        InferPart psram{"U1", "MEM8", "Package_SO:SOIC-8", 8, 1270.0};
+        auto psram = make_part("U1", "MEM8", "Package_SO:SOIC-8", 8, 1270.0);
         psram.pins = {{"1", "+3V3", "VDD", "power_in"},
                       {"2", "GND", "VSS", "power_in"},
                       {"6", "SPI_SCLK", "SCLK_6", "input"},
                       {"5", "SPI_IO0", "SI/SIO0_5", "bidirectional"}};
-        InferPart therm{"TH1", "THERM_10K", "Resistor_SMD:R_0603", 2};
-        InferPart r_div{"R10", "10k", "Resistor_SMD:R_0603", 2};
+        auto therm = make_part("TH1", "THERM_10K", "Resistor_SMD:R_0603", 2);
+        auto r_div = make_part("R10", "10k", "Resistor_SMD:R_0603", 2);
         b.parts = {mcu, psram, therm, r_div};
 
         b.nets = {
-            InferNet{"+3V3", {0, 1, 3}, 3},
-            InferNet{"GND", {0, 1, 2}, 3},
-            InferNet{"SPI_SCLK", {0, 1}, 2},
-            InferNet{"SPI_IO0", {0, 1}, 2},
-            InferNet{"TEMP_NODE", {2, 3}, 2},
+            make_net("+3V3", {0, 1, 3}, 3),
+            make_net("GND", {0, 1, 2}, 3),
+            make_net("SPI_SCLK", {0, 1}, 2),
+            make_net("SPI_IO0", {0, 1}, 2),
+            make_net("TEMP_NODE", {2, 3}, 2),
         };
 
         const RegionInferReport rep = discover_functional_regions(b);
@@ -1041,35 +1061,35 @@ TEST_CASE("region_infer item 301 cause 1: non-power dissipation, ThermalVias, co
     {
         InferBoard b;
         b.board_name = "usb_power_sheet";
-        InferPart j1{"J1", "USB_C_Receptacle", "Connector_USB:USB_C", 16, 500.0};
+        auto j1 = make_part("J1", "USB_C_Receptacle", "Connector_USB:USB_C", 16, 500.0);
         j1.sheet_name = "PowerUSB";
-        InferPart u3{"U3", "USBLC6-2P6", "Package_TO_SOT_SMD:SOT-666", 6, 500.0};
+        auto u3 = make_part("U3", "USBLC6-2P6", "Package_TO_SOT_SMD:SOT-666", 6, 500.0);
         u3.sheet_name = "PowerUSB";
-        InferPart u5{"U5", "LM73100RPWR", "Package_DFN_QFN:VQFN-10", 10, 475.0};
+        auto u5 = make_part("U5", "LM73100RPWR", "Package_DFN_QFN:VQFN-10", 10, 475.0);
         u5.sheet_name = "PowerUSB";
         u5.power_diss_w = 0.4;
         u5.max_current_a = 2.0;
-        InferPart u7{"U7", "TPS62162", "Package_SON:WSON-8", 8, 500.0};
+        auto u7 = make_part("U7", "TPS62162", "Package_SON:WSON-8", 8, 500.0);
         u7.sheet_name = "PowerUSB";
-        InferPart l2{"L2", "2.2uH", "Inductor_SMD:L_2010", 2};
+        auto l2 = make_part("L2", "2.2uH", "Inductor_SMD:L_2010", 2);
         l2.sheet_name = "PowerUSB";
-        InferPart u_dig{"U9", "STM32F405", "Package_QFP:LQFP-64", 64, 500.0};
+        auto u_dig = make_part("U9", "STM32F405", "Package_QFP:LQFP-64", 64, 500.0);
         u_dig.sheet_name = "Logic";
-        InferPart r_dig{"R9", "10k", "Resistor_SMD:R_0402", 2};
+        auto r_dig = make_part("R9", "10k", "Resistor_SMD:R_0402", 2);
         r_dig.sheet_name = "Logic";
         b.parts = {j1, u3, u5, u7, l2, u_dig, r_dig};
 
-        InferNet sw{"SW_BUCK", {3, 4}, 2};
+        auto sw = make_net("SW_BUCK", {3, 4}, 2);
         sw.current_a = 2.0;
         b.nets = {
-            InferNet{"VBUS", {0, 2}, 2},
-            InferNet{"+5V", {2, 3}, 2},
-            InferNet{"+3V3", {4, 5, 6}, 3},
-            InferNet{"GND", {0, 1, 2, 3, 5}, 5},
+            make_net("VBUS", {0, 2}, 2),
+            make_net("+5V", {2, 3}, 2),
+            make_net("+3V3", {4, 5, 6}, 3),
+            make_net("GND", {0, 1, 2, 3, 5}, 5),
             sw,
-            InferNet{"USB_D+", {0, 1, 5}, 3, "", 0.0, 0.0, true},
-            InferNet{"USB_D-", {0, 1, 5}, 3, "", 0.0, 0.0, true},
-            InferNet{"LOGIC_SIG", {5, 6}, 2},
+            make_net("USB_D+", {0, 1, 5}, 3, true),
+            make_net("USB_D-", {0, 1, 5}, 3, true),
+            make_net("LOGIC_SIG", {5, 6}, 2),
         };
 
         const RegionInferReport rep = discover_functional_regions(b);
@@ -1091,39 +1111,39 @@ TEST_CASE("region_infer item 301 cause 2: regulators, topological power ICs, del
     {
         InferBoard b;
         b.board_name = "regulators_and_topology";
-        InferPart u1{"U1", "78L05", "Package_TO_SOT_THT:TO-92", 3};
-        InferPart u2{"U2", "AP7365-33", "SOT-23-5", 5};
-        InferPart u3{"U3", "TP4054", "SOT-23-5", 5};
+        auto u1 = make_part("U1", "78L05", "Package_TO_SOT_THT:TO-92", 3);
+        auto u2 = make_part("U2", "AP7365-33", "SOT-23-5", 5);
+        auto u3 = make_part("U3", "TP4054", "SOT-23-5", 5);
         // Unknown part number with rail-only topology (two power rails + ground, zero signal nets).
-        InferPart u4{"U4", "UNKNOWN_REG_A", "SOT-23-5", 5};
+        auto u4 = make_part("U4", "UNKNOWN_REG_A", "SOT-23-5", 5);
         // Unknown part number with two power rails + ground + power-control pins (EN, PROG).
-        InferPart u5{"U5", "UNKNOWN_CHG_B", "SOT-23-5", 5};
+        auto u5 = make_part("U5", "UNKNOWN_CHG_B", "SOT-23-5", 5);
         u5.pins = {{"1", "+5V", "IN", "power_in"},
                    {"2", "GND", "GND", "power_in"},
                    {"3", "+BATT", "BAT", "power_out"},
                    {"4", "CHG_PROG", "PROG", "passive"},
                    {"5", "CHG_EN", "EN", "input"}};
-        InferPart r_prog{"R5", "2k", "R_0603", 2};
+        auto r_prog = make_part("R5", "2k", "R_0603", 2);
         // Level shifter with two power rails + ground + data signal pin must stay digital, not power.
-        InferPart u6{"U6", "CUSTOM_XCVR", "SOT-23-6", 6};
+        auto u6 = make_part("U6", "CUSTOM_XCVR", "SOT-23-6", 6);
         u6.pins = {{"1", "+3V3", "VCCA", "power_in"},
                    {"2", "GND", "GND", "power_in"},
                    {"3", "BUS_A", "A", "bidirectional"},
                    {"4", "BUS_B", "B", "bidirectional"},
                    {"5", "+5V", "VCCB", "power_in"}};
-        InferPart r_bus{"R6", "10k", "R_0603", 2};
+        auto r_bus = make_part("R6", "10k", "R_0603", 2);
         b.parts = {u1, u2, u3, u4, u5, r_prog, u6, r_bus};
 
         b.nets = {
-            InferNet{"+12V", {0}, 1},
-            InferNet{"+5V", {0, 1, 2, 3, 4, 6}, 6},
-            InferNet{"+3V3", {1, 3, 6}, 3},
-            InferNet{"+BATT", {2, 4}, 2},
-            InferNet{"GND", {0, 1, 2, 3, 4, 5, 6}, 7},
-            InferNet{"CHG_PROG", {4, 5}, 2},
-            InferNet{"CHG_EN", {4}, 1},
-            InferNet{"BUS_A", {6, 7}, 2},
-            InferNet{"BUS_B", {6}, 1},
+            make_net("+12V", {0}, 1),
+            make_net("+5V", {0, 1, 2, 3, 4, 6}, 6),
+            make_net("+3V3", {1, 3, 6}, 3),
+            make_net("+BATT", {2, 4}, 2),
+            make_net("GND", {0, 1, 2, 3, 4, 5, 6}, 7),
+            make_net("CHG_PROG", {4, 5}, 2),
+            make_net("CHG_EN", {4}, 1),
+            make_net("BUS_A", {6, 7}, 2),
+            make_net("BUS_B", {6}, 1),
         };
 
         const RegionInferReport rep = discover_functional_regions(b);
@@ -1144,23 +1164,23 @@ TEST_CASE("region_infer item 301 cause 2: regulators, topological power ICs, del
     {
         InferBoard b;
         b.board_name = "analog_cues_and_delay_line";
-        InferPart tube{"U1", "ECC83", "Footprints:Valve_ECC-83-1", 9};
-        InferPart r_grid{"R1", "1.5k", "R_Axial", 2};
-        InferPart mod{"U20", "TDA8501", "Package_SO:SOIC-24W", 24};
-        InferPart l_sig{"L1", "2.2uH", "Resistor_SMD:R_1812", 2};
-        InferPart l_dl{"L6", "470ns", "footprints:LRTDK", 3};
-        InferPart dig_ns{"U30", "SN74HC00NS", "Package_SO:SOIC-14", 14};
-        InferPart r_dig{"R30", "10k", "R_0603", 2};
+        auto tube = make_part("U1", "ECC83", "Footprints:Valve_ECC-83-1", 9);
+        auto r_grid = make_part("R1", "1.5k", "R_Axial", 2);
+        auto mod = make_part("U20", "TDA8501", "Package_SO:SOIC-24W", 24);
+        auto l_sig = make_part("L1", "2.2uH", "Resistor_SMD:R_1812", 2);
+        auto l_dl = make_part("L6", "470ns", "footprints:LRTDK", 3);
+        auto dig_ns = make_part("U30", "SN74HC00NS", "Package_SO:SOIC-14", 14);
+        auto r_dig = make_part("R30", "10k", "R_0603", 2);
         b.parts = {tube, r_grid, mod, l_sig, l_dl, dig_ns, r_dig};
 
         b.nets = {
-            InferNet{"GND", {0, 1, 2, 4, 5}, 5},
-            InferNet{"+5V", {2, 5}, 2},
-            InferNet{"TUBE_GRID", {0, 1}, 2},
-            InferNet{"NOTCH_SIG", {2, 3}, 2},
-            InferNet{"NOTCH_RET", {3, 2}, 2},
-            InferNet{"LUMA_IN", {2, 4}, 2},
-            InferNet{"GATE_OUT", {5, 6}, 2},
+            make_net("GND", {0, 1, 2, 4, 5}, 5),
+            make_net("+5V", {2, 5}, 2),
+            make_net("TUBE_GRID", {0, 1}, 2),
+            make_net("NOTCH_SIG", {2, 3}, 2),
+            make_net("NOTCH_RET", {3, 2}, 2),
+            make_net("LUMA_IN", {2, 4}, 2),
+            make_net("GATE_OUT", {5, 6}, 2),
         };
 
         const RegionInferReport rep = discover_functional_regions(b);

@@ -2779,6 +2779,48 @@ TEST_CASE("power_planes item93: geodesic split planes around concave cutout, cas
     CHECK(os1.str() == os4.str());
 }
 
+TEST_CASE("power_planes: CLI writes a relaxed thermal to the native pad", "[power_planes][cli][item535]") {
+    BoardSpec s;
+    s.w = 34000;
+    s.h = 18000;
+    s.width = 350;
+    s.comps = {{"TP1", "G1", 5000, 9000}, {"TP1", "G2", 16000, 9000}, {"TP1", "G3", 27000, 9000}};
+    s.nets = {{"GND", {"G1-1", "G2-1", "G3-1"}}};
+    // Block the east and west spokes. The north and south gaps admit a 280 um spoke, but not 350 um.
+    s.extra_library = "    (image Stop (pin Block 1 0 0))\n"
+                      "    (padstack Block (shape (circle B.Cu 200)) (attach off))\n";
+    s.comps.push_back({"Stop", "E", 17200, 9000});
+    s.comps.push_back({"Stop", "W", 14800, 9000});
+    s.comps.push_back({"Stop", "N", 15525, 10050});
+    s.comps.push_back({"Stop", "S", 15525, 7950});
+    for (const auto* ref : {"E", "W", "N", "S"}) s.nets.push_back({ref, {std::string(ref) + "-1"}});
+
+    TempDir d("thermal");
+    const auto pcb = d.write("in.kicad_pcb", R"pcb((kicad_pcb (version 20240108) (generator pcbnew)
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+      (net 0 "") (net 1 "GND")
+      (footprint "Test:Pad" (layer "F.Cu") (at 16 -9)
+        (property "Reference" "G2" (at 0 0) (layer "F.SilkS"))
+        (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "GND")))))pcb");
+    const auto routed = d.at("out.kicad_pcb");
+    const auto report = d.at("report.json");
+    std::ostringstream out, err;
+    const int rc = run_cli({"--input", d.write("board.dsn", make_dsn(s)), "--output", d.at("board.ses"),
+                            "--plane", "GND:B.Cu", "--pcb-in", pcb, "--pcb-out", routed, "--report", report,
+                            "--threads", "1"}, out, err);
+    INFO(err.str());
+    REQUIRE(rc == kExitOk);
+    std::ifstream file(report);
+    const std::string json{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    CHECK_THAT(json, ContainsSubstring(R"("thermal_pad_overrides": [{"ref": "G2", "pin": "1", "net": "GND", "layer": "B.Cu")"));
+    const auto board = read_kicad_pcb_file(routed);
+    REQUIRE(board.footprints.size() == 1);
+    REQUIRE(board.footprints.front().pads.size() == 1);
+    const auto& pad = board.footprints.front().pads.front();
+    CHECK(pad.thermal_gap_um == 160.0);
+    CHECK(pad.thermal_bridge_width_um == 280.0);
+}
+
 TEST_CASE("power_planes item93: bounded outer-layer starved-thermal local clearance relaxation before solid fallback",
           "[power_planes][kicad_pcb][item93]") {
     BoardSpec s;

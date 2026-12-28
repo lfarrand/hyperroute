@@ -763,8 +763,8 @@ TEST_CASE("Gate-loop corridor routing keeps drive beside return with 1t == 4t de
     GateLoopSpec absent;
     absent.drive_net = "ABSENT_DRV";
     absent.return_net = "ABSENT_RET";
+    const RouteResult res_plain = route_board(b, opt_unused);
     opt_unused.gate_loops = {absent};
-    const RouteResult res_plain = route_board(b, RouterOptions{.threads = 1});
     const RouteResult res_unused = route_board(b, opt_unused);
     CHECK(res_unused.gate_loops_guided == 0);
     CHECK(ses_text(b, res_plain) == ses_text(b, res_unused));

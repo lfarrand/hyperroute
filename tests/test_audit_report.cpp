@@ -1047,7 +1047,13 @@ TEST_CASE("audit_report: JSON escaping, NaN/Inf safety, total-order sorting, and
     g_rb.reason = "rolled back <test>";
     res.gate_history = {g_acc, g_rb};
 
-    res.verdict = classify_board_verdict(BoardVerdictInput{4, 3, 1, 0, 1, false, {}, false});
+    BoardVerdictInput incomplete;
+    incomplete.total_connections = 4;
+    incomplete.routed_connections = 3;
+    incomplete.unrouted_connections = 1;
+    auto failed = incomplete;
+    failed.drc_violations = 1;
+    res.verdict = classify_board_verdict(failed);
 
     const std::string json_ba = format_unified_audit_json(res);
     const std::string html_ba = render_unified_audit_html(res);
@@ -1083,15 +1089,19 @@ TEST_CASE("audit_report: JSON escaping, NaN/Inf safety, total-order sorting, and
     CHECK_THAT(html_ba, ContainsSubstring("ACCEPTED"));
     CHECK_THAT(html_ba, ContainsSubstring("Hammerstad-Jensen-1980"));
 
-    res.verdict = classify_board_verdict(BoardVerdictInput{4, 4, 0, 0, 0, false, {}, false});
+    BoardVerdictInput clean;
+    clean.total_connections = clean.routed_connections = 4;
+    res.verdict = classify_board_verdict(clean);
     CHECK_THAT(render_unified_audit_html(res), ContainsSubstring("badge-clean"));
-    BoardVerdictInput relaxed{4, 4, 0, 0, 0, true, {"N1"}, false};
+    auto relaxed = clean;
+    relaxed.used_fab_floor_escalation = true;
+    relaxed.escalated_nets = {"N1"};
     relaxed.rule_checks.requested = FabTier::Advanced;
     relaxed.rule_checks.original_kicad_violations = 0;
     res.verdict = classify_board_verdict(relaxed);
     CHECK(res.verdict.verdict == BoardVerdict::CompleteEscalated);
     CHECK_THAT(render_unified_audit_html(res), ContainsSubstring("badge-escalated"));
-    res.verdict = classify_board_verdict(BoardVerdictInput{4, 3, 1, 0, 0, false, {}, false});
+    res.verdict = classify_board_verdict(incomplete);
     CHECK_THAT(render_unified_audit_html(res), ContainsSubstring("badge-incomplete"));
 }
 

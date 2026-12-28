@@ -483,8 +483,11 @@ TEST_CASE("Two microvias of one net on adjacent layers use the smaller hole dist
         r.nets.resize(2);
         r.nets[0].vias = {first, second};
         CHECK(verify_routes(b, r, opt).empty() == (gap == 700));
-        const auto graph =
-            build_conflict_graph_from_candidates(b, {{{0, 0}, {{}, {first}}, {}}, {{0, 1}, {{}, {second}}, {}}}, opt, false);
+        NetRoute first_route, second_route;
+        first_route.vias = {first};
+        second_route.vias = {second};
+        const auto graph = build_conflict_graph_from_candidates(
+            b, {{{0, 0}, first_route, {}}, {{0, 1}, second_route, {}}}, opt, false);
         CHECK(graph.edges.empty() == (gap == 700));
         Board fixed = b;
         fixed.fixed_vias.push_back({0, second.padstack, second.pos});

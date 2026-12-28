@@ -528,7 +528,7 @@ TEST_CASE("Item 359: CLI --protect-area enforces protection and refuses unknown 
     write_text_file(pcb, make_kicad_pcb_text());
 
     SECTION("Malformed specs exit with usage error") {
-        for (const std::string& bad : {"badspec", "=VCC", "ISLAND="}) {
+        for (const std::string bad : {"badspec", "=VCC", "ISLAND="}) {
             std::ostringstream out, err;
             const int rc = run_cli({"--input", dsn.string(), "--output", ses.string(),
                                     "--protect-area", bad}, out, err);

@@ -67,7 +67,15 @@ struct Metal {
         select(selected);
         @autoreleasepool {
             MTLCompileOptions* opts = [MTLCompileOptions new];
-            opts.fastMathEnabled = NO;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
+            if (@available(macOS 15.0, *)) {
+                opts.mathMode = MTLMathModeSafe;
+                opts.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
+            } else
+#endif
+            {
+                opts.fastMathEnabled = NO;
+            }
             NSError* error = nil;
             auto lib = [device newLibraryWithSource:[NSString stringWithUTF8String:source] options:opts error:&error];
             if (!lib) throw std::runtime_error(error.localizedDescription.UTF8String);

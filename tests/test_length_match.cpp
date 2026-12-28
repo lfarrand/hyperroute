@@ -51,8 +51,8 @@ struct LmPadSpec {
     double size_x = 0.30;
     double size_y = 0.30;
     double drill_mm = 0.0;
-    std::optional<double> die_length_mm;
-    std::optional<double> die_delay_ps;
+    std::optional<double> die_length_mm = std::nullopt;
+    std::optional<double> die_delay_ps = std::nullopt;
 };
 
 struct LmKeepoutRect {

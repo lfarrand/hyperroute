@@ -4417,7 +4417,7 @@ TEST_CASE("Only the copper of the final refill can verify a skipped pour", "[rou
     CHECK(result.pour_connections[0].verified == expected);
     CHECK(result.connections_existing == expected);
     CHECK(result.connections_routed == expected);
-    CHECK(result.nets_complete == (expected == 2));
+    CHECK(result.nets_complete == (expected == 2 ? 1 : 0));
     // A later edit invalidates the check. Retain the estimate only.
     detail::count_skipped_nets(board, options, result);
     CHECK(result.connections_routed == 0);

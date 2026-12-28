@@ -10,6 +10,7 @@
 #include <cmath>
 #include <numbers>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -129,7 +130,7 @@ Circuit buck_board() {
     return c;
 }
 
-PlacerPart& part(PlacerBoard& b, const std::string& ref) {
+PlacerPart& part(PlacerBoard& b, std::string_view ref) {
     return *std::find_if(b.parts.begin(), b.parts.end(), [&](const PlacerPart& p) { return p.ref == ref; });
 }
 
@@ -140,7 +141,7 @@ std::string ref_of(const LayoutIcMatch& m, const std::string& id) {
     return "?";
 }
 
-const LayoutPartResult& result(const LayoutPlacementReport& r, const std::string& ref) {
+const LayoutPartResult& result(const LayoutPlacementReport& r, std::string_view ref) {
     return *std::find_if(r.parts.begin(), r.parts.end(), [&](const auto& p) { return p.target.part_ref == ref; });
 }
 
@@ -817,7 +818,7 @@ TEST_CASE("item388: an IC moves away from a fixed part that takes the space of i
 TEST_CASE("item388: the source can name the pin for a part", "[datasheet_layout]") {
     // Pins 3 and 5 are both on VIN.
     std::vector<double> x;
-    for (const std::string& pin : {"3", "5"}) {
+    for (const std::string pin : {"3", "5"}) {
         LayoutTemplate t = buck(false);
         t.parts.resize(1);
         t.parts[0].near_pins = {pin};

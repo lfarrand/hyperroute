@@ -380,7 +380,9 @@ TEST_CASE("live_view: serializes exact per-layer pad shapes (PCI gold fingers, c
     b.name = "pci_fingers.dsn";
     b.layers = {{"F.Cu", false}, {"B.Cu", false}};
     b.boundaries = {{{0.0, 0.0}, {20000.0, 0.0}, {20000.0, 14000.0}, {0.0, 14000.0}}};
-    b.nets.push_back({"PCI_D0", {0, 1, 2}});
+    auto& net = b.nets.emplace_back();
+    net.name = "PCI_D0";
+    net.pads = {0, 1, 2};
 
     // 1. Dual-sided 1016 x 6000 um PCI edge gold-finger pad (F.Cu + B.Cu rectangles, NO drill hole).
     Pad finger;

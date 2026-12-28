@@ -1412,7 +1412,8 @@ TEST_CASE("board_audit: single designer verdict classifies all 4 states and dete
     opts.impedance_request.target_zdiff_ohm = 100.0;
     opts.impedance_request.diff_gap_um = 150.0;
     opts.si.targets.push_back({"SIG", "", false, "", 50.0, 5.0, std::nullopt});
-    opts.verdict_input = BoardVerdictInput{1, 1, 0, 0, 0, false, {}, false};
+    auto& input = opts.verdict_input.emplace();
+    input.total_connections = input.routed_connections = 1;
 
     BoardAuditReport rep1 = audit_board(pcb, nullptr, opts);
     BoardAuditReport rep2 = audit_board(pcb, nullptr, opts);
@@ -1420,7 +1421,10 @@ TEST_CASE("board_audit: single designer verdict classifies all 4 states and dete
 
     // Attach a gate record to exercise gate_history serialization.
     ImprovementGate gate;
-    gate.evaluate("hygiene_cleanup", BoardGrade{0, 0, 100.0}, BoardGrade{0, 0, 80.0});
+    BoardGrade before, after;
+    before.objective_score = 100.0;
+    after.objective_score = 80.0;
+    gate.evaluate("hygiene_cleanup", before, after);
     rep1.gate_history = gate.history();
     rep2.gate_history = gate.history();
 

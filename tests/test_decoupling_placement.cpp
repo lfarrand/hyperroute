@@ -14,6 +14,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "kr/cli.hpp"
@@ -135,7 +136,7 @@ std::map<std::string, std::string> pins(const DecouplingPlan& plan) {
     return out;
 }
 
-const DecouplingRule& rule_of(const DecouplingPlan& plan, const std::string& ref) {
+const DecouplingRule& rule_of(const DecouplingPlan& plan, std::string_view ref) {
     const auto it = std::find_if(plan.rules.begin(), plan.rules.end(), [&](const auto& r) { return r.cap_ref == ref; });
     REQUIRE(it != plan.rules.end());
     return *it;
@@ -157,7 +158,7 @@ PlaceOnlyResult place(const std::string& text, bool decoupling, int threads = 1,
     return run_place_only(read_kicad_pcb(text), options);
 }
 
-const DecouplingPlacement& row_of(const PlaceOnlyResult& res, const std::string& ref) {
+const DecouplingPlacement& row_of(const PlaceOnlyResult& res, std::string_view ref) {
     REQUIRE(res.placer.report.decoupling.has_value());
     const auto& rows = res.placer.report.decoupling->capacitors;
     const auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return r.rule.cap_ref == ref; });

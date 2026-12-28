@@ -4,6 +4,7 @@
 
 Run with KR_ROUTER set to the executable. With --serve, print the loopback
 URL and wait for the browser test (tests/live_scene.mjs) to stop the server.
+With --browser CHROME, run that test and stop the viewer on failure.
 """
 
 import json
@@ -345,6 +346,17 @@ class SceneTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if "--browser" in sys.argv:
+        chrome = sys.argv[sys.argv.index("--browser") + 1]
+        script = Path(__file__).resolve().parents[1] / "live_scene.mjs"
+        with tempfile.TemporaryDirectory() as folder, launch(Path(folder)) as viewer:
+            try:
+                url = viewer.stderr.readline().strip().removeprefix("Live viewer: ")
+                subprocess.run(["node", str(script), url, chrome], check=True, timeout=3000)
+                sys.exit(viewer.wait(timeout=10))
+            finally:
+                if viewer.poll() is None:
+                    viewer.kill()
     if "--serve" in sys.argv:
         with tempfile.TemporaryDirectory() as folder, launch(Path(folder)) as viewer:
             print(viewer.stderr.readline().strip().removeprefix("Live viewer: "), flush=True)

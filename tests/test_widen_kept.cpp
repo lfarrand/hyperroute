@@ -797,7 +797,7 @@ TEST_CASE("Thin runs identify the DRU rule that limits the width", "[widen_kept]
     SECTION("The gate restores a different segment after a loss of connectivity") {
         res.nets.resize(b.nets.size());
         res.nets[0].wires.push_back({0, 320.0, {{3000, 10000}, {11000, 10000}, {15000, 10000}}});
-        const auto rep = widen_kept_copper(b, res, opt, WidenKeptOptions{opt.widen_kept},
+        const auto rep = widen_kept_copper(b, res, opt, WidenKeptOptions{opt.widen_kept, 1.0, {}},
                                            [](RouteResult& state) { state.nets[0].wires.clear(); });
         REQUIRE(rep.gate_rolled_back);
         CHECK(rep.segments_widened == 0);

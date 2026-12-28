@@ -350,7 +350,7 @@ def wave_problems(text):
 
 
 def graph_groups(text):
-    """{subgraph id: set of items} for the nodes the `### Dependency graph` section draws inside
+    """{subgraph id: ordered list of items} for the nodes the `### Dependency graph` section draws inside
     `subgraph ID [...]` ... `end`. Nodes drawn outside any subgraph are left out. None when
     there is no such section."""
     groups, inside, found, current = {}, False, False, None
@@ -365,13 +365,13 @@ def graph_groups(text):
         opened = re.match(r"^\s*subgraph\s+([A-Za-z0-9_]+)", line)
         if opened:
             current = opened.group(1)
-            groups.setdefault(current, set())
+            groups.setdefault(current, [])
         elif re.match(r"^\s*end\s*$", line):
             current = None
         else:
             node = re.match(r"^\s*i(\d+)\[", line)
             if node and current is not None:
-                groups[current].add(int(node.group(1)))
+                groups[current].append(int(node.group(1)))
     return groups if found else None
 
 
@@ -407,7 +407,7 @@ LATER = "later"  # the graph's subgraph for items that are in no lane
 def lane_problems(text, exists=None):
     """Everything wrong with the lane table: every lane names an item; no item is in two lanes;
     the lanes hold exactly the items the graph draws in its subgraphs other than `later`,
-    grouped as the graph groups them; and every file a lane names is there. An item that the
+    in the same groups and order as the graph; and every file a lane names is there. An item that the
     item table marks as done can stay in its lane. `exists(path)` says whether a file or folder
     is in the repository; without it the files are not checked."""
     rows = lane_rows(text)
@@ -428,11 +428,14 @@ def lane_problems(text, exists=None):
     if sorted(set(listed) - drawn - done):
         problems.append("the lanes name items %s, which the graph draws in no lane" % sorted(set(listed) - drawn - done))
     if not problems:
-        want = {frozenset(items) for name, items in groups.items() if name != LATER and items}
+        want = {frozenset(items): items for name, items in groups.items() if name != LATER and items}
         for lane, _, items in rows:
-            left = frozenset(items) - done
-            if left and left not in want:
+            left = [n for n in items if n not in done]
+            expected = want.get(frozenset(left))
+            if left and expected is None:
                 problems.append("the lane '%s' holds items %s, which are not one subgraph of the graph" % (lane, sorted(items)))
+            elif left and left != expected:
+                problems.append("the lane '%s' lists %s, but the graph shows %s" % (lane, left, expected))
     if exists is not None:
         problems += ["the lane '%s' names `%s`, which is not there" % (lane, f)
                      for lane, files, _ in rows for f in files if not exists(f.rstrip("/"))]
@@ -957,10 +960,10 @@ class Parsers(unittest.TestCase):
              "prose | that | is | not | a row\n\n### Next\n| x | `gone/` | **9** | y |\n")
 
     def test_graph_groups(self):
-        self.assertEqual(graph_groups(self.LANES), {"study": {2}, "search": {3, 4}, "later": {5}})
+        self.assertEqual(graph_groups(self.LANES), {"study": [2], "search": [3, 4], "later": [5]})
         self.assertIsNone(graph_groups("### Lanes\n"))
         self.assertEqual(graph_groups("### Dependency graph\n  i1[1 loose]\n"), {})
-        self.assertEqual(graph_groups(self.GRAPH), {"one": {2, 3}})
+        self.assertEqual(graph_groups(self.GRAPH), {"one": [2, 3]})
 
     def test_lane_rows(self):
         self.assertEqual(lane_rows(self.LANES), [("study", ["tools/", "docs/"], [2]), ("search", ["src/a.cpp"], [3, 4])])
@@ -972,6 +975,8 @@ class Parsers(unittest.TestCase):
 
     def test_lane_problems(self):
         self.assertEqual(lane_problems(self.LANES), [])
+        self.assertEqual(lane_problems(self.LANES.replace("**3**, then **4**", "**4**, then **3**")),
+                         ["the lane 'search' lists [4, 3], but the graph shows [3, 4]"])
         self.assertEqual(lane_problems(self.LANES, exists=lambda rel: rel in ("tools", "docs", "src/a.cpp")), [])
         self.assertEqual(lane_problems(self.LANES, exists=lambda rel: rel != "src/a.cpp"),
                          ["the lane 'search' names `src/a.cpp`, which is not there"])

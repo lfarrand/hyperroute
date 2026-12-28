@@ -962,8 +962,8 @@ TEST_CASE("PlaceRouteLoop: cutouts, keepouts, NPTH, vias, planes & floorplan con
     b_sig.domain = "digital";
     b_sig.refs = {"R1", "C1"};
     fp.blocks.push_back(b_sig);
-    fp.keep_away.push_back({"input", "signal", 3000.0, 1.0, false});
-    fp.adjacency.push_back({"input", "signal", 1.0, 0.0});
+    fp.keep_away.push_back({"input", "signal", 3000.0, 1.0, false, {}});
+    fp.adjacency.push_back({"input", "signal", 1.0, 0.0, {}});
 
     PlaceRouteLoopOptions opt;
     opt.placement_mode = PlacementMode::Missing;
@@ -1184,7 +1184,7 @@ TEST_CASE("Standalone and threaded placement use the same connector gap",
     const auto pcb = read_kicad_pcb(make_kicad_board(
         40, 24, {{1, "+5V_PWR"}, {2, "GND"}}, {socket, load}));
     PlaceRouteLoopOptions opt;
-    opt.floorplan.connectors.push_back({"J1", "right", 0});
+    opt.floorplan.connectors.push_back({"J1", "right", 0, {}});
     opt.router_options.edge_clearance_um = 800;
     opt.threads = 1;
     const auto only = run_place_only(pcb, opt);
@@ -1234,7 +1234,7 @@ TEST_CASE("KiCad fabrication outlines select the socket face on either side", "[
         CHECK(fallback.parts.front().local_copper_um.x0 == Approx(board.parts.front().local_copper_um.x0));
         CHECK(fallback.parts.front().local_copper_um.y1 == Approx(board.parts.front().local_copper_um.y1));
         FloorplanSpec fp;
-        fp.connectors.push_back({"J4", "left", std::nullopt});
+        fp.connectors.push_back({"J4", "left", std::nullopt, {}});
         PlacerOptions options;
         options.mode = PlacerMode::Missing;
         const auto placed = place_board(board, fp, options);
@@ -1284,7 +1284,7 @@ TEST_CASE("KiCad connector poses respect pad geometry and fixed parts", "[connec
     socket.pad_w_mm = 1;
     const std::vector<TestNetDecl> nets{{1, "+5V_PWR"}, {2, "GND"}};
     FloorplanSpec fp;
-    fp.connectors.push_back({"J1", "left", 0});
+    fp.connectors.push_back({"J1", "left", 0, {}});
 
     SECTION("The gap starts at the end of a custom pad, including the line width") {
         for (const auto* side : {"F.Cu", "B.Cu"}) {

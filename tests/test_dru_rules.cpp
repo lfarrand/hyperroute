@@ -25,6 +25,21 @@ using Catch::Matchers::ContainsSubstring;
 
 namespace {
 
+ClearanceQuery track_pair(int a, int b, int layer) {
+    ClearanceQuery q;
+    q.net_a = a;
+    q.net_b = b;
+    q.layer_idx = layer;
+    return q;
+}
+
+WidthQuery track_width(int net, int layer) {
+    WidthQuery q;
+    q.net_idx = net;
+    q.layer_idx = layer;
+    return q;
+}
+
 std::string repo_path(const std::string& rel) { return std::string(KR_SOURCE_DIR) + "/" + rel; }
 
 std::string make_test_pcb(bool kelvin_shortcut = false, bool kelvin_disconnected = false) {
@@ -327,14 +342,14 @@ TEST_CASE("Precedence matrix: pad override vs net class vs .kicad_dru priority v
 
     // 1. Board minimum (netless vs netless, no matching custom rule) -> 100 um
     {
-        auto r = eng.query_clearance({-1, -1, fcu});
+        auto r = eng.query_clearance(track_pair(-1, -1, fcu));
         CHECK(r.effective_um == Approx(100.0));
         CHECK(r.source_kind == RuleSourceKind::BoardMinimum);
     }
 
     // 2. Net class (SIG_B vs SIG_B, Default class = 200 um > board min 100 um)
     {
-        auto r = eng.query_clearance({n_sig_b, n_sig_b, fcu});
+        auto r = eng.query_clearance(track_pair(n_sig_b, n_sig_b, fcu));
         CHECK(r.effective_um == Approx(200.0));
         CHECK(r.source_kind == RuleSourceKind::NetClass);
     }
@@ -371,8 +386,8 @@ TEST_CASE("Precedence matrix: pad override vs net class vs .kicad_dru priority v
 
     // 5. Equal-priority .kicad_dru tie-break + single-sided symmetry (HV, SIG_B) == (SIG_B, HV)!
     {
-        auto r1 = eng.query_clearance({n_hv, n_sig_b, fcu});
-        auto r2 = eng.query_clearance({n_sig_b, n_hv, fcu});
+        auto r1 = eng.query_clearance(track_pair(n_hv, n_sig_b, fcu));
+        auto r2 = eng.query_clearance(track_pair(n_sig_b, n_hv, fcu));
         CHECK(r1.effective_um == Approx(750.0));
         CHECK(r1.source_kind == RuleSourceKind::CustomDruRule);
         CHECK(r1.source_name == "hv_later_same_prio");
@@ -383,8 +398,8 @@ TEST_CASE("Precedence matrix: pad override vs net class vs .kicad_dru priority v
 
     // 6. Higher explicit (priority 25) beats priority 10, AND is symmetric A<->B!
     {
-        auto r1 = eng.query_clearance({n_hv, n_sig_a, fcu});
-        auto r2 = eng.query_clearance({n_sig_a, n_hv, fcu});
+        auto r1 = eng.query_clearance(track_pair(n_hv, n_sig_a, fcu));
+        auto r2 = eng.query_clearance(track_pair(n_sig_a, n_hv, fcu));
         CHECK(r1.effective_um == Approx(900.0));
         CHECK(r1.source_name == "hv_highest_prio");
         CHECK(r2.effective_um == Approx(900.0));
@@ -393,11 +408,11 @@ TEST_CASE("Precedence matrix: pad override vs net class vs .kicad_dru priority v
 
     // 7. AB.inDiffPair('USB*') applies between USB_DP and USB_DM, not between USB_DP and SIG_B
     {
-        auto r_pair = eng.query_clearance({n_usb_p, n_usb_n, fcu});
+        auto r_pair = eng.query_clearance(track_pair(n_usb_p, n_usb_n, fcu));
         CHECK(r_pair.effective_um == Approx(140.0));
         CHECK(r_pair.source_name == "diff_pair_rule");
 
-        auto r_other = eng.query_clearance({n_usb_p, n_sig_b, fcu});
+        auto r_other = eng.query_clearance(track_pair(n_usb_p, n_sig_b, fcu));
         CHECK(r_other.effective_um == Approx(200.0));
         CHECK(r_other.source_kind == RuleSourceKind::NetClass);
     }
@@ -550,13 +565,13 @@ TEST_CASE("Per-layer width, clearance, and via-span / disallow rules", "[dru_rul
     const int n_a = eng.net_index("SIG_A");
     const int n_b = eng.net_index("SIG_B");
 
-    CHECK(eng.query_track_width({n_a, fcu}).effective_um == Approx(220.0));
-    CHECK(eng.query_track_width({n_a, in1}).effective_um == Approx(140.0));
-    CHECK(eng.query_track_width({n_a, bcu}).effective_um == Approx(300.0));
+    CHECK(eng.query_track_width(track_width(n_a, fcu)).effective_um == Approx(220.0));
+    CHECK(eng.query_track_width(track_width(n_a, in1)).effective_um == Approx(140.0));
+    CHECK(eng.query_track_width(track_width(n_a, bcu)).effective_um == Approx(300.0));
 
-    CHECK(eng.query_clearance({n_a, n_b, fcu}).effective_um == Approx(180.0));
-    CHECK(eng.query_clearance({n_a, n_b, in1}).effective_um == Approx(130.0));
-    CHECK(eng.query_clearance({n_a, n_b, bcu}).effective_um == Approx(260.0));
+    CHECK(eng.query_clearance(track_pair(n_a, n_b, fcu)).effective_um == Approx(180.0));
+    CHECK(eng.query_clearance(track_pair(n_a, n_b, in1)).effective_um == Approx(130.0));
+    CHECK(eng.query_clearance(track_pair(n_a, n_b, bcu)).effective_um == Approx(260.0));
 
     auto v_out = eng.query_via_rules(n_a, fcu, bcu, Vec2{10000.0, 10000.0});
     CHECK(v_out.diameter.effective_um == Approx(600.0));
@@ -737,7 +752,7 @@ TEST_CASE("Routing policy controls: layer costs, allowed layers, symmetric keep-
     CHECK(ka_ba.soft_cost_penalty == Approx(15.0));
     CHECK(eng.query_keep_away(n_analog, n_a).hard_clearance_um == Approx(0.0));
 
-    auto clr_ka = eng.query_clearance({n_analog, n_noisy, fcu});
+    auto clr_ka = eng.query_clearance(track_pair(n_analog, n_noisy, fcu));
     CHECK(clr_ka.effective_um == Approx(800.0));
     CHECK(clr_ka.source_kind == RuleSourceKind::KeepAwayHard);
 
@@ -972,8 +987,8 @@ TEST_CASE("Real KRT corpus smoke test: compile DruRuleEngine on all 6 keepout/zo
 
         const int fcu = eng1.layer_index("F.Cu");
         REQUIRE(fcu >= 0);
-        auto w = eng1.query_track_width({0, fcu});
-        auto c = eng1.query_clearance({0, eng1.num_nets() > 1 ? 1 : 0, fcu});
+        auto w = eng1.query_track_width(track_width(0, fcu));
+        auto c = eng1.query_clearance(track_pair(0, eng1.num_nets() > 1 ? 1 : 0, fcu));
         CHECK(w.effective_um >= 0.0);
         CHECK(c.effective_um >= 0.0);
     }
@@ -1073,7 +1088,10 @@ TEST_CASE("Condition AST edge cases, KiCadLayerConstraint, fallback defaults, an
     extra_r.name = "extra_rule_via_config";
     extra_r.priority = 11;
     extra_r.condition = "A.Reference == 'U1' && B.Reference == 'U1'";
-    extra_r.constraints.push_back({"clearance", 310.0, std::nullopt, std::nullopt, std::nullopt, std::nullopt, std::nullopt, {}, "", ""});
+    DruConstraint extra_clearance;
+    extra_clearance.kind = "clearance";
+    extra_clearance.min_um = 310.0;
+    extra_r.constraints.push_back(extra_clearance);
     cfg.extra_rules.push_back(extra_r);
 
     cfg.extra_pad_overrides.push_back({"U1", "4", "", 410.0, std::nullopt});
@@ -1105,11 +1123,11 @@ TEST_CASE("Condition AST edge cases, KiCadLayerConstraint, fallback defaults, an
     CHECK(eng.net_name(-1).empty());
     CHECK(eng.net_classes_for(-1).empty());
 
-    CHECK(eng.query_track_width({n_a, in2}).effective_um == Approx(180.0));
-    CHECK(eng.query_track_width({n_a, in2}).source_kind == RuleSourceKind::LayerConstraint);
+    CHECK(eng.query_track_width(track_width(n_a, in2)).effective_um == Approx(180.0));
+    CHECK(eng.query_track_width(track_width(n_a, in2)).source_kind == RuleSourceKind::LayerConstraint);
 
-    CHECK(eng.query_clearance({n_hv, n_a, fcu}).effective_um == Approx(720.0));
-    CHECK(eng.query_clearance({n_an, n_an, fcu}).effective_um == Approx(210.0));
+    CHECK(eng.query_clearance(track_pair(n_hv, n_a, fcu)).effective_um == Approx(720.0));
+    CHECK(eng.query_clearance(track_pair(n_an, n_an, fcu)).effective_um == Approx(210.0));
 
     // extra_pad_overrides on U1.4 (pad-u1-4 = 410 um) stays ahead of custom rules!
     {
@@ -1177,8 +1195,8 @@ TEST_CASE("Condition AST edge cases, KiCadLayerConstraint, fallback defaults, an
     auto seng = DruRuleEngine::compile(synth, srules, scfg);
     REQUIRE(seng.ok());
     CHECK(seng.num_layers() == 2);
-    CHECK(seng.query_track_width({0, 0}).effective_um == Approx(180.0));
-    CHECK(seng.query_clearance({0, 0, 0}).effective_um == Approx(215.0));
+    CHECK(seng.query_track_width(track_width(0, 0)).effective_um == Approx(180.0));
+    CHECK(seng.query_clearance(track_pair(0, 0, 0)).effective_um == Approx(215.0));
     CHECK(seng.query_hole_clearance(0, 0).effective_um == Approx(220.0));
     CHECK(seng.query_hole_to_hole(0).effective_um == Approx(280.0));
     CHECK(seng.is_segment_blocked_by_keepout({12000, 2000}, {13000, 2000}, 50, 50, 0, KeepoutQueryKind::Via, 0));
@@ -1259,13 +1277,13 @@ TEST_CASE("Footprint rotations, Kelvin errors/vias, and all escalation refusal b
         ecfg.escalation.fab_tier = FabTier::None;
         ecfg.escalation.max_step = EscalationStep::None;
         auto e0 = DruRuleEngine::compile(pcb, rules, ecfg);
-        EscalationRequest r_fg{"KNET", -1, {}, {}, {}, {}, true, false, {}, {}};
+        EscalationRequest r_fg{"KNET", -1, {}, {}, {}, {}, true, false, {}, {}, {}};
         CHECK_FALSE(e0.evaluate_escalation(r_fg).accepted);
-        EscalationRequest r_ok{"KNET", -1, {}, {}, {}, {}, false, false, {}, {}};
+        EscalationRequest r_ok{"KNET", -1, {}, {}, {}, {}, false, false, {}, {}, {}};
         CHECK(e0.evaluate_escalation(r_ok).accepted);
-        EscalationRequest r_nd{"KNET", -1, 150.0, {}, {}, {}, false, true, {}, {}};
+        EscalationRequest r_nd{"KNET", -1, 150.0, {}, {}, {}, false, true, {}, {}, {}};
         CHECK_FALSE(e0.evaluate_escalation(r_nd).accepted);
-        EscalationRequest r_fab{"KNET", -1, 150.0, 150.0, {}, {}, false, false, {}, {}};
+        EscalationRequest r_fab{"KNET", -1, 150.0, 150.0, {}, {}, false, false, {}, {}, {}};
         CHECK_FALSE(e0.evaluate_escalation(r_fab).accepted);
 
         ecfg.escalation.max_step = EscalationStep::FabFloorStepDown;
@@ -1280,12 +1298,12 @@ TEST_CASE("Footprint rotations, Kelvin errors/vias, and all escalation refusal b
         ecfg.escalation.overrides.min_via_drill_um = 160.0;
         ecfg.escalation.overrides.min_hole_clearance_um = 210.0;
         auto e_cust = DruRuleEngine::compile(pcb, rules, ecfg);
-        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, {}, {}, {}, false, true, {}, {}}).accepted);
-        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, 80.0, {}, {}, false, false, {}, {}}).accepted);
-        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, 120.0, 250.0, {}, false, false, {}, {}}).accepted);
-        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, 120.0, 350.0, 100.0, false, false, {}, {}}).accepted);
-        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, -5.0, {}, {}, {}, false, false, {}, {}}).accepted);
-        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, std::numeric_limits<double>::quiet_NaN(), {}, {}, {}, false, false, {}, {}}).accepted);
+        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, {}, {}, {}, false, true, {}, {}, {}}).accepted);
+        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, 80.0, {}, {}, false, false, {}, {}, {}}).accepted);
+        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, 120.0, 250.0, {}, false, false, {}, {}, {}}).accepted);
+        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, 120.0, 120.0, 350.0, 100.0, false, false, {}, {}, {}}).accepted);
+        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, -5.0, {}, {}, {}, false, false, {}, {}, {}}).accepted);
+        CHECK_FALSE(e_cust.evaluate_escalation({"KNET", -1, std::numeric_limits<double>::quiet_NaN(), {}, {}, {}, false, false, {}, {}, {}}).accepted);
 
         EscalationRequest r_esc;
         r_esc.net_name = std::string("NET\"\\/\b\f\n\r\t\x01");
@@ -1436,7 +1454,7 @@ TEST_CASE("Review regressions: via span existsOnLayer, max-only via bounds, prio
     CHECK(vr.allowed_spans[0].second == (1ULL << in1));
 
     // Thread 15: custom rule below board minimum (80-100 um vs 120 um board min) is clamped to 120 um and flags conflict!
-    auto wr = eng.query_track_width({n_a, fcu});
+    auto wr = eng.query_track_width(track_width(n_a, fcu));
     CHECK(wr.effective_um == Approx(120.0));
     CHECK(wr.conflict);
     CHECK_THAT(wr.conflict_reason, ContainsSubstring("below board minimum"));
@@ -1680,7 +1698,7 @@ TEST_CASE("Review regression: raw_dru_text is authoritative and does not duplica
     const int bcu = eng.layer_index("B.Cu");
     const int n_a = eng.net_index("SIG_A");
     const int n_b = eng.net_index("SIG_B");
-    CHECK(eng.query_clearance({n_a, n_b, fcu}).effective_um == Approx(350.0));
+    CHECK(eng.query_clearance(track_pair(n_a, n_b, fcu)).effective_um == Approx(350.0));
     CHECK_FALSE(eng.query_via_rules(n_a, fcu, bcu).allow_blind);
 }
 
@@ -1744,9 +1762,9 @@ TEST_CASE("Additional coverage: NetClass==NetClass, via-via Kelvin overlap, allo
     const int ny = eng.net_index("NET_Y");
 
     // A.NetClass == B.NetClass -> 250 um
-    CHECK(eng.query_clearance({nx, nx, fcu}).effective_um == Approx(250.0));
+    CHECK(eng.query_clearance(track_pair(nx, nx, fcu)).effective_um == Approx(250.0));
     // min > max conflict flagged
-    auto cy = eng.query_clearance({ny, ny, fcu});
+    auto cy = eng.query_clearance(track_pair(ny, ny, fcu));
     CHECK(cy.conflict);
     CHECK(cy.effective_um == Approx(400.0));
     // find_kelvin_rule_for_net + via-via overlap outside star pad caught!
@@ -1799,7 +1817,7 @@ TEST_CASE("Round-2 review regression: invalid bounds, attribute typos, depth/nod
         const int fcu = eng.layer_index("F.Cu");
         const int n_a = eng.net_index("SIG_A");
         const int n_b = eng.net_index("SIG_B");
-        auto clr = eng.query_clearance({n_a, n_b, fcu});
+        auto clr = eng.query_clearance(track_pair(n_a, n_b, fcu));
         CHECK(clr.effective_um == Approx(600.0));
         CHECK(clr.source_name == "valid_low");
 
@@ -1904,8 +1922,8 @@ TEST_CASE("Round-2 review regression: invalid bounds, attribute typos, depth/nod
             "\") (constraint clearance (min 0.35mm)))\n";
         auto ok_eng = DruRuleEngine::compile(pcb, rules, ok_cfg);
         REQUIRE(ok_eng.ok());
-        CHECK(ok_eng.query_clearance({ok_eng.net_index("SIG_A"), ok_eng.net_index("SIG_B"),
-                                      ok_eng.layer_index("F.Cu")})
+        CHECK(ok_eng.query_clearance(track_pair(ok_eng.net_index("SIG_A"), ok_eng.net_index("SIG_B"),
+                                      ok_eng.layer_index("F.Cu")))
                   .effective_um == Approx(350.0));
     }
 
@@ -3396,10 +3414,10 @@ TEST_CASE("KiCad 10 predicates, negated-B isolation, and per-pair clearance boun
         CHECK(eng.query_clearance(vs_netless).effective_um == Approx(8000.0));
 
         // Pairwise queries stay exact and symmetric.
-        CHECK(eng.query_clearance({iso_a, iso_b, fcu}).effective_um == Approx(200.0));
-        CHECK(eng.query_clearance({iso_a, ctrl_a, fcu}).effective_um == Approx(8000.0));
-        CHECK(eng.query_clearance({ctrl_a, iso_a, fcu}).effective_um == Approx(8000.0));
-        CHECK(eng.query_clearance({ctrl_a, ctrl_b, fcu}).effective_um == Approx(200.0));
+        CHECK(eng.query_clearance(track_pair(iso_a, iso_b, fcu)).effective_um == Approx(200.0));
+        CHECK(eng.query_clearance(track_pair(iso_a, ctrl_a, fcu)).effective_um == Approx(8000.0));
+        CHECK(eng.query_clearance(track_pair(ctrl_a, iso_a, fcu)).effective_um == Approx(8000.0));
+        CHECK(eng.query_clearance(track_pair(ctrl_a, ctrl_b, fcu)).effective_um == Approx(200.0));
 
         // Pairwise upper bounds isolate 8 mm to cross-domain pairs only.
         CHECK(eng.pair_clearance_upper_bound_um(ctrl_a, ctrl_b) == Approx(200.0));

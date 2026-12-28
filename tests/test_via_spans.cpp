@@ -1999,7 +1999,7 @@ TEST_CASE("partial-via router handles congestion, wide tracks, fixed vias, keepo
     // Padstacks: through, blind, buried, stacked micro-vias, and backdrilled through-via (valid + invalid).
     const int ps_th = add_via_padstack(b, "TH", 500, 250, ViaKind::Through, 0, 3);
     const int ps_u01 = add_via_padstack(b, "U01", 240, 100, ViaKind::Micro, 0, 1);
-    const int ps_u12 = add_via_padstack(b, "U12", 240, 100, ViaKind::Micro, 1, 2);
+    add_via_padstack(b, "U12", 240, 100, ViaKind::Micro, 1, 2);
     add_via_padstack(b, "BUR12", 340, 140, ViaKind::Buried, 1, 2);
     add_via_padstack(b, "BD_OK", 500, 250, ViaKind::Through, 0, 3, false, 2, 3);
     add_via_padstack(b, "BD_BAD", 500, 250, ViaKind::Through, 0, 3, false, 1, 2);  // interior backdrill -> ignored
