@@ -23,6 +23,7 @@ MenuItem item(const NativeMenuBar& bar, std::string_view id) {
         for (const auto& entry : menu.items)
             if (entry.id == id) return entry;
     FAIL("No menu item for " << id);
+    return {};
 }
 
 TEST_CASE("Every toolbar action has one native menu item", "[native_menus]") {
