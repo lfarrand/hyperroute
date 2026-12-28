@@ -1987,6 +1987,7 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         backdrilled.layer_to = 3;
         backdrilled.backdrill_from = 2;
         backdrilled.backdrill_to = 3;
+        backdrilled.backdrill_diameter = 250;
         board.vias.push_back(backdrilled);
         // Default Through via with narrow legacy top/bot: resolve_via_span spans full 0..3 stackup.
         ViaPadstack default_thru{"Via[0-3]_DEF_400:200_um", 400.0, 200.0, 0, 1};

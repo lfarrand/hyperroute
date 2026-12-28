@@ -5488,6 +5488,7 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
         }
         v.backdrill_start_layer = canonical_layer(bd.from);
         v.backdrill_end_layer = canonical_layer(bd.to);
+        v.backdrill_size_um = vp.backdrill_diameter;
         eff = (bd.from == sp.from) ? LayerSpan{bd.to + 1, sp.to} : LayerSpan{sp.from, bd.from - 1};
     }
     if (sp.valid(nl)) {

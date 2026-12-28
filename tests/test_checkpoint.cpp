@@ -1941,6 +1941,7 @@ TEST_CASE("ses_reader: current-derived floors, unsupported wire error, neckdown/
         bd.layer_to = 3;
         bd.backdrill_from = 2;
         bd.backdrill_to = 3;  // removes layers 2..3 -> effective conducting span is [0, 1]
+        bd.backdrill_diameter = 350;
         b.vias.push_back(bd);
 
         // (a) A B.Cu wire touching the backdrilled via must NOT join F.Cu to B.Cu, and

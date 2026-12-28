@@ -2898,8 +2898,10 @@ TEST_CASE("board_audit: limits of the electrical and manufacturing checks", "[bo
         b.fixed_wires = {{0, 0, 200, {{1000, 5000}, {5000, 5000}}},
                          {0, 1, 200, {{5000, 5000}, {9000, 5000}}}};
         b.via_span_rules.max_stub_um = 350;
-        // Two unused steps. Without a thickness the check gives no warning.
-        CHECK(validate_via_span_rules(b).empty());
+        // The two unused steps have no physical length until the rule specifies the thickness.
+        const auto missing = validate_via_span_rules(b);
+        REQUIRE(missing.size() == 1);
+        CHECK(missing.front().code == "invalid_rule");
         b.via_span_rules.dielectric_thickness_um = 200;
         const auto issues = validate_via_span_rules(b);
         REQUIRE(issues.size() == 1);

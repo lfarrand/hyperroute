@@ -91,6 +91,7 @@ struct ViaPadstack {
     bool plugged_or_capped = false;
     int backdrill_from = -1;
     int backdrill_to = -1;
+    double backdrill_diameter = 0;  // Physical hole diameter in um on the backdrilled layers. 0 means unknown.
 };
 
 // Copper already present in the DSN `wiring` section.

@@ -38,7 +38,7 @@ bool valid_via_padstack(const Board& b, const FixedVia& v) {
 // legacy DSN partial-span padstacks (top/bot set by parse_via_padstack) when explicit metadata
 // is absent.
 LayerSpan fixed_via_span(const Board& b, const FixedVia& v) {
-    if (v.layer_from >= 0 || v.layer_to >= 0) return resolve_via_span(b, v);
+    if (v.layer_from >= 0 || v.layer_to >= 0) return effective_via_span(b, v);
     if (valid_via_padstack(b, v)) {
         const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
         const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.backdrill_from >= 0 ||

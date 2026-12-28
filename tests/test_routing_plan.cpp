@@ -2670,6 +2670,7 @@ TEST_CASE("routing_plan: Round-3 review regressions (all 18 threads)", "[routing
         b.vias[0].layer_to = 3;
         b.vias[0].backdrill_from = 2;
         b.vias[0].backdrill_to = 3;
+        b.vias[0].backdrill_diameter = 450;
         // Put NET_B pad on B.Cu (layer 3) centered at x=10900 with half-width 400 (x in [10500, 11300]):
         //   - distance to 800 um copper (r=400) at x=10000 is 100 um < 200 um clr (would violate if NOT backdrilled!)
         //   - distance to 400 um drill (r=200) at x=10000 is 300 um >= 250 um hole_clearance_um (CLEAN when backdrilled!)

@@ -209,6 +209,7 @@ ViaKind resolve_via_kind(const Board& board, const FixedVia& via);
 // Returns the raw resolved span if no valid backdrill is declared.
 LayerSpan effective_via_span(const ViaPadstack& via, int num_layers);
 LayerSpan effective_via_span(const Board& board, const ViaPadstack& via);
+LayerSpan effective_via_span(const Board& board, const FixedVia& via);
 
 bool via_touches_layer(const Board& board, const ViaPadstack& via, int layer);
 bool via_touches_layer(const Board& board, const FixedVia& via, int layer);
@@ -235,10 +236,17 @@ const DrillPairRule* match_drill_pair(const ViaSpanRules& rules, ViaKind kind, L
 std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const ViaSpanRules& rules);
 std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board);
 
+// Supply the original board. Apply the removal masks and kept wire parts once.
 // Validate board rules plus all routed vias in `result` (drill pairs, micro-via stack/stagger,
 // via-in-pad, and backdrill/max stub-span against connected wires and pads).
 std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const RouteResult& result,
                                                   const ViaSpanRules& rules);
 std::vector<ViaSpanIssue> validate_via_span_rules(const Board& board, const RouteResult& result);
+
+namespace detail {
+// The verifier already has the final fixed copper and checks routed vias against pads separately.
+std::vector<ViaSpanIssue> validate_written_via_spans(const Board& board, const RouteResult& result,
+                                                     double same_net_hole_gap);
+}
 
 }  // namespace kr

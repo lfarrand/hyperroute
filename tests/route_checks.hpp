@@ -69,9 +69,7 @@ inline bool copper_connected(const kr::Board& b, const kr::RouteResult& r, int n
         for (std::size_t i = 0; i < b.fixed_vias.size(); ++i) {
             const kr::FixedVia& v = b.fixed_vias[i];
             if (v.net == ni && (i >= r.fixed_via_removed.size() || !r.fixed_via_removed[i])) {
-                const bool has_override = v.layer_from >= 0 || v.layer_to >= 0 || v.kind != kr::ViaKind::Through;
-                const kr::LayerSpan vspan =
-                    has_override ? kr::resolve_via_span(b, v) : kr::effective_via_span(b, b.vias[v.padstack]);
+                const kr::LayerSpan vspan = kr::effective_via_span(b, v);
                 items.push_back({vspan, kr::Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), {}, -1, false});
             }
         }

@@ -1996,6 +1996,7 @@ TEST_CASE("escape lanes: effective via spans (explicit, backdrilled, default thr
             vp.layer_to = 3;
             vp.backdrill_from = 2;
             vp.backdrill_to = 3;
+            vp.backdrill_diameter = vp.drill + 50;
         }
         REQUIRE(effective_via_span(b, b.vias[0]) == LayerSpan{0, 1});
 
@@ -2836,6 +2837,7 @@ TEST_CASE("escape lanes: PR #223 round-4 via-span regressions", "[escape_lanes][
         b.vias[0].layer_to = 3;
         b.vias[0].backdrill_from = 2;
         b.vias[0].backdrill_to = 3;
+        b.vias[0].backdrill_diameter = b.vias[0].drill + 50;
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -3002,6 +3004,7 @@ TEST_CASE("escape lanes: PR #223 round-4 via-span regressions", "[escape_lanes][
         b.vias[0].layer_to = 3;
         b.vias[0].backdrill_from = 2;
         b.vias[0].backdrill_to = 3;  // eff_span = 0..1, raw_span = 0..3
+        b.vias[0].backdrill_diameter = 250;
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
