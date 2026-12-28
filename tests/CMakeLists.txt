@@ -158,6 +158,7 @@ add_executable(kr_tests
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_via_stubs.cpp
+  test_via_span_congestion.cpp
   test_large_board_regions.cpp
   test_via_protection.cpp
   test_existing_normalize.cpp

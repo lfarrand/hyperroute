@@ -50,6 +50,7 @@ add_library(kr_core STATIC
   src/pour_cost.cpp
   src/via_spans.cpp
   src/via_stubs.cpp
+  src/via_span_congestion.cpp
   src/via_protection.cpp
   src/dsn_reader.cpp
   src/field_mesh.cpp
