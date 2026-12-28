@@ -271,6 +271,7 @@ add_executable(kr_tests
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
+  test_sparse_sweep_diag.cpp
   test_ibis.cpp
   test_canvas_focus_notes.cpp
   test_dense_hit_picker.cpp

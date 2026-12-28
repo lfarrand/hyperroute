@@ -245,6 +245,7 @@ add_library(kr_core STATIC
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
+  src/sparse_sweep_diag.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp

@@ -98,6 +98,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `schematic_sweeps` | Schematic probe and parameter sweeps (`include/kr/schematic_sweeps.hpp`, `src/schematic_sweeps.cpp`, item 478). The JSON sidecar stores the tabs, pin or net selectors, cursors and SI trial values. SHA-256 covers the root name, all sheet names and bytes, and the SPICE model bytes. Each trial changes one component in a private copy. The runner measures full samples and uses the SPICE peak filter for the SVG overlay. A failed trial has no traces. If the inputs change, the runner and the exporters reject the old data. |
 | `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. Both engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
 | `sparse_lu` | Portable CPU solver for linear SPICE circuits (item 572, `src/sparse_lu.hpp`, `src/sparse_lu.cpp`). Above 1,024 unknowns, the native solver uses compressed sparse columns and real or complex FP64 factors. Each circuit keeps its column order until the pattern changes and its factors until a coefficient changes. The solver checks each solution against the original equations and uses the ordinary transpose for noise. The limits are 250,000 rows with ground, 4 million distinct stamp positions and 4 million additional factor entries. The reports give peak nonzero and fill counts and totals for analyses, factorizations, solves and retries. |
+| `sparse_sweep_diag` | Offline sparse circuit diagnostics (item 590, `include/kr/sparse_sweep_diag.hpp`, `src/sparse_sweep_diag.cpp`, `tests/test_sparse_sweep_diag.cpp`). See [Sparse circuit sweeps](#sparse-circuit-sweeps). |
 | `ibis` | Local IBIS models (`src/ibis.hpp`, `src/ibis.cpp`, item 480). The reader checks each pin and corner. The native transient solver adds the package and die capacitance at each selected PEX port. It solves the piecewise linear I/V equations at each step and checks the residual with the actual currents. |
 | `routing_plan` | Declarative versioned JSON routing plan schema and headless multi-stage pipeline orchestrator (`include/kr/routing_plan.hpp`, `src/routing_plan.cpp`; plan item 72): strict RFC 8259 JSON parser with unknown-key rejection, canonical deterministic serializer, step-level improvement gate with automatic pre-stage `RouteResult` rollback, single consolidated verdict/JSON report, and built-in/injectable stage adapters. |
 | `bus_guidance` | Deterministic endpoint-clustered bus corridors, user-layer guide polylines, and allow-listed Hungarian pin/target swapping (`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`; plan item 70 PR 1): co-located signal-bus clustering with middle-out routing order, parallel offset corridor lanes, neighbour-attraction cost scoring, pre-route stub layer-swap crossing elimination, KiCad `User.*` (`gr_line`/`gr_poly`/`gr_arc`/`gr_text`) guide parsing with soft/hard corridor scoring, exact integer Kuhn–Munkres pin/channel/diff-pair-polarity swapping with strict allow-list enforcement, deterministic `schema_version: 1` ECO JSON reporting, and lossless `.kicad_pcb` pad-net byte-span rewriting. Plan item 131 adds `BusLaneOrder` and `compute_bus_lane_order()` for opt-in `--bus-lane-orders` candidate evaluation in `router.cpp` and `router_negotiate.cpp`. |
@@ -281,6 +282,31 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Sparse circuit sweeps
+
+`SparseSweepDiagnostics<T>::observe` takes the original compressed columns, right side and optional solution from one real or complex FP64 circuit.
+The caller identifies each new factorization, variable order, ideal source row and resistance.
+The diagnostic compares each sample with the previous sample and with the last factorization before it saves new factors' inputs.
+It keeps those two snapshots within the limits of `SpiceCsc`.
+`distribution()` gives separate histograms for time steps, frequencies and component changes.
+Each comparison checks the last eight nonempty sets of changed rows and columns on that axis.
+A change of order or transpose clears these sets.
+
+The residual uses the original FP64 equations and the largest absolute real or imaginary component.
+The FP32 check counts components that round to zero and nonzero row sums that disappear after conversion.
+For up to 64 unknowns, a maximum transversal and strongly connected components give the structural rank and upper triangular blocks.
+For real matrices of this size, separate dense LU trials record their own pivots and fill.
+The FP64 trial estimates the unscaled infinity-norm condition number from inverse column solves.
+The FP32 trial uses the same factors for at most four corrections with FP64 residuals and sums.
+The production solver never reads these records.
+
+On 2026-12-28, an offline replay of the item 572 tests at `a21bdc074` gave the same records with one and four workers.
+Both frequency changes on the 4,096-section ladder changed 4,096 of 4,099 rows.
+One complex FP64 response per changed row requires 268,632,064 bytes.
+The extracted circuit changed 802 of 1,205 rows on the first step and zero rows on the next 1,999 steps.
+These counts give little reason to try a low-rank update on these two sweeps.
+The row count only bounds the rank. A single resistor change affected two rows in the reference circuit and merits a separate trial.
 
 ## Mirrored groups of two-pad parts
 
