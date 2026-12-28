@@ -1154,7 +1154,8 @@ SpiceResult tune(Circuit& circuit, const SpiceOptions& options, Stats& stats) {
         require(it != probes.end(), "Missing tuning probe");
         if (!it->metrics.contains(fields[4])) continue;  // A corner can lie outside the sweep.
         const double distance = std::abs(it->metrics.at(fields[4])-target);
-        if (!selected || distance < error) {
+        require(std::isfinite(distance), "Tuning error exceeds the numeric range");
+        if (selected == 0 || distance < error) {
             error = distance;
             selected = value;
             stats = trial;

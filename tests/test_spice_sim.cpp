@@ -7,6 +7,7 @@
 #include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/gui_options.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/schematic_writer.hpp"
 #include "kr/spice_sim.hpp"
@@ -408,7 +409,7 @@ TEST_CASE("SPICE interpolation, directed crossings and unwrapped phase", "[spice
     CHECK(ac.crossing(1.25).value() == Approx(10));
     CHECK(ac.phase_margin().value() == Approx(-10).margin(1e-10));
     CHECK(ac.rms_noise() == Approx(std::sqrt(99*4.25/2)));
-    CHECK_FALSE(log_wave.crossing(3));
+    CHECK_FALSE(SpiceWaveform(hz, std::vector<double>{.5, .75}).phase_margin());
 }
 
 TEST_CASE("SPICE Butterworth LC response and divider tolerance corners", "[spice_sim][item513]") {
@@ -554,6 +555,11 @@ TEST_CASE("SPICE local model lint rejects unsafe imports and pins the bytes", "[
     CHECK_THROWS(kr::lint_spice_model(std::string(".model dm D") + '\0'));
     CHECK_THROWS(kr::lint_spice_model(valid, "[]"));
     CHECK_THROWS(kr::lint_spice_model(valid, "{\"license\":1}"));
+    const auto extra = kr::lint_spice_model(valid, R"({"manufacturer":{"part":"D1"}})");
+    CHECK(extra.find(R"("manufacturer":{"part":"D1"})") != std::string::npos);
+    CHECK(kr::lint_spice_model(valid, extra) == extra);
+    CHECK_NOTHROW(kr::lint_spice_model(".param x={1 + 2} y = 5\n.model dm D(IS={x*y})"));
+    CHECK_THROWS(kr::lint_spice_model(".param broken=\n.model dm D"));
     const auto initial = kr::lint_spice_model(valid);
     CHECK(initial.find("\"url\":null") != std::string::npos);
     CHECK(kr::lint_spice_model(valid, initial) == initial);
@@ -577,4 +583,22 @@ TEST_CASE("SPICE local model lint rejects unsafe imports and pins the bytes", "[
     CHECK(out.str().find("\"value\":1600,") != std::string::npos);
     CHECK(kr::run_cli({"--spice", model, "--spice-max-points", "1x"}, out, err) == kr::kExitUsage);
     fs::remove_all(dir);
+}
+
+TEST_CASE("SPICE GUI uses separate analysis and local model checks", "[spice_sim][item513]") {
+    kr::GuiOptionState state;
+    state.set_string("lint_spice_model", "amp.lib");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    const std::vector<std::string> lint{"--lint-spice-model", "amp.lib"};
+    CHECK(kr::gui_build_cli_args(state) == lint);
+    state.set_string("spice", "filter.cir");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("lint_spice_model", "");
+    state.set_int("spice_max_points", 12);
+    state.set_string("spice_tune", "R1,E24,1k,2k,bandwidth,out,1k");
+    const std::vector<std::string> args{"--spice", "filter.cir", "--spice-max-points", "12",
+                                        "--spice-tune", "R1,E24,1k,2k,bandwidth,out,1k"};
+    CHECK(kr::gui_build_cli_args(state) == args);
+    state.set_string("spice", "");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
