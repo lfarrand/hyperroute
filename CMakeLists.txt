@@ -137,6 +137,7 @@ add_library(kr_core STATIC
   src/finding_order.cpp
   src/finding_page.cpp
   src/assembly_variant.cpp
+  src/variant_cost.cpp
   src/pick_and_place_audit.cpp
   src/passive_entry_audit.cpp
   src/assembler_gap_audit.cpp

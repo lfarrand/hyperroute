@@ -227,6 +227,7 @@ add_executable(kr_tests
   test_signal_boundary_audit.cpp
   test_finding_order.cpp
   test_assembly_variant.cpp
+  test_variant_cost.cpp
   test_pick_and_place_audit.cpp
   test_passive_entry_audit.cpp
   test_assembler_gap_audit.cpp
