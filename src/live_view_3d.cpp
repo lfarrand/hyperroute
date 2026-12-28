@@ -295,7 +295,7 @@ uniform sampler2D uPrev;
 uniform sampler2D uMaskTex;
 uniform sampler2D uTopTex;
 uniform sampler2D uBotTex;
-uniform sampler2D uInnerTex;
+uniform highp sampler2DArray uStack;
 uniform sampler2D uCompTex;
 
 uniform vec2 uRes;
@@ -358,10 +358,15 @@ bool inUv(vec2 uv) {
   return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;
 }
 
-vec4 sampleMask(vec2 p) {
-  vec2 uv = worldToUv(p);
+// A slice contains copper at its upper face and the via spans down to the next face.
+vec4 sampleMask(vec3 p) {
+  vec2 uv = worldToUv(p.xy);
   if (!inUv(uv)) return vec4(0.0);
-  return texture(uMaskTex, uv);
+  float depth = (1.0 - p.z / uHalfH) * 0.5;
+  float slab = clamp(floor(depth * float(uInnerCount + 1)), 0.0, float(uInnerCount));
+  vec3 layer = texture(uStack, vec3(uv, slab)).rgb;
+  float body = texture(uMaskTex, uv).r;
+  return vec4(body * (1.0 - layer.b), layer.g, layer.b, slab);
 }
 
 vec3 sampleOuter(vec2 p, bool topFace) {
@@ -386,12 +391,12 @@ vec3 reliefNormal(vec2 p, bool topFace) {
   return n;
 }
 
-vec3 sideNormal(vec2 p) {
+vec3 sideNormal(vec3 p) {
   vec2 stepW = (2.0 * uHalfXY) / max(uTexSize, vec2(64.0)) * 1.8;
-  float mL = sampleMask(p - vec2(stepW.x, 0.0)).r;
-  float mR = sampleMask(p + vec2(stepW.x, 0.0)).r;
-  float mD = sampleMask(p - vec2(0.0, stepW.y)).r;
-  float mU = sampleMask(p + vec2(0.0, stepW.y)).r;
+  float mL = sampleMask(p - vec3(stepW.x, 0.0, 0.0)).r;
+  float mR = sampleMask(p + vec3(stepW.x, 0.0, 0.0)).r;
+  float mD = sampleMask(p - vec3(0.0, stepW.y, 0.0)).r;
+  float mU = sampleMask(p + vec3(0.0, stepW.y, 0.0)).r;
   vec2 g = vec2(mL - mR, mD - mU);
   float len = length(g);
   if (len < 1e-4) return vec3(1.0, 0.0, 0.0);
@@ -498,7 +503,7 @@ Hit traceScene(vec3 ro, vec3 rd, bool allowGround) {
       bool onTop = (pe.z >= uHalfH - 1.5e-4 && rd.z < 0.0);
       bool onBot = (pe.z <= -uHalfH + 1.5e-4 && rd.z > 0.0);
       if (onTop || onBot) {
-        vec4 m = sampleMask(pe.xy);
+        vec4 m = sampleMask(pe);
         if (m.r > 0.5) {
           h.hit = true;
           h.t = ts;
@@ -512,33 +517,36 @@ Hit traceScene(vec3 ro, vec3 rd, bool allowGround) {
         const int STEPS = 44;
         float dt = (min(t1, h.t) - ts) / float(STEPS);
         float prevT = ts;
-        vec4 prevM = sampleMask(pe.xy);
+        vec4 prevM = sampleMask(pe);
         bool prevIn = prevM.r > 0.5;
         if (!h.hit && prevIn) {
           h.hit = true;
           h.t = ts;
           h.pos = pe;
           h.kind = (prevM.g > 0.35) ? 4 : 3;
-          h.n = sideNormal(pe.xy);
+          h.n = sideNormal(pe);
         } else if (!h.hit) {
           for (int i = 1; i <= STEPS; i++) {
             float tc = ts + dt * float(i);
             vec3 pc = ro + rd * tc;
-            vec4 mc = sampleMask(pc.xy);
+            vec4 mc = sampleMask(pc);
             if (mc.r > 0.5) {
               float lo = prevT;
               float hi = tc;
               for (int k = 0; k < 5; k++) {
                 float mid = 0.5 * (lo + hi);
                 vec3 pm = ro + rd * mid;
-                if (sampleMask(pm.xy).r > 0.5) hi = mid; else lo = mid;
+                if (sampleMask(pm).r > 0.5) hi = mid; else lo = mid;
               }
               h.hit = true;
               h.t = hi;
               h.pos = ro + rd * hi;
-              vec4 mf = sampleMask(h.pos.xy);
-              h.kind = (mf.g > 0.35) ? 4 : 3;
-              h.n = sideNormal(h.pos.xy);
+              vec4 mf = sampleMask(h.pos);
+              // The end of a blind drill is a copper floor, perpendicular to the barrel.
+              vec4 before = sampleMask(ro + rd * lo);
+              bool cap = before.b > 0.5 && before.a != mf.a;
+              h.kind = (cap || mf.g > 0.35) ? 4 : 3;
+              h.n = cap ? vec3(0., 0., -sign(rd.z)) : sideNormal(h.pos);
               if (dot(h.n, rd) > 0.0) h.n = -h.n;
               break;
             }
@@ -586,7 +594,7 @@ float traceShadow(vec3 ro, vec3 rd, float maxT) {
   float dt = (te - ts) / float(SSTEPS);
   for (int i = 0; i <= SSTEPS; i++) {
     vec3 p = ro + rd * (ts + dt * float(i));
-    if (sampleMask(p.xy).r > 0.5) {
+    if (sampleMask(p).r > 0.5) {
       return mix(0.0, 0.42, uXray);
     }
   }
@@ -744,12 +752,11 @@ void getPcbMaterial(Hit h, out vec3 albedo, out float metallic, out float rough,
     float zNorm = h.pos.z / max(uHalfH, 1e-4);
     float plies = 0.78 + 0.18 * sin(zNorm * 14.0) + 0.08 * sin(zNorm * 34.0 + 1.1);
     float weave = 0.94 + 0.06 * sin((h.pos.x + h.pos.y) * 280.0);
-    vec3 inner=texture(uInnerTex,worldToUv(h.pos.xy)).rgb;
     float exposed=0.;
-    for(int i=0;i<3;i++){
-      if(i>=uInnerCount)break;
-      float z=.72-1.44*float(i+1)/float(uInnerCount+1);
-      exposed=max(exposed,inner[i]*(1.-smoothstep(.012,.036,abs(zNorm-z))));
+    for(int i=1;i<=uInnerCount;i++){
+      float z=1.-2.*float(i)/float(uInnerCount+1);
+      float copper=texture(uStack,vec3(worldToUv(h.pos.xy),float(i))).r;
+      exposed=max(exposed,copper*(1.-smoothstep(.012,.036,abs(zNorm-z))));
     }
     albedo=mix(vec3(.39,.19,.057)*plies*weave,vec3(.95,.47,.21),exposed);
     metallic=mix(.02,.94,exposed);
@@ -787,22 +794,18 @@ vec3 evalInnerXray(vec3 entryPos, vec3 rd) {
   if ((uXray <= 0.01 && uFly < 0.0) || abs(rd.z) < 1e-4) return vec3(0.0);
   vec3 acc = vec3(0.0);
   vec3 absorb = (uMaskPreset == 2) ? vec3(2.4, 1.3, 0.6) : vec3(1.9, 0.75, 1.45);
-  int count = max(uInnerCount, 1);
-  // Trace through up to 3 packed inner copper channels + opposite outer surface
-  for (int i = 0; i < 3; i++) {
-    if (i >= uInnerCount) break;
-    float frac = (float(i) + 1.0) / float(count + 1);
-    float zSlice = mix(uHalfH * 0.72, -uHalfH * 0.72, frac);
+  for (int i = 1; i <= uInnerCount; i++) {
+    float frac = float(i) / float(uInnerCount + 1);
+    float zSlice = mix(uHalfH, -uHalfH, frac);
     float t = (zSlice - entryPos.z) / rd.z;
     if (t <= 0.0005) continue;
     vec3 p = entryPos + rd * t;
     vec2 uv = worldToUv(p.xy);
     if (!inUv(uv)) continue;
-    if (sampleMask(p.xy).r < 0.5) continue;
-    vec3 inCol = texture(uInnerTex, uv).rgb;
-    float cov = (i == 0) ? inCol.r : ((i == 1) ? inCol.g : inCol.b);
+    vec3 layer = texture(uStack, vec3(uv, float(i))).rgb;
+    float cov = layer.r * (1.0 - layer.b) * texture(uMaskTex, uv).r;
     if (cov > 0.2) {
-      vec3 tint = (i == 0) ? vec3(0.96, 0.56, 0.28) : ((i == 1) ? vec3(0.35, 0.85, 0.95) : vec3(0.85, 0.55, 0.95));
+      vec3 tint = (i % 3 == 1) ? vec3(0.96, 0.56, 0.28) : ((i % 3 == 2) ? vec3(0.35, 0.85, 0.95) : vec3(0.85, 0.55, 0.95));
       float depth = t / max(2.0 * uHalfH, 0.01);
       acc += tint * cov * exp(-absorb * depth * 0.75) * 0.95;
     }
@@ -813,7 +816,7 @@ vec3 evalInnerXray(vec3 entryPos, vec3 rd) {
   if (tOpp > 0.001) {
     vec3 pOpp = entryPos + rd * tOpp;
     vec3 opp = sampleOuter(pOpp.xy, oppZ > 0.0);
-    float cov = max(opp.r, opp.g);
+    float cov = max(opp.r, opp.g) * sampleMask(pOpp).r;
     if (cov > 0.25) {
       vec3 cOpp = (opp.r > 0.35) ? vec3(0.95, 0.76, 0.35) : vec3(0.35, 0.75, 0.48);
       acc += cOpp * cov * exp(-absorb * 1.1) * 0.45;
@@ -1063,7 +1066,13 @@ void main() {
   const maskTex = makeDataTex();
   const topTex = makeDataTex();
   const botTex = makeDataTex();
-  const innerTex = makeDataTex();
+  const stackTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, stackTex);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   const compTex = makeDataTex();
 
   let accumTex = [null, null];
@@ -1181,7 +1190,9 @@ void main() {
     const ux0 = b[0] - pad, uy0 = b[1] - pad;
     const tw = bw + 2.0 * pad, th = bh + 2.0 * pad;
     const longest = Math.max(tw, th);
-    const scale = maxTexSize / longest;
+    const nLayers = Math.max(2, state.layers.length);
+    // Keep the stack texture near or below 64 MiB on boards with many layers.
+    const scale = Math.min(maxTexSize / longest, Math.sqrt(16777216 / ((nLayers - 1) * tw * th)));
     texW = Math.max(64, Math.min(maxTexSize, Math.round(tw * scale)));
     texH = Math.max(64, Math.min(maxTexSize, Math.round(th * scale)));
     offCanvas.width = texW;
@@ -1199,16 +1210,18 @@ void main() {
     const mapX = x => (x - ux0) * sx;
     const mapY = y => texH - (y - uy0) * sy;
 
-    const nLayers = state.layers ? state.layers.length : 1;
     const topIdx = 0;
-    const botIdx = nLayers > 1 ? (nLayers - 1) : -1;
-    innerCount = Math.max(0, Math.min(3, nLayers - 2));
+    const botIdx = state.layers.length > 1 ? nLayers - 1 : -1;
+    innerCount = nLayers - 2;
 
-    // 1. Substrate & drill-hole mask texture (R=substrate, G=via barrel copper)
+    // 1. Substrate and physical through holes.
     offCtx.globalCompositeOperation = 'source-over';
     offCtx.fillStyle = '#000000';
     offCtx.fillRect(0, 0, texW, texH);
     offCtx.beginPath();
+    if (!state.board.outline.some(poly => poly.length >= 3)) {
+      offCtx.rect(mapX(b[0]), mapY(b[3]), (b[2] - b[0]) * sx, (b[3] - b[1]) * sy);
+    }
     for (const poly of state.board.outline) {
       if (poly.length < 3) continue;
       for (let i = 0; i < poly.length; i++) {
@@ -1226,28 +1239,20 @@ void main() {
     if (state.board.holes) {
       for (const hole of state.board.holes) drawShapeToOff(offCtx, hole, mapX, mapY, pxScale, '#000000');
     }
-    if (ui.showVias && state.vias) {
-      // Mark plated barrel rim in G before punching the open center drill tunnel
-      offCtx.globalCompositeOperation = 'lighter';
-      for (const v of state.vias) {
-        const [, vx, vy, dia] = v;
-        const barrelR = Math.max(1.5, 0.36 * dia * pxScale);
-        offCtx.beginPath();
-        offCtx.arc(mapX(vx), mapY(vy), barrelR, 0, Math.PI * 2);
-        offCtx.fillStyle = '#00ff00';
-        offCtx.fill();
-      }
-      offCtx.globalCompositeOperation = 'source-over';
-      for (const v of state.vias) {
-        const [, vx, vy, dia] = v;
-        const drillR = Math.max(1.0, 0.24 * dia * pxScale);
-        offCtx.beginPath();
-        offCtx.arc(mapX(vx), mapY(vy), drillR, 0, Math.PI * 2);
-        offCtx.fillStyle = '#000000';
-        offCtx.fill();
+    uploadCanvas(maskTex);
+
+    const span = v => {
+      const a = v[4] >= 0 ? v[4] : 0, b = v[5] >= 0 ? v[5] : nLayers - 1;
+      return [Math.min(a, b), Math.max(a, b)];
+    };
+    function drawPlanes(layer, inner) {
+      if (!ui.showPlanes) return;
+      for (const {net, shape} of state.allPlanes) {
+        if (shape.l >= 0 && shape.l !== layer) continue;
+        const color = inner ? '#ff0000' : (ui.hi && ui.hi.has(net) ? '#00ffff' : '#00ff00');
+        drawShapeToOff(offCtx, shape, mapX, mapY, pxScale, color);
       }
     }
-    uploadCanvas(maskTex);
 
     // Helper: rasterize one outer copper face (R=ENIG gold pads, G=copper traces+vias, B=highlight)
     function renderOuterFace(layerIdx, dstTex) {
@@ -1260,6 +1265,7 @@ void main() {
       }
       offCtx.globalCompositeOperation = 'lighter';
 
+      drawPlanes(layerIdx, false);
       // Copper traces on this outer layer -> G (and B if highlighted)
       offCtx.lineCap = 'round';
       for (const seg of state.segments) {
@@ -1277,9 +1283,8 @@ void main() {
       // Via annular rings intersecting this outer layer -> G (and B if highlighted)
       if (ui.showVias && state.vias) {
         for (const v of state.vias) {
-          const [net, vx, vy, dia, lf, lt] = v;
-          const lo = (lf !== undefined && lf >= 0) ? lf : 0;
-          const hi = (lt !== undefined && lt >= 0) ? lt : (nLayers - 1);
+          const [net, vx, vy, dia] = v;
+          const [lo, hi] = span(v);
           if (layerIdx < lo || layerIdx > hi) continue;
           const isHi = !!(ui.hi && ui.hi.has(net));
           offCtx.beginPath();
@@ -1313,38 +1318,58 @@ void main() {
     renderOuterFace(topIdx, topTex);
     renderOuterFace(botIdx, botTex);
 
-    // 4. Inner copper layers packed into R (layer 1), G (layer 2), B (layers 3..N-2)
-    offCtx.globalCompositeOperation = 'source-over';
-    offCtx.fillStyle = '#000000';
-    offCtx.fillRect(0, 0, texW, texH);
-    if (innerCount > 0) {
+    // 4. One texture slice per dielectric interval. R = inner copper, G = barrel, B = bore.
+    const traces = Array.from({length: nLayers}, () => []);
+    for (const seg of state.segments) {
+      if (seg[1] > 0 && seg[1] < nLayers - 1) traces[seg[1]].push(seg);
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, stackTex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, texW, texH, nLayers - 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (let layer = 0; layer < nLayers - 1; ++layer) {
+      offCtx.globalCompositeOperation = 'source-over';
+      offCtx.fillStyle = '#000000';
+      offCtx.fillRect(0, 0, texW, texH);
       offCtx.globalCompositeOperation = 'lighter';
-      const chanCol = ['#ff0000', '#00ff00', '#0000ff'];
-      offCtx.lineCap = 'round';
-      for (const seg of state.segments) {
-        const [, layer, width, x0, y0, x1, y1] = seg;
-        if (layer <= 0 || layer >= nLayers - 1) continue;
-        if (ui.layerVis[layer] === false) continue;
-        const ci = Math.min(2, layer - 1);
-        offCtx.beginPath();
-        offCtx.moveTo(mapX(x0), mapY(y0));
-        offCtx.lineTo(mapX(x1), mapY(y1));
-        offCtx.strokeStyle = chanCol[ci];
-        offCtx.lineWidth = Math.max(1.5, width * pxScale);
-        offCtx.stroke();
-      }
-      if (ui.showPads && state.pads) {
-        for (const p of state.pads) {
-          if (!p.shapes) continue;
-          for (const sh of p.shapes) {
-            if (sh.l <= 0 || sh.l >= nLayers - 1) continue;
-            if (ui.layerVis[sh.l] === false) continue;
-            drawShapeToOff(offCtx, sh, mapX, mapY, pxScale, chanCol[Math.min(2, sh.l - 1)]);
+      const visible = layer > 0 && ui.layerVis[layer] !== false;
+      if (visible) {
+        drawPlanes(layer, true);
+        offCtx.lineCap = 'round';
+        for (const [, , width, x0, y0, x1, y1] of traces[layer]) {
+          offCtx.beginPath();
+          offCtx.moveTo(mapX(x0), mapY(y0));
+          offCtx.lineTo(mapX(x1), mapY(y1));
+          offCtx.strokeStyle = '#ff0000';
+          offCtx.lineWidth = Math.max(1.5, width * pxScale);
+          offCtx.stroke();
+        }
+        if (ui.showPads) {
+          for (const pad of state.pads) {
+            for (const sh of pad.shapes) {
+              if (sh.l < 0 || sh.l === layer) drawShapeToOff(offCtx, sh, mapX, mapY, pxScale, '#ff0000');
+            }
           }
         }
       }
+      if (ui.showVias) {
+        for (const v of state.vias) {
+          const [lo, hi] = span(v);
+          if (layer < lo || layer > hi) continue;
+          const [, vx, vy, dia] = v;
+          const disk = (ratio, color) => {
+            offCtx.beginPath();
+            offCtx.arc(mapX(vx), mapY(vy), Math.max(1, ratio * dia * pxScale), 0, Math.PI * 2);
+            offCtx.fillStyle = color;
+            offCtx.fill();
+          };
+          if (visible) disk(0.5, '#ff0000');
+          if (layer < hi) {
+            disk(0.36, '#00ff00');
+            disk(0.24, '#0000ff');
+          }
+        }
+      }
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, texW, texH, 1, gl.RGBA, gl.UNSIGNED_BYTE, offCanvas);
     }
-    uploadCanvas(innerTex);
 
     // 5. Procedural 3D component package footprints (R=height, G=drop order, B=metal hint)
     offCtx.globalCompositeOperation = 'source-over';
@@ -1457,8 +1482,8 @@ void main() {
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uTopTex'), 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, botTex);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uBotTex'), 3);
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, innerTex);
-    gl.uniform1i(gl.getUniformLocation(traceProg, 'uInnerTex'), 4);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, stackTex);
+    gl.uniform1i(gl.getUniformLocation(traceProg, 'uStack'), 4);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, compTex);
     gl.uniform1i(gl.getUniformLocation(traceProg, 'uCompTex'), 5);
 
@@ -1846,7 +1871,7 @@ void main() {
       const hiKey = ui.hi ? Array.from(ui.hi).sort((a, b) => a - b).join(',') : '';
       const selKey = ui.selRefs ? Array.from(ui.selRefs).sort().join(',') : '';
       const lvKey = Object.keys(ui.layerVis).sort().map(k => k + ':' + (ui.layerVis[k] ? 1 : 0)).join(',');
-      const key = [state.phase, state.pass, state.segments.length, state.vias.length, state.done ? 1 : 0,
+      const key = [state.revision, ui.showPlanes, state.phase, state.pass, state.segments.length, state.vias.length, state.done ? 1 : 0,
                    ui.showPads ? 1 : 0, ui.showVias ? 1 : 0, hiKey, selKey, lvKey].join('|');
       if (!force && key === lastSyncKey) return;
       lastSyncKey = key;

@@ -7,6 +7,7 @@
 // single lightweight background thread and serves:
 //   - GET /          : self-contained single-page HTML5 Canvas UI
 //   - GET /api/state : current board geometry, routed copper, airlines, pass metrics, logs
+//     With ?board=<board_revision>&since=<revision>, omit known geometry. Return 204 for no change.
 //   - GET /api/scene : optional finished board, with the same token check as Stop
 //   - POST /api/stop : authenticated with a per-run CSRF token and loopback Host/Origin checks;
 //                      sets an atomic stop flag checked cleanly at deterministic pass boundaries
@@ -29,6 +30,14 @@
 #include "kr/board.hpp"
 
 namespace kr {
+
+struct KiCadPcb;
+struct RouterOptions;
+
+namespace detail {
+// Share one clock across all route attempts and plan stages in a timed live job.
+void configure_live_clock(RouterOptions& opt);
+}  // namespace detail
 
 struct LiveSegment {
     int net = -1;
@@ -95,6 +104,7 @@ struct LiveSnapshot {
     std::vector<LiveSegment> segments;
     std::vector<LiveVia> vias_list;
     std::vector<LiveAirline> airlines;
+    std::vector<Plane> generated_planes;
 };
 
 class LiveViewServer {
@@ -112,7 +122,8 @@ public:
 
     // Initialize static board geometry and bind strictly to 127.0.0.1:<port>
     // (port == 0 assigns an ephemeral OS port). Returns false on error.
-    bool start(const Board& board, int port = kDefaultPort, std::string* error_out = nullptr);
+    bool start(const Board& board, int port = kDefaultPort, std::string* error_out = nullptr,
+               const KiCadPcb* native = nullptr);
 
     // Stop the background server thread and close the listening socket (idempotent).
     void stop();
@@ -158,7 +169,8 @@ private:
     bool valid_loopback_host(const std::string& host) const;
     bool valid_loopback_origin(const std::string& origin) const;
     static std::string generate_token();
-    static std::string build_static_json(const Board& board);
+    std::string poll_state(const std::string& query, bool* served_done_state) const;
+    static std::string build_static_json(const Board& board, const KiCadPcb* native);
     static std::string build_details_json(const Board& board, const LiveBoardDetails* details);
     static std::string build_dynamic_json(const LiveSnapshot& snap, const std::vector<LivePassMetric>& history);
 
@@ -167,6 +179,7 @@ private:
     bool scene_pending_ = false;
     std::shared_ptr<const std::string> scene_response_;
     std::string scene_error_;
+    std::uint64_t board_revision_ = 0, revision_ = 0;
     std::string static_json_;
     std::string details_json_;
     std::string dynamic_json_;

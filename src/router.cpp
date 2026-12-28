@@ -24,13 +24,94 @@
 namespace kr {
 namespace {
 
-// Component representatives come from hash tables. Publish the same order on every host.
+// Publish the same component order on every host.
 void order_airlines(LiveSnapshot& snap) {
     const auto key = [](const LiveAirline& a) {
         return std::tie(a.net, a.x0, a.y0, a.x1, a.y1);
     };
     std::sort(snap.airlines.begin(), snap.airlines.end(),
               [&](const auto& a, const auto& b) { return key(a) < key(b); });
+}
+
+// Use one routing clock for the soft limit, the final limit and any later attempts.
+// Only the publishing thread pauses it. Other workers can still read it during a snapshot.
+struct LiveClock {
+    using Clock = std::chrono::steady_clock;
+    struct State {
+        std::mutex mutex;
+        Clock::duration excluded{};
+        std::optional<Clock::time_point> paused;
+    };
+    std::function<Clock::time_point()> source;
+    std::shared_ptr<State> state = std::make_shared<State>();
+
+    Clock::time_point now() const { return source ? source() : Clock::now(); }
+    Clock::time_point operator()() const {
+        std::lock_guard lock(state->mutex);
+        return (state->paused ? *state->paused : now()) - state->excluded;
+    }
+    void pause() const {
+        std::lock_guard lock(state->mutex);
+        state->paused = now();
+    }
+    void resume() const {
+        std::lock_guard lock(state->mutex);
+        state->excluded += now() - *state->paused;
+        state->paused.reset();
+    }
+};
+
+// Group each pad once. A balanced k-d tree finds the nearest pad in the first island.
+// The slot breaks equal distances in the same order as the original board scan.
+template <typename Root>
+void island_airlines(const Board& board, std::size_t ni, const std::vector<std::size_t>& on_pads,
+                     Root root_of, LiveSnapshot& snap) {
+    const auto& pins = board.nets[ni].pads;
+    auto pos = [&](std::size_t i) { return board.pads[pins[on_pads[i]]].pos; };
+    const int root = root_of(0);
+    std::vector<std::size_t> tree;
+    std::unordered_set<int> seen;
+    std::vector<Vec2> islands;
+    for (std::size_t i = 0; i < on_pads.size(); ++i) {
+        const int r = root_of(i);
+        if (r == root) tree.push_back(i);
+        else if (seen.insert(r).second) islands.push_back(pos(i));
+    }
+    if (islands.empty()) return;
+    auto build = [&](auto& self, std::size_t lo, std::size_t hi, bool x) -> void {
+        if (hi <= lo + 1) return;
+        const auto mid = (lo + hi) / 2;
+        std::nth_element(tree.begin() + lo, tree.begin() + mid, tree.begin() + hi, [&](auto i, auto j) {
+            const Vec2 a = pos(i), b = pos(j);
+            return x ? std::tie(a.x, a.y, i) < std::tie(b.x, b.y, j)
+                     : std::tie(a.y, a.x, i) < std::tie(b.y, b.x, j);
+        });
+        self(self, lo, mid, !x);
+        self(self, mid + 1, hi, !x);
+    };
+    build(build, 0, tree.size(), true);
+    for (Vec2 a : islands) {
+        std::size_t best = 0;
+        double distance = std::numeric_limits<double>::infinity();
+        auto visit = [&](auto& self, std::size_t lo, std::size_t hi, bool x) -> void {
+            if (lo >= hi) return;
+            const auto mid = (lo + hi) / 2;
+            const auto slot = tree[mid];
+            const Vec2 delta = a - pos(slot);
+            const double d2 = delta.x * delta.x + delta.y * delta.y;
+            if (d2 < distance || (d2 == distance && slot < best)) {
+                distance = d2;
+                best = slot;
+            }
+            const double gap = x ? delta.x : delta.y;
+            const bool left = gap < 0;
+            self(self, left ? lo : mid + 1, left ? mid : hi, !x);
+            if (gap * gap <= distance) self(self, left ? mid + 1 : lo, left ? hi : mid, !x);
+        };
+        visit(visit, 0, tree.size(), true);
+        const Vec2 q = pos(best);
+        snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, q.x, q.y});
+    }
 }
 
 // FNV-1a on fixed-width words, low byte first. Do not hash padding, clocks or native sizes.
@@ -1191,7 +1272,11 @@ bool GridRouter::live_stop_requested() const {
 void GridRouter::live_publish(RouteResult& result, const std::string& phase_name, int pass, int conflicts_n,
                               const RouteResult* exported) const {
     if ((!opt_.live_view && !opt_.stage_hashes) || spec_master_) return;
+    const auto* clock = opt_.live_view ? opt_.profile_clock.target<LiveClock>() : nullptr;
+    if (clock) clock->pause();
     LiveSnapshot snap;
+    if (opt_.live_view && preexisting_plane_count_ < b_.planes.size())
+        snap.generated_planes.assign(b_.planes.begin() + preexisting_plane_count_, b_.planes.end());
     snap.phase = phase_name;
     snap.pass = pass;
     snap.nets_in_conflict = conflicts_n;
@@ -1348,30 +1433,7 @@ void GridRouter::live_publish(RouteResult& result, const std::string& phase_name
             }
         }
 
-        // Emit one airline per disconnected component back to component 0's nearest pad.
-        const int root = uf_find(0);
-        grid_router::RouteMap<int, std::size_t> comp_rep;
-        for (std::size_t i = 1; i < num_pads; ++i) {
-            const int r = uf_find(static_cast<int>(i));
-            if (r != root) comp_rep.emplace(r, on_pads[i]);
-        }
-        for (const auto& [comp_id, k_un] : comp_rep) {
-            (void)comp_id;
-            const Vec2 a = b_.pads[bn.pads[k_un]].pos;
-            Vec2 best = b_.pads[bn.pads[on_pads[0]]].pos;
-            double best_d2 = std::numeric_limits<double>::infinity();
-            for (std::size_t i = 0; i < num_pads; ++i) {
-                if (uf_find(static_cast<int>(i)) != root) continue;
-                const Vec2 q = b_.pads[bn.pads[on_pads[i]]].pos;
-                const double dx = a.x - q.x, dy = a.y - q.y;
-                const double d2 = dx * dx + dy * dy;
-                if (d2 < best_d2) {
-                    best_d2 = d2;
-                    best = q;
-                }
-            }
-            snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, best.x, best.y});
-        }
+        island_airlines(b_, ni, on_pads, [&](std::size_t i) { return uf_find(static_cast<int>(i)); }, snap);
     };
 
     if (exported) {
@@ -1480,6 +1542,7 @@ void GridRouter::live_publish(RouteResult& result, const std::string& phase_name
         result.stage_hashes.push_back(snapshot_hash(snap, copper));
     }
     if (opt_.live_view) opt_.live_view->publish(snap);
+    if (clock) clock->resume();
 }
 
 void GridRouter::close_phase_profile() {
@@ -3382,6 +3445,8 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
 
 namespace {
 void publish_final_live_snapshot(const Board& board, RouteResult& res, const RouterOptions& opt) {
+    const auto* clock = opt.live_view ? opt.profile_clock.target<LiveClock>() : nullptr;
+    if (clock) clock->pause();
     const bool include_existing = opt.incremental != 0;
     LiveSnapshot snap;
     snap.phase = "done";
@@ -3403,6 +3468,8 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
 
     // Pre-index retained existing copper and conductive planes per net so both rendering and
     // airline connectivity stay linear in total board geometry.
+    std::unordered_map<int, std::vector<const FixedWire*>> fragments;
+    for (const auto& [src, part] : res.fixed_wire_kept_parts) fragments[src].push_back(&part);
     std::vector<std::vector<const FixedWire*>> kept_wires_by_net(n_nets);
     std::vector<std::vector<const FixedVia*>> kept_vias_by_net(n_nets);
     for (std::size_t fi = 0; fi < board.fixed_wires.size(); ++fi) {
@@ -3413,12 +3480,11 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
                 append_fixed_wire_segments(fw, snap);
                 kept_wires_by_net[static_cast<std::size_t>(fw.net)].push_back(&fw);
             }
-        } else {
-            for (const auto& [src, part] : res.fixed_wire_kept_parts) {
-                if (src != static_cast<int>(fi)) continue;
-                if (part.net < 0 || static_cast<std::size_t>(part.net) >= n_nets || part.pts.size() < 2) continue;
-                append_fixed_wire_segments(part, snap);
-                kept_wires_by_net[static_cast<std::size_t>(part.net)].push_back(&part);
+        } else if (auto it = fragments.find(static_cast<int>(fi)); it != fragments.end()) {
+            for (const auto* part : it->second) {
+                if (part->net < 0 || static_cast<std::size_t>(part->net) >= n_nets || part->pts.size() < 2) continue;
+                append_fixed_wire_segments(*part, snap);
+                kept_wires_by_net[static_cast<std::size_t>(part->net)].push_back(part);
             }
         }
     }
@@ -3441,8 +3507,20 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
     }
     for (const auto& pz : res.power_planes.zones) {
         if (pz.net < 0 || static_cast<std::size_t>(pz.net) >= n_nets || pz.outline_dsn.size() < 3) continue;
-        planes_by_net[static_cast<std::size_t>(pz.net)].push_back(
-            {pz.layer, Shape::polygon(pz.outline_dsn)});
+        for (int layer : pz.layers.empty() ? std::vector<int>{pz.layer} : pz.layers) {
+            Plane plane{pz.net, layer, pz.outline_dsn, {}};
+            if (!pz.family_id.empty()) {
+                for (const auto& other : res.power_planes.zones) {
+                    if (other.net == pz.net || other.priority <= pz.priority) continue;
+                    if (other.layers.empty() ? other.layer == layer :
+                        std::find(other.layers.begin(), other.layers.end(), layer) != other.layers.end())
+                        plane.windows.push_back(other.outline_dsn);
+                }
+            }
+            planes_by_net[static_cast<std::size_t>(pz.net)].push_back(
+                {layer, make_plane_shape(plane.outline, plane.windows)});
+            snap.generated_planes.push_back(std::move(plane));
+        }
     }
 
     for (std::size_t ni = 0; ni < n_nets && ni < res.nets.size(); ++ni) {
@@ -3635,29 +3713,8 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
                         snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, target.x, target.y});
                     }
                 } else {
-                    const int root = find_root(first_pad_item[0]);
-                    grid_router::RouteMap<int, std::size_t> comp_rep;
-                    for (std::size_t i = 1; i < on_pads.size(); ++i) {
-                        const int r = find_root(first_pad_item[i]);
-                        if (r != root) comp_rep.emplace(r, on_pads[i]);
-                    }
-                    for (const auto& [comp_id, k_un] : comp_rep) {
-                        (void)comp_id;
-                        const Vec2 a = board.pads[static_cast<std::size_t>(bn.pads[k_un])].pos;
-                        Vec2 best = board.pads[static_cast<std::size_t>(bn.pads[on_pads[0]])].pos;
-                        double best_d2 = std::numeric_limits<double>::infinity();
-                        for (std::size_t i = 0; i < on_pads.size(); ++i) {
-                            if (find_root(first_pad_item[i]) != root) continue;
-                            const Vec2 q = board.pads[static_cast<std::size_t>(bn.pads[on_pads[i]])].pos;
-                            const double dx = a.x - q.x, dy = a.y - q.y;
-                            const double d2 = dx * dx + dy * dy;
-                            if (d2 < best_d2) {
-                                best_d2 = d2;
-                                best = q;
-                            }
-                        }
-                        snap.airlines.push_back({static_cast<int>(ni), a.x, a.y, best.x, best.y});
-                    }
+                    island_airlines(board, ni, on_pads,
+                                    [&](std::size_t i) { return find_root(first_pad_item[i]); }, snap);
                 }
             }
         }
@@ -3666,6 +3723,7 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
     order_airlines(snap);
     if (opt.stage_hashes) res.stage_hashes.push_back(snapshot_hash(snap));
     if (opt.live_view) opt.live_view->publish(snap);
+    if (clock) clock->resume();
 }
 }  // namespace
 
@@ -3682,11 +3740,18 @@ void RouteResult::set_net_counts(int net, int total, int routed, int existing) {
     route.connections_existing = existing;
 }
 
+void detail::configure_live_clock(RouterOptions& opt) {
+    if ((opt.live || opt.live_view) && opt.time_limit_s > 0.0 && !opt.profile_clock.target<LiveClock>())
+        opt.profile_clock = LiveClock{opt.profile_clock};
+}
+
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     require_routing_input(board);
-    if (opt.time_limit_s > 0.0 && !opt.time_limit_start) {
+    if (opt.time_limit_s > 0.0 && (!opt.time_limit_start ||
+        ((opt.live || opt.live_view) && !opt.profile_clock.target<LiveClock>()))) {
         RouterOptions timed_opt = opt;
-        timed_opt.time_limit_start = detail::router_clock_now(opt);
+        if (!timed_opt.time_limit_start) timed_opt.time_limit_start = detail::router_clock_now(opt);
+        detail::configure_live_clock(timed_opt);
         return route_board(board, timed_opt);
     }
     if (!opt.protected_areas.empty()) {
@@ -3709,10 +3774,13 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
             "with more, where the run stops depends on timing");
     }
     if (opt.live && !opt.live_view) {
+        const auto* clock = opt.profile_clock.target<LiveClock>();
+        if (clock) clock->pause();
         LiveViewServer server;
         std::string err;
         if (!server.start(board, opt.live_port, &err))
             throw std::runtime_error("live viewer failed to start on 127.0.0.1:" + std::to_string(opt.live_port) + ": " + err);
+        if (clock) clock->resume();
         if (opt.log) opt.log("Live viewer: " + server.url());
         RouterOptions live_opt = opt;
         live_opt.live = false;

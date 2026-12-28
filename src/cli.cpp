@@ -3505,7 +3505,7 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
-    const auto cli_job_start = std::chrono::steady_clock::now();
+    auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
         if (a == "--certify-gerber-netlist") {
@@ -9194,10 +9194,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } live_flush{&live_server};
     if (opt.live) {
         std::string live_err;
-        if (!live_server.start(board, opt.live_port, &live_err)) {
+        const auto before_live = std::chrono::steady_clock::now();
+        if (!live_server.start(board, opt.live_port, &live_err, pcb_in_doc ? &*pcb_in_doc : nullptr)) {
             err << "error: live viewer failed to start on 127.0.0.1:" << opt.live_port << ": " << live_err << "\n";
             return fail("operation.failed", "live viewer", live_err);
         }
+        cli_job_start += std::chrono::steady_clock::now() - before_live;
         if (live_hold) live_server.prepare_scene();
         err << "Live viewer: " << live_server.url() << "\n";
         opt.live = false;
@@ -9374,6 +9376,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
     route_opt.protected_areas.clear();
+    detail::configure_live_clock(route_opt);
     if (route_opt.time_limit_s > 0.0 && !route_opt.time_limit_start) {
         route_opt.time_limit_start = cli_job_start;
     }

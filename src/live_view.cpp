@@ -5,6 +5,8 @@
 // Clean-room C++20 / HTML5 / JS implementation with zero external dependencies.
 
 #include "kr/live_view.hpp"
+#include "kr/kicad_pcb.hpp"
+#include "kr/layout_copper.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,6 +17,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iomanip>
+#include <locale>
 #include <map>
 #include <random>
 #include <sstream>
@@ -319,13 +322,28 @@ bool write_shape_json(std::ostringstream& o, const Shape& c, int layer_tag, bool
     return false;
 }
 
+void write_planes(std::ostringstream& o, const std::vector<Plane>& planes) {
+    o << '[';
+    bool first = true;
+    for (const auto& plane : planes) {
+        if (plane.outline.size() < 3) continue;
+        if (!first) o << ',';
+        first = false;
+        o << "{\"net\":" << plane.net << ",\"shape\":";
+        write_shape_json(o, Shape::polygon(plane.outline, plane.windows), plane.layer, true);
+        o << '}';
+    }
+    o << ']';
+}
+
 std::string http_response(int status, const char* reason, const char* content_type, const std::string& body,
                           const char* extra_headers = nullptr) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << "HTTP/1.1 " << status << ' ' << reason << "\r\n"
-      << "Content-Type: " << content_type << "\r\n"
-      << "Content-Length: " << body.size() << "\r\n"
-      << "Cache-Control: no-store\r\n"
+      << "Content-Type: " << content_type << "\r\n";
+    if (status != 204) o << "Content-Length: " << body.size() << "\r\n";
+    o << "Cache-Control: no-store\r\n"
       << "X-Frame-Options: DENY\r\n"
       << "Content-Security-Policy: frame-ancestors 'none'\r\n"
       << "Connection: close\r\n";
@@ -346,6 +364,7 @@ LiveViewServer::~LiveViewServer() { stop(); }
 std::string LiveViewServer::generate_token() {
     std::random_device rd;
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << std::hex << std::setfill('0');
     for (int i = 0; i < 4; ++i) {
         const std::uint32_t w = rd();
@@ -354,7 +373,7 @@ std::string LiveViewServer::generate_token() {
     return o.str();
 }
 
-bool LiveViewServer::start(const Board& board, int port, std::string* error_out) {
+bool LiveViewServer::start(const Board& board, int port, std::string* error_out, const KiCadPcb* native) {
     if (running_.load(std::memory_order_acquire)) {
         if (error_out) *error_out = "live viewer server is already running";
         return false;
@@ -423,7 +442,8 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
         outline_width_mm_ = ob.empty() ? 0.0 : (ob.x1 - ob.x0) / 1000.0;
         outline_height_mm_ = ob.empty() ? 0.0 : (ob.y1 - ob.y0) / 1000.0;
         copper_layer_count_ = static_cast<int>(board.layers.size());
-        static_json_ = build_static_json(board);
+        static_json_ = build_static_json(board, native);
+        board_revision_ = ++revision_;
         details_json_ = build_details_json(board, nullptr);
         history_.clear();
         logs_.clear();
@@ -508,6 +528,7 @@ void LiveViewServer::publish(const LiveSnapshot& snapshot) {
     m.seconds = snapshot.seconds;
     history_.push_back(std::move(m));
     dynamic_json_ = build_dynamic_json(snapshot, history_);
+    ++revision_;
     if (snapshot.done) {
         done_published_.store(true, std::memory_order_release);
     }
@@ -524,6 +545,7 @@ void LiveViewServer::set_board_details(LiveBoardDetails details) {
                                    {0.0, outline_height_mm_ * 1000.0}});
     }
     details_json_ = build_details_json(stub, &details);
+    board_revision_ = ++revision_;
 }
 
 void LiveViewServer::prepare_scene() {
@@ -553,22 +575,33 @@ void LiveViewServer::append_log(const std::string& line) {
     std::lock_guard<std::mutex> lock(mu_);
     if (logs_.size() >= kMaxLogLines) logs_.erase(logs_.begin());
     logs_.push_back(line);
+    ++revision_;
 }
 
 std::string LiveViewServer::state_json() const {
+    return poll_state({}, nullptr);
+}
+
+std::string LiveViewServer::poll_state(const std::string& query, bool* served_done_state) const {
     std::lock_guard<std::mutex> lock(mu_);
+    const std::string prefix = "board=" + std::to_string(board_revision_) + "&since=";
+    if (query == prefix + std::to_string(revision_)) return {};
+    if (served_done_state) *served_done_state = done_published_.load(std::memory_order_acquire);
     std::ostringstream o;
-    o << '{';
-    if (!static_json_.empty()) {
-        o << static_json_ << ',';
-    } else {
-        o << "\"board\":{\"name\":\"\",\"bbox\":[0,0,0,0],\"outline\":[]},\"layers\":[],\"nets\":[],\"pads\":[],";
-    }
-    if (!details_json_.empty()) {
-        o << details_json_ << ',';
-    } else {
-        o << "\"details\":{\"width_mm\":0,\"height_mm\":0,\"copper_layers\":0,\"thickness_mm\":null,"
-             "\"footprint_count\":0},\"parts\":[],";
+    o.imbue(std::locale::classic());
+    o << "{\"revision\":" << revision_ << ",\"board_revision\":" << board_revision_ << ',';
+    if (!query.starts_with(prefix)) {
+        if (!static_json_.empty()) {
+            o << static_json_ << ',';
+        } else {
+            o << "\"board\":{\"name\":\"\",\"bbox\":[0,0,0,0],\"outline\":[]},\"layers\":[],\"nets\":[],\"pads\":[],";
+        }
+        if (!details_json_.empty()) {
+            o << details_json_ << ',';
+        } else {
+            o << "\"details\":{\"width_mm\":0,\"height_mm\":0,\"copper_layers\":0,\"thickness_mm\":null,"
+                 "\"footprint_count\":0},\"parts\":[],";
+        }
     }
     if (!dynamic_json_.empty()) {
         o << dynamic_json_ << ',';
@@ -636,11 +669,24 @@ bool LiveViewServer::valid_loopback_origin(const std::string& raw_origin) const 
     return valid_loopback_host(authority);
 }
 
-std::string LiveViewServer::build_static_json(const Board& board) {
+std::string LiveViewServer::build_static_json(const Board& board, const KiCadPcb* native) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
+    // The native verifier board has no DSN pours. Use its KiCad zones in that case.
+    const auto native_planes = native && board.planes.empty() ? zone_pours(*native, board) : std::vector<Plane>{};
+    const auto& planes = board.planes.empty() ? native_planes : board.planes;
     Box bbox = board.outline_bbox();
     if (bbox.empty()) {
-        for (const auto& pad : board.pads) bbox.add(pad.pos);
+        for (const auto& pad : board.pads) {
+            bbox.add(pad.pos);
+            for (const auto& cs : pad.copper) bbox.add(cs.shape.bbox());
+        }
+        for (const auto& wire : board.fixed_wires)
+            for (Vec2 point : wire.pts) bbox.add(point);
+        for (const auto& via : board.fixed_vias) bbox.add(via.pos);
+        for (const auto& plane : planes)
+            for (Vec2 point : plane.outline) bbox.add(point);
+        if (!bbox.empty()) bbox = bbox.inflated(500.0);
     }
     if (bbox.empty()) {
         bbox = {0.0, 0.0, 10000.0, 10000.0};
@@ -675,6 +721,7 @@ std::string LiveViewServer::build_static_json(const Board& board) {
     bool first_cutout = true;
     for (const auto& c : board.cutouts) {
         std::ostringstream tmp;
+        tmp.imbue(std::locale::classic());
         if (!write_shape_json(tmp, c, -1, false)) continue;
         if (!first_cutout) o << ',';
         first_cutout = false;
@@ -682,16 +729,34 @@ std::string LiveViewServer::build_static_json(const Board& board) {
     }
     o << "],\"holes\":[";
     bool first_hole = true;
-    for (const auto& pc : board.pad_clearances) {
-        for (const auto& h : pc.holes) {
-            std::ostringstream tmp;
-            if (!write_shape_json(tmp, h, -1, false)) continue;
-            if (!first_hole) o << ',';
-            first_hole = false;
-            o << tmp.str();
+    auto hole = [&](const Shape& h) {
+        std::ostringstream tmp;
+        tmp.imbue(std::locale::classic());
+        if (!write_shape_json(tmp, h, -1, false)) return;
+        if (!first_hole) o << ',';
+        first_hole = false;
+        o << tmp.str();
+    };
+    if (native) {
+        // KiCad supplies all physical drills, even when the copper covers the hole.
+        for (const auto& fp : native->footprints) {
+            for (const auto& pad : fp.pads) {
+                if (auto drill = pad.hole_shape_world()) {
+                    drill->a.y = -drill->a.y;
+                    drill->b.y = -drill->b.y;
+                    hole(*drill);
+                }
+            }
         }
+    } else {
+        for (const auto& pc : board.pad_clearances)
+            for (const auto& h : pc.holes) hole(h);
+        for (const auto& ko : board.keepouts)
+            if (ko.is_hole) hole(ko.shape);
     }
-    o << "]},\"layers\":[";
+    o << "]},\"planes\":";
+    write_planes(o, planes);
+    o << ",\"layers\":[";
     for (std::size_t li = 0; li < board.layers.size(); ++li) {
         if (li) o << ',';
         o << "{\"index\":" << li << ",\"name\":";
@@ -736,6 +801,7 @@ std::string LiveViewServer::build_static_json(const Board& board) {
         bool first_shape = true;
         for (const auto& cs : pad.copper) {
             std::ostringstream tmp;
+            tmp.imbue(std::locale::classic());
             if (!write_shape_json(tmp, cs.shape, cs.layer, true)) continue;
             if (!first_shape) o << ',';
             first_shape = false;
@@ -749,6 +815,7 @@ std::string LiveViewServer::build_static_json(const Board& board) {
 
 std::string LiveViewServer::build_details_json(const Board& board, const LiveBoardDetails* details) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     const Box ob = board.outline_bbox();
     const double w_mm = ob.empty() ? 0.0 : (ob.x1 - ob.x0) / 1000.0;
     const double h_mm = ob.empty() ? 0.0 : (ob.y1 - ob.y0) / 1000.0;
@@ -852,6 +919,7 @@ std::string LiveViewServer::build_details_json(const Board& board, const LiveBoa
 
 std::string LiveViewServer::build_dynamic_json(const LiveSnapshot& snap, const std::vector<LivePassMetric>& history) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     const int unrouted = std::max(0, snap.connections_total - snap.connections_routed);
     o << "\"phase\":";
     write_json_str(o, snap.phase);
@@ -864,7 +932,9 @@ std::string LiveViewServer::build_dynamic_json(const LiveSnapshot& snap, const s
       << ",\"expansions\":" << snap.expansions
       << ",\"seconds\":" << std::fixed << std::setprecision(3) << (std::isfinite(snap.seconds) ? snap.seconds : 0.0)
       << ",\"done\":" << (snap.done ? "true" : "false")
-      << ",\"segments\":[";
+      << ",\"generated_planes\":";
+    write_planes(o, snap.generated_planes);
+    o << ",\"segments\":[";
     for (std::size_t i = 0; i < snap.segments.size(); ++i) {
         if (i) o << ',';
         const auto& s = snap.segments[i];
@@ -943,6 +1013,7 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
     const std::string method = req_line.substr(0, sp1);
     std::string target = req_line.substr(sp1 + 1, sp2 - sp1 - 1);
     const std::size_t qpos = target.find('?');
+    const std::string query = qpos == std::string::npos ? "" : target.substr(qpos + 1);
     if (qpos != std::string::npos) target.resize(qpos);
 
     // Parse headers strictly for DNS-rebinding (Host) and CSRF (Origin + X-HyperRoute-Token) defense.
@@ -1018,9 +1089,8 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
                                  "{\"error\":\"method not allowed\"}", "Allow: GET\r\n");
         }
         last_client_poll_ms_.store(steady_now_ms(), std::memory_order_release);
-        const bool is_done = done_published_.load(std::memory_order_acquire);
-        const std::string body = state_json();
-        if (is_done && served_done_state) *served_done_state = true;
+        const std::string body = poll_state(query, served_done_state);
+        if (body.empty()) return http_response(204, "No Content", "application/json", {});
         return http_response(200, "OK", "application/json; charset=utf-8", body);
     }
     if (target == "/api/stop") {
@@ -1551,7 +1621,7 @@ function cameraButtons(host, action, threeD) {
 
   let state = null;
   let layerVis = {};
-  let showPads = true, showVias = true, showAirlines = true;
+  let showPads = true, showPlanes = true, showVias = true, showAirlines = true;
   let layersBuilt = false;
   let netsPopulatedKey = '';
   let bomBuiltKey = '';
@@ -1608,7 +1678,7 @@ function cameraButtons(host, action, threeD) {
 
   function sync3D(force) {
     if (viewMode === '3d' && r3d && state) {
-      r3d.syncState(state, { layerVis, showPads, showVias, showAirlines, hi: matchedNets(), selRefs: selectedRefs }, !!force);
+      r3d.syncState(state, { layerVis, showPads, showPlanes, showVias, showAirlines, hi: matchedNets(), selRefs: selectedRefs }, !!force);
     }
   }
 
@@ -1654,7 +1724,7 @@ function cameraButtons(host, action, threeD) {
     boardCanvas.width = Math.max(1, Math.floor(r.width * dpr));
     boardCanvas.height = Math.max(1, Math.floor(r.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (state && !fitted) fitView();
+    if (state && viewMode === '2d' && !fitted) fitView();
     else renderActiveView(false);
     if (viewMode === '3d' && r3d) r3d.resize();
   }
@@ -1763,6 +1833,7 @@ function cameraButtons(host, action, threeD) {
       layersEl.append(lbl);
     }
     const extras = [
+      ['Planes', '#82beaa', v => { showPlanes = v; }],
       ['Pads', '#c7a455', v => { showPads = v; }],
       ['Vias', '#d9e2ec', v => { showVias = v; }],
       ['Airlines', '#f5d547', v => { showAirlines = v; }]
@@ -1867,6 +1938,14 @@ function cameraButtons(host, action, threeD) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    if (showPlanes) {
+      for (const {net, shape} of state.allPlanes) {
+        if (shape.l < 0 ? !anyLayerVis : layerVis[shape.l] === false) continue;
+        ctx.globalAlpha = hi && !hi.has(net) ? 0.06 : 0.32;
+        drawShape2D(shape, layerColor(Math.max(0, shape.l)), '', 0);
+      }
+      ctx.globalAlpha = 1;
+    }
     if (state.board.cutouts && state.board.cutouts.length) {
       for (const c of state.board.cutouts) drawShape2D(c, '#0c0f14', '#62728a', 1.2);
     }
@@ -1895,10 +1974,6 @@ function cameraButtons(host, action, threeD) {
           ctx.fill();
         }
       }
-    }
-
-    if (state.board.holes && state.board.holes.length) {
-      for (const hole of state.board.holes) drawShape2D(hole, '#0c0f14', '', 0);
     }
 
     ctx.lineCap = 'round';
@@ -1941,6 +2016,10 @@ function cameraButtons(host, action, threeD) {
         ctx.fillStyle = '#0c0f14';
         ctx.fill();
       }
+    }
+
+    if (state.board.holes && state.board.holes.length) {
+      for (const hole of state.board.holes) drawShape2D(hole, '#0c0f14', '', 0);
     }
 
     if (showAirlines) {
@@ -2291,7 +2370,7 @@ function cameraButtons(host, action, threeD) {
     buildLayerControls();
     populateNetDropdown(false);
     updateBoardDetails();
-    const bKey = String((state.parts || []).length) + '|' + (state.details ? state.details.footprint_count : 0);
+    const bKey = state.board_revision + '|' + String((state.parts || []).length) + '|' + (state.details ? state.details.footprint_count : 0);
     if (bKey !== bomBuiltKey) {
       bomBuiltKey = bKey;
       renderBomPanel();
@@ -2311,21 +2390,29 @@ function cameraButtons(host, action, threeD) {
     const atBottom = logsEl.scrollHeight - logsEl.scrollTop - logsEl.clientHeight < 24;
     logsEl.textContent = state.logs.join('\n');
     if (atBottom) logsEl.scrollTop = logsEl.scrollHeight;
-    if (!fitted) fitView(); else renderActiveView(false);
+    if (viewMode === '2d' && !fitted) fitView(); else renderActiveView(false);
     renderChart();
   }
 
+  let polling = false;
   async function poll() {
-    if (state && state.done) return;
+    if (polling || (state && state.done)) return;
+    polling = true;
     const seq = ++pollSeq;
     try {
-      const r = await fetch('/api/state', { cache: 'no-store' });
+      const query = state ? '?board=' + state.board_revision + '&since=' + state.revision : '';
+      const r = await fetch('/api/state' + query, { cache: 'no-store' });
+      if (r.status === 204) {
+        if (seq >= appliedSeq && stageEl.classList.contains('disconnected')) updateUI();
+        return;
+      }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const next = await r.json();
       if (state && state.done) return;
       if (!next.done && seq < appliedSeq) return;
       appliedSeq = Math.max(appliedSeq, seq);
-      state = next;
+      state = next.board ? next : {...state, ...next};
+      state.allPlanes = [...(state.planes || []), ...(state.generated_planes || [])];
       updateUI();
       if (state.done && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     } catch (_) {
@@ -2334,6 +2421,8 @@ function cameraButtons(host, action, threeD) {
       appliedSeq = seq;
       stageEl.textContent = state ? 'disconnected (unconfirmed final state)' : 'disconnected';
       stageEl.className = 'badge disconnected';
+    } finally {
+      polling = false;
     }
   }
 

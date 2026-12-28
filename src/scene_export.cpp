@@ -759,7 +759,7 @@ int view_board(const fs::path& path, int port, std::ostream& log) {
         }
         LiveViewServer server;
         std::string error;
-        if (!server.start(board, port, &error)) throw std::runtime_error(error);
+        if (!server.start(board, port, &error, &pcb)) throw std::runtime_error(error);
         server.set_board_details(std::move(details));
         server.prepare_scene();
         server.publish(snapshot);

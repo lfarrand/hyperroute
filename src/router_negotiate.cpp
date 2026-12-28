@@ -3605,9 +3605,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             for (std::size_t n = 0; n < streak.size(); ++n) streak[n] = in_next[n] ? streak[n] + 1 : 0;
         }
         if (global_on_ && iter == 2 && !next.empty() &&
-            iter + 1 < std::max(1, opt_.max_iterations) && !out_of_time()) {
+            iter + 1 < std::max(1, opt_.max_iterations) && !check_live_stop() && !out_of_time()) {
             phase("global replan");
-            replan_global(order, next);
+            if (!check_live_stop()) replan_global(order, next);
         }
         if (opt_.reroute_all && !next.empty()) {
             if (opt_.prune_unroutable) {
