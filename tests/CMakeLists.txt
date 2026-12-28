@@ -89,6 +89,7 @@ add_executable(kr_tests
   test_manual_trace.cpp
   test_trace_drag.cpp
   test_trace_via_insert.cpp
+  test_pair_part_drag.cpp
   test_ses_writer.cpp
   test_ses_import_compat.cpp
   test_cli.cpp

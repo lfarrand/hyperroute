@@ -2336,6 +2336,8 @@ checks the pad groups on a copy with the new copper. Undo removes all segments
 and vias together. A change to fixed copper prevents a stale command from
 changing the board.
 
+**Pair and part drag** (`include/kr/pair_part_drag.hpp`, `src/pair_part_drag.cpp`). `PairPartDrag` moves one footprint or two coupled spans on a preview board. Supply pad and part locks, pair limits and propagation data. The command checks clearance and connections before it accepts a position. One undo restores the pads and wires.
+
 **Trace drag** (`include/kr/trace_drag.hpp`, `src/trace_drag.cpp`). Select a
 fixed wire and the first point of one segment. `TraceDrag` keeps both ends
 in place. It tries a parallel path through the cursor and shortens either
