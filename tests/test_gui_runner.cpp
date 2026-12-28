@@ -42,6 +42,7 @@ TEST_CASE("Quick Start exposes launch errors from both board buttons", "[gui_run
     }
 }
 #else
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -54,7 +55,10 @@ TEST_CASE("Quick Start exposes launch errors from both board buttons", "[gui_run
 #include "kr/gui_quick_view.hpp"
 
 #ifdef _WIN32
+#include <process.h>
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace {
@@ -64,9 +68,22 @@ using kr::GuiProcessRunner;
 using kr::GuiRunStatus;
 using kr::gui_path_text;
 
+int runner_test_pid() {
+#ifdef _WIN32
+    return _getpid();
+#else
+    return static_cast<int>(getpid());
+#endif
+}
+
 struct Workspace {
-    fs::path dir = fs::temp_directory_path() /
-        ("kr runner " + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    static fs::path unique_dir() {
+        static std::atomic<std::uint64_t> seq{0};
+        return fs::temp_directory_path() /
+               ("kr runner " + std::to_string(runner_test_pid()) + "-" + std::to_string(++seq) + "-" +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    }
+    fs::path dir = unique_dir();
     Workspace() { REQUIRE(fs::create_directory(dir)); }
     ~Workspace() {
         std::error_code ec;
