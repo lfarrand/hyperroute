@@ -216,6 +216,12 @@ class Adapter(unittest.TestCase):
         self.assertIn("missing CSXCAD", result["diagnostics"][0])
         self.assertFalse((self.out / "fine/rl.json").exists())
 
+    def test_empty_probe_output(self):
+        with mock.patch.object(em.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=b"")):
+            result = self.invoke(fixture())
+        self.assertEqual(result["verdict"], "unresolved")
+        self.assertEqual(result["diagnostics"], ["probe: missing solver version"])
+
     def test_deterministic_grids_and_clipping(self):
         cut = fixture()
         cut["geometry"][0]["start"][0] = -500_000
@@ -289,6 +295,28 @@ class Adapter(unittest.TestCase):
             self.assertEqual(report["verdict"], "unresolved")
             self.assertIn(diagnostic, report["diagnostics"][0])
 
+    def test_negative_pad_drill(self):
+        cut = fixture(pad=True)
+        cut["geometry"][-2]["drill"] = [-100_000, -100_000]
+        result = self.invoke(cut, "--prepare")
+        self.assertEqual(result["verdict"], "unresolved")
+        self.assertEqual(result["diagnostics"], ["cutout: invalid drill"])
+        self.assertFalse((self.out / "coarse/model.json").exists())
+
+    def test_non_plated_hole_has_no_copper(self):
+        cut = fixture()
+        original = em.geometry(cut)[0]["shapes"]
+        at = [8_000_000, 1_000_000]
+        cut["included"].append(len(cut["geometry"]))
+        cut["geometry"].append(dict(cut["geometry"][1], type="np_thru_hole", at=at,
+                                    size=[0, 0], drill=[1_000_000, 1_000_000]))
+        result = self.invoke(cut, "--prepare")
+        self.assertEqual(result["verdict"], "prepared", result["diagnostics"])
+        for level in ("coarse", "fine"):
+            model = json.loads((self.out / level / "model.json").read_bytes())
+            hole = dict(at=at, radius=500_000, z=[0, 570_000], hole=True)
+            self.assertEqual(model["shapes"], original + [hole])
+
     def test_malformed_geometry(self):
         cut = fixture()
         cut["geometry"][-1]["fills"][0]["points"] = []
@@ -324,6 +352,13 @@ class Adapter(unittest.TestCase):
                     prefix+"Timestep: 5 Energy: ~1\nTimestep: 6 Energy: ~0.1"):
             with self.assertRaises(ValueError):
                 em.energy(log, 1e-5)
+
+    def test_singular_matched_input_despite_invertible_impedance_matrix(self):
+        job = dict(ports=["a", "b"], frequencies_hz=[1., 2.], cutout_sha256="abc")
+        matrices = [[[0, 0], [0, 0]], [[1, .005j], [.005j, 0]]]
+        with self.assertRaisesRegex(ValueError, "singular input impedance"):
+            em.extract(self.root, job, matrices, {}, .01, False)
+        self.assertFalse((self.root / "ports.s2p").exists())
 
     def test_matrix_checks_and_touchstone_order(self):
         self.assertAlmostEqual(em.spectral_bound([[.6, .6j], [.6j, -.6]]), 1.2)

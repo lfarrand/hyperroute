@@ -124,11 +124,12 @@ def geometry(cut):
                     cylinder(at, g["diameter_nm"]/2, layers[name])
             else:
                 drill, dy = g["drill"]
+                require(drill >= 0, "invalid drill")
                 require(drill == dy and g["offset"] == [0, 0], "slot or offset pad unsupported")
-                size = g["size"]
-                radius = {"rect": 0, "roundrect": g["corner_ratio"], "circle": .5, "oval": .5}
-                points = outline(at, size, g["rotation_deg"], min(size)*radius[g["shape"]])
                 if g["type"] != "np_thru_hole":
+                    size = g["size"]
+                    radius = {"rect": 0, "roundrect": g["corner_ratio"], "circle": .5, "oval": .5}
+                    points = outline(at, size, g["rotation_deg"], min(size)*radius[g["shape"]])
                     for name in names:
                         polygon(points, name)
                     pads.append((g, points))
@@ -389,6 +390,7 @@ def extract(folder, job, matrices, level, tol, want_tdr):
     dc = min(samples[0]["r_ohm"][i][i] for i in ports)
     require(dc >= 0, "negative low-frequency resistance")
     # Use the peak matched-load input impedance of port 1 on this frequency grid.
+    require(all(abs(1 - s[0][0]) > 1e-14 for s in matrices), "singular input impedance")
     metric = max(abs(50*(1+s[0][0])/(1-s[0][0])) for s in matrices)
     level.update(metric=metric, min_dc_resistance_ohm=dc, max_sigma_upper=sigma,
                  max_reciprocity_error=reciprocity, touchstone=f"ports.s{n}p", rl="rl.json")
@@ -479,7 +481,9 @@ def run(args):
             if probe.returncode == 3:
                 report["verdict"] = "unavailable"
             raise ValueError(probe.stderr.decode(errors="replace").strip() or "bindings failed to load")
-        version = probe.stdout.decode().strip().splitlines()[-1]
+        lines = probe.stdout.decode().strip().splitlines()
+        require(lines, "missing solver version")
+        version = lines[-1]
         require(version.startswith("openEMS ") and version[8:].strip(), "missing solver version")
         report["solver_version"] = version
         for stage, job in jobs.items():
