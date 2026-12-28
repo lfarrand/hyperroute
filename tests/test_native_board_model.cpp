@@ -6,6 +6,7 @@
 #include "existing.hpp"
 #include "kr/bus_router.hpp"
 #include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/ses_writer.hpp"
