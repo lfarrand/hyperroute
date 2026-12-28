@@ -464,6 +464,7 @@ jobs:
           }
           run_bg test_route_identity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_identity.py || rc=1'
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
+          run_bg test_complex_dru_dsn 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_complex_dru_dsn.py || rc=1'
           run_bg test_kicad11_differences 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kicad11_differences.py || rc=1'
           run_bg test_fab_rules 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_rules.py || rc=1'
           run_bg test_native_roundtrip 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_roundtrip.py || rc=1'

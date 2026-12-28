@@ -16,6 +16,8 @@ Sub-commands
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
   run     BOARD OUTDIR ROUTER [--keep-pours] [--schematic-parity] [--route-timeout S] [--erc-sheet-root DIR] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
+                              HyperRoute refuses unsupported custom width, clearance, hole
+                              clearance, layer restriction and differential gap limits before routing.
                               --keep-pours keeps copper pours, leaves their nets to them
                               (--skip-net) and refills zones before DRC. --route-timeout stops
                               the router after S seconds; a session it has already written
@@ -564,7 +566,8 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
 
 def _project_hole_clearance_um(board_path):
     """The --hole-clearance-um value of the board's project, or 0 when it has none."""
-    args = project_rules(board_path)
+    # Export also serves other routers and board inspection. Check support at routing time.
+    args = project_rules(board_path, for_routing=False)
     return float(args[args.index("--hole-clearance-um") + 1]) if "--hole-clearance-um" in args else 0.0
 
 
@@ -1130,7 +1133,33 @@ def _is_different_nets_condition(cond):
     )
 
 
-def custom_rule_floors(dru_path, *, surface_board=None):
+class UnsupportedDsnRule(ValueError):
+    """HyperRoute cannot enforce a project constraint through its DSN options."""
+
+
+def _unsupported_dsn_limit(con, conditions, value):
+    """Reject limits that would disappear even if we could translate the first minimum."""
+    kind = con[1]
+    if kind == "disallow":
+        for item in con[2:]:
+            if item in ("track", "via", "through_via", "blind_via", "buried_via", "micro_via", "hole"):
+                return "disallow " + item
+    if kind not in ("clearance", "hole_clearance", "track_width", "diff_pair_gap"):
+        return None
+    bounds = [v for v in con[2:] if isinstance(v, list) and v and v[0] in ("min", "max")]
+    if not bounds:  # An opt value alone is a preference.
+        return None
+    if len(conditions) > 1:
+        return kind + " with multiple conditions"
+    if any(v[0] == "max" for v in bounds):
+        return kind + " maximum"
+    if (kind == "diff_pair_gap" or len(bounds) != 1 or len(bounds[0]) != 2
+            or value is None or not math.isfinite(value)):
+        return kind + " minimum"
+    return None
+
+
+def custom_rule_floors(dru_path, *, surface_board=None, for_routing=False):
     """Router options for the KiCad custom rules (.kicad_dru) the DSN can't carry, and notes on
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
@@ -1138,35 +1167,48 @@ def custom_rule_floors(dru_path, *, surface_board=None):
       * selected creepage minimums -> conservative clearance floors, with a note for KiCad;
       * plated-to-track clearance and hole clearance, and unconditional board minimums -> board-wide
         options (largest wins).
-    A rule restricted to some layers is applied on all of them (stricter, never looser).
-    Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
+    A minimum restricted to some layers applies on all of them. This cannot enforce a maximum.
+    Corpus inspection needs the available floors even when routing must refuse the board."""
     required = [] if surface_board is None else ["--route-surface", "--pcb-in", surface_board]
     try:
         with open(dru_path, encoding="utf-8") as f:
             tree = sexpr_parse(f.read())
+    except FileNotFoundError:
+        return required, []
     except OSError as e:
-        if surface_board is not None and not isinstance(e, FileNotFoundError):
+        if for_routing:
+            raise UnsupportedDsnRule(f"Cannot read {os.path.basename(dru_path)}: {e}") from e
+        if surface_board is not None:
             raise
         return required, []
     except (ValueError, IndexError) as e:
+        if for_routing:
+            raise UnsupportedDsnRule(f"Cannot parse {os.path.basename(dru_path)}: {e}") from e
         if surface_board is not None:
             raise
         return [], ["%s: can't read the custom rules (%s); none applied" % (os.path.basename(dru_path), e)]
     floors = {}   # (option, name) -> um
     board = {}    # option -> um
     notes = []
+    refused = defaultdict(list)
     for rule in tree:
         if not isinstance(rule, list) or not rule or rule[0] != "rule":
             continue
         name = rule[1] if len(rule) > 1 and isinstance(rule[1], str) else "?"
         if any(isinstance(c, list) and len(c) > 1 and c[0] == "severity" and c[1] == "ignore" for c in rule):
             continue  # KiCad doesn't check it, so neither need the router
-        cond = next((c[1] for c in rule if isinstance(c, list) and c and c[0] == "condition" and len(c) > 1), None)
+        conditions = [c[1] for c in rule if isinstance(c, list) and len(c) > 1 and c[0] == "condition"]
+        cond = conditions[0] if conditions else None
         for con in (c for c in rule if isinstance(c, list) and c and c[0] == "constraint" and len(c) > 1):
             kind = con[1]
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
+            if for_routing:
+                problem = _unsupported_dsn_limit(con, conditions, value)
+                if problem:
+                    refused[problem].append(name)
+                    continue
             if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
                 if surface_board is not None:
                     # The executable reads this same rule file and checks every minimum.
@@ -1188,6 +1230,8 @@ def custom_rule_floors(dru_path, *, surface_board=None):
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
                        "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
+                    if for_routing:
+                        refused["unconditional track_width"].append(name)
                     notes.append("rule '%s': an unconditional track_width minimum is not applied "
                                  "(the DSN's widths stand)" % name)
                     continue
@@ -1198,12 +1242,24 @@ def custom_rule_floors(dru_path, *, surface_board=None):
                 continue
             targets = _condition_targets(cond)
             if kind not in ("clearance", "track_width") or targets is None:
+                if for_routing and kind in ("clearance", "track_width", "hole_clearance"):
+                    refused[kind + " condition"].append(name)
                 notes.append("rule '%s': %s for condition %r is not applied; KiCad's DRC still checks it"
                              % (name, kind, cond))
                 continue
             for tk, tn in targets:
                 opt = "--%s-%s-um" % (tk, "width" if kind == "track_width" else "clearance")
                 floors[(opt, tn)] = max(floors.get((opt, tn), 0.0), value)
+    if refused:
+        details = []
+        for reason, names in refused.items():
+            examples = ", ".join(repr(n) for n in names[:8])
+            if len(names) > 8:
+                examples += f" and {len(names) - 8} more"
+            details.append(f"Unsupported {reason} in {examples}")
+        # bench.py keeps the end of stderr. Put the verdict after the examples.
+        raise UnsupportedDsnRule("\n".join(details) +
+                                 f"\nDSN routing refused for {os.path.basename(dru_path)}.")
     args = required
     for opt in sorted(board):
         args += [opt, str(board[opt])]
@@ -1234,15 +1290,16 @@ def merge_board_options(args):
     return out
 
 
-def project_rules(board_path, notes=None, *, surface_board=None):
+def project_rules(board_path, notes=None, *, surface_board=None, for_routing=True):
     """Router options implied by the KiCad project's board design rules and custom rules.
-    Custom rules that can't be translated are appended to `notes` (a list) when given."""
+    Use for_routing=False only to inspect floors and notes without starting HyperRoute."""
     stem = os.path.splitext(board_path)[0]
     if surface_board is not None:
         if not same_project_rules(board_path, surface_board):
             raise ValueError("The surface check requires the same project and rule files.")
         stem = os.path.splitext(surface_board)[0]
-    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru", surface_board=surface_board)
+    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru", surface_board=surface_board,
+                                             for_routing=for_routing)
     if notes is not None:
         notes.extend(dru_notes)
     args = _pro_rules(stem + ".kicad_pro")
@@ -3207,8 +3264,10 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         if router_kind(router) != "hyperroute" or "--pcb-in" in router_args:
             raise ValueError("Use --route-surface with HyperRoute. The harness supplies --pcb-in.")
         rule_options = project_rules(board_path, surface_board=stripped)
-    else:
+    elif router_kind(router) == "hyperroute":
         rule_options = project_rules(board_path)
+    else:
+        rule_options = []
     kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
     kelvin = kind == "template-pcb" and "run-kelvin" in cmd
@@ -3478,4 +3537,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except UnsupportedDsnRule as exc:
+        sys.exit(str(exc))
