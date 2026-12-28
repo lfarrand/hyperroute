@@ -272,6 +272,7 @@ add_executable(kr_tests
   test_spice_gpu.cpp
   test_sparse_lu.cpp
   test_sparse_sweep_diag.cpp
+  test_sparse_lu_accelerate.cpp
   test_ibis.cpp
   test_canvas_focus_notes.cpp
   test_dense_hit_picker.cpp
@@ -341,6 +342,50 @@ target_compile_definitions(kr_tests PRIVATE "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMA
 target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rejected-seed.dsn")
 include(Catch)
 catch_discover_tests(kr_tests)
+
+if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE_FRAMEWORK)
+  target_compile_definitions(kr_tests PRIVATE KR_TEST_SPICE_ACCELERATE=1)
+  # vecLib reads its thread limit at process startup. Never set it in the solver.
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/accelerate_repeat.cmake" CONTENT [=[
+    execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE os OUTPUT_STRIP_TRAILING_WHITESPACE)
+    foreach(mode IN ITEMS single single default default)
+      if(mode STREQUAL "single")
+        set(setting VECLIB_MAXIMUM_THREADS=1)
+      else()
+        set(setting --unset=VECLIB_MAXIMUM_THREADS)
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "${setting}" KR_ACCELERATE_REPORT=1 "${exe}" "[lu_parity]"
+                      OUTPUT_VARIABLE log RESULT_VARIABLE status)
+      if(NOT status STREQUAL "0")
+        message(FATAL_ERROR "${log}")
+      endif()
+      string(REGEX MATCHALL "LU trial[ 0-9]+" bits "${log}")
+      if(NOT bits)
+        message(STATUS "Accelerate sparse LU unavailable")
+        return()
+      endif()
+      string(REGEX MATCHALL "LU stats[^\n]+" metrics "${log}")
+      message(STATUS "macOS ${os} ${setting} ${metrics}")
+      if(mode STREQUAL "single")
+        if(DEFINED reference AND NOT bits STREQUAL reference)
+          message(FATAL_ERROR "Single-thread Accelerate result bytes differ")
+        endif()
+        set(reference "${bits}")
+      else()
+        if(DEFINED previous AND NOT bits STREQUAL previous)
+          message(STATUS "Accelerate result bytes differ between default runs")
+        endif()
+        if(NOT bits STREQUAL reference)
+          message(STATUS "Default Accelerate result bytes differ from the single-thread result")
+        endif()
+        set(previous "${bits}")
+      endif()
+    endforeach()
+  ]=] @ONLY)
+  add_test(NAME accelerate_repeat COMMAND ${CMAKE_COMMAND} "-Dexe=$<TARGET_FILE:kr_tests>"
+           -P "${CMAKE_CURRENT_BINARY_DIR}/accelerate_repeat.cmake")
+  set_tests_properties(accelerate_repeat PROPERTIES SKIP_REGULAR_EXPRESSION "Accelerate sparse LU unavailable")
+endif()
 
 if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp

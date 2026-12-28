@@ -246,6 +246,7 @@ add_library(kr_core STATIC
   src/spice_gpu.cpp
   src/sparse_lu.cpp
   src/sparse_sweep_diag.cpp
+  src/sparse_lu_accelerate.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
@@ -498,6 +499,19 @@ if(KR_GPU_PLACER)
   target_compile_definitions(kr_core PRIVATE KR_GPU_PLACER)
   target_include_directories(kr_core SYSTEM PRIVATE "${KR_VULKAN_HEADERS}")
   target_link_libraries(kr_core PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+option(KR_SPICE_ACCELERATE "Compare sparse circuit LU with Apple Accelerate on macOS" OFF)
+if(KR_SPICE_ACCELERATE)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    find_library(KR_ACCELERATE_FRAMEWORK Accelerate)
+  endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE_FRAMEWORK)
+    target_compile_definitions(kr_core PRIVATE KR_SPICE_ACCELERATE=1)
+    target_link_libraries(kr_core PRIVATE ${KR_ACCELERATE_FRAMEWORK})
+  else()
+    message(STATUS "Accelerate sparse LU unavailable. Use the portable solver.")
+  endif()
 endif()
 
 option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver" OFF)
