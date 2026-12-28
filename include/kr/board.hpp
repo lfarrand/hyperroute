@@ -52,6 +52,7 @@ struct PadClearance {
     double floor = 0;
     std::vector<LayerShape> copper;
     std::vector<Shape> holes;
+    bool npth_slot = false;  // Native KiCad slot. A plated slot can also have no net.
 };
 
 struct Keepout {

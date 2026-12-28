@@ -196,7 +196,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
         }
         it.layer = -1;
         it.multilayer = it.pad_hole = true;
-        it.clearance = std::max(it.clearance, opt.hole_clearance_um);
+        it.clearance = std::max(it.clearance, pad_hole_clearance(pad, opt));
         for (const auto& hole : pad.holes) {
             it.shape = hole;
             items.push_back(it);
@@ -397,6 +397,7 @@ void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_
             if (it != existing_by_uuid.end()) {
                 PadClearance& dst = board.pad_clearances[it->second];
                 dst.floor = std::max(dst.floor, pc.floor);
+                dst.npth_slot = dst.npth_slot || pc.npth_slot;
                 if (dst.net < 0 && pc.net >= 0) dst.net = pc.net;
                 if (dst.copper.empty() && !pc.copper.empty()) dst.copper = std::move(pc.copper);
                 if (dst.holes.empty() && !pc.holes.empty()) dst.holes = std::move(pc.holes);
@@ -415,6 +416,7 @@ void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_
             const double local_clr = pad.effective_clearance_um(fp).value_or(0.0);
             const std::optional<Shape> hole_kicad = pad.hole_shape_world();
             const bool has_hole = hole_kicad.has_value();
+            const bool npth_slot = is_npth && has_hole && norm(hole_kicad->a - hole_kicad->b) > kZeroGap;
 
             std::vector<int> pad_board_layers;
             if (!is_npth && pad.size_um.x > 0.0 && pad.size_um.y > 0.0) {
@@ -453,6 +455,7 @@ void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_
                 pc.uuid = base_uuid;
                 pc.net = net_idx;
                 pc.floor = is_npth ? std::max(local_clr, hole_clearance_um) : local_clr;
+                pc.npth_slot = npth_slot;
 
                 if (!pad_board_layers.empty()) {
                     std::vector<Shape> kicad_shapes;
@@ -487,11 +490,12 @@ void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_
                 if (!pc.copper.empty() || !pc.holes.empty()) {
                     upsert(std::move(pc));
                 }
-            } else if (has_hole && hole_clearance_um > 0.0 && !land_covers_hole()) {
+            } else if (has_hole && (npth_slot || hole_clearance_um > 0.0) && !land_covers_hole()) {
                 PadClearance pc;
                 pc.uuid = base_uuid;
                 pc.net = net_idx;
                 pc.floor = hole_clearance_um;
+                pc.npth_slot = npth_slot;
                 pc.holes.push_back(kicad_shape_to_dsn(*hole_kicad));
                 upsert(std::move(pc));
             }
@@ -1249,7 +1253,7 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                     out.push_back({describe_static(b, dru_reason, net, -1), net, -1, shape.a});
                 }
             } else if (layer >= 0) {
-                const Vec2 sa = shape.kind == Shape::Kind::Capsule ? shape.a : shape.a;
+                const Vec2 sa = shape.a;
                 const Vec2 sb = shape.kind == Shape::Kind::Capsule ? shape.b : shape.a;
                 if (!pol->check_dru_segment(net, layer, sa, sb, shape.r * 2.0, opt.clearance_margin_um, &dru_reason)) {
                     out.push_back({describe_static(b, dru_reason, net, -1), net, -1, sa});
@@ -1895,9 +1899,8 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
                     cq.layer_idx = dl;
                     cq.single_net = true;
                     const ResolvedScalarRule cl = ctx.dru->query_clearance(cq);
-                    if (cl.source_kind == RuleSourceKind::CustomDruRule && cl.effective_um > 0.0) {
-                        c = cl.effective_um;
-                    } else if (cl.effective_um > c) {
+                    if ((cl.source_kind == RuleSourceKind::CustomDruRule && cl.effective_um > 0.0) ||
+                        cl.effective_um > c) {
                         c = cl.effective_um;
                     }
                 }

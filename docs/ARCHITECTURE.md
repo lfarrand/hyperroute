@@ -1642,6 +1642,9 @@ obstacles owned by the pad's net. They add no terminals and do not depend on ima
 KiCad's DSN has the land of a pad but not its hole. A pad without a local clearance thus gets a
 record with only its `path hole` when its land does not keep other copper at the hole clearance
 (plan item 231). The floor of that record is the project's hole clearance, custom rules included.
+For a non-plated slot, both exporters and the native router also apply the board edge minimum
+to the slot wall (item 594). If the land has a lower local floor, a separate `:land` record
+keeps that floor on the copper. Round holes and plated slots keep their usual hole rules.
 KiCad also writes a circle keepout around a round hole that has no copper ring. Its size includes the
 full hole clearance, and a router adds the clearance of the net class to it. Both export paths thus give
 the circle only the part of the hole clearance that the smallest net class does not give, and each such

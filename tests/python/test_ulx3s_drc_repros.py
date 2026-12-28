@@ -517,8 +517,8 @@ class LiveKiCadCleanRoomRepros(unittest.TestCase):
             self.assertEqual(len(actual), 3)
             self.assertIn('000000000013 "(700 4e45545f48495f434c52 (polygon 3', actual[0])
             self.assertIn('000000000014 "(300 4e45545f48495f434c52 (circle 3 1000 105000 -102000))"', actual[1])
-            # Rotated slot has a 1 mm drill and two distinct endpoints, on all layers.
-            self.assertRegex(actual[2], r'000000000015 "\(400 - \(path hole 1000 110000 -10[45]500 110000 -10[45]500\)\)"')
+            # The default 0.5 mm edge rule exceeds the rotated slot's 0.4 mm local rule.
+            self.assertRegex(actual[2], r'000000000015 "\(500 - \(path hole 1000 110000 -10[45]500 110000 -10[45]500\)\)"')
             self.assertIn("-104500", actual[2])
             self.assertIn("-105500", actual[2])
 

@@ -524,7 +524,7 @@ def _custom_pad_outlines(pcbnew, pad, layers, point):
 
 
 def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
-    """Standard Specctra parser constants for pad clearance and concave copper.
+    """Standard Specctra parser constants for physical pad, hole, and concave copper records.
 
     KiCad's DSN has the land of a pad but not its hole. A pad without a local floor therefore
     gets a record of its hole only, with the hole clearance as the floor, when copper that is
@@ -551,9 +551,17 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     for pad in board.GetPads():
         if hasattr(pad, "CanFlashLayer") and pad.GetNumber() and pad.GetNetname():
             records.extend(_custom_pad_outlines(pcbnew, pad, layers, point))
-        floor = _pad_local_clearance_nm(pad)
-        hole_only = floor is None or floor <= 0
-        if hole_only:
+        local = _pad_local_clearance_nm(pad)
+        floor = local
+        hole_only = local <= 0
+        # KiCad treats the milled wall of an NPTH slot as a board edge. A round
+        # drill in an oval land is still a round hole.
+        drill = pad.GetDrillSize() if pad.HasHole() and pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH else None
+        if drill is not None and drill.x != drill.y:
+            floor = max(floor, hole_floor, ds.m_CopperEdgeClearance)
+            if floor <= 0:
+                continue
+        elif hole_only:
             if hole_floor <= 0 or not pad.HasHole() or _land_covers_hole(pcbnew, pad, layers, hole_margin):
                 continue
             floor = hole_floor
@@ -581,6 +589,11 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
         if shapes:
             # ExportSpecctraDSN writes a double quote inside a net name as two apostrophes.
             net = pad.GetNetname().replace('"', "''").encode("utf-8").hex() or "-"
+            # Keep the local rule on the land when the slot wall needs more clearance.
+            if not hole_only and floor > local and len(shapes) > 1:
+                records.append('    (constant HR_PAD_V1_%s:land "(%s %s %s)")' %
+                               (pad.m_Uuid.AsString(), um(local), net, " ".join(shapes[:-1])))
+                shapes = shapes[-1:]
             records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' %
                            (pad.m_Uuid.AsString(), um(floor), net, " ".join(shapes)))
     return sorted(records)

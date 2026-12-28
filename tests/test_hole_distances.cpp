@@ -128,6 +128,89 @@ double least_distance(const Board& b, const RouteResult& r, bool same_net) {
 
 }  // namespace
 
+TEST_CASE("Only non-plated slots use the board edge clearance", "[item594][verify][router]") {
+    for (const bool blind : {false, true}) {
+        for (const std::string type : {"np_thru_hole", "thru_hole"}) {
+            for (const std::string drill : {"oval 0.88 0.53", "0.53"}) {
+                CAPTURE(blind, type, drill);
+                const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206)
+                    (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal))
+                    (footprint "J" (layer "F.Cu") (at 10 -6)
+                      (pad "" )" + type + " oval (at 0 0) (size 0.88 0.53) (drill " + drill +
+                    R"() (layers "*.Cu") (clearance 0.2) (uuid "slot")))))");
+                Board b = empty_board(4);
+                if (blind) make_blind(b.vias[0]);
+                auto opt = options({200, 0, 0}, 10);
+                opt.allow_partial_vias = blind;
+                opt.edge_clearance_um = 400;
+                opt.hole_clearance_um = 200;
+                detail::apply_native_pad_clearances(b, pcb, opt.hole_clearance_um);
+                REQUIRE(b.pad_clearances.size() == 1);
+                const bool slot = type == "np_thru_hole" && drill.starts_with("oval");
+                auto clear = [&](double gap) {
+                    RouteResult r;
+                    r.nets.resize(2);
+                    const double y = 6000 + 265 + 100 + gap;
+                    r.nets[0].wires.push_back({3, 200, {{8000, y}, {12000, y}}});
+                    return verify_routes(b, r, opt).empty();
+                };
+                CHECK(clear(310.8) == !slot);
+                CHECK(clear(409) == !slot);
+                CHECK(clear(410));
+                if (!slot) continue;
+                opt.hole_clearance_um = 500;
+                CHECK_FALSE(clear(509));
+                CHECK(clear(510));
+                opt.hole_clearance_um = 200;
+                add_pad(b, 0, "A1", 0, {3000, 6700});
+                add_pad(b, 0, "A2", blind ? 1 : 3, {17000, 6700});
+                const auto routed = route_board(b, opt);
+                CHECK(routed.nets_dropped_by_verifier == 0);
+                CHECK(krtest::copper_connected(b, routed, 0));
+                CHECK(verify_routes(b, routed, opt).empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("Native slot clearance survives a zero hole rule and a DSN merge", "[item594][verify]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "A") (net 2 "B")
+        (footprint "J" (layer "F.Cu") (at 10 -6)
+          (pad "" np_thru_hole oval (at 0 0 90) (size 0.88 0.53) (drill oval 0.88 0.53)
+            (layers "*.Cu") (uuid "slot")))))");
+    const auto engine = DruRuleEngine::compile(pcb, {}, {});
+    REQUIRE(engine.ok());
+    for (double floor : {0., 200., 600.}) {
+        CAPTURE(floor);
+        Board b = empty_board(2);
+        if (floor > 0) b.pad_clearances.push_back({"slot", -1, floor, {}, {}});
+        detail::apply_native_pad_clearances(b, pcb, 0);
+        REQUIRE(b.pad_clearances.size() == 1);
+        auto opt = options({200, 0, 0});
+        opt.edge_clearance_um = 400;
+        opt.hole_clearance_um = 0;
+        RouteResult r;
+        r.nets.resize(2);
+        // Measure from the end of the rotated slot, including the via's copper radius.
+        const double limit = 6000 + 440 + std::max(400., floor);
+        const double y = limit + kVia / 2;
+        r.nets[0].vias.push_back({0, {10000, y - 1}});
+        CHECK_FALSE(verify_routes(b, r, opt).empty());
+        r.nets[0].vias[0].pos.y = y;
+        CHECK(verify_routes(b, r, opt).empty());
+        // A window for an outer edge pad must not relax the slot wall.
+        add_pad(b, 0, "A1", 0, {200, 6000});
+        const auto windows = detail::edge_pad_outline_windows(b, opt.edge_clearance_um);
+        REQUIRE_FALSE(windows.empty());
+        opt.dru_engine = &engine;
+        const detail::StaticChecker checker(b, opt);
+        const auto track = [](double at) { return Shape::capsule({9000, at}, {11000, at}, 100); };
+        CHECK_FALSE(checker.clear_with_edge_windows(0, 0, false, track(limit + 99), 0, windows));
+        CHECK(checker.clear_with_edge_windows(0, 0, false, track(limit + 100), 0, windows));
+    }
+}
+
 TEST_CASE("Default and bottom-only via bounds protect copper and holes on every layer", "[item576][verify]") {
     for (bool set_bottom : {true, false}) {
         CAPTURE(set_bottom);

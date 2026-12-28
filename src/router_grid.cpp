@@ -4290,7 +4290,7 @@ void GridRouter::build_partial_via_tables() {
         }
         it.span = all_layers;
         it.multilayer = it.pad_hole = true;
-        it.clearance = std::max(it.clearance, opt_.hole_clearance_um);
+        it.clearance = std::max(it.clearance, detail::pad_hole_clearance(pad, opt_));
         for (const auto& hole : pad.holes) {
             it.shape = hole;
             partial_statics_.push_back(it);

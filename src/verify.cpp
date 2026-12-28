@@ -168,7 +168,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         }
         it.span = all_layers;
         it.multilayer = it.pad_hole = true;
-        it.clearance = std::max(it.clearance, opt.hole_clearance_um);
+        it.clearance = std::max(it.clearance, detail::pad_hole_clearance(pad, opt));
         for (const auto& hole : pad.holes) {
             it.shape = hole;
             items.push_back(it);
