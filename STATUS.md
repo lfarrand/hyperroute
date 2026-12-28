@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 585.
+- Items in the plan: 594.
 
-- Done: 465.
+- Done: 487.
 
-- Not done: 120.
+- Not done: 107.
 
-- In progress: 56.
+- In progress: 62.
 
-- Open: 63.
+- Open: 44.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**28 December 2026 (Merge Train 23).** Merge Train 23 lands 22 completed items (284, 311, 463, 495, 496, 497, 499, 566, 569, 572, 574, 575, 576, 577, 578, 579, 581, 582, 583, 584, 585, 586), advances 7 items to `in progress` pending hardware, reviewer or vendor gates (94 Decision 52 complete, 177, 257, 285, 297, 505, 558), adds the Quick Start Multi-Layer Copper Preview Grid (`Layers` tab), adds Phase BU research and Wave 19 items 586 to 590 ([Core ML and ngspice-accel notes](docs/research/coreml-ngspice-accel-2026-12-28/NOTES.md)), and files four follow-up items (591 for three remaining PR #220 routing-plan defects, and 592 to 594 for the five rejected sessions in the item 585 complex-board baseline). Item 311 confirmed Decision 42 stays on KiCad 10.0.9.
 
 **28 December 2026 (Merge Train 22).** Merge Train 22 lands 111 completed items (237, 265, 274, 275, 276, 345, 350, 367, 391, 397, 417, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 450, 452, 453, 454, 456, 465, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 481, 482, 483, 484, 485, 486, 488, 493, 494, 498, 501, 502, 504, 506, 507, 508, 509, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 533, 534, 535, 537, 538, 539, 540, 542, 543, 544, 545, 548, 549, 550, 551, 552, 554, 555, 556, 557), advances 21 items to `in progress` pending exclusive PC, hardware, corpus sweep or Lee review gates (211, 217, 230, 264, 271, 279, 280, 295, 331, 333, 405, 418, 490, 510, 531, 532, 536, 541, 546, 547, 553), and adds the Quick Start X-Ray view. Verified across six gates on `12afb1457`: Windows MSVC 19.52 `/W4 /WX` with `-DKR_BUILD_GUI=ON` (`0` warnings, `6,523` GUI/golden assertions), Linux `ub-1` GCC 13 `-O3 -Werror` (`3,662 / 3,662` CTest, `10 / 10` live KiCad 10.0.9 Python suites, `21 / 21` KRT boards plus demos with `0` new DRC violations, regression, determinism and incremental checks), `ub-2` Clang-21 coverage (`95.22%` line, `97.41%` function across `src/` and `include/`), `ub-5` Clang-21 ASan+UBSan (`7,196,163` assertions, `0` errors), WSL GCC 14 `-O3 -Werror` (`573` targets, `0` warnings), and WSL Clang-18 TSan (`249 / 249`, `0` races).
 
@@ -1919,7 +1921,6 @@ Beside the waves: item 7 in a separate visible editor session.
     - **263** Give each process profile a version, its conditions and a source (in progress).
     <!-- 529 -->
     <!-- 284 -->
-    - **284** Seal a second set of hold-out boards.
     <!-- 535 -->
     <!-- 144 -->
     <!-- 234 -->
@@ -1982,7 +1983,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 287 -->
     - **287** Write a first-run tutorial with three example projects (in progress).
     <!-- 311 -->
-    - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 423 -->
 
 3. **Wave 3.** Search, zone contacts and repeatable checks.
@@ -1997,7 +1997,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 218 -->
     - **218** Merge the open pull requests in a fixed order (in progress).
     <!-- 497 -->
-    - **497** Fit a serpentine in a trapezoid at any angle.
     <!-- 426 -->
     <!-- 275 -->
     <!-- 547 -->
@@ -2009,7 +2008,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 95 -->
     - **95** Large-board compute and memory scaling follow-ups (in progress; follows 81).
     <!-- 177 -->
-    - **177** Check inferred branch currents against independent loads.
+    - **177** Check inferred branch currents against independent loads (in progress).
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 313 -->
@@ -2032,7 +2031,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 437 -->
     <!-- 453 -->
     <!-- 495 -->
-    - **495** Compare Kelvin with the other routers under the same checks.
     <!-- 20 -->
     - **20** v0.2 release (follows 7).
     <!-- 211 -->
@@ -2042,12 +2040,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (in progress; follows 144).
     <!-- 257 -->
-    - **257** Measure if any permitted permutation closes an open connection.
+    - **257** Measure if any permitted permutation closes an open connection (in progress).
     <!-- 276 -->
     <!-- 285 -->
-    - **285** Measure review time on machine routes against the designer's routes.
+    - **285** Measure review time on machine routes against the designer's routes (in progress).
     <!-- 297 -->
-    - **297** Add NEON kernels for the exact clearance checks (follows 296).
+    - **297** Add NEON kernels for the exact clearance checks (in progress; follows 296).
     <!-- 431 -->
     <!-- 469 -->
     <!-- 487 -->
@@ -2154,7 +2152,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 441 -->
     <!-- 454 -->
     <!-- 463 -->
-    - **463** Calculate variant costs from supplier quantity breaks.
     <!-- 471 -->
     <!-- 476 -->
     <!-- 478 -->
@@ -2178,9 +2175,8 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 493 -->
     <!-- 494 -->
     <!-- 496 -->
-    - **496** Route a complete net with straight tangents and arcs.
     <!-- 505 -->
-    - **505** Compare TopoR Lite on the PC with KiCad as the referee.
+    - **505** Compare TopoR Lite on the PC with KiCad as the referee (in progress).
     <!-- 528 -->
     <!-- 557 -->
 
@@ -2234,7 +2230,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 544 -->
     <!-- 549 -->
 
-13. **Wave 13.** Placement, floorplan approval and refill repair.
+13. **Wave 13.** Placement, floorplan approval and refill repair. No open items.
     <!-- 468 -->
     <!-- 474 -->
     <!-- 501 -->
@@ -2242,11 +2238,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 514 -->
     <!-- 548 -->
     <!-- 569 -->
-    - **569** Check the total uncoupled length of a pair against the KiCad rule (follows 447).
 
 14. **Wave 14.** Rule limits, attached tracks and schematic preflight.
     <!-- 499 -->
-    - **499** Use minimum and nominal values for clearance and width.
     <!-- 504 -->
     <!-- 512 -->
     <!-- 570 -->
@@ -2262,7 +2256,7 @@ Beside the waves: item 7 in a separate visible editor session.
 
 16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification.
     <!-- 558 -->
-    - **558** Define a versioned 3D EM cutout, stackup and port contract.
+    - **558** Define a versioned 3D EM cutout, stackup and port contract (in progress).
     <!-- 559 -->
     - **559** Check mesh quality, passivity and refinement convergence on 3D EM runs (follows 558).
     <!-- 560 -->
@@ -2278,7 +2272,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 565 -->
     - **565** Classify simulation regime and estimate sweep compute budget (follows 558).
     <!-- 566 -->
-    - **566** Build a part-by-physics verification matrix with error bands and safe bench plans (follows 481).
     <!-- 567 -->
     - **567** Audit and size reference-plane cutouts under high-speed pads (follows 558).
     <!-- 568 -->
@@ -2286,35 +2279,42 @@ Beside the waves: item 7 in a separate visible editor session.
 
 17. **Wave 17.** Sparse CPU factors for linear circuits.
     <!-- 572 -->
-    - **572** Solve large linear circuits with sparse CPU factors.
     <!-- 573 -->
     - **573** Check Apple Accelerate against the portable circuit solver (follows 572).
 
 18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline.
     <!-- 574 -->
-    - **574** Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects.
     <!-- 575 -->
-    - **575** Harden length matching rules, arcs, auto-discovery, junctions and CLI reports.
     <!-- 576 -->
-    - **576** Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps.
     <!-- 577 -->
-    - **577** Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring.
     <!-- 578 -->
-    - **578** Harden declarative routing-plan static checks, zone contacts and plugin settings.
     <!-- 579 -->
-    - **579** Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization (follows 82).
     <!-- 580 -->
     - **580** Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases.
     <!-- 581 -->
-    - **581** Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation.
     <!-- 582 -->
-    - **582** Fix offset-pad teardrop origins and native round-trip parity checks.
     <!-- 583 -->
-    - **583** Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding.
     <!-- 584 -->
-    - **584** Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI (follows 146, 535).
     <!-- 585 -->
-    - **585** Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards.
+    <!-- 591 -->
+    - **591** Fix three remaining PR #220 routing-plan report and serialization defects (follows 578).
+    <!-- 592 -->
+    - **592** Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing (follows 585).
+    <!-- 593 -->
+    - **593** Preserve concave custom-pad outlines and check terminal contact against actual copper (follows 585).
+    <!-- 594 -->
+    - **594** Apply board edge clearance to non-plated slots during export and verification (follows 585).
+
+19. **Wave 19.** Local circuit advice and sparse circuit diagnostics.
+    <!-- 586 -->
+    <!-- 587 -->
+    - **587** Explain a circuit match with an offline local language model (follows 409, 441, 586).
+    <!-- 588 -->
+    - **588** Check local model updates on independent circuit projects (follows 586, 587).
+    <!-- 589 -->
+    - **589** Check Core ML for local circuit advice on Apple silicon (follows 296, 587).
+    <!-- 590 -->
+    - **590** Measure changes in sparse circuit matrices across a sweep (follows 513, 572).
 
 <!-- plan_graph: end order -->
 
