@@ -899,6 +899,29 @@ A footprint for a logo or a hole can also have no model.
 KiCad can return an error and supply a usable board. The viewer shows the available shapes and the error code.
 Check the terminal for the KiCad messages. If the scene cannot open, use the regular views.
 
+### Open a local assembly in Blender
+
+Use the board and a local GLB of the same revision. Use the HyperRoute scene or a
+KiCad GLB with the default origin. Keep both inputs and the output on local storage.
+The tool reads the board placements and the geometry in the GLB. It does not load
+model files, run project scripts or start Blender during file export.
+
+```sh
+python tools/blender_assembly_export.py board.kicad_pcb scene.glb assembled.glb
+python tools/blender_assembly_export.py board.kicad_pcb assembled.glb open.glb --explode-mm 7.5
+python tools/blender_assembly_export.py board.kicad_pcb open.glb restored.glb --explode-mm 0
+```
+
+Import the GLB in Blender with **File > Import > glTF 2.0**. To start Blender after
+export, add `--open-blender`. Use `--blender` with the full path of a trusted installation
+outside the project if necessary. Blender must support `--offline-mode`.
+
+Select **Bare board** or a reference in the Outliner. Each part has its own origin,
+even when two parts share a mesh. The tool lists references with missing models and
+keeps an empty node for each part without geometry. Front parts move up and back
+parts move down. Use the exported GLB for restoration. The tool reads the assembled
+position, rotation and scale from the part properties in that file.
+
 ### Check the inputs
 
 Run `hyperroute --preflight --input board.kicad_pcb` before you export a DSN.

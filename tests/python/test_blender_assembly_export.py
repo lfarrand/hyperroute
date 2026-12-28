@@ -156,7 +156,7 @@ class AssemblyTest(unittest.TestCase):
 
     def test_invalid_board_and_scene(self):
         for board in ["(other)", BOARD.replace("1.6", "-1"), BOARD.replace("R2", "R1"),
-                      BOARD.replace("B.Cu", "Edge.Cuts")]:
+                      BOARD.replace("B.Cu", "Edge.Cuts"), BOARD.replace("30.125", "nan")]:
             with self.subTest(board=board), self.assertRaises(ValueError):
                 convert(fixture(), board=board)
         for key, index, change in [
@@ -218,6 +218,33 @@ class CommandTest(unittest.TestCase):
         export.open_blender(self.out, "blender")
         launch.assert_not_called()
 
+    def test_board_symlink_to_output_is_protected(self):
+        self.out.write_bytes(BOARD.encode())
+        alias = self.root / "alias.kicad_pcb"
+        try:
+            alias.symlink_to(self.out)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # Windows without link privileges can still check the resolved path.
+            alias.write_bytes(BOARD.encode())
+            resolve = Path.resolve
+            self.enterContext(patch.object(Path, "resolve",
+                                           lambda path: self.out if path == alias else resolve(path)))
+        self.assertEqual(export.main([str(alias), *self.args[1:]]), 1)
+        self.assertIn("separate GLB output", self.stdout.getvalue())
+        self.assertEqual(alias.read_bytes(), BOARD.encode())
+        self.assertEqual(self.out.read_bytes(), BOARD.encode())
+
+    @patch("subprocess.Popen")
+    def test_external_scene_cannot_reach_blender(self, launch):
+        scene = fixture()
+        scene["buffers"][0]["uri"] = "https://invalid.example/model.bin"
+        self.scene.write_bytes(export.encode_glb(scene, BINARY))
+        self.assertEqual(export.main(self.args + ["--open-blender"]), 1)
+        self.assertFalse(self.out.exists())
+        launch.assert_not_called()
+
     @patch.dict(os.environ, {"BLENDER_USER_SCRIPTS": "unsafe", "PYTHONPATH": "unsafe"})
     @patch("subprocess.Popen")
     def test_only_start_blender_on_request(self, launch):
@@ -227,10 +254,18 @@ class CommandTest(unittest.TestCase):
             unpack(self.out.read_bytes())
         launch.assert_not_called()
         program.touch()
+        self.assertEqual(export.main(self.args + ["--open-blender", "--blender", str(program)]), 1)
+        self.assertIn("outside the project folder", self.stdout.getvalue())
+        launch.assert_not_called()
+        install = tempfile.TemporaryDirectory()
+        self.addCleanup(install.cleanup)
+        program = Path(install.name) / "blender.exe"
+        program.touch()
         self.assertEqual(export.main(self.args + ["--open-blender", "--blender", str(program)]), 0)
         launch.assert_called_once()
         command, = launch.call_args.args
         self.assertEqual(command[:3], [str(program), "--factory-startup", "--disable-autoexec"])
+        self.assertIn("--offline-mode", command)
         self.assertEqual(command[-2:], ["--", str(self.out)])
         script = command[command.index("--python-expr") + 1]
         self.assertIn("bpy.ops.import_scene.gltf(filepath=sys.argv[-1])", script)

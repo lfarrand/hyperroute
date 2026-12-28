@@ -58,6 +58,8 @@ def placements(text):
         at = fp.find("at")
         x, y = float(at.atom(1)), float(at.atom(2))
         angle = math.radians(float(at.atom(3, "0")))
+        if not all(map(math.isfinite, (x, y, angle))):
+            raise ValueError(f"Check the placement of {ref}.")
         s, c = math.sin(angle / 2), math.cos(angle / 2)
         # KiCad uses Y down. glTF uses Y up. Blender maps (x, z, y) to (x, -y, z).
         # On the back, turn the part 180 degrees about its local X axis first.
@@ -274,7 +276,7 @@ IMPORT_SCENE = ("import bpy, sys\n"
                 "bpy.ops.import_scene.gltf(filepath=sys.argv[-1])")
 
 
-def open_blender(output, executable, *, requested=False):
+def open_blender(output, executable, *, requested=False, inputs=()):
     if not requested:
         return
     if executable is None:
@@ -290,8 +292,15 @@ def open_blender(output, executable, *, requested=False):
     program = local_path(executable)
     if program.name.lower() not in ("blender", "blender.exe") or not program.is_file():
         raise ValueError("Select the local Blender program.")
+    # Check both the selected file and the target of any installation link.
+    # A project can ship a file named blender.exe beside its board.
+    target = local_path(program.resolve(strict=True))
+    for path in (*inputs, output):
+        folders = (path.parent, path.resolve().parent)
+        if any(candidate.is_relative_to(folder) for folder in folders for candidate in (program, target)):
+            raise ValueError("Select a Blender installation outside the project folder.")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("BLENDER_", "PYTHON"))}
-    subprocess.Popen([str(program), "--factory-startup", "--disable-autoexec",
+    subprocess.Popen([str(program), "--factory-startup", "--disable-autoexec", "--offline-mode",
                       "--python-exit-code", "1", "--python-expr", IMPORT_SCENE, "--", str(output)],
                      cwd=program.parent, env=env, shell=False)
 
@@ -307,7 +316,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         board, scene, output = map(local_path, (args.board, args.scene, args.output))
-        if output.suffix.lower() != ".glb" or output in (board, scene):
+        if (output.suffix.lower() != ".glb" or output in (board, scene)
+                or output.parent.resolve() / output.name in (board.resolve(), scene.resolve())):
             raise ValueError("Select a separate GLB output file.")
         doc, binary = assemble(board.read_text(encoding="utf-8-sig"), scene.read_bytes(), args.explode_mm)
         data = encode_glb(doc, binary)
@@ -318,7 +328,7 @@ def main(argv=None):
             os.replace(staged, output)
         print(f"Saved {output}")
         print("Missing models:", json.dumps(doc["extras"]["missing"]))
-        open_blender(output, args.blender, requested=args.open_blender)
+        open_blender(output, args.blender, requested=args.open_blender, inputs=(board, scene))
     except (OSError, ValueError, AttributeError, TypeError, KeyError, struct.error) as error:
         print(f"Assembly export: {error}", file=sys.stderr)
         return 1
