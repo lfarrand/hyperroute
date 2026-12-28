@@ -22,7 +22,7 @@ Item 492 uses a separate EAGLE board and an independent manifest.
 - **Unknown enabled constraints** in `.kicad_dru`, Altium rules, Allegro constraints, or Gerber supplements refuse routing and `.ses` output with `ses.unsupported_constraint`.
 - **Lossy mappings and non-Specctra vias** (missing pins, duplicate layer or net names, names with double quotes, or backdrilled vias) refuse `.ses` output (`ses.lossy_mapping`, `ses.invalid_identifier`, or `ses.unsupported_via`).
 - **Clearance breaks from format rounding or arc chords** refuse output before writing (`ses.clearance_broken` for Specctra `.ses`, `output.clearance_broken` for native `.kicad_pcb` edits and Gerber checks).
-- **Native Altium and Allegro writers and fabrication release outputs** are outside the scope of this reader and verification item.
+- Fabrication release outputs remain outside the scope of the reader checks.
 
 ## EAGLE XML boards
 
@@ -111,6 +111,37 @@ The checker verifies every session section, unit, padstack shape, via span, wire
 - **Cadence Allegro / OrCAD (`allegro`):** accepts the route-only `specctra_in` subset with `um`/`mm`/`cm`/`mil`/`inch` resolution, centered uniform circular multi-layer padstacks matching `PADPATH` identifiers, `(wire (path ...))` or `(wire (polyline_path ...))`, standard wire `(type ...)` qualifiers, declared `(via ...)` instances, and uppercase ASCII ETCH subclass names (`[A-Z][A-Z0-9_-]*`). Reports dropped sections (`placement`, `was_is`, `keepout`, `class`, `teardrop`), curved or area wires, unsupported padstacks or extensions, and net or padstack names with `/` or invalid delimiters with exit code `3`.
 
 See [Return a routed session to Altium Designer and Cadence Allegro](USER_GUIDE.md#return-a-routed-session-to-altium-designer-and-cadence-allegro) for the documented vendor menu paths, the full feature matrix, and the step-by-step import and post-import DRC verification procedures.
+
+## Write native copper to a copy (item 536)
+
+The opt-in C++ function `kr::write_native_copper(source, board, route)` returns a binary image.
+Use the original bytes and the unchanged board from `read_altium_input` or `read_allegro_input`.
+Route that board, then pass its `RouteResult`. Save the returned bytes to a new file in binary mode.
+Keep the original file. The CLI and the Specctra session writer do not call this function.
+
+| Input | Write limits |
+|---|---|
+| Altium `.PcbDoc` | PCB 6.0 binary, version 6.21. Compact MS-CFB v3 with one FAT sector, one MiniFAT sector and up to 128 mini sectors. Each stream must be smaller than 4096 bytes. Only known sections with plain directory metadata are accepted. Track, arc and via bodies use 33, 45 and 31 bytes. Dimensions and positions must fit the 0.00254 µm grid. |
+| Allegro `.brd` | The reader's little-endian 17.4 `ALGR` layout, minor version 1. The string table, object directory and payloads must be contiguous. Use an existing via padstack. All positions and widths must fit the source database units. |
+
+The writer appends tracks, circular arcs and vias. It checks the source digest and rejects supplements,
+project variants and removal of old copper. Altium stream contents stay intact except for the new copper
+and its record counts. The CFB directory and allocation tables can move. Allegro keeps the original
+string table, directory entries and object payloads. The header points to the extended tables and lists.
+
+The reader opens the result in memory. The writer checks the new geometry, pad connectivity on each
+changed net, and clearance against existing and new copper. The verifier uses the reader's arc chords.
+A refusal throws `std::invalid_argument` and returns no bytes. Typical codes include
+`native.source_mismatch`, `native.unsupported_input`, `native.unsupported_section`,
+`native.unsupported_record`, `native.unsupported_edit`, `native.capacity`, `native.precision_loss`,
+`native.readback_mismatch`, `native.disconnected` and `native.clearance_broken`.
+
+The automated tests use the CC0 boards under `tests/fixtures/cross_format` and synthetic variants.
+These clean-room layouts have not been verified in a licensed editor. For each vendor, open the copy
+in the same editor version used for the original. Reject any repair prompt. Compare footprints,
+nets, rules and locked copper with the original. Check the new arc direction and via span, run
+connectivity and DRC, save a separate copy and reopen it. Record the editor build, file hashes,
+object counts and DRC differences alongside the item 313 import results.
 
 ## Unavailable external checks
 
