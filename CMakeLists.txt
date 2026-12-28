@@ -118,6 +118,7 @@ add_library(kr_core STATIC
   src/bypass_reserve.cpp
   src/xsignal.cpp
   src/length_match.cpp
+  src/strobe_offset_match.cpp
   src/trapezoid_serpentine.cpp
   src/movable_fills.cpp
   src/channel_arrays.cpp
