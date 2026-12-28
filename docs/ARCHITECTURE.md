@@ -132,6 +132,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `decoupling_placement` | `include/kr/decoupling_placement.hpp` and `src/decoupling_placement.cpp` give each decoupling capacitor one supply pin of one IC (item 328). The name and copper pad tests in `include/kr/decoupling_names.hpp` are implemented in `src/region_infer.cpp` and shared with the proximity audit (item 376). A missing layer list retains the default assumption of copper. An explicit list must include copper. A reference or bias pin can need a capacitor without making its net a global rail. The input is the pin and capacitor facts of `region_infer`, the part rules of the floorplan and the bypass loops. The placer reads the result from `FloorplanSpec::decoupling`. At the end of refinement, `src/placer.cpp` checks for a legal position inside a missed limit that also reduces the decoupling cost. |
 | `designator_placement` | `include/kr/designator_placement.hpp` and `src/designator_placement.cpp` place the silkscreen reference designator of each moved part after placement (item 337). For each moved part, the module checks a fixed list of candidates in one or two reading directions and avoids pads, solder mask openings, component bodies, courtyards, holes, board edges and other silkscreen items. It keeps the text size, skips locked or hidden designators, leaves unplaceable designators in place and reports dense groups in the placement report. |
 | `gpu_placer` | Item 217. Set `KR_GPU_PLACER=ON` and call `place_board_gpu` in `include/kr/gpu_placer.hpp` with a deterministic `PlacerRouteScorer`. The build needs Vulkan C++ headers and `glslc`. Each workgroup in `experiments/native_gpu/placer_density.comp` moves one start. It uses a 16 by 16 density grid on each side and the gradient of smooth pin wirelength. `src/gpu_placer.cpp` uses the CPU reference method if Vulkan is unavailable. The report gives the device, the raw driver version, the variant and the reason for a fallback. The CPU legalizes each start and checks the hard rules and courtyards before routing. Only legal scores with no new DRC violations can win. Equal scores keep the first start. Keep the input, options, scorer, device and driver fixed to repeat a result. The default CPU placer does not call this code. |
+| `two_sided_groups` | Item 509. `include/kr/two_sided_groups.hpp` and `src/two_sided_groups.cpp` solve side constraints for a set of fixed positions and angles. See [Side groups](#side-groups). |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. Item 103 selects a connector edge from the floorplan or block region. The legalizer and verifier check the mating face, pad clearance and applicable part rules. The placement report records each decision. Item 299 adds two legalizer passes that run only when a part has no slot. The exact pass solves each row for the free intervals between the courtyards and the outline polygon, and puts an edge connector against the real edge. The repack pass puts the movable parts down again in a fixed order. The report names each part that has no legal position and gives the reason. |
 | `semantic_silkscreen` | Item 197 (`include/kr/semantic_silkscreen.hpp`, `src/semantic_silkscreen.cpp`) checks marks on `F.SilkS` and `B.SilkS` after rotation and text reflection. It checks pin-1 marks separately from polarity marks. The audit uses pad names and schematic pin functions for polarity. It also checks connector nets. Both reports include the evidence and the reason for each decision. |
 | `package_3d` | Item 402 (`include/kr/package_3d.hpp`, `src/package_3d.cpp`) uses the dimensions and pads from `generate_footprint()`. Each solid has a set of planar faces. The STEP writer gives each pair of adjacent faces one common edge. The GLB writer makes triangles with a separate normal for each face. It converts millimeters to meters and maps (X, Y, Z) to (X, Z, −Y). The viewer uses the mesh bounds for a package without a board. |
@@ -220,6 +221,44 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Side groups
+
+Use `parse_two_sided_groups` to read a separate JSON object. All fields are optional.
+Each rule must have a unique string `id`. The prefix `@` is for internal rules.
+Use `front` or `back` for a side. Use micrometres for lengths.
+
+- Each entry in `relations` has an `id`, a `ref`, a `target` and a `kind`. Use `same_side_as`,
+  `opposite_side_of` or `under_ic`. The last rule also requires a positive area of
+  overlap between the two courtyards on opposite sides.
+- Each entry in `fixed` has an `id`, a `ref` and a `side`. A locked part or a part that
+  cannot change sides must stay on its initial side.
+- Each entry in `keepouts` or `height_zones` has an `id`, a `side` and a `rect_um` array
+  with the minimum x and y, then the maximum x and y. A height zone also has a
+  `max_height_um`. Supply a value in `heights_um` for each reference that can overlap
+  a height zone. A height equal to the limit is legal. An edge contact has zero area.
+- `second_pass_cost_um` adds a cost to the weighted half-perimeter wirelength if
+  parts use both sides. The default is zero. The solver checks both single-side
+  assignments and then tries each group flip once. A tie favours one side.
+  This local search gives no guarantee of minimum wirelength.
+
+`solve_two_sided_groups` changes only part sides. It checks each pair of courtyards
+on the same side. It does not move parts or apply board outline, margin or other
+floorplan checks. Run those checks separately. The default placer does not call
+this module. An empty object leaves the board unchanged.
+
+Each forbidden pair of side choices gives two implications. The solver follows
+these implications before it accepts a choice. The first reference in each
+connected group starts on the front in the base assignment. A flip changes all
+sides in that group or changes none.
+
+A conflict certificate applies only to the specified positions and angles.
+Its edges give a path from a side to its opposite and back. Each edge names the
+rule and both endpoints. `@fixed/REF` identifies a fixed part. `@pair/I/J` identifies
+a courtyard pair by zero-based reference order. Each relaxation removes one
+rule from the proof. Other conflicts can remain on the board.
+`verify_side_certificate` checks each implication, the closed path, the exact
+JSON fields and a legal assignment for each single removal from the proof.
 
 ## Single-sided boards (item 503)
 

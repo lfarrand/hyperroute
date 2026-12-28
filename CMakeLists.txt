@@ -91,6 +91,7 @@ add_library(kr_core STATIC
   src/connector_edges.cpp
   src/gpu_placer.cpp
   src/placer.cpp
+  src/two_sided_groups.cpp
   src/semantic_silkscreen.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
