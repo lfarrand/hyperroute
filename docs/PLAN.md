@@ -532,6 +532,16 @@ measured: measure before building on it.
 
 ## 1. Reassessment
 
+### 2026-12-27. 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification (Phase BJ, items 506 to 516)
+
+Parallel CLI `ultra` deep research ([REPORT.md](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/REPORT.md), run `trun_a9856c0370424028b6d36a109605ad82`) and direct [primary-source checks](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md) on Near Field Notes Note 91 (`circuit-vs-field-sim`, 26 December 2026), companion notes (`gate-ringing` Note 4, `ground-cut` Note 1), `PCBUnit` (`arXiv:2612.27211`), `Heaviside` (`arXiv:2612.31575`), `Analog Design Bench` (`arXiv:2609.33356`), `AnalogLayoutWorld` (`arXiv:2611.16991`), and open-source 3D field solvers (`Palace`, `openEMS`, `PyPEEC`) add eleven open items (**506 to 516**, Wave 51):
+
+- Item 403 (`src/pex_extract.cpp`) models 2D quasi-TEM traces and axisymmetric vias only, and item 307 removed item 196's closed-form switching-loop inductance after `-42%` to `+58%` errors against `PyPEEC 5.8.0`. HyperRoute has no local 3D EM cutout contract (item 506), mesh/passivity convergence gate (item 507), or file-isolated adapters to open-source 3D solvers (`Palace` Apache-2.0 item 508, `openEMS` GPL-3.0 item 509, `PyPEEC` MPL-2.0 quasi-static R/L and AC current density item 510).
+- Items 404, 478 and 479 run SPICE and AC network analyses, but HyperRoute cannot synthesize guaranteed-passive, causal transient SPICE macromodels from multiport 3D field responses (item 511) or run coupled switching-stress gate-drive/snubber sweeps with explicit uncertainty corners on assumed damping/ESR/package parasitics and device rating guards (item 512).
+- HyperRoute has no deterministic simulation-regime triage or sweep compute-budget estimator (item 513), no full part-by-physics coverage matrix with isolated tolerance/refinement error-band grading and phase-ordered safe bench plans for unresolved cells (item 514), no high-speed pad reference-plane cutout audit and sizing sweep (item 515), and no versioned open-hardware EM and switching-loop validation ladder (`Antmicro SI test board` + `moteus-c1`, item 516).
+
+Proprietary neural EM/SPICE surrogates (`Heaviside`, `Mach42`), non-commercial `EMVal` (`CC BY-NC 4.0`) and IC benchmark datasets, and secondary general-purpose solvers (`Elmer FEM`, `Meep`) are left out on purpose (Section 5). No item from 1 to 505 changes its number, order or status.
+
 ### 2026-12-25. Missing EDA, PEX, SPICE, EMC, PDN and xSignals capabilities (Phase BC, items 400 to 408)
 
 Lee's 11-item capability audit identified nine gaps that items 1 to 399 do not cover:
@@ -3244,6 +3254,17 @@ item's work can be done on a cloud machine.
 | 503 | Insert jumpers on a board with one copper layer | CI, PC | routing_plan, kicad_pcb, schematic_writer, verifier | 65, 67, 198, 310, 400 | open |
 | 504 | Move a part automatically with its attached tracks after routing | CI, PC | placer, place_route_loop, route_tidy | 6, 42, 46, 49, 61, 500 | open |
 | 505 | Compare TopoR Lite on the PC with KiCad as the referee | PC, Lee | other_routers, bench, kicad_roundtrip | 50, 52, 238 | open |
+| 506 | Define a versioned 3D EM cutout, stackup and port contract | CI | pex_extract, kicad_pcb, live_view, CLI, tests | 65, 164, 326, 403 | open |
+| 507 | Check mesh quality, passivity and refinement convergence on 3D EM runs | CI | tools, audit_report, tests | 506 | open |
+| 508 | Connect local 3D FEM field solving through AWS Palace | CI, PC | tools, CLI, live_view, tests | 286, 506, 507 | open |
+| 509 | Connect local 3D FDTD field solving through openEMS | CI, PC | tools, CLI, live_view, tests | 286, 506, 507 | open |
+| 510 | Extract 3D quasi-static R/L and AC current density with PyPEEC | CI, PC | commutation_loop, tools, live_view, tests | 196, 286, 307, 506, 507 | open |
+| 511 | Convert multiport field responses into passive SPICE macromodels | CI | pex_extract, spice_sim, tools, tests | 403, 404, 506, 507 | open |
+| 512 | Run coupled switching-stress sweeps with assumption sensitivity bands | CI | commutation_loop, spice_sim, audit_report, tools, tests | 193, 196, 404, 478, 511 | open |
+| 513 | Classify simulation regime and estimate sweep compute budget | CI | board_audit, audit_report, CLI, tests | 196, 403, 404, 506 | open |
+| 514 | Build a part-by-physics verification matrix with error bands and safe bench plans | CI | audit_report, spice_sim, tools, tests | 277, 286, 404, 481 | open |
+| 515 | Audit and size reference-plane cutouts under high-speed pads | CI | board_audit, audit_report, CLI, tests | 191, 312, 326, 341, 506 | open |
+| 516 | Add open-hardware EM and switching-loop validation fixtures | CI, PC | tools, tests | 507, 508, 509, 510, 511, 512 | open |
 
 
 ### Order of work
@@ -3314,6 +3335,7 @@ than a wave has items, take them in the order the wave lists them.
 | 48 | Phase BG, placement from the schematic and checks on the layout | 467, 468, 469, 470 | Use the Phase BE workspace. |
 | 49 | Phase BH, local design and verification tools from the Kelvin review | 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495 | [Research and dependencies](research/kelvin-2026-12-26/NOTES.md). |
 | 50 | Phase BI, remaining TopoR gaps and the Lite comparison | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505 | See [decision 41](#3-decisions-for-lee). |
+| 51 | Phase BJ, 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification | 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516 | See [Note 91 research](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md). |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -3933,6 +3955,30 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 505 -->
     - **505** Compare TopoR Lite on the PC with KiCad as the referee (follows 238).
 
+51. **Wave 51.** Phase BJ, 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification.
+    <!-- 506 -->
+    - **506** Define a versioned 3D EM cutout, stackup and port contract (follows 326, 403).
+    <!-- 507 -->
+    - **507** Check mesh quality, passivity and refinement convergence on 3D EM runs (follows 506).
+    <!-- 508 -->
+    - **508** Connect local 3D FEM field solving through AWS Palace (follows 286, 506, 507).
+    <!-- 509 -->
+    - **509** Connect local 3D FDTD field solving through openEMS (follows 286, 506, 507).
+    <!-- 510 -->
+    - **510** Extract 3D quasi-static R/L and AC current density with PyPEEC (follows 286, 307, 506, 507).
+    <!-- 511 -->
+    - **511** Convert multiport field responses into passive SPICE macromodels (follows 403, 404, 506, 507).
+    <!-- 512 -->
+    - **512** Run coupled switching-stress sweeps with assumption sensitivity bands (follows 404, 478, 511).
+    <!-- 513 -->
+    - **513** Classify simulation regime and estimate sweep compute budget (follows 403, 404, 506).
+    <!-- 514 -->
+    - **514** Build a part-by-physics verification matrix with error bands and safe bench plans (follows 277, 286, 404, 481).
+    <!-- 515 -->
+    - **515** Audit and size reference-plane cutouts under high-speed pads (follows 312, 326, 341, 506).
+    <!-- 516 -->
+    - **516** Add open-hardware EM and switching-loop validation fixtures (follows 507, 508, 509, 510, 511, 512).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -4467,6 +4513,31 @@ flowchart LR
     i469["469 Insert a via and continue the active trace"]
     %% 470
     i470["470 Show each clearance error and short on the actual copper"]
+  end
+  %% Lane: 3D EM and field-to-circuit simulation
+  subgraph 3d_em_and_field_to_circuit_simulation ["Lane: 3D EM and field-to-circuit simulation"]
+    %% 506
+    i506["506 Define a versioned 3D EM cutout, stackup and port contract"]
+    %% 507
+    i507["507 Check mesh quality, passivity and refinement convergence on 3D EM runs"]
+    %% 508
+    i508["508 Connect local 3D FEM field solving through AWS Palace"]
+    %% 509
+    i509["509 Connect local 3D FDTD field solving through openEMS"]
+    %% 510
+    i510["510 Extract 3D quasi-static R/L and AC current density with PyPEEC"]
+    %% 511
+    i511["511 Convert multiport field responses into passive SPICE macromodels"]
+    %% 512
+    i512["512 Run coupled switching-stress sweeps with assumption sensitivity bands"]
+    %% 513
+    i513["513 Classify simulation regime and estimate sweep compute budget"]
+    %% 514
+    i514["514 Build a part-by-physics verification matrix with error bands and safe bench plans"]
+    %% 515
+    i515["515 Audit and size reference-plane cutouts under high-speed pads"]
+    %% 516
+    i516["516 Add open-hardware EM and switching-loop validation fixtures"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -5230,6 +5301,67 @@ flowchart LR
   %% 504 follows 500
   i500 --> i504
   %% 505 follows 238
+  %% 506 follows 326
+  %% 506 follows 403
+  %% 507 follows 506
+  i506 --> i507
+  %% 508 follows 286
+  i286 --> i508
+  %% 508 follows 506
+  i506 --> i508
+  %% 508 follows 507
+  i507 --> i508
+  %% 509 follows 286
+  i286 --> i509
+  %% 509 follows 506
+  i506 --> i509
+  %% 509 follows 507
+  i507 --> i509
+  %% 510 follows 286
+  i286 --> i510
+  %% 510 follows 307
+  %% 510 follows 506
+  i506 --> i510
+  %% 510 follows 507
+  i507 --> i510
+  %% 511 follows 403
+  %% 511 follows 404
+  %% 511 follows 506
+  i506 --> i511
+  %% 511 follows 507
+  i507 --> i511
+  %% 512 follows 404
+  %% 512 follows 478
+  i478 --> i512
+  %% 512 follows 511
+  i511 --> i512
+  %% 513 follows 403
+  %% 513 follows 404
+  %% 513 follows 506
+  i506 --> i513
+  %% 514 follows 277
+  %% 514 follows 286
+  i286 --> i514
+  %% 514 follows 404
+  %% 514 follows 481
+  i481 --> i514
+  %% 515 follows 312
+  %% 515 follows 326
+  %% 515 follows 341
+  %% 515 follows 506
+  i506 --> i515
+  %% 516 follows 507
+  i507 --> i516
+  %% 516 follows 508
+  i508 --> i516
+  %% 516 follows 509
+  i509 --> i516
+  %% 516 follows 510
+  i510 --> i516
+  %% 516 follows 511
+  i511 --> i516
+  %% 516 follows 512
+  i512 --> i516
 ```
 
 <!-- plan_graph: end graph -->
@@ -5569,6 +5701,7 @@ item 27.
 | board display reader | `src/kicad_pcb.cpp`, `src/live_view.cpp`, `tests/` | **465** | Limit temporary storage for each record. |
 | plugin compatibility | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `tools/`, `tests/` | **466** | Identify each incompatible plugin call before use. |
 | placement from the schematic | `src/gui_app.cpp`, `src/schematic_writer.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/dru_rules.cpp`, `src/existing.cpp`, `src/verify.cpp`, `src/finding_witness.cpp`, `tools/review_record.py`, `tests/` | **467**, **468**, **469**, **470** | Place individual parts. Show pad alignment, vias and faults on the layout. |
+| 3D EM and field-to-circuit simulation | `src/pex_extract.cpp`, `src/spice_sim.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/kicad_pcb.cpp`, `src/live_view.cpp`, `src/cli.cpp`, `tools/`, `tests/` | **506**, **507**, **508**, **509**, **510**, **511**, **512**, **513**, **514**, **515**, **516** | Local 3D EM cutout extraction, optional Palace/openEMS/PyPEEC backends, passive field-to-SPICE coupling, sensitivity sweeps, pad ground-cut audits and uncertainty-aware verification ledgers. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -22551,6 +22684,224 @@ A second check of each session gives the same counts.
 
 **Estimated cost.** 3 to 5 days.
 
+### Phase BJ (2026-12-27). 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification (items 506 to 516)
+
+From Parallel CLI `ultra` deep research ([REPORT.md](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/REPORT.md)) and [primary-source checks](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md) on Near Field Notes Note 91 (`circuit-vs-field-sim`), companion notes, `PCBUnit`, `Heaviside` and open-source 3D field solvers.
+Keep every optional external solver strictly behind a versioned file-based subprocess boundary, offline by default (item 286), with zero changes to default routing bytes or golden hashes.
+
+### 506. Define a versioned 3D EM cutout, stackup and port contract
+
+**Status:** open
+
+**Why.** Item 403 models 2D quasi-TEM traces and axisymmetric vias only, while whole-board 3D EM solves take hours to core-weeks. Routine local 3D field solving needs a solver-neutral, hashable local cutout contract that preserves real copper polygons, filled zones, cutouts, vias, stackup dielectrics and explicit return conductors.
+
+**Do.**
+- Define a versioned JSON + exact geometry cutout package (`--em-cutout`) clipped from `.kicad_pcb` around a selected loop, connector, pad group, or bounding box plus margin.
+- Include exact tracks, arcs, pads, filled zone polygons and zone cutouts (item 326), drill/plating dimensions, stackup copper thicknesses, dielectric `Dk`/`Df` and heights, explicit port terminal pairs with reference/return conductors, boundary padding, and SHA-256 hashes of all inputs.
+- Emit an explicit manifest of copper and nearby nets excluded by the cutout boundary so reviewers can see what coupling was dropped, and overlay included vs excluded copper in the local 2D/3D viewer.
+- Refuse silently defaulting a missing stackup dielectric height or unnamed return conductor; report `em.stackup_missing` or `em.port_return_missing`.
+
+**Tests.** Export two-port transmission-line, switching-loop and connector cutouts twice from `.kicad_pcb` and verify byte-identical packages, preserved return vias, exact unit scaling, and refusal on missing stackup or return definitions.
+
+**Kill criterion.** Stop if a return via or zone cutout inside the region of interest is dropped or silently simplified during export.
+
+**Done when.** Repeated exports produce byte-identical cutout manifests, included/excluded copper overlays render cleanly in the local viewer, and default routing stays unchanged.
+
+**Estimated cost.** 4 to 6 days.
+
+### 507. Check mesh quality, passivity and refinement convergence on 3D EM runs
+
+**Status:** open
+
+**Why.** A single coarse 3D EM run can produce a precise-looking inductance or S-parameter that shifts materially on mesh refinement or violates physical passivity and reciprocity.
+
+**Do.**
+- Build a solver-neutral verification harness around item 506 runs that checks geometry/port preconditions before launch and checks passivity (`||S(f)||_2 <= 1 + tol`), reciprocity (`|S_ij - S_ji| <= tol`), energy decay (for time-domain runs) and DC/low-frequency sanity afterward.
+- Require a controlled two-level mesh refinement (`coarse` vs `fine`) before promoting any field result to a pass/fail verdict, recording cell/element counts, solver version, thread count, runtime and relative delta across the target metric.
+- Downgrade any solve whose refinement delta exceeds the predeclared tolerance (or that fails passivity/reciprocity) to `unresolved` with the exact diagnostic.
+
+**Tests.** Run synthetic checks with a converged response, an unconverged coarse/fine pair, a non-passive `S`-matrix (`|S_21| > 1`), and an asymmetric reciprocal violation; verify exact `pass` vs `unresolved` grading and byte-identical JSON/HTML diagnostics.
+
+**Kill criterion.** Stop if an unconverged or non-passive solve can still emit a `pass` verdict.
+
+**Done when.** Every promoted 3D EM metric carries a verified two-level refinement delta and passivity/reciprocity audit, and failing checks downgrade deterministically to `unresolved`.
+
+**Estimated cost.** 3 to 5 days.
+
+### 508. Connect local 3D FEM field solving through AWS Palace
+
+**Status:** open
+
+**Why.** HyperRoute has no 3D finite-element field solver for driven multiport S-parameters, connector launches, RF structures, or arbitrary 3D electrostatic/magnetostatic extraction. AWS `Palace` (`Apache-2.0`) provides headless parallel 3D FEM with adaptive fast frequency sweeps and lumped ports.
+
+**Do.**
+- Add an optional, offline file-based subprocess adapter (`--em-solver palace`) that converts an item 506 cutout contract into a Gmsh mesh and Palace JSON configuration (keeping external `Gmsh` and `Palace` binaries cleanly out-of-process with recorded versions and licenses).
+- Support driven multiport frequency sweeps (Touchstone `.sNp` output) plus electrostatic capacitance and magnetostatic inductance runs, checked automatically by item 507's convergence and passivity gate.
+- Expose port definitions, mesh statistics and exported 2D/3D field slices in the local viewer, and report `unavailable` cleanly when `gmsh` or `palace` is not installed locally.
+
+**Tests.** Reproduce a canonical 50 ohm microstrip and two-port coupled-line fixture locally, verify S-parameter agreement with analytical/reference bounds and item 507 refinement convergence, and verify clean refusal when binaries are absent.
+
+**Kill criterion.** Stop if automated port placement or meshing fails on canonical KiCad copper polygons with vias and zone cutouts, or if external GPL/LGPL mesh tooling is linked into the HyperRoute binary instead of isolated via files.
+
+**Done when.** Canonical microstrip and coupled-line cutouts run end-to-end through `Gmsh` + `Palace`, pass item 507 convergence/passivity checks, and export reproducible `.sNp` and RLGC manifests with zero network access.
+
+**Estimated cost.** 6 to 10 days.
+
+### 509. Connect local 3D FDTD field solving through openEMS
+
+**Status:** open
+
+**Why.** Time-domain EC-FDTD (`openEMS`, `GPL-3.0`) directly supports broadband switching-loop extraction, connector ground-cut TDR impedance profiles and transient field inspection, matching the Note 91, Note 4 and Note 1 workflows.
+
+**Do.**
+- Add an optional, offline file-based subprocess adapter (`--em-solver openems`) from the item 506 cutout contract to `openEMS`/`CSXCAD` scripts with deterministic graded Cartesian mesh generation around pads, vias and zone edges, saved excitation pulse, and port `S(f)`/`Z(f)`/`L(f)` and optional TDR `Z(t)` extraction.
+- Record cell counts, timestep, end-energy criterion, solver version and thread count in the run manifest, and enforce item 507's refinement and passivity checks.
+- Report `unavailable` cleanly when `openEMS` is not installed, without linking GPL-3.0 code into HyperRoute.
+
+**Tests.** Run a canonical microstrip line and a pad-discontinuity TDR fixture through the adapter, compare characteristic impedance and return loss against analytical bounds and one mesh refinement, and verify clean missing-binary handling.
+
+**Kill criterion.** Stop if Cartesian mesh grading inflates a small single-loop cutout beyond configured cell/memory caps without warning or fails item 507 energy-decay checks.
+
+**Done when.** Canonical line and pad-cutout fixtures run reproducibly through `openEMS`, pass item 507 convergence checks, and emit versioned `.sNp`/TDR/RL manifests with zero changes to default routing.
+
+**Estimated cost.** 5 to 8 days.
+
+### 510. Extract 3D quasi-static R/L and AC current density with PyPEEC
+
+**Status:** open
+
+**Why.** Item 307 proved closed-form commutation-loop partial inductance formulas missed `PyPEEC 5.8.0` by `-42%` to `+58%` and removed inductance from the commutation-loop audit, leaving loop area only. `thermal_dc` solves DC current only and omits AC skin/proximity current crowding and inductive return-path sharing across multi-capacitor loops.
+
+**Do.**
+- Add an optional, offline file-based subprocess adapter (`--em-solver pypeec`) from the item 506 cutout contract to `PyPEEC` (`MPL-2.0`) for 3D frequency-dependent `R(f)`/`L(f)`/`K(f)` extraction on compact switching loops, busbars and coils.
+- Enforce explicit quasi-magnetostatic validity bounds (refusing or warning to escalate to item 508/509 whenever electrical length exceeds `lambda / 20`, dielectric capacitance dominates, or radiation is requested).
+- Export multi-branch inductance matrices (preserving per-capacitor/return-branch splits rather than collapsing to one scalar) and AC current-density maps (with frequency and scale) for display in the local 2D/3D viewer.
+
+**Tests.** Run item 307's six stored commutation-loop fixtures (`bench/sweeps/2026-12-25_item307-partial-inductance/`) through the adapter, verify extracted `L(100 MHz)` matches the stored PyPEEC reference within 2%, verify domain-limit escalation on an electrically long line, and verify deterministic multi-branch output.
+
+**Kill criterion.** Stop if the adapter accepts a capacitive/high-frequency structure silently without flagging quasi-static domain exit, or fails to match item 307's stored loop inductances within 5%.
+
+**Done when.** Compact power-loop cutouts recover accurate 3D frequency-dependent `R`/`L`/`K` and AC current-density overlays via `PyPEEC`, closing the inductance gap left by item 307 while keeping default routing unchanged.
+
+**Estimated cost.** 4 to 7 days.
+
+### 511. Convert multiport field responses into passive SPICE macromodels
+
+**Status:** open
+
+**Why.** Item 403 emits lumped 2D PEX subcircuits and item 479 adds AC network analysis, but neither converts multiport 3D field-solver Touchstone `.sNp`/`Z(f)` responses into guaranteed-passive, causal transient SPICE `.subckt` models. Naive frequency-domain imports or unfitted S-parameter tables can blow up in `.tran` switching simulations or silently double-count package inductance.
+
+**Do.**
+- Build a deterministic macromodel converter supporting both (a) frequency-pinned multi-branch `R-L-K` subcircuits for electrically short switching loops and (b) broadband rational Vector Fitting with passivity verification and passivity enforcement (for example via `scikit-rf` BSD `VectorFitting` or Palace circuit synthesis) emitting standard SPICE `.subckt` networks for `ngspice`.
+- Enforce strict port-name, port-order, reference-impedance and return-node mapping back to `.kicad_pcb` `RefDes.Pin` terminals, check passivity on a denser out-of-sample frequency grid, and reject models that double-count package inductance already declared inside a device SPICE model.
+- Record fit RMS/max error, frequency band, DC extrapolation behavior and passivity margin in the JSON/HTML report, and downgrade non-passive or unstable fits to `unresolved`.
+
+**Tests.** Fit a known passive two-port RLC network and a multiport Touchstone fixture, verify passivity on a 5x denser frequency grid, verify `.tran` step response in `ngspice` matches the direct reference RLC within 1% without ringing blow-up, and verify rejection of a deliberately non-passive table or swapped port map.
+
+**Kill criterion.** Stop if a non-passive fit passes checks or a `.tran` simulation diverges on a passive two-port reference.
+
+**Done when.** Validated multiport field outputs synthesize into passive, causal `ngspice` `.subckt` files with recorded fit residuals, double-count guards and repeatable transient waveforms.
+
+**Estimated cost.** 6 to 9 days.
+
+### 512. Run coupled switching-stress sweeps with assumption sensitivity bands
+
+**Status:** open
+
+**Why.** Note 91 and Note 4 show that adding board loop inductance moves a half-bridge peak from `48.98 V` to `81.15 V` against an `80 V` FET rating, while an unmeasured damping assumption (`0.3 Ω` vs `3 Ω`) shifts that peak from `81 V` to `60 V` and FET breakdown clamps the top of the curve. A single nominal transient run hides both the gate-drive vs switching-loss tradeoff and model-assumption uncertainty.
+
+**Do.**
+- Build a deterministic switching-stress sweep harness combining item 511's field-extracted loop/gate macromodel with user-supplied local MOSFET/driver SPICE models in `ngspice` (item 404 and item 478).
+- Sweep gate-drive current or turn-on/turn-off gate resistors (`Rg_on`, `Rg_off`, snubber values) and report for each point: peak `V_ds` against the declared `V_ds_max` rating, ringing frequency, shoot-through/dead-time margin and switching loss (`W` at `f_sw`).
+- Evaluate explicit assumption sensitivity corners (capacitor/Coss damping resistance bounds, package inductance bounds, bus voltage tolerance) and detect device model avalanche/breakdown clamping explicitly so clamped waveforms are flagged rather than treated as true unclamped peaks.
+- Emit `pass` only when all sensitivity corners stay inside rating margins, `fail` when all corners violate ratings, and `unresolved` (escalating to bench measurement) whenever uncertainty corners straddle the rating limit.
+
+**Tests.** Run a reconstructed half-bridge test deck with low and high damping corners (`0.3 Ω` vs `3 Ω`), a gate-drive sweep showing monotonic overshoot vs switching-loss tradeoff, a clamped breakdown test, and a missing-device-model refusal check.
+
+**Kill criterion.** Stop if a case whose damping sensitivity band straddles `V_ds_max` reports a binary `pass`, or if model breakdown clamping goes unreported.
+
+**Done when.** Coupled switching-stress sweeps produce deterministic JSON/HTML Pareto plots (`V_ds_peak` vs switching loss), explicit assumption sensitivity bands, breakdown flags and `pass`/`fail`/`unresolved` verdicts.
+
+**Estimated cost.** 5 to 7 days.
+
+### 513. Classify simulation regime and estimate sweep compute budget
+
+**Status:** open
+
+**Why.** Note 91 shows that circuit solves take seconds, one 3D cutout takes 17 to 77 minutes, and a 1,000-point 3D parameter sweep takes 11.7 days unless swept on the circuit side or narrowed first. Engineers need deterministic triage before launching expensive solves.
+
+**Do.**
+- Add a deterministic regime advisor (`--sim-triage`) using explicit physical rules from board geometry and user-declared signal/switching parameters: electrical length `l / lambda`, edge time `t_r`, `di/dt`, pad-to-trace width ratio, switching loop area and reference-plane continuity.
+- Classify each target net, loop or connector into one of four regimes with cited triggers: (1) lumped circuit SPICE (item 404), (2) 2D PEX + SPICE (items 403/404), (3) 3D quasi-static R/L cutout (item 510), or (4) 3D full-wave cutout / coupled field-to-SPICE (items 508/509/511/512).
+- Estimate cell/element counts, memory and total wall-time envelopes for multi-parameter sweeps from calibrated local run records, warning when a proposed geometry sweep exceeds user compute budgets and suggesting circuit-side sweeping first.
+
+**Tests.** Check classification on an audio/RC filter (lumped circuit), an electrically short compact buck loop (quasi-static R/L + coupled SPICE), a high-speed differential connector with wide pads (full-wave cutout), and a 1,000-point sweep budget warning.
+
+**Kill criterion.** Stop if the rules under-classify a fast-switching high-`di/dt` loop or high-speed connector launch as pure lumped circuit without citing missing inputs.
+
+**Done when.** Representative filter, switching-loop, transmission-line and connector fixtures classify conservatively with explicit rule triggers, missing inputs report `unknown`, and sweep budgets render cleanly in CLI/JSON/HTML.
+
+**Estimated cost.** 3 to 4 days.
+
+### 514. Build a part-by-physics verification matrix with error bands and safe bench plans
+
+**Status:** open
+
+**Why.** Item 481 verifies individual datasheet-page claims, and DRC checks geometry only. As `PCBUnit` (`arXiv:2612.27211`) demonstrates, ad-hoc reviews skip small passives (checking only 36% of parts vs 100% with a grid) and lack an isolated error-band grader or a safe bench plan for what simulation cannot settle.
+
+**Do.**
+- Build a deterministic local verification harness (zero LLM requirement) that generates a complete `part × physics` coverage matrix (`steady_state`, `transient`, `signal_integrity`, `thermal`) for every fitted part on the board, requiring each cell to be explicitly `ruled_out` (with rule/reason), `simulated`, or `unassessed`.
+- Link each failure-mode limit to item 481's verified datasheet page quotation, and run an isolated grader that perturbs declared tolerance/mesh corners to compute a numeric interval (`[min, max]`) and assign `satisfied`, `violated`, or `unresolved` — preventing any external script or agent from grading its own check.
+- Convert every `unresolved` cell into a risk-ranked, phase-ordered non-destructive bench test plan (`unpowered` -> `power_up` -> `dc` -> `dynamic` -> `rf` -> `thermal` -> `stress`), refusing to schedule powered measurements before prerequisite unpowered safety checks.
+
+**Tests.** Run on a multi-part fixture with one clear pass, one clear datasheet violation, one corner-straddling `unresolved` thermal/voltage margin, and one skipped capacitor; test tamper detection by mutating a limit, swapping ports, or altering a result after execution.
+
+**Kill criterion.** Stop if any fitted part can be omitted silently from the matrix, if an unpowered prerequisite can be bypassed in the bench plan, or if a post-run result edit goes undetected.
+
+**Done when.** The harness covers 100% of fitted parts across all four physics categories, catches all seeded limit/port/result mutations, and exports deterministic JSON/HTML verification ledgers and bench cards.
+
+**Estimated cost.** 5 to 8 days.
+
+### 515. Audit and size reference-plane cutouts under high-speed pads
+
+**Status:** open
+
+**Why.** Note 1 (`ground-cut`, 327 `openEMS` runs) shows that on thin-dielectric boards (`H ~ 0.10 mm`), high-speed differential connector, choke and 0402/0201 pads wider than their controlled-impedance traces create capacitive impedance dips (`-5.6%`), while an oversized reference-plane cutout (`+0.2 mm`) overshoots `+5.8%` and an off-center cutout leaks common-mode noise. HyperRoute audits accidental plane slots (item 191) and plane edges (item 341) but not intentional pad ground cutouts.
+
+**Do.**
+- Extend `board_audit` to inspect high-speed differential connector, choke and series-capacitor pads against their routed trace widths, stackup dielectric height `H`, and reference-plane cutouts on the adjacent layer (`L2` / `L_{n-1}`).
+- Emit structured advisory findings (`pad.ground_cut_missing`, `pad.ground_cut_oversized`, `pad.ground_cut_asymmetric`) with pad width, trace width, cutout overhang, centering offset and stackup height `H`, marking missing stackup data `unassessed` and noting explicitly that ESD diodes and connector shells are unmodeled in bare-pad screening.
+- Optionally export a bounded item 506 cutout sweep (varying cutout margin around the pad pair) for verification in item 508/509 when an exact TDR impedance check is requested.
+
+**Tests.** Build four fixtures on a thin-dielectric 4-layer stackup (`H = 0.10 mm`): wide USB-C pads over solid ground, pad-sized centered cutout, `+0.25 mm` oversized cutout, and off-center cutout; plus a thick-dielectric board (`H = 0.21 mm`) where trace width matches pad width and no cutout is flagged.
+
+**Kill criterion.** Stop if the audit flags narrow pads matching their trace width or claims exact TDR impedance without running a 3D field solver.
+
+**Done when.** All five fixtures emit exact, deterministic findings with zero false positives on matched-width pads, export valid item 506 cutout sweeps, and leave default routing unchanged.
+
+**Estimated cost.** 3 to 5 days.
+
+### 516. Add open-hardware EM and switching-loop validation fixtures
+
+**Status:** open
+
+**Why.** Mesh convergence alone cannot catch stackup, port-de-embedding, or device-model mistakes. Items 506 to 512 need a versioned, license-clean regression ladder anchored in analytical solutions, public VNA measurements and open-hardware switching copper.
+
+**Do.**
+- Build a versioned validation suite in `tools/` and `tests/` spanning three tiers:
+  1. analytical transmission-line and passive RLC benchmarks (running in CI without external solvers),
+  2. an open-hardware coupon from `antmicro/signal-integrity-test-board` (`Apache-2.0`) compared against its published VNA S-parameter dataset with explicit calibration/de-embedding and measurement uncertainty metadata,
+  3. a local cutout of `mjbots/moteus` `moteus-c1 r1.2` (`Apache-2.0`) phase-A switching copper plus a documented reconstructed switching-stress deck verifying the direction and magnitude of the damping sensitivity (`0.3 Ω` vs `3 Ω`) without claiming unmeasured hardware validation.
+- Keep simulated uncertainty bands and laboratory measurement uncertainty separate in every report, and verify provenance and license records for every external fixture file.
+
+**Tests.** Run tier-1 analytical checks in CI, run tier-2/tier-3 verification locally when `Palace`/`openEMS`/`PyPEEC`/`ngspice` are present, and verify clean `skipped`/`unavailable` reporting when optional solvers are absent.
+
+**Kill criterion.** Stop if simulated predictions and hardware measurements are merged into one undifferentiated pass/fail bar, or if any fixture lacks verified permissive provenance.
+
+**Done when.** All three validation tiers have pinned provenance, reproducible comparison scripts and clear error-budget reports separating solver error from measurement/model uncertainty.
+
+**Estimated cost.** 4 to 6 days.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - **Bounded shove with its own expansion budget (item 233, 2026-12-25, removed).** Tested `--shove` with a dedicated `2,000,000`-expansion budget (`240,000` per probe, shared repair budget untouched) across all 35 boards (`8` KiCad `10.0.9` demos, `21` KRT boards, and `6` `bench/corpus/large` boards; `PC in use, functional/expansion counts only`, ordinary pages, uncapped runs; [sweep](../bench/sweeps/2026-12-25_item233-bounded-shove-budget/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`192` attempts, `0` recoveries, `192` rollbacks, `2,029,533` shove expansions), `3,924/4,688` -> `3,924/4,688` on KRT (`196` attempts, `0` recoveries, `196` rollbacks, `16,436,199` shove expansions), and `13,421/14,444` -> `13,421/14,444` on the 6 large boards (`42` attempts, `0` recoveries, `42` rollbacks, `6,976,079` shove expansions), total `20,150/21,967` -> `20,150/21,967` (`+0` net KiCad-clean connections, `0` losses, `0/35` new KiCad `10.0.9` DRC violations, `430` attempts, `0` recoveries, `430` rollbacks, `25,441,811` shove expansions, `35/35` byte-identical `.ses` files). Because `0 < 10`, the Kill criterion removed `--shove` cleanly. Fixed-offset lateral slides of 1 or 2 straight runs do not clear the multi-blocker pin-field congestion that stays after negotiation, endgame, rip-up repair, and witnessed repair. Revisit only with a topological push-and-shove engine (or a different board class where single-corridor lateral shifts are shown to close at least 10 clean connections on a full multi-board corpus).
@@ -22558,6 +22909,7 @@ A second check of each session gives the same counts.
 - **Versioned dirty queue for the endgame and repair (item 149, 2026-12-24, not kept).** On the 29 boards, 0% of the endgame expansions are repeats without a change near them (limit 20%). In the second chance, only 1.27% are repeats that failed again ([sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md)). [PR #383](https://github.com/lfarrand/hyperroute/pull/383) has the code. Measure again if a change of the router gives connections more than one attempt in the endgame.
 - **Free-angle repair of open connections.** Item 240 found no case that required this repair on the 29 boards.
   Items 241 and 245 stay closed. Decision 41 adds tangent routes and serpentines for connected nets in items 496 and 497.
+- **Proprietary neural EM/SPICE surrogates, non-commercial EM/IC datasets and secondary general-purpose field solvers (2026-12-27, [Note 91 research](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md)).** Arena Physica's `Heaviside-1`/`Heaviside-2` (`arXiv:2612.31575`; `22.8%` vendor-reported near-field error, proprietary weights) and `Mach42` have no open-source weights or independently measured PCB validation, and `EMVal` (`CC BY-NC 4.0`), `Analog Design Bench` (`arXiv:2609.33356`) and `AnalogLayoutWorld` (`arXiv:2611.16991`) carry non-commercial data licenses or IC-only scopes. Revisit only if an openly licensed, VNA-validated PCB surrogate emerges; until then, use deterministic regime triage (item 513) and fast 2D PEX / PyPEEC screening before 3D FEM/FDTD verification (items 508 to 510). Secondary general-purpose solvers (`Elmer FEM`, `Meep`) and `FastHenry2` branches with ambiguous redistribution terms are deferred unless `Palace`, `openEMS` and `PyPEEC` leave a demonstrated gap.
 - More parameter tuning. The sweep is done and negative.
 - route-rnd, OrthoRoute and the commercial routers in the comparison: they cannot run in this
   environment (see [OTHER_ROUTERS.md](OTHER_ROUTERS.md)).
