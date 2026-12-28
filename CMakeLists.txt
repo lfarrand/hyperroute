@@ -159,6 +159,7 @@ add_library(kr_core STATIC
   src/floorplan_check.cpp
   src/block_floorplan.cpp
   src/engine_activity.cpp
+  src/approved_floorplan.cpp
   src/copper_density.cpp
   src/copper_rings.cpp
   src/copper_density_report.cpp

@@ -215,6 +215,7 @@ add_executable(kr_tests
   test_floorplan_check.cpp
   test_floorplan_export.cpp
   test_block_floorplan.cpp
+  test_approved_floorplan.cpp
   test_rule_areas.cpp
   test_rule_area_editor.cpp
   test_tool_access_audit.cpp

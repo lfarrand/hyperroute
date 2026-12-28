@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
+#include "kr/approved_floorplan.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -510,6 +511,10 @@ Options:
                          default off)
   --autoroute            run the deterministic multi-stage RoutingPlan orchestrator (plan item 72)
                          with stage improvement gate and rollback on regression
+  --seed-routing-plan    print a pending draft for --pcb-in. Use --output FILE to save it.
+                         Supply --input board.dsn to bind the export for a routing run.
+  --require-approved-plan FILE
+                         check all decisions against --pcb-in and --input before routing.
   --plan FILE            load and strictly validate a schema_version=1 JSON routing plan and
                          execute it via the multi-stage orchestrator (rejects unknown keys)
   --save-plan FILE       write the active schema_version=1 JSON routing plan atomically to FILE
@@ -3697,9 +3702,33 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string sch_sync;
     bool pour_layer_cost = false;
     std::string query_spec;
+    bool seed_plan = false, seed_conflict = false, approval_conflict = false;
+    std::string approval_file;
     bool query_via = false, query_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--seed-routing-plan") {
+            if (seed_plan) seed_conflict = true;
+            seed_plan = true;
+            continue;
+        }
+        if (a == "--require-approved-plan") {
+            if (!approval_file.empty() || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --require-approved-plan needs one file.\n";
+                return kExitUsage;
+            }
+            approval_file = args[++i];
+            continue;
+        }
+        // Other operations can start a route before the DSN reader runs.
+        if (a != "--input" && a != "--output" && a != "--pcb-in") {
+            seed_conflict = true;
+            if (a != "--pcb-out" && a != "--report" && a != "--threads" && a != "--grid-um" &&
+                a != "--max-iterations" && a != "--plan" && a != "--autoroute" && a != "--verbose" &&
+                a != "--edge-clearance-um" && a != "--hole-clearance-um" && a != "--hole-to-hole-um" &&
+                a != "--min-clearance-um")
+                approval_conflict = true;
+        }
         if (a == "--route-surface") {
             route_surface = true;
             other_options = true;
@@ -5860,6 +5889,47 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --text-collisions: " << e.what() << "\n";
             return kExitError;
         }
+    }
+    if (std::count(args.begin(), args.end(), "--require-approved-plan") != (approval_file.empty() ? 0 : 1) ||
+        std::count(args.begin(), args.end(), "--seed-routing-plan") != (seed_plan ? 1 : 0)) {
+        err << "error: Use each floorplan switch once. Supply all option values.\n";
+        return kExitUsage;
+    }
+    if (seed_plan || !approval_file.empty()) {
+        if (seed_plan && pcb_in.empty()) pcb_in.swap(input);
+        if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
+            lower_extension(pcb_in) != ".kicad_pcb" || (!input.empty() && lower_extension(input) != ".dsn") ||
+            (seed_plan && (seed_conflict || !approval_file.empty())) ||
+            (!seed_plan && (approval_conflict || input.empty() || output.empty()))) {
+            err << "error: Use --seed-routing-plan with a PCB and optional DSN and JSON output.\n"
+                   "For --require-approved-plan, supply --pcb-in, --input DSN and --output SES for a route.\n";
+            return kExitUsage;
+        }
+        if (seed_plan) {
+            const std::vector<fs::path> inputs{pcb_in, input};
+            if (!output.empty() && (lower_extension(output) != ".json" ||
+                                    !check_no_path_alias(output, "--output", inputs, err))) {
+                err << "error: Select a separate JSON output file.\n";
+                return kExitUsage;
+            }
+            try {
+                const auto pcb = read_kicad_pcb(read_file(pcb_in));
+                const auto json = format_routing_floorplan(seed_routing_plan(pcb, input.empty() ? "" : read_file(input)));
+                if (output.empty()) out << json;
+                else if (!write_atomic_bytes(output, json, inputs, "routing floorplan", err)) return kExitError;
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --seed-routing-plan: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
+        for (const auto& path : {output, pcb_out, report}) {
+            if (!path.empty() && same_file(path, approval_file)) {
+                err << "error: Protect the routing floorplan from output writes.\n";
+                return kExitUsage;
+            }
+        }
+        list_file_inputs.emplace_back(approval_file);
     }
     if (require_complete) {
         if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||
@@ -8883,6 +8953,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     Board board;
     try {
         raw_dsn_bytes = read_primary(input);
+        if (!approval_file.empty()) {
+            try {
+                require_approved_plan(pcb_in_doc.value(), read_file(approval_file), raw_dsn_bytes);
+            } catch (const std::exception& e) {
+                err << "error: --require-approved-plan: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
         board = read_dsn(raw_dsn_bytes);
     } catch (const ParseError& e) {
         err << "error: " << input << ": " << e.what() << "\n";
