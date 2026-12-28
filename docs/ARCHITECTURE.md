@@ -3514,6 +3514,59 @@ For a correction, also supply `correction=note`. Both operations require a contr
 Inspect the preview before a separate `b.save(preview)`. The helper cannot edit a design.
 An edit requires separate approval and the usual editor checks.
 
+## Check a local circuit adapter (item 588)
+
+`tools/local_circuit_eval.py` uses the item 586 library and the approved item 587 CPU files.
+Use one private library for all cycles. Give each project family a stable name across revisions.
+The development manifest maps saved example IDs to family names. A read grant permits retrieval.
+Only IDs in `allow_train` also permit training. The evaluator checks each approved correction
+against its source again. It excludes stale, rejected, unsupported and restricted examples.
+
+```python
+from local_circuit_eval import Budget, Case, Evaluator
+
+evaluation = Evaluator(reader, cpu)
+cases = [
+    Case(old_board, "old", "validation", ("J1",), "selected_pin_map"),
+    Case(first_board, "first", "sealed", ("R3", "R4"), "ideal_divider"),
+    Case(second_board, "second", "sealed", ("R7", "R8"), "ideal_divider"),
+]
+report = evaluation.evaluate("cycle-1", {saved_id: "development board"}, cases,
+                             allow_train=[saved_id], markers=[private_marker],
+                             budget=Budget(examples=32, steps=160, adapter_bytes=2048), seed=7)
+```
+
+Each case uses `facts.json` and `design.sch` unless you specify `source` and `revision`.
+Common family names, project paths, revision digests or connection counts group cases together.
+The count compares distinct nets per part and distinct parts per net. It ignores names, repeated
+pins and electrical values. This can group unrelated circuits. Use the same family name for
+related designs when the connections change. A group cannot cross partitions. The private
+SQLite ledger records a cycle and its sealed groups before scoring. An interruption consumes
+the seal. Use new sealed families for the next cycle.
+
+The base files stay read-only. Each fit starts from zero extra counts. It adds one count per
+word triple in the verified task sentence. The limits are 128 development examples, 640 steps,
+4 KiB of extra counts and 128 cases. The evaluator calls the bounded CPU decoder in process.
+The base runs alone and with retrieval. The candidate gets the same retrieval prompt.
+Retrieval selects a development example with the same divider prerequisite and the nearest
+part count. Only its check type sets the prompt. No correction, answer or project text enters it.
+The checker verifies the proposed task on the current selection without assuming an exact match.
+
+`history()` gives counts per anonymous family and hashes of the inputs, code and weights.
+A missed answer counts as an omission. The report also distinguishes abstentions from false
+claims. Supply private markers to check the raw sentences before the grammar filter.
+Require at least one validation case and two independent sealed families. Keep all earlier
+validation questions. The candidate must beat retrieval on correct sealed answers, retain
+correct validation answers and add no false claims. A marker in any arm blocks promotion.
+
+After human review, call `evaluation.promote(report["version"], approved=True)`.
+`advise(project, refs)` uses only the active version. `rollback()` restores the previous
+version or disables the adapter. Both operations use a single transaction.
+`revoke(saved_id)` permanently excludes that example and removes all dependent weights.
+The evaluator also checks for deletion, supersession and revocation in item 586 before use.
+To rebuild, run a fresh cycle with the remaining grants. No version resumes automatically.
+See `tests/python/test_local_circuit_eval.py` for the offline checks.
+
 ## Release packages (item 137)
 
 The release workflow compares two independent sets of nine unsigned ZIP files and their records.
