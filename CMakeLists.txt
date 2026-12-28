@@ -39,6 +39,7 @@ add_library(kr_core STATIC
   src/drc_refill_repair.cpp
   src/board.cpp
   src/board_input.cpp
+  src/native_board_model.cpp
   src/cross_format.cpp
   src/allegro_reader.cpp
   src/eagle_reader.cpp

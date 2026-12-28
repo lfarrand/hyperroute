@@ -15,6 +15,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
+| `native_board_model.cpp`, `native_board_model.hpp` | Item 370. The native reader supplies the board, project rules and retained copper for routing. The model keeps the original records for board output. See `tests/test_native_board_model.cpp`. |
 | `cross_format.cpp`, `cross_format.hpp` | Items 168, 244 and 536. Checked native copper output for limited Altium and Allegro layouts. Headless cross-format board loader, canonical fact comparator, supplement SHA-256 verifier, lossless Specctra `.ses` eligibility and round-trip checker, and free-angle 10-angle plus 3-arc format accuracy checks across `.ses`, `.kicad_pcb`, and RS-274X Gerber. |
 | `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
 | `eagle_reader.cpp`, `eagle_reader.hpp` | Item 492. EAGLE XML board input and source objects for the common checks. |

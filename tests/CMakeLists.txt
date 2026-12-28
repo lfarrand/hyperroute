@@ -9,6 +9,7 @@ add_executable(kr_tests
   test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
+  test_native_board_model.cpp
   test_cross_format.cpp
   test_native_order.cpp
   test_allegro_reader.cpp

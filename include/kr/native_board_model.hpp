@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+
+#include "kr/board_input.hpp"
+#include "kr/dru_rules.hpp"
+#include "kr/router.hpp"
+
+namespace kr {
+
+// Keep this model alive while the router uses the rule engine in options().
+struct NativeBoardModel {
+    Board board;
+    KiCadPcb pcb;
+    KiCadDesignRules rules;
+    std::optional<DruRuleEngine> engine;
+
+    RouterOptions options() const &;
+    RouterOptions options() const && = delete;
+};
+
+NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRules rules = {},
+                                               std::string dru_text = {});
+NativeBoardModel load_native_board_for_routing(const std::string& pcb_path);
+
+}  // namespace kr
