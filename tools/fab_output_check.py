@@ -2357,6 +2357,8 @@ def main(argv: list[str] | None = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("--pcb", help="KiCad .kicad_pcb file to plot and check with kicad-cli")
+    ap.add_argument("--check-gerber-freshness", metavar="DIR",
+                    help="Compare the Gerber and drill files in DIR with the saved board in --pcb")
     ap.add_argument("--gerber-dir", help="Pre-plotted Gerber and Excellon drill folder")
     ap.add_argument("--package", metavar="DIR", help="Check a release package against its release-manifest.json")
     ap.add_argument("--write-package", metavar="DIR", help="With --pcb: write a checked release package to a new folder")
@@ -2415,6 +2417,9 @@ def main(argv: list[str] | None = None) -> int:
         return 64
 
     try:
+        if args.check_gerber_freshness is not None:
+            import gerber_freshness
+            return gerber_freshness.command(args)
         if args.self_test:
             report = run_self_test(
                 hyperroute_bin=args.hyperroute,

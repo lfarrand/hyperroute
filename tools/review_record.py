@@ -43,6 +43,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import interface_diff  # noqa: E402
+import gerber_freshness  # noqa: E402
 import kicad_noswig as noswig  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import review_anchors  # noqa: E402
@@ -3068,7 +3069,7 @@ def compare_rule_snapshots(board, base_snap, cand_snap, *, base_audit=None, cand
 def build_record(run_path, *, router=None, audit_path=None, baseline_project=None,
                  baseline_custom_rules=None, baseline_audit_path=None, rule_approvals_path=None,
                  compare_zone_fill_drc_flag=False, kicad_cli="kicad-cli",
-                 include_anchors=False, review_notes=None, baseline_review=None):
+                 include_anchors=False, review_notes=None, baseline_review=None, gerber_dir=None):
     """The record as a dict. Give `router`, the program that routed the board, or `audit_path`, an
     audit file of the routed board. Give `baseline_project` or `baseline_custom_rules` to compare
     design rules against a separate baseline snapshot (plan item 398). Pass
@@ -3218,6 +3219,11 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
         "not_shown": not_shown(audit, drc, kicad_checks_opens, erc, rule_changes, zone_fill_drc, parity),
         "reviewer": {"name": "", "date": "", "decision": "", "comments": ""},
     }
+    if gerber_dir is not None:
+        try:
+            record["gerber_freshness"] = gerber_freshness.check(stem + ".routed.kicad_pcb", gerber_dir, kicad_cli)
+        except (ValueError, RuntimeError) as exc:
+            raise ReviewRecordError(str(exc)) from exc
     if include_anchors or review_notes or baseline_review:
         try:
             record["review_anchors"] = review_anchors.review(
@@ -3607,6 +3613,9 @@ def record_html(record):
         "<h3>New</h3>", _capped(("Type", "Description", "Items"), _violation_rows(drc["new"])),
         "<h3>Removed</h3>", _capped(("Type", "Description", "Items"), _violation_rows(drc["removed"])),
         _zone_fill_drc_html(zfd),
+        ("<h2>Gerber and drill files</h2><pre>"
+         + vr._esc(gerber_freshness.summary(record["gerber_freshness"])) + "</pre>"
+         if "gerber_freshness" in record else ""),
         _open_pins_html(record),
         "<h2>Stackup</h2>", f"<p>Copper layers: {vr._esc(', '.join(record['stackup']['copper_layers']))}.</p>",
         _table(("Layer", "Topology", "Data ready", "Missing data", "Reason"),
@@ -3663,6 +3672,8 @@ def main(argv=None):
     parser.add_argument("--compare-zone-fill-drc", action="store_true",
                         help="compare saved fills with KiCad DRC and check the copper after two refills on copies")
     parser.add_argument("--review-anchors", action="store_true", help="include the catalog of review targets")
+    parser.add_argument("--check-gerber-freshness", metavar="DIR",
+                        help="Compare the Gerber and drill files in DIR with the routed board")
     parser.add_argument("--review-notes", help="read a sidecar file with human review notes")
     parser.add_argument("--baseline-review", help="compare the notes with this earlier review record")
     parser.add_argument("--json", help="default: NAME.review.json beside the run file")
@@ -3672,8 +3683,15 @@ def main(argv=None):
         base = args.run_file[:-len(".run.json")] if args.run_file.endswith(".run.json") else args.run_file
         json_path, html_path = args.json or base + ".review.json", args.html or base + ".review.html"
         check_output(json_path, html_path, (args.baseline_review, args.review_notes))
+        if args.check_gerber_freshness is not None:
+            for path in (json_path, html_path):
+                try:
+                    gerber_freshness.protect_output(args.check_gerber_freshness, path)
+                except ValueError as exc:
+                    raise ReviewRecordError(str(exc)) from exc
         record = build_record(
             args.run_file, router=args.router, audit_path=args.audit_json,
+            gerber_dir=args.check_gerber_freshness,
             baseline_project=args.baseline_project,
             baseline_custom_rules=args.baseline_custom_rules,
             baseline_audit_path=args.baseline_audit_json,
@@ -3699,6 +3717,8 @@ def main(argv=None):
         summary["stale_fill_detected"] = record["zone_fill_drc"]["stale_fill_detected"]
         if record["zone_fill_drc"]["stability"]:
             summary["zone_fill_stability"] = record["zone_fill_drc"]["stability"]["status"]
+    if "gerber_freshness" in record:
+        summary["gerber_freshness"] = record["gerber_freshness"]["status"]
     print(json.dumps(summary))
     return 0
 
