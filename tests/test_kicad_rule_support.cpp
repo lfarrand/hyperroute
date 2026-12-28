@@ -20,6 +20,7 @@
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
 #include "kr/cross_format.hpp"
+#include "kr/diff_pair_inspector.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -589,10 +590,14 @@ TEST_CASE("KiCad rules: teardrops and differential pairs use the types in the ta
     pair.net_p = "SIG_A";
     pair.net_n = "SIG_B";
     auto pairs = [&](const std::string& con) {
-        const auto r = resolve_diff_pair_rules(pcb, pair, with(con));
+        const auto rules = with(con);
+        const auto r = resolve_diff_pair_rules(pcb, pair, rules);
         std::ostringstream os;
         os << r.ok << " " << r.effective_width_um << " " << r.effective_gap_um << " " << r.effective_clearance_um;
         for (const auto& c : r.hard_limit_conflicts) os << "|" << c;
+        // The inspector checks the total on the final copper after the gap and width checks.
+        for (const auto& total : inspect_diff_pair(pcb, pair, &rules).uncoupled_totals)
+            if (total.limit_um) os << "|" << total.check.summary;
         return os.str();
     };
     const std::string base_drops = teardrops(""), base_pairs = pairs("");

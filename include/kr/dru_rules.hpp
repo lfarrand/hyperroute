@@ -539,6 +539,11 @@ public:
     DruRuleEngine(const DruRuleEngine&) = delete;
     DruRuleEngine& operator=(const DruRuleEngine&) = delete;
 
+    // KiCad checks each track separately. An unknown scope gives no result.
+    static std::optional<bool> pair_track_matches(const KiCadPcb& pcb, const KiCadDesignRules& rules,
+                                                  const KiCadDruRule& rule, const DiffPairIntent& pair,
+                                                  const KiCadSegment& track);
+
     // Compile all board rules, net classes, .kicad_dru rules, zones/rule-areas,
     // pad overrides, mask openings, netless pads/mounting holes, Kelvin groups,
     // and policy controls into deterministic pre-compiled lookup tables.

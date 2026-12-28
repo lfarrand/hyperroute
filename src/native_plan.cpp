@@ -550,19 +550,18 @@ PairTry try_pairs(const std::vector<DiffPairIntent>& pairs, std::size_t open_pai
             done.pairs[i].length_by_width_layer.clear();
             if (!done.pairs[i].ok) continue;
             const auto& pair = pairs[i];
-            const bool need_limit_check =
-                (i >= routed.pairs.size() || done.tuned[i]) &&
-                (pair.trunk_limits.active() || pair.budgets.uncoupled_length_limit_um);
             const auto irep = inspect_diff_pair(candidate, pair, &inputs.rules);
-            if (need_limit_check) {
-                if (pair.trunk_limits.active() && irep.check_trunk_and_breakout.status == CheckStatus::Fail) {
-                    reject(i, irep.check_trunk_and_breakout.summary);
-                    continue;
-                }
-                if (pair.budgets.uncoupled_length_limit_um && irep.check_uncoupled_length.status == CheckStatus::Fail) {
-                    reject(i, irep.check_uncoupled_length.summary);
-                    continue;
-                }
+            if (irep.check_uncoupled_length.status == CheckStatus::Fail)
+                reject(i, irep.check_uncoupled_length.summary);
+            for (const auto& total : irep.uncoupled_totals) {
+                if (total.severity == "error" && total.check.status != CheckStatus::Pass)
+                    reject(i, total.check.summary);
+            }
+            if (!done.pairs[i].ok) continue;
+            if ((i >= routed.pairs.size() || done.tuned[i]) && pair.trunk_limits.active() &&
+                irep.check_trunk_and_breakout.status == CheckStatus::Fail) {
+                reject(i, irep.check_trunk_and_breakout.summary);
+                continue;
             }
             const auto& breakdown = !irep.length_by_width_layer.empty()
                                         ? irep.length_by_width_layer

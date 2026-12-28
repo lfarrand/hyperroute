@@ -168,6 +168,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"parallel-run.coupling-exceeded", G::Unreliable, "more-drc-errors"},
     {"parallel-run.unassessed", G::Unreliable, "rule-not-supported"},
     {"uncoupled_run_exceeded", G::Unreliable, "more-drc-errors"},
+    {"uncoupled_total_exceeded", G::Unreliable, "more-drc-errors"},
     {"uncompensated_uncoupled_launch", G::Unreliable, "more-drc-errors"},
     {"channel_esd_stub_exceeded", G::Unreliable, "more-drc-errors"},
     {"stub_length", G::Unreliable, "more-drc-errors"},
