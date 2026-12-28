@@ -249,6 +249,7 @@ add_library(kr_core STATIC
   src/input_referee.cpp
   src/workflow_parity.cpp
   src/gui_document.cpp
+  src/coedit_coordinator.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp

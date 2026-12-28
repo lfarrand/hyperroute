@@ -230,6 +230,7 @@ add_executable(kr_tests
   test_spice_gpu.cpp
   test_ibis.cpp
   test_gui_document.cpp
+  test_coedit_coordinator.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
