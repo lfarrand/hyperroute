@@ -3198,6 +3198,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         rule_options = project_rules(board_path)
     kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
+    kelvin = kind == "template-pcb" and "run-kelvin" in cmd
+    if kelvin and "--source-board" not in cmd:
+        cmd.extend(["--source-board", board_path])
     output = routed if kind == "template-pcb" else ses
     t0 = time.perf_counter()
     code, out, err = run_tree(cmd, route_timeout)
@@ -3240,6 +3243,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         result["provenance"] = build_external_provenance(
             kind, cmd, code, timed_out, elapsed, refill_routed, ok and usable, report_path=report,
         )
+        if kelvin:
+            from kelvin_adapter import classify_result, verified_output
+            ok = code in (0, 2) and verified_output(result["provenance"])
         if result["provenance"].get("outcome") == "time_limit":
             timed_out = True
             result["timed_out"] = True
@@ -3250,20 +3256,22 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             result["error"] = "timeout"
         elif prov_outcome == "build_failure":
             result["error"] = "build_failure"
+        elif prov_outcome in ("unavailable", "network_block_unavailable", "rule_changed", "source_mutated"):
+            result["error"] = prov.get("refusal_reason") or prov_outcome
         elif prov_outcome == "crash":
             sig = prov.get("signal")
             result["error"] = (
                 f"crash (signal {sig})" if sig else f"crash (exit {prov.get('exit_code', code)})"
             )
         else:
-            result["error"] = f"router exited with {code}"
+            result["error"] = prov.get("refusal_reason") or f"router exited with {code}"
             if code > 0 and "-jar" in cmd:
                 java_error = diagnose_java_error(err)
                 if java_error:
                     result["error"] += f": {java_error}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
-        return result
+        return classify_result(result) if kelvin else result
     t_stage = time.perf_counter()
     if kind == "template-pcb":
         finish_routed_board(stripped, routed, reader=reader)
@@ -3331,7 +3339,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         write_run_file(run_file, board_path, router, rule_options, skip + list(router_args), result,
                        [stripped, dsn, ses, report, routed, baseline.get("report", ""), result["drc"].get("report", "")]
                        + [stem + ext for stem in stems for ext in (".kicad_pro", ".kicad_dru")] + schematic)
-    return result
+    return classify_result(result) if kelvin else result
 
 
 def round_trip_share(stages):
