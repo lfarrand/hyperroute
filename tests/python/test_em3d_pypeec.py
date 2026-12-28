@@ -104,6 +104,25 @@ def full_loop(row):
     return cutout, analysis
 
 
+def two_branches():
+    """Add a second capacitor and its own return via to the short four-layer loop."""
+    cut, job = full_loop(REFERENCE["fixtures"][0])
+    second = copy.deepcopy(cut["request"]["ports"][0])
+    second["name"] = "C2"
+    for pad, side in zip(cut["geometry"][-2:], ("signal", "return")):
+        extra = copy.deepcopy(pad)
+        extra["at"][0] += 3000000
+        extra["pad"]["ref"] = second[side]["pad"]["ref"] = "C2"
+        cut["included"].append(len(cut["geometry"]))
+        cut["geometry"].append(extra)
+    via = next(g for g in cut["geometry"] if g["kind"] == "via")
+    cut["included"].append(len(cut["geometry"]))
+    cut["geometry"].append(dict(via, at=cut["geometry"][-1]["at"]))
+    cut["request"]["ports"].append(second)
+    job["frequencies_hz"] = [1e6, 100e6]
+    return cut, job
+
+
 # A separate interpreter reads the emitted solver files. Select the stored
 # reactance by track extent and layer spacing, never by the fixture name.
 REPLAY = """
@@ -119,12 +138,16 @@ def run_mesher_data(mesh):
     shapes = data["geometry_shape"]
     copper = shapes["copper"]
     assert len(shapes["t0"]) == len(shapes["t1"]) == 1
-    assert sum(len(g["shape_layer"]) == 3 for g in copper) == 2
+    assert sum(len(g["shape_layer"]) == 3 for g in copper) == (3 if "t2" in shapes else 2)
     assert len(copper[-1]["shape_data"]["coord_shell"]) == 4
     return data
 
 def run_solver_data(data, problem, tolerance):
-    assert tolerance["green_options"]["use_exact"]
+    assert tolerance["parallel_sweep"]["n_jobs"] == 0
+    assert tolerance["dense_options"]["fft_options"]["scipy_worker"] == 1
+    assert tolerance["integral_simplify"] > 0 and tolerance["biot_savart"] == "face"
+    assert "segregated_options" in tolerance["solver_options"]
+    assert tolerance["condition_options"]["norm_options"]["t_accuracy"] > 0
     top = data["geometry_shape"]["copper"]
     width = round(max(x for g in top if g["shape_layer"] == ["z2"]
                       for x, y in g["shape_data"]["coord_shell"]) * 1000) - 11
@@ -148,7 +171,8 @@ def run_solver_data(data, problem, tolerance):
         sv = {k: {"V": 1j, "I": current if k == src else 0} for k in p["source_val"]}
         for i, v in enumerate(z):
             sv["t" + str(2*i)]["V"] += current * v
-        sweeps[tag] = {"source_values": sv, "field_values": {"J_c": {"var": [[6j, 8, 0], [0, 2j, 0]]}}}
+        sweeps[tag] = {"freq": p["freq"], "source_values": sv,
+                       "field_values": {"J_c": {"var": [[6j, 8, 0], [0, 2j, 0]]}}}
     return {"status": True, "data_sweep": sweeps, "data_init": {"idx_vc": [5, 1],
             "n": [3, 2, 1], "d": [0.001, 0.001, 0.000035], "c": [0.002, 0.0015, 0]}}
 """
@@ -195,6 +219,13 @@ class Adapter(unittest.TestCase):
                 self.compare_mesh(original, actual)
 
     def compare_mesh(self, original, actual):
+        # Compare the plane and track edges before rounding to nanometers.
+        # A one-ulp difference can change which voxel centers lie inside.
+        for expected, emitted in zip(original["geometry_shape"]["copper"], actual["geometry_shape"]["copper"]):
+            if len(emitted["shape_layer"]) > 1:
+                break  # The first via follows the last track.
+            self.assertEqual(expected["shape_data"]["coord_shell"], emitted["shape_data"]["coord_shell"])
+
         def boxes(data, name):
             tags = [p["tag_layer"] for p in data["layer_stack"]]
             result = []
@@ -308,16 +339,7 @@ class Adapter(unittest.TestCase):
         self.assertIn("unsupported geometry", self.run_adapter()["reason"])
 
     def test_branches(self):
-        second = copy.deepcopy(self.cut["request"]["ports"][0])
-        second["name"] = "C2"
-        for pad, side in zip(self.cut["geometry"][-2:], ("signal", "return")):
-            extra = copy.deepcopy(pad)
-            extra["at"][0] += 2000000
-            extra["pad"]["ref"] = second[side]["pad"]["ref"] = "C2"
-            self.cut["included"].append(len(self.cut["geometry"]))
-            self.cut["geometry"].append(extra)
-        self.cut["request"]["ports"].append(second)
-        self.job["frequencies_hz"] = [1e6, 100e6]
+        self.cut, self.job = two_branches()
         result = self.run_adapter()
         self.assertEqual(result["status"], "extracted", result.get("reason"))
         files = {p.name: p.read_bytes() for p in self.out.glob("*.json")}
@@ -397,6 +419,10 @@ class Adapter(unittest.TestCase):
             with patch.object(solver, "run_solver_data", return_value={"status": False}):
                 with self.assertRaisesRegex(ValueError, "converge"):
                     em.solve_files(self.out, solver)
+            for sweep in ({"f0": {}, "extra": {}}, {"f0": {"freq": 1}}):
+                with patch.object(solver, "run_solver_data", return_value={"status": True, "data_sweep": sweep}):
+                    with self.assertRaisesRegex(ValueError, "unexpected PyPEEC"):
+                        em.solve_files(self.out, solver)
         self.module.write_text("raise ModuleNotFoundError('missing', name='pypeec')", encoding="utf8")
         report = self.run_adapter()
         self.assertEqual(report["status"], "unavailable")
@@ -420,7 +446,7 @@ class Adapter(unittest.TestCase):
         self.assertEqual(json.loads(buf.getvalue())["status"], "unresolved")
 
 
-@unittest.skipUnless(os.environ.get("KR_PYPEEC_PYTHON"), "set KR_PYPEEC_PYTHON for the six live solves")
+@unittest.skipUnless(os.environ.get("KR_PYPEEC_PYTHON"), "set KR_PYPEEC_PYTHON for the live solves")
 class Live(unittest.TestCase):
     def test_full_loop(self):
         for row in REFERENCE["fixtures"]:
@@ -430,6 +456,27 @@ class Live(unittest.TestCase):
                 self.assertEqual(result["status"], "extracted", result.get("reason"))
                 nh = result["samples"][0]["L_H"][0][0] * 1e9
                 self.assertLessEqual(abs(nh / row["pypeec_full_loop_nh"] - 1), 0.02)
+
+    def test_two_branches(self):
+        cut, job = two_branches()
+        with tempfile.TemporaryDirectory() as folder:
+            args = cut, job, Path(folder), os.environ["KR_PYPEEC_PYTHON"]
+            result = em.extract(*args)
+            self.assertEqual(result["status"], "extracted", result.get("reason"))
+            self.assertEqual(result, em.extract(*args))
+        self.assertEqual([s["frequency_hz"] for s in result["samples"]], job["frequencies_hz"])
+        for sample in result["samples"]:
+            for key in ("R_ohm", "L_H", "K"):
+                matrix = sample[key]
+                self.assertGreater(matrix[0][1], 0)
+                self.assertTrue(math.isclose(matrix[0][1], matrix[1][0], rel_tol=0.001))
+            self.assertLess(sample["K"][0][1], 1)
+            a, b = sample["overlays"]
+            self.assertEqual([a["drive"], b["drive"]], ["buck_main", "C2"])
+            self.assertNotEqual(a["cells"], b["cells"])
+            for field in (a, b):
+                self.assertGreater(field["scale"][1], 0)
+                self.assertEqual(field["scale"][1], max(value for _, value in field["cells"]))
 
 
 if __name__ == "__main__":

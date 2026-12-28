@@ -13,6 +13,7 @@ import argparse
 import cmath
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -92,13 +93,16 @@ def bounds(cutout, analysis):
     return {"length_nm": length, "lambda_over_20_nm": limit, "max_dk": dk}
 
 
-def meters(points):
-    return [[x * 1e-9, y * 1e-9] for x, y in points]
+def nm_to_m(value):
+    # Match item 307's millimeter-to-meter rounding. A one-ulp change on
+    # a voxel center can add a whole row of copper during rasterization.
+    return (value / 1e6) * 1e-3
 
 
 def polygon(layers, points):
     return {"shape_layer": layers, "shape_operation": "add", "shape_type": "polygon",
-            "shape_data": {"buffer": 0.0, "coord_holes": [], "coord_shell": meters(points)}}
+            "shape_data": {"buffer": 0.0, "coord_holes": [],
+                           "coord_shell": [[nm_to_m(x), nm_to_m(y)] for x, y in points]}}
 
 
 def square(at, half_width):
@@ -214,9 +218,9 @@ def geometry(cutout, analysis):
         if pair[0] == pair[1] or port["signal"]["net"] == port["return"]["net"]:
             raise ValueError("invalid return")
         pairs.append(pair)
-    param = {"dx": xy * 1e-9, "dy": xy * 1e-9, "dz": dz * 1e-9, "cz": 0.0,
-             "simplify": 1e-6, "construct": None, "xy_min": [x0 * 1e-9, y0 * 1e-9],
-             "xy_max": [x1 * 1e-9, y1 * 1e-9]}
+    param = {"dx": nm_to_m(xy), "dy": nm_to_m(xy), "dz": nm_to_m(dz), "cz": 0.0,
+             "simplify": 1e-6, "construct": None, "xy_min": [nm_to_m(x0), nm_to_m(y0)],
+             "xy_max": [nm_to_m(x1), nm_to_m(y1)]}
     mesh = {
         "mesh_type": "shape",
         "data_voxelize": {"param": param, "layer_stack": plies, "geometry_shape": shapes},
@@ -259,21 +263,28 @@ def problem(pairs, drive, analysis):
     }
 
 
-# Item 307 solver settings. Keep FFT work on one thread for repeatable sweeps.
+# PyPEEC 5.8 requires both coupling configurations, even for direct solves.
+ITERATION = {"solver": "gmres", "rel_tol": 1e-6, "abs_tol": 1e-12, "n_inner": 20, "n_outer": 20}
 TOLERANCE = {
-    "green_options": {"simplify": 1e-6, "use_exact": True},
-    "coupling_options": {"method": "fft", "split": True, "fft_options": {
+    "parallel_sweep": {"n_jobs": 0, "n_threads": None},
+    "integral_simplify": 20.0,
+    "biot_savart": "face",
+    "dense_options": {"method": "fft", "split": True, "fft_options": {
         "library": "SciPy", "scipy_worker": 1, "fftw_thread": 1, "fftw_cache": True,
         "fftw_timeout": 100.0, "fftw_byte_align": 16}},
     "factorization_options": {"schur": True, "library": "SuperLU",
                               "pyamg_options": {"tol": 1e-6, "solver": "root", "krylov": None},
                               "pardiso_options": {"thread_pardiso": 1, "thread_mkl": 1}},
-    "condition_options": {"check": False, "norm_options": {"t_est": 2, "itmax": 5}},
+    "condition_options": {"check": False, "tolerance_electric": 1e15, "tolerance_magnetic": 1e15,
+                          "norm_options": {"t_accuracy": 2, "n_iter_max": 25}},
     "solver_options": {
         "coupling": "direct",
         "status_options": {"ignore_status": False, "ignore_res": True, "rel_tol": 1e-3, "abs_tol": 1e-9},
         "power_options": {"stop": True, "n_min": 4, "n_cmp": 3, "rel_tol": 1e-4, "abs_tol": 1e-10},
-        "direct_options": {"solver": "gmres", "rel_tol": 1e-6, "abs_tol": 1e-12, "n_inner": 20, "n_outer": 20},
+        "direct_options": ITERATION,
+        "segregated_options": {"rel_tol": 1e-6, "abs_tol": 1e-12, "n_min": 2, "n_max": 20,
+                               "relax_electric": 1.0, "relax_magnetic": 1.0,
+                               "iter_electric_options": ITERATION, "iter_magnetic_options": ITERATION},
     },
 }
 
@@ -322,9 +333,13 @@ def solve_files(folder, solver):
         solution = solver.run_solver_data(voxel, deck, tolerance)
         if not solution["status"]:
             raise ValueError("PyPEEC did not converge")
+        if solution["data_sweep"].keys() != deck["sweep_solver"].keys():
+            raise ValueError("unexpected PyPEEC sweep keys")
         samples = []
         for key, case in deck["sweep_solver"].items():
             sweep = solution["data_sweep"][key]
+            if sweep["freq"] != case["param"]["freq"]:
+                raise ValueError("unexpected PyPEEC frequency")
             values = sweep["source_values"]
             current = complex(values[src]["I"])
             if not cmath.isfinite(current) or current == 0:
@@ -378,6 +393,8 @@ def extract(cutout, analysis, folder, python=sys.executable):
         response.unlink(missing_ok=True)
         try:
             child = subprocess.run([python, str(Path(__file__).resolve()), "--worker", str(folder)],
+                                   env=dict(os.environ, OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
+                                            OMP_NUM_THREADS="1"),
                                    capture_output=True, timeout=1800)
         except FileNotFoundError:
             return dict(report, status="unavailable", reason="solver Python executable not found")
