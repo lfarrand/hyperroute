@@ -99,6 +99,7 @@ add_library(kr_core STATIC
   src/passive_entry_audit.cpp
   src/assembly_placement_audit.cpp
   src/part_heights.cpp
+  src/test_access_audit.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
   src/panel.cpp
