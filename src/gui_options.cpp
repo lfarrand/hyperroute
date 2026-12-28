@@ -395,6 +395,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("repair_bar_locked", "--repair-bar-locked", "Bar Locked Nets In Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Keep repair searches from crossing nets already relocated in the same repair step."));
+    add(SpecBuilder("local_blocker_repair", "--local-blocker-repair", "Local Blocker Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::RepeatableList)
+            .adv().hint("U3-B15=ECP5_VREF")
+            .desc("Give one PAD=NET pair for each blocker. The router must connect all affected nets."));
     add(SpecBuilder("conflict_repair", "--conflict-repair", "Joint SAT Conflict Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Run joint multi-net conflict-zone repair on 5 to 20 nets after cleanup."));
     add(SpecBuilder("post_smooth_recovery", "--post-smooth-recovery", "Recover Clear Paths", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)

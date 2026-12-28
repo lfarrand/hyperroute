@@ -3478,8 +3478,8 @@ In `connection_attempts`, each key is the number of attempts. The value is the n
 of connections with that many attempts in the phase. For example, `{"1": 8, "3": 2}`
 means that the router tried eight connections once and two connections three times each.
 An empty object means that the phase made no attempts. `null` means that the phase does not
-count attempts. The endgame, second chance and repair phases count them, and so does the
-`--conflict-repair` phase.
+count attempts. The endgame, second chance and repair phases count them, and so do the
+`--conflict-repair`, `--core-grow` and `--local-blocker-repair` phases.
 
 **Review conflicts between passes.** Use a separate file for the record. Keep the two SHA-256
 values from the original run with the board and its rules.
@@ -3830,6 +3830,11 @@ The solver subtracts the base rise from the new rise. A negative value means tha
 - **BGA guides.** Use `--escape-lanes` to try directional exits. The default is off.
   A guide shows a preferred path for the first pass. The router can move the via if two paths conflict.
   Check `escape_lanes.regions` for `mixed_escape_rollback`. This code means that the router discarded the lane plan for that stage.
+- **Local blockers.** Use `--local-blocker-repair U3-B15=ECP5_VREF` if the net `ECP5_VREF` blocks the exit from pad `U3-B15`.
+  Repeat the option for each pad and blocker. The default is off.
+  The router can replace paths that cross the area around the pad. Fixed copper stays in place.
+  The router must connect all pads of each affected net and pass the clearance check.
+  The `local_blocker_repair.pads` list in the JSON report gives the result for each pad in each route stage.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)

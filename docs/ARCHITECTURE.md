@@ -45,7 +45,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `complete_draft_preview.cpp`, `complete_draft_preview.hpp` | Item 502. On request, the preview checks all proposed paths together and shows conflicts and missing paths separately from the legal result. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, local blocker repair, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
 | `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The selector lists verified portfolio results by via count, keeps the automatic choice before Apply and exports the Pareto set as JSON. |
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
@@ -2594,7 +2594,7 @@ They do not measure resident bytes or the maximum capacity within the phase.
 The key for a connection is the net and the source pad index. A repair that joins a
 component uses its first pad. One pad-to-tree call or fanout with a search goal counts
 once, including all its search windows. The endgame, both second chances, repair,
-post-via recovery and conflict repair count attempts. An empty object means that such a
+post-via recovery, conflict repair, core growth and local blocker repair count attempts. An empty object means that such a
 phase made no attempts. Each other phase gives `null`, because it does not count them. The routing thread
 combines worker counts before it makes the histogram. It accepts speculative counts
 with the corresponding work counters. The histogram does not identify changes to the tree
@@ -2843,6 +2843,17 @@ Both passes use `shapes_connect` from item 385. If two track edges only touch, t
 `ImprovementGate` checks the exact verifier results and the previous pad connections on each changed net.
 
 The report gives separate counts for `clear_path_recovery` and `gnd_conegotiate`. Both options are off by default.
+
+**Local blockers (item 236).** The optional `--local-blocker-repair PAD=NET` pass runs after core growth and before the router smooths the copper.
+The router tries each named blocker separately. Then it tries the group.
+For each trial, it removes paths that enter a box around the pad. It also removes branches without two pad anchors.
+The half-width of the box is the clearance reach plus 600 µm for the first trial and 1,500 µm for the second.
+
+The box limits the removal of copper. A new path can go outside the box.
+The router gives the target pad priority. Then it connects each displaced net around the new copper.
+The limits are 80,000 expansions per net search, 240,000 per pad and 6 million per pass.
+The joint repair verifier checks all trees and the board clearance at session precision.
+If one check fails, the router restores the previous paths and maps.
 
 **Joint repair (item 82, Track B).** The `--conflict-repair` option starts one serial pass
 after cleanup and before the router smooths the copper. The default is off.

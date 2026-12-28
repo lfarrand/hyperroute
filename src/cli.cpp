@@ -501,6 +501,8 @@ Options:
                          their way aside (default 3, 0 = off)
   --repair-bar-locked    in repair, the next net moved goes round the nets already moved instead
                          of crossing them (off by default)
+  --local-blocker-repair PAD=NET
+                         move NET near PAD and connect both nets (repeat for each blocker, default off)
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
   --post-smooth-recovery try to connect open pads after pull-tight (default off)
   --gnd-conegotiate      move bottom-layer GND copper to connect open pads (default off)
@@ -5100,6 +5102,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--repair-bar-locked") {
             opt.repair_bar_locked = true;
+            continue;
+        }
+        if (a == "--local-blocker-repair") {
+            const std::string spec = i + 1 < args.size() ? args[++i] : "";
+            const auto eq = spec.find('=');
+            if (eq == std::string::npos || eq == 0 || eq + 1 == spec.size()) {
+                err << "error: --local-blocker-repair needs PAD=NET.\n";
+                return kExitUsage;
+            }
+            opt.local_blockers.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
             continue;
         }
         if (a == "--conflict-repair") {
@@ -10485,6 +10497,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
         if (opt.gpu_mis_advisory)
             r << ",\n  \"gpu_mis\": " << gpu_mis_json(res.gpu_mis);
+        if (!opt.local_blockers.empty()) {
+            const auto& s = res.local_blocker_repair;
+            r << ",\n  \"local_blocker_repair\": {\"attempts\": " << s.attempts
+              << ", \"verified_recoveries\": " << s.verified_recoveries
+              << ", \"rollbacks\": " << s.rollbacks
+              << ", \"expansions\": " << s.expansions
+              << ", \"pads\": [";
+            for (std::size_t i = 0; i < s.pads.size(); ++i) {
+                const auto& p = s.pads[i];
+                r << (i ? ", " : "") << "{\"net\": " << json_str(p.net)
+                  << ", \"pad\": " << json_str(p.pad)
+                  << ", \"status\": " << json_str(p.status)
+                  << ", \"expansions\": " << p.expansions
+                  << ", \"blockers\": [";
+                for (std::size_t k = 0; k < p.blockers.size(); ++k)
+                    r << (k ? ", " : "") << json_str(p.blockers[k]);
+                r << "]}";
+            }
+            r << "]}";
+        }
         if (opt.conflict_repair) {
             const auto& s = res.conflict_repair;
             r << ",\n  \"conflict_repair\": {\"probes\": " << s.probes << ", \"zones\": " << s.zones

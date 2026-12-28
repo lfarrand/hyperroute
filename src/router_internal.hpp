@@ -3290,7 +3290,7 @@ private:
     bool reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns, const std::vector<int>& before_comp,
                               int before_routed, bool connect_open, long long search_cap, bool allow_sharing,
                               bool exact_hard_mode, const int* focus_box, int& merges_done,
-                              bool clip_to_focus = false);
+                              bool clip_to_focus = false, int first_pad = -1);
     void collect_path_blockers(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
                                std::vector<int>& blockers_out, int cbox[4]) const;
     void enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k, std::vector<WitnessApproach>& out);
@@ -3304,6 +3304,9 @@ private:
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
     bool repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate);
+    bool local_blocker_eligible(int n) const;
+    void local_blocker_repair_pass(RouteResult& res);
+    friend struct LocalBlockerRepairTest;
     void conflict_repair_pass(RouteResult& res);
     void core_grow_pass(RouteResult& res);
     void attach_conflict_repair_explanations(RouteResult& res);

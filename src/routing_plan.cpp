@@ -4514,6 +4514,13 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 ctx.result.searches += step.searches;
                 add_conflict_repair(ctx.result.conflict_repair, step.conflict_repair);
                 add_core_grow(ctx.result.core_grow, step.core_grow);
+                auto& local = ctx.result.local_blocker_repair;
+                const auto& added = step.local_blocker_repair;
+                local.attempts += added.attempts;
+                local.verified_recoveries += added.verified_recoveries;
+                local.rollbacks += added.rollbacks;
+                local.expansions += added.expansions;
+                local.pads.insert(local.pads.end(), added.pads.begin(), added.pads.end());
                 add_recovery_counts(ctx.result, step);
                 ctx.result.stopped_early = ctx.result.stopped_early || step.stopped_early;
                 if (ctx.result.time_limit_phase.empty() && !step.time_limit_phase.empty())

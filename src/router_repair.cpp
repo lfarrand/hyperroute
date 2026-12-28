@@ -9,6 +9,7 @@
 #include <cstring>
 #include <limits>
 #include <queue>
+#include <span>
 #include <unordered_set>
 
 namespace kr::grid_router {
@@ -1118,7 +1119,7 @@ void GridRouter::window_rip_conns(int net, const NetState& st, const int wbox[4]
 bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns,
                                       const std::vector<int>& before_comp, int before_routed, bool connect_open,
                                       long long search_cap, bool allow_sharing, bool exact_hard_mode,
-                                      const int* focus_box, int& merges_done, bool clip_to_focus) {
+                                      const int* focus_box, int& merges_done, bool clip_to_focus, int first_pad) {
     merges_done = 0;
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (p.fanout || !p.routable) return false;
@@ -1226,6 +1227,8 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
         }
     }
 
+    const int priority_root = first_pad >= 0 && static_cast<std::size_t>(first_pad) < np ? find(first_pad) : -1;
+
     // Group components into merge buckets:
     //   - connect_open == true (target net): merge all reachable components into one tree.
     //   - connect_open == false (blocker net): merge components sharing the same pre-rip orig_comp.
@@ -1314,6 +1317,10 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
             for (std::size_t i = 0; i < indices.size(); ++i) {
                 if (merged[i]) continue;
                 const Comp& cp = comps[indices[i]];
+                if (cp.root == priority_root) {
+                    best_pos = i;
+                    break;
+                }
                 const double d = box_dist(cp.box, mbox);
                 if (best_pos == indices.size() || d < best_d - 1e-9 ||
                     (std::abs(d - best_d) <= 1e-9 && cp.first_pad < comps[indices[best_pos]].first_pad)) {
@@ -2662,6 +2669,147 @@ bool GridRouter::repair_candidate(Ctx& cx, int n, const int* box, bool share, lo
     st = std::move(saved);
     stamp_net(n, +1);
     return ok;
+}
+
+bool GridRouter::local_blocker_eligible(int n) const {
+    const auto& p = plans_[n];
+    // plan_nets excludes protected nets and nets outside the selection.
+    return p.routable && !p.not_selected && !p.fanout && !policy_.is_kelvin_net(n) &&
+           (net_guide_.empty() || !net_guide_[n]);
+}
+
+// Item 236. Use the pad and the blocker names from a pad access check.
+// The router must restore all paths and maps if one tree stays open.
+void GridRouter::local_blocker_repair_pass(RouteResult& res) {
+    Ctx& cx = ctx_[0];
+    const long long start = cx.expansions;
+    const long long end = start + 6'000'000;
+    LocalBlockerRepairStats stats;
+    auto stop = [&] { return cx.expansions >= end || out_of_time() || live_stop_requested(); };
+
+    // Keep the order of the requests. Try each blocker alone, then all of them.
+    std::map<std::string, std::size_t> index;
+    for (const auto& [pad, net] : opt_.local_blockers) {
+        const auto [it, fresh] = index.emplace(pad, stats.pads.size());
+        if (fresh) {
+            stats.pads.emplace_back();
+            stats.pads.back().pad = pad;
+        }
+        auto& names = stats.pads[it->second].blockers;
+        if (std::find(names.begin(), names.end(), net) == names.end()) names.push_back(net);
+    }
+
+    auto repair = [&](LocalBlockerPadRecord& rec) -> std::string {
+        int pad_id = -1;
+        for (std::size_t i = 0; i < b_.pads.size(); ++i) {
+            const Pad& pad = b_.pads[i];
+            if (pad.ref + "-" + pad.pin != rec.pad) continue;
+            if (pad_id >= 0) return "ambiguous_pad";
+            pad_id = static_cast<int>(i);
+        }
+        if (pad_id < 0) return "unknown_pad";
+        const Pad& pad = b_.pads[pad_id];
+        const int target = pad.net;
+        if (target < 0) return "no_net";
+        const Net& net = b_.nets[target];
+        rec.net = net.name;
+        if (!local_blocker_eligible(target)) return "protected_target";
+        if (res.nets[target].complete()) return "already_complete";
+        const auto pos = std::find(net.pads.begin(), net.pads.end(), pad_id);
+        if (pos == net.pads.end() || plans_[target].off(pos - net.pads.begin())) return "off_board";
+        const int pad_k = static_cast<int>(pos - net.pads.begin());
+
+        std::vector<int> blockers;
+        for (const auto& name : rec.blockers) {
+            const int n = b_.net_index(name);
+            if (n < 0) return "unknown_blocker";
+            if (n == target || !local_blocker_eligible(n) || states_[n].conns.empty()) continue;
+            blockers.push_back(n);
+        }
+        if (blockers.empty()) return "no_movable_blocker";
+        if (blockers.size() >= kMaxConflictZoneNets) return "too_many_blockers";
+
+        const int x = to_cx(pad.pos.x), y = to_cy(pad.pos.y);
+        const long long limit = std::min(end, cx.expansions + 240'000);
+        std::string reason = "outside_box";
+        const std::span<const int> all(blockers);
+        const std::size_t trials = all.size() == 1 ? 1 : all.size() + 1;
+        for (std::size_t i = 0; i < trials; ++i) {
+            const auto group = i < all.size() ? all.subspan(i, 1) : all;
+            for (double radius : {600.0, 1500.0}) {
+                if (stop() || cx.expansions >= limit) return "budget_exhausted";
+                const int margin = reach_cells_ + detail::ceil_to_cell(radius / g_);
+                const int box[4] = {std::max(0, x - margin), std::max(0, y - margin),
+                                    std::min(nx_ - 1, x + margin), std::min(ny_ - 1, y + margin)};
+                const std::size_t mark = undo_.size();
+                std::vector<int> order{target};
+                for (int n : group) {
+                    auto& st = states_[n];
+                    std::vector<Conn> kept;
+                    local_rip_conns(n, st, box, kept);
+                    if (kept == st.conns) continue;
+                    change_begin(cx, n);
+                    st.conns = std::move(kept);
+                    st.routed = routed_count_from_state(n, st);
+                    stamp_net(n, +1);
+                    order.push_back(n);
+                }
+                if (order.size() == 1) continue;
+                ++stats.attempts;
+                ConflictZone zone;
+                for (int n : order) {
+                    if (stop() || cx.expansions >= limit) {
+                        reason = "budget_exhausted";
+                        break;
+                    }
+                    // Route the open pad first. Each subsequent search sees the new copper.
+                    const auto& st = states_[n];
+                    const auto before = pad_components(n, st);
+                    const long long cap = std::min(80'000LL, limit - cx.expansions);
+                    change_begin(cx, n);
+                    const auto& seed = undo_.back().st.conns;
+                    int merges = 0;
+                    cx.conflict_end = cx.expansions + cap;
+                    const bool ok = reconnect_multi_tree(cx, n, seed, before, st.routed, true, cap, false,
+                                                         true, box, merges, /*clip_to_focus=*/false,
+                                                         /*first_pad=*/n == target ? pad_k : -1);
+                    cx.conflict_end = 0;
+                    stamp_net(n, +1);
+                    const int required = res.nets[n].connections;
+                    if (!ok || st.routed != required || !clean_since(cx, mark)) {
+                        reason = n == target ? "open_pad_no_path" : "blocker_reroute_failed";
+                        break;
+                    }
+                    NetRoute route;
+                    export_copper(n, st, route);
+                    zone.nets.push_back({n, {{0, std::move(route.wires), std::move(route.vias), required}}, required});
+                }
+                if (stop()) {
+                    reason = "budget_exhausted";
+                } else if (zone.nets.size() == order.size()) {
+                    // The verifier checks all pad contacts and clearance at SES precision.
+                    const auto solution = solve_conflict_zone(b_, raw_opt_, zone);
+                    if (solution.status == ConflictSatStatus::Sat &&
+                        certify_and_apply_conflict_solution(b_, raw_opt_, zone, solution, res, false).committed) {
+                        undo_.resize(mark);
+                        ++stats.verified_recoveries;
+                        return "connected";
+                    }
+                    reason = "verify_failed";
+                }
+                undo_to(cx, mark);
+                ++stats.rollbacks;
+            }
+        }
+        return reason;
+    };
+    for (auto& rec : stats.pads) {
+        const long long before = cx.expansions;
+        rec.status = repair(rec);
+        rec.expansions = cx.expansions - before;
+    }
+    stats.expansions = cx.expansions - start;
+    res.local_blocker_repair = std::move(stats);
 }
 
 // MC10 Track B. The first complete route for the open net can cross other nets.
@@ -4040,9 +4188,8 @@ std::vector<BareBoardObstacle> GridRouter::explain_bare_board_obstacles(int net,
                                 if (vdrill > 0.0 && it.drill > 0.0 &&
                                     norm(pos - it.shape.a) <= (vdrill + it.drill) * 0.5 + opt_.hole_to_hole_um + pad_extra + 1e-6) {
                                     push_unique(blockers, tbl.item_to_obj[static_cast<std::size_t>(i)]);
-                                } else if (it.pad_hole && vdrill > 0.0 && d <= need_h2h) {
-                                    push_unique(blockers, tbl.via_in_pad_obj);
-                                } else if (it.multilayer && d <= need_ml) {
+                                } else if ((it.pad_hole && vdrill > 0.0 && d <= need_h2h) ||
+                                           (it.multilayer && d <= need_ml)) {
                                     push_unique(blockers, tbl.via_in_pad_obj);
                                 }
                                 return;

@@ -297,6 +297,8 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    // Each pair gives the pad name and the net that blocks its exit.
+    std::vector<std::pair<std::string, std::string>> local_blockers;
     // Plan item 228: grow the window of each bounded UNSAT core until a route exists,
     // the window limit is reached, or the bare board has no path. Off by default.
     bool core_grow = false;
@@ -1244,6 +1246,24 @@ struct CoreGrowStats {
     bool operator==(const CoreGrowStats&) const = default;
 };
 
+struct LocalBlockerPadRecord {
+    std::string net;
+    std::string pad;
+    std::string status;
+    std::vector<std::string> blockers;
+    long long expansions = 0;
+    bool operator==(const LocalBlockerPadRecord&) const = default;
+};
+
+struct LocalBlockerRepairStats {
+    int attempts = 0;
+    int verified_recoveries = 0;
+    int rollbacks = 0;
+    long long expansions = 0;
+    std::vector<LocalBlockerPadRecord> pads;
+    bool operator==(const LocalBlockerRepairStats&) const = default;
+};
+
 struct RouteStageHash {
     std::string stage;
     int pass = 0;
@@ -1357,6 +1377,7 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    LocalBlockerRepairStats local_blocker_repair;
     CoreGrowStats core_grow;
     ClearPathRecoveryStats clear_path_recovery;
     GndConegotiateStats gnd_conegotiate;
