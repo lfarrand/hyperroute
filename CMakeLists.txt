@@ -589,8 +589,27 @@ if(KR_BUILD_GUI)
   if(WIN32)
     target_sources(hyperroute-gui PRIVATE src/gui_icon.rc)
     target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
+  elseif(APPLE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    find_program(KR_ICONUTIL iconutil REQUIRED)
+    set(kr_iconset "${CMAKE_CURRENT_BINARY_DIR}/HyperRoute.iconset")
+    set(kr_icns "${CMAKE_CURRENT_BINARY_DIR}/HyperRoute.icns")
+    add_custom_command(OUTPUT "${kr_icns}"
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gui_icon.py" --iconset "${kr_iconset}"
+      COMMAND "${KR_ICONUTIL}" -c icns -o "${kr_icns}" "${kr_iconset}"
+      DEPENDS tools/gui_icon.py
+      VERBATIM)
+    target_sources(hyperroute-gui PRIVATE "${kr_icns}")
+    set_source_files_properties("${kr_icns}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(hyperroute-gui PROPERTIES
+      MACOSX_BUNDLE TRUE
+      MACOSX_BUNDLE_BUNDLE_NAME HyperRoute
+      MACOSX_BUNDLE_GUI_IDENTIFIER com.github.lfarrand.hyperroute.gui
+      MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_ICON_FILE HyperRoute.icns)
   endif()
-  install(TARGETS hyperroute-gui RUNTIME DESTINATION bin)
+  install(TARGETS hyperroute-gui RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT GUI)
 endif()
 
 if(KR_REPRODUCIBLE_BUILD)

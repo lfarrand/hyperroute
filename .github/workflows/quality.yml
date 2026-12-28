@@ -65,7 +65,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y "${packages[@]}"
           fi
-      - name: Check changed C++ files
+      - name: Check the GUI and changed C++ files
         shell: bash
         run: |
           # On pull_request, HEAD is the test merge commit and HEAD^1 is the base commit.
@@ -77,18 +77,18 @@ jobs:
           fi
           git diff --name-only -z --diff-filter=ACMRT "$base" HEAD -- \
             'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' 'tests/*.hpp' \
-            ':!src/step_height.cpp' > changed
+            ':(exclude)src/gui_*.cpp' ':(exclude)src/step_height.cpp' > changed
           mapfile -d '' -t files < changed
+          gui=(src/gui_*.cpp)
           clang-tidy-18 --verify-config --config-file=.clang-tidy
-          if (( ${#files[@]} == 0 )); then
-            echo "No C++ files changed."
-            exit 0
-          fi
           cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DKR_BUILD_GUI=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           python3 tools/clang_tidy_db.py --root . --db build/compile_commands.json \
-            --out build/clang-tidy/compile_commands.json -- "${files[@]}"
-          clang-tidy-18 -p build/clang-tidy "${files[@]}"
+            --out build/clang-tidy/compile_commands.json -- "${gui[@]}" "${files[@]}"
+          clang-tidy-18 -p build/clang-tidy --warnings-as-errors='*' "${gui[@]}"
+          if (( ${#files[@]} )); then
+            clang-tidy-18 -p build/clang-tidy "${files[@]}"
+          fi
 
   hardened:
     if: github.event_name != 'schedule'

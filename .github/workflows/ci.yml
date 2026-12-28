@@ -140,8 +140,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Ensure Ninja
-        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Install Ninja and GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libglfw3-dev libgl-dev
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -150,7 +152,7 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_COVERAGE=ON
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_COVERAGE=ON -DKR_BUILD_GUI=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build --parallel 4
@@ -159,6 +161,10 @@ jobs:
           set -euo pipefail
           mkdir -p build/prof
           export LLVM_PROFILE_FILE="$PWD/build/prof/%p-%m.profraw"
+          # The headless ImGui tests open boards by name in CTest's fixture directory.
+          unset DISPLAY WAYLAND_DISPLAY
+          (cd tests/fixtures && ../../build/tests/kr_gui_tests)
+          build/hyperroute-gui --version
           pids=()
           for i in 0 1 2 3; do
             build/tests/kr_tests --order rand --rng-seed 1 --shard-index "$i" --shard-count 4 \
@@ -185,14 +191,23 @@ jobs:
           LLVM_COV=$([ -x "$LLVM_BIN/llvm-cov" ] && echo "$LLVM_BIN/llvm-cov" || command -v llvm-cov)
           test -n "$LLVM_PROFDATA" && test -n "$LLVM_COV"
           "$LLVM_PROFDATA" merge -sparse build/prof/*.profraw -o build/coverage.profdata
-          "$LLVM_COV" report build/tests/kr_tests -object build/hyperroute \
+          objects=(build/tests/kr_tests -object build/hyperroute -object build/tests/kr_gui_tests -object build/hyperroute-gui)
+          "$LLVM_COV" report "${objects[@]}" \
             -instr-profile=build/coverage.profdata src include
-          "$LLVM_COV" export --summary-only build/tests/kr_tests -object build/hyperroute \
+          "$LLVM_COV" export --summary-only "${objects[@]}" \
             -instr-profile=build/coverage.profdata src include > build/coverage-summary.json
           python3 - build/coverage-summary.json <<'PY'
           import json, sys
+          from pathlib import Path
           with open(sys.argv[1], encoding="utf-8") as f:
-              s = json.load(f)["data"][0]["totals"]["lines"]
+              data = json.load(f)["data"][0]
+          files = {Path(f["filename"]).resolve(): f["summary"]["lines"] for f in data["files"]}
+          missing = set(Path("src").resolve().glob("gui_*.cpp")) - files.keys()
+          if missing:
+              sys.exit(f"FAIL: GUI sources missing from coverage: {sorted(p.name for p in missing)}")
+          if not files[Path("src/gui_app.cpp").resolve()]["covered"]:
+              sys.exit("FAIL: the GUI tests did not cover gui_app.cpp")
+          s = data["totals"]["lines"]
           pct = s["percent"]
           print(f"Line coverage (src + include): {s['covered']}/{s['count']} ({pct:.2f}%)")
           if pct < 90.0:

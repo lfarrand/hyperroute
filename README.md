@@ -83,6 +83,8 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 
 Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dear ImGui sources in `third_party/imgui` (no network download). Linux and macOS builds require local `glfw3` and `OpenGL` development packages. See the user guide for GUI themes, search, presets, and live runs.
 
+On macOS the GUI build also uses Python 3 and Apple's `iconutil` to create the icon in `build/hyperroute-gui.app`. The router stays separate. To start the GUI with this router, run `open build/hyperroute-gui.app --args --router "$PWD/build/hyperroute"`.
+
 Select **View schematic** to open a root `.kicad_sch` file. The read-only viewer shows each sheet instance and its pins.
 
 Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.

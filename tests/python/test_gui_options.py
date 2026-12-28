@@ -4,6 +4,7 @@
 and every CLI flag declared in src/gui_options.cpp is a real option parsed by src/cli.cpp."""
 import io
 import os
+from pathlib import Path
 import re
 import struct
 import sys
@@ -55,6 +56,36 @@ class GuiOptionCatalogSync(unittest.TestCase):
 
 
 class GuiAppIconSync(unittest.TestCase):
+    def test_macos_iconset_has_each_standard_and_retina_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d, "HyperRoute.iconset")
+            self.assertEqual(gi.main(["--iconset", str(path)]), 0)
+            expected = {f"icon_{size}x{size}{suffix}.png": size * scale
+                        for size in (16, 32, 128, 256, 512) for suffix, scale in (("", 1), ("@2x", 2))}
+            self.assertEqual({p.name for p in path.iterdir()}, set(expected))
+            for name, pixels in expected.items():
+                png = (path / name).read_bytes()
+                self.assertTrue(png.startswith(gi.PNG_SIGNATURE), name)
+                self.assertEqual(struct.unpack_from(">II", png, 16), (pixels, pixels), name)
+            self.assertEqual((path / "icon_16x16.png").read_bytes(), gi.png_bytes(16))
+
+    def test_release_checks_the_installed_macos_icon(self):
+        cmake = Path(ROOT, "CMakeLists.txt").read_text(encoding="utf-8")
+        for rule in ("MACOSX_BUNDLE TRUE", "MACOSX_BUNDLE_ICON_FILE HyperRoute.icns",
+                     "MACOSX_PACKAGE_LOCATION Resources", "BUNDLE DESTINATION . COMPONENT GUI",
+                     '"${KR_ICONUTIL}" -c icns', "DEPENDS tools/gui_icon.py"):
+            self.assertIn(rule, cmake)
+        release = Path(ROOT, ".github/workflows/release.yml").read_text(encoding="utf-8")
+        build = release.split("\n  build:\n", 1)[1].split("\n  verify:\n", 1)[0]
+        self.assertIn("os: macos-latest", build)
+        self.assertIn("brew install glfw", build)
+        self.assertIn("gui=ON", build)
+        self.assertIn('-DKR_BUILD_GUI="$gui"', build)
+        for check in ('cmake --install "$build" --component GUI', "hyperroute-gui.app/Contents",
+                      "plutil -extract CFBundleIconFile", "$contents/Resources/HyperRoute.icns",
+                      'cmp "$build/HyperRoute.icns" "$icon"', "iconutil -c iconset"):
+            self.assertIn(check, build)
+
     def test_committed_ico_matches_generator(self):
         ico_path = os.path.join(ROOT, "src", "gui_icon.ico")
         with open(ico_path, "rb") as f:

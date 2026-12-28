@@ -17,6 +17,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - CMakeLists.txt
+      - tools/gui_icon.py
+      - tests/python/test_gui_options.py
       - tools/check_release_zip.py
       - tools/check_reproducible.py
       - tools/check_version.py
@@ -129,12 +132,36 @@ jobs:
               -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}" \
               -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
           else
+            gui=OFF
+            if [ "${{ runner.os }}" = "macOS" ]; then
+              brew list --versions glfw >/dev/null || brew install glfw
+              gui=ON
+            fi
             cmake -S "${{ matrix.src_dir }}" -B "${{ matrix.build_dir }}" -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON \
+              -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON -DKR_BUILD_GUI="$gui" \
               -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}"
           fi
           cmake --build "${{ matrix.build_dir }}" --parallel 4
           ctest --test-dir "${{ matrix.build_dir }}" --output-on-failure --parallel 8 -E python
+      - name: Verify the installed macOS app and its icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          build="${{ matrix.build_dir }}"
+          cmake --install "$build" --component GUI --prefix "$RUNNER_TEMP/stage"
+          contents="$RUNNER_TEMP/stage/hyperroute-gui.app/Contents"
+          plist="$contents/Info.plist"
+          plutil -lint "$plist"
+          test "$(plutil -extract CFBundleIconFile raw -o - "$plist")" = HyperRoute.icns
+          test "$(plutil -extract CFBundleExecutable raw -o - "$plist")" = hyperroute-gui
+          "$contents/MacOS/hyperroute-gui" --version
+          icon="$contents/Resources/HyperRoute.icns"
+          cmp "$build/HyperRoute.icns" "$icon"
+          iconutil -c iconset -o "$RUNNER_TEMP/check.iconset" "$icon"
+          for png in "$build"/HyperRoute.iconset/*.png; do
+            test -s "$RUNNER_TEMP/check.iconset/$(basename "$png")"
+          done
       - name: Package deterministic release archives
         shell: bash
         run: |
