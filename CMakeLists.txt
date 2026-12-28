@@ -515,6 +515,10 @@ target_link_libraries(kr_drc_refill_repair PRIVATE kr_core)
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)
 
+# Item 257 is a separate study. Build only on request.
+add_executable(kr_pin_permutation EXCLUDE_FROM_ALL tools/pin_permutation.cpp)
+target_link_libraries(kr_pin_permutation PRIVATE kr_core)
+
 if(KR_BUILD_GUI)
   set(KR_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
   set(KR_IMGUI_SOURCES
