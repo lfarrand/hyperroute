@@ -254,6 +254,7 @@ add_library(kr_core STATIC
   src/native_shell.cpp
   src/native_menus.cpp
   src/native_dialogs.cpp
+  src/os_accessibility.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp

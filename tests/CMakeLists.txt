@@ -234,6 +234,7 @@ add_executable(kr_tests
   test_native_shell.cpp
   test_native_menus.cpp
   test_native_dialogs.cpp
+  test_os_accessibility.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
