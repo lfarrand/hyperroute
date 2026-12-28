@@ -2075,13 +2075,31 @@ static uint64_t source_set_hash(const std::vector<int>& sources) {
     return h.h;
 }
 
+namespace {
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4324)  // Keep the worker counters on separate cache lines.
+#endif
+struct alignas(64) FheurShardWork {
+    std::vector<detail::ShardedSearchState::SiteWrite> site_writes;
+    long long exact_checks = 0;
+    long long edge_lookups = 0;
+    long long edge_misses = 0;
+    long long via_checks = 0;
+};
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
+static_assert(alignof(FheurShardWork) == 64);
+}  // namespace
+
 template <bool Paged>
 bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0,
                                                 int rx1, int ry1, bool fine_stage, detail::SingleCcdPool* par_pool) {
     const Ctx::HCacheKey key = make_hcache_key(cx, net, rx0, ry0, rx1, ry1, fine_stage);
     const uint64_t src_hash = source_set_hash(sources);
     auto decode_fn = [this](int n, int& l, int& x, int& y) { decode(n, l, x, y); };
-    if (cx.hcache_valid && cx.hcache_key == key) {
+    if (cx.hcache_valid && cx.hcache_key == key && (!fine_stage || cx.hcache_source_hash == src_hash)) {
         const bool exh = fine_stage ? cx.fheur.exhausted() : cx.heur.exhausted();
         if (exh) {
             return fine_stage ? cx.fheur.any_source_reachable(sources, decode_fn)
@@ -2096,7 +2114,7 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
         const auto& ckey = fine_stage ? cx.fheur_mono_key : cx.heur_mono_key;
         const uint64_t csrc = fine_stage ? cx.fheur_mono_src_hash : cx.heur_mono_src_hash;
         const bool exh = fine_stage ? cx.fheur.exhausted() : cx.heur.exhausted();
-        if (mvalid && detail::can_reuse_monotonic(mkey, ckey, exh, src_hash, csrc)) {
+        if (mvalid && detail::can_reuse_monotonic(mkey, ckey, exh, src_hash, csrc, fine_stage)) {
             if (fine_stage) ++cx.fheur_mono_hits;
             else ++cx.heur_mono_hits;
             if (exh) {
@@ -2268,13 +2286,6 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
             using ParState = detail::ShardedSearchState;
             constexpr int kShards = ParState::kShards;
             if (!cx.par_state) cx.par_state = std::make_unique<ParState>();
-            struct FheurShardWork {
-                std::vector<ParState::SiteWrite> site_writes;
-                long long exact_checks = 0;
-                long long edge_lookups = 0;
-                long long edge_misses = 0;
-                long long via_checks = 0;
-            };
             std::array<FheurShardWork, kShards> swork{};
             SiteRec* const sites_flat_mut = Paged ? nullptr : cx.sites.flat_data();
             const uint32_t sgen = cx.search_gen;
@@ -2927,7 +2938,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                                                     cx.heur_mono_src_hash);
         mono_fine_ready = stage2_pending && cx.fheur_mono_valid &&
                           detail::can_reuse_monotonic(mkey, cx.fheur_mono_key, cx.fheur.exhausted(), src_hash,
-                                                      cx.fheur_mono_src_hash);
+                                                      cx.fheur_mono_src_hash, true);
     }
     if (!Contract && use_heur && (active_trigger == 0 || cache_hit_ready || mono_b4_ready)) {
         if (!activate_coarse_heuristic_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, false)) {
@@ -4689,7 +4700,10 @@ void GridRouter::mark_net_terms(Ctx& cx, int net) {
     clear_own_sites(cx);
     clear_flag(cx, cx.marked_necks, kFlagNeck);
     cx.marks_net = net;
+    // A stolen task must see the same caches as one run on a fresh worker.
     cx.hcache_valid = false;
+    cx.heur_mono_valid = false;
+    cx.fheur_mono_valid = false;
     if (!cx.hterm_sq.empty()) {
         if (++cx.hterm_gen == 0) {
             std::fill(cx.hterm_sq.begin(), cx.hterm_sq.end(), 0);
@@ -6337,7 +6351,8 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
     for (int n : tree) {
         int c = cnode(n);
         cx.cgoal[c] = cx.cgoal_gen;
-        gb.add(Vec2{static_cast<double>(node_x(n) / cf_), static_cast<double>(node_y(n) / cf_)});
+        const int gx = node_x(n) / cf_, gy = node_y(n) / cf_;
+        gb.add(Vec2{static_cast<double>(gx), static_cast<double>(gy)});
     }
     auto h = [&gb](int X, int Y) {
         const double dx = std::max(0.0, std::max(gb.x0 - X, X - gb.x1));
@@ -7108,6 +7123,7 @@ namespace kr::detail {
 std::vector<int> detect_local_ccd_cpus(int max_cores) {
     std::vector<int> cpus;
 #ifdef _WIN32
+    if (GetActiveProcessorGroupCount() != 1) return cpus;
     PROCESSOR_NUMBER pn{};
     GetCurrentProcessorNumberEx(&pn);
     const WORD my_group = pn.Group;

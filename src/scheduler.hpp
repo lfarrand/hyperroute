@@ -68,7 +68,15 @@ class WorkerPool {
     std::size_t workers() const { return slots_.size(); }
     // Configure L3 / CCD processor domains for spatial job-domain scheduling (plan item 80).
     // Call between runs (while no wave is active).
-    void configure_domains(detail::CcdTopology topo) {
+    void configure_domains(detail::CcdTopology topo, bool pin_workers = false) {
+        // Affinity changes need explicit opt-in. The default also preserves an
+        // external main-thread pin and the process-wide masks of its workers.
+        topo.affinity_clean = topo.affinity_clean && pin_workers;
+        // Equal shares of jobs and workers require equal domain capacities.
+        if (topo.multi_domain() && std::any_of(topo.domains.begin(), topo.domains.end(), [&](const auto& d) {
+                return d.group != topo.domains.front().group || d.logical_cpus != topo.domains.front().logical_cpus;
+            }))
+            topo = {};
         topology_ = std::move(topo);
         const bool active_multi = topology_.multi_domain() && slots_.size() >= 2;
         const std::size_t dcount = active_multi ? topology_.domain_count() : 1u;
@@ -105,6 +113,7 @@ class WorkerPool {
         for (const auto& s : slots_) n += s->cross_domain_steals;
         return n;
     }
+    std::size_t spatial_runs() const noexcept { return spatial_runs_; }
     long long tasks_run(std::size_t worker) const { return slots_[worker]->tasks; }
     // Seconds worker `worker` has spent inside tasks (wall clock: informative only).
     double busy_seconds(std::size_t worker) const { return slots_[worker]->busy_s; }
@@ -141,6 +150,7 @@ class WorkerPool {
                 Deal::Spread, 0);
             return;
         }
+        ++spatial_runs_;
         execute_run(
             active, /*spatial_domains=*/true, [&] { deal_domain_buckets(buckets, active); },
             std::forward<Task>(task), std::forward<Stop>(stop));
@@ -388,6 +398,7 @@ class WorkerPool {
 
     std::vector<std::unique_ptr<Slot>> slots_;
     detail::CcdTopology topology_;
+    std::size_t spatial_runs_ = 0;
     std::uint64_t domain_gen_ = 0;
     // The run under way. Set by run() before any worker is woken (a worker reads them after
     // taking its wake_m, which run() took after writing them).

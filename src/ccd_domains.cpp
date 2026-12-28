@@ -49,7 +49,9 @@ CcdTopology build_l3_topology(const std::vector<std::pair<uint16_t, uint64_t>>& 
     std::vector<uint64_t> unique_raw;
     unique_raw.reserve(raw_l3_masks.size());
     for (const auto& [grp, mask] : raw_l3_masks) {
-        if (grp == proc_group && mask != 0) unique_raw.push_back(mask);
+        if (mask == 0) continue;
+        if (grp != proc_group) return make_unified_fallback(proc_group, proc_mask);
+        unique_raw.push_back(mask);
     }
     if (unique_raw.empty()) return make_unified_fallback(proc_group, proc_mask);
 
@@ -108,6 +110,13 @@ CcdTopology detect_l3_domains() {
     if (!GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) || proc_mask == 0) {
         return make_unified_fallback(my_group, 0);
     }
+
+    // SetThreadAffinityMask addresses only the calling thread's processor group.
+    // Leave all threads under OS control on multi-group or explicitly pinned runs.
+    GROUP_AFFINITY thread_mask{};
+    if (GetActiveProcessorGroupCount() != 1 || !GetThreadGroupAffinity(GetCurrentThread(), &thread_mask) ||
+        thread_mask.Group != my_group || thread_mask.Mask != proc_mask)
+        return make_unified_fallback(my_group, static_cast<uint64_t>(proc_mask));
 
     DWORD len = 0;
     GetLogicalProcessorInformationEx(RelationCache, nullptr, &len);
@@ -185,9 +194,9 @@ std::vector<std::vector<std::size_t>> partition_spatial_jobs(const std::vector<S
         if (lo >= hi || d_lo >= d_hi) return;
         const std::size_t dn = d_hi - d_lo;
         if (dn == 1) {
-            auto b = work.begin() + static_cast<std::ptrdiff_t>(lo);
-            auto e = work.begin() + static_cast<std::ptrdiff_t>(hi);
-            sort_lpt(b, e);
+            auto first = work.begin() + static_cast<std::ptrdiff_t>(lo);
+            auto last = work.begin() + static_cast<std::ptrdiff_t>(hi);
+            sort_lpt(first, last);
             auto& dst = buckets[d_lo];
             dst.reserve(hi - lo);
             for (std::size_t i = lo; i < hi; ++i) dst.push_back(work[i].index);
@@ -216,14 +225,14 @@ std::vector<std::vector<std::size_t>> partition_spatial_jobs(const std::vector<S
             split_x = span_x >= span_y;
         }
 
-        auto b = work.begin() + static_cast<std::ptrdiff_t>(lo);
-        auto e = work.begin() + static_cast<std::ptrdiff_t>(hi);
+        auto first = work.begin() + static_cast<std::ptrdiff_t>(lo);
+        auto last = work.begin() + static_cast<std::ptrdiff_t>(hi);
         if (split_x) {
-            std::sort(b, e, [](const SpatialJob& a, const SpatialJob& b) {
+            std::sort(first, last, [](const SpatialJob& a, const SpatialJob& b) {
                 return std::tie(a.cx, a.cy, a.index) < std::tie(b.cx, b.cy, b.index);
             });
         } else {
-            std::sort(b, e, [](const SpatialJob& a, const SpatialJob& b) {
+            std::sort(first, last, [](const SpatialJob& a, const SpatialJob& b) {
                 return std::tie(a.cy, a.cx, a.index) < std::tie(b.cy, b.cx, b.index);
             });
         }
@@ -247,7 +256,7 @@ std::vector<std::vector<std::size_t>> partition_spatial_jobs(const std::vector<S
 
 uint64_t apply_domain_affinity(const CcdDomain& domain, bool enabled) noexcept {
 #ifdef _WIN32
-    if (!enabled || domain.mask == 0) return 0;
+    if (!enabled || domain.mask == 0 || domain.group != 0 || GetActiveProcessorGroupCount() != 1) return 0;
     const DWORD_PTR mask = static_cast<DWORD_PTR>(domain.mask);
     if (mask == 0) return 0;
     return static_cast<uint64_t>(SetThreadAffinityMask(GetCurrentThread(), mask));

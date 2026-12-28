@@ -99,7 +99,7 @@ struct MonotonicHeurKey {
 
 inline bool can_reuse_monotonic(const MonotonicHeurKey& cur, const MonotonicHeurKey& cached,
                                 bool cached_exhausted, uint64_t cur_src_hash,
-                                uint64_t cached_src_hash) noexcept {
+                                uint64_t cached_src_hash, bool fine_stage = false) noexcept {
     if (cur.net != cached.net) return false;
     if (cur.goal_hash != cached.goal_hash) return false;
     if (cur.weighted || cached.weighted) return false;
@@ -119,143 +119,11 @@ inline bool can_reuse_monotonic(const MonotonicHeurKey& cur, const MonotonicHeur
     if (cached.use_margin && !cur.use_margin) return false;
     if (cached.pres < 0.0f || cur.pres < 0.0f) return false;
     if (!cur.hard && cur.pres < cached.pres) return false;
-    if (!cached_exhausted && cur_src_hash != cached_src_hash) return false;
+    // Hard via checks can waive a margin-only penalty. Fine fields also admit
+    // barred source cells, even when the previous search exhausted its window.
+    if (fine_stage && !cached.hard && cached.use_margin && cur.hard) return false;
+    if ((fine_stage || !cached_exhausted) && cur_src_hash != cached_src_hash) return false;
     return true;
-}
-
-// -----------------------------------------------------------------------------
-// Segmented (min, +) horizontal and active-tile relaxation (plan item 79, Step MC7)
-// -----------------------------------------------------------------------------
-// Exact branch-free segmented (min, +) horizontal relaxation along a row of `n` cells:
-//   L->R: d[x + 1] = min(d[x + 1], d[x] + w_right[x])
-//   R->L: d[x - 1] = min(d[x - 1], d[x] + w_left[x])
-// Blocked edges carry weight +inf and act as natural segment boundaries.
-// Returns true iff any entry of `d` strictly decreased.
-inline bool relax_row_min_plus_scalar(float* d, const float* w_right, const float* w_left, int n) noexcept {
-    bool changed = false;
-    for (int x = 0; x + 1 < n; ++x) {
-        const float cand = d[x] + w_right[x];
-        if (cand < d[x + 1]) {
-            d[x + 1] = cand;
-            changed = true;
-        }
-    }
-    for (int x = n - 1; x > 0; --x) {
-        const float cand = d[x] + w_left[x];
-        if (cand < d[x - 1]) {
-            d[x - 1] = cand;
-            changed = true;
-        }
-    }
-    return changed;
-}
-
-// Exact scalar row-to-row (min, +) relaxation: dst[i] = min(dst[i], src[i] + w[i]) for i in [0, n).
-inline bool relax_span_min_plus_scalar(float* dst, const float* src, const float* w, int n) noexcept {
-    bool changed = false;
-    for (int i = 0; i < n; ++i) {
-        const float cand = src[i] + w[i];
-        if (cand < dst[i]) {
-            dst[i] = cand;
-            changed = true;
-        }
-    }
-    return changed;
-}
-
-// Bit-identical SIMD-accelerated row-to-row (min, +) relaxation (pure IEEE-754 add + min, no FMA).
-inline bool relax_span_min_plus(float* dst, const float* src, const float* w, int n) noexcept {
-    bool changed = false;
-    int i = 0;
-#if defined(__AVX512F__)
-    for (; i + 16 <= n; i += 16) {
-        const __m512 s = _mm512_loadu_ps(src + i);
-        const __m512 ww = _mm512_loadu_ps(w + i);
-        const __m512 cur = _mm512_loadu_ps(dst + i);
-        const __m512 cand = _mm512_add_ps(s, ww);
-        const __mmask16 lt = _mm512_cmp_ps_mask(cand, cur, _CMP_LT_OQ);
-        if (lt != 0) {
-            _mm512_storeu_ps(dst + i, _mm512_mask_mov_ps(cur, lt, cand));
-            changed = true;
-        }
-    }
-#elif defined(__AVX2__)
-    for (; i + 8 <= n; i += 8) {
-        const __m256 s = _mm256_loadu_ps(src + i);
-        const __m256 ww = _mm256_loadu_ps(w + i);
-        const __m256 cur = _mm256_loadu_ps(dst + i);
-        const __m256 cand = _mm256_add_ps(s, ww);
-        const __m256 lt = _mm256_cmp_ps(cand, cur, _CMP_LT_OQ);
-        if (_mm256_movemask_ps(lt) != 0) {
-            _mm256_storeu_ps(dst + i, _mm256_blendv_ps(cur, cand, lt));
-            changed = true;
-        }
-    }
-#endif
-    for (; i < n; ++i) {
-        const float cand = src[i] + w[i];
-        if (cand < dst[i]) {
-            dst[i] = cand;
-            changed = true;
-        }
-    }
-    return changed;
-}
-
-// 8-direction edge weights for an h x w active tile (matching kDx/kDy direction order 0..7).
-// Each pointer addresses h * w floats (+inf for blocked/out-of-bounds edges).
-struct TileEdgeWeights {
-    std::array<const float*, 8> w{};
-};
-
-// One exact Gauss-Seidel bidirectional 8-connected (min, +) relaxation sweep over an h x w tile:
-//   - Down-sweep: segmented horizontal L->R/R->L on row y, then vectorized S/SE/SW into row y+1.
-//   - Up-sweep:   segmented horizontal L->R/R->L on row y, then vectorized N/NE/NW into row y-1.
-// Produces bit-for-bit identical distances across Scalar, AVX2, and AVX-512.
-inline bool relax_tile_min_plus_sweep(float* d, int w, int h, const TileEdgeWeights& ew,
-                                      bool use_simd = true) noexcept {
-    if (w <= 0 || h <= 0) return false;
-    auto span_fn = [use_simd](float* dst, const float* src, const float* wt, int n) noexcept -> bool {
-        return use_simd ? relax_span_min_plus(dst, src, wt, n) : relax_span_min_plus_scalar(dst, src, wt, n);
-    };
-    bool changed = false;
-    for (int y = 0; y < h; ++y) {
-        const int row = y * w;
-        if (relax_row_min_plus_scalar(d + row, ew.w[0] + row, ew.w[4] + row, w)) changed = true;
-        if (y + 1 < h) {
-            const int next = (y + 1) * w;
-            if (span_fn(d + next, d + row, ew.w[2] + row, w)) changed = true;
-            if (w > 1) {
-                if (span_fn(d + next + 1, d + row, ew.w[1] + row, w - 1)) changed = true;
-                if (span_fn(d + next, d + row + 1, ew.w[3] + row + 1, w - 1)) changed = true;
-            }
-        }
-    }
-    for (int y = h - 1; y >= 0; --y) {
-        const int row = y * w;
-        if (relax_row_min_plus_scalar(d + row, ew.w[0] + row, ew.w[4] + row, w)) changed = true;
-        if (y > 0) {
-            const int prev = (y - 1) * w;
-            if (span_fn(d + prev, d + row, ew.w[6] + row, w)) changed = true;
-            if (w > 1) {
-                if (span_fn(d + prev + 1, d + row, ew.w[7] + row, w - 1)) changed = true;
-                if (span_fn(d + prev, d + row + 1, ew.w[5] + row + 1, w - 1)) changed = true;
-            }
-        }
-    }
-    return changed;
-}
-
-// Iterate bidirectional tile (min, +) sweeps until fixed point (exact shortest paths inside tile).
-inline int solve_tile_min_plus(float* d, int w, int h, const TileEdgeWeights& ew, int max_iters = 0,
-                               bool use_simd = true) noexcept {
-    int iters = 0;
-    const int lim = max_iters > 0 ? max_iters : (w * h + 1);
-    while (iters < lim) {
-        ++iters;
-        if (!relax_tile_min_plus_sweep(d, w, h, ew, use_simd)) break;
-    }
-    return iters;
 }
 
 // -----------------------------------------------------------------------------
@@ -637,8 +505,14 @@ public:
         } else {
             high_water_bytes_ = std::max(retain_bytes, high_water_bytes);
         }
-        if (flat) cells_.init_flat(nl, nx, ny);
-        else cells_.init(nl, nx, ny);
+        if (flat) {
+            cells_ = {};
+            lines_per_row_ = (static_cast<std::size_t>(nx) + 7) / 8;
+            flat_.assign(lines_per_row_ * ny * nl, Line{});
+        } else {
+            flat_ = std::vector<Line>{};
+            cells_.init(nl, nx, ny);
+        }
         gen_ = 0;
         active_ = false;
         exhausted_ = false;
@@ -648,28 +522,28 @@ public:
         stop_f_u_ = 0;
     }
 
-    bool initialized() const { return !cells_.empty(); }
+    bool initialized() const { return !flat_.empty() || !cells_.empty(); }
     bool active() const { return active_; }
     bool exhausted() const { return exhausted_; }
     bool met_window_edge() const { return met_window_edge_; }
     float stop_f() const noexcept { return stop_f_; }
     uint32_t stop_f_units() const noexcept { return stop_f_u_; }
     std::size_t allocated_tiles() const noexcept { return cells_.allocated_tiles(); }
-    std::size_t table_bytes() const noexcept { return cells_.storage_bytes(); }
+    std::size_t table_bytes() const noexcept { return flat_.capacity() * sizeof(Line) + cells_.storage_bytes(); }
     std::size_t slab_bytes() const noexcept { return cells_.slab_bytes(); }
     std::size_t slab_allocs() const noexcept { return cells_.slab_allocs(); }
     std::size_t slab_frees() const noexcept { return cells_.slab_frees(); }
     std::size_t recycle_count() const noexcept { return cells_.recycle_count(); }
     float settled_distance(int l, int x, int y) const {
-        const Cell& c = cells_.get(l, x, y);
+        const Cell& c = flat_.empty() ? cells_.get(l, x, y) : flat_cell(l, x, y);
         return (c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled) ? c.d : kHeurInf;
     }
     uint32_t settled_distance_units(int l, int x, int y) const {
-        const Cell& c = cells_.get(l, x, y);
+        const Cell& c = flat_.empty() ? cells_.get(l, x, y) : flat_cell(l, x, y);
         return (c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled) ? std::bit_cast<uint32_t>(c.d) : kNoCost;
     }
     bool recycle() noexcept {
-        if (!cells_.is_flat() &&
+        if (flat_.empty() &&
             (cells_.allocated_tiles() >= recycle_tiles_ ||
              cells_.slab_bytes() > std::max(retain_bytes_, high_water_bytes_))) {
             cells_.recycle_warm(retain_bytes_, high_water_bytes_);
@@ -697,7 +571,7 @@ public:
                      const std::vector<std::array<float, 8>>& dir_step, DecodeFn&& decode_fn,
                      NodePassCostFn&& node_pass_cost, TrackEdgeOkFn&& track_edge_ok, NodeViaCostFn&& node_via_cost,
                      long long& expansions_out, long long max_expansions = 0) {
-        if (cells_.is_flat()) {
+        if (!flat_.empty()) {
             return build_units_impl<false>(goals, sources, rx0, ry0, rx1, ry1, no_track_layers, allow_vias, cap_mult,
                                            cap_add, dir_step, decode_fn, node_pass_cost, track_edge_ok, node_via_cost,
                                            expansions_out, max_expansions);
@@ -713,7 +587,7 @@ public:
                const std::vector<std::array<float, 8>>& dir_step, DecodeFn&& decode_fn,
                NodePassCostFn&& node_pass_cost, TrackEdgeOkFn&& track_edge_ok, NodeViaCostFn&& node_via_cost,
                long long& expansions_out, long long max_expansions = 0) {
-        if (cells_.is_flat()) {
+        if (!flat_.empty()) {
             return build_impl<false>(goals, sources, rx0, ry0, rx1, ry1, no_track_layers, allow_vias, cap_mult, cap_add,
                                      dir_step, decode_fn, node_pass_cost, track_edge_ok, node_via_cost, expansions_out,
                                      max_expansions);
@@ -736,7 +610,7 @@ public:
                         DecodeFn&& decode_fn, NodePassCostFn&& node_pass_cost, TrackEdgeOkFn&& track_edge_ok,
                         NodeViaCostFn&& node_via_cost, long long& expansions_out, long long max_expansions,
                         MasterSyncFn&& master_sync) {
-        if (cells_.is_flat()) {
+        if (!flat_.empty()) {
             return build_parallel_impl<false>(pool, goals, sources, rx0, ry0, rx1, ry1, no_track_layers, allow_vias,
                                               cap_mult, cap_add, dir_step, decode_fn, node_pass_cost, track_edge_ok,
                                               node_via_cost, expansions_out, max_expansions, master_sync);
@@ -762,7 +636,7 @@ public:
     inline float lookup_t([[maybe_unused]] int n, [[maybe_unused]] int l, int x, int y) const {
         const Cell& c = [&]() -> const Cell& {
             if constexpr (Paged) return cells_.get(l, x, y);
-            else return cells_.flat_data()[static_cast<std::size_t>(n)];
+            else return flat_cell(l, x, y);
         }();
         if ((c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) {
             const float v = c.d * kHeurRoundSlack - kHeurAbsSlack;
@@ -775,7 +649,7 @@ public:
     }
 
     inline float lookup(int l, int x, int y) const {
-        const Cell& c = cells_.get(l, x, y);
+        const Cell& c = flat_.empty() ? cells_.get(l, x, y) : flat_cell(l, x, y);
         if ((c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) {
             const float v = c.d * kHeurRoundSlack - kHeurAbsSlack;
             return v > 0.0f ? v : 0.0f;
@@ -790,7 +664,7 @@ public:
     inline uint32_t lookup_units_t([[maybe_unused]] int n, [[maybe_unused]] int l, int x, int y) const {
         const Cell& c = [&]() -> const Cell& {
             if constexpr (Paged) return cells_.get(l, x, y);
-            else return cells_.flat_data()[static_cast<std::size_t>(n)];
+            else return flat_cell(l, x, y);
         }();
         if ((c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) return std::bit_cast<uint32_t>(c.d);
         if (exhausted_) return kNoCost;
@@ -798,7 +672,7 @@ public:
     }
 
     inline uint32_t lookup_units(int l, int x, int y) const {
-        const Cell& c = cells_.get(l, x, y);
+        const Cell& c = flat_.empty() ? cells_.get(l, x, y) : flat_cell(l, x, y);
         if ((c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) return std::bit_cast<uint32_t>(c.d);
         if (exhausted_) return kNoCost;
         return unsettled_bound_units(stop_f_u_, box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_));
@@ -819,6 +693,21 @@ private:
 #pragma warning(push)
 #pragma warning(disable : 4324)  // intentional cache-line padding for false-sharing isolation
 #endif
+    // Node IDs keep the board stride. Only the storage rounds each row up to
+    // a whole number of eight-cell strips, the unit of shard ownership.
+    struct alignas(64) Line {
+        Cell cells[8];
+    };
+    static_assert(sizeof(Line) == 64);
+    std::vector<Line> flat_;
+    std::size_t lines_per_row_ = 0;
+
+    std::size_t line_index(int l, int x, int y) const {
+        return (static_cast<std::size_t>(l) * ny_ + y) * lines_per_row_ + (x >> 3);
+    }
+    Cell& flat_cell(int l, int x, int y) { return flat_[line_index(l, x, y)].cells[x & 7]; }
+    const Cell& flat_cell(int l, int x, int y) const { return flat_[line_index(l, x, y)].cells[x & 7]; }
+
     struct ParState {
         static constexpr int kShards = ShardedSearchState::kShards;
         static constexpr int kPopPerShard = 64;
@@ -842,6 +731,7 @@ private:
             std::array<std::vector<Cand>, kShards> inbox;
             std::array<PopRec, kPopPerShard> popped{};
             int n_popped = 0;
+            int quota = kPopPerShard;
             std::vector<PopRec> pending_exact;
             std::vector<ColdCell> cold_cells;
             uint64_t min_key = UINT64_MAX;
@@ -901,7 +791,6 @@ private:
         static constexpr int kDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
         static constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 
-        Cell* const cflat = Paged ? nullptr : cells_.flat_data();
 
         int marked_sources = 0;
         sx0_ = nx_;
@@ -918,7 +807,7 @@ private:
             sx1_ = std::max(sx1_, x);
             sy1_ = std::max(sy1_, y);
             if constexpr (Paged) cells_.mut(l, x, y).tag = g | kBitSrc;
-            else cflat[sn].tag = g | kBitSrc;
+            else flat_cell(l, x, y).tag = g | kBitSrc;
         }
         if (marked_sources == 0) return false;
 
@@ -929,7 +818,7 @@ private:
             if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
             Cell& c = [&]() -> Cell& {
                 if constexpr (Paged) return cells_.mut(l, x, y);
-                else return cflat[gn];
+                else return flat_cell(l, x, y);
             }();
             const bool cur = (c.tag & kGenMask) == g;
             if (cur && (c.tag & kBitSeen)) continue;
@@ -968,7 +857,6 @@ private:
             std::remove_reference_t<NodePassCostFn>* node_pass_cost;
             std::remove_reference_t<TrackEdgeOkFn>* track_edge_ok;
             std::remove_reference_t<NodeViaCostFn>* node_via_cost;
-            Cell* cflat;
             Cell* const* cdir;
             std::size_t ctx, ctpl;
             uint32_t g;
@@ -988,7 +876,6 @@ private:
         earg.node_pass_cost = &node_pass_cost;
         earg.track_edge_ok = &track_edge_ok;
         earg.node_via_cost = &node_via_cost;
-        earg.cflat = cflat;
         earg.cdir = cdir;
         earg.ctx = ctx;
         earg.ctpl = ctpl;
@@ -1016,7 +903,7 @@ private:
                 sh.met_edge = false;
                 sh.best_src_f = kHeurInf;
 
-                while (sh.n_popped < ParState::kPopPerShard) {
+                while (sh.n_popped < sh.quota) {
                     const uint64_t pk = sh.heap.peek_min();
                     if (pk == UINT64_MAX) break;
                     if (heap_f(pk) > cut_f) break;
@@ -1040,7 +927,7 @@ private:
                         tptr = ea.cdir[ltile + tid2d];
                         cv_ptr = tptr + off;
                     } else {
-                        cv_ptr = ea.cflat + v;
+                        cv_ptr = &self.flat_cell(l, x, y);
                     }
                     if ((cv_ptr->tag & (kGenMask | kBitSettled)) == (gen | kBitSettled)) continue;
                     bool dup = false;
@@ -1082,7 +969,7 @@ private:
                                     if (ut) cu_ptr = ut + PagedGrid3D<Cell>::tile_off(ux, uy);
                                 }
                             } else {
-                                cu_ptr = ea.cflat + u;
+                                cu_ptr = &self.flat_cell(l, ux, uy);
                             }
                             const bool cur = cu_ptr != nullptr && (cu_ptr->tag & kGenMask) == gen;
                             const float nd = du + drow[static_cast<std::size_t>(d)] * wv;
@@ -1113,7 +1000,7 @@ private:
                                     const Cell* ut = ea.cdir[utid];
                                     if (ut) cu_ptr = ut + off;
                                 } else {
-                                    cu_ptr = ea.cflat + u;
+                                    cu_ptr = &self.flat_cell(lu, x, y);
                                 }
                                 const bool cur = cu_ptr != nullptr && (cu_ptr->tag & kGenMask) == gen;
                                 if (cur && (cu_ptr->tag & kBitSeen) && nd >= cu_ptr->d) continue;
@@ -1142,7 +1029,9 @@ private:
                     const auto& pr = dst.popped[static_cast<std::size_t>(i)];
                     Cell& cv = [&]() -> Cell& {
                         if constexpr (Paged) return *self.cells_.try_get_mut_idx(static_cast<std::size_t>(pr.v));
-                        else return ea.cflat[pr.v];
+                        int l, x, y;
+                        (*ea.decode_fn)(pr.v, l, x, y);
+                        return self.flat_cell(l, x, y);
                     }();
                     cv.tag |= kBitSettled;
                     if (pr.fu > gmin_f) dst.pending_exact.push_back(pr);
@@ -1160,7 +1049,9 @@ private:
                     for (const auto& cand : ea.ps->shards[static_cast<std::size_t>(s)].inbox[static_cast<std::size_t>(d)]) {
                         Cell& cu = [&]() -> Cell& {
                             if constexpr (Paged) return *self.cells_.try_get_mut_idx(static_cast<std::size_t>(cand.u));
-                            else return ea.cflat[cand.u];
+                            int l, x, y;
+                            (*ea.decode_fn)(cand.u, l, x, y);
+                            return self.flat_cell(l, x, y);
                         }();
                         const bool cur = (cu.tag & kGenMask) == gen;
                         if (cur && (cu.tag & kBitSeen) && cand.nd >= cu.d) continue;
@@ -1188,7 +1079,7 @@ private:
                         if (pr.fu <= stop_f_) continue;
                         int l, x, y;
                         decode_fn(pr.v, l, x, y);
-                        Cell* cp = Paged ? cells_.try_get_mut(l, x, y) : (cflat + pr.v);
+                        Cell* cp = Paged ? cells_.try_get_mut(l, x, y) : &flat_cell(l, x, y);
                         if (!cp || (cp->tag & (kGenMask | kBitSettled)) != (g | kBitSettled)) continue;
                         if (cp->d + box_octile(x, y, sx0_, sy0_, sx1_, sy1_) > stop_f_) {
                             cp->tag &= ~kBitSettled;
@@ -1202,6 +1093,20 @@ private:
 
             earg.global_min_f = global_min_f;
             earg.cutoff_f = global_min_f + ParState::kDeltaF;
+            // Divide the remaining budget among eligible heaps in shard order.
+            // Reclaim unused slots next epoch. At least one eligible heap can pop.
+            int eligible = 0;
+            for (const auto& sh : ps.shards)
+                if (sh.min_key != UINT64_MAX && heap_f(sh.min_key) <= earg.cutoff_f) ++eligible;
+            long long remaining = max_expansions > 0 ? max_expansions - my_exp : kShards * ParState::kPopPerShard;
+            for (auto& sh : ps.shards) {
+                sh.quota = 0;
+                if (sh.min_key == UINT64_MAX || heap_f(sh.min_key) > earg.cutoff_f) continue;
+                sh.quota = static_cast<int>(std::min<long long>(ParState::kPopPerShard,
+                                                                remaining / eligible + (remaining % eligible != 0)));
+                remaining -= sh.quota;
+                --eligible;
+            }
             par_dispatch(phase12_fn, &earg);
 
             for (int s = 0; s < kShards; ++s) {
@@ -1263,8 +1168,6 @@ private:
         static constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
         heap_.clear();
 
-        Cell* const cflat = Paged ? nullptr : cells_.flat_data();
-
         int marked_sources = 0;
         sx0_ = nx_;
         sy0_ = ny_;
@@ -1280,7 +1183,7 @@ private:
             sx1_ = std::max(sx1_, x);
             sy1_ = std::max(sy1_, y);
             if constexpr (Paged) cells_.mut(l, x, y).tag = g | kBitSrc;
-            else cflat[sn].tag = g | kBitSrc;
+            else flat_cell(l, x, y).tag = g | kBitSrc;
         }
         if (marked_sources == 0) return false;
 
@@ -1291,7 +1194,7 @@ private:
             if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
             Cell& c = [&]() -> Cell& {
                 if constexpr (Paged) return cells_.mut(l, x, y);
-                else return cflat[gn];
+                else return flat_cell(l, x, y);
             }();
             const bool cur = (c.tag & kGenMask) == g;
             if (cur && (c.tag & kBitSeen)) continue;
@@ -1332,7 +1235,7 @@ private:
                 tptr = cdir[ltile + tid2d];
                 cv_ptr = tptr ? (tptr + off) : &cells_.mut_at_tid(ltile + tid2d, off);
             } else {
-                cv_ptr = cflat + v;
+                cv_ptr = &flat_cell(l, x, y);
             }
             Cell& cv = *cv_ptr;
             if ((cv.tag & (kGenMask | kBitSettled)) == (g | kBitSettled)) continue;
@@ -1389,7 +1292,7 @@ private:
                         cu.tag = g | (cur ? (cu.tag & kBitSrc) : 0u) | kBitSeen;
                         heap_.push(heap_key(nd + box_octile(ux, uy, sx0_, sy0_, sx1_, sy1_), u));
                     } else {
-                        Cell& cu = cflat[u];
+                        Cell& cu = flat_cell(l, ux, uy);
                         const bool cur = (cu.tag & kGenMask) == g;
                         const float nd = du + drow[static_cast<std::size_t>(d)] * wv;
                         if (cur && (cu.tag & kBitSeen) && nd >= cu.d) continue;
@@ -1423,7 +1326,7 @@ private:
                             cu.tag = g | (cur ? (cu.tag & kBitSrc) : 0u) | kBitSeen;
                             heap_.push(heap_key(nd + hs_xy, u));
                         } else {
-                            Cell& cu = cflat[u];
+                            Cell& cu = flat_cell(lu, x, y);
                             const bool cur = (cu.tag & kGenMask) == g;
                             if (cur && (cu.tag & kBitSeen) && nd >= cu.d) continue;
                             const bool u_src = cur && ((cu.tag & kBitSrc) != 0);
@@ -1471,8 +1374,6 @@ private:
         static constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
         heap_.clear();
 
-        Cell* const cflat = Paged ? nullptr : cells_.flat_data();
-
         int marked_sources = 0;
         sx0_ = nx_;
         sy0_ = ny_;
@@ -1488,7 +1389,7 @@ private:
             sx1_ = std::max(sx1_, x);
             sy1_ = std::max(sy1_, y);
             if constexpr (Paged) cells_.mut(l, x, y).tag = g | kBitSrc;
-            else cflat[sn].tag = g | kBitSrc;
+            else flat_cell(l, x, y).tag = g | kBitSrc;
         }
         if (marked_sources == 0) return false;
 
@@ -1499,7 +1400,7 @@ private:
             if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
             Cell& c = [&]() -> Cell& {
                 if constexpr (Paged) return cells_.mut(l, x, y);
-                else return cflat[gn];
+                else return flat_cell(l, x, y);
             }();
             const bool cur = (c.tag & kGenMask) == g;
             if (cur && (c.tag & kBitSeen)) continue;
@@ -1542,7 +1443,7 @@ private:
                 tptr = cdir[ltile + tid2d];
                 cv_ptr = tptr ? (tptr + off) : &cells_.mut_at_tid(ltile + tid2d, off);
             } else {
-                cv_ptr = cflat + v;
+                cv_ptr = &flat_cell(l, x, y);
             }
             Cell& cv = *cv_ptr;
             if ((cv.tag & (kGenMask | kBitSettled)) == (g | kBitSettled)) continue;
@@ -1609,7 +1510,7 @@ private:
                         const uint32_t f_u = add_cost(nd, box_octile_units(ux, uy, sx0_, sy0_, sx1_, sy1_));
                         heap_.push((static_cast<uint64_t>(f_u) << 32) | static_cast<uint32_t>(u));
                     } else {
-                        Cell& cu = cflat[u];
+                        Cell& cu = flat_cell(l, ux, uy);
                         const bool cur = (cu.tag & kGenMask) == g;
                         if (cur && (cu.tag & kBitSeen) && nd >= std::bit_cast<uint32_t>(cu.d)) continue;
                         const bool u_src = cur && ((cu.tag & kBitSrc) != 0);
@@ -1646,7 +1547,7 @@ private:
                                 cu.tag = g | (cur ? (cu.tag & kBitSrc) : 0u) | kBitSeen;
                                 heap_.push((static_cast<uint64_t>(f_u) << 32) | static_cast<uint32_t>(u));
                             } else {
-                                Cell& cu = cflat[u];
+                                Cell& cu = flat_cell(lu, x, y);
                                 const bool cur = (cu.tag & kGenMask) == g;
                                 if (cur && (cu.tag & kBitSeen) && nd >= std::bit_cast<uint32_t>(cu.d)) continue;
                                 const bool u_src = cur && ((cu.tag & kBitSrc) != 0);
@@ -1668,13 +1569,14 @@ private:
     }
 
     void next_gen() {
-        if (!cells_.is_flat() &&
+        if (flat_.empty() &&
             (cells_.allocated_tiles() >= recycle_tiles_ ||
              cells_.slab_bytes() > std::max(retain_bytes_, high_water_bytes_))) {
             cells_.recycle_warm(retain_bytes_, high_water_bytes_);
         }
         gen_ += 8u;
         if (gen_ == 0u) {
+            std::fill(flat_.begin(), flat_.end(), Line{});
             cells_.for_each_initialized_tile([](Cell* tile, std::size_t count) {
                 for (std::size_t i = 0; i < count; ++i) tile[i].tag = 0;
             });
