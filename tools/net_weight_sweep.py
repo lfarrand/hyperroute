@@ -33,14 +33,15 @@ PLAN = json.loads(PROTOCOL.read_bytes())
 ARMS = ["inferred", "equal"] + [
     f"{scale}:{role}" for role in PLAN["roles"] for scale in ("half", "double")
 ]
-# Item 178 counts legal moves separately from the designer's fixed edge connectors.
+# Only video retains the item 178 exception for fixed edge connectors.
+# The complete copper and courtyard checks now clear both findings on interf_u.
 PRIOR = ROOT / "bench/sweeps/2026-12-20_item178-demo-placement/results.json"
 require(digest(PRIOR) == "ac2aa149d60742b7158b562a7b7b0701f61d6249946f6a50604f6803c186cba6",
         "The item 178 placement record changed.")
 FIXED = {
     entry["board"]: entry["trials"]["all"]["candidates"]["inferred_s1"]["placer_summary"][
         "preexisting_fixed_violations"]
-    for entry in json.loads(PRIOR.read_bytes())["boards"]
+    for entry in json.loads(PRIOR.read_bytes())["boards"] if entry["board"] == "video"
 }
 
 
@@ -85,7 +86,7 @@ def validate(rows, selected=None, *, partial=False):
         for field in ("prepared", "reference", "placed", "session"):
             require(valid_hash(row.get(field)), f"{key} lacks a valid {field} hash.")
         require(row.get("placed") == row.get("repeat") and row.get("movable_legal") is True
-                and row.get("fixed_findings") in ([], FIXED[Path(board).name]),
+                and row.get("fixed_findings") in ([], FIXED.get(Path(board).name, [])),
                 f"{key} failed the placement check.")
         require(row.get("complete") is True and row.get("refill") is True
                 and row.get("kicad") == PLAN["kicad"], f"{key} lacks a complete route and DRC.")
@@ -145,8 +146,10 @@ def place(router, arm, trial):
     count = len(meta["movable_refs"])
     checks = []
     for _ in range(2):
+        # Match the item 178 experiment. Its single-placement helper defaults
+        # to 180 seconds, which interrupts StickHub in missing mode.
         run = demo.run_hyperroute_place_only(prepared, router=router, mode=mode, weights=arm,
-                                             seed=PLAN["seed"], source_board_path=project)
+                                             seed=PLAN["seed"], source_board_path=project, timeout=600)
         report = run["placer_report"]
         require(run["exit_code"] in (0, 3) and report and f"weights={arm}," in run["stdout"],
                 f"{arm} placement failed. {run['stdout']} {run['stderr']}")
