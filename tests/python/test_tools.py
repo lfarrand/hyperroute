@@ -3202,6 +3202,7 @@ class Regression(unittest.TestCase):
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --escape-planner")))
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-escape-planner")))
         self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-wide-batch")))
+        self.assertFalse(ci_regression.default_settings(dict(self.RECORD, settings="hyperroute --no-pass-rollback")))
         # --large-pages changes no route and is how the PC's records are taken: such a record
         # is still the default routing, alone or beside the words a record usually carries; any
         # other option beside it still disqualifies the record.

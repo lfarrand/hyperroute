@@ -423,15 +423,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("detour_vias", "--detour-vias", "Detour Via Count Limit", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Int)
             .adv().def_int(2, 0.0, kMaxCount)
             .desc("Flag connections using more than N vias for detour retry."));
-    add(SpecBuilder("via_renegotiate", "--via-renegotiate", "Soft Via Renegotiation", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
-            .adv()
-            .desc("Post-negotiation bounded high-via-cost renegotiation to reduce total via count."));
     add(SpecBuilder("prune_unroutable", "--prune-unroutable", "Prune Proven Unroutable Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Probe failing nets on static obstacles after 2 passes and cap rip-up cascades."));
     add(SpecBuilder("pass_rollback", "--pass-rollback", "Rollback Exploding Passes", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
-            .adv()
-            .desc("Roll back negotiation passes that cause severe conflict explosions while keeping history."));
+            .neg("--no-pass-rollback").def_bool(true).adv()
+            .desc("Track the best negotiation pass, roll back exploding passes while keeping history, and settle the best snapshot at endgame (default on)."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 
@@ -1656,7 +1653,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (state.value("variant_portfolio").bool_val) {
         if (state.value("portfolio").int_val > 1)
             add_err("variant_portfolio", "Do not combine --variant-portfolio with --portfolio > 1");
-        for (const char* id : {"pass_rollback", "prune_unroutable", "parallel_astar", "global_route",
+        if (state.is_modified("pass_rollback"))
+            add_err("variant_portfolio", "--variant-portfolio conflicts with --no-pass-rollback");
+        for (const char* id : {"prune_unroutable", "parallel_astar", "global_route",
                                "bus_lane_orders", "autoroute", "plan", "resume", "save_plan", "replay_wave"}) {
             const auto& value = state.value(id);
             if (value.bool_val || !value.str_val.empty())

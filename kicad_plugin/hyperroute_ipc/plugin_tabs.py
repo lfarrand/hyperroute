@@ -181,7 +181,6 @@ SUPPORTED_CLI_OPTIONS = frozenset({
     "--time-limit-s",
     "--time-matching",
     "--verbose",
-    "--via-renegotiate",
     "--watchdog-s",
     "--wide-batch",
 })
@@ -1254,7 +1253,6 @@ def build_cli_args(
     threads_override=None,
     selector_dir=None,
     allow_unsupported=False,
-    via_renegotiate=False,
     net_layers=None,
     bus_corridors=False,
     guide_layers=None,
@@ -1443,8 +1441,6 @@ def build_cli_args(
             args += ["--watchdog-s", str(route.watchdog_s)]
         if route.initial_session:
             args += ["--initial-session", route.initial_session]
-        if via_renegotiate:
-            args.append("--via-renegotiate")
         if eff_bus_corridors:
             args.append("--bus-corridors")
         for gl in eff_guide_layers:

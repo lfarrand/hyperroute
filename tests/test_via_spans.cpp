@@ -2995,7 +2995,7 @@ TEST_CASE("PR #246 Round-2b review regressions: incremental spans, backdrill spa
         CHECK(v_def00.span_layers.size() == 4);
     }
 
-    SECTION("R2b #4: allow_partial_vias + cleanup + via_renegotiate preserves validated padstacks") {
+    SECTION("R2b #4: allow_partial_vias + cleanup preserves validated padstacks") {
         Board b = make_multilayer_board(4);
         const int n0 = add_net(b, "CLN_UV", 200, 150);
         add_smd_pad(b, n0, "U1", "1", 0, {3000, 6000}, 300);
@@ -3013,7 +3013,6 @@ TEST_CASE("PR #246 Round-2b review regressions: incremental spans, backdrill spa
         opt.threads = 1;
         opt.allow_partial_vias = true;
         opt.cleanup = true;
-        opt.via_renegotiate = true;
         opt.self_check = true;
         RouteResult r = route_board(b, opt);
         REQUIRE(r.connections_routed == 1);

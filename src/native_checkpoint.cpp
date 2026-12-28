@@ -1454,7 +1454,6 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << ", \"temp_rise_c\": " << json_double(opt.temp_rise_c);
     os << ", \"use_route_via_reduction\": " << (ctx.use_route_via_reduction ? "true" : "false");
     os << ", \"via_cost\": " << json_double(opt.via_cost);
-    os << ", \"via_renegotiate\": " << (opt.via_renegotiate ? "true" : "false");
     os << ", \"via_spans\": ";
     write_string_array(os, ctx.via_spans);
     os << ", \"wide_batch\": " << (opt.wide_batch ? "true" : "false");

@@ -224,7 +224,7 @@ TEST_CASE("make_variant_arm_options enables only measured item 134 options witho
     const RouterOptions p8 = make_variant_arm_options(base, VariantArmKind::Portfolio8);
     check_untuned(p8);
     CHECK(p8.portfolio == 8);
-    CHECK_FALSE(p8.pass_rollback);
+    CHECK(p8.pass_rollback);
     CHECK_FALSE(p8.prune_unroutable);
     CHECK_FALSE(p8.parallel_astar);
     CHECK_FALSE(p8.global_route);
@@ -253,7 +253,7 @@ TEST_CASE("make_variant_arm_options enables only measured item 134 options witho
 TEST_CASE("Each variant arm uses only its own option", "[variant_portfolio]") {
     RouterOptions base;
     base.portfolio = 2;
-    base.pass_rollback = true;
+    base.pass_rollback = false;
     base.prune_unroutable = true;
     base.parallel_astar = true;
     base.global_route = true;
@@ -263,7 +263,7 @@ TEST_CASE("Each variant arm uses only its own option", "[variant_portfolio]") {
         CAPTURE(variant_arm_label(kind));
         const auto opt = make_variant_arm_options(base, kind);
         CHECK(opt.portfolio == (kind == VariantArmKind::Portfolio8 ? 8 : 1));
-        CHECK(opt.pass_rollback == (kind == VariantArmKind::PassRollback));
+        CHECK(opt.pass_rollback);
         CHECK(opt.prune_unroutable == (kind == VariantArmKind::PruneUnroutable));
         CHECK(opt.parallel_astar == (kind == VariantArmKind::ParallelAstar));
         CHECK(opt.global_route == (kind == VariantArmKind::GlobalRoute));
@@ -797,9 +797,9 @@ TEST_CASE("CLI --variant-portfolio runs deterministically and writes variant_por
 TEST_CASE("The CLI rejects variant conflicts before it reads the board or plan", "[variant_portfolio][cli]") {
     TempDir tmp;
     const std::vector<std::vector<std::string>> conflicts{
-        {"--portfolio", "2"}, {"--pass-rollback"}, {"--prune-unroutable"}, {"--parallel-astar"},
-        {"--global-route"}, {"--plan", tmp.at("missing.json")}, {"--autoroute"}, {"--bus-lane-orders"},
-        {"--resume", tmp.at("missing.json")}, {"--save-plan", tmp.at("plan.json")},
+        {"--portfolio", "2"}, {"--pass-rollback"}, {"--no-pass-rollback"}, {"--prune-unroutable"},
+        {"--parallel-astar"}, {"--global-route"}, {"--plan", tmp.at("missing.json")}, {"--autoroute"},
+        {"--bus-lane-orders"}, {"--resume", tmp.at("missing.json")}, {"--save-plan", tmp.at("plan.json")},
         {"--replay-wave", tmp.at("wave.bin")}};
     for (const auto& conflict : conflicts) {
         CAPTURE(conflict.front());
@@ -827,6 +827,9 @@ TEST_CASE("The GUI keeps the verified portfolio off until the user selects it", 
     state.set_int("portfolio", 8);
     CHECK(gui_has_validation_errors(gui_validate_state(state)));
     state.set_int("portfolio", 1);
+    state.set_bool("pass_rollback", false);
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+    state.set_bool("pass_rollback", true);
     state.set_bool("prune_unroutable", true);
     CHECK(gui_has_validation_errors(gui_validate_state(state)));
     state.set_bool("prune_unroutable", false);

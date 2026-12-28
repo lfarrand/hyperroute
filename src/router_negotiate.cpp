@@ -3470,6 +3470,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             opt_.checkpoint || has_deadline_ || opt_.cancel || ((opt_.live_view || opt_.live_stop_source) && !spec_master_);
         bool rolled_back_this_pass = false;
         if (opt_.pass_rollback) {
+            const std::size_t prev_best_conflicts = rb_state.best_conflicts;
+            const long long prev_best_vertices = rb_state.best_vertices;
             const PassRollbackAction act =
                 eval_pass_rollback(rb_state, iter, pass_routed, next.size(), conflict_vertices);
             if (act == PassRollbackAction::Rollback) {
@@ -3485,9 +3487,26 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 log("pass rollback at iteration " + std::to_string(iter + 1) + ": restored best pass (" +
                     std::to_string(rb_state.rb_conflicts) + " nets in conflict, " +
                     std::to_string(rb_state.rb_routed) + " routed; kept accumulated history)");
-            } else if (act == PassRollbackAction::SaveSnapshot && !pass_interrupted) {
-                rb_states = states_;
-                rb_next = next;
+                if (opt_.wide_batch && !pass_interrupted) {
+                    best_states = states_;
+                    saved_best_routed = pass_routed;
+                    saved_best_conflicts = next.size();
+                    saved_best_vertices = conflict_vertices;
+                }
+            } else {
+                if (act == PassRollbackAction::SaveSnapshot && !pass_interrupted) {
+                    rb_states = states_;
+                    rb_next = next;
+                }
+                if (opt_.wide_batch && !pass_interrupted &&
+                    (next.size() < prev_best_conflicts ||
+                     (next.size() == prev_best_conflicts && conflict_vertices < prev_best_vertices))) {
+                    best_states = states_;
+                    saved_best_routed = pass_routed;
+                    saved_best_conflicts = next.size();
+                    saved_best_vertices = conflict_vertices;
+                    if (next.size() == prev_best_conflicts) rb_state.best_vertices = conflict_vertices;
+                }
             }
             last_routed = pass_routed;
             best_conflicts = rb_state.best_conflicts;
@@ -3642,21 +3661,23 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                       " exploding negotiation passes to best prior snapshot");
     // Latch any Stop that arrived on a stall or endgame-handoff exit pass before restoring best_states.
     (void)check_live_stop();
-    // Under --wide-batch (without --pass-rollback), Jacobi passes can drift into more conflicting
-    // nets during the stall tail; restore the lowest-conflict pass before settle_conflicts so late
-    // Jacobi oscillation cannot lose connections already separated earlier. On an early cancel/signal
-    // stop or live-viewer Stop (without --pass-rollback), restore the saved completed pass whenever
-    // it routed more connections (or tied routed connections with fewer conflicts). When
-    // --pass-rollback is active, settle_with_rollback_fallback owns snapshot selection and preserves
-    // a better legal result if settling rb_states loses connections.
+    // Under --wide-batch, Jacobi passes can drift into more conflicting nets during the stall
+    // tail; restore the lowest-conflict pass before settling so late Jacobi oscillation cannot
+    // lose connections already separated earlier (when --pass-rollback is also active,
+    // settle_with_rollback_fallback then compares settling this lowest-conflict pass against
+    // rb_states and keeps whichever legal result routes more connections). On an early
+    // cancel/signal stop or live-viewer Stop (without --pass-rollback), restore the saved
+    // completed pass whenever it routed more connections (or tied routed connections with fewer
+    // conflicts).
     const bool stopped_now = stopped_early_.load() || live_stopped;
     const bool restore_for_stop =
         !opt_.pass_rollback && stopped_now && !best_states.empty() &&
         (saved_best_routed > last_routed || (saved_best_routed == last_routed && last_conflicts > saved_best_conflicts));
     const bool restore_for_wide =
-        !opt_.pass_rollback && opt_.wide_batch && !stopped_now && !best_states.empty() && last_conflicts > best_conflicts;
+        opt_.wide_batch && !stopped_now && !best_states.empty() && last_conflicts > saved_best_conflicts;
     if (restore_for_stop || restore_for_wide) {
         restore_all_states(best_states);
+        if (restore_for_wide) last_conflicts = saved_best_conflicts;
     }
     soft_margin_on_ = false;
     global_on_ = false;
@@ -3787,11 +3808,6 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             (void)check_live_stop();
             live_publish(res, "cleanup");
         }
-    }
-    if (opt_.via_renegotiate && !check_live_stop() && !out_of_time()) {
-        phase("via renegotiate");
-        soft_via_renegotiate(res, order);
-        check_maps();
     }
     if (opt_.rnd_decompose && rnd_decomp_.activated && !check_live_stop() && !out_of_time()) {
         phase("RND portal joins");

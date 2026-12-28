@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Plan item 87 (Step C12): soft high-via-cost renegotiation (2.5x / 1.6x),
-// mid-negotiation solo-unroutable pruning with rip-up cascade capping, and
-// mid-negotiation bad-pass explosion rollback.
+// Plan item 87 (Step C12) & Decision 52: mid-negotiation solo-unroutable pruning with rip-up
+// cascade capping, and default-on bad-pass explosion rollback with best-snapshot settlement.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -69,10 +68,6 @@ void check_deterministic(const Board& b, const RouterOptions& base) {
         CHECK(rt.expansions == r1.expansions);
         CHECK(rt.connections_routed == r1.connections_routed);
         CHECK(total_vias(rt) == total_vias(r1));
-        CHECK(rt.via_reneg_attempts == r1.via_reneg_attempts);
-        CHECK(rt.via_reneg_commits == r1.via_reneg_commits);
-        CHECK(rt.via_reneg_fallbacks == r1.via_reneg_fallbacks);
-        CHECK(rt.via_reneg_vias_removed == r1.via_reneg_vias_removed);
         CHECK(rt.pruned_unroutable_nets == r1.pruned_unroutable_nets);
         CHECK(rt.pass_rollbacks == r1.pass_rollbacks);
     }
@@ -107,29 +102,6 @@ Board coupled_crossing_via_board() {
     s.extra_structure =
         "    (keepout \"\" (polygon F.Cu 0 18500 -100  21500 -100  21500  5000 18500  5000))\n"
         "    (keepout \"\" (polygon F.Cu 0 18500 43000 21500 43000 21500 48100 18500 48100))\n";
-    return read_dsn(make_dsn(s));
-}
-
-// Unavoidable 1-via board: F.Cu SMD pad to B.Cu SMD pad. Neither 2.5x nor 1.6x can cut the via,
-// exercising fallback from 2.5x -> 1.6x and exact pre-renegotiation route preservation.
-Board unavoidable_via_board() {
-    BoardSpec s;
-    s.w = 24000;
-    s.h = 16000;
-    s.layers = 2;
-    s.extra_library =
-        "    (image SMD1B (pin RectB 1 0 0))\n"
-        "    (padstack RectB (shape (rect B.Cu -400 -500 400 500)) (attach off))\n";
-    s.comps = {
-        {"SMD1", "A1", 4000, 8000},
-        {"SMD1B", "A2", 20000, 8000},
-        {"SMD1", "B1", 12000, 3000},
-        {"SMD1", "B2", 12000, 13000},
-    };
-    s.nets = {
-        {"AVIA", {"A1-1", "A2-1"}},
-        {"BFLAT", {"B1-1", "B2-1"}},
-    };
     return read_dsn(make_dsn(s));
 }
 
@@ -232,67 +204,6 @@ Board congested_oscillation_board() {
 }
 
 }  // namespace
-
-TEST_CASE("via renegotiate: coupled crossing-net via swap eliminates vias cleanly and deterministically",
-          "[router][via_renegotiate]") {
-    const Board b = coupled_crossing_via_board();
-
-    RouterOptions base;
-    base.edge_clearance_um = 300;
-    base.self_check = true;
-    base.threads = 1;
-    const RouteResult r_def = route_board(b, base);
-    check_sound(b, r_def);
-    REQUIRE(r_def.connections_routed == r_def.connections);
-    REQUIRE(total_vias(r_def) >= 2);
-    CHECK(r_def.via_reneg_attempts == 0);
-    CHECK(r_def.via_reneg_commits == 0);
-    CHECK(r_def.via_reneg_vias_removed == 0);
-
-    RouterOptions opt = base;
-    opt.via_renegotiate = true;
-    const RouteResult r_reneg = route_board(b, opt);
-    check_sound(b, r_reneg);
-    CHECK(r_reneg.connections_routed == r_def.connections_routed);
-    CHECK(total_vias(r_reneg) < total_vias(r_def));
-    CHECK(r_reneg.via_reneg_attempts >= 1);
-    CHECK(r_reneg.via_reneg_commits == 1);
-    CHECK(r_reneg.via_reneg_vias_removed == total_vias(r_def) - total_vias(r_reneg));
-
-    // Exact 1t == 4t == 8t determinism in both standard and wide_batch modes.
-    check_deterministic(b, opt);
-    RouterOptions wb = opt;
-    wb.wide_batch = true;
-    check_deterministic(b, wb);
-}
-
-TEST_CASE("via renegotiate: fallback 2.5x -> 1.6x and exact snapshot rollback preserve baseline when un-improvable",
-          "[router][via_renegotiate]") {
-    const Board b = unavoidable_via_board();
-
-    RouterOptions base;
-    base.edge_clearance_um = 300;
-    base.self_check = true;
-    base.threads = 1;
-    const RouteResult r_def = route_board(b, base);
-    check_sound(b, r_def);
-    REQUIRE(total_vias(r_def) >= 1);
-
-    RouterOptions opt = base;
-    opt.via_renegotiate = true;
-    const RouteResult r_reneg = route_board(b, opt);
-    check_sound(b, r_reneg);
-    CHECK(r_reneg.via_reneg_attempts == 2);
-    CHECK(r_reneg.via_reneg_fallbacks == 1);
-    CHECK(r_reneg.via_reneg_commits == 0);
-    CHECK(r_reneg.via_reneg_vias_removed == 0);
-    CHECK(total_vias(r_reneg) == total_vias(r_def));
-    CHECK(r_reneg.connections_routed == r_def.connections_routed);
-    // When neither 2.5x nor 1.6x strictly improves, the exact pre-renegotiation routes are preserved.
-    CHECK(to_ses(b, r_reneg) == to_ses(b, r_def));
-
-    check_deterministic(b, opt);
-}
 
 TEST_CASE("prune unroutable: impossible nets are skipped after 2 failures while routable neighbors finish cleanly",
           "[router][prune_unroutable]") {
@@ -626,11 +537,10 @@ TEST_CASE("pass rollback: restores clean occupancy maps and maintains 1t == 4t =
     // Verify 1t == 4t == 8t determinism and clean occupancy maps under self_check.
     check_deterministic(b, opt);
 
-    // Also check combined flags (via_renegotiate + prune_unroutable + pass_rollback) in standard & wide_batch modes.
+    // Also check combined flags (prune_unroutable + pass_rollback) in standard & wide_batch modes.
     RouterOptions all_on;
     all_on.edge_clearance_um = 300;
     all_on.self_check = true;
-    all_on.via_renegotiate = true;
     all_on.prune_unroutable = true;
     all_on.pass_rollback = true;
     check_deterministic(b, all_on);
@@ -765,6 +675,51 @@ TEST_CASE("pass rollback: wide_batch + pass_rollback keeps rollback snapshot own
     const RouteResult r_wb_only = route_board(b, wb_only);
     check_sound(b, r_wb_only);
     CHECK(r_wb_rb.connections_routed >= r_wb_only.connections_routed);
+}
+
+TEST_CASE("pass rollback: wide_batch preserves lowest-conflict snapshot before dual settlement",
+          "[router][pass_rollback]") {
+    // Regression for wide_batch + default pass_rollback: when wide_batch reaches a lower-conflict
+    // pass and later stall-tail passes drift up without triggering explosion rollback, restoring
+    // best_states before settle_with_rollback_fallback prevents losing wide_batch's lowest-conflict
+    // baseline (seen on orangecrab_ext_pll).
+    BoardSpec s;
+    s.w = 32000;
+    s.h = 24000;
+    s.layers = 1;
+    for (int i = 0; i < 8; ++i) {
+        const double y = 3000.0 + i * 2500.0;
+        const std::string a = "L" + std::to_string(i);
+        const std::string b_ref = "R" + std::to_string(i);
+        s.comps.push_back({"SMD1", a, 3000.0, y});
+        s.comps.push_back({"SMD1", b_ref, 29000.0, 20500.0 - i * 2500.0});
+        s.nets.push_back({"N" + std::to_string(i), {a + "-1", b_ref + "-1"}});
+    }
+    // Central bottleneck that fits fewer than 8 simultaneous tracks, causing stall-tail drift.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0 15000 -100  17000 -100  17000  9000 15000  9000))\n"
+        "    (keepout \"\" (polygon F.Cu 0 15000 13500 17000 13500 17000 24100 15000 24100))\n";
+    const Board b = read_dsn(make_dsn(s));
+
+    RouterOptions wb_rb;
+    wb_rb.edge_clearance_um = 300;
+    wb_rb.self_check = true;
+    wb_rb.wide_batch = true;
+    wb_rb.pass_rollback = true;
+    wb_rb.max_iterations = 10;
+    wb_rb.stall_iterations = 4;
+    wb_rb.threads = 1;
+
+    const RouteResult r_rb = route_board(b, wb_rb);
+    check_sound(b, r_rb);
+    CHECK(r_rb.connections_routed > 0);
+    check_deterministic(b, wb_rb);
+
+    RouterOptions wb_off = wb_rb;
+    wb_off.pass_rollback = false;
+    const RouteResult r_off = route_board(b, wb_off);
+    check_sound(b, r_off);
+    CHECK(r_rb.connections_routed >= r_off.connections_routed);
 }
 
 TEST_CASE("pass rollback: conflict-free final pass is preserved over conflicted rollback snapshot",
@@ -924,53 +879,6 @@ TEST_CASE("pass rollback: conflict-free final pass is preserved over conflicted 
     check_sound(b2, r_rb);
     CHECK(r_rb.connections_routed == r_def.connections_routed);
     check_deterministic(b2, rb);
-}
-
-TEST_CASE("via renegotiate: per-net routed and joined-pad gate rejects pad swaps and cross-net trades",
-          "[router][via_renegotiate]") {
-    // Round-3 Finding 1 regression: soft_via_renegotiate() must preserve every net's routed count
-    // and previously joined pads via keeps_joined_pads(), rejecting both within-net pad swaps and
-    // cross-net losses that keep board-wide total routed count unchanged.
-    BoardSpec s;
-    s.w = 32000;
-    s.h = 22000;
-    s.layers = 2;
-    s.comps = {
-        {"SMD1", "A0", 4000, 16000}, {"SMD1", "A1", 16000, 20000}, {"SMD1", "A2", 28000, 12000},
-        {"SMD1", "B0", 4000,  5000}, {"SMD1", "B1", 28000,  5000},
-    };
-    s.nets = {
-        {"NA", {"A0-1", "A1-1", "A2-1"}},
-        {"NB", {"B0-1", "B1-1"}},
-    };
-    const Board b = read_dsn(make_dsn(s));
-    RouterOptions opt;
-    opt.edge_clearance_um = 300;
-    opt.self_check = true;
-    opt.via_renegotiate = true;
-    opt.threads = 1;
-
-    // 1. Within-net pad swap ({A0, A1} -> {A0, A2}, total routed stays 1): MUST reject!
-    {
-        kr::grid_router::GridRouter router(b, opt, opt);
-        RouteResult res;
-        CHECK_FALSE(router.probe_soft_via_reneg_gate_for_test(res, /*swap_pad_within_net=*/true,
-                                                              /*trade_across_nets=*/false));
-    }
-    // 2. Cross-net trade (NA drops 1 -> 0 while NB gains 0 -> 1, total routed stays 1): MUST reject!
-    {
-        kr::grid_router::GridRouter router(b, opt, opt);
-        RouteResult res;
-        CHECK_FALSE(router.probe_soft_via_reneg_gate_for_test(res, /*swap_pad_within_net=*/false,
-                                                              /*trade_across_nets=*/true));
-    }
-    // 3. Preserving NA's {A0, A1} while also routing NB: MUST accept!
-    {
-        kr::grid_router::GridRouter router(b, opt, opt);
-        RouteResult res;
-        CHECK(router.probe_soft_via_reneg_gate_for_test(res, /*swap_pad_within_net=*/false,
-                                                        /*trade_across_nets=*/false));
-    }
 }
 
 TEST_CASE("prune unroutable: static BFS ignores competing via arrivals, clears all stale flags, checks non-empty caged trees, and honors budget",
@@ -1357,8 +1265,8 @@ TEST_CASE("pass rollback: explosion check runs before snapshot replacement and r
     }
 }
 
-TEST_CASE("round 5 regressions: symmetric via landing, solo-probe cache, cluster cap, linear preprocessing",
-          "[router][via_renegotiate][prune_unroutable][pass_rollback]") {
+TEST_CASE("round 5 regressions: symmetric via landing, solo-probe cache, linear preprocessing",
+          "[router][prune_unroutable][pass_rollback]") {
     // 1. Round-5 Finding 1: asymmetric via landing — wide track class where via_static_ok() passes
     //    and exact planar clearance on F.Cu passes next to an F.Cu keepout, while coarse padded disk
     //    fails on F.Cu; B.Cu pad sits in a tiny pocket that exhausts quickly. Conservative symmetric
@@ -1431,40 +1339,7 @@ TEST_CASE("round 5 regressions: symmetric via landing, solo-probe cache, cluster
         CHECK_FALSE(kr::grid_router::GridRouter::solo_probe_cache_matches_for_test(cache, st));
     }
 
-    // 3. Round-5 Finding 4: soft_via_renegotiate enforces cluster cap on admitted crossed neighbors.
-    {
-        const Board b = coupled_crossing_via_board();
-        RouterOptions opt;
-        opt.edge_clearance_um = 300;
-        opt.self_check = true;
-        opt.via_renegotiate = true;
-        opt.threads = 1;
-
-        // With cluster_cap=4, the 1 via-bearing seed H0 crosses 10 vertical bus nets -> overflows
-        // cluster cap (11 > 4) on both 2.5x and 1.6x attempts, rejecting and restoring cleanly!
-        RouteResult r_capped;
-        {
-            kr::grid_router::GridRouter router(b, opt, opt);
-            router.run_with_via_reneg_cluster_cap_for_test(r_capped, /*cluster_cap=*/4);
-        }
-        check_sound(b, r_capped);
-        CHECK(r_capped.via_reneg_attempts == 2);
-        CHECK(r_capped.via_reneg_fallbacks == 1);
-        CHECK(r_capped.via_reneg_commits == 0);
-        CHECK(r_capped.via_reneg_vias_removed == 0);
-
-        // With default cap (96 >= 11), the exact same board commits and removes coupled vias.
-        RouteResult r_uncapped;
-        {
-            kr::grid_router::GridRouter router(b, opt, opt);
-            router.run_with_via_reneg_cluster_cap_for_test(r_uncapped, /*cluster_cap=*/96);
-        }
-        check_sound(b, r_uncapped);
-        CHECK(r_uncapped.via_reneg_commits == 1);
-        CHECK(r_uncapped.via_reneg_vias_removed >= 2);
-    }
-
-    // 4. Round-5 Finding 5: large existing-copper group appends shared terminals once per group
+    // 3. Round-5 Finding 5: large existing-copper group appends shared terminals once per group
     //    (not once per pad) while propagating joined_any across all group pads.
     {
         BoardSpec s;
@@ -1586,120 +1461,119 @@ TEST_CASE("prune unroutable: static exhaustion probe never falsely prunes multi-
     check_deterministic(b, opt);
 }
 
-TEST_CASE("step C12 CLI flags parse cleanly and default OFF leaves counters zero", "[router][cli][via_renegotiate]") {
-    // 1. Default options (all three flags OFF) must leave all six C12 telemetry counters at 0.
+TEST_CASE("step C12 / Decision 52 CLI flags: via-renegotiate dropped, pass-rollback default ON",
+          "[router][cli][pass_rollback][prune_unroutable]") {
+    // 1. Default options enable pass_rollback and leave prune_unroutable OFF.
     const Board b = coupled_crossing_via_board();
     RouterOptions def;
+    CHECK(def.pass_rollback);
+    CHECK_FALSE(def.prune_unroutable);
     def.edge_clearance_um = 300;
     def.self_check = true;
     def.threads = 1;
     const RouteResult r_def = route_board(b, def);
     check_sound(b, r_def);
-    CHECK(r_def.via_reneg_attempts == 0);
-    CHECK(r_def.via_reneg_commits == 0);
-    CHECK(r_def.via_reneg_fallbacks == 0);
-    CHECK(r_def.via_reneg_vias_removed == 0);
     CHECK(r_def.pruned_unroutable_nets == 0);
     CHECK(r_def.pass_rollbacks == 0);
 
-    // 2. --help documents all three flags accurately (matching CLI behavior).
+    // 2. --help omits dropped --via-renegotiate and documents --prune-unroutable, --pass-rollback,
+    //    and --no-pass-rollback accurately.
     {
         std::ostringstream hout, herr;
         CHECK(run_cli({"--help"}, hout, herr) == 0);
         const std::string help = hout.str();
-        CHECK(help.find("--via-renegotiate") != std::string::npos);
+        CHECK(help.find("--via-renegotiate") == std::string::npos);
         CHECK(help.find("--prune-unroutable") != std::string::npos);
         CHECK(help.find("--pass-rollback") != std::string::npos);
+        CHECK(help.find("--no-pass-rollback") != std::string::npos);
         CHECK(help.find("recovery/repair") != std::string::npos);
     }
 
-    // 3. CLI accepts all three flags, writes a valid session, and emits all 6 C12 counters in --report JSON.
+    // 3. Dropped --via-renegotiate is rejected as an unknown option.
+    {
+        std::ostringstream out, err;
+        CHECK(run_cli({"--via-renegotiate"}, out, err) == 64);
+        CHECK(err.str().find("unknown option '--via-renegotiate'") != std::string::npos);
+    }
+
+    // 4. CLI default report omits via_reneg_* fields and emits pass_rollbacks & pruned_unroutable_nets;
+    //    default enables pass rollback while --no-pass-rollback disables it.
     const auto dir = std::filesystem::temp_directory_path() / "kr_test_c12_cli";
     std::filesystem::create_directories(dir);
-    // 3a. Default OFF report has all 6 counters present and equal to 0.
-    {
-        const std::string mini_dsn = make_dsn([]() {
-            BoardSpec s;
-            s.w = 24000;
-            s.h = 16000;
-            s.layers = 2;
-            s.comps = {{"TP1", "A1", 4000, 8000}, {"TP1", "A2", 20000, 8000}};
-            s.nets = {{"N1", {"A1-1", "A2-1"}}};
-            return s;
-        }());
-        const auto dsn_path = dir / "mini.dsn";
-        const auto ses_path = dir / "mini.ses";
-        const auto rep_path = dir / "mini.json";
-        {
-            std::ofstream f(dsn_path);
-            REQUIRE(f.good());
-            f << mini_dsn;
-        }
-        std::ostringstream out, err;
-        const int rc =
-            run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--report", rep_path.string()}, out, err);
-        CHECK(rc == 0);
-        CHECK(std::filesystem::exists(ses_path));
-        std::ifstream rf(rep_path);
-        REQUIRE(rf.good());
-        std::ostringstream rbuf;
-        rbuf << rf.rdbuf();
-        const std::string json = rbuf.str();
-        CHECK(json.find("\"via_reneg_attempts\": 0") != std::string::npos);
-        CHECK(json.find("\"via_reneg_commits\": 0") != std::string::npos);
-        CHECK(json.find("\"via_reneg_fallbacks\": 0") != std::string::npos);
-        CHECK(json.find("\"via_reneg_vias_removed\": 0") != std::string::npos);
-        CHECK(json.find("\"pruned_unroutable_nets\": 0") != std::string::npos);
-        CHECK(json.find("\"pass_rollbacks\": 0") != std::string::npos);
-    }
-    // 3b. Opt-in flags report non-zero C12 counters accurately in --report JSON.
     {
         BoardSpec s;
-        s.w = 40000;
-        s.h = 48000;
-        s.layers = 2;
+        s.w = 36000;
+        s.h = 30000;
+        s.layers = 1;
+        s.comps.push_back({"SMD1", "C0A", 4000, 6500});
+        s.comps.push_back({"SMD1", "C0B", 32000, 6500});
+        s.nets.push_back({"C0", {"C0A-1", "C0B-1"}});
+        s.comps.push_back({"SMD1", "C1A", 4000, 4000});
+        s.comps.push_back({"SMD1", "C1B", 32000, 4000});
+        s.nets.push_back({"C1", {"C1A-1", "C1B-1"}});
         for (int i = 0; i < 10; ++i) {
-            const double x = 9000.0 + i * 2400.0;
-            const std::string a = "VA" + std::to_string(i);
-            const std::string b_ref = "VB" + std::to_string(i);
-            s.comps.push_back({"TP1", a, x, 2000.0});
-            s.comps.push_back({"TP1", b_ref, x, 46000.0});
-            s.nets.push_back({"V" + std::to_string(i), {a + "-1", b_ref + "-1"}});
+            const double x = 9000.0 + i * 2000.0;
+            const std::string a = "PT" + std::to_string(i);
+            const std::string b_ref = "PB" + std::to_string(i);
+            s.comps.push_back({"SMD1", a, x, 12000.0});
+            s.comps.push_back({"SMD1", b_ref, x, 27000.0});
+            s.nets.push_back({"P" + std::to_string(i), {a + "-1", b_ref + "-1"}});
         }
-        s.comps.push_back({"SMD1", "HL", 5000.0, 24000.0});
-        s.comps.push_back({"SMD1", "HR", 35000.0, 24000.0});
-        s.nets.push_back({"H0", {"HL-1", "HR-1"}});
         s.extra_structure =
-            "    (keepout \"\" (polygon F.Cu 0 18500 -100  21500 -100  21500  5000 18500  5000))\n"
-            "    (keepout \"\" (polygon F.Cu 0 18500 43000 21500 43000 21500 48100 18500 48100))\n";
-        const auto dsn_path = dir / "coupled.dsn";
-        const auto ses_path = dir / "coupled.ses";
-        const auto rep_path = dir / "coupled.json";
+            "    (keepout \"\" (polygon F.Cu 0 17000 -100  19000 -100  19000  6000 17000  6000))\n"
+            "    (keepout \"\" (polygon F.Cu 0 17000 7000  19000 7000  19000 12000 17000 12000))\n"
+            "    (keepout \"\" (polygon F.Cu 0 17000 26500 19000 26500 19000 30100 17000 30100))\n";
+        const auto dsn_path = dir / "osc.dsn";
         {
             std::ofstream f(dsn_path);
             REQUIRE(f.good());
             f << make_dsn(s);
         }
-        std::ostringstream out, err;
-        const int rc = run_cli({"--input", dsn_path.string(), "--output", ses_path.string(), "--report", rep_path.string(),
-                                "--edge-clearance-um", "300", "--threads", "1", "--via-renegotiate", "--prune-unroutable",
-                                "--pass-rollback"},
-                               out, err);
-        CHECK(rc == 0);
-        std::ifstream rf(rep_path);
-        REQUIRE(rf.good());
-        std::ostringstream rbuf;
-        rbuf << rf.rdbuf();
-        const std::string json = rbuf.str();
-        CHECK(json.find("\"via_reneg_attempts\": 1") != std::string::npos);
-        CHECK(json.find("\"via_reneg_commits\": 1") != std::string::npos);
-        CHECK(json.find("\"via_reneg_fallbacks\": 0") != std::string::npos);
-        const auto pos = json.find("\"via_reneg_vias_removed\": ");
-        REQUIRE(pos != std::string::npos);
-        const int removed = std::stoi(json.substr(pos + 26));
-        CHECK(removed >= 2);
-        CHECK(json.find("\"pruned_unroutable_nets\": 0") != std::string::npos);
-        CHECK(json.find("\"pass_rollbacks\": 0") != std::string::npos);
+        auto read_all = [](const std::filesystem::path& p) {
+            std::ifstream f(p);
+            std::ostringstream buf;
+            buf << f.rdbuf();
+            return buf.str();
+        };
+        const auto ses_out = dir / "osc.ses";
+        const auto rep_def = dir / "osc_def.json";
+        const auto rep_on = dir / "osc_on.json";
+        const auto rep_off = dir / "osc_off.json";
+        const std::vector<std::string> common{
+            "--input", dsn_path.string(), "--edge-clearance-um", "300", "--threads", "1",
+            "--hist-increment", "8", "--pres-growth", "1.05", "--max-iterations", "12", "--stall-iterations", "8"};
+
+        std::string ses_def_bytes;
+        {
+            std::vector<std::string> args = common;
+            args.insert(args.end(), {"--output", ses_out.string(), "--report", rep_def.string()});
+            std::ostringstream out, err;
+            CHECK(run_cli(args, out, err) == 0);
+            ses_def_bytes = read_all(ses_out);
+            const std::string json = read_all(rep_def);
+            CHECK(json.find("via_reneg") == std::string::npos);
+            CHECK(json.find("\"pruned_unroutable_nets\": 0") != std::string::npos);
+            const auto pos = json.find("\"pass_rollbacks\": ");
+            REQUIRE(pos != std::string::npos);
+            CHECK(std::stoi(json.substr(pos + 18)) >= 1);
+        }
+        {
+            std::vector<std::string> args = common;
+            args.insert(args.end(), {"--output", ses_out.string(), "--report", rep_on.string(),
+                                     "--no-pass-rollback", "--pass-rollback"});
+            std::ostringstream out, err;
+            CHECK(run_cli(args, out, err) == 0);
+            CHECK(read_all(ses_out) == ses_def_bytes);
+        }
+        {
+            std::vector<std::string> args = common;
+            args.insert(args.end(), {"--output", ses_out.string(), "--report", rep_off.string(),
+                                     "--no-pass-rollback", "--prune-unroutable"});
+            std::ostringstream out, err;
+            CHECK(run_cli(args, out, err) == 0);
+            const std::string json = read_all(rep_off);
+            CHECK(json.find("\"pass_rollbacks\": 0") != std::string::npos);
+        }
     }
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);

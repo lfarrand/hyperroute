@@ -583,13 +583,12 @@ Options:
                          and check clearance and connectivity (plan item 242, default off)
   --arc-fillets          replace eligible corners with checked tangent arcs after routing; write
                          native arcs to --pcb-out and chords to --output .ses (default off)
-  --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
-                         (2.5x via cost, falling back to 1.6x on non-improvement; default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
                          cap whole-net rip-up cascades, and skip pruned nets in recovery/repair
                          once all reachable connections are routed (default off)
-  --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
-                         or unrouted explosion while retaining accumulated history (default off)
+  --pass-rollback        plan item 87 & decision 52: track the best negotiation pass snapshot,
+                         roll back exploding passes while retaining history, and settle the best
+                         snapshot at endgame (default on; --no-pass-rollback turns it off)
 )" R"(  --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
                          default when the DSN has wiring. --no-incremental routes every
@@ -3693,6 +3692,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::vector<RuleFloor> floors;
     std::vector<fs::path> list_file_inputs;
     bool max_iterations_set = false;
+    bool pass_rollback_set = false;
     bool temp_rise_set = false;
     bool edge_clearance_set = false;
     bool min_clearance_set = false;
@@ -5317,16 +5317,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.arc_fillets = true;
             continue;
         }
-        if (a == "--via-renegotiate") {
-            opt.via_renegotiate = true;
-            continue;
-        }
         if (a == "--prune-unroutable") {
             opt.prune_unroutable = true;
             continue;
         }
         if (a == "--pass-rollback") {
             opt.pass_rollback = true;
+            pass_rollback_set = true;
+            continue;
+        }
+        if (a == "--no-pass-rollback") {
+            opt.pass_rollback = false;
+            pass_rollback_set = true;
             continue;
         }
         if (a == "--incremental") {
@@ -6196,7 +6198,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (variant_portfolio) {
         const char* conflict = nullptr;
         if (opt.portfolio > 1) conflict = "--portfolio";
-        else if (opt.pass_rollback) conflict = "--pass-rollback";
+        else if (pass_rollback_set) conflict = opt.pass_rollback ? "--pass-rollback" : "--no-pass-rollback";
         else if (opt.prune_unroutable) conflict = "--prune-unroutable";
         else if (opt.parallel_astar) conflict = "--parallel-astar";
         else if (opt.global_route) conflict = "--global-route";
@@ -10352,11 +10354,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
               << ", \"pin\": " << json_str(board.pins_not_found[i].pin) << "}";
         r << "],\n  \"notes\": [";
         for (std::size_t i = 0; i < res.notes.size(); ++i) r << (i ? ", " : "") << json_str(res.notes[i]);
-        r << "],\n  \"via_reneg_attempts\": " << res.via_reneg_attempts
-          << ",\n  \"via_reneg_commits\": " << res.via_reneg_commits
-          << ",\n  \"via_reneg_fallbacks\": " << res.via_reneg_fallbacks
-          << ",\n  \"via_reneg_vias_removed\": " << res.via_reneg_vias_removed
-          << ",\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
+        r << "],\n  \"pruned_unroutable_nets\": " << res.pruned_unroutable_nets
           << ",\n  \"pass_rollbacks\": " << res.pass_rollbacks
           << ",\n  \"rule_checks\": " << rule_checks.to_json()
           << ",\n  \"used_fab_floor_escalation\": " << (res.used_fab_floor_escalation ? "true" : "false")
