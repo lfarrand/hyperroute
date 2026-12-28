@@ -1235,93 +1235,133 @@ std::string LiveViewServer::index_html(const std::string& stop_token, bool scene
 <link rel="icon" href="data:,">
 <title>HyperRoute Live Viewer</title>
 <style>
-:root{--bg:#111419;--panel:#181d25;--border:#293140;--text:#e6ecf5;--muted:#8d99ae;--accent:#4a9eff;--danger:#e05555;--ok:#3ec97a;--warn:#f5b841;}
+:root{--bg:#111419;--panel:#181d25;--border:#77879d;--text:#e6ecf5;--muted:#bac7da;--accent:#8cc8ff;--danger:#ff9494;--control:#252d3b;--hover:#303a4c;--field:#10141b;--selected:#243854;--ok:#3ec97a;--warn:#f5b841;}
 *{box-sizing:border-box;margin:0;padding:0;}
 body{background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;}
 header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap;}
 .brand{font-weight:700;font-size:15px;letter-spacing:.3px;}
-.badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#243145;color:var(--accent);}
-.badge.done{background:#183728;color:var(--ok);}
-.badge.stopped{background:#3e2024;color:var(--danger);}
-.badge.disconnected{background:#3b3118;color:var(--warn);}
+.badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:var(--selected);color:var(--accent);}
+.badge.done{background:var(--field);color:var(--ok);}
+.badge.stopped{background:var(--field);color:var(--danger);}
+.badge.disconnected{background:var(--field);color:var(--warn);}
 .metrics{display:flex;gap:14px;color:var(--muted);font-variant-numeric:tabular-nums;}
 .metrics b{color:var(--text);font-weight:600;}
 .spacer{flex:1;}
-button{background:#252d3b;color:var(--text);border:1px solid var(--border);border-radius:5px;padding:5px 11px;font:inherit;cursor:pointer;}
-button:hover:not(:disabled){background:#303a4c;}
+button{background:var(--control);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:5px 11px;font:inherit;cursor:pointer;}
+button:hover:not(:disabled){background:var(--hover);}
 button.stop{background:#662127;border-color:#94323a;color:#ffd6d9;font-weight:600;}
 button.stop:hover:not(:disabled){background:#842a32;}
+button.stop:focus-visible,#bar3d button[aria-pressed=true]:focus-visible{outline-color:white}
 button:disabled{opacity:.45;cursor:default;}
-.mode-toggle{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:#10141b;}
+.mode-toggle{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:var(--field);}
 .mode-toggle button{border:none;border-radius:0;background:transparent;padding:5px 11px;font-weight:600;color:var(--muted);}
-.mode-toggle button.active{background:#243854;color:var(--text);}
-.mode-toggle button:hover:not(:disabled):not(.active){background:#1c2330;color:var(--text);}
+.mode-toggle button.active{background:var(--selected);color:var(--text);}
+.mode-toggle button:hover:not(:disabled):not(.active){background:var(--hover);color:var(--text);}
 main{flex:1;display:flex;min-height:0;}
 #viewport{flex:1;position:relative;background:#0c0f14;overflow:hidden;}
 #board,#board3d{width:100%;height:100%;display:block;cursor:grab;}
 #board.dragging,#board3d.dragging{cursor:grabbing;}
 #board3d{display:none;}
-#bar3d{position:absolute;left:10px;top:10px;right:10px;display:none;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(18,23,34,.90);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;z-index:5;}
+#bar3d{position:absolute;left:10px;top:10px;right:10px;display:none;align-items:center;gap:6px;flex-wrap:wrap;background:var(--panel);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font-size:12px;z-index:5;}
 #bar3d.show{display:flex;}
-#bar3d button{padding:3px 7px;font-size:11px;}
+#bar3d button{padding:3px 7px;font-size:12px;}
 #bar3d button[aria-pressed=true]{background:#3a3154;border-color:#8d73c2;color:#fff;}
-#bar3d .pgrp{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;background:#131823;border:1px solid var(--border);border-radius:5px;}
-#bar3d .plbl{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:0 3px;}
-#bar3d select{background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit;}
+#bar3d .pgrp{display:inline-flex;align-items:center;gap:3px;padding:2px 4px;background:var(--field);border:1px solid var(--border);border-radius:5px;}
+#bar3d .plbl{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:0 3px;}
+#bar3d select{background:var(--field);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font:inherit;}
 #bar3d label{display:flex;align-items:center;gap:5px;color:var(--muted);}
 #bar3d input[type=range]{width:82px;accent-color:var(--accent);}
-#coords{position:absolute;left:10px;bottom:8px;background:rgba(17,20,25,.82);padding:3px 8px;border-radius:4px;font:11px ui-monospace,Consolas,monospace;color:var(--muted);pointer-events:none;}
+#coords{position:absolute;left:10px;bottom:8px;background:var(--panel);padding:3px 8px;border-radius:4px;font:12px ui-monospace,Consolas,monospace;color:var(--muted);pointer-events:none;}
 aside{width:340px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
-.aside-tabs{display:flex;border-bottom:1px solid var(--border);background:#121721;}
+.aside-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--field);}
 .aside-tabs button{flex:1;border:none;border-radius:0;background:transparent;padding:7px 10px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;}
-.aside-tabs button.active{color:var(--text);border-bottom-color:var(--accent);background:#181d25;}
+.aside-tabs button.active{color:var(--text);border-bottom-color:var(--accent);background:var(--panel);}
 .aside-pane{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;}
 .aside-pane[hidden]{display:none;}
 .details-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
-.detail-kv{background:#10141b;border:1px solid var(--border);border-radius:5px;padding:5px 7px;font-size:11px;color:var(--muted);}
+.detail-kv{background:var(--field);border:1px solid var(--border);border-radius:5px;padding:5px 7px;font-size:12px;color:var(--muted);}
 .detail-kv b{display:block;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;}
 .bom-bar{padding:8px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;}
-.bom-bar input{width:100%;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
+.bom-bar input{width:100%;background:var(--field);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
 .bom-cats{display:flex;flex-wrap:wrap;gap:4px;}
-.bom-cats button{padding:2px 7px;font-size:11px;border-radius:999px;background:#10141b;color:var(--muted);}
-.bom-cats button[aria-pressed=true]{background:#243854;border-color:var(--accent);color:var(--text);}
-.bom-sel-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--muted);}
-.bom-sel-bar button{padding:2px 7px;font-size:11px;}
+.bom-cats button{padding:2px 7px;font-size:12px;border-radius:999px;background:var(--field);color:var(--muted);}
+.bom-cats button[aria-pressed=true]{background:var(--selected);border-color:var(--accent);color:var(--text);}
+.bom-sel-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted);}
+.bom-sel-bar button{padding:2px 7px;font-size:12px;}
 .bom-scroll{flex:1;overflow:auto;padding:6px 8px;}
-.bom-cat-head{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin:7px 2px 4px;}
+.bom-cat-head{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin:7px 2px 4px;}
 .bom-cat-head:first-child{margin-top:0;}
-.bom-table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:6px;}
+.bom-table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px;}
 .bom-table th{text-align:left;color:var(--muted);font-weight:600;padding:3px 4px;border-bottom:1px solid var(--border);}
-.bom-table td{padding:4px 4px;border-bottom:1px solid #202735;vertical-align:top;word-break:break-word;}
-.bom-row{cursor:pointer;}
-.bom-row:hover{background:#202736;}
-.bom-row.selected{background:#342a14;}
-.bom-ref-btn{background:none;border:none;color:var(--accent);padding:0;font:600 11px ui-monospace,Consolas,monospace;cursor:pointer;text-align:left;}
-.bom-dnp{display:inline-block;padding:0 4px;border-radius:3px;background:#3e2024;color:#ffd6d9;font-size:10px;font-weight:700;}
-.bom-expand-row td{padding:4px 4px 6px;background:#10141b;}
+.bom-table td{padding:4px 4px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word;}
+.bom-row{position:relative;}
+.bom-ref-btn::after{content:"";position:absolute;inset:0;}
+.bom-row:hover{background:var(--hover);}
+.bom-row.selected{background:var(--selected);}
+.bom-ref-btn{background:none;border:none;color:var(--accent);padding:0;font:600 12px ui-monospace,Consolas,monospace;cursor:pointer;text-align:left;}
+.bom-dnp{display:inline-block;padding:0 4px;border-radius:3px;background:#3e2024;color:#ffd6d9;font-size:12px;font-weight:700;}
+.bom-expand-row td{padding:4px 4px 6px;background:var(--field);}
 .bom-expand-row[hidden]{display:none;}
 .bom-chip-list{display:flex;flex-wrap:wrap;gap:4px;}
-.bom-chip{padding:1px 6px;font-size:10.5px;border-radius:4px;background:#1d2534;color:var(--text);border:1px solid var(--border);}
+.bom-chip{padding:1px 6px;font-size:12px;border-radius:4px;background:var(--field);color:var(--text);border:1px solid var(--border);}
 .bom-chip.selected{background:#5c4514;border-color:var(--warn);color:#fff;}
 section{padding:10px 12px;border-bottom:1px solid var(--border);}
-section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:7px;}
+section h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:7px;}
 .layer-list{display:flex;flex-wrap:wrap;gap:6px 10px;}
 .layer-item{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;user-select:none;}
 .swatch{width:10px;height:10px;border-radius:2px;display:inline-block;}
 .search-row{display:flex;gap:6px;}
-.search-row input{flex:1;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
-.net-select{width:100%;margin-top:6px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
-#net-info{margin-top:5px;font-size:11px;color:var(--muted);min-height:15px;}
+.search-row input{flex:1;background:var(--field);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
+.net-select{width:100%;margin-top:6px;background:var(--field);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font:inherit;}
+#net-info{margin-top:5px;font-size:12px;color:var(--muted);min-height:15px;}
 #chart{width:100%;height:110px;display:block;background:#10141b;border:1px solid var(--border);border-radius:4px;}
-.chart-legend{display:flex;gap:12px;font-size:11px;color:var(--muted);margin-top:4px;}
+.chart-legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:4px;}
 .log-section{flex:1;display:flex;flex-direction:column;min-height:0;border-bottom:none;}
-#logs{flex:1;overflow:auto;background:#10141b;border:1px solid var(--border);border-radius:4px;padding:6px 8px;font:11px/1.45 ui-monospace,Consolas,monospace;color:#b8c4d9;white-space:pre-wrap;word-break:break-word;}
+#logs{flex:1;overflow:auto;background:var(--field);border:1px solid var(--border);border-radius:4px;padding:6px 8px;font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--text);white-space:pre-wrap;word-break:break-word;}
+:root{color-scheme:dark;--ring:#ffdc70}
+@media (prefers-color-scheme: light){
+  :root{color-scheme:light;--bg:#f4f7fb;--panel:#fff;--border:#64748b;--text:#142033;--muted:#37465a;
+    --accent:#004c98;--danger:#991b1b;--ok:#14532d;--warn:#794000;--control:#edf2f8;--hover:#e0eaf6;
+    --field:#f4f7fb;--selected:#d8eaff;--ring:#003f91}
+}
+@media (prefers-color-scheme: dark){:root{color-scheme:dark}}
+@media (prefers-contrast: more){
+  :root{--border:var(--text);--muted:var(--text);--accent:var(--text)}
+}
+@media (forced-colors: active){
+  :root{--bg:Canvas;--panel:Canvas;--border:CanvasText;--text:CanvasText;--ring:Highlight}
+  button[aria-pressed=true],button[aria-selected=true]{outline:2px solid Highlight}
+}
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  /* Keep the exported frames, but hide the moving preview while recording. */
+  canvas.recording{filter:brightness(0)}
+}
+body{font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid var(--ring);outline-offset:-3px}
+canvas:focus-visible{outline-color:#ffdc70;outline-offset:-5px}
+@media (forced-colors: active){canvas:focus-visible{outline-color:Highlight}}
+button[aria-pressed=true],button[aria-selected=true]{text-decoration:underline;text-underline-offset:2px}
+.bom-ref-btn:focus-visible{outline-offset:1px}
+.camera-actions{display:inline-flex;flex-wrap:wrap;gap:3px;align-items:center}
+.camera-actions button{min-width:26px;padding:3px 6px}
+header,#bar3d{max-height:40vh;overflow:auto}
+@media (max-width:700px){
+  main{flex-direction:column}
+  aside{width:100%;height:45%;border-top:1px solid var(--border)}
+  .metrics{flex-wrap:wrap}
+  #bar3d{max-height:45%}
+}
+#pane-inspector{overflow:auto}
+#bom-filter-status{font-size:12px;color:var(--muted)}
 </style>
+)HR_HTML";
+    html += R"HR_HTML(
 </head>
 <body>
 <header>
   <span class="brand">HyperRoute</span>
-  <span id="stage" class="badge">connecting</span>
+  <span id="stage" aria-live="polite" class="badge">connecting</span>
   <div class="metrics">
     <span>Routed: <b id="m-routed">0/0</b></span>
     <span>Conflicts: <b id="m-conf">0</b></span>
@@ -1331,16 +1371,17 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   </div>
   <div class="spacer"></div>
   <div class="mode-toggle" id="mode-toggle">
-    <button id="btn-mode-2d" class="active" type="button">2D</button>
-    <button id="btn-mode-3d" type="button">3D Ray-Traced</button>
+    <button id="btn-mode-2d" aria-pressed="true" class="active" type="button">2D</button>
+    <button id="btn-mode-3d" aria-pressed="false" type="button">3D Ray-Traced</button>
   </div>
+  <span class="camera-actions" id="board-actions" role="group" aria-label="Camera"></span>
   <button id="btn-fit" type="button">Fit View</button>
   <button id="btn-stop" class="stop" type="button">Stop (keep best result)</button>
 </header>
 <main>
   <div id="viewport">
-    <canvas id="board"></canvas>
-    <canvas id="board3d"></canvas>
+    <canvas id="board" tabindex="0" aria-label="Board. Arrows pan, plus and minus zoom, F or 0 fits, Escape clears selection."></canvas>
+    <canvas id="board3d" tabindex="0" aria-label="3D board. Arrows orbit, Shift and arrows pan, plus and minus zoom, F or 0 fits, Escape clears selection."></canvas>
     <div id="bar3d">
       <span class="pgrp"><span class="plbl">Multiview</span>
         <button id="btn-3d-top" data-proj3d="plan" type="button">Plan</button>
@@ -1383,16 +1424,16 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       <button id="btn-3d-video" type="button" aria-pressed="false">Save Video</button>
       <button id="btn-3d-flythrough" type="button" aria-pressed="false">Fly-through</button>
       <button id="btn-3d-flythrough-video" type="button" aria-pressed="false">Fly-through Video</button>
-      <span id="spp-badge" class="badge">0/64 spp</span>
+      <span id="spp-badge" aria-live="polite" class="badge">0/64 spp</span>
     </div>
     <div id="coords">x: 0.00 mm, y: 0.00 mm</div>
   </div>
   <aside>
     <div class="aside-tabs" role="tablist" aria-label="Inspector panels">
-      <button id="tab-inspector" class="active" role="tab" aria-selected="true" type="button">Inspector</button>
-      <button id="tab-bom" role="tab" aria-selected="false" type="button">BOM</button>
+      <button id="tab-inspector" aria-controls="pane-inspector" class="active" role="tab" aria-selected="true" type="button">Inspector</button>
+      <button id="tab-bom" aria-controls="pane-bom" role="tab" aria-selected="false" type="button">BOM</button>
     </div>
-    <div id="pane-inspector" class="aside-pane">
+    <div id="pane-inspector" role="tabpanel" aria-labelledby="tab-inspector" class="aside-pane">
       <section id="board-details" aria-label="Board details">
         <h3>Board Details</h3>
         <div class="details-grid">
@@ -1409,17 +1450,17 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       <section>
         <h3>Net Highlight</h3>
         <div class="search-row">
-          <input id="net-search" type="text" placeholder="Filter net name...">
+          <input id="net-search" aria-label="Filter nets" type="text" placeholder="Filter net name...">
           <button id="btn-clear-net" type="button">Clear</button>
         </div>
         <select id="netSelect" class="net-select" aria-label="Select net to highlight">
           <option value="">All nets (none)</option>
         </select>
-        <div id="net-info"></div>
+        <div id="net-info" aria-live="polite"></div>
       </section>
       <section>
         <h3>Pass Progress</h3>
-        <canvas id="chart" width="286" height="110"></canvas>
+        <canvas id="chart" role="img" aria-label="Unrouted connections and conflicts over time" width="286" height="110"></canvas>
         <div class="chart-legend">
           <span><span class="swatch" style="background:#f5b841"></span> Unrouted</span>
           <span><span class="swatch" style="background:#e05555"></span> Conflicts</span>
@@ -1430,12 +1471,13 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
         <div id="logs"></div>
       </section>
     </div>
-    <div id="pane-bom" class="aside-pane" hidden>
+    <div id="pane-bom" role="tabpanel" aria-labelledby="tab-bom" class="aside-pane" hidden>
       <div class="bom-bar">
-        <input id="bom-search" type="text" placeholder="Filter Ref, Value, Footprint, MPN...">
+        <input id="bom-search" aria-label="Filter parts" type="text" placeholder="Filter Ref, Value, Footprint, MPN...">
+        <div id="bom-filter-status" aria-live="polite"></div>
         <div id="bom-cats" class="bom-cats"></div>
         <div class="bom-sel-bar">
-          <span id="bom-sel-info">Click a part to highlight in 2D and 3D.</span>
+          <span id="bom-sel-info" aria-live="polite">Click a part to highlight in 2D and 3D.</span>
           <button id="btn-clear-bom" type="button">Clear</button>
         </div>
       </div>
@@ -1444,6 +1486,37 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   </aside>
 </main>
 <script>
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function editing(e) {
+  return e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.target.isContentEditable ||
+    e.target.matches('input,select,textarea');
+}
+function cameraButtons(host, action, threeD) {
+  for (const pan of threeD ? [false, true] : [false]) {
+    const group = document.createElement('span');
+    group.className = 'camera-actions';
+    host.append(group);
+    const label = document.createElement('span');
+    label.textContent = pan ? 'Pan' : threeD ? 'Orbit' : 'Pan';
+    group.append(label);
+    for (const [dir, symbol] of Object.entries({Left:'←', Up:'↑', Down:'↓', Right:'→'})) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = symbol;
+      b.setAttribute('aria-label', label.textContent + ' ' + dir.toLowerCase());
+      b.onclick = () => action('Arrow' + dir, pan);
+      group.append(b);
+    }
+  }
+  for (const [key, name] of [['-', 'Zoom out'], ['+', 'Zoom in'], ['Escape', 'Clear selection']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = key === 'Escape' ? 'Clear' : key;
+    b.setAttribute('aria-label', name);
+    b.onclick = () => action(key, false);
+    host.append(b);
+  }
+}
 )HR_HTML";
     html += detail::live_view_3d_js();
     html += detail::scene_2d_js();
@@ -1507,7 +1580,10 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   const r3d = (typeof window.__createHR3D === 'function')
     ? window.__createHR3D({
         canvas: board3dCanvas,
-        onSpp: (cur, max) => { sppBadge.textContent = cur + '/' + max + ' spp'; },
+        onSpp: (cur, max) => {
+          sppBadge.setAttribute('aria-busy', String(cur < max));
+          sppBadge.textContent = cur + '/' + max + ' spp';
+        },
         onFly: (pct, on) => {
           const fb = document.getElementById('btn-3d-flythrough');
           fb.setAttribute('aria-pressed', String(on));
@@ -1552,6 +1628,9 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     const is3d = (mode === '3d');
     btnMode2d.classList.toggle('active', !is3d);
     btnMode3d.classList.toggle('active', is3d);
+    btnMode2d.setAttribute('aria-pressed', String(!is3d));
+    btnMode3d.setAttribute('aria-pressed', String(is3d));
+    updateCameraButtons(is3d);
     boardCanvas.style.display = is3d ? 'none' : 'block';
     board3dCanvas.style.display = is3d ? 'block' : 'none';
     bar3d.classList.toggle('show', is3d);
@@ -1581,7 +1660,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   }
 
   function fitView() {
-    if (viewMode === '3d' && r3d) { r3d.setView('hero'); return; }
+    if (viewMode === '3d' && r3d) { set3dProj('3-point'); return; }
     if (!state || !state.board) return;
     const b = state.board.bbox;
     const bw = Math.max(100, b[2] - b[0]);
@@ -1638,18 +1717,21 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   }
 
   function matchedNets() {
-    if (!state) { netInfo.textContent = ''; return null; }
+    const announce = text => {
+      if (netInfo.textContent !== text) netInfo.textContent = text;
+    };
+    if (!state) { announce(''); return null; }
     const picked = netSelect.value;
     if (picked) {
       const set = new Set();
       for (let i = 0; i < state.nets.length; i++) {
         if (state.nets[i] === picked) set.add(i);
       }
-      netInfo.textContent = set.size ? ('Selected: ' + picked) : '';
+      announce(set.size ? ('Selected: ' + picked) : '');
       return set.size ? set : null;
     }
     const q = netInput.value.trim().toLowerCase();
-    if (!q) { netInfo.textContent = ''; return null; }
+    if (!q) { announce(''); return null; }
     const set = new Set();
     const names = [];
     for (let i = 0; i < state.nets.length; i++) {
@@ -1658,7 +1740,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
         if (names.length < 4) names.push(state.nets[i]);
       }
     }
-    netInfo.textContent = set.size ? ('Matched ' + set.size + ': ' + names.join(', ') + (set.size > 4 ? '...' : '')) : 'No matching nets';
+    announce(set.size ? ('Matched ' + set.size + ': ' + names.join(', ') + (set.size > 4 ? '...' : '')) : 'No matching nets');
     return set;
   }
 
@@ -1892,7 +1974,10 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
         ctx.lineWidth = 2.2;
         ctx.strokeRect(rx, ry, rw, rh);
         ctx.fillStyle = '#ffe599';
-        ctx.font = '700 11px ui-monospace,Consolas,monospace';
+        ctx.font = '700 12px ui-monospace,Consolas,monospace';
+        ctx.strokeStyle = '#0c0f14';
+        ctx.lineWidth = 3;
+        ctx.strokeText(pt.ref, rx + 2, ry - 4);
         ctx.fillText(pt.ref, rx + 2, ry - 4);
       }
     }
@@ -2017,6 +2102,8 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   function renderBomPanel() {
     if (!state) return;
     const grouped = buildGroupedBom(bomSearch.value);
+    const active = document.activeElement;
+    const focused = bomCatsEl.contains(active) || bomScroll.contains(active) ? active.dataset : {};
     bomCatsEl.innerHTML = '';
     for (const cat of ['All', 'ICs', 'Passives', 'Connectors', 'Other']) {
       const cnt = cat === 'All' ? grouped.totalParts : (grouped.counts[cat] || 0);
@@ -2030,11 +2117,13 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     }
     bomScroll.innerHTML = '';
     const cats = bomCategory === 'All' ? ['ICs', 'Passives', 'Connectors', 'Other'] : [bomCategory];
-    let anyRow = false;
+    const status = document.getElementById('bom-filter-status');
+    const count = bomCategory === 'All' ? grouped.totalParts : grouped.counts[bomCategory];
+    const message = count ? bomCategory + ': ' + count + ' parts' : 'No matching parts.';
+    if (status.textContent !== message) status.textContent = message;
     for (const cat of cats) {
       const groups = grouped.byCategory[cat] || [];
       if (!groups.length) continue;
-      anyRow = true;
       const hd = document.createElement('div');
       hd.className = 'bom-cat-head';
       hd.textContent = cat + ' (' + groups.reduce((s, g) => s + g.qty, 0) + ')';
@@ -2064,7 +2153,10 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
           const sp = document.createElement('span'); sp.className = 'bom-dnp'; sp.textContent = 'DNP'; tdDnp.appendChild(sp);
         } else tdDnp.textContent = '—';
         tr.append(tdRef, tdQty, tdVal, tdFp, tdMpn, tdDnp);
-        tr.onclick = () => {
+        rbtn.dataset.bomKey = g.key;
+        rbtn.setAttribute('aria-pressed', String(tr.classList.contains('selected')));
+        if (g.refs.length > 1) rbtn.setAttribute('aria-expanded', String(isExp));
+        rbtn.onclick = () => {
           if (g.refs.length > 1) {
             if (expandedBomGroups.has(g.key)) expandedBomGroups.delete(g.key);
             else expandedBomGroups.add(g.key);
@@ -2085,6 +2177,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
             chip.type = 'button';
             chip.className = 'bom-chip' + (selectedRefs.has(r) ? ' selected' : '');
             chip.dataset.bomRef = r;
+            chip.setAttribute('aria-pressed', String(selectedRefs.has(r)));
             chip.textContent = r;
             chip.onclick = ev => { ev.stopPropagation(); selectRefs([r], 'bom'); };
             chips.appendChild(chip);
@@ -2097,12 +2190,11 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       tbl.appendChild(tb);
       bomScroll.appendChild(tbl);
     }
-    if (!anyRow) {
-      const msg = document.createElement('div');
-      msg.style.padding = '12px 4px';
-      msg.style.color = '#8d99ae';
-      msg.textContent = 'No matching parts.';
-      bomScroll.appendChild(msg);
+    for (const key of ['bomCat', 'bomKey', 'bomRef']) {
+      if (focused[key] !== undefined) {
+        const root = key === 'bomCat' ? bomCatsEl : bomScroll;
+        Array.from(root.querySelectorAll('button')).find(b => b.dataset[key] === focused[key])?.focus();
+      }
     }
   }
 
@@ -2110,6 +2202,8 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     const isBom = (tab === 'bom');
     tabInspector.classList.toggle('active', !isBom);
     tabBom.classList.toggle('active', isBom);
+    tabInspector.tabIndex = isBom ? -1 : 0;
+    tabBom.tabIndex = isBom ? 0 : -1;
     tabInspector.setAttribute('aria-selected', String(!isBom));
     tabBom.setAttribute('aria-selected', String(isBom));
     paneInspector.hidden = isBom;
@@ -2118,6 +2212,20 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   }
   tabInspector.onclick = () => setAsideTab('inspector');
   tabBom.onclick = () => setAsideTab('bom');
+  tabBom.tabIndex = -1;
+  for (const tab of [tabInspector, tabBom]) {
+    tab.onkeydown = e => {
+      if (editing(e)) return;
+      let next;
+      if (e.key === 'Home') next = tabInspector;
+      else if (e.key === 'End') next = tabBom;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') next = tab === tabBom ? tabInspector : tabBom;
+      else return;
+      e.preventDefault();
+      next.click();
+      next.focus();
+    };
+  }
   bomSearch.oninput = () => renderBomPanel();
   document.getElementById('btn-clear-bom').onclick = () => selectRefs([], 'bom');
 
@@ -2160,7 +2268,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     cctx.moveTo(padL, padT); cctx.lineTo(padL, h - padB); cctx.lineTo(w - padR, h - padB);
     cctx.stroke();
     cctx.fillStyle = '#8d99ae';
-    cctx.font = '10px ui-monospace,monospace';
+    cctx.font = '12px ui-monospace,monospace';
     cctx.fillText(String(maxV), 2, padT + 8);
     cctx.fillText('0', 14, h - padB);
     function drawLine(key, col) {
@@ -2190,7 +2298,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
       if (window.__hrSceneBridge) window.__hrSceneBridge.refreshInspector();
     }
     const label = state.phase + (state.pass > 0 ? (' pass ' + state.pass) : '') + (state.stopped ? ' (stopped)' : '');
-    stageEl.textContent = label;
+    if (stageEl.textContent !== label) stageEl.textContent = label;
     stageEl.className = 'badge' + (state.done ? ' done' : '') + (state.stopped ? ' stopped' : '');
     document.getElementById('m-routed').textContent = state.connections_routed + '/' + state.connections_total;
     document.getElementById('m-conf').textContent = String(state.nets_in_conflict);
@@ -2268,6 +2376,36 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     renderActiveView(false);
   };
   netSelect.onchange = () => renderActiveView(false);
+
+  function boardAction(key, shift) {
+    const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
+    const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
+    const zoom = key === '-' ? -1 : key === '+' || key === '=' ? 1 : 0;
+    if (key === 'Escape') {
+      document.getElementById('btn-clear-net').click();
+      selectRefs([], 'board');
+    } else if (key === '0' || key.toLowerCase() === 'f') fitView();
+    else if (!dx && !dy && !zoom) return false;
+    else if (viewMode === '3d') r3d.navigate(dx, dy, shift, zoom);
+    else {
+      cam.cx -= 30 * dx / cam.scale;
+      cam.cy += 30 * dy / cam.scale;
+      if (zoom) cam.scale = Math.max(1e-5, Math.min(20, cam.scale * Math.pow(1.18, zoom)));
+      renderBoard();
+    }
+    return true;
+  }
+  function updateCameraButtons(is3d) {
+    const host = document.getElementById('board-actions');
+    host.replaceChildren();
+    cameraButtons(host, boardAction, is3d);
+  }
+  updateCameraButtons(false);
+  for (const canvas of [boardCanvas, board3dCanvas]) {
+    canvas.addEventListener('keydown', e => {
+      if (!editing(e) && boardAction(e.key, e.shiftKey)) e.preventDefault();
+    });
+  }
 
   boardCanvas.addEventListener('wheel', e => {
     e.preventDefault();

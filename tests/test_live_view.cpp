@@ -253,7 +253,7 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(r_root, ContainsSubstring("Content-Type: text/html; charset=utf-8"));
     CHECK_THAT(r_root, ContainsSubstring("X-Frame-Options: DENY"));
     CHECK_THAT(r_root, ContainsSubstring("Content-Security-Policy: frame-ancestors 'none'"));
-    CHECK_THAT(r_root, ContainsSubstring("<canvas id=\"board\">"));
+    CHECK_THAT(r_root, ContainsSubstring("<canvas id=\"board\" tabindex=\"0\""));
     CHECK_THAT(r_root, ContainsSubstring("globalThis.HR2D ="));
     CHECK_THAT(r_root, ContainsSubstring("/api/state"));
     CHECK_THAT(r_root, ContainsSubstring("/api/stop"));
@@ -2534,6 +2534,24 @@ TEST_CASE("live_view: board details, native MPN/DNP BOM metadata, and 3D-to-2D h
     CHECK_THAT(page, ContainsSubstring("id=\"scene-bom-btn\""));
     CHECK_THAT(page, ContainsSubstring("id=\"scene-to-2d\""));
     CHECK_THAT(page, ContainsSubstring("id=\"scene-inspector\""));
+    for (const char* marker : {
+        "id=\"board\" tabindex=\"0\"", "id=\"board3d\" tabindex=\"0\"",
+        "<canvas tabindex=\"0\" aria-label=\"3D board", "<output aria-live=\"polite\">",
+        "note.id='scene-warning'", "note.setAttribute('aria-live','polite')",
+        "note.role='alert'", "rbtn.onclick", "btn.className='si-row-btn'",
+        "prefers-color-scheme: light", "prefers-color-scheme: dark", "prefers-contrast: more",
+        "forced-colors: active", "prefers-reduced-motion: reduce", ":focus-visible",
+        "if (reducedMotion.matches) step(anim.start)", "if (reducedMotion.matches) tick(fp.start)",
+        "if (reducedMotion.matches) tick(h.start)", "scene.preset('3-point')",
+        "r3d.navigate(dx, dy, shift, zoom)", ".si-grp{font-size:12px"}) {
+        CHECK_THAT(page, ContainsSubstring(marker));
+    }
+    for (const char* id : {"stage", "net-info", "bom-sel-info", "scene-ref", "scene-proj-badge"}) {
+        CHECK_THAT(page, ContainsSubstring(std::string("id=\"") + id + "\" aria-live=\"polite\""));
+    }
+    CHECK(page.find("tr.onclick") == std::string::npos);
+    CHECK(page.find("font-size:10") == std::string::npos);
+    CHECK(page.find("font-size:11") == std::string::npos);
     CHECK_THAT(page, ContainsSubstring("transitionTo2D"));
     CHECK_THAT(page, ContainsSubstring("focusPart"));
     CHECK_THAT(page, ContainsSubstring("selectedPart"));

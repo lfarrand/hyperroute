@@ -3,15 +3,18 @@
 // Start tests/python/test_live_scene.py --serve with KR_ROUTER set.
 // Run node tests/live_scene.mjs <printed URL> <Chrome executable> with Node 22+.
 import {keepFrames,motionFrames,checkShadows,checkCameraInputs} from './live_scene_motion.mjs';
+import {checkAccessibility,checkReport} from './live_scene_accessibility.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {setTimeout as pause} from 'node:timers/promises';
 
-const [, , url, chrome] = process.argv;
-assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+const [, , source, chrome, report] = process.argv;
+const url=source==='--report' ? pathToFileURL(report).href : source;
+if (source!=='--report') assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
 assert.ok(existsSync(chrome));
 const profile = mkdtempSync(join(tmpdir(), 'hr-scene-'));
 const browser = spawn(chrome, [
@@ -75,6 +78,14 @@ async function test() {
   await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
+  if (source==='--report') {
+    await send('Page.navigate',{url});
+    await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('canvas')"));
+    await checkReport(send,evaluate);
+    assert.deepEqual(problems,[],'No script errors or external requests.');
+    socket.close();
+    return;
+  }
   await keepFrames(send);
   await send('Page.navigate',{url});
   await ready();
@@ -258,6 +269,8 @@ async function test() {
   await ready();
   checkShadows(await motionFrames(send,evaluate));
   await checkCameraInputs(send,evaluate);
+  await ready();
+  await checkAccessibility(send,evaluate);
   await ready();
   // Verify Board Details, grouped BOM cross-probing, and smooth 3D-to-2D handoff (Item 413).
   await click('#scene-bom-btn');

@@ -1051,6 +1051,11 @@ TEST_CASE("audit_report: JSON escaping, NaN/Inf safety, total-order sorting, and
 
     const std::string json_ba = format_unified_audit_json(res);
     const std::string html_ba = render_unified_audit_html(res);
+    for (const char* marker : {"prefers-color-scheme:dark", "prefers-color-scheme: light",
+                               "prefers-contrast: more", "forced-colors: active", ":focus-visible",
+                               "prefers-reduced-motion: reduce", "role=\"status\" aria-live=\"polite\""}) {
+        CHECK_THAT(html_ba, ContainsSubstring(marker));
+    }
 
     // Reverse skipped input order -> MUST produce byte-identical JSON and HTML!
     res.teardrops->skipped = {sk_a, sk_b};

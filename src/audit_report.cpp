@@ -2728,7 +2728,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << "<title>" << html_escape(title) << "</title>\n"
       << "<style>\n"
       << ":root{--bg:#f7f8fa;--card:#ffffff;--fg:#1a202c;--muted:#5a6577;--border:#dce1e8;"
-      << "--head:#eef2f7;--accent:#2563eb;--ok:#15803d;--ok-bg:#dcfce7;--warn:#a16207;"
+      << "--head:#eef2f7;--accent:#2563eb;--ok:#126331;--ok-bg:#dcfce7;--warn:#854d0e;"
       << "--warn-bg:#fef9c3;--err:#b91c1c;--err-bg:#fee2e2;--mono:ui-monospace,SFMono-Regular,"
       << "Menlo,Consolas,monospace;}\n"
       << "@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e29;--fg:#e6edf3;"
@@ -2761,14 +2761,22 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << "th{background:var(--head);font-weight:600;white-space:nowrap;}td.num{font-family:var(--mono);"
       << "white-space:nowrap;}code{font-family:var(--mono);font-size:0.83rem;}\n"
       << ".empty{color:var(--muted);font-style:italic;margin:6px 0;}ul{margin:6px 0;padding-left:20px;}\n"
-      << "</style>\n</head>\n<body>\n<div class=\"wrap\">\n";
+      << "body{font-variant-numeric:tabular-nums;}summary{cursor:pointer;}\n"
+      << ":focus-visible{outline:3px solid var(--accent);outline-offset:2px;}\n"
+      << "@media (prefers-color-scheme: light){:root{color-scheme:light;}}\n"
+      << "@media (prefers-color-scheme: dark){:root{color-scheme:dark;}}\n"
+      << "@media (prefers-contrast: more){:root{--border:var(--fg);--muted:var(--fg);}}\n"
+      << "@media (forced-colors: active){:root{--border:CanvasText;--accent:Highlight;}"
+      << ".badge,.pill{border:1px solid CanvasText;}}\n"
+      << "@media (prefers-reduced-motion: reduce){*{animation:none;transition:none;scroll-behavior:auto;}}\n"
+      << "</style>\n</head>\n<body>\n<div class=\"wrap\" role=\"main\">\n";
 
     // Header + Verdict
     o << "<header>\n<div>\n<h1>" << html_escape(title) << "</h1>\n"
       << "<div class=\"meta\">Schema v" << res.schema_version
       << " &middot; Mode: " << (res.read_only ? "Read-only" : "Modified (gated)")
       << " &middot; Exit code: <code>" << res.verdict.exit_code << "</code></div>\n"
-      << "<div class=\"meta\">" << html_escape(res.verdict.summary) << "</div>\n";
+      << "<div class=\"meta\" role=\"status\" aria-live=\"polite\">" << html_escape(res.verdict.summary) << "</div>\n";
     if (res.verdict.rule_checks.requested != FabTier::None) {
         o << "<details><summary>Fabrication rules and selected nets</summary><pre>"
           << html_escape(res.verdict.rule_checks.to_json()) << "</pre></details>\n";

@@ -430,8 +430,10 @@ aside{background:#111d29;overflow:auto;overflow-wrap:anywhere;padding:0 14px 20p
 h2{font-size:15px;margin:16px 0 8px}p,small,li{color:#b3c8d9}ul{padding-left:20px}
 label{display:block;padding:7px 4px;border-bottom:1px solid #283847;cursor:pointer}
 input{accent-color:#72e5c0;vertical-align:middle;margin-right:9px}
-label small{display:block;margin-left:26px}label:hover,button:hover{background:#2c4153}
-button{background:#1a2b3b;border:1px solid #415467;color:inherit;padding:7px 12px;border-radius:5px;cursor:pointer;font:inherit}
+aside label{border-left:6px solid var(--ink);padding-left:8px}
+canvas{background:#0a121a}
+label small{display:block;margin-left:26px}label:hover,button:hover:not([aria-pressed=true]){background:#2c4153}
+button{background:#1a2b3b;border:1px solid #8da4b9;color:inherit;padding:7px 12px;border-radius:5px;cursor:pointer;font:inherit}
 [aria-pressed=true]{background:#7ce8c5;color:#09211d;font-weight:600}
 #issues button{display:block;text-align:left;width:100%;margin-bottom:5px;overflow-wrap:anywhere}
 #issues button[aria-pressed=true]{background:#ffc0b7}
@@ -442,6 +444,34 @@ canvas{width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
 #banner{background:#17463d;padding:9px 16px;font-weight:600}#banner.bad{background:#8b332e}
 .bad li{color:#ffc0b7}strong{font-size:16px}
 @media(max-width:640px){main{grid-template-columns:1fr;grid-template-rows:1fr 42%}aside{grid-row:2}header span{display:none}nav{gap:4px}button{padding:5px}}
+body{font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid #ffdc70;outline-offset:1px}
+canvas:focus-visible{outline-offset:-4px}
+button[aria-pressed=true]{text-decoration:underline}
+nav{max-height:32vh;overflow:auto}
+@media (prefers-color-scheme: dark){:root{color-scheme:dark}}
+@media (prefers-color-scheme: light){
+  :root{color-scheme:light}
+  body,header,nav,aside,#status{color:#142233;background:#f7fafc}
+  header b,output{color:#005743}
+  header span,p,small,li{color:#35495b}
+  button{background:white;border-color:#526579}
+  label:hover,button:hover:not([aria-pressed=true]){background:#e2edf4}
+  #banner{color:white}
+  .bad li{color:#922621}
+  input{accent-color:#006854}
+  :focus-visible{outline-color:#00459a}
+  canvas:focus-visible{outline-color:#ffdc70}
+}
+@media (prefers-contrast: more){
+  button,label,header,nav{border-color:currentColor}
+  #status{background:Canvas;color:CanvasText;border:1px solid}
+}
+@media (forced-colors: active){
+  :focus-visible{outline-color:Highlight}
+  [aria-pressed=true]{border:3px double ButtonText}
+}
+@media (prefers-reduced-motion: reduce){*{animation:none;transition:none;scroll-behavior:auto}}
 </style>
 <header><b>HYPERROUTE</b><strong>Gerber inspector</strong><span>Local file · Gerber and Excellon</span></header>
 )VIEW";
@@ -450,6 +480,9 @@ constexpr Text controls = R"VIEW(
 <nav>
 <button id="top" aria-pressed="true">Top</button><button id="bottom" aria-pressed="false">Bottom · mirrored X</button>
 <button id="fit">Fit (F)</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button>
+<button data-pan="ArrowLeft" aria-label="Pan left">←</button><button data-pan="ArrowUp" aria-label="Pan up">↑</button>
+<button data-pan="ArrowDown" aria-label="Pan down">↓</button><button data-pan="ArrowRight" aria-label="Pan right">→</button>
+<button id="clear">Clear marker</button>
 <label><input id="overlay" type="checkbox" checked>Audit</label>
 <output id="cursor">Plot coordinates · mm</output></nav>
 <main><aside><h2>Manifest</h2>
@@ -476,7 +509,7 @@ function paint(){
         ink.resetTransform();
         ink.clearRect(0,0,film.width,film.height);
         ink.setTransform(side*scale,0,0,-scale,sx(0),sy(0));
-        ink.strokeStyle = ink.fillStyle = toggles[i].parentElement.style.color;
+        ink.strokeStyle = ink.fillStyle = toggles[i].parentElement.style.getPropertyValue('--ink');
         ink.lineCap = 'round';
         for (const op of layers[i]) {
             const [clear,holes,r,a,b,c,d] = op;
@@ -520,10 +553,11 @@ function paint(){
         ctx.lineWidth = 2.5;
         ctx.stroke();
     }
-    statusText.textContent = !layers.length ? 'No accepted layers' :
+    const message = !layers.length ? 'No accepted layers' :
         !toggles.some(t=>t.checked) ? 'All layers are off' :
         chosen && overlay.checked ? chosen.button.textContent+' · '+mm(chosen.x,chosen.y) :
-        'Drag to pan · Use the wheel to zoom · F to fit';
+        'Drag or use arrows to pan · Wheel or +/− to zoom · F to fit';
+    if(statusText.textContent!==message) statusText.textContent=message;
 }
 function fit(){
     const [a,b,c,d] = bounds;
@@ -564,7 +598,31 @@ byId('plus').onclick=()=>zoom(1.5);
 byId('minus').onclick=()=>zoom(1/1.5);
 for(const control of [...toggles,overlay]) control.onchange=paint;
 for(const p of points) p.button.onclick=()=>select(p);
-window.onkeydown=e=>{if(e.key.toLowerCase()==='f' && !e.ctrlKey && !e.metaKey) fit()};
+function clearMarker(){
+    if(chosen) chosen.button.setAttribute('aria-pressed',false);
+    chosen=null;
+    paint();
+}
+function pan(key){
+    x-=side*30*(Number(key==='ArrowRight')-Number(key==='ArrowLeft'))/scale;
+    y+=30*(Number(key==='ArrowDown')-Number(key==='ArrowUp'))/scale;
+    paint();
+}
+byId('clear').onclick=clearMarker;
+for(const button of document.querySelectorAll('[data-pan]')) button.onclick=()=>pan(button.dataset.pan);
+window.onkeydown=e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.target.isContentEditable||
+       e.target.matches?.('input,select,textarea')) return;
+    const key=e.key;
+    if(key.toLowerCase()==='f'||key==='0') fit();
+    else if(key==='Escape') clearMarker();
+    else if(e.target!==canvas) return;
+    else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key)) pan(key);
+    else if(key==='+'||key==='=') zoom(1.5);
+    else if(key==='-') zoom(1/1.5);
+    else return;
+    e.preventDefault();
+};
 canvas.onwheel=e=>{
     e.preventDefault();
     zoom(e.deltaY<0?1.25:.8,e.offsetX,e.offsetY);
@@ -612,7 +670,7 @@ GerberView inspect_gerber_html(const fs::path& input, const fs::path& audit) {
         if (manifest.excluded.contains(name)) continue;
         try {
             const auto layer = plot(name, data, manifest.declarations[name], budget);
-            labels << "<label style=\"color:" << layer.color << "\"><input type=\"checkbox\""
+            labels << "<label style=\"--ink:" << layer.color << "\"><input type=\"checkbox\""
                    << (layer.visible ? " checked" : "") << ">" << escape(layer.label)
                    << "<small>" << escape(name) << (layer.bounds.empty() ? " (empty)" : "") << "</small></label>\n";
             geometry << '[' << layer.data.view() << "],\n";
@@ -636,13 +694,15 @@ GerberView inspect_gerber_html(const fs::path& input, const fs::path& audit) {
     view.partial = !manifest.rejected.view().empty();
     std::ostringstream page;
     page.imbue(std::locale::classic());
-    page << head << "<div id=\"banner\" class=\"" << (view.partial ? "bad\">PARTIAL · See rejected inputs" :
-        "ok\">Plot files only") << " · " << accepted << " accepted layers · No completeness check</div>"
+    page << head << "<div id=\"banner\" class=\"" << (view.partial ? "bad\" role=\"alert\">PARTIAL · See rejected inputs" :
+        "ok\" role=\"status\">Plot files only") << " · " << accepted << " accepted layers · No completeness check</div>"
          << controls;
     if (view.partial) page << "<div class=\"bad\"><strong>Rejected inputs</strong><ul>"
                            << manifest.rejected.view() << "</ul></div>";
     page << labels.view() << "<ul>" << manifest.notes.view() << "</ul><h2>Audit</h2><div id=\"issues\">"
-         << audit_list << "</div></aside><section><canvas id=\"board\"></canvas><div id=\"status\"></div></section></main>"
+         << audit_list << "</div></aside><section><canvas id=\"board\" tabindex=\"0\" "
+         << "aria-label=\"Gerber plot. Arrows pan, plus and minus zoom, F or 0 fits, Escape clears the marker.\">"
+         << "</canvas><div id=\"status\" aria-live=\"polite\"></div></section></main>"
          << "<script>\nconst bounds=[" << std::setprecision(15) << bounds.x0 << ',' << bounds.y0 << ','
          << bounds.x1 << ',' << bounds.y1 << "], layers=[\n" << geometry.view() << ']' << script;
     view.html = std::move(page).str();

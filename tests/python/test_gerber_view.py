@@ -38,6 +38,15 @@ class GerberView(unittest.TestCase):
         html = self.html.read_text(encoding="utf-8")
         self.assertEqual(result.returncode, int(partial), result.stderr + html[2600:3600])
         self.assertEqual("PARTIAL" in html, partial)
+        role = "alert" if partial else "status"
+        self.assertRegex(html, rf'id="banner" class="[^"]+" role="{role}"')
+        for token in ('id="board" tabindex="0"', 'aria-label="Gerber plot.', 'id="status" aria-live="polite"',
+                      "prefers-color-scheme: light", "prefers-color-scheme: dark", "prefers-contrast: more",
+                      "forced-colors: active", "prefers-reduced-motion: reduce", ":focus-visible",
+                      "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "key.toLowerCase()==='f'",
+                      "key==='0'", "key==='+'", "key==='='", "key==='-'", "key==='Escape'",
+                      "input,select,textarea", "e.isComposing"):
+            self.assertIn(token, html)
         return html
 
     def test_four_layers_drills_slots_and_offline_controls(self):
@@ -101,6 +110,10 @@ class GerberView(unittest.TestCase):
                      "pth_to_hole PTH", "&lt;script&gt;", 'data-x="0" data-y="-2123"'):
             self.assertIn(word, html)
         self.assertNotIn("<script>bad()", html)
+        if os.environ.get("KR_CHROME"):
+            runner = Path(__file__).resolve().parents[1] / "live_scene.mjs"
+            subprocess.run(["node", runner, "--report", os.environ["KR_CHROME"], self.html],
+                           check=True, timeout=60)
         audit.write_text("{}")
         self.assertIn("No fabrication audit data", self.page(audit=audit, partial=True))
 
