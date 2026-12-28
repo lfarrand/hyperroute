@@ -54,6 +54,7 @@ add_executable(kr_tests
   test_test_point_inserter.cpp
   test_prog_recovery_access.cpp
   test_diff_pair_router.cpp
+  test_diff_pair_concentric.cpp
   test_diff_pair_inspector.cpp
   test_antenna_feed_audit.cpp
   test_diff_channel_audit.cpp

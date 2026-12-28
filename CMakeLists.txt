@@ -87,6 +87,7 @@ add_library(kr_core STATIC
   src/placement_rules.cpp
   src/placement_reuse.cpp
   src/diff_pair_router.cpp
+  src/diff_pair_concentric.cpp
   src/diff_pair_inspector.cpp
   src/antenna_feed_audit.cpp
   src/diff_channel_audit.cpp
