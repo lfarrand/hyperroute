@@ -276,6 +276,7 @@ def _compare(spec, root, work, cli):
     for layer in layers:
         if len(fresh.layers.get(layer, [])) != 1:
             raise ValueError(f"Missing or duplicate KiCad layer {layer}")
+    for layer in layers:
         before = _plot(root / spec["layers"][layer], layer, units)
         after = _plot(folder / fresh.layers[layer][0][0], layer, "mm")
         lost = _regions(before, after, tolerance)
