@@ -52,6 +52,7 @@ add_library(kr_core STATIC
   src/via_protection.cpp
   src/dsn_reader.cpp
   src/field_mesh.cpp
+  src/fdtd_cpu.cpp
   src/kicad_pcb.cpp
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp

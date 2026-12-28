@@ -184,6 +184,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2; standalone `run_place_only` for `--place-only` in item 178; editable floorplan export `export_floorplan` for `--floorplan-out` in item 347; KiCad placement rule areas as block regions in item 348 via `--rule-areas off|soft|hard` with floorplan priority, polygon/side constraints, duplicate/empty/undersized notes, and `outside_parts` matching KiCad 10 `insideArea`): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. Item 352 keys part state, thermal maps and write-back moves by footprint UUID or deterministic fallback key, reports fallback keys in `identity_notes`, and ignores ambiguous shared-reference floorplan, heat and current rules with their conflicting UUIDs in `ambiguous_rules`. |
 | `preflight` | `src/preflight.cpp` and `src/preflight.hpp` check a native board, its placement data and companion rules, and detect KiCad editor lock files (`preflight.editor-lock`). Each fault has a stable code and an object. |
 | `field_mesh` | `include/kr/field_mesh.hpp` and `src/field_mesh.cpp` (item 538) check the board contacts and the port terminals before a field calculation. See the field mesh preview below. |
+| `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp`, `include/kr/referee_codes.hpp` (the refusal codes) and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
@@ -848,6 +849,56 @@ The preview uses the vacuum Courant limit and the smallest cell on each axis.
 It counts six 8-byte field values per cell and twelve more per cell in the outer
 shell, one cell deep. It counts two 8-byte output values per terminal per step.
 These estimates exclude the preview data and file headers. No field solver runs.
+
+## CPU field calculation (item 539)
+
+Call `solve_fdtd_cpu` with a mesh that passed the contact checks. Set the
+requested number of steps and a separate step limit. The solver uses 95% of
+the vacuum Courant limit unless you specify a time step in seconds. It uses
+the smallest interval on each axis to calculate the limit. It rejects a
+larger time step.
+
+The Yee grid stores E on edges and H on faces. Supply initial E at time zero
+and H half a step earlier. Each step advances H first with the local cell
+lengths. It then advances E with the distances between cell centres. Each
+worker keeps its output range. A barrier separates the two updates. The
+caller adds the energy terms in node order.
+
+The solver samples material at the cell centre. It uses the outline and
+cutouts for the board layers. A specified body replaces the material in its
+box. Each adjacent cell supplies its share of the area around an edge for
+the relative permittivity. The solver ignores dielectric loss. It holds E
+at zero on copper edges, vertical links and tangential edges of conducting
+walls.
+
+Set `cpml` to the number of cells at each end of each axis for open space.
+Allow space for these cells inside the mesh. Keep the board and probes out
+of them. The convolutional perfectly matched layer uses a cubic conductivity
+profile and a linear frequency shift. The outer wall is a perfect conductor.
+For plane waves, an axis can have magnetic symmetry planes in place of these
+walls. Do not put an absorber on that axis.
+
+The preview estimate does not include the full solver storage. Allow nine
+doubles per node for the fields and edge coefficients. Each absorber axis
+needs up to four more doubles per node in its two end regions. Also allow
+space for the axis tables, probe traces and energy samples.
+
+The energy check uses E squared and the product of H at the two adjacent
+half steps. It uses the lossless curl for this product and excludes absorber
+memory. This quantity is constant in a closed lossless box. The solver checks
+the fields and energy at the start, at the specified interval and at the last
+step. A non-finite value, excess energy or an early step limit gives an
+incomplete result. Only the specified decrease in energy sets `converged`.
+A full time record alone sets only `complete`.
+
+The tests use the first two modes of a 30 by 20 by 14 mm cavity with relative
+permittivities of 1 and 4.4. The reflection test uses 1 mm cells and a pulse
+at normal incidence or at 30 degrees at the centre frequency. It compares
+the probe trace with a trace from a longer box. It divides the spectrum of
+the difference by the incident spectrum at eleven frequencies from 0.045
+to 0.055 times the vacuum speed divided by the cell length (13.49 to
+16.49 GHz). The limit is 1% in amplitude for both 12 and 20 absorber cells.
+This test does not establish the reflection level for a board.
 
 ## Board input checks (item 164)
 
