@@ -1398,6 +1398,8 @@ def build_cli_args(
                 raise ValidationError("pin_constraints", "replay requires selector_dir or a saved input plan")
             selector_dir = tempfile.mkdtemp(prefix="hyperroute-replay-")
         plan = _preview_plan if _preview_plan is not None else settings_to_routing_plan(settings)
+        if _preview_plan is None:
+            _check_plan_options(plan)
         prefix = "selected-" if lp.plan_path else "pins-"
         plan_file = os.path.join(selector_dir, prefix + _document_sha256(plan) + ".json")
         for path in (dsn_path, ses_path, pcb_in, pcb_out, lp.plan_path, lp.report_path, lp.save_plan_path, plan_report):
@@ -1896,11 +1898,44 @@ def save_routing_plan(plan, path):
     return _atomic_write_json(abs_path, plan)
 
 
+def _check_plan_options(plan):
+    """Reject requests that the plan runner cannot enforce. Keep saved tabs editable."""
+    if plan.get("kind") != ROUTING_PLAN_KIND:
+        return
+    defaults = PluginTabSettings()
+    unsupported = {
+        "rules": ("keep_away", "obstacle_zones", "layer_cost_multipliers", "neckdown_um", "clearance_margin_um"),
+        "planes": ("net_currents", "temp_rise_c", "stitch_spacing_mm", "starved_thermal_recovery"),
+        "fanout": ("bga_escape_mode", "qfn_escape_mode", "via_span", "via_span_layers"),
+        "differential": ("target_impedance_ohm", "impedance_tolerance_pct", "return_via_check"),
+        "route": ("only_parts", "reroute_nets", "skip_nets", "time_limit_s", "watchdog_s", "live_port",
+                  "live", "checkpoint", "initial_session", "incremental_scope"),
+        "matching_audit": ("impedance_audit", "si_audit", "hygiene_audit", "max_drill_mm",
+                           "html_audit_report", "html_selective_color"),
+    }
+    route_enabled = any(st["id"] == "route" and st["enabled"] for st in plan["stages"])
+    for index, stage in enumerate(plan["stages"]):
+        if not stage["enabled"]:
+            continue
+        if stage["id"] == "rules" and stage["options"].get("protect_nets") and not route_enabled:
+            raise ValidationError("stages[%d].options.protect_nets" % index,
+                                  "Net protection requires an enabled route stage.")
+        tab = getattr(defaults, _STAGE_TO_TAB[stage["id"]])
+        for key in unsupported[stage["id"]]:
+            default = False if key == "return_via_check" else getattr(tab, key)
+            if key in ("target_impedance_ohm", "impedance_tolerance_pct"):
+                default = None
+            if stage["options"].get(key, default) != default:
+                raise ValidationError("stages[%d].options.%s" % (index, key),
+                                      "The routing plan cannot enforce this option.")
+
+
 def _selected_plan(settings):
     """Read the plan chosen in the input field without following paths inside it."""
     if not settings.log_plan.plan_path:
         return None
     plan = load_routing_plan(settings.log_plan.plan_path)
+    _check_plan_options(plan)
     if settings.pin_constraints and plan.get("pin_constraints", []) != settings.pin_constraints:
         raise ValidationError("pin_constraints", "constraints differ from the selected plan")
     return plan
@@ -2127,6 +2162,8 @@ def build_preview_request(
     needs_native_out = bool(
         any(stage.get("stage") in ("diff_pairs", "length_match")
             or stage.get("params", {}).get("teardrops") for stage in stages)
+        or any(stage.get("id") == "planes" and any(stage.get("options", {}).get(key)
+               for key in ("auto_planes", "planes", "verify_refill")) for stage in stages)
         or (planes_active and (effective.planes.auto_planes or effective.planes.planes))
         or (matching_active and effective.matching_audit.add_teardrops)
     )

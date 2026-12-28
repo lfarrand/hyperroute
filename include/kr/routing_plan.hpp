@@ -320,6 +320,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan);
 
 // Strictly parse and validate a JSON routing plan (rejecting unknown keys,
 // duplicate object keys, wrong types, malformed syntax, and out-of-range values).
+// For enabled plugin stages, report unsupported requests at stages[i].options.<key>.
 PlanParseResult parse_routing_plan_json(std::string_view json_text);
 
 // Canonical deterministic JSON serializer (kind = "hyperroute_pipeline_plan").
@@ -361,8 +362,8 @@ struct StageMetrics {
     bool operator==(const StageMetrics&) const = default;
 };
 
-// Compute deterministic exact clearance + connectivity + via + quantized track
-// metrics for a RouteResult on `board`.
+// Include static pad pairs in the clearance check. Estimate plane connectivity from
+// the outlines. A thermal gap needs proof of a spoke from the actual fill.
 StageMetrics compute_stage_metrics(
     const Board& board,
     const RouteResult& result,

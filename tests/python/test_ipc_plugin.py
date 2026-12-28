@@ -97,6 +97,51 @@ SES = """(session x.ses
 
 
 class PluginApiCheck(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("KR_ROUTER"), "Set KR_ROUTER to the router")
+    def test_cli_checks_the_same_plugin_options_before_plan_conversion(self):
+        import plugin_tabs as pt
+
+        with tempfile.TemporaryDirectory() as root:
+            src = os.path.join(root, "plugin.json")
+            dst = os.path.join(root, "pipeline.json")
+            settings = pt.PluginTabSettings()
+            settings.planes.auto_planes = True
+            settings.route.only_nets = ["CLK"]
+            plan = pt.settings_to_routing_plan(settings)
+            plan["stages"].reverse()
+            for name, key, value in (("matching_audit", "hygiene_audit", True), ("route", "only_parts", ["U1"]),
+                                     ("rules", "clearance_margin_um", 100), ("differential", "target_impedance_ohm", 90)):
+                index = next(i for i, stage in enumerate(plan["stages"]) if stage["id"] == name)
+                stage = plan["stages"][index]
+                stage["enabled"] = True
+                stage["options"][key] = value
+                pt.save_routing_plan(plan, src)
+                with self.assertRaises(pt.ValidationError) as error:
+                    pt._check_plan_options(plan)
+                path = "stages[%d].options.%s" % (index, key)
+                self.assertEqual(error.exception.field, path)
+                run = subprocess.run([os.environ["KR_ROUTER"], "--plan", src, "--save-plan", dst],
+                                     capture_output=True, text=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn(path, run.stderr)
+                self.assertFalse(os.path.exists(dst))
+                stage["enabled"] = False
+
+            settings.rules_advanced.protect_nets = ["GND"]
+            settings.log_plan.stage_enabled = {"route": False}
+            with self.assertRaisesRegex(pt.ValidationError, "options.protect_nets"):
+                pt._check_plan_options(pt.settings_to_routing_plan(settings))
+            settings.log_plan.stage_enabled = {}
+            pt.save_routing_plan(pt.settings_to_routing_plan(settings), src)
+            run = subprocess.run([os.environ["KR_ROUTER"], "--plan", src, "--save-plan", dst],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with open(dst, encoding="utf-8") as f:
+                stages = {st["stage"]: st["params"] for st in json.load(f)["stages"]}
+            self.assertTrue(stages["verify"]["refill_zones"])
+            self.assertEqual(stages["route"]["net_patterns"], ["CLK"])
+            self.assertEqual(stages["route"]["protect_nets"], ["GND"])
+
     def test_inventory_matches_plugin_and_adapter(self):
         with open(os.path.join(PLUGIN, "plugin.json"), encoding="utf-8") as f:
             self.assertCountEqual(probe.ALL, [a["identifier"] for a in json.load(f)["actions"]])

@@ -1001,6 +1001,47 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
         lo_set = self.hr_ui.compute_dialog_layout((1920, 1080), 1.25, kind="settings")
         self.assertTrue(lo_set["layout_ok"])
 
+    def test_plan_replay_refuses_unsupported_options_at_the_saved_index(self):
+        pt = self.pt
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "plan.json")
+            settings = pt.PluginTabSettings()
+            settings.log_plan.plan_path = path
+            for name, key, value in (
+                ("rules", "clearance_margin_um", 100), ("planes", "net_currents", ["GND=2"]),
+                ("fanout", "via_span", "blind"), ("differential", "return_via_check", True),
+                ("route", "only_parts", ["U1"]), ("matching_audit", "si_audit", True),
+            ):
+                with self.subTest(key=key):
+                    plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+                    plan["stages"].reverse()
+                    index = next(i for i, stage in enumerate(plan["stages"]) if stage["id"] == name)
+                    stage = plan["stages"][index]
+                    stage["enabled"] = True
+                    if name == "differential":
+                        del stage["options"]["target_impedance_ohm"], stage["options"]["impedance_tolerance_pct"]
+                    stage["options"][key] = value
+                    pt.save_routing_plan(plan, path)
+                    with self.assertRaises(pt.ValidationError) as error:
+                        pt.build_cli_args(settings, "in.dsn", "out.ses", selector_dir=root)
+                    self.assertEqual(error.exception.field, "stages[%d].options.%s" % (index, key))
+                    stage["enabled"] = False
+                    pt.save_routing_plan(plan, path)
+                    self.assertIn("--plan", pt.build_cli_args(settings, "in.dsn", "out.ses", selector_dir=root))
+
+    def test_selected_plane_plan_requests_a_native_board_for_refill(self):
+        pt = self.pt
+        with tempfile.TemporaryDirectory() as root:
+            settings = pt.PluginTabSettings()
+            settings.planes.auto_planes = True
+            path = pt.save_routing_plan(pt.settings_to_routing_plan(settings), os.path.join(root, "plan.json"))
+            replay = pt.PluginTabSettings()
+            replay.log_plan.plan_path = path
+            req = pt.build_preview_request(replay, os.path.join(root, "board.kicad_pcb"),
+                                           workdir=os.path.join(root, "work"))
+            self.assertIn("--pcb-in", req["cli_args"])
+            self.assertIn("--pcb-out", req["cli_args"])
+
     def test_hr_core_autoroute_plan_and_settings_tabs_flow(self):
         import subprocess
         from unittest import mock
