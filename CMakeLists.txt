@@ -114,6 +114,7 @@ add_library(kr_core STATIC
   src/signal_boundary_audit.cpp
   src/outline_shapes.cpp
   src/fab_price_tier.cpp
+  src/workbench_palette_drawer.cpp
   src/fab_profile_audit.cpp
   src/fab_profile_conditions.cpp
   src/fab_board_limits.cpp
