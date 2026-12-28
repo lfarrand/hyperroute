@@ -454,6 +454,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 43 (Step T2 PR 1): part data lookup, provenance, deterministic cache & audit helper (mocked, no network).
   add_test(NAME python_part_data_fetch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_data_fetch.py)
   add_test(NAME python_part_evidence_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_evidence_compare.py)
+  add_test(NAME python_part_alternatives COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_alternatives.py)
   add_test(NAME python_layout_template COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_template.py)
   # Plan item 326: zone cutouts compared with KiCad DRC, zone fill and the DSN of pcbnew.
   add_test(NAME python_zone_cutouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_cutouts.py)
