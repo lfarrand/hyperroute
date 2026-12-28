@@ -53,6 +53,7 @@ struct Pin {
     Point contact, body;
     std::string reference, symbol_id, number, name;
     int unit;
+    std::string electrical_type = {};
 };
 
 struct Sheet {
@@ -69,6 +70,9 @@ struct Sheet {
     // Return all nearest pins so that successive clicks can select stacked pins.
     std::vector<std::size_t> hits(Point cursor, double tolerance) const;
 };
+
+// Resolve one sheet in memory. Include hidden contacts for electrical checks.
+Sheet resolve_sheet(const KiCadSExpr& root, const std::string& project);
 
 class Viewer {
 public:

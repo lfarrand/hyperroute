@@ -310,7 +310,7 @@ DrawingAudit Drawing::finish() {
     return std::move(report);
 }
 
-DrawingAudit sheet_audit(const schematic::Sheet& sheet) {
+DrawingAudit sheet_audit(const schematic::Sheet& sheet, std::vector<DrawingBounds>* bounds = nullptr) {
     Drawing d(sheet.path);
     d.report.unavailable = sheet.issues;
     for (const auto& t : sheet.texts)
@@ -331,6 +331,13 @@ DrawingAudit sheet_audit(const schematic::Sheet& sheet) {
             for (const auto& line : obj.lines) obj.solid.push_back(line.a);
         }
         d.objects.push_back(std::move(obj));
+    }
+    if (bounds) {
+        for (const auto& obj : d.objects) {
+            if (obj.box.empty()) continue;
+            const auto b = obj.box.inflated(obj.pen / 2);
+            bounds->push_back({obj.id, b.x0, b.y0, b.x1, b.y1, obj.kind == Kind::Text});
+        }
     }
     return d.finish();
 }
@@ -454,6 +461,10 @@ std::string quote(std::string_view s) {
     return out.str() + '"';
 }
 }  // namespace
+
+DrawingAudit audit_sheet(const schematic::Sheet& sheet, std::vector<DrawingBounds>& bounds) {
+    return sheet_audit(sheet, &bounds);
+}
 
 TextCollisionAudit audit_text_collisions(const std::filesystem::path& input) {
     TextCollisionAudit result;

@@ -396,6 +396,13 @@ std::string format_lib_symbol_sexpr(const SchematicLibSymbol& sym) {
     desc_prop.value = sym.description;
     desc_prop.hide = true;
     emit_property(o, desc_prop, "\t\t\t");
+    for (const auto& [key, value] : sym.library_metadata) {
+        SchematicProperty field;
+        field.key = key;
+        field.value = value;
+        field.hide = true;
+        emit_property(o, field, "\t\t\t");
+    }
 
     // Unit 0 graphics sub-symbol.
     if (!sym.rectangles.empty() || !sym.polylines.empty()) {
@@ -1917,6 +1924,10 @@ std::vector<GeneratedSchematicFile> generate_schematic_project(const SchematicPr
         files.push_back(render_sheet(child, false, cuuid, paths));
     }
     return files;
+}
+
+SchematicLibSymbol detail::schematic_library_entry(const JsonValue& value) {
+    return parse_lib_symbol_json(value);
 }
 
 SchematicProjectSpec parse_schematic_spec_json(std::string_view json_text) {

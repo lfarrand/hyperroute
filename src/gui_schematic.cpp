@@ -222,8 +222,8 @@ void graphic(Sheet& sheet, const Node& n, Ink ink, Transform tr = {}, const std:
     sheet.strokes.push_back(std::move(s));
 }
 
-void pin(Sheet& sheet, const Node& n, const Node& lib, Transform tr, Pin identity) {
-    if (hidden(n)) return;
+void pin(Sheet& sheet, const Node& n, const Node& lib, Transform tr, Pin identity, bool contacts) {
+    if (!contacts && hidden(n)) return;
     const auto& at = child(n, "at");
     const auto& num = child(n, "number");
     const auto& name = child(n, "name");
@@ -234,7 +234,9 @@ void pin(Sheet& sheet, const Node& n, const Node& lib, Transform tr, Pin identit
     identity.body = b;
     identity.number = num.atom_at(1);
     identity.name = name.atom_at(1);
+    identity.electrical_type = n.atom_at(1);
     sheet.pins.push_back(identity);
+    if (hidden(n)) return;
     const auto owner = drawing_object_id(n, identity.symbol_id) + "/" + identity.number;
     const auto style = n.atom_at(2);
     const auto delta = b - a;
@@ -308,7 +310,7 @@ std::pair<int, int> body_id(std::string_view name) {
 }
 
 void symbol(Sheet& sheet, const Node& n, const std::map<std::string, const Node*>& symbols,
-            const std::string& project) {
+            const std::string& project, bool contacts) {
     const auto lib_id = field(n, "lib_name", field(n, "lib_id"));
     Pin id{};
     id.symbol_id = field(n, "uuid", drawing_object_id(n));
@@ -343,7 +345,7 @@ void symbol(Sheet& sheet, const Node& n, const std::map<std::string, const Node*
             found |= unit == id.unit;
             for (const auto& g : part->items) {
                 if (!g.is_list || g.head() == "unit_name") continue;
-                if (g.head() == "pin") pin(sheet, g, lib, tr, id);
+                if (g.head() == "pin") pin(sheet, g, lib, tr, id, contacts);
                 else graphic(sheet, g, Ink::Symbol, tr, id.symbol_id);
             }
         }
@@ -357,7 +359,7 @@ void symbol(Sheet& sheet, const Node& n, const std::map<std::string, const Node*
         text(sheet, *p, Ink::Label, p->atom_at(1) == "Reference" ? reference : p->atom_at(2), tr, id.symbol_id);
 }
 
-void scene(Sheet& sheet, const Node& root, const std::string& project) {
+void scene(Sheet& sheet, const Node& root, const std::string& project, bool contacts = false) {
     std::map<std::string, const Node*> symbols;
     if (const auto* lib = root.find("lib_symbols"))
         for (auto* sym : lib->find_all("symbol")) symbols.emplace(sym->atom_at(1), sym);
@@ -369,7 +371,7 @@ void scene(Sheet& sheet, const Node& root, const std::string& project) {
         const auto& k = n.head();
         if (!n.is_list || metadata.contains(k)) continue;
         try {
-            if (k == "symbol") symbol(sheet, n, symbols, project);
+            if (k == "symbol") symbol(sheet, n, symbols, project, contacts);
             else if (k == "wire") graphic(sheet, n, Ink::Wire);
             else if (k == "junction") graphic(sheet, n, Ink::Junction);
             else if (k == "bus" || k == "bus_entry") graphic(sheet, n, Ink::Bus);
@@ -459,6 +461,13 @@ struct Hierarchy {
     }
 };
 }  // namespace
+
+Sheet resolve_sheet(const KiCadSExpr& root, const std::string& project) {
+    Sheet sheet;
+    sheet.path = "/" + uuid_key(field(root, "uuid"));
+    scene(sheet, root, project, true);
+    return sheet;
+}
 
 void Viewer::open(const fs::path& file) {
     Hierarchy tree;

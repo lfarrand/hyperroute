@@ -52,6 +52,7 @@
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/schematic_writer.hpp"
+#include "kr/schematic_lint.hpp"
 #include "kr/text_collision_audit.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/length_match.hpp"
@@ -179,6 +180,8 @@ Usage:
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
   hyperroute --input board.ses --check-ses-target altium|allegro [--report out.json]
+  hyperroute --lint-schematic FILE.kicad_sch
+  hyperroute --preflight-schematic-plan FILE.json [--sch-out FILE.kicad_sch]
   hyperroute --text-collisions FILE [--report out.json]
   hyperroute --sch-create spec.json --sch-out out_dir [--report out.json]
   hyperroute --sch-in root.kicad_sch --sch-edit edit.json [--sch-out out_path] [--report out.json]
@@ -3504,6 +3507,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             using Verdict = GerberNetlistCertificate::Verdict;
             if (cert.verdict == Verdict::Certified) return kExitOk;
             return cert.verdict == Verdict::Failed ? kExitDrcFailed : kExitPartial;
+        }
+        if (a == "--lint-schematic" || a == "--preflight-schematic-plan") {
+            const bool plan = a == "--preflight-schematic-plan";
+            const bool write = plan && args.size() == 4 && args[2] == "--sch-out" &&
+                               !args[3].empty() && !args[3].starts_with("-");
+            if (&a != &args.front() || (args.size() != 2 && !write) ||
+                args[1].empty() || args[1].starts_with("-")) {
+                err << "error: " << a << " needs one input file. Only a plan accepts --sch-out FILE.kicad_sch.\n";
+                return kExitUsage;
+            }
+            try {
+                if (write && !check_no_path_alias(args[3], "--sch-out", {args[1]}, err)) return kExitUsage;
+                const auto bytes = read_file(args[1]);
+                const auto result = plan ? preflight_schematic_plan(bytes, write ? args[3] : "")
+                                         : lint_schematic(bytes);
+                out << result.json() << '\n';
+                return result.passed() ? kExitOk : kExitDrcFailed;
+            } catch (const std::exception& e) {
+                err << "error: " << a << ": " << e.what() << '\n';
+                return kExitError;
+            }
         }
         if (a == "--doctor" || a == "--doctor=json") {
             if (args.size() != 1) {

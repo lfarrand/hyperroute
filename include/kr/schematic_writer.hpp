@@ -75,6 +75,7 @@ struct SchematicLibSymbol {
     std::vector<SchematicLibRect> rectangles;
     std::vector<SchematicLibPolyline> polylines;
     std::vector<SchematicLibPin> pins;
+    std::map<std::string, std::string> library_metadata = {};
 };
 
 // Return a built-in KiCad 10 library symbol definition, or std::nullopt when unknown.
@@ -82,6 +83,11 @@ struct SchematicLibSymbol {
 // Connector_Generic:Conn_01x02, Connector_Generic:Conn_01x04,
 // power:PWR_FLAG, and power:<RAIL> (GND, +3V3, +5V, +12V, VCC, VDD, or any named rail).
 std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view lib_id);
+
+namespace detail {
+struct JsonValue;
+SchematicLibSymbol schematic_library_entry(const JsonValue& value);
+}  // namespace detail
 
 // ---------------------------------------------------------------------------
 // Schematic sheet elements

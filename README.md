@@ -956,6 +956,8 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--cross-format-report FILE` | | Inspect `--input` (`.kicad_pcb`, `.dsn`, `.PcbDoc`, `.PrjPcb`, `.brd`, or `.gbrjob`). The contents of a `.brd` file select EAGLE XML or Allegro binary. Eligible boards get routing, verification and lossless `.ses` round-trip checks. Write JSON to `FILE` or `-` for stdout. See `docs/CROSS_FORMAT.md` in the repository. |
 | `--input-supplement FILE` | | With `--cross-format-report`: attach a declared Gerber JSON design supplement or Allegro Extracta tabular report. The tool checks pinned SHA-256 digests and rejects stale files. |
 | `--truth-manifest FILE` | | With `--cross-format-report`: compare canonical extracted facts against an independent expected-truth JSON manifest at source resolution. |
+| `--lint-schematic FILE.kicad_sch` | | Check one sheet without KiCad. The JSON report gives each code, object, related object and position in mm. |
+| `--preflight-schematic-plan FILE.json` | | Check a block plan in memory. Add `--sch-out FILE.kicad_sch` to write the sheet only if all checks pass. |
 | `--text-collisions FILE` | | Check a root `.kicad_sch` or a `.kicad_pcb` without edits. JSON on stdout or in `--report FILE` identifies each pair and includes its SVG image. A collision or unavailable data gives a nonzero exit. |
 | `--sch-create FILE` | | Create deterministic KiCad 10 `.kicad_sch` files from a `schema_version = 1` JSON specification (plan item 400). Writes files into `--sch-out DIR` and a JSON summary to `--report FILE` or stdout. |
 | `--sch-edit FILE` | | Apply repeatable byte-span edits from a `schema_version = 1` JSON file to `--sch-in FILE.kicad_sch` while keeping untouched UUIDs, coordinates and formatting unchanged. |
@@ -1048,6 +1050,48 @@ and the session written, and the run says so every time: a line after the summar
 ...` line for each on stderr, `connections_not_attempted` and `pins_not_found` in the report,
 and exit code `2`, whichever nets the run was asked to route. The counts of routed connections
 are of the pads the router was given, so they do not include such a connection.
+
+### Schematic block plans
+
+Run `hyperroute --preflight-schematic-plan pair.json --sch-out pair.kicad_sch`.
+Omit `--sch-out` to check the plan without a write. A finding gives a nonzero exit.
+An invalid key stops the check. The error message gives the key name.
+
+```json
+{
+  "project":"pair",
+  "blocks":[
+    {"name":"input","origin":[40,40],
+     "symbols":[{"ref":"R1","lib_id":"Device:R","at":[0,0]}],
+     "wires":[{"from":[-10,3],"to":[0,3]},{"from":[0,-3],"to":[20,-3]},{"from":[0,3],"to":[20,3]}],
+     "labels":[{"text":"TOP","at":[0,-3]},{"text":"BOT","at":[-10,3]}]},
+    {"name":"load","origin":[60,40],
+     "symbols":[{"ref":"R2","lib_id":"Device:R","at":[0,0]}]}
+  ],
+  "expected_nets":{"TOP":["R1.1","R2.1"],"BOT":["R1.2","R2.2"]}
+}
+```
+
+Use a unique name for each block and a unique reference for each symbol.
+Each grid step is 1.27 mm (50 mil). Give the block origin in integer steps
+from the top left of the sheet. Give each position in the block in integer
+steps from that origin. Positive Y goes down. Use the built-in symbols or
+give a `lib_symbols` array in the `--sch-create` format. Library dimensions
+stay in mm. A symbol can also have a `value`, an `angle` of 0, 90, 180 or
+270 degrees and a `mirror` of `x` or `y`. Use `"junctions":[{"at":[x,y]}]`
+for wire junctions. The default paper is A4. Set `paper` to change it.
+The project name is optional.
+
+Give each net one label or power name. List all component pins as
+`REF.NUMBER` in `expected_nets`. Omit power symbols and flags from the pin
+lists. Use an empty object for a plan with only power symbols. The check
+compares the exact pin sets. It checks output conflicts and the need for
+a power flag on each connected net.
+
+The checks use symbol and text bounds, a 10 mm sheet margin and a
+108 mm by 32 mm title area at the bottom right. They do not read custom
+drawing sheets. The checks apply to one sheet at a time. Run KiCad ERC
+on the full project to check connections between sheets and library data.
 
 ### Fabrication tiers
 

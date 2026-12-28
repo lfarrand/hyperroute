@@ -9,6 +9,13 @@
 namespace kr {
 
 struct KiCadSExpr;
+namespace schematic { struct Sheet; }
+
+struct DrawingBounds {
+    std::string id;
+    double left, top, right, bottom;
+    bool text;
+};
 
 // Preserve the source and font metrics when the schematic reader resolves an instance.
 struct DrawingTextStyle {
@@ -39,5 +46,6 @@ struct TextCollisionAudit {
 
 // Read only. An incomplete drawing cannot pass even when it has no known collisions.
 TextCollisionAudit audit_text_collisions(const std::filesystem::path& input);
+DrawingAudit audit_sheet(const schematic::Sheet& sheet, std::vector<DrawingBounds>& bounds);
 
 }  // namespace kr
