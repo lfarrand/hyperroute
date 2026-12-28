@@ -708,7 +708,8 @@ TEST_CASE("The pair stage restores both legs when the total fails", "[diff_pair_
     INFO(pass.stages.at(0).error);
     REQUIRE(pass.stages.at(0).ok);
     CHECK_FALSE(read_kicad_pcb(pass.native_pcb_text).segments.empty());
-    for (const std::string severity : {"", "ignore", "warning"}) {
+    for (const char* raw_severity : {"", "ignore", "warning"}) {
+        const std::string severity(raw_severity);
         CAPTURE(severity);
         inputs.rules = total_rules();
         if (!severity.empty()) add_launch_rule(inputs.rules, severity);

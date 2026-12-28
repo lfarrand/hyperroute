@@ -2722,10 +2722,15 @@ bool pair_limits_hold(const KiCadPcb& original, DiffPairIntent pair, const KiCad
         if (!covered) return false;
     }
     const auto& limits = pair.budgets;
-    if (!limits.uncoupled_length_limit_um && !limits.skew_limit_um && !limits.skew_limit_ps) return true;
+    const bool has_budget = limits.uncoupled_length_limit_um || limits.skew_limit_um || limits.skew_limit_ps;
+    if (!has_budget && !rules) return true;
     DiffPairInspectOptions inspect;
     inspect.calibration = options.calibration;
     const auto report = inspect_diff_pair(board, pair, rules, inspect);
+    for (const auto& total : report.uncoupled_totals) {
+        if (total.severity == "error" && total.check.status != CheckStatus::Pass) return false;
+    }
+    if (!has_budget) return true;
     return report.geometry_complete &&
            (!limits.uncoupled_length_limit_um || report.check_uncoupled_length.status == CheckStatus::Pass) &&
            (!limits.skew_limit_um || report.check_length_skew.status == CheckStatus::Pass) &&

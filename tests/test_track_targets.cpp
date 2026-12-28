@@ -220,6 +220,7 @@ TEST_CASE("a nominal target cannot weaken a rule", "[track_targets]") {
         std::get<RouteStageParams>(p.stages.front().params).track_targets.front().layer = "B.Cu";
     }
     SECTION("arcs cannot bypass the check") { o.base_options.arc_fillets = true; }
+    SECTION("tangent paths cannot bypass the check") { o.base_options.tangent_paths = true; }
     SECTION("a width fallback cannot override a target") { o.base_options.power_width_fallback = true; }
     const auto r = RoutingPlanRunner(o).run(b, p);
     REQUIRE(r.stages.size() == 1);

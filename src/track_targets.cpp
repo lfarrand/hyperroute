@@ -123,7 +123,7 @@ struct Rules {
     void validate(const RouterOptions& opt) const {
         if (opt.power_width_fallback || opt.escalation.mode != EscalationMode::StrictSizes)
             throw TrackTargetError("Track targets require strict sizes without power width fallback");
-        if (opt.arc_fillets)
+        if (opt.arc_fillets || opt.tangent_paths)
             throw TrackTargetError("Track targets require straight track segments");
         const int count = static_cast<int>(board.nets.size());
         auto raw = opt;
