@@ -75,6 +75,7 @@ add_executable(kr_tests
   test_audit_report.cpp
   test_rule_coverage.cpp
   test_kicad_rule_support.cpp
+  test_engine_activity.cpp
   test_copper_density.cpp
   test_net_bounds.cpp
   test_board_measure.cpp
