@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 594.
 
-- Done: 500.
+- Done: 512.
 
-- Not done: 94.
+- Not done: 82.
 
 - In progress: 63.
 
-- Open: 30.
+- Open: 18.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**28 December 2026 (Merge Train 25).** Merge Train 25 lands 12 completed items (236, 303, 339, 370, 373, 377, 531, 553, 562, 563, 564, 568), bringing the 594-item plan to **512 done** (including native `.kicad_pcb` routing without DSN on all 29/29 boards at `6,766/7,523` vs `6,729/7,523` DSN with `--pcb-in`/`--pcb-out` CLI dispatch, PyPEEC `5.8.0` live 3D extraction, passive EM-to-SPICE macromodels, switching-stress sweeps, and 3-tier EM validation fixtures), and advances 7 items in `in progress` (207, 295 Phases 1 and 2 under Lee's 2026-12-28 private-pipe supervised worker roadmap, 300, 560, 561, 588, 589).
 
 **28 December 2026 (Merge Train 24).** Merge Train 24 lands 13 completed items (408, 558, 559, 565, 567, 570, 571, 580, 590, 591, 592, 593, 594), bringing the 594-item plan to **500 done** (completing all of Phase BR and Phase BT and resolving all five rejected sessions from the item 585 complex-board baseline), and advances 2 items to `in progress` pending native Apple Silicon M5 Max timing or real local LLM runtime and item 441 C++ selection-view integration (573, 587).
 
@@ -1963,7 +1965,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 92 -->
     - **92** KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export (in progress; follows 7).
     <!-- 377 -->
-    - **377** Read round corners, polygon arcs and curves in each outline reader (in progress).
     <!-- 418 -->
     - **418** Search the open board as the user types (in progress; follows 416).
     <!-- 508 -->
@@ -1993,7 +1994,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 171 -->
     - **171** Replay preview, cancellation and undo sequences (in progress; follows 92).
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion.
+    - **207** Search contract: one path for each search, independent of the order of expansion (in progress).
     <!-- 525 -->
     <!-- 538 -->
     <!-- 218 -->
@@ -2027,7 +2028,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 539 -->
     <!-- 509 -->
     <!-- 373 -->
-    - **373** Let each confirmed fabrication limit change the verdict, and correct three audit defects (in progress; follows 377).
     <!-- 321 -->
     - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 437 -->
@@ -2069,7 +2069,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95).
     <!-- 236 -->
-    - **236** Remove the local blockers at the 13 pads that have a bare-board exit.
     <!-- 237 -->
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (in progress; follows 263).
@@ -2104,7 +2103,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 292 -->
     - **292** Compare the memory estimate with measured peaks (follows 123).
     <!-- 303 -->
-    - **303** Find the cause of the low result on the SO-8 1s0p case (in progress).
     <!-- 316 -->
     - **316** Make the release binaries reproducible (in progress; follows 137).
     <!-- 323 -->
@@ -2144,13 +2142,11 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 522 -->
     <!-- 551 -->
     <!-- 553 -->
-    - **553** Replay the locations of conflicts between negotiation passes (in progress).
     <!-- 262 -->
     - **262** Try a joint selection of pins and escape paths on one small array (follows 258).
     <!-- 279 -->
     - **279** Preview a suggested path that has marked conflicts, and never apply it (in progress; follows 273).
     <!-- 370 -->
-    - **370** Route from the board file without a DSN (follows 377, 384, 526).
     <!-- 441 -->
     <!-- 454 -->
     <!-- 463 -->
@@ -2207,7 +2203,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 202 -->
     - **202** Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels (follows 83, 84, 206, 207, 208, 211, 212, 213, 216, 217).
     <!-- 339 -->
-    - **339** Add a cost for long parallel runs to the search.
     <!-- 350 -->
     <!-- 436 -->
     <!-- 452 -->
@@ -2220,14 +2215,13 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 516 -->
     <!-- 543 -->
 
-12. **Wave 12.** Delay, dense views and repair.
+12. **Wave 12.** Delay, dense views and repair. No open items.
     <!-- 408 -->
     <!-- 465 -->
     <!-- 467 -->
     <!-- 485 -->
     <!-- 517 -->
     <!-- 531 -->
-    - **531** Measure copper drawings and chamfered or trapezoid pads in insulation checks and optimize large-board Gerber audits (in progress).
     <!-- 544 -->
     <!-- 549 -->
 
@@ -2257,20 +2251,16 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 558 -->
     <!-- 559 -->
     <!-- 560 -->
-    - **560** Connect local 3D FEM field solving through AWS Palace (follows 558, 559).
+    - **560** Connect local 3D FEM field solving through AWS Palace (in progress; follows 558, 559).
     <!-- 561 -->
-    - **561** Connect local 3D FDTD field solving through openEMS (follows 558, 559).
+    - **561** Connect local 3D FDTD field solving through openEMS (in progress; follows 558, 559).
     <!-- 562 -->
-    - **562** Extract 3D quasi-static R/L and AC current density with PyPEEC (follows 558, 559).
     <!-- 563 -->
-    - **563** Convert multiport field responses into passive SPICE macromodels (follows 558, 559).
     <!-- 564 -->
-    - **564** Run coupled switching-stress sweeps with assumption sensitivity bands (follows 478, 563).
     <!-- 565 -->
     <!-- 566 -->
     <!-- 567 -->
     <!-- 568 -->
-    - **568** Add open-hardware EM and switching-loop validation fixtures (follows 559, 560, 561, 562, 563, 564).
 
 17. **Wave 17.** Sparse CPU factors for linear circuits.
     <!-- 572 -->
@@ -2300,9 +2290,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 587 -->
     - **587** Explain a circuit match with an offline local language model (in progress; follows 409, 441, 586).
     <!-- 588 -->
-    - **588** Check local model updates on independent circuit projects (follows 586, 587).
+    - **588** Check local model updates on independent circuit projects (in progress; follows 586, 587).
     <!-- 589 -->
-    - **589** Check Core ML for local circuit advice on Apple silicon (follows 296, 587).
+    - **589** Check Core ML for local circuit advice on Apple silicon (in progress; follows 296, 587).
     <!-- 590 -->
 
 <!-- plan_graph: end order -->
