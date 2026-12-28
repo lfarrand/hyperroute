@@ -295,15 +295,9 @@ TEST_CASE("Quick Route runs the native command and protects its input", "[gui_ru
     const auto run = finish(runner);
     INFO(run.status_detail);
     REQUIRE(run.status == GuiRunStatus::Finished);
-    if (run.exit_code == kr::kExitUsage) {
-        // Until item 370 accepts a native board without a DSN.
-        CHECK(run.lines == std::vector<std::string>{"error: --input and --output are required. See --help."});
-        CHECK_FALSE(fs::exists(output));
-    } else {
-        REQUIRE(run.exit_code == kr::kExitOk);
-        REQUIRE(kr::gui_load_quick_board_file(gui_path_text(output), scene, error));
-        REQUIRE(kr::gui_quick_open_board(gui_path_text(board), state, scene, filter, sync));
-    }
+    REQUIRE(run.exit_code == kr::kExitOk);
+    REQUIRE(kr::gui_load_quick_board_file(gui_path_text(output), scene, error));
+    REQUIRE(kr::gui_quick_open_board(gui_path_text(board), state, scene, filter, sync));
     std::ifstream original(board, std::ios::binary);
     CHECK(std::string(std::istreambuf_iterator<char>(original), {}) == pcb);
     original.close();

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
 #include "kr/job_spec.hpp"
+#include "kr/native_board_model.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -196,6 +197,7 @@ Usage:
              [--pex-no-coupling] [--report manifest.json]
   hyperroute --save-plan plan.json [options]
   hyperroute --input board.dsn --output board.ses [--autoroute | --plan plan.json] [--plan-report out.json]
+  hyperroute --pcb-in board.kicad_pcb --pcb-out routed.kicad_pcb [--output board.ses] [--autoroute]
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
   hyperroute --input board.ses --check-ses-target altium|allegro [--report out.json]
@@ -8990,25 +8992,30 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
 
-    if (input.empty() || output.empty()) {
+    const bool native_pcb_only = input.empty() && !pcb_in.empty() && !pcb_out.empty();
+    if (!native_pcb_only && (input.empty() || output.empty())) {
         err << "error: --input and --output are required. See --help.\n";
         return kExitUsage;
     }
+    const std::string& primary_input = native_pcb_only ? pcb_in : input;
     std::error_code ec;
-    fs::path in_path(input), out_path(output);
-    std::string ext = fs::path(output).extension().string();
-    for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    if (ext != ".ses") {
-        err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
-        return kExitUsage;
-    }
-    if (same_file(in_path, out_path) || aliases_any_list_input(out_path)) {
-        err << "error: output would overwrite the input file\n";
-        return kExitUsage;
+    fs::path in_path(primary_input), out_path(output);
+    if (!output.empty()) {
+        std::string ext = fs::path(output).extension().string();
+        for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (ext != ".ses") {
+            err << "error: --output must end in .ses (refusing to write '" << output << "')\n";
+            return kExitUsage;
+        }
+        if (same_file(in_path, out_path) || aliases_any_list_input(out_path)) {
+            err << "error: output would overwrite the input file\n";
+            return kExitUsage;
+        }
     }
     if (!report.empty()) {
         const fs::path report_path(report);
-        bool report_aliases = same_file(report_path, in_path) || same_file(report_path, out_path) ||
+        bool report_aliases = same_file(report_path, in_path) ||
+                              (!output.empty() && same_file(report_path, out_path)) ||
                               aliases_any_list_input(report_path) ||
                               (!currents_file.empty() && same_file(report_path, fs::path(currents_file)));
         if (!pcb_in.empty()) {
@@ -9026,7 +9033,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return kExitUsage;
         }
     }
-    if (in_path.extension() == ".kicad_pcb") {
+    if (!native_pcb_only && in_path.extension() == ".kicad_pcb") {
         err << "error: give the Specctra DSN exported from KiCad (File > Export > Specctra DSN), not the .kicad_pcb\n";
         return kExitUsage;
     }
@@ -9047,7 +9054,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         cpro.replace_extension(".kicad_pro");
         fs::path cdru = pcb_in_path;
         cdru.replace_extension(".kicad_dru");
-        if (same_file(pcb_out_path, in_path) || same_file(pcb_out_path, out_path) ||
+        if (same_file(pcb_out_path, in_path) || (!output.empty() && same_file(pcb_out_path, out_path)) ||
             same_file(pcb_out_path, pcb_in_path) || same_file(pcb_out_path, cpro) ||
             same_file(pcb_out_path, cdru) || aliases_any_list_input(pcb_out_path) ||
             (!currents_file.empty() && same_file(pcb_out_path, fs::path(currents_file))) ||
@@ -9086,7 +9093,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     if (!opt.initial_session.empty()) route_protected_inputs.emplace_back(opt.initial_session);
     for (const auto& lf : list_file_inputs) route_protected_inputs.push_back(lf);
 
-    {
+    if (!output.empty()) {
         std::vector<fs::path> out_forbid = {in_path};
         if (!pcb_in.empty()) {
             const fs::path pcb_in_path(pcb_in);
@@ -9123,7 +9130,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         (opt.checkpoint || !resume_file.empty());
     std::optional<fs::path> conflict_path;
     {
-        std::vector<fs::path> other_outputs = {out_path};
+        std::vector<fs::path> other_outputs;
+        if (!output.empty()) other_outputs.push_back(out_path);
         if (!pcb_out.empty()) other_outputs.emplace_back(pcb_out);
         if (!report.empty()) other_outputs.emplace_back(report);
         if (!audit_json_path.empty()) other_outputs.emplace_back(audit_json_path);
@@ -9201,29 +9209,67 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     std::optional<KiCadPcb> pcb_in_doc;
     std::optional<detail::SurfaceRouting> surface;
-    if (!pcb_in.empty()) {
+    std::string raw_dsn_bytes;
+    Board board;
+    KiCadDesignRules native_design_rules;
+    std::unique_ptr<DruRuleEngine> native_model_engine;
+    if (native_pcb_only) {
         try {
-            pcb_in_doc = read_board(pcb_in);
-            opt.stackup = pcb_in_doc->stackup;
-            for (const auto& layer : opt.current_planes) {
-                if (!opt.stackup->find_copper(layer)) {
-                    err << "error: The stackup has no copper layer " << layer << ".\n";
-                    return kExitUsage;
-                }
+            auto native_model = load_native_board_for_routing(pcb_in);
+            const RouterOptions native_opt = native_model.options();
+            if (!edge_clearance_set) opt.edge_clearance_um = native_opt.edge_clearance_um;
+            if (!hole_clearance_set) opt.hole_clearance_um = native_opt.hole_clearance_um;
+            if (!min_clearance_set) opt.min_clearance_um = native_opt.min_clearance_um;
+            if (!hole_to_hole_set) opt.hole_to_hole_um = native_opt.hole_to_hole_um;
+            opt.hole_to_hole_other_net_um = native_opt.hole_to_hole_other_net_um;
+            board = std::move(native_model.board);
+            pcb_in_doc = std::move(native_model.pcb);
+            native_design_rules = std::move(native_model.rules);
+            if (native_model.engine) {
+                native_model_engine = std::make_unique<DruRuleEngine>(std::move(*native_model.engine));
+                opt.dru_engine = native_model_engine.get();
             }
-            opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
-            // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
-            // exported with user-renamed layers still resolve stackup copper thickness.
-            for (const KiCadLayer& kl : pcb_in_doc->layers) {
-                if (!kl.is_copper || kl.user_name.empty() || kl.user_name == kl.canonical_name) continue;
-                if (const auto* scl = pcb_in_doc->stackup.find_copper(kl.canonical_name);
-                    scl && scl->thickness_um && *scl->thickness_um > 0.0) {
-                    opt.layer_copper_thickness_um.emplace_back(kl.user_name, *scl->thickness_um);
-                }
-            }
+            raw_dsn_bytes = pcb_in_doc->raw_text;
+        } catch (const std::invalid_argument& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return fail("input.invalid", pcb_in, e.what());
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return fail(board_error, pcb_in, e.what());
+        }
+        if (!approval_file.empty()) {
+            try {
+                require_approved_plan(pcb_in_doc.value(), read_file(approval_file), raw_dsn_bytes);
+            } catch (const std::exception& e) {
+                err << "error: --require-approved-plan: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
+    } else if (!pcb_in.empty()) {
+        try {
+            pcb_in_doc = read_board(pcb_in);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return fail(board_error, pcb_in, e.what());
+        }
+    }
+    if (pcb_in_doc) {
+        opt.stackup = pcb_in_doc->stackup;
+        for (const auto& layer : opt.current_planes) {
+            if (!opt.stackup->find_copper(layer)) {
+                err << "error: The stackup has no copper layer " << layer << ".\n";
+                return kExitUsage;
+            }
+        }
+        opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
+        // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
+        // exported with user-renamed layers still resolve stackup copper thickness.
+        for (const KiCadLayer& kl : pcb_in_doc->layers) {
+            if (!kl.is_copper || kl.user_name.empty() || kl.user_name == kl.canonical_name) continue;
+            if (const auto* scl = pcb_in_doc->stackup.find_copper(kl.canonical_name);
+                scl && scl->thickness_um && *scl->thickness_um > 0.0) {
+                opt.layer_copper_thickness_um.emplace_back(kl.user_name, *scl->thickness_um);
+            }
         }
         if (!guide_layers.empty()) {
             GuideParseOptions gopt;
@@ -9237,40 +9283,40 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
     }
 
-    std::string raw_dsn_bytes;
-    Board board;
-    try {
-        raw_dsn_bytes = read_primary(input);
-        if (!approval_file.empty()) {
-            try {
-                require_approved_plan(pcb_in_doc.value(), read_file(approval_file), raw_dsn_bytes);
-            } catch (const std::exception& e) {
-                err << "error: --require-approved-plan: " << e.what() << "\n";
-                return kExitError;
+    if (!native_pcb_only) {
+        try {
+            raw_dsn_bytes = read_primary(input);
+            if (!approval_file.empty()) {
+                try {
+                    require_approved_plan(pcb_in_doc.value(), read_file(approval_file), raw_dsn_bytes);
+                } catch (const std::exception& e) {
+                    err << "error: --require-approved-plan: " << e.what() << "\n";
+                    return kExitError;
+                }
             }
+            board = read_dsn(raw_dsn_bytes);
+        } catch (const ParseError& e) {
+            err << "error: " << input << ": " << e.what() << "\n";
+            return fail("input.invalid", input, e.what());
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.read", input, e.what());
         }
-        board = read_dsn(raw_dsn_bytes);
-    } catch (const ParseError& e) {
-        err << "error: " << input << ": " << e.what() << "\n";
-        return fail("input.invalid", input, e.what());
-    } catch (const std::exception& e) {
-        err << "error: " << e.what() << "\n";
-        return fail("input.read", input, e.what());
+        if (pcb_in_doc)
+            for (const auto& note : restore_track_arcs(board, *pcb_in_doc)) err << "note: " << note << "\n";
     }
-    if (pcb_in_doc)
-        for (const auto& note : restore_track_arcs(board, *pcb_in_doc)) err << "note: " << note << "\n";
     // Keep the reader refusal and its object before either routing path starts.
     if (board.input) {
         const auto check = eligibility(*board.input, InputOperation::Route);
         if (!check.allowed()) {
             const auto& issue = check.reasons.front();
             const auto code = refusal_code(issue.fact);
-            const auto& object = issue.object.empty() ? input : issue.object;
+            const auto& object = issue.object.empty() ? primary_input : issue.object;
             err << "error: " << code << ": " << object << ": " << issue.message << "\n";
             return fail(code, object, issue.message);
         }
     }
-    if (pcb_in_doc) match_rule_areas(board, *pcb_in_doc);
+    if (pcb_in_doc && !native_pcb_only) match_rule_areas(board, *pcb_in_doc);
     if (opt.reroute_box && board.net_index(opt.reroute_nets.front()) < 0) {
         const auto& name = opt.reroute_nets.front();
         err << "error: --reroute-box names an unknown net '" << name << "'.\n";
@@ -9390,11 +9436,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
 
     std::vector<std::string> dsn_rule_notes;
-    KiCadDesignRules native_design_rules;
     if (clamp_net_class_min) {
         const auto& rules_path = pcb_in_doc ? pcb_in : input;
         try {
-            native_design_rules = load_kicad_design_rules(rules_path);
+            if (!native_pcb_only) native_design_rules = load_kicad_design_rules(rules_path);
             dsn_rule_notes = clamp_net_class_minimums(board, native_design_rules);
         } catch (const std::exception& e) {
             err << "error: --clamp-net-class-min: " << e.what() << "\n";
@@ -9438,7 +9483,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
         try {
             if (!clamp_net_class_min) {
-                native_design_rules = load_kicad_design_rules(pcb_in);
+                if (!native_pcb_only) native_design_rules = load_kicad_design_rules(pcb_in);
                 warn_net_class_below_minimums(board, native_design_rules, opt, err);
             }
         } catch (const std::exception& e) {
@@ -9505,7 +9550,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 const auto* route = std::get_if<RouteStageParams>(&s.params);
                 return s.enabled && route && !route->track_targets.empty();
             });
-        if (!raw_dru.empty() || has_kelvin_group || has_keepout_zone || policy_flag_set || track_targets) {
+        if ((!native_pcb_only && (!raw_dru.empty() || has_keepout_zone)) ||
+            has_kelvin_group || policy_flag_set || track_targets) {
             DruEngineConfig dcfg;
             dcfg.raw_dru_text = raw_dru;
             dcfg.layer_cost_multipliers = opt.layer_cost_multipliers;
@@ -9599,7 +9645,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<detail::FileUpdate> route_files;
     if (require_complete) {
         try {
-            route_files.emplace_back(out_path);
+            if (!output.empty()) route_files.emplace_back(out_path);
             complete = std::make_unique<detail::CompleteRoute>(board, opt, pcb_out.empty() ? nullptr : &*pcb_in_doc);
             if (!pcb_out.empty()) {
                 route_files.emplace_back(pcb_out);
@@ -9609,7 +9655,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
         } catch (const std::exception& e) {
             err << "error: --require-complete: " << e.what() << "\n";
-            return fail("input.read", input, e.what());
+            return fail("input.read", primary_input, e.what());
         }
     }
     std::unique_ptr<CheckpointWriter> ckpt;
@@ -9648,7 +9694,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         // Stage-boundary native plan checkpoints replace pass-level .ses checkpoints so each
         // completed stage writes a consistent board and state pair without changing route results.
         route_opt.checkpoint = false;
-    } else if (opt.checkpoint) {
+    } else if (opt.checkpoint && !output.empty()) {
         std::function<void(const std::string&)> ckpt_info_log;
         if (opt.verbose) {
             ckpt_info_log = [&err, &err_mu](const std::string& s) {
@@ -9969,14 +10015,18 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail("input.invalid", swap_was_is_file, e.what());
         }
     }
-    std::ostringstream ses;
-    try {
-        write_ses(ses, board, res, out_path.filename().string(), in_path.filename().string(), swap_was_is_moves);
-    } catch (const std::exception& e) {
-        err << "error: " << e.what() << "\n";
-        return fail("output.write", output, e.what());
+    std::string text;
+    if (!output.empty() || require_complete || surface) {
+        std::ostringstream ses;
+        try {
+            write_ses(ses, board, res, output.empty() ? "native.ses" : out_path.filename().string(),
+                      in_path.filename().string(), swap_was_is_moves);
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("output.write", output.empty() ? pcb_out : output, e.what());
+        }
+        text = ses.str();
     }
-    const std::string text = ses.str();
     std::string checked_pcb;
     if (surface) {
         try {
@@ -9991,14 +10041,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     const bool durable_sync = opt.checkpoint || stop_requested();
     std::string write_err;
     bool target_replaced = false;
-    if (require_complete) {
-        route_files.front().candidate = &text;
-    } else if (!write_file_atomic(out_path, text, &write_err, &target_replaced, durable_sync)) {
-        err << "error: " << write_err << (target_replaced ? "\n" : " (existing output left unchanged)\n");
-        return fail("output.write", output, write_err);
+    if (!output.empty()) {
+        if (require_complete) {
+            route_files.front().candidate = &text;
+        } else if (!write_file_atomic(out_path, text, &write_err, &target_replaced, durable_sync)) {
+            err << "error: " << write_err << (target_replaced ? "\n" : " (existing output left unchanged)\n");
+            return fail("output.write", output, write_err);
+        }
+        if (job && !require_complete) job->artifacts["session"] = output;
+        if (!require_complete && !report.empty()) status.completed.push_back(output);
     }
-    if (job && !require_complete) job->artifacts["session"] = output;
-    if (!require_complete && !report.empty()) status.completed.push_back(output);
 
     std::vector<ViaProtectionFinding> via_protection_findings;
     if (pcb_in_doc && pcb_out.empty()) via_protection_findings = uncarried_via_protection(*pcb_in_doc, "the session file");
@@ -10740,7 +10792,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         try {
             detail::publish_files(route_files, opt.cancel);
             if (job) {
-                job->artifacts["session"] = output;
+                if (!output.empty()) job->artifacts["session"] = output;
                 if (!pcb_out.empty()) job->artifacts["pcb_out"] = pcb_out;
             }
         } catch (const std::exception& e) {

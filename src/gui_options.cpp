@@ -1842,7 +1842,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op) {
+        } else if (!audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+                   !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");
             }

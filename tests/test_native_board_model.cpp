@@ -5,12 +5,23 @@
 
 #include "existing.hpp"
 #include "kr/bus_router.hpp"
+#include "kr/cli.hpp"
+#include "kr/gui_options.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/ses_writer.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
 
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace {
 using namespace kr;
@@ -450,5 +461,85 @@ TEST_CASE("Native routing refuses an unknown land and an invalid via", "[native_
     KiCadDesignRules rules;
     rules.board_rules.min_via_drill_um = 800;
     CHECK_THROWS_WITH(make_native_board_for_routing(input(edge), rules), ContainsSubstring("via"));
+}
+
+TEST_CASE("CLI routes native .kicad_pcb directly without DSN input", "[native_board]") {
+    namespace fs = std::filesystem;
+    static std::atomic<std::uint64_t> seq{0};
+#ifdef _WIN32
+    const int pid = _getpid();
+#else
+    const int pid = static_cast<int>(getpid());
+#endif
+    const fs::path dir = fs::temp_directory_path() /
+        ("kr-native-cli-" + std::to_string(pid) + "-" + std::to_string(++seq) + "-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    REQUIRE(fs::create_directory(dir));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(path, ec);
+        }
+    } cleanup{dir};
+    const fs::path pcb_in = dir / "board.kicad_pcb";
+    const fs::path pcb_out = dir / "board.routed.kicad_pcb";
+    const fs::path ses_out = dir / "board.ses";
+    const fs::path rep_out = dir / "report.json";
+    const std::string pcb_text =
+        "(kicad_pcb (version 20260206) (layers (0 F.Cu signal) (2 B.Cu signal)) (net 1 SIG) " +
+        edge + terminals + ")";
+    {
+        std::ofstream out(pcb_in, std::ios::binary);
+        out << pcb_text;
+        REQUIRE(out.good());
+    }
+
+    // Quick Route exact argument shape: --pcb-in --pcb-out --autoroute --progress (no --input/--output).
+    std::ostringstream out, err;
+    const int rc = run_cli({"--pcb-in", pcb_in.string(), "--pcb-out", pcb_out.string(),
+                            "--autoroute", "--progress", "--report", rep_out.string(), "--threads", "1"},
+                           out, err);
+    INFO(err.str());
+    REQUIRE(rc == kExitOk);
+    REQUIRE(fs::exists(pcb_out));
+    REQUIRE(fs::exists(rep_out));
+    CHECK(err.str().find("\"progress\"") != std::string::npos);
+    const auto routed = read_kicad_pcb(read_file(pcb_out.string()));
+    REQUIRE_FALSE(routed.segments.empty());
+    CHECK(routed.segments.front().net_name == "SIG");
+    CHECK(read_file(pcb_in.string()) == pcb_text);
+
+    // Direct non-autoroute native route with optional --output .ses and --require-complete.
+    out.str("");
+    err.str("");
+    const fs::path pcb_out2 = dir / "board2.routed.kicad_pcb";
+    const int rc2 = run_cli({"--pcb-in", pcb_in.string(), "--pcb-out", pcb_out2.string(),
+                             "--output", ses_out.string(), "--require-complete", "--threads", "1"},
+                            out, err);
+    INFO(err.str());
+    REQUIRE(rc2 == kExitOk);
+    CHECK(fs::exists(pcb_out2));
+    CHECK(fs::exists(ses_out));
+
+    // GUI option validation accepts native --pcb-in + --pcb-out without DSN warnings.
+    GuiOptionState gui_state;
+    gui_state.set_string("pcb_in", pcb_in.string());
+    gui_state.set_string("pcb_out", pcb_out.string());
+    CHECK(gui_validate_state(gui_state).empty());
+
+    // Rejects overwriting --pcb-in and rejects invalid native board input.
+    out.str("");
+    err.str("");
+    CHECK(run_cli({"--pcb-in", pcb_in.string(), "--pcb-out", pcb_in.string()}, out, err) == kExitUsage);
+    const fs::path bad_pcb = dir / "bad.kicad_pcb";
+    {
+        std::ofstream f(bad_pcb, std::ios::binary);
+        f << "(kicad_pcb (version 20260206) (layers (0 F.Cu signal)) (net 1 SIG))";
+    }
+    out.str("");
+    err.str("");
+    CHECK(run_cli({"--pcb-in", bad_pcb.string(), "--pcb-out", (dir / "bad.routed.kicad_pcb").string()},
+                  out, err) != kExitOk);
 }
 }  // namespace
