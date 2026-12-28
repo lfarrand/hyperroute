@@ -97,7 +97,7 @@ struct GeneratedTeardrop {
     std::string net_name;
     int net_id = -1;
     std::string layer;
-    Vec2 anchor_pos_um;
+    Vec2 anchor_pos_um;  // Track endpoint on pad copper, or via center.
     Vec2 tip_pos_um;
     double length_um = 0.0;
     double base_width_um = 0.0;
@@ -114,7 +114,7 @@ struct SkippedTeardropJunction {
     std::string anchor_uuid;
     std::string net_name;
     std::string layer;
-    Vec2 anchor_pos_um;
+    Vec2 anchor_pos_um;  // Track endpoint on pad copper, or via center.
     TeardropSkipReason reason = TeardropSkipReason::InvalidGeometry;
     double required_clearance_um = 0.0;
     double observed_clearance_um = 0.0;

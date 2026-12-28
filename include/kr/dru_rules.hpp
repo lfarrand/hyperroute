@@ -301,7 +301,7 @@ struct NetlessPadObstacle {
     std::string uuid;
     std::string pad_type;  // "smd", "thru_hole", "np_thru_hole", "connect"
     Vec2 position_um;
-    Vec2 hole_position_um;    // world drill center (accounts for KiCad (drill ... (offset x y)))
+    Vec2 hole_position_um;    // World drill center at (at ...). The offset moves only the copper.
     Shape copper_shape;
     std::vector<Shape> custom_copper;
     Box copper_bbox_um;
