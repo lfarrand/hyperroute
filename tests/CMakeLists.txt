@@ -137,6 +137,7 @@ add_executable(kr_tests
   test_pour_island_bridge.cpp
   test_return_via_repair.cpp
   test_object_electrical_class.cpp
+  test_layer_impedance_preview.cpp
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp

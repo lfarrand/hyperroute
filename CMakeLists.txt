@@ -181,6 +181,7 @@ add_library(kr_core STATIC
   src/pour_island_bridge.cpp
   src/return_via_repair.cpp
   src/object_electrical_class.cpp
+  src/layer_impedance_preview.cpp
   src/power_stage_pours.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
