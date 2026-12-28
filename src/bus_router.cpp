@@ -234,7 +234,8 @@ std::vector<GuidePolyline> transform_guides_kicad_to_board(const std::vector<Gui
 }
 
 void apply_pin_swaps_to_board(Board& board, const PinSwapPlan& plan) {
-    if (plan.final_assignments.empty()) return;
+    const auto assignments = checked_pin_assignments(plan);
+    if (assignments.empty()) return;
 
     std::unordered_map<std::string, int> net_by_name;
     net_by_name.reserve(board.nets.size());
@@ -247,10 +248,10 @@ void apply_pin_swaps_to_board(Board& board, const PinSwapPlan& plan) {
         int new_net_idx = -1;
     };
     std::vector<PendingUpdate> updates;
-    updates.reserve(plan.final_assignments.size());
+    updates.reserve(assignments.size());
 
     // Atomic preflight: verify every target pad, expected old net, and replacement net.
-    for (const auto& fa : plan.final_assignments) {
+    for (const auto& fa : assignments) {
         PendingUpdate upd;
         if (!fa.new_net.empty()) {
             auto it = net_by_name.find(fa.new_net);

@@ -761,7 +761,7 @@ long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const
                 if (ui < nets.size() && nets[ui].bus_cluster != nullptr) {
                     auto poly = route_to_polyline_um(routes_[ui]);
                     if (!poly.empty()) {
-                        cluster_paths[nets[ui].bus_cluster->cluster_id].push_back({nets[ui].net_id, std::move(poly)});
+                        cluster_paths[nets[ui].bus_cluster->cluster_id].push_back({nets[ui].bus_member_index, std::move(poly)});
                     }
                 }
             }
@@ -775,8 +775,11 @@ long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const
             if (nets[ui].bus_cluster != nullptr) {
                 const auto it = cluster_paths.find(nets[ui].bus_cluster->cluster_id);
                 if (it != cluster_paths.end()) {
-                    for (const auto& [nid, poly] : it->second) {
-                        if (nid != nets[ui].net_id && !poly.empty()) siblings.push_back(poly);
+                    siblings.resize(nets[ui].bus_cluster->members.size());
+                    for (const auto& [lane, poly] : it->second) {
+                        if (lane != nets[ui].bus_member_index && static_cast<std::size_t>(lane) < siblings.size()) {
+                            siblings[static_cast<std::size_t>(lane)] = poly;
+                        }
                     }
                 }
             }
@@ -786,14 +789,14 @@ long long GlobalRouter::route_all(const std::vector<GlobalNetInput>& nets, const
                 auto poly = route_to_polyline_um(routes_[ui]);
                 auto& vec = cluster_paths[nets[ui].bus_cluster->cluster_id];
                 bool updated = false;
-                for (auto& [nid, existing] : vec) {
-                    if (nid == nets[ui].net_id) {
+                for (auto& [lane, existing] : vec) {
+                    if (lane == nets[ui].bus_member_index) {
                         existing = std::move(poly);
                         updated = true;
                         break;
                     }
                 }
-                if (!updated && !poly.empty()) vec.push_back({nets[ui].net_id, std::move(poly)});
+                if (!updated && !poly.empty()) vec.push_back({nets[ui].bus_member_index, std::move(poly)});
             }
         }
         rebuild_usage(nets, order);

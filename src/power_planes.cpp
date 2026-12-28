@@ -18,6 +18,7 @@
 #include <sstream>
 #include <tuple>
 
+#include "kr/bus_guidance.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/router.hpp"
@@ -111,7 +112,9 @@ bool is_voltage_rail_token(std::string_view tok) {
     return false;
 }
 
-bool is_named_power_token(std::string_view tok) {
+bool is_named_power_token(std::string_view tok, bool bus) {
+    // Bus protection also covers SVREF and the Q suffix on supply names.
+    if (bus && tok.starts_with("SVREF")) tok.remove_prefix(1);
     static constexpr std::string_view kExactOrPrefix[] = {
         "VCC",   "VDD",   "VBUS",  "VBAT",  "VBATT", "VIN",   "VSYS",  "VOUT",
         "VREF",  "AVCC",  "DVCC",  "AVDD",  "DVDD",  "VDDIO", "VCCIO", "VCORE",
@@ -126,7 +129,7 @@ bool is_named_power_token(std::string_view tok) {
             char next = tok[pre.size()];
             if (next == '_' || next == '-' || std::isdigit(static_cast<unsigned char>(next)) ||
                 next == 'A' || next == 'D' || next == 'P' || next == 'I' || next == 'O' ||
-                next == 'C' || next == 'M') {
+                next == 'C' || next == 'M' || (bus && next == 'Q')) {
                 return true;
             }
         }
@@ -1184,22 +1187,9 @@ bool parse_plane_specs_list(std::string_view list, std::vector<PlaneSpec>& out, 
     return true;
 }
 
-PowerRailKind classify_power_rail(const Board& board, int net_idx, int on_board_pads) {
-    if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return PowerRailKind::None;
-    const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
-    if (net.name.empty()) return PowerRailKind::None;
-    if (on_board_pads < 0) {
-        on_board_pads = 0;
-        for (int pi : net.pads) {
-            if (board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard) {
-                ++on_board_pads;
-            }
-        }
-    }
-    if (on_board_pads < 2) return PowerRailKind::None;
-
+static PowerRailKind classify_rail_name(std::string_view name, bool bus) {
     // Strip KiCad hierarchical path prefix (e.g. "/Power/+3V3" -> "+3V3", "/GND" -> "GND").
-    std::string leaf = net.name;
+    std::string_view leaf = name;
     const std::size_t slash = leaf.rfind('/');
     if (slash != std::string::npos && slash + 1 < leaf.size()) leaf = leaf.substr(slash + 1);
     const std::string up = to_upper_ascii(trim_ws(leaf));
@@ -1220,9 +1210,33 @@ PowerRailKind classify_power_rail(const Board& board, int net_idx, int on_board_
     }
 
     // 2. Power supply rails by canonical naming convention
-    if (is_voltage_rail_token(up) || is_named_power_token(up)) {
+    if (is_voltage_rail_token(up) || is_named_power_token(up, bus)) {
         return PowerRailKind::Power;
     }
+
+    return PowerRailKind::None;
+}
+
+bool is_power_or_ground_net_name(std::string_view net_name) {
+    return classify_rail_name(net_name, /*bus=*/true) != PowerRailKind::None;
+}
+
+PowerRailKind classify_power_rail(const Board& board, int net_idx, int on_board_pads) {
+    if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return PowerRailKind::None;
+    const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
+    if (net.name.empty()) return PowerRailKind::None;
+    if (on_board_pads < 0) {
+        on_board_pads = 0;
+        for (int pi : net.pads) {
+            if (board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard) {
+                ++on_board_pads;
+            }
+        }
+    }
+    if (on_board_pads < 2) return PowerRailKind::None;
+
+    const auto kind = classify_rail_name(net.name, /*bus=*/false);
+    if (kind != PowerRailKind::None) return kind;
 
     // 3. Netclass / wide-net power heuristic (requires >= 4 pads to avoid misclassifying wide RF/diff signals)
     if (on_board_pads >= 4) {

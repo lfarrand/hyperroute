@@ -16,6 +16,7 @@
 
 #include "fixtures.hpp"
 #include "kr/bus_guidance.hpp"
+#include "kr/bus_router.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -1152,8 +1153,9 @@ TEST_CASE("Review #12, #13, #14: Guide sort total order, exclusive nearest net l
         ")\n";
     const auto g_fwd = parse_user_guide_polylines(arcs_fwd);
     const auto g_rev = parse_user_guide_polylines(arcs_rev);
-    REQUIRE(g_fwd.size() == 4);
-    REQUIRE(g_rev.size() == 4);
+    // Each end has degree three. Keep the three arcs and the two polygons separate.
+    REQUIRE(g_fwd.size() == 5);
+    REQUIRE(g_rev.size() == 5);
     for (std::size_t gi = 0; gi < g_fwd.size(); ++gi) {
         CHECK(g_fwd[gi].layer == g_rev[gi].layer);
         CHECK(g_fwd[gi].closed == g_rev[gi].closed);
@@ -1441,4 +1443,313 @@ TEST_CASE("Review R2 #5: PinGroup and ChannelGroup reject swaps that shorten cen
     const PinSwapPlan cg_plan = optimize_pin_swaps(pcb, {cg});
     CHECK(cg_plan.swaps.empty());
     CHECK(cg_plan.wirelength_delta_um == Approx(0.0).margin(1e-6));
+}
+
+namespace {
+
+const SwappablePinGroup signal_pair{"pair", SwapGroupKind::PinGroup, "U1", {"1", "2"}, {}, false};
+const SwappablePinGroup signal_channels{"pair", SwapGroupKind::ChannelGroup, "U1", {},
+                                         {{"1", "3"}, {"2", "4"}}, false};
+
+std::string crossed_pair_board(const std::string& extra = "", const std::string& shape = "circle",
+                               const std::string& primitive = "") {
+    return R"((kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "F" (layer "F.Cu") (at 0 0) (property "Reference" "U1")
+        (pad "1" smd )" + shape + R"( (at 0 0) (size 0.2 0.2) (layers "F.Cu") (net "A") )" + primitive + R"()
+        (pad "2" smd circle (at 0 10) (size 0.2 0.2) (layers "F.Cu") (net "B"))
+        (pad "3" smd circle (at 0 20) (size 0.2 0.2) (layers "F.Cu") (net "C"))
+        (pad "4" smd circle (at 0 22) (size 0.2 0.2) (layers "F.Cu") (net "D")))
+      (footprint "F" (layer "F.Cu") (at 10 0) (property "Reference" "U2")
+        (pad "1" smd circle (at 0 10) (size 0.2 0.2) (layers "F.Cu") (net "A"))
+        (pad "2" smd circle (at 0 0) (size 0.2 0.2) (layers "F.Cu") (net "B"))
+        (pad "3" smd circle (at 0 21) (size 0.2 0.2) (layers "F.Cu") (net "C"))
+        (pad "4" smd circle (at 1 21) (size 0.2 0.2) (layers "F.Cu") (net "D")))
+    )" + extra + ")";
+}
+
+void check_contact_refusal(const std::string& text) {
+    const auto pcb = read_kicad_pcb(text);
+    for (const auto& group : {signal_pair, signal_channels}) {
+        const auto plan = optimize_pin_swaps(pcb, {group});
+        CHECK(plan.swaps.empty());
+        REQUIRE(plan.refusals.size() == 1);
+        CHECK_THAT(plan.refusals.front().reason, ContainsSubstring("attached routed copper"));
+    }
+    // A contact can appear after the optimizer produced a valid plan.
+    const auto allowed = optimize_pin_swaps(read_kicad_pcb(crossed_pair_board()), {signal_pair});
+    REQUIRE(allowed.swaps.size() == 1);
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(text, allowed), std::runtime_error);
+    CHECK_NOTHROW(apply_pin_swaps_to_pcb_text(text, allowed, nullptr, true));
+}
+
+}  // namespace
+
+TEST_CASE("Bus filters and pin swaps use the full rail list", "[bus_guidance][577]") {
+    for (const std::string rail : {"VIO", "VUSB", "VAUX", "VMAIN", "VDC", "VANA", "VDIG", "VCHG",
+                                   "VEXT", "VMCU", "VFPGA", "VINT", "/bank/vio_1", "VCCQ"}) {
+        CAPTURE(rail);
+        auto pcb = read_kicad_pcb(crossed_pair_board());
+        for (auto& fp : pcb.footprints) fp.pads[0].net_name = rail;
+        const auto plan = optimize_pin_swaps(pcb, {signal_pair});
+        REQUIRE(plan.refusals.size() == 1);
+        CHECK(plan.refusals[0].pad == "1");
+        CHECK(cluster_buses(pcb).filtered_power_nets == std::vector<std::string>{rail});
+        CHECK_FALSE(is_power_or_ground_net_name(rail + "_EN"));
+    }
+}
+
+TEST_CASE("A remote power pin protects its passive partner in both swap modes", "[bus_guidance][577]") {
+    auto pcb = read_kicad_pcb(crossed_pair_board());
+    pcb.footprints[0].pads[0].pin_type = "passive";
+    for (const auto& type : {"power_in", "power_out"}) {
+        pcb.footprints[1].pads[0].pin_type = type;
+        for (const auto& group : {signal_pair, signal_channels}) {
+            const auto denied = optimize_pin_swaps(pcb, {group});
+            REQUIRE(denied.refusals.size() == 1);
+            CHECK_THAT(denied.refusals[0].reason, ContainsSubstring("power/ground"));
+            CHECK(denied.swaps.empty());
+            PinSwapOptions opt;
+            opt.allow_power_pins = true;
+            CHECK_FALSE(optimize_pin_swaps(pcb, {group}, opt).swaps.empty());
+        }
+    }
+}
+
+TEST_CASE("An unconnected power pin protects only its own pad", "[bus_guidance][577][unconnected]") {
+    auto pcb = read_kicad_pcb(crossed_pair_board());
+    auto& candidate = pcb.footprints[0].pads[0];
+    candidate.net_name.clear();
+    candidate.net_id = -1;
+    auto& remote = pcb.footprints[1].pads[0];
+    remote.net_name.clear();
+    remote.net_id = -1;
+    remote.pin_type = "power_in";
+
+    for (const auto& group : {signal_pair, signal_channels}) {
+        candidate.pin_type = "passive";
+        const auto passive = optimize_pin_swaps(pcb, {group});
+        REQUIRE(passive.refusals.size() == 1);
+        CHECK_THAT(passive.refusals.front().reason, ContainsSubstring("external endpoint anchor"));
+
+        candidate.pin_type = "power_in";
+        const auto power = optimize_pin_swaps(pcb, {group});
+        REQUIRE(power.refusals.size() == 1);
+        CHECK_THAT(power.refusals.front().reason, ContainsSubstring("power/ground"));
+    }
+}
+
+TEST_CASE("An unconnected custom pad does not block an unrelated pad", "[bus_guidance][577][unconnected]") {
+    const std::string text = R"((kicad_pcb (version 20260206) (layers (0 "F.Cu" signal))
+        (footprint "F" (layer "F.Cu") (at 0 0) (property "Reference" "U1")
+          (pad "1" smd circle (at 0 0) (size 0.2 0.2) (layers "F.Cu"))
+          (pad "2" smd circle (at 0 2) (size 0.2 0.2) (layers "F.Cu") (net "B")))
+        (footprint "F" (layer "F.Cu") (at 30 0) (property "Reference" "U2")
+          (pad "1" smd custom (at 0 0) (size 0.2 0.2) (layers "F.Cu")
+            (primitives (gr_line (start 0 0) (end 1 0) (width 0.1))))
+          (pad "2" smd circle (at 0 2) (size 0.2 0.2) (layers "F.Cu") (net "B")))))";
+    const auto plan = optimize_pin_swaps(read_kicad_pcb(text), {signal_pair});
+    REQUIRE(plan.refusals.size() == 1);
+    CHECK_THAT(plan.refusals.front().reason, ContainsSubstring("external endpoint anchor"));
+    PinSwapPlan assign;
+    assign.final_assignments.push_back({"U1", "1", "", "B"});
+    const auto updated = read_kicad_pcb(apply_pin_swaps_to_pcb_text(text, assign));
+    CHECK(updated.find_pad("U1", "1")->net_name == "B");
+    CHECK(updated.find_pad("U2", "1")->net_name.empty());
+}
+
+TEST_CASE("A custom pad can contact a track outside the anchor", "[bus_guidance][577]") {
+    check_contact_refusal(crossed_pair_board(
+        R"((segment (start 1 0) (end 2 0) (width 0.1) (layer "F.Cu") (net "A")))",
+        "custom", R"((primitives (gr_line (start 0 0) (end 1 0) (width 0.1))))"));
+}
+
+TEST_CASE("A swap cannot separate two pads in contact on the same layer", "[bus_guidance][577]") {
+    auto contact = [](const std::string& layer) {
+        return crossed_pair_board(R"((footprint "F" (layer "F.Cu") (at 0.2 0) (property "Reference" "J1")
+            (pad "7" smd circle (at 0 0) (size 0.2 0.2) (layers ")" + layer + R"(") (net "A"))))");
+    };
+    check_contact_refusal(contact("F.Cu"));
+    CHECK(optimize_pin_swaps(read_kicad_pcb(contact("B.Cu")), {signal_pair}).refusals.empty());
+}
+
+TEST_CASE("The arc touches a pad between two chord samples", "[bus_guidance][577]") {
+    // The pad center is on a 50 mm arc at pi/32 from its first endpoint.
+    check_contact_refusal(crossed_pair_board(
+        R"((arc (start 0.240764 -4.900857) (mid -49.759236 45.099143) (end -99.759236 -4.900857)
+                 (width 0.1) (layer "F.Cu") (net "A")))"));
+}
+
+TEST_CASE("Both board writers reject a partial or inconsistent swap record", "[bus_guidance][577]") {
+    const auto text = crossed_pair_board();
+    const auto plan = optimize_pin_swaps(read_kicad_pcb(text), {signal_pair});
+    REQUIRE(plan.final_assignments.size() == 2);
+    auto partial = plan;
+    partial.final_assignments.pop_back();
+    std::vector<std::string> warnings;
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(text, partial, &warnings), std::runtime_error);
+    REQUIRE_FALSE(warnings.empty());
+    Board board;
+    CHECK_THROWS_WITH(apply_pin_swaps_to_board(board, partial), ContainsSubstring("final_assignments"));
+    auto stale = plan;
+    stale.swaps.front().new_net_b = "C";
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(text, stale), std::runtime_error);
+    stale = plan;
+    stale.swaps.push_back(plan.swaps.front());
+    CHECK_THROWS_AS(apply_pin_swaps_to_pcb_text(text, stale), std::runtime_error);
+    auto only = plan;
+    only.swaps.clear();
+    CHECK(apply_pin_swaps_to_pcb_text(text, only) == apply_pin_swaps_to_pcb_text(text, plan));
+}
+
+TEST_CASE("Co-located pin copies keep the same layer in reverse order", "[bus_guidance][577]") {
+    std::vector<BusNetInput> nets;
+    for (int i = 0; i < 3; ++i) {
+        const double y = i * 500.0;
+        nets.push_back({i, "D" + std::to_string(i), 100, 100,
+                        {{"U1", "1", {0, y}, 2}, {"U1", "1", {0, y}, 1}, {"U2", "1", {10000, y}, 0}}});
+    }
+    const auto first = cluster_buses(nets);
+    for (auto& net : nets) std::reverse(net.pads.begin(), net.pads.end());
+    std::reverse(nets.begin(), nets.end());
+    const auto second = cluster_buses(nets);
+    REQUIRE(first.clusters.size() == 1);
+    REQUIRE(same_bus_plan(first, second));
+    CHECK(first.clusters[0].members[0].initial_layer == 1);
+    CHECK(second.clusters[0].members[0].initial_layer == 1);
+}
+
+TEST_CASE("Duplicate group names give the same ECO in reverse order", "[bus_guidance][577]") {
+    const auto pcb = read_kicad_pcb(crossed_pair_board());
+    auto overlap = signal_pair;
+    overlap.pads = {"2", "3"};
+    const auto a = optimize_pin_swaps(pcb, {signal_pair, overlap});
+    const auto b = optimize_pin_swaps(pcb, {overlap, signal_pair});
+    CHECK(a.swaps.size() == 1);
+    CHECK(format_pin_swap_eco_json(a) == format_pin_swap_eco_json(b));
+}
+
+TEST_CASE("An internal improvement cannot add two crossings with fixed nets", "[bus_guidance][577]") {
+    const auto pcb = read_kicad_pcb(crossed_pair_board(R"(
+        (footprint "F" (layer "F.Cu") (at 5 0) (property "Reference" "J")
+          (pad "1" smd circle (at 0 -1) (size 0.2 0.2) (layers "F.Cu") (net "X"))
+          (pad "2" smd circle (at 0 1) (size 0.2 0.2) (layers "F.Cu") (net "X"))
+          (pad "3" smd circle (at 0 9) (size 0.2 0.2) (layers "F.Cu") (net "Y"))
+          (pad "4" smd circle (at 0 11) (size 0.2 0.2) (layers "F.Cu") (net "Y"))))"));
+    for (const auto& group : {signal_pair, signal_channels}) {
+        const auto plan = optimize_pin_swaps(pcb, {group});
+        CHECK(plan.refusals.empty());
+        CHECK(plan.swaps.empty());
+        CHECK(plan.crossings_before == 1);
+        CHECK(plan.crossings_after == 1);
+    }
+    auto fixed = pcb;
+    fixed.footprints.back().pads[1].position_um.y = 7000;
+    CHECK(optimize_pin_swaps(fixed, {signal_pair}).crossings_before == 3);
+}
+
+TEST_CASE("Each layer delta agrees with a full recount after the move", "[bus_guidance][577]") {
+    BusCluster original;
+    const int ends[] = {4, 2, 5, 0, 1, 3};
+    for (int i = 0; i < 6; ++i) {
+        BusMember m;
+        m.net_name = std::to_string(i);
+        m.start_pad.pos_um = {0, i * 100.0};
+        m.end_pad.pos_um = {1000, ends[i] * 100.0};
+        original.members.push_back(m);
+    }
+    original.middle_out_order = {2, 3, 1, 4, 0, 5};
+    bool pair = false, single = false;
+    for (int mask = 0; mask < 64; ++mask) {
+        auto replay = original;
+        for (std::size_t i = 0; i < replay.members.size(); ++i) replay.members[i].assigned_layer = (mask >> i) & 1;
+        auto optimized = replay;
+        optimize_bus_stub_layers(optimized, {1, 0, 1});
+        for (const auto& move : optimized.stub_layer_swaps) {
+            CHECK(move.crossings_before == count_bus_segment_crossings(replay.members, true));
+            replay.members.at(std::stoul(move.net_a)).assigned_layer = move.new_layer_a;
+            if (!move.net_b.empty()) {
+                pair = true;
+                replay.members.at(std::stoul(move.net_b)).assigned_layer = move.new_layer_b;
+            } else {
+                single = true;
+            }
+            CHECK(move.crossings_after == count_bus_segment_crossings(replay.members, true));
+            CHECK(move.crossings_after < move.crossings_before);
+        }
+        CHECK(optimized.same_layer_crossings_after == count_bus_segment_crossings(optimized.members, true));
+    }
+    CHECK(pair);
+    CHECK(single);
+}
+
+TEST_CASE("Pin and channel refinement break a length tie with the local crossing delta", "[bus_guidance][577]") {
+    // A 1 um offset over 10 mm does not change a length in whole nm.
+    // The Hungarian assignment keeps the original crossing. Only 2-opt removes it.
+    auto pcb = read_kicad_pcb(crossed_pair_board());
+    pcb.footprints[0].pads[1].position_um.y = 1;
+    pcb.footprints[1].pads[0].position_um.y = 1;
+    pcb.footprints[0].pads[3].position_um.y = 20001;
+    pcb.footprints[1].pads[2].position_um.y = 20001;
+    pcb.footprints[1].pads[3].position_um = {10000, 20000};
+    for (auto& fp : pcb.footprints) {
+        for (auto& pad : fp.pads) pad.size_um = {0.5, 0.5};
+    }
+    auto pins = signal_pair;
+    pins.pads = {"1", "2", "3", "4"};
+    for (const auto& group : {pins, signal_channels}) {
+        const auto plan = optimize_pin_swaps(pcb, {group});
+        CHECK(plan.crossings_before == 2);
+        CHECK(plan.crossings_after == 0);
+        REQUIRE(plan.final_assignments.size() == 4);
+        CHECK(plan.final_assignments[0].new_net == "B");
+        CHECK(plan.wirelength_after_um == Approx(40000));
+        auto reversed = pcb;
+        std::reverse(reversed.footprints.begin(), reversed.footprints.end());
+        CHECK(format_pin_swap_eco_json(optimize_pin_swaps(reversed, {group})) == format_pin_swap_eco_json(plan));
+    }
+}
+
+TEST_CASE("The nearest routed lane sets the target gap on a mixed bus", "[bus_guidance][577]") {
+    const std::vector<BusNetInput> nets{
+        {0, "S0", 600, 100, {{"A", "0", {0, 0}, 0}, {"B", "0", {30000, 0}, 0}}},
+        {1, "S1", 100, 600, {{"A", "1", {0, 1000}, 0}, {"B", "1", {30000, 1000}, 0}}},
+        {2, "S2", 200, 200, {{"A", "2", {0, 2000}, 0}, {"B", "2", {30000, 2000}, 0}}}};
+    const auto plan = cluster_buses(nets);
+    REQUIRE(plan.clusters.size() == 1);
+    const auto& cluster = plan.clusters[0];
+    const auto& middle = cluster.members[1];
+    const auto& outer = cluster.members[2];
+    const Vec2 on_lane = outer.lane_waypoints_um.at(2);
+    std::vector<std::vector<Vec2>> paths(3);
+    paths[1] = middle.lane_waypoints_um;
+    CHECK(bus_neighbour_attraction_cost(on_lane, outer, cluster, paths) == Approx(0).margin(1e-9));
+    CHECK(bus_neighbour_attraction_cost(on_lane + cluster.perp * 200, outer, cluster, paths) > 0.8);
+    CHECK(bus_neighbour_attraction_cost(on_lane, outer, cluster, {paths[1]}) == Approx(0).margin(1e-9));
+    paths[1].clear();
+    paths[0] = cluster.members[0].lane_waypoints_um;
+    CHECK(bus_neighbour_attraction_cost(on_lane, outer, cluster, paths) == Approx(0).margin(1e-9));
+}
+
+TEST_CASE("Guide traces stop at a junction after another trace uses one branch", "[bus_guidance][577]") {
+    const std::string a = R"((gr_line (start 0 0) (end 5 5) (layer "User.1")))";
+    const std::string b = R"((gr_line (start 0 10) (end 5 5) (layer "User.1")))";
+    const std::string c = R"((gr_line (start 5 5) (end 10 5) (layer "User.1")))";
+    for (const auto& lines : {a + b + c, c + b + a}) {
+        const auto guides = parse_user_guide_polylines("(kicad_pcb " + lines + ")");
+        REQUIRE(guides.size() == 3);
+        for (const auto& guide : guides) CHECK(guide.pts_um.size() == 2);
+    }
+}
+
+TEST_CASE("A second net label cannot move from an occupied guide to another guide", "[bus_guidance][577]") {
+    const std::string a = R"((gr_text "net:D0" (at 1 0) (layer "User.1")))";
+    const std::string b = R"((gr_text "net:D0" (at 9 0) (layer "User.1")))";
+    for (const auto& labels : {a + b, b + a}) {
+        const auto guides = parse_user_guide_polylines(R"((kicad_pcb
+            (gr_line (start 0 0) (end 10 0) (layer "User.1"))
+            (gr_line (start 0 2) (end 10 2) (layer "User.1")))" + labels + ")");
+        REQUIRE(guides.size() == 2);
+        CHECK(guides[0].matched_net == "D0");
+        CHECK(guides[1].tag.empty());
+    }
 }
