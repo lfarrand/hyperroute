@@ -50,6 +50,7 @@ add_library(kr_core STATIC
   src/via_protection.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
+  src/zone_polygon_editor.cpp
   src/schematic_writer.cpp
   src/dru_rules.cpp
   src/hole_spacing_scope.cpp

@@ -14,6 +14,7 @@ add_executable(kr_tests
   test_altium_reader.cpp
   test_gerber_reader.cpp
   test_kicad_pcb.cpp
+  test_zone_polygon_editor.cpp
   test_schematic_writer.cpp
   test_copperhead.cpp
   test_copperhead_parity.cpp
