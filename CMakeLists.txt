@@ -117,6 +117,7 @@ add_library(kr_core STATIC
   src/placer.cpp
   src/two_sided_groups.cpp
   src/mirrored_groups.cpp
+  src/placement_crossing_cost.cpp
   src/semantic_silkscreen.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
@@ -473,6 +474,7 @@ option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver"
 option(KR_SPICE_CUDSS "Use a locally installed NVIDIA CUDA cuDSS sparse solver for PEX" OFF)
 if(KR_SPICE_VULKAN OR KR_SPICE_CUDSS)
   include(experiments/native_gpu/spice.cmake)
+endif()
 
 option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
 if(KR_PERSISTENT_RT)

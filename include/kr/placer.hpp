@@ -270,6 +270,11 @@ struct PlacerOptions {
     // Optional override for every FloorplanChannelArray::mode (plan item 195).
     std::optional<ChannelArrayMode> channel_array_mode_override;
     std::shared_ptr<const PartHeights> height_limits{};
+
+    // Item 350. Cost in um per bus crossing and per degree of pin-group error.
+    // These apply only to the ordinary refiner. An explicit swap list takes priority.
+    double crossing_weight = 0.0;
+    double pin_side_weight = 0.0;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---

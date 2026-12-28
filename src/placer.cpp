@@ -3,6 +3,7 @@
 #include "kr/placer.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/floorplan_check.hpp"
+#include "kr/placement_crossing_cost.hpp"
 
 #include <algorithm>
 #include <array>
@@ -5516,6 +5517,10 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
         !std::isfinite(options.lse_gamma_um) || !(options.lse_gamma_um > 0.0)) {
         return fail("global placement weights must be finite and non-negative (lse_gamma_um > 0)");
     }
+    if (!std::isfinite(options.crossing_weight) || options.crossing_weight < 0.0 ||
+        !std::isfinite(options.pin_side_weight) || options.pin_side_weight < 0.0) {
+        return fail("refinement weights must be finite and non-negative");
+    }
     if (options.max_global_iters < 0 || options.max_swap_passes < 0 || options.num_seeds < 1 ||
         options.max_blocker_relocations < 0) {
         return fail("iteration counts and num_seeds must be valid non-negative integers");
@@ -7463,6 +7468,9 @@ PlacerRefineStats refine_placement_impl(
     }
     if (options.mode == PlacerMode::Off || options.max_swap_passes <= 0) return stats;
     if (!board.has_valid_outline()) return stats;
+    const bool weighted = options.crossing_weight != 0.0 || options.pin_side_weight != 0.0;
+    if (weighted && (!validate_placer_board(board, options) || !validate_floorplan(floorplan) ||
+                     !verify_placement_legality(board, floorplan, options, reference_board).ok)) return stats;
 
     CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
     if (connectors) cp.connectors = *connectors;
@@ -7498,7 +7506,22 @@ PlacerRefineStats refine_placement_impl(
     if (movables.empty()) return stats;
 
     const double grid = (options.placement_grid_um > kCoordEps) ? options.placement_grid_um : 250.0;
-    double cur_obj = evaluate_full_objective(board, floorplan, cp, active_arrays);
+    std::optional<PlacerCrossingCost> bus_cost;
+    if (weighted) {
+        const auto plan = placement_buses(board, cp);
+        bus_cost.emplace(board, cp.ids, plan);
+        stats.bus_airline_crossings = crossing_report(plan);
+    }
+    const auto objective = [&](std::vector<PlacerBusCrossings>* report = nullptr) {
+        const double base = evaluate_full_objective(board, floorplan, cp, active_arrays);
+        return bus_cost ? bus_cost->evaluate(board, options, report).cost(base, options) : base;
+    };
+    double cur_obj = objective(&stats.bus_airline_crossings);
+    for (auto& row : stats.bus_airline_crossings) row.before = row.after;
+    const auto improves = [&](double candidate, double best) {
+        return candidate + 1e-4 < best &&
+               (!weighted || verify_placement_legality(board, floorplan, options, reference_board).ok);
+    };
     const auto legal_probe = [&](int ci) {
         return apply_part_bounds(board, cp, ci, false) <= kCoordEps &&
                is_part_pose_legal(board, floorplan, options, cp, ci, all_active);
@@ -7530,9 +7553,8 @@ PlacerRefineStats refine_placement_impl(
                     if (!legal_probe(ci)) {
                         continue;
                     }
-                    const double cand_obj =
-                        evaluate_full_objective(board, floorplan, cp, active_arrays);
-                    if (cand_obj + 1e-4 < best_obj) {
+                    const double cand_obj = objective();
+                    if (improves(cand_obj, best_obj)) {
                         best_obj = cand_obj;
                         best_ang = static_cast<double>(ang);
                         best_side = s;
@@ -7614,9 +7636,8 @@ PlacerRefineStats refine_placement_impl(
                     if (!legal_probe(ci)) {
                         continue;
                     }
-                    const double cand_obj =
-                        evaluate_full_objective(board, floorplan, cp, active_arrays);
-                    if (cand_obj + 1e-4 < best_obj) {
+                    const double cand_obj = objective();
+                    if (improves(cand_obj, best_obj)) {
                         best_obj = cand_obj;
                         best_pos = p;
                         best_ang = static_cast<double>(ang);
@@ -7677,9 +7698,8 @@ PlacerRefineStats refine_placement_impl(
                         if (!legal_probe(ci) || !legal_probe(cj)) {
                             continue;
                         }
-                        const double cand_obj =
-                        evaluate_full_objective(board, floorplan, cp, active_arrays);
-                        if (cand_obj + 1e-4 < best_obj) {
+                        const double cand_obj = objective();
+                        if (improves(cand_obj, best_obj)) {
                             best_obj = cand_obj;
                             best_aa = static_cast<double>(ra);
                             best_ab = static_cast<double>(rb);
@@ -7719,13 +7739,23 @@ PlacerRefineStats refine_placement_impl(
                                                    cp.pin_cost(board, ci), pull.limit_um, &pull);
             if (!slot.found) continue;
             auto& cap = board.parts[static_cast<std::size_t>(pull.cap)];
+            const auto original = std::make_tuple(cap.pos_um, cap.angle_deg, cap.side);
             cap.pos_um = slot.pos;
             cap.angle_deg = slot.angle;
             cap.side = slot.side;
+            if (weighted) {
+                const double candidate = objective();
+                if (!improves(candidate, cur_obj)) {
+                    std::tie(cap.pos_um, cap.angle_deg, cap.side) = original;
+                    continue;
+                }
+                cur_obj = candidate;
+            }
             ++stats.nudges_improved;
         }
     }
 
+    if (bus_cost) bus_cost->evaluate(board, options, &stats.bus_airline_crossings);
     return stats;
 }
 
@@ -8127,7 +8157,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
         res.report.bus_airline_crossings = std::move(rstats.bus_airline_crossings);
         res.report.bus_swap_eco = std::move(rstats.bus_swap_eco);
     }
-    if (all_legalized && !options.bus_swap_pairs)
+    if (all_legalized && !options.bus_swap_pairs && res.report.bus_airline_crossings.empty())
         res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
 
     // Compute final metrics, displacement, legality, and block diagnostics.
