@@ -115,6 +115,7 @@ add_library(kr_core STATIC
   src/sense_tap.cpp
   src/bypass_reserve.cpp
   src/length_match.cpp
+  src/trapezoid_serpentine.cpp
   src/movable_fills.cpp
   src/channel_arrays.cpp
   src/connector_edges.cpp
