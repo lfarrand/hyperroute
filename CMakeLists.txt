@@ -252,6 +252,7 @@ add_library(kr_core STATIC
   src/gui_document.cpp
   src/coedit_coordinator.cpp
   src/native_shell.cpp
+  src/native_menus.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp

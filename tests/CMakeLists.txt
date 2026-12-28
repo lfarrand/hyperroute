@@ -232,6 +232,7 @@ add_executable(kr_tests
   test_gui_document.cpp
   test_coedit_coordinator.cpp
   test_native_shell.cpp
+  test_native_menus.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
