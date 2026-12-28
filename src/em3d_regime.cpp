@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -13,6 +15,7 @@
 #include <stdexcept>
 
 #include "kr/cli.hpp"
+#include "kr/input_facts.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "strict_json.hpp"
 
@@ -32,12 +35,17 @@ const Json& field(const Json& object, const std::string& key, Kind kind) {
     return it->second;
 }
 
+double checked(double value) {
+    if (!std::isfinite(value)) throw std::invalid_argument("Calculation exceeds the numeric range.");
+    return value == 0 ? 0 : value;
+}
+
 Number number(const Json& object, const std::string& key, bool allow_zero = false) {
     const auto& value = field(object, key, Kind::Number);
     if (value.kind == Kind::Null) return {};
     if (value.num_val < 0 || (!allow_zero && value.num_val == 0))
         throw std::invalid_argument("Out of range: " + key);
-    return value.num_val;
+    return checked(value.num_val);
 }
 
 constexpr long long max_exact = 9007199254740991LL;
@@ -46,11 +54,6 @@ long long count(const Json& value) {
     if (!value.is_int || value.int_val <= 0 || value.int_val > max_exact)
         throw std::invalid_argument("Expected an exact positive integer count.");
     return value.int_val;
-}
-
-double checked(double value) {
-    if (!std::isfinite(value)) throw std::invalid_argument("Calculation exceeds the numeric range.");
-    return value == 0 ? 0 : value;
 }
 
 struct Advice {
@@ -67,12 +70,14 @@ void measure(const KiCadPcb& board, const Json& request, Advice& a, const std::s
     if (nets.empty()) a.missing.push_back("nets");
     std::set<std::string> seen;
     for (const auto& net : nets) {
+        if (net.kind != Kind::String) throw std::invalid_argument("Each entry in nets must be a string.");
         const auto& name = net.str_val;
         if (name.empty() || std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32; }) ||
             !seen.insert(name).second)
             throw std::invalid_argument("Supply distinct, nonempty net names.");
     }
     double total = 0;
+    bool missing_pad = false;
     for (const auto& name : seen) {
         double length = 0;
         double width = std::numeric_limits<double>::max();
@@ -97,7 +102,10 @@ void measure(const KiCadPcb& board, const Json& request, Advice& a, const std::s
             length += static_cast<double>(vias.size()) * thickness;
         }
         const auto pads = board.pads_on_net(name);
-        if (pads.empty() && kind == "connector") a.missing.push_back("connector pad");
+        if (pads.empty() && kind == "connector" && !missing_pad) {
+            a.missing.push_back("connector pad");
+            missing_pad = true;
+        }
         for (const auto* pad : pads) {
             const double span = std::max(pad->size_um.x, pad->size_um.y);
             a.ratio = std::max(a.ratio.value_or(0), checked(span / width));
@@ -296,6 +304,25 @@ std::string render(const Json& request, const Advice& a, const Budget& b, std::s
     return format == "html" ? html(out.str()) : out.str();
 }
 
+std::string read_input(std::istream& in) {
+    std::string bytes;
+    char buffer[16384];
+    while (in.read(buffer, sizeof buffer) || in.gcount()) {
+        const auto n = static_cast<std::size_t>(in.gcount());
+        if (n > InputBudget{}.bytes - bytes.size()) throw std::length_error("Triage input is too large.");
+        bytes.append(buffer, n);
+    }
+    if (!in.eof() || in.bad()) throw std::runtime_error("Cannot read triage input.");
+    return bytes;
+}
+
+std::string read_path(const std::string& name) {
+    const std::filesystem::path path(std::u8string(name.begin(), name.end()));
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("Cannot open " + name);
+    return read_input(in);
+}
+
 }  // namespace
 
 std::string em3d_regime_report(const KiCadPcb& board, std::string_view request_json, std::string_view format) {
@@ -311,19 +338,27 @@ std::string em3d_regime_report(const KiCadPcb& board, std::string_view request_j
 
 int run_sim_triage(const std::vector<std::string>& args, std::istream& input,
                    std::ostream& out, std::ostream& err) {
-    const bool help = args.size() == 2 && args[1] == "--help";
-    if (help || args.size() < 2 || args.size() > 3) {
+    const bool standalone = args.size() >= 2 && args.size() <= 3 && args[0] == "--sim-triage";
+    const bool help = standalone && args.size() == 2 && args[1] == "--help";
+    const bool files = (args.size() == 4 || args.size() == 5) &&
+        ((args[0] == "--pcb-in" && args[2] == "--sim-triage") ||
+         (args[0] == "--sim-triage" && args[2] == "--pcb-in"));
+    const auto valid_path = [](const std::string& s) { return !s.empty() && !s.starts_with('-'); };
+    const auto format = args.size() == 3 || args.size() == 5 ? std::string_view(args.back()) : "text";
+    if ((!standalone && !files) || !valid_path(args[1]) || (files && !valid_path(args[3])) ||
+        (format != "text" && format != "json" && format != "html")) {
         (help ? out : err) << "Usage: hyperroute --sim-triage board.kicad_pcb [text|json|html] < request.json\n"
+            "       hyperroute --pcb-in board.kicad_pcb --sim-triage request.json [text|json|html]\n"
             "Supply kind (net, loop or connector), nets, frequency_hz, rise_ns, di_dt_a_ns, effective_er,\n"
             "reference_continuous and loop_area_mm2 for loops. Optional sweep fields are geometry_steps,\n"
             "max_mib, max_seconds and runs (regime, elements, peak_mib, seconds).\n";
         return help ? kExitOk : kExitUsage;
     }
     try {
-        const auto board = read_kicad_pcb_file(args[1]);
-        std::ostringstream request;
-        request << input.rdbuf();
-        out << em3d_regime_report(board, request.str(), args.size() == 3 ? args[2] : "text");
+        const bool board_first = standalone || args[0] == "--pcb-in";
+        const auto board = read_kicad_pcb(read_path(args[board_first ? 1 : 3]));
+        const auto request = files ? read_path(args[board_first ? 3 : 1]) : read_input(input);
+        out << em3d_regime_report(board, request, format);
         return out ? kExitOk : kExitError;
     } catch (const std::exception& e) {
         err << "Simulation triage: " << e.what() << '\n';

@@ -236,7 +236,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `insulation_construction` | `include/kr/insulation_construction.hpp` and `src/insulation_construction.cpp` record the board and pair construction (`outer_surface`, `inner_layer`, `coating_type` and `qualifying_document`) and evaluate coating credit (plan item 250). Ordinary solder mask and an unqualified coating receive zero credit. A reduced distance applies only when a qualified construction names its qualifying document and the user supplies the reduced value. |
 | `isolation_slots` | `include/kr/isolation_slots.hpp` and `src/isolation_slots.cpp` check each slot on a copy of the surface model (item 253). The audit uses the copper on all layers and the air and surface solvers of item 247. Each alternative applies to one pair. The original board and verdict stay the same. |
 | `copper_overlap` | `include/kr/copper_overlap.hpp` and `src/copper_overlap.cpp` estimate the parallel-plate capacitance between overlapping copper (tracks, arcs, pads, vias and filled zones) of named net pairs on different layers (plan item 252). The user marks nets as `switching`, `quiet` or `driven_shield` and sets pair limits in pF via `--copper-overlap` or the `copper_overlap` routing plan object. Intermediate-layer copper intercepts vertical parallel-plate field lines, missing stackup thickness or `epsilon_r` gives `unknown`, and marked switching or paired nets are exempt from reference-plane coverage demands so added ground copper never improves the audit score. |
-| `cli` | Argument parsing, safe output, JSON report. `main.cpp` sends `--sim-triage` to `run_sim_triage` and all other commands to `run_cli`. |
+| `cli` | Argument parsing, safe output, JSON report. `main.cpp` calls `run_cli` after Windows path conversion. |
 | `doctor` | `src/doctor.cpp` and `src/doctor.hpp` check the allocator, CPU topology, build, SIMD, GPU, KiCad and IPC environment. The CLI selects this command before it processes paths. Text and JSON use the same checks in the same order. |
 | IPC plugin API | `tools/check_kipy.py` checks the calls in `kicad_plugin/hyperroute_ipc/hr_kicad.py` on request. The plugin interpreter checks signatures, properties, message descriptors and enum values without a connection to KiCad. The parent process reports only known member names, result codes and the package version. `tools/ipc_headless_check.py` checks the live editor separately. |
 | `gui_options` | Headless desktop GUI option model (`include/kr/gui_options.hpp`, `src/gui_options.cpp`). Catalogs all CLI options parsed by `src/cli.cpp` with typed metadata, 10 workspace categories, 6 quick presets, fuzzy search, validation rules, exact CLI argument generation and parsing, and strict versioned JSON preset persistence. Always compiled in `kr_core` and verified against `src/cli.cpp` by `tests/test_gui_model.cpp` and `tests/python/test_gui_options.py`. |
@@ -495,8 +495,10 @@ The tests in `tests/test_em3d_contract.cpp` compare two exports of each syntheti
 ## Simulation triage and sweep budget (item 565)
 
 `include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.
-The command reads one JSON request from standard input. It never starts a solver.
-Use `hyperroute --sim-triage board.kicad_pcb [text|json|html] < request.json`. The default is text.
+The command reads one JSON request. It never starts a solver.
+Use `hyperroute --sim-triage board.kicad_pcb [text|json|html] < request.json` for standard input.
+The GUI uses `hyperroute --pcb-in board.kicad_pcb --sim-triage request.json`.
+Both forms accept a final output format. The default is text.
 This synthetic example specifies a 1,000-point sweep of a buck converter.
 
 ```json

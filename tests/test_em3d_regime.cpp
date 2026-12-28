@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
 
 #include "kr/cli.hpp"
 #include "kr/em3d_regime.hpp"
+#include "kr/gui_options.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "strict_json.hpp"
 
@@ -125,6 +130,16 @@ TEST_CASE("Missing physical inputs never give a lumped recommendation", "[em3d_r
     CHECK(parse(via).obj_val.at("missing").arr_val.at(0).str_val == "board thickness");
 }
 
+TEST_CASE("Triage rejects non-string nets and reports a missing connector pad once", "[em3d_regime]") {
+    CHECK_THROWS_WITH(em3d_regime_report(fixture(), R"({"nets":[123]})"),
+                      "Each entry in nets must be a string.");
+    const auto result = report(change(launch, R"("D+","D-")", R"("RC","LINE")"));
+    CHECK(result.at("regime").str_val == "unknown");
+    const auto& missing = result.at("missing").arr_val;
+    REQUIRE(missing.size() == 1);
+    CHECK(missing.front().str_val == "connector pad");
+}
+
 // Synthetic local records exercise the envelope, not a claim about solver speed.
 const std::string sweep = change(launch, "}", R"(,"geometry_steps":[10,20,5],
     "max_seconds":100000,"max_mib":2048,"runs":[
@@ -167,8 +182,11 @@ TEST_CASE("JSON keeps decimal points and normalizes signed zero", "[em3d_regime]
         ~RestoreLocale() { std::locale::global(saved); }
     } restore;
     std::locale::global(std::locale(std::locale::classic(), new Comma));
-    const auto result = em3d_regime_report(fixture(), audio, "json");
+    const auto zeros = change(change(audio, "20000", "-0.0"), "}", R"(,"max_mib":-0.0,"max_seconds":-0.0})");
+    const auto result = em3d_regime_report(fixture(), zeros, "json");
+    CHECK(result.find(R"("frequency_hz":0,)") != std::string::npos);
     CHECK(result.find(R"("di_dt_a_ns":0,)") != std::string::npos);
+    CHECK(result.find(R"("max_mib":0,"max_seconds":0,)") != std::string::npos);
     CHECK(parse(result).obj_val.at("l_over_lambda").num_val > 0);
     CHECK(report(sweep).at("sweep").obj_val.at("peak_mib").arr_val.at(1).num_val == 3100.5);
 }
@@ -196,12 +214,57 @@ TEST_CASE("The triage command reads the board and reports request errors", "[em3
     CHECK(run_sim_triage({"--sim-triage", path, "json"}, input, out, err) == kExitOk);
     CHECK(parse(out.str()).obj_val.at("length_mm").num_val == 2);
     CHECK(err.str().empty());
-    CHECK(run_sim_triage({"--sim-triage", "--help"}, input, out, err) == kExitOk);
+    CHECK(run_cli({"--sim-triage", "--help"}, out, err) == kExitOk);
     CHECK(out.str().find("geometry_steps") != std::string::npos);
-    CHECK(run_sim_triage({"--sim-triage"}, input, out, err) == kExitUsage);
+    CHECK(run_cli({"--sim-triage"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--sim-triage", path, "--help"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--help", "--sim-triage", path}, out, err) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", path, "--sim-triage", "--output"}, out, err) == kExitUsage);
     CHECK(err.str().find("Usage") != std::string::npos);
     CHECK(run_sim_triage({"--sim-triage", path}, input, out, err) == kExitError);
     CHECK(err.str().find("unexpected end") != std::string::npos);
+    input.setstate(std::ios::badbit);
+    CHECK(run_sim_triage({"--sim-triage", path}, input, out, err) == kExitError);
+    CHECK(err.str().find("Cannot read triage input") != std::string::npos);
+    std::ostringstream usage;
+    CHECK(run_cli({"--help"}, usage, err) == kExitOk);
+    CHECK(usage.str().find("--sim-triage") != std::string::npos);
+}
+
+TEST_CASE("GUI triage uses a board and request file with UTF-8 paths", "[em3d_regime][gui_model]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() /
+                     ("kr-triage-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    REQUIRE(fs::create_directory(dir));
+    const auto board = dir / u8"\u677f.kicad_pcb";
+    const auto request = dir / u8"\u00e9tude.json";
+    fs::copy_file(KR_SOURCE_DIR "/tests/fixtures/native-front.kicad_pcb", board);
+    const auto utf8 = [](const fs::path& path) {
+        const auto bytes = path.u8string();
+        return std::string(bytes.begin(), bytes.end());
+    };
+    GuiOptionState state;
+    state.set_string("sim_triage", utf8(request));
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+    state.set_string("pcb_in", utf8(board));
+    CHECK(gui_validate_state(state).empty());
+    const auto args = gui_build_cli_args(state);
+    REQUIRE(args == std::vector<std::string>{"--pcb-in", utf8(board), "--sim-triage", utf8(request)});
+    state.set_bool("version", true);
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+
+    std::ostringstream out, err;
+    CHECK(run_cli(args, out, err) == kExitError);
+    CHECK(err.str().find("Cannot open") != std::string::npos);
+    std::ofstream(request) << change(audio, "RC", "SENSE");
+    CHECK(run_cli(args, out, err) == kExitOk);
+    CHECK(out.str().find("Regime: lumped") != std::string::npos);
+    std::ostringstream json;
+    CHECK(run_cli({"--sim-triage", utf8(request), "--pcb-in", utf8(board), "json"}, json, err) == kExitOk);
+    CHECK(parse(json.str()).obj_val.at("regime").str_val == "lumped");
+    fs::remove(request);
+    fs::remove(board);
+    fs::remove(dir);
 }
 
 }  // namespace

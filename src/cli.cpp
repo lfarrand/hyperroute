@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iomanip>
 #include <initializer_list>
+#include <iostream>
 #include <locale>
 #include <map>
 #include <memory>
@@ -43,6 +44,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/em3d_contract.hpp"
+#include "kr/em3d_regime.hpp"
 #include "kr/footprint_gen.hpp"
 #include "kr/fdtd_discontinuity_extract.hpp"
 #include "kr/package_3d.hpp"
@@ -129,6 +131,8 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute session [idle_timeout_ms]
   hyperroute --doctor[=json]
+  hyperroute --sim-triage BOARD.kicad_pcb [text|json|html] < request.json
+  hyperroute --pcb-in BOARD.kicad_pcb --sim-triage REQUEST.json [text|json|html]
   hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --board-facts [--] FILE
@@ -735,6 +739,8 @@ Options:
 )" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
   --spice-max-points N   Retain waveform extrema in at most N rows (default 200000).
   --spice-tune SPEC      Search ref,series,min,max,metric,node,target with E12, E24 or E96.
+  --sim-triage FILE      Select a simulation method and estimate serial sweep costs. With --pcb-in,
+                         FILE is the JSON request. Otherwise FILE is the board and stdin supplies JSON.
   --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
   --spice-engine NAME    Select native (default) or ngspice. Only ngspice supports .sp, .pz and .disto.
   --spice-schematic FILE Read the circuit from a KiCad schematic.
@@ -3622,6 +3628,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
         if (a == "--certify-gerber-netlist") {
             if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
                 err << "error: use --certify-gerber-netlist with one manifest\n";

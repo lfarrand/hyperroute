@@ -1053,6 +1053,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--spice FILE` | off | Run one analysis. Use `.op`, `.dc`, `.ac`, `.tran` or `.noise`. Only ngspice supports `.sp`, `.pz` and `.disto`. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for models, ports and limits. |
 | `--spice-max-points N` | 200000 | Limit the waveform rows. Keep each probe's minimum and maximum in each bin. |
 | `--spice-tune SPEC` | off | Search `ref,series,min,max,metric,node,target` with E12, E24 or E96. |
+| `--sim-triage FILE` | off | Select a simulation method and estimate serial sweep costs. With `--pcb-in BOARD`, FILE is the JSON request. Otherwise FILE is the board and standard input supplies the request. Append `text` (default), `json` or `html`. See `--sim-triage --help` for the fields. |
 | `--lint-spice-model FILE` | off | Check a local model alone. Record the source and SHA-256 in `FILE.source.json`. |
 | `--spice-engine NAME` | `native` | Select the native CPU solver or `ngspice` on PATH. |
 | `--spice-schematic FILE` | | Read components and nets from a root KiCad schematic for `--spice`. |
