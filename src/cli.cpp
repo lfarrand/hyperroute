@@ -1076,6 +1076,7 @@ void print_audit_summary(std::ostream& out,
         << ", open_inputs=" << ures.board_audit.open_pins.findings.size()
         << " (" << ures.board_audit.open_pins.status();
     if (const int n = ures.board_audit.open_pins.pins_without_type) out << ", " << n << " pins without a type";
+    if (const auto n = ures.board_audit.open_pins.unnumbered.size()) out << ", " << n << " typed pads without a number";
     out << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     const auto& stubs = ures.board_audit.via_stubs;
@@ -3040,21 +3041,8 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
 
 // Report any net class track width, clearance, via size or via drill below the board minimum of the project.
 // Keeps the router's value in use unchanged (plan item 385).
-void warn_net_class_below_minimums(const Board& board, const std::string& rules_path, const RouterOptions& opt,
-                                   bool project_optional, std::ostream& err) {
-    if (project_optional) {
-        std::error_code ec;
-        const fs::path pro = fs::path(rules_path).replace_extension(".kicad_pro");
-        if (!fs::exists(pro, ec) || ec) return;
-    }
-    KiCadDesignRules rules;
-    try {
-        rules = load_kicad_design_rules(rules_path);
-    } catch (const std::exception& e) {
-        err << "warning: net class minimums are not checked, because the project of '" << rules_path
-            << "' cannot be read: " << e.what() << "\n";
-        return;
-    }
+void warn_net_class_below_minimums(const Board& board, const KiCadDesignRules& rules, const RouterOptions& opt,
+                                   std::ostream& err) {
     for (const NetClassMinimumConflict& c : find_net_class_below_minimum(board, rules, opt)) {
         err << "warning: " << c.message << "\n";
     }
@@ -8910,8 +8898,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     std::unique_ptr<DruRuleEngine> compiled_dru;
     if (pcb_in_doc) {
-        if (!clamp_net_class_min)
-            warn_net_class_below_minimums(board, pcb_in, opt, /*project_optional=*/false, err);
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
@@ -8924,7 +8910,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             rule_job.features.push_back(RuleFeature::DiffPairStage);
         if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
         try {
-            if (!clamp_net_class_min) native_design_rules = load_kicad_design_rules(pcb_in);
+            if (!clamp_net_class_min) {
+                native_design_rules = load_kicad_design_rules(pcb_in);
+                warn_net_class_below_minimums(board, native_design_rules, opt, err);
+            }
         } catch (const std::exception& e) {
             err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
             return fail("preflight.rules", pcb_in, e.what());
@@ -9002,8 +8991,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     } else {
         // DSN path without --pcb-in: check companion .kicad_pro minimums and report any
         // companion .kicad_dru custom rules that did not reach the router (plan item 385).
-        if (!clamp_net_class_min)
-            warn_net_class_below_minimums(board, input, opt, /*project_optional=*/true, err);
+        if (!clamp_net_class_min) {
+            std::optional<std::string> project;
+            try {
+                project = load_companion_project(input);
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << "\n";
+                return fail("preflight.rules", input, e.what());
+            }
+            if (project) {
+                try {
+                    warn_net_class_below_minimums(board, parse_kicad_project_rules(*project), opt, err);
+                } catch (const std::exception& e) {
+                    err << "warning: cannot check the net class minimums of '" << input << "': " << e.what() << "\n";
+                }
+            }
+        }
         const std::string dsn_dru = load_companion_dru_text(input);
         if (!dsn_dru.empty()) {
             const DsnCustomRuleReport dsn_rep = analyze_dsn_custom_rules(dsn_dru, board, opt, floors);
@@ -9182,10 +9185,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             std::string companion_pro_bytes;
             bool companion_pro_exists = false;
             if (!pcb_in.empty()) {
-                const fs::path pro_path = fs::path(pcb_in).replace_extension(".kicad_pro");
-                if (fs::exists(pro_path)) {
+                if (auto project = load_companion_project(pcb_in)) {
                     companion_pro_exists = true;
-                    companion_pro_bytes = read_file(pro_path.string());
+                    companion_pro_bytes = std::move(*project);
                 }
             }
             if (native_plan || (pcb_in_doc && !opt.skip_nets.empty())) {
@@ -9340,8 +9342,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         pour_check = {};
         if (pcb_in_doc && detail::has_skipped_pour(board, opt, res)) {
             try {
-                const auto pro = fs::path(pcb_in).replace_extension(".kicad_pro");
-                const NativePlanInputs inputs{*pcb_in_doc, {}, {}, fs::exists(pro) ? read_file(pro.string()) : "",
+                const NativePlanInputs inputs{*pcb_in_doc, {}, {}, load_companion_project(pcb_in).value_or(""),
                                               load_companion_dru_text(pcb_in)};
                 const auto text = edited ? *edited : pcb_in_doc->write_with_edits(build_non_native_pcb_edits(*pcb_in_doc, board, res, opt));
                 pour_check = check_pour_connections(board, inputs, "kicad-cli", text, opt.cancel);

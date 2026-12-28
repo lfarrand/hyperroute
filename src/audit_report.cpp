@@ -3575,10 +3575,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Open inputs: " << open_pins.findings.size()
       << " &middot; Other open pins (notes): " << open_pins.notes.size() << "</p>\n";
     if (const auto reason = open_pins.reason(); !reason.empty()) o << "<p>" << html_escape(reason) << "</p>\n";
-    if (!open_pins.findings.empty() || !open_pins.notes.empty()) {
+    if (!open_pins.findings.empty() || !open_pins.notes.empty() || !open_pins.unnumbered.empty()) {
         o << "<table><thead><tr><th>Code</th><th>Part</th><th>Pin</th><th>Pin name</th><th>Pin type</th>"
           << "<th>Position (mm)</th></tr></thead><tbody>\n";
-        for (const auto* list : {&open_pins.findings, &open_pins.notes}) {
+        for (const auto* list : {&open_pins.findings, &open_pins.notes, &open_pins.unnumbered}) {
             for (const auto& f : *list) {
                 o << "<tr><td><code>" << open_pin_code_name(f.issue) << "</code></td><td>"
                   << html_escape(f.reference + " " + f.value) << "</td><td><code>" << html_escape(f.pad_number)

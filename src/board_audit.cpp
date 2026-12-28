@@ -6455,7 +6455,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.connector_mating = audit_connector_mating_access(pcb, options.connector_mating);
     if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
-    report.open_pins = audit_open_pins(pcb);
+    report.open_pins = audit_open_pins(pcb, report.assembly_variant ? &*report.assembly_variant : nullptr);
     report.fab_profile = audit_board_fab_profile(
         pcb, options.fab_profile ? *options.fab_profile
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
@@ -6870,7 +6870,8 @@ std::string format_open_pins_json(const OpenPinReport& report) {
     o.imbue(std::locale::classic());
     o << "{\"status\":" << json_escape(report.status()) << ",\"reason\":" << json_escape(report.reason())
       << ",\"pins_checked\":" << report.pins_checked << ",\"pins_without_type\":" << report.pins_without_type;
-    for (const auto& [name, list] : {std::pair{"findings", &report.findings}, std::pair{"notes", &report.notes}}) {
+    for (const auto& [name, list] : {std::pair{"findings", &report.findings}, std::pair{"notes", &report.notes},
+                                     std::pair{"unnumbered", &report.unnumbered}}) {
         o << ",\"" << name << "\":[";
         for (const auto& f : *list) {
             if (&f != &list->front()) o << ",";

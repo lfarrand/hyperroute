@@ -490,7 +490,7 @@ def open_pin_rows(audit, errors):
                           "x_mm": None, "y_mm": None, "erc": []}, **values))
         return rows[-1:]
 
-    for f in (section.get("findings") or []) + (section.get("notes") or []):
+    for f in (section.get("findings") or []) + (section.get("notes") or []) + (section.get("unnumbered") or []):
         add(f["reference"], f["pad_name"], pin_name=f["pin_function"], pin_type=f["pin_type"], board=f["code"],
             x_mm=f["position_mm"][0], y_mm=f["position_mm"][1])
     for e in errors:

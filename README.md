@@ -1079,6 +1079,8 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 
 The command writes a routed copy (`out/my_board.routed.kicad_pcb`) and KiCad DRC reports.
 It keeps the original board intact. The harness needs `kicad-cli`.
+For ERC on sheets outside the project, add `--erc-sheet-root DIR` after the router name.
+The tool copies sheets only from the project folder and the specified folder.
 It uses the Python reader if it cannot import `pcbnew`.
 Use `--no-swig` before `run` to select the Python reader.
 The native and Python readers refuse board versions after `20260206`.

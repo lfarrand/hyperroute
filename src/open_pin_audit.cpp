@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/open_pin_audit.hpp"
 
+#include "kr/assembly_variant.hpp"
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -17,6 +19,7 @@ const char* open_pin_code_name(OpenPinIssue issue) {
     switch (issue) {
         case OpenPinIssue::Input: return "pin.open_input";
         case OpenPinIssue::Output: return "pin.open_output";
+        case OpenPinIssue::MissingNumber: return "pin.missing_number";
     }
     throw std::logic_error("Unknown open pin issue");
 }
@@ -44,21 +47,41 @@ auto order_of(const OpenPinFinding& f) {
 }  // namespace
 
 std::string OpenPinReport::reason() const {
-    if (pins_checked == 0)
+    if (pins_checked == 0 && unnumbered.empty())
         return "The check did not run. No fitted part has a pin type in the board file. This is not a pass.";
+    std::string text;
     if (pins_without_type > 0)
-        return "The check did not examine " + std::to_string(pins_without_type) + " pin(s) without a pin type.";
-    return {};
+        text = "The check did not examine " + std::to_string(pins_without_type) + " pin(s) without a pin type.";
+    if (!unnumbered.empty()) {
+        if (!text.empty()) text += " ";
+        text += "The check cannot identify " + std::to_string(unnumbered.size()) + " typed pad(s) without a number.";
+    }
+    return text;
 }
 
-OpenPinReport audit_open_pins(const KiCadPcb& pcb) {
+OpenPinReport audit_open_pins(const KiCadPcb& pcb, const AssemblyVariantReport* assembly) {
+    OpenPinReport report;
+    std::map<std::size_t, const AssemblyPart*> parts;
+    if (assembly)
+        for (const auto& part : assembly->parts) parts.emplace(part.top_level_index, &part);
+    auto add = [&](std::size_t i, const KiCadPad& pad, OpenPinIssue issue, std::vector<OpenPinFinding>& list) {
+        const auto& fp = pcb.footprints[i];
+        const auto* part = assembly ? parts.at(fp.top_level_index) : nullptr;
+        list.push_back({issue, part ? part->reference : fp.reference, part ? part->value : fp.value, pad.pad_number,
+                        pad.pin_function, pad.pin_type, pad.net_name, fp.layer, pad.uuid, pad.position_um});
+    };
     std::map<std::string_view, std::set<Pin>> nets;
     std::map<Pin, std::vector<const KiCadPad*>> pins;
     for (std::size_t i = 0; i < pcb.footprints.size(); ++i) {
-        for (const auto& pad : pcb.footprints[i].pads) {
+        const auto& fp = pcb.footprints[i];
+        // Without an assembly list, the board check counts the copper on a DNP footprint.
+        if (assembly && parts.at(fp.top_level_index)->dnp) continue;
+        for (const auto& pad : fp.pads) {
             if (pad.pad_type == "np_thru_hole" || pad.copper_layers.empty()) continue;
             if (!pad.net_name.empty()) nets[pad.net_name].insert({i, pad.pad_number});
-            if (!pad.pad_number.empty() && !pcb.footprints[i].dnp) pins[{i, pad.pad_number}].push_back(&pad);
+            if (!assembly && fp.dnp) continue;
+            if (!pad.pad_number.empty()) pins[{i, pad.pad_number}].push_back(&pad);
+            else if (!pad.pin_type.empty()) add(i, pad, OpenPinIssue::MissingNumber, report.unnumbered);
         }
     }
     // A pad without a number in the same part (a thermal via, for example) is not a second pin.
@@ -70,7 +93,6 @@ OpenPinReport audit_open_pins(const KiCadPcb& pcb) {
         });
     };
 
-    OpenPinReport report;
     for (const auto& [pin, pads] : pins) {
         const KiCadPad* shown = nullptr;  // The pad that gives the type and the position.
         std::optional<OpenPinIssue> issue;
@@ -91,12 +113,9 @@ OpenPinReport audit_open_pins(const KiCadPcb& pcb) {
         }
         ++(typed ? report.pins_checked : report.pins_without_type);
         if (!shown || marked || connected) continue;
-        const auto& fp = pcb.footprints[pin.first];
-        auto& list = *issue == OpenPinIssue::Input ? report.findings : report.notes;
-        list.push_back({*issue, fp.reference, fp.value, shown->pad_number, shown->pin_function, shown->pin_type,
-                        shown->net_name, fp.layer, shown->uuid, shown->position_um});
+        add(pin.first, *shown, *issue, *issue == OpenPinIssue::Input ? report.findings : report.notes);
     }
-    for (auto* list : {&report.findings, &report.notes})
+    for (auto* list : {&report.findings, &report.notes, &report.unnumbered})
         std::sort(list->begin(), list->end(),
                   [](const OpenPinFinding& a, const OpenPinFinding& b) { return order_of(a) < order_of(b); });
     return report;

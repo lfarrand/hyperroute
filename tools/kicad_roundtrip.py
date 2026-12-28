@@ -14,7 +14,7 @@ Sub-commands
   off-board BOARD             list the pads that are on a net and not wholly inside the board outline,
                               and the connections KiCad counts with and without them (plan item 36)
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
-  run     BOARD OUTDIR ROUTER [--keep-pours] [--schematic-parity] [--route-timeout S] [router args...]
+  run     BOARD OUTDIR ROUTER [--keep-pours] [--schematic-parity] [--route-timeout S] [--erc-sheet-root DIR] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
                               --keep-pours keeps copper pours, leaves their nets to them
                               (--skip-net) and refills zones before DRC. --route-timeout stops
@@ -3101,7 +3101,7 @@ def schematic_copy(outdir, name):
     return os.path.join(outdir, name + ".schematic", name + ".kicad_pcb")
 
 
-def keep_schematic(board_path, outdir, name):
+def keep_schematic(board_path, outdir, name, sheet_root=None):
     """Copy the schematic next to `board_path`, with its sheets and project, for a review record.
     Return the paths of the copied sheets and project."""
     target = schematic_copy(outdir, name)
@@ -3110,14 +3110,23 @@ def keep_schematic(board_path, outdir, name):
     def sheets():
         return [os.path.join(folder, s["file"]) for s in _noswig().inspect_schematic_schema(target)["sheets"]]
 
+    if Path(folder).is_symlink() or Path(stem + ".kicad_sch").is_symlink():
+        raise SystemExit("The schematic copy cannot be a symbolic link.")
     if same_file(os.path.splitext(board_path)[0] + ".kicad_sch", stem + ".kicad_sch"):
         raise SystemExit("refusing to overwrite the source schematic")
     for path in sheets():  # an old sheet must not replace one that the project does not have now
         _remove(path)
     try:
-        if not _noswig().copy_companion_schematics(board_path, target):
+        if sheet_root is not None:
+            if not _noswig().stage_erc_sheets(board_path, target, sheet_root):
+                return []
+        elif not _noswig().copy_companion_schematics(board_path, target):
             return []
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(f"Cannot copy the schematic for ERC. {exc}") from exc
     except OSError as exc:  # the route is complete, and the record names each sheet that the copy does not have
+        if sheet_root is not None:
+            raise SystemExit(f"Cannot copy the schematic for ERC. {exc.strerror}") from exc
         print(f"warning: cannot copy the schematic for the review record: {exc.strerror}", file=sys.stderr)
     copy_project_rules(board_path, target)
     return sheets() + [stem + ".kicad_pro"]
@@ -3158,7 +3167,7 @@ def write_run_file(path, board_path, router, rule_options, router_options, resul
 
 
 def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *,
-        refill=None, schematic_parity=False, reader=None):
+        refill=None, schematic_parity=False, reader=None, erc_sheet_root=None):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
     # the session into the board and saves it; "drc" checks the routed board. The baseline
@@ -3262,8 +3271,13 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         import_ses(stripped, ses, routed, reader=reader)
     stages["import"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
+    schematic = None
     if schematic_parity:
-        _noswig().copy_companion_schematics(board_path, routed)
+        source = board_path
+        if erc_sheet_root is not None:
+            schematic = keep_schematic(board_path, outdir, name, erc_sheet_root)
+            source = schematic_copy(outdir, name)
+        _noswig().copy_companion_schematics(source, routed)
         result["drc"] = drc(routed, refill=refill_routed, schematic_parity=True)
         if "schematic_parity" in result["drc"]:
             result["schematic_parity"] = result["drc"]["schematic_parity"]
@@ -3311,7 +3325,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     if tier:
         result["fab_check"] = evaluate_fab_rules(result, tier, same_project_rules(board_path, stripped, routed))
     if kind == "hyperroute":
-        schematic = keep_schematic(board_path, outdir, name)
+        if schematic is None:
+            schematic = keep_schematic(board_path, outdir, name, erc_sheet_root)
         stems = [os.path.splitext(p)[0] for p in (stripped, routed)]
         write_run_file(run_file, board_path, router, rule_options, skip + list(router_args), result,
                        [stripped, dsn, ses, report, routed, baseline.get("report", ""), result["drc"].get("report", "")]
@@ -3421,11 +3436,16 @@ def main(argv):
         print(json.dumps(pads(argv[2], reader=reader)))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
+        options = {}
         if schematic_parity:
-            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout,
-                      schematic_parity=True, reader=reader)
-        else:
-            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout, reader=reader)
+            options["schematic_parity"] = True
+        if "--erc-sheet-root" in extra:
+            index = extra.index("--erc-sheet-root")
+            if index + 1 == len(extra) or not extra[index + 1] or extra[index + 1].startswith("--"):
+                raise SystemExit("--erc-sheet-root requires a folder.")
+            options["erc_sheet_root"] = extra[index + 1]
+            del extra[index:index + 2]
+        row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout, reader=reader, **options)
         print(json.dumps(row))
         if schematic_parity and not row.get("schematic_parity", {}).get("passed", True):
             return 1

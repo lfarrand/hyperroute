@@ -9,7 +9,6 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -954,14 +953,8 @@ std::optional<double> parse_pro_solder_mask_to_copper_um(std::string_view text) 
 }
 
 std::optional<double> load_companion_pro_mask_clearance_um(const std::string& pcb_path) {
-    std::string stem = pcb_path;
-    const std::size_t dot = stem.rfind('.');
-    if (dot != std::string::npos) stem = stem.substr(0, dot);
-    std::ifstream f(stem + ".kicad_pro", std::ios::binary);
-    if (!f) return std::nullopt;
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return parse_pro_solder_mask_to_copper_um(ss.str());
+    const auto project = load_companion_project(pcb_path);
+    return project ? parse_pro_solder_mask_to_copper_um(*project) : std::nullopt;
 }
 
 }  // namespace

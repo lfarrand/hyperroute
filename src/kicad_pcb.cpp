@@ -3912,16 +3912,23 @@ std::vector<KiCadDruRule> parse_kicad_dru_rules(std::string_view dru_text,
     return out;
 }
 
+std::optional<std::string> load_companion_project(const std::string& pcb_path) {
+    namespace fs = std::filesystem;
+    const auto project = fs::path(pcb_path).replace_extension(".kicad_pro");
+    std::error_code ec;
+    if (fs::symlink_status(project, ec).type() == fs::file_type::not_found) return std::nullopt;
+    const auto type = fs::status(project, ec).type();
+    if (type == fs::file_type::directory)
+        throw std::runtime_error("cannot read '" + project.string() + "': it is a directory");
+    if (type != fs::file_type::regular)
+        throw std::runtime_error("cannot read '" + project.string() + "': " +
+                                 (ec ? ec.message() : "the path is not a regular file"));
+    return read_file(project.string());
+}
+
 KiCadDesignRules load_kicad_design_rules(const std::string& pcb_path) {
     KiCadDesignRules rules;
-    const auto project = std::filesystem::path(pcb_path).replace_extension(".kicad_pro");
-    std::error_code ec;
-    const auto type = std::filesystem::status(project, ec).type();
-    if (type != std::filesystem::file_type::not_found) {
-        if (type == std::filesystem::file_type::directory)
-            throw std::runtime_error("cannot read '" + project.string() + "': it is a directory");
-        rules = parse_kicad_project_rules(read_file(project.string()));
-    }
+    if (const auto project = load_companion_project(pcb_path)) rules = parse_kicad_project_rules(*project);
     const std::string dru = load_companion_dru_text(pcb_path);
     rules.custom_rules = parse_kicad_dru_rules(dru, &rules.warnings);
     rules.placement_rules = parse_placement_rules(dru);

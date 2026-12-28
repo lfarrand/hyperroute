@@ -225,7 +225,7 @@
               "pin": {"type": "string"},
               "pin_name": {"type": ["string", "null"]},
               "pin_type": {"type": ["string", "null"]},
-              "board": {"enum": ["pin.open_input", "pin.open_output", null]},
+              "board": {"enum": ["pin.open_input", "pin.open_output", "pin.missing_number", null]},
               "x_mm": {"type": ["number", "null"]},
               "y_mm": {"type": ["number", "null"]},
               "erc": {
