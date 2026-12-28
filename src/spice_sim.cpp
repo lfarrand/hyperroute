@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/spice_sim.hpp"
 #include "ibis.hpp"
+#include "sparse_lu.hpp"
 
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
@@ -21,6 +22,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #ifdef _WIN32
@@ -48,6 +50,7 @@ constexpr double thermal = 4 * 1.380649e-23 * 300.15;
 constexpr double pi = std::numbers::pi;
 constexpr std::size_t max_points = 100000;
 constexpr std::size_t max_transient_points = 4000000;
+constexpr std::size_t dense_rows = 1025;  // Include ground.
 
 void require(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message);
@@ -403,7 +406,7 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
     for (const auto& e : c.parts)
         if (e.kind == 'd') require(c.mode == "disto" && c.diodes.contains(e.diode), "Missing SPICE model for " + e.name);
     if (!bindings.empty() || !options.ibis.empty()) connect_buffers(c, options, bindings, ports);
-    require(c.size <= 1025 || options.engine == "ngspice", "Native MNA exceeds 1024 unknowns");
+    require(c.size <= dense_rows || c.buffers.empty(), "Native IBIS exceeds 1024 unknowns");
     std::set<std::string> names;
     for (const auto& name : c.probes) {
         require(c.nodes.contains(name) && c.nodes.at(name) != 0 && names.insert(name).second &&
@@ -457,37 +460,42 @@ struct Factors {
     }
 };
 
-Matrix stamp(const Circuit& c, Complex s) {
-    Matrix m(c.size, Vector(c.size));
+void stamp_parts(const Circuit& c, Complex s, auto add) {
     for (const auto& e : c.parts) {
         const auto a = e.a, b = e.b, k = e.branch;
         if (k) {
-            m[a][k] += 1;
-            m[b][k] -= 1;
-            m[k][a] += 1;
-            m[k][b] -= 1;
+            add(a, k, 1);
+            add(b, k, -1);
+            add(k, a, 1);
+            add(k, b, -1);
         }
         if (e.kind == 'r' || e.kind == 'c') {
             const Complex y = e.kind == 'r' ? 1/e.value : s*e.value;
-            m[a][a] += y;
-            m[b][b] += y;
-            m[a][b] -= y;
-            m[b][a] -= y;
-        } else if (e.kind == 'l') m[k][k] -= s*e.value;
+            add(a, a, y);
+            add(b, b, y);
+            add(a, b, -y);
+            add(b, a, -y);
+        } else if (e.kind == 'l') add(k, k, -(s*e.value));
         else if (e.kind == 'k') {
-            m[e.p][e.q] -= s*e.value;
-            m[e.q][e.p] -= s*e.value;
+            add(e.p, e.q, -(s*e.value));
+            add(e.q, e.p, -(s*e.value));
         } else if (e.kind == 'e') {
-            m[k][e.p] -= e.value;
-            m[k][e.q] += e.value;
+            add(k, e.p, -e.value);
+            add(k, e.q, e.value);
         } else if (e.kind == 'g') {
-            m[a][e.p] += e.value;
-            m[a][e.q] -= e.value;
-            m[b][e.p] -= e.value;
-            m[b][e.q] += e.value;
+            add(a, e.p, e.value);
+            add(a, e.q, -e.value);
+            add(b, e.p, -e.value);
+            add(b, e.q, e.value);
         }
     }
-    m[0].assign(c.size, {});
+}
+
+Matrix stamp(const Circuit& c, Complex s) {
+    Matrix m(c.size, Vector(c.size));
+    stamp_parts(c, s, [&](std::size_t r, std::size_t j, Complex value) {
+        if (r) m[r][j] += value;
+    });
     m[0][0] = 1;
     return m;
 }
@@ -619,6 +627,7 @@ struct Stats {
     std::size_t accepted = 0;
     std::string tuning;
     double worst = 0;
+    SpiceSparseStats sparse;
 };
 
 // Linearize each I/V curve at the last trial voltage. Check the actual
@@ -656,19 +665,39 @@ Vector solve_buffers(const Circuit& c, const Matrix& a, Vector& b, const Vector&
     throw std::runtime_error("IBIS did not converge at sample " + std::to_string(sample));
 }
 
-void native(const Circuit& c, SpiceResult& result, Stats& stats) {
+template<class T>
+struct SparseCircuit {
+    std::optional<SpiceCsc<T>> matrix;
+    SpiceSparseLU<T> lu;
+
+    Vector solve(const Circuit& c, Complex s, bool restamp, const Vector& b, std::size_t sample) {
+        auto scalar = [](Complex z) -> T {
+            if constexpr (std::is_same_v<T, double>) return z.real();
+            else return z;
+        };
+        if (restamp) {
+            matrix.emplace(c.size, [&](auto add) {
+                add(0, 0, 1);
+                stamp_parts(c, s, [&](std::size_t r, std::size_t j, Complex value) {
+                    if (r) add(r, j, scalar(value));
+                });
+            });
+        }
+        std::vector<T> rhs(b.size());
+        std::transform(b.begin(), b.end(), rhs.begin(), scalar);
+        const auto x = lu.solve(*matrix, rhs, sample, c.voltage_rows, c.mode == "noise");
+        return Vector(x.begin(), x.end());
+    }
+};
+
+struct DenseCircuit {
     Matrix a;
     std::optional<Factors> factors;
-    Vector previous;
-    double last_dt = 0;
-    const bool noise = c.mode == "noise";
-    for (std::size_t i = 0; i < result.axis.size(); ++i) {
-        const double x = result.axis[i];
-        double dt = 0;
-        if (i && c.mode == "tran")
-            dt = x == c.stop && x < static_cast<double>(i)*c.step ? x-result.axis[i-1] : c.step;
-        if (a.empty() || noise || c.mode == "ac" || dt != last_dt) {
-            const Complex s = noise || c.mode == "ac" ? Complex(0, 2*pi*x) : Complex(dt ? 1/dt : 0);
+
+    Vector solve(const Circuit& c, Complex s, bool restamp, Vector& b, const Vector& previous,
+                 double x, std::size_t i, Stats& stats) {
+        const bool noise = c.mode == "noise";
+        if (restamp) {
             a = stamp(c, s);
             if (noise)
                 for (std::size_t r = 0; r < a.size(); ++r)
@@ -677,16 +706,13 @@ void native(const Circuit& c, SpiceResult& result, Stats& stats) {
                 factors.emplace(a);
                 ++stats.factors;
             }
-            last_dt = dt;
         }
-        Vector b = noise ? Vector(c.size) : excitation(c, x, previous, dt);
-        if (noise) b[c.nodes.at(c.probes.front())] = 1;
-        previous = c.buffers.empty() ? factors->solve(b) : solve_buffers(c, a, b, previous, x, i, stats);
+        auto solution = c.buffers.empty() ? factors->solve(b) : solve_buffers(c, a, b, previous, x, i, stats);
         for (std::size_t r = 0; r < c.size; ++r) {
             Complex delta = -b[r];
             double scale = std::abs(b[r]);
             for (std::size_t j = 0; j < c.size; ++j) {
-                const auto term = a[r][j]*previous[j];
+                const auto term = a[r][j]*solution[j];
                 delta += term;
                 scale += std::abs(term);
             }
@@ -696,8 +722,41 @@ void native(const Circuit& c, SpiceResult& result, Stats& stats) {
                     ", row " + std::to_string(r));
             stats.worst = std::max(stats.worst, error);
         }
+        return solution;
+    }
+};
+
+void native(const Circuit& c, SpiceResult& result, Stats& stats) {
+    DenseCircuit dense;
+    Vector previous;
+    double last_dt = 0;
+    const bool noise = c.mode == "noise";
+    const bool frequency = noise || c.mode == "ac";
+    SparseCircuit<double> real;
+    SparseCircuit<Complex> complex;
+    for (std::size_t i = 0; i < result.axis.size(); ++i) {
+        const double x = result.axis[i];
+        double dt = 0;
+        if (i && c.mode == "tran")
+            dt = x == c.stop && x < static_cast<double>(i)*c.step ? x-result.axis[i-1] : c.step;
+        const bool restamp = !i || frequency || dt != last_dt;
+        const Complex s = frequency ? Complex(0, 2*pi*x) : Complex(dt ? 1/dt : 0);
+        last_dt = dt;
+        Vector b = noise ? Vector(c.size) : excitation(c, x, previous, dt);
+        if (noise) b[c.nodes.at(c.probes.front())] = 1;
+        if (c.size > dense_rows) {
+            previous = frequency ? complex.solve(c, s, restamp, b, i) : real.solve(c, s, restamp, b, i);
+        } else {
+            previous = dense.solve(c, s, restamp, b, previous, x, i, stats);
+        }
         for (auto& probe : result.probes)
             probe.samples.push_back(noise ? noise_density(c, previous) : previous[c.nodes.at(probe.node)]);
+    }
+    if (c.size > dense_rows) {
+        stats.solver = "sparse-lu";
+        stats.sparse = frequency ? complex.lu.stats() : real.lu.stats();
+        stats.factors = stats.sparse.factorizations;
+        stats.worst = stats.sparse.worst;
     }
 }
 
@@ -1243,6 +1302,10 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
              << result.axis.size() << ",\"failures\":"
              << (stats.status == "unavailable" ? "null" : stats.status == "failed" ? "1" : "0");
     if (native_engine) metadata << ",\"factorizations\":" << stats.factors << ",\"max_scaled_residual\":" << stats.worst;
+    if (stats.sparse.analyses)
+        metadata << ",\"nonzeros\":" << stats.sparse.nonzeros << ",\"fill\":" << stats.sparse.fill
+                 << ",\"symbolic_analyses\":" << stats.sparse.analyses << ",\"solves\":" << stats.sparse.solves
+                 << ",\"retries\":" << stats.sparse.retries;
     metadata << '}';
     if (!c.buffers.empty()) metadata << ibis::metadata(options.ibis, c.buffers);
     json << std::setprecision(17) << "{\"schema_version\":1," << metadata.str() << ",\"units\":\""
