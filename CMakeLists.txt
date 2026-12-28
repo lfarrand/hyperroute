@@ -66,6 +66,7 @@ add_library(kr_core STATIC
   src/kicad_pcb_stream.cpp
   src/zone_refill_preview.cpp
   src/schematic_writer.cpp
+  src/schematic_arrange.cpp
   src/schematic_editor.cpp
   src/sync_sch_pcb_workflow.cpp
   src/select_similar.cpp

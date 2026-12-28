@@ -29,6 +29,7 @@ add_executable(kr_tests
   test_kicad_pcb_stream.cpp
   test_zone_refill_preview.cpp
   test_schematic_writer.cpp
+  test_schematic_arrange.cpp
   test_schematic_editor.cpp
   test_sync_sch_pcb_workflow.cpp
   test_select_similar.cpp
