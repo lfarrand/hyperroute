@@ -16,6 +16,8 @@ Sub-commands
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
   run     BOARD OUTDIR ROUTER [--keep-pours] [--schematic-parity] [--route-timeout S] [--erc-sheet-root DIR] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
+                              HyperRoute refuses unsupported custom width, clearance, hole
+                              clearance, layer restriction and differential gap limits before routing.
                               --keep-pours keeps copper pours, leaves their nets to them
                               (--skip-net) and refills zones before DRC. --route-timeout stops
                               the router after S seconds; a session it has already written
@@ -501,8 +503,28 @@ def _pad_local_clearance_nm(pad):
     return 0
 
 
+def _custom_pad_outlines(pcbnew, pad, layers, point):
+    """KiCad 10 exports the convex hull. Carry the placed copper, including the anchor, instead."""
+    for index, layer in enumerate(layers):
+        if pad.GetShape(layer) != pcbnew.PAD_SHAPE_CUSTOM or not pad.CanFlashLayer(layer):
+            continue
+        poly = pad.GetEffectivePolygon(layer)
+        if poly.OutlineCount() != 1 or poly.HoleCount(0):
+            raise ValueError(f"Custom pad {pad.m_Uuid.AsString()} needs one solid outline")
+        ring = poly.Outline(0)
+        pts = [ring.CPoint(i) for i in range(ring.PointCount())]
+        turns = [(b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+                 for a, b, c in zip(pts[-2:] + pts, pts[-1:] + pts, pts)]
+        if min(turns) < 0 < max(turns):
+            ref = pad.GetParentFootprint().GetReference().replace('"', "''").encode().hex()
+            pin = pad.GetNumber().replace('"', "''").encode().hex()
+            coords = " ".join(map(point, pts))
+            yield (f'    (constant HR_OUTLINE_V1_{pad.m_Uuid.AsString()}_{index} '
+                   f'"({ref} {pin} {point(pad.GetPosition())} (polygon {index} 0 {coords}))")')
+
+
 def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
-    """Standard Specctra parser constants, one per physical pad with a positive local floor.
+    """Standard Specctra parser constants for physical pad, hole, and concave copper records.
 
     KiCad's DSN has the land of a pad but not its hole. A pad without a local floor therefore
     gets a record of its hole only, with the hole clearance as the floor, when copper that is
@@ -527,9 +549,19 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     hole_margin = hole_floor - _copper_floor(ds)
     records = []
     for pad in board.GetPads():
-        floor = _pad_local_clearance_nm(pad)
-        hole_only = floor is None or floor <= 0
-        if hole_only:
+        if hasattr(pad, "CanFlashLayer") and pad.GetNumber() and pad.GetNetname():
+            records.extend(_custom_pad_outlines(pcbnew, pad, layers, point))
+        local = _pad_local_clearance_nm(pad)
+        floor = local
+        hole_only = local <= 0
+        # KiCad treats the milled wall of an NPTH slot as a board edge. A round
+        # drill in an oval land is still a round hole.
+        drill = pad.GetDrillSize() if pad.HasHole() and pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH else None
+        if drill is not None and drill.x != drill.y:
+            floor = max(floor, hole_floor, ds.m_CopperEdgeClearance)
+            if floor <= 0:
+                continue
+        elif hole_only:
             if hole_floor <= 0 or not pad.HasHole() or _land_covers_hole(pcbnew, pad, layers, hole_margin):
                 continue
             floor = hole_floor
@@ -557,6 +589,11 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
         if shapes:
             # ExportSpecctraDSN writes a double quote inside a net name as two apostrophes.
             net = pad.GetNetname().replace('"', "''").encode("utf-8").hex() or "-"
+            # Keep the local rule on the land when the slot wall needs more clearance.
+            if not hole_only and floor > local and len(shapes) > 1:
+                records.append('    (constant HR_PAD_V1_%s:land "(%s %s %s)")' %
+                               (pad.m_Uuid.AsString(), um(local), net, " ".join(shapes[:-1])))
+                shapes = shapes[-1:]
             records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' %
                            (pad.m_Uuid.AsString(), um(floor), net, " ".join(shapes)))
     return sorted(records)
@@ -564,7 +601,8 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
 
 def _project_hole_clearance_um(board_path):
     """The --hole-clearance-um value of the board's project, or 0 when it has none."""
-    args = project_rules(board_path)
+    # Export also serves other routers and board inspection. Check support at routing time.
+    args = project_rules(board_path, for_routing=False)
     return float(args[args.index("--hole-clearance-um") + 1]) if "--hole-clearance-um" in args else 0.0
 
 
@@ -605,7 +643,6 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
     and the track arcs from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
-    pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
     track_arcs_to_chords(pcbnew, board)
     # KiCad already disambiguates repeated references. Supply names for empty ones so the
@@ -619,6 +656,7 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
                 if ref == "":
                     renamed.append(fp)
                     fp.SetReference(name)
+        pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
         if not pcbnew.ExportSpecctraDSN(board, dsn):
             raise SystemExit("ExportSpecctraDSN failed")
     finally:
@@ -1130,7 +1168,33 @@ def _is_different_nets_condition(cond):
     )
 
 
-def custom_rule_floors(dru_path, *, surface_board=None):
+class UnsupportedDsnRule(ValueError):
+    """HyperRoute cannot enforce a project constraint through its DSN options."""
+
+
+def _unsupported_dsn_limit(con, conditions, value):
+    """Reject limits that would disappear even if we could translate the first minimum."""
+    kind = con[1]
+    if kind == "disallow":
+        for item in con[2:]:
+            if item in ("track", "via", "through_via", "blind_via", "buried_via", "micro_via", "hole"):
+                return "disallow " + item
+    if kind not in ("clearance", "hole_clearance", "track_width", "diff_pair_gap"):
+        return None
+    bounds = [v for v in con[2:] if isinstance(v, list) and v and v[0] in ("min", "max")]
+    if not bounds:  # An opt value alone is a preference.
+        return None
+    if len(conditions) > 1:
+        return kind + " with multiple conditions"
+    if any(v[0] == "max" for v in bounds):
+        return kind + " maximum"
+    if (kind == "diff_pair_gap" or len(bounds) != 1 or len(bounds[0]) != 2
+            or value is None or not math.isfinite(value)):
+        return kind + " minimum"
+    return None
+
+
+def custom_rule_floors(dru_path, *, surface_board=None, for_routing=False):
     """Router options for the KiCad custom rules (.kicad_dru) the DSN can't carry, and notes on
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
@@ -1138,35 +1202,48 @@ def custom_rule_floors(dru_path, *, surface_board=None):
       * selected creepage minimums -> conservative clearance floors, with a note for KiCad;
       * plated-to-track clearance and hole clearance, and unconditional board minimums -> board-wide
         options (largest wins).
-    A rule restricted to some layers is applied on all of them (stricter, never looser).
-    Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
+    A minimum restricted to some layers applies on all of them. This cannot enforce a maximum.
+    Corpus inspection needs the available floors even when routing must refuse the board."""
     required = [] if surface_board is None else ["--route-surface", "--pcb-in", surface_board]
     try:
         with open(dru_path, encoding="utf-8") as f:
             tree = sexpr_parse(f.read())
+    except FileNotFoundError:
+        return required, []
     except OSError as e:
-        if surface_board is not None and not isinstance(e, FileNotFoundError):
+        if for_routing:
+            raise UnsupportedDsnRule(f"Cannot read {os.path.basename(dru_path)}: {e}") from e
+        if surface_board is not None:
             raise
         return required, []
     except (ValueError, IndexError) as e:
+        if for_routing:
+            raise UnsupportedDsnRule(f"Cannot parse {os.path.basename(dru_path)}: {e}") from e
         if surface_board is not None:
             raise
         return [], ["%s: can't read the custom rules (%s); none applied" % (os.path.basename(dru_path), e)]
     floors = {}   # (option, name) -> um
     board = {}    # option -> um
     notes = []
+    refused = defaultdict(list)
     for rule in tree:
         if not isinstance(rule, list) or not rule or rule[0] != "rule":
             continue
         name = rule[1] if len(rule) > 1 and isinstance(rule[1], str) else "?"
         if any(isinstance(c, list) and len(c) > 1 and c[0] == "severity" and c[1] == "ignore" for c in rule):
             continue  # KiCad doesn't check it, so neither need the router
-        cond = next((c[1] for c in rule if isinstance(c, list) and c and c[0] == "condition" and len(c) > 1), None)
+        conditions = [c[1] for c in rule if isinstance(c, list) and len(c) > 1 and c[0] == "condition"]
+        cond = conditions[0] if conditions else None
         for con in (c for c in rule if isinstance(c, list) and c and c[0] == "constraint" and len(c) > 1):
             kind = con[1]
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
+            if for_routing:
+                problem = _unsupported_dsn_limit(con, conditions, value)
+                if problem:
+                    refused[problem].append(name)
+                    continue
             if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
                 if surface_board is not None:
                     # The executable reads this same rule file and checks every minimum.
@@ -1188,6 +1265,8 @@ def custom_rule_floors(dru_path, *, surface_board=None):
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
                        "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
+                    if for_routing:
+                        refused["unconditional track_width"].append(name)
                     notes.append("rule '%s': an unconditional track_width minimum is not applied "
                                  "(the DSN's widths stand)" % name)
                     continue
@@ -1198,12 +1277,24 @@ def custom_rule_floors(dru_path, *, surface_board=None):
                 continue
             targets = _condition_targets(cond)
             if kind not in ("clearance", "track_width") or targets is None:
+                if for_routing and kind in ("clearance", "track_width", "hole_clearance"):
+                    refused[kind + " condition"].append(name)
                 notes.append("rule '%s': %s for condition %r is not applied; KiCad's DRC still checks it"
                              % (name, kind, cond))
                 continue
             for tk, tn in targets:
                 opt = "--%s-%s-um" % (tk, "width" if kind == "track_width" else "clearance")
                 floors[(opt, tn)] = max(floors.get((opt, tn), 0.0), value)
+    if refused:
+        details = []
+        for reason, names in refused.items():
+            examples = ", ".join(repr(n) for n in names[:8])
+            if len(names) > 8:
+                examples += f" and {len(names) - 8} more"
+            details.append(f"Unsupported {reason} in {examples}")
+        # bench.py keeps the end of stderr. Put the verdict after the examples.
+        raise UnsupportedDsnRule("\n".join(details) +
+                                 f"\nDSN routing refused for {os.path.basename(dru_path)}.")
     args = required
     for opt in sorted(board):
         args += [opt, str(board[opt])]
@@ -1234,15 +1325,16 @@ def merge_board_options(args):
     return out
 
 
-def project_rules(board_path, notes=None, *, surface_board=None):
+def project_rules(board_path, notes=None, *, surface_board=None, for_routing=True):
     """Router options implied by the KiCad project's board design rules and custom rules.
-    Custom rules that can't be translated are appended to `notes` (a list) when given."""
+    Use for_routing=False only to inspect floors and notes without starting HyperRoute."""
     stem = os.path.splitext(board_path)[0]
     if surface_board is not None:
         if not same_project_rules(board_path, surface_board):
             raise ValueError("The surface check requires the same project and rule files.")
         stem = os.path.splitext(surface_board)[0]
-    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru", surface_board=surface_board)
+    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru", surface_board=surface_board,
+                                             for_routing=for_routing)
     if notes is not None:
         notes.extend(dru_notes)
     args = _pro_rules(stem + ".kicad_pro")
@@ -3207,8 +3299,10 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         if router_kind(router) != "hyperroute" or "--pcb-in" in router_args:
             raise ValueError("Use --route-surface with HyperRoute. The harness supplies --pcb-in.")
         rule_options = project_rules(board_path, surface_board=stripped)
-    else:
+    elif router_kind(router) == "hyperroute":
         rule_options = project_rules(board_path)
+    else:
+        rule_options = []
     kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
     kelvin = kind == "template-pcb" and "run-kelvin" in cmd
@@ -3478,4 +3572,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    try:
+        sys.exit(main(sys.argv))
+    except UnsupportedDsnRule as exc:
+        sys.exit(str(exc))

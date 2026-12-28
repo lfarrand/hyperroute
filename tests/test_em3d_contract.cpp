@@ -3,11 +3,20 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <limits>
+#include <random>
+#include <sstream>
 #include <string>
 
+#include "fixtures.hpp"
 #include "kr/board_input.hpp"
+#include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/em3d_contract.hpp"
+#include "kr/gui_options.hpp"
+#include "kr/live_view.hpp"
 #include "strict_json.hpp"
 
 namespace {
@@ -297,6 +306,155 @@ TEST_CASE("An arc can cross the box with both ends outside or both ends inside",
     CHECK(included[1].int_val == 1);
     CHECK(included[2].int_val == 3);
     CHECK(root.at("excluded").arr_val.size() == 3);
+}
+
+namespace fs = std::filesystem;
+
+struct CutoutFiles {
+    fs::path dir = fs::temp_directory_path() / ("kr-em-" + std::to_string(std::random_device{}()));
+    std::string pcb = (dir / "board.kicad_pcb").string();
+    std::string spec = (dir / "request.json").string();
+    std::string report = (dir / "cutout.json").string();
+    std::string html = (dir / "cutout.html").string();
+    std::ostringstream out, err;
+
+    CutoutFiles() { REQUIRE(fs::create_directory(dir)); }
+    ~CutoutFiles() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+    int run(const std::vector<std::string>& args) {
+        out.str("");
+        err.str("");
+        return run_cli(args, out, err);
+    }
+};
+
+const std::string ports = R"("ports":[{"name":"input",
+    "signal":{"pad":{"ref":"J1","number":"1"},"layer":"F.Cu","net":"SIG"},
+    "return":{"pad":{"ref":"J1","number":"2"},"layer":"F.Cu","net":"GND"}}])";
+
+TEST_CASE("EM CLI exports the contract and the same offline viewer payload twice", "[em3d_contract][cli]") {
+    const auto* option = gui_find_option_by_flag("--em-cutout");
+    REQUIRE(option);
+    CHECK(option->type == GuiOptionType::FilePath);
+    CHECK_FALSE(option->is_output_path);
+    CutoutFiles f;
+    const auto pcb = board(R"(
+        (via (at 1 2) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+        (segment (start -2 2) (end 7 2) (width 0.2) (layer "F.Cu") (net "GND"))
+    )");
+    std::ofstream(f.pcb, std::ios::binary) << pcb;
+    std::ofstream(f.spec) << R"({"box_nm":[-0,0,6000000,3000000],"margin_nm":50000,
+        "boundary_padding_nm":2000000,"plating_nm":21000,)" << ports << "}";
+    const auto expected = export_em3d_cutout(pcb, request());
+    const std::vector<std::string> args{"--pcb-in", f.pcb, "--em-cutout", f.spec,
+                                        "--report", f.report, "--report-html", f.html};
+    REQUIRE(f.run(args) == kExitOk);
+    CHECK(f.out.str().empty());
+    CHECK(f.err.str().empty());
+    const auto html = read_file(f.html);
+    CHECK(read_file(f.report) == expected);
+    CHECK(html.find("id=\"em-data\">" + expected + "</script>") != std::string::npos);
+    CHECK(html.find("https://") == std::string::npos);
+    const auto live = LiveViewServer::index_html();
+    for (const auto* token : {"em-stack", "em-outside", "data.excluded : data.included",
+                              "data.stackup.map", "p.return", "ctx.clip('evenodd')"}) {
+        CHECK(html.find(token) != std::string::npos);
+        CHECK(live.find(token) != std::string::npos);
+    }
+    REQUIRE(f.run(args) == kExitOk);
+    CHECK(read_file(f.report) == expected);
+    CHECK(read_file(f.html) == html);
+    CHECK(read_file(f.pcb) == pcb);
+}
+
+TEST_CASE("EM CLI selects a connector and quotes port text in offline HTML", "[em3d_contract][cli]") {
+    CutoutFiles f;
+    const auto pcb = board("");
+    std::ofstream(f.pcb, std::ios::binary) << pcb;
+    auto r = request();
+    r.box_um.reset();
+    r.pads = {{"J1", ""}};
+    r.plating_um.reset();
+    r.margin_um = r.boundary_padding_um = 0;
+    r.ports[0].name = "</script><b>";
+    auto names = ports;
+    names.replace(names.find("input"), 5, r.ports[0].name);
+    std::ofstream(f.spec) << R"({"pads":[{"ref":"J1"}],)" << names << "}";
+    REQUIRE(f.run({"--em-cutout", f.spec, "--report-html", f.html, "--pcb-in", f.pcb}) == kExitOk);
+    CHECK(f.out.str() == export_em3d_cutout(pcb, r));
+    const auto html = read_file(f.html);
+    CHECK(html.find(r.ports[0].name) == std::string::npos);
+    CHECK(html.find(R"(\u003c/script>\u003cb>)") != std::string::npos);
+}
+
+TEST_CASE("EM CLI refuses conflicting paths and invalid requests before output", "[em3d_contract][cli]") {
+    CutoutFiles f;
+    const auto pcb = board("");
+    std::ofstream(f.pcb, std::ios::binary) << pcb;
+    std::ofstream(f.report) << "keep";
+    const std::vector<std::string> args{"--pcb-in", f.pcb, "--em-cutout", f.spec};
+    CHECK(f.run({"--em-cutout"}) == kExitUsage);
+    CHECK(f.run({"--em-cutout", f.spec}) == kExitUsage);
+    for (const auto& extra : std::vector<std::vector<std::string>>{
+             {"--em-cutout", f.spec}, {"--report", f.pcb}, {"--report-html", f.spec},
+             {"--output", f.report}, {"--report", f.html, "--report-html", f.html},
+             {"--report", ""}, {"--report", "--pcb-in"}}) {
+        auto invalid = args;
+        invalid.insert(invalid.end(), extra.begin(), extra.end());
+        CHECK(f.run(invalid) == kExitUsage);
+        CHECK_FALSE(f.err.str().empty());
+    }
+    const auto refuse = [&](const std::string& bytes, const std::string& code) {
+        CAPTURE(bytes);
+        std::ofstream(f.spec) << bytes;
+        CHECK(f.run({"--pcb-in", f.pcb, "--em-cutout", f.spec, "--report", f.report,
+                     "--report-html", f.html}) == kExitError);
+        CHECK(f.err.str().find(code) != std::string::npos);
+        CHECK(f.out.str().empty());
+        CHECK_FALSE(fs::exists(f.html));
+        CHECK(read_file(f.report) == "keep");
+    };
+    refuse("{", "em.request_invalid");
+    refuse("[]", "em.request_invalid");
+    refuse(R"({"margin_mm":2})", "em.request_invalid");
+    refuse(R"({"box_nm":[0,1]})", "em.region_invalid");
+    refuse(R"({"pads":{}})", "em.region_invalid");
+    refuse(R"({"pads":[{"ref":"J1","number":2}]})", "em.request_invalid");
+    refuse(R"({"margin_nm":0.5})", "em.dimension_invalid");
+    refuse(R"({"pads":[{"ref":"J1"}],"ports":[{"name":"in","signal":{"pad":{}}}]})", "em.port_return_missing");
+    refuse(R"({"box_nm":[0,0,3000000,1500000],)" + ports + "}", "em.port_return_missing");
+    refuse(R"({"pads":[{"ref":"J1"}]})", "em.port_missing");
+    std::ofstream(f.spec) << R"({"pads":[{"ref":"J1"}],)" << ports << "}";
+    const auto unwritable = (f.dir / "absent" / "report").string();
+    for (const auto* option : {"--report", "--report-html"}) {
+        CHECK(f.run({"--pcb-in", f.pcb, "--em-cutout", f.spec, option, unwritable}) == kExitError);
+        CHECK(f.err.str().find("cannot create a temporary file") != std::string::npos);
+    }
+#ifdef _WIN32
+    CHECK(f.run({"--pcb-in", f.pcb, "--em-cutout", f.spec, "--report", f.pcb + "."}) == kExitUsage);
+#endif
+    std::ofstream(f.pcb) << "(kicad_pcb)";
+    refuse(R"({"pads":[{"ref":"J1"}],)" + ports + "}", "em.stackup_missing");
+}
+
+TEST_CASE("EM export leaves the default CLI session byte identical", "[em3d_contract][cli]") {
+    CutoutFiles f;
+    krtest::BoardSpec s;
+    s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
+    s.nets = {{"A", {"R1-2", "R2-1"}}};
+    const auto dsn = (f.dir / "board.dsn").string(), ses = (f.dir / "board.ses").string();
+    std::ofstream(dsn) << krtest::make_dsn(s);
+    const std::vector<std::string> route{"--input", dsn, "--output", ses};
+    REQUIRE(f.run(route) == kExitOk);
+    const auto before = read_file(ses);
+    REQUIRE_FALSE(before.empty());
+    std::ofstream(f.pcb) << board("");
+    std::ofstream(f.spec) << R"({"pads":[{"ref":"J1"}],)" << ports << "}";
+    REQUIRE(f.run({"--pcb-in", f.pcb, "--em-cutout", f.spec}) == kExitOk);
+    REQUIRE(f.run(route) == kExitOk);
+    CHECK(read_file(ses) == before);
 }
 
 }  // namespace

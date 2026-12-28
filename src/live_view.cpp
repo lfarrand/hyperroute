@@ -1293,6 +1293,209 @@ void LiveViewServer::serve_loop() {
     for (auto& c : clients) close_socket(c.fd);
 }
 
+namespace {
+
+// Both the live inspector and the offline report draw the exact same package.
+// All coordinates stay in KiCad's Y-down nanometers until the canvas transform.
+constexpr auto em_style = R"EM(
+#em-dialog{margin:auto;width:min(96vw,1300px);max-height:94vh;border:1px solid var(--border);border-radius:10px}
+#em-dialog::backdrop{background:#0009}
+#em-view,#em-dialog{background:var(--panel);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+#em-view{padding:16px;overflow-wrap:anywhere}
+#em-view .em-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px}
+#em-view button,#em-view select{background:var(--control);color:inherit;border:1px solid var(--border);
+  border-radius:5px;padding:6px 12px;font:inherit}
+#em-view button[aria-pressed=true]{outline:2px solid var(--accent);text-decoration:underline}
+#em-view :focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+#em-view canvas{display:block;width:100%;height:52vh;background:#101821;border-radius:6px}
+#em-view output,#em-view p{display:block;margin:8px 0}
+#em-view input{accent-color:var(--accent)}
+)EM";
+
+constexpr auto em_panel = R"EM(
+<section id="em-view" aria-label="3D EM cutout">
+  <div class="em-row">
+    <strong>EM cutout</strong>
+    <button type="button" id="em-plan" aria-pressed="true">2D</button>
+    <button type="button" id="em-stack" aria-pressed="false">3D stack</button>
+    <label>Layer <select id="em-layer"><option value="">All copper</option></select></label>
+    <label><input type="checkbox" id="em-outside" checked> Show excluded copper</label>
+    <label>Context <input type="range" id="em-context" min="0" max="100" value="15"></label>
+  </div>
+  <output id="em-summary" aria-live="polite">Select a version 1 cutout JSON file.</output>
+  <canvas id="em-canvas" role="img" aria-label="Copper inside and outside the cutout, with signal and return terminals"></canvas>
+  <p>Gold inside the box · Gray outside · + Signal · − Return</p>
+  <div id="em-ports"></div>
+  <p id="em-plies"></p>
+  <p id="em-nets"></p>
+</section>
+)EM";
+
+constexpr auto em_script = R"EM(
+function emViewer(data) {
+  const el = id => document.getElementById('em-' + id);
+  const canvas = el('canvas'), ctx = canvas.getContext('2d'), layer = el('layer');
+  if (data?.schema !== 'kr.em3d.cutout' || data.schema_version !== 1 || data.units !== 'nm' ||
+      data.y_axis !== 'down') throw Error('Expected a version 1 EM cutout.');
+  const [x0,y0,x1,y1] = data.clip_nm, w = x1-x0, h = y1-y0;
+  if (!(w>0 && h>0)) throw Error('Invalid cutout box.');
+  const copper = [];
+  let depth = 0;
+  const mm = nm => (nm / 1e6) + ' mm';
+  layer.length = 1;
+  el('plies').textContent = data.stackup.map(p => {
+    if (p.copper) {
+      copper.push({name:p.copper, z:depth + p.thickness_nm/2});
+      layer.add(new Option(p.copper, p.copper));
+      depth += p.thickness_nm;
+      return p.copper + ' ' + mm(p.thickness_nm);
+    }
+    depth += p.height_nm;
+    return p.dielectric + ' ' + p.material + ' ' + mm(p.height_nm) + ' (Dk ' + p.dk + ', Df ' + p.df + ')';
+  }).join(' / ');
+  el('nets').textContent = 'Excluded nets: ' + (data.excluded_nets.join(', ') || 'none');
+  el('summary').textContent = mm(w) + ' × ' + mm(h) + ' × ' + mm(depth) + ' · ' +
+    data.included.length + ' included · ' + data.excluded.length + ' excluded (crossings count in both)';
+  const markers = [];
+  const describe = (t,sign) => {
+    const p = data.geometry.find(g => g.kind==='pad' && g.pad.ref===t.pad.ref &&
+      g.pad.number===t.pad.number && g.net===t.net && g.layers.includes(t.layer));
+    if (!p) throw Error('Missing port pad.');
+    const a = -p.rotation_deg*Math.PI/180, [dx,dy] = p.offset;
+    markers.push({sign,layer:t.layer,x:p.at[0]+dx*Math.cos(a)-dy*Math.sin(a),
+                 y:p.at[1]+dx*Math.sin(a)+dy*Math.cos(a)});
+    return sign+' '+t.pad.ref+'.'+t.pad.number+' ('+t.net+', '+t.layer+')';
+  };
+  el('ports').replaceChildren();
+  data.request.ports.forEach((p,i) => {
+    const row = document.createElement('div');
+    row.textContent = (i+1)+' · '+p.name+'   '+describe(p.signal,'+')+'   '+describe(p.return,'−');
+    el('ports').append(row);
+  });
+
+  function track(g) {
+    ctx.beginPath();
+    ctx.moveTo(...g.start);
+    if (g.mid) {
+      const [x,y]=g.start, a=g.mid[0]-x, b=g.mid[1]-y, c=g.end[0]-x, d=g.end[1]-y;
+      const det=2*(a*d-b*c), m=a*a+b*b, n=c*c+d*d;
+      if (det) {
+        const u=(m*d-n*b)/det, v=(a*n-c*m)/det;
+        ctx.arc(x+u,y+v,Math.hypot(u,v),Math.atan2(-v,-u),Math.atan2(d-v,c-u),det<0);
+      } else ctx.lineTo(...g.end);
+    } else ctx.lineTo(...g.end);
+    ctx.lineCap='round';
+    ctx.lineWidth=g.width_nm;
+    ctx.stroke();
+  }
+  function primitive(g,name) {
+    if (g.kind==='zone') {
+      for (const f of g.fills) if (f.layer===name) {
+        ctx.beginPath();
+        for (const pt of f.points) ctx.lineTo(...pt);
+        ctx.fill('evenodd');
+      }
+    } else if (g.layer===name) track(g);
+    else if (g.layers && g.layers.includes(name)) {
+      ctx.save();
+      ctx.translate(...g.at);
+      ctx.beginPath();
+      if (g.kind==='via') {
+        ctx.arc(0,0,g.diameter_nm/2,0,2*Math.PI);
+        ctx.moveTo(g.drill_nm/2,0);
+        ctx.arc(0,0,g.drill_nm/2,0,2*Math.PI);
+      } else {
+        ctx.rotate(-g.rotation_deg*Math.PI/180);
+        const [pw,ph]=g.size, [dx,dy]=g.offset, [dw,dh]=g.drill;
+        const r=Math.min(pw,ph)*(g.shape==='oval' || g.shape==='circle' ? .5 : g.corner_ratio);
+        ctx.roundRect(dx-pw/2,dy-ph/2,pw,ph,r);
+        if (dw && dh) ctx.roundRect(-dw/2,-dh/2,dw,dh,Math.min(dw,dh)/2);
+      }
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+  }
+  function draw() {
+    const stack = el('stack').getAttribute('aria-pressed')==='true';
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth*ratio);
+    canvas.height = Math.round(canvas.clientHeight*ratio);
+    const W=canvas.width, H=canvas.height;
+    if (!W || !H) return;
+    const skew=stack ? -.46 : 0, tilt=stack ? .55 : 1, zScale=stack ? .9 : 0;
+    const margin=Number(el('context').value)/100;
+    const scale=.91*Math.min(W/(w-skew*h),H/(tilt*h+depth*zScale))/(1+2*margin);
+    const plane = z => ctx.setTransform(scale,0,skew*scale,tilt*scale,
+      W/2-scale*(x0+w/2+skew*(y0+h/2)),H/2-scale*(tilt*(y0+h/2)-zScale*(z-depth/2)));
+    if (stack && !layer.value) {
+      ctx.strokeStyle='#8195ab';
+      ctx.lineWidth=ratio/scale;
+      ctx.beginPath();
+      for (const x of [x0,x1]) for (const y of [y0,y1]) {
+        plane(copper[0].z);
+        ctx.moveTo(x,y);
+        plane(copper[copper.length-1].z);
+        ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    const pins=[];
+    for (const {name,z} of copper.slice().reverse()) {
+      if (layer.value && name!==layer.value) continue;
+      plane(z);
+      ctx.fillStyle='#59baff18';
+      ctx.fillRect(x0,y0,w,h);
+      // A crossing primitive occurs in both sets. Clip the two passes to complementary areas.
+      for (const outside of [true,false]) {
+        if (outside && !el('outside').checked) continue;
+        ctx.save();
+        ctx.beginPath();
+        if (outside) {
+          ctx.resetTransform();
+          ctx.rect(0,0,W,H);
+          plane(z);
+        }
+        ctx.rect(x0,y0,w,h);
+        ctx.clip('evenodd');
+        ctx.fillStyle=ctx.strokeStyle=outside ? '#8292a4' : '#ffc466';
+        ctx.globalAlpha=layer.value ? 1 : .78;
+        for (const index of outside ? data.excluded : data.included) primitive(data.geometry[index],name);
+        ctx.restore();
+      }
+      ctx.strokeStyle='#89d7ff';
+      ctx.lineWidth=1.6*ratio/scale;
+      ctx.strokeRect(x0,y0,w,h);
+      markers.forEach((p,i) => {
+        if (p.layer===name) pins.push([ctx.getTransform().transformPoint(p),p.sign,1+Math.floor(i/2)]);
+      });
+    }
+    ctx.resetTransform();
+    ctx.font='bold '+14*ratio+'px system-ui';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    for (const [p,sign,n] of pins) {
+      ctx.fillStyle=sign==='+' ? '#a8ffe2' : '#ffb5df';
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,14*ratio,0,2*Math.PI);
+      ctx.fill();
+      ctx.fillStyle='#101821';
+      ctx.fillText(n+sign,p.x,p.y);
+    }
+  }
+  for (const mode of ['plan','stack']) el(mode).onclick=()=>{
+    for (const id of ['plan','stack']) el(id).setAttribute('aria-pressed',String(id===mode));
+    draw();
+  };
+  layer.onchange=el('outside').onchange=el('context').oninput=draw;
+  draw();
+  const observer=new ResizeObserver(draw);
+  observer.observe(canvas);
+  return () => observer.disconnect();
+}
+)EM";
+
+}  // namespace
+
 std::string LiveViewServer::index_html(const std::string& stop_token, bool scene) {
     // Split into chunks well under MSVC's 16,380-byte single string literal limit (C2026).
     std::string html;
@@ -1424,6 +1627,9 @@ header,#bar3d{max-height:40vh;overflow:auto}
 }
 #pane-inspector{overflow:auto}
 #bom-filter-status{font-size:12px;color:var(--muted)}
+)HR_HTML";
+    html += em_style;
+    html += R"HR_HTML(
 </style>
 )HR_HTML";
     html += R"HR_HTML(
@@ -1446,6 +1652,7 @@ header,#bar3d{max-height:40vh;overflow:auto}
   </div>
   <span class="camera-actions" id="board-actions" role="group" aria-label="Camera"></span>
   <button id="btn-fit" type="button">Fit View</button>
+  <button id="em-open" type="button" aria-haspopup="dialog">EM Cutout</button>
   <button id="btn-stop" class="stop" type="button">Stop (keep best result)</button>
 </header>
 <main>
@@ -1555,6 +1762,15 @@ header,#bar3d{max-height:40vh;overflow:auto}
     </div>
   </aside>
 </main>
+<dialog id="em-dialog" aria-label="Local EM cutout file">
+  <form method="dialog" style="padding:16px">
+    <label>Cutout JSON <input type="file" id="em-file" accept=".json"></label>
+    <button type="submit">Close</button>
+  </form>
+)HR_HTML";
+    html += em_panel;
+    html += R"HR_HTML(
+</dialog>
 <script>
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function editing(e) {
@@ -1588,6 +1804,7 @@ function cameraButtons(host, action, threeD) {
   }
 }
 )HR_HTML";
+    html += em_script;
     html += detail::live_view_3d_js();
     html += detail::scene_2d_js();
     if (scene) html += detail::live_scene_js();
@@ -2537,6 +2754,34 @@ function cameraButtons(host, action, threeD) {
 )HR_HTML";
     if (scene) html += "  openSceneViewer(STOP_TOKEN);\n";
     html += R"HR_HTML(
+  const dialog = document.getElementById('em-dialog');
+  const openCutout = () => dialog.showModal();
+  document.getElementById('em-open').onclick = openCutout;
+  const sceneStop = document.getElementById('scene-stop');
+  if (sceneStop) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'EM Cutout';
+    button.onclick = openCutout;
+    sceneStop.before(button);
+  }
+  let disconnect;
+  const emptyCutout = document.getElementById('em-view').cloneNode(true);
+  document.getElementById('em-file').onchange = async function() {
+    const file = this.files[0];
+    if (!file) return;
+    if (disconnect) disconnect();
+    document.getElementById('em-view').replaceWith(emptyCutout.cloneNode(true));
+    try {
+      const text = await file.text();
+      if (file !== this.files[0]) return;
+      disconnect = emViewer(JSON.parse(text));
+    } catch (error) {
+      if (file !== this.files[0]) return;
+      document.getElementById('em-view').replaceWith(emptyCutout.cloneNode(true));
+      document.getElementById('em-summary').textContent = 'Cannot display this cutout. ' + error.message;
+    }
+  };
 })();
 </script>
 </body>
@@ -2544,5 +2789,35 @@ function cameraButtons(host, action, threeD) {
 )HR_HTML";
     return html;
 }
+
+namespace detail {
+
+std::string em_cutout_html(std::string_view json) {
+    std::ostringstream html;
+    html.imbue(std::locale::classic());
+    html << R"EM(<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HyperRoute EM cutout</title><style>
+:root{color-scheme:dark;--panel:#181d25;--text:#e6ecf5;--control:#252d3b;--border:#77879d;--accent:#8cc8ff;--ring:#ffdc70}
+body{background:var(--panel);margin:0 auto;max-width:1400px}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--panel:white;--text:#162637;--control:#eef3fa;--accent:#175799;--ring:#00468c}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark}}
+@media(prefers-reduced-motion:reduce){*{transition:none}}
+@media(prefers-contrast:more){:root{--border:var(--text)}}
+@media(forced-colors:active){:root{--ring:Highlight;--accent:Highlight}}
+)EM" << em_style << "</style></head><body>" << em_panel
+         << R"EM(<script type="application/json" id="em-data">)EM";
+    // A board name or a port label can contain a closing script tag.
+    for (const char c : json) {
+        if (c == '<') html << "\\u003c";
+        else html << c;
+    }
+    html << "</script><script>" << em_script
+         << "emViewer(JSON.parse(document.getElementById('em-data').textContent));</script></body></html>\n";
+    return html.str();
+}
+
+}  // namespace detail
 
 }  // namespace kr

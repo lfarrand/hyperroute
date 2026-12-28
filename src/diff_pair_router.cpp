@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/diff_pair_router.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/xsignal.hpp"
 
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
@@ -38,7 +39,6 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kSqrt2 = 1.41421356237309504880;
 constexpr double kInvSqrt2 = 0.70710678118654752440;
 constexpr double kEpsUm = 1e-6;
-constexpr double kSpeedOfLightUmPerPs = 299.792458;
 
 // KiCad 10 built-in board defaults when .kicad_pro omits them.
 constexpr double kKiCadDefaultMinTrackWidthUm = 200.0;
@@ -2918,7 +2918,8 @@ bool search_pair_lead_and_follow(const NativeBoardContext& board, const DiffPair
     schedule.push_back({false, r.pitch_um * 1.5, alt_layer});
     while (static_cast<int>(schedule.size()) < max_tries) {
         const int idx = static_cast<int>(schedule.size());
-        schedule.push_back({(idx % 2) == 0, r.pitch_um * (0.5 + 0.5 * (idx / 2)), -1});
+        const int retry_pair = idx / 2;  // Both lead choices use the same margin.
+        schedule.push_back({(idx % 2) == 0, r.pitch_um * (0.5 + 0.5 * retry_pair), -1});
     }
 
     for (int attempt = 0; attempt < max_tries; ++attempt) {
@@ -3094,38 +3095,6 @@ void rebuild_edits_and_text(DiffPairBoardRouteResult& state, const KiCadPcb& ori
     }
     state.all_routed = (state.pairs_requested > 0 && state.pairs_routed == state.pairs_requested);
     state.routed_pcb_text = original_pcb.write_with_edits(state.edits);
-}
-
-// Compute effective dielectric permittivity for a routed span when stackup is complete.
-std::optional<double> compute_span_effective_er(const KiCadStackup& stackup, const RoutedSpan& span) {
-    if (!stackup.has_stackup || !span.electrical_model_ready || span.reference_layers.empty()) return std::nullopt;
-    double er_sum = 0.0;
-    double h_sum = 0.0;
-    int count = 0;
-    for (const auto& rl : span.reference_layers) {
-        const auto dies = stackup.dielectrics_between(span.layer, rl);
-        double h_local = 0.0;
-        double er_local_num = 0.0;
-        for (const auto* d : dies) {
-            if (!d->thickness_um || !d->epsilon_r || *d->thickness_um <= 0.0 || *d->epsilon_r < 1.0) {
-                return std::nullopt;
-            }
-            h_local += *d->thickness_um;
-            er_local_num += (*d->thickness_um) * (*d->epsilon_r);
-        }
-        if (h_local <= 0.0) return std::nullopt;
-        er_sum += er_local_num / h_local;
-        h_sum += h_local;
-        ++count;
-    }
-    if (count == 0) return std::nullopt;
-    const double er_avg = er_sum / count;
-    if (span.topology == "stripline") return er_avg;
-    if (span.topology == "microstrip" && span.width_um > kEpsUm) {
-        const double h = h_sum / count;
-        return 0.5 * (er_avg + 1.0) + 0.5 * (er_avg - 1.0) / std::sqrt(1.0 + 12.0 * h / span.width_um);
-    }
-    return er_avg;
 }
 
 }  // namespace
@@ -3319,30 +3288,24 @@ CoupledPairMetrics measure_coupled_pair_metrics(const KiCadPcb& pcb, const DiffP
     m.paired_via_transitions = paired;
     m.unpaired_via_count = (m.leg_p_via_count - paired) + (m.leg_n_via_count - paired);
 
-    // Delay skew when stackup & dielectric inputs are complete (never guessed when missing).
+    // Delay skew when stackup & dielectric inputs are complete (shared 3D Z-stack model).
     if (view.electrical_model_ready) {
+        const StackupDelayModel delay_model = StackupDelayModel::build(pcb);
         auto leg_delay_ps = [&](const RoutedPairLeg& leg) -> std::optional<double> {
+            if (delay_model.used_fallback) return std::nullopt;
             double total_ps = 0.0;
             if (leg.source_pad && leg.source_pad->package_delay_ps) total_ps += *leg.source_pad->package_delay_ps;
             if (leg.load_pad && leg.load_pad->package_delay_ps) total_ps += *leg.load_pad->package_delay_ps;
             for (const auto& sp : leg.spans) {
-                auto er = compute_span_effective_er(pcb.stackup, sp);
-                if (!er) return std::nullopt;
-                total_ps += sp.length_um * std::sqrt(*er) / kSpeedOfLightUmPerPs;
+                const int lidx = delay_model.layer_index(sp.layer);
+                if (lidx < 0) return std::nullopt;
+                total_ps += sp.length_um * delay_model.track_ps_per_um(lidx, sp.width_um);
             }
             for (const auto& vt : leg.vias) {
-                if (vt.barrel_length_um && *vt.barrel_length_um > 0.0) {
-                    const auto dies = pcb.stackup.dielectrics_between(vt.from_layer, vt.to_layer);
-                    double er_avg = 0.0;
-                    int cnt = 0;
-                    for (const auto* d : dies) {
-                        if (d->epsilon_r && *d->epsilon_r >= 1.0) {
-                            er_avg += *d->epsilon_r;
-                            ++cnt;
-                        }
-                    }
-                    if (cnt == 0) return std::nullopt;
-                    total_ps += (*vt.barrel_length_um) * std::sqrt(er_avg / cnt) / kSpeedOfLightUmPerPs;
+                if (vt.from_layer != vt.to_layer) {
+                    const auto [vlen, vps] = delay_model.via_span_len_um_and_delay_ps(vt.from_layer, vt.to_layer);
+                    (void)vlen;
+                    total_ps += vps;
                 }
             }
             return total_ps;

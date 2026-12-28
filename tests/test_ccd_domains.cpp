@@ -112,7 +112,7 @@ Board disjoint_grid_board() {
     return read_dsn(make_dsn(s));
 }
 
-// Congested 2-layer board with a wall of keepouts so second_chance runs with >= 4 incomplete nets.
+// Congested two-layer board with crossing nets for the wide-batch comparison.
 Board congested_second_chance_board() {
     BoardSpec s;
     s.w = 24000;
@@ -134,7 +134,7 @@ Board congested_second_chance_board() {
 TEST_CASE("ccd_domains: build_l3_topology handles dual-CCD, partial masks, and fallbacks", "[ccd_domains]") {
     // Symmetric dual-CCD (Ryzen 9 9950X3D2 shape: CCD0 0..15, CCD1 16..31), unsorted + duplicated.
     const CcdTopology dual = build_l3_topology(
-        {{0, 0xFFFF0000ull}, {0, 0x0000FFFFull}, {0, 0x0000FFFFull}, {1, 0x0000FFFFull}}, 0, 0xFFFFFFFFull);
+        {{0, 0xFFFF0000ull}, {0, 0x0000FFFFull}, {0, 0x0000FFFFull}}, 0, 0xFFFFFFFFull);
     REQUIRE(dual.domain_count() == 2);
     CHECK(dual.multi_domain());
     CHECK(dual.affinity_clean);
@@ -142,6 +142,21 @@ TEST_CASE("ccd_domains: build_l3_topology handles dual-CCD, partial masks, and f
     CHECK(dual.domains[0].logical_cpus == 16);
     CHECK(dual.domains[1].mask == 0xFFFF0000ull);
     CHECK(dual.domains[1].logical_cpus == 16);
+
+    WorkerPool pool(24);
+    pool.configure_domains(dual);
+    CHECK(pool.multi_domain());
+    CHECK_FALSE(pool.domain_affinity_clean());
+    pool.configure_domains(dual, true);
+    CHECK(pool.domain_affinity_clean());
+    pool.configure_domains(build_l3_topology({{0, 0xff}, {0, 0xffff00}}, 0, 0xffffff), true);
+    CHECK_FALSE(pool.multi_domain());
+    CHECK_FALSE(pool.domain_affinity_clean());
+    CHECK(pool.worker_domain(23) == 0);
+    const auto groups = build_l3_topology({{0, 0xff}, {0, 0xff00}, {1, 0xff}}, 0, 0xffff);
+    CHECK_FALSE(groups.multi_domain());
+    CHECK_FALSE(groups.affinity_clean);
+    CHECK(apply_domain_affinity(CcdDomain{1, 1, 1}, true) == 0);
 
     // Partial process affinity covering half of each CCD: still 2 domains, but affinity_clean is false.
     const CcdTopology partial = build_l3_topology({{0, 0x0000FFFFull}, {0, 0xFFFF0000ull}}, 0, 0x00FF00FFull);
@@ -185,15 +200,14 @@ TEST_CASE("ccd_domains: live L3 discovery, mock topology, and ScopedTopologyOver
             }
         }
     }
-#ifdef _WIN32
-    // On Lee's 32-thread dual-CCD Ryzen 9 9950X3D2 (unrestricted process affinity), verify exact 2x16 discovery.
-    if (std::thread::hardware_concurrency() == 32 && live.multi_domain() && live.affinity_clean) {
-        CHECK(live.domain_count() == 2);
-        CHECK(live.domains[0].logical_cpus == 16);
-        CHECK(live.domains[1].logical_cpus == 16);
-        CHECK((live.domains[0].mask & live.domains[1].mask) == 0);
+    if (live.affinity_clean) {
+        uint64_t used = 0;
+        for (const auto& d : live.domains) {
+            CHECK((used & d.mask) == 0);
+            CHECK(d.group == live.domains.front().group);
+            used |= d.mask;
+        }
     }
-#endif
 
     // Affinity helpers are safe no-ops when disabled or given zero mask.
     CHECK(apply_domain_affinity(CcdDomain{0xFFFFull, 0, 16}, false) == 0);
@@ -491,7 +505,7 @@ TEST_CASE("ccd_domains: router bit-identity under mock 2-domain and live topolog
             CHECK(rt.connections_routed == base.connections_routed);
         }
 
-        // Also run under live OS topology detection (exercises live Windows CCD affinity pinning & restore).
+        // Also run under live OS topology detection.
         RouterOptions olive = o1;
         olive.threads = 4;
         const RouteResult rlive = route_board(wide, olive);

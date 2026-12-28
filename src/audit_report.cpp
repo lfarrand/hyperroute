@@ -2006,6 +2006,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
     }
     res.drc_violations = vi.drc_violations;
+    vi.xsignal_failed = res.board_audit.xsignals.status == "fail";
+    vi.xsignal_unassessed = res.board_audit.xsignals.status == "unassessed";
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -2375,6 +2377,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
     o << "  \"open_pins\": " << format_open_pins_json(res.board_audit.open_pins) << ",\n";
     o << "  \"parallel_runs\": " << format_parallel_runs_json(res.board_audit.parallel_runs) << ",\n";
+    o << "  \"xsignals\": " << format_xsignal_audit_json(res.board_audit.xsignals) << ",\n";
 
     // fab_drills
     o << "  \"fab_drills\": {\n";
@@ -2606,6 +2609,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!ref_splits.empty()) o << "\n    ";
     o << "],\n";
     o << "    \"reference_transitions\": " << format_reference_transitions_json(res.board_audit.si) << ",\n";
+    if (!res.board_audit.si.pad_cutouts.empty())
+        o << "    \"pad_cutouts\": " << format_pad_cutouts_json(res.board_audit.si.pad_cutouts, json_escape) << ",\n";
     o << "    \"gate_loops\": " << format_gate_loop_summaries_json(res.board_audit.si.gate_loops) << ",\n";
     o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(res.board_audit.si.gate_loop_hazards) << ",\n";
     o << "    \"return_via_findings\": [";
@@ -3833,6 +3838,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     // 4b2. Parallel Runs and Backward Coupling (plan item 338)
     o << render_parallel_runs_html(res.board_audit.parallel_runs);
+
+    // 4b3. Named xSignals (plan item 408)
+    o << render_xsignal_audit_html(res.board_audit.xsignals);
 
     // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
     o << render_commutation_loop_audit_html(res.board_audit.commutation_loops, &res.finding_witnesses.geometry);

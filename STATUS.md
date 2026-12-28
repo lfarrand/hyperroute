@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 594.
 
-- Done: 487.
+- Done: 500.
 
-- Not done: 107.
+- Not done: 94.
 
-- In progress: 62.
+- In progress: 63.
 
-- Open: 44.
+- Open: 30.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**28 December 2026 (Merge Train 24).** Merge Train 24 lands 13 completed items (408, 558, 559, 565, 567, 570, 571, 580, 590, 591, 592, 593, 594), bringing the 594-item plan to **500 done** (completing all of Phase BR and Phase BT and resolving all five rejected sessions from the item 585 complex-board baseline), and advances 2 items to `in progress` pending native Apple Silicon M5 Max timing or real local LLM runtime and item 441 C++ selection-view integration (573, 587).
 
 **28 December 2026 (Merge Train 23).** Merge Train 23 lands 22 completed items (284, 311, 463, 495, 496, 497, 499, 566, 569, 572, 574, 575, 576, 577, 578, 579, 581, 582, 583, 584, 585, 586), advances 7 items to `in progress` pending hardware, reviewer or vendor gates (94 Decision 52 complete, 177, 257, 285, 297, 505, 558), adds the Quick Start Multi-Layer Copper Preview Grid (`Layers` tab), adds Phase BU research and Wave 19 items 586 to 590 ([Core ML and ngspice-accel notes](docs/research/coreml-ngspice-accel-2026-12-28/NOTES.md)), and files four follow-up items (591 for three remaining PR #220 routing-plan defects, and 592 to 594 for the five rejected sessions in the item 585 complex-board baseline). Item 311 confirmed Decision 42 stays on KiCad 10.0.9.
 
@@ -2220,7 +2222,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 12. **Wave 12.** Delay, dense views and repair.
     <!-- 408 -->
-    - **408** Support first-class named xSignals through series passives and differential pairs.
     <!-- 465 -->
     <!-- 467 -->
     <!-- 485 -->
@@ -2239,26 +2240,22 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 548 -->
     <!-- 569 -->
 
-14. **Wave 14.** Rule limits, attached tracks and schematic preflight.
+14. **Wave 14.** Rule limits, attached tracks and schematic preflight. No open items.
     <!-- 499 -->
     <!-- 504 -->
     <!-- 512 -->
     <!-- 570 -->
-    - **570** Round both legs of a differential pair about one center (follows 569).
 
 15. **Wave 15.** Group editing, conflict drafts and the version hold.
     <!-- 473 -->
     <!-- 502 -->
     <!-- 571 -->
-    - **571** Match data paths to a strobe with a signed offset (follows 569).
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked; follows 311).
 
 16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification.
     <!-- 558 -->
-    - **558** Define a versioned 3D EM cutout, stackup and port contract (in progress).
     <!-- 559 -->
-    - **559** Check mesh quality, passivity and refinement convergence on 3D EM runs (follows 558).
     <!-- 560 -->
     - **560** Connect local 3D FEM field solving through AWS Palace (follows 558, 559).
     <!-- 561 -->
@@ -2270,19 +2267,17 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 564 -->
     - **564** Run coupled switching-stress sweeps with assumption sensitivity bands (follows 478, 563).
     <!-- 565 -->
-    - **565** Classify simulation regime and estimate sweep compute budget (follows 558).
     <!-- 566 -->
     <!-- 567 -->
-    - **567** Audit and size reference-plane cutouts under high-speed pads (follows 558).
     <!-- 568 -->
     - **568** Add open-hardware EM and switching-loop validation fixtures (follows 559, 560, 561, 562, 563, 564).
 
 17. **Wave 17.** Sparse CPU factors for linear circuits.
     <!-- 572 -->
     <!-- 573 -->
-    - **573** Check Apple Accelerate against the portable circuit solver (follows 572).
+    - **573** Check Apple Accelerate against the portable circuit solver (in progress; follows 572).
 
-18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline.
+18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline. No open items.
     <!-- 574 -->
     <!-- 575 -->
     <!-- 576 -->
@@ -2290,31 +2285,25 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 578 -->
     <!-- 579 -->
     <!-- 580 -->
-    - **580** Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases.
     <!-- 581 -->
     <!-- 582 -->
     <!-- 583 -->
     <!-- 584 -->
     <!-- 585 -->
     <!-- 591 -->
-    - **591** Fix three remaining PR #220 routing-plan report and serialization defects (follows 578).
     <!-- 592 -->
-    - **592** Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing (follows 585).
     <!-- 593 -->
-    - **593** Preserve concave custom-pad outlines and check terminal contact against actual copper (follows 585).
     <!-- 594 -->
-    - **594** Apply board edge clearance to non-plated slots during export and verification (follows 585).
 
 19. **Wave 19.** Local circuit advice and sparse circuit diagnostics.
     <!-- 586 -->
     <!-- 587 -->
-    - **587** Explain a circuit match with an offline local language model (follows 409, 441, 586).
+    - **587** Explain a circuit match with an offline local language model (in progress; follows 409, 441, 586).
     <!-- 588 -->
     - **588** Check local model updates on independent circuit projects (follows 586, 587).
     <!-- 589 -->
     - **589** Check Core ML for local circuit advice on Apple silicon (follows 296, 587).
     <!-- 590 -->
-    - **590** Measure changes in sparse circuit matrices across a sweep (follows 513, 572).
 
 <!-- plan_graph: end order -->
 

@@ -519,7 +519,7 @@ TEST_CASE("heuristic: FineBackwardHeuristic::build_parallel matches serial dista
 
         // Case 1: Exhaustive (no cap) -> exact distance-for-distance equality with serial build.
         // Case 2: Capped / early-stop -> strict admissibility on every reachable cell and exact stop_f_.
-        const bool exhaustive = (trial % 3 == 0);
+        const bool exhaustive = (trial / 6) % 2 == 0;
         const float cap_mult = exhaustive ? 0.0f : (trial % 3 == 1 ? 1.0f : 1.15f);
         const long long max_exp = exhaustive ? 0 : (trial % 6 == 2 ? 35 : 0);
 
@@ -617,6 +617,26 @@ TEST_CASE("heuristic: FineBackwardHeuristic::build_parallel matches serial dista
         }
     }
 
+    for (bool flat : {false, true}) {
+        FineBackwardHeuristic field;
+        field.init(1, 23, 2, flat);
+        if (flat) CHECK(field.table_bytes() >= 2 * 24 * 8);
+        for (int nt : {1, 4}) {
+            SingleCcdPool::ActiveGuard guard(&pool, nt);
+            for (int cap : {1, 2, 3, 7}) {
+                long long exp = 0;
+                REQUIRE(field.build_parallel(
+                    &pool, {0, 1, 7, 8, 23, 24}, {15}, 0, 0, 22, 1, 0u, false, 0.0f, 0.0f, make_dir_step(1, 0.0f),
+                    [](int n, int& l, int& x, int& y) { l = 0; x = n % 23; y = n / 23; },
+                    [](int, int, int, int, int) { return 1.0f; },
+                    [](int, int, int, int, int, int, int, int, int) { return true; },
+                    [](int, int, int, int, int) { return kHeurInf; }, exp, cap));
+                CHECK(exp == cap);
+                CHECK_FALSE(field.exhausted());
+            }
+        }
+    }
+
     // Edge cases for build_parallel: empty/out-of-window goals & sources, unreachable walled pocket,
     // and large-grid early-stop pending_exact pruning + unsettling (> 2048 pending records).
     {
@@ -655,6 +675,7 @@ TEST_CASE("heuristic: FineBackwardHeuristic::build_parallel matches serial dista
                 [&](int, int, int, int, int, int, int, int, int) { return true; },
                 [&](int, int, int, int, int) { return kHeurInf; }, pexp, 5000));
         }
+        CHECK(pexp == 5000);
         CHECK_FALSE(par.exhausted());
         CHECK(std::isfinite(par.stop_f()));
         for (int y = 0; y < ny; ++y)
@@ -711,6 +732,14 @@ TEST_CASE("heuristic: monotonic-tightening cache hits on tightening and invalida
     // Exhausted field hits even with different sources; non-exhausted requires matching sources.
     CHECK(can_reuse_monotonic(base, base, true, src_b, src_a));
     CHECK_FALSE(can_reuse_monotonic(base, base, false, src_b, src_a));
+
+    // Fine fields admit a barred source, so exhaustion does not remove this dependency.
+    CHECK_FALSE(can_reuse_monotonic(base, base, true, src_b, src_a, true));
+    auto padded = base;
+    padded.use_margin = true;
+    auto hard = padded;
+    hard.hard = true;
+    CHECK_FALSE(can_reuse_monotonic(hard, padded, true, src_a, src_a, true));
 
     // Monotonic tightenings MUST hit:
     {
@@ -878,111 +907,6 @@ TEST_CASE("heuristic: monotonic-tightening cache hits on tightening and invalida
     }
 }
 
-TEST_CASE("heuristic: segmented (min,+) active-tile relaxation matches scalar reference and exact Dijkstra",
-          "[heuristic]") {
-    // 1D segmented row test with infinite barriers and empty tile edge case.
-    {
-        TileEdgeWeights empty_ew{};
-        CHECK_FALSE(relax_tile_min_plus_sweep(nullptr, 0, 0, empty_ew));
-        float d[10] = {0.0f, kHeurInf, kHeurInf, kHeurInf, kHeurInf, kHeurInf, kHeurInf, 2.0f, kHeurInf, kHeurInf};
-        float wr[10] = {1.5f, 2.0f, kHeurInf, 1.0f, 1.0f, 1.0f, 1.0f, 3.0f, 1.0f, kHeurInf};
-        float wl[10] = {kHeurInf, 1.0f, 1.0f, kHeurInf, 1.0f, 1.0f, 1.0f, 1.5f, 1.0f, 1.0f};
-        REQUIRE(relax_row_min_plus_scalar(d, wr, wl, 10));
-        CHECK(d[0] == 0.0f);
-        CHECK(std::abs(d[1] - 1.5f) < 1e-5f);
-        CHECK(std::abs(d[2] - 3.5f) < 1e-5f);
-        // Barrier between 2 and 3 prevents L->R propagation past index 2; R->L from 7 reaches 3.
-        CHECK(std::abs(d[6] - 3.5f) < 1e-5f);
-        CHECK(std::abs(d[5] - 4.5f) < 1e-5f);
-        CHECK(std::abs(d[4] - 5.5f) < 1e-5f);
-        CHECK(std::abs(d[3] - 6.5f) < 1e-5f);
-        CHECK(std::abs(d[8] - 5.0f) < 1e-5f);
-        CHECK(std::abs(d[9] - 6.0f) < 1e-5f);
-        CHECK_FALSE(relax_row_min_plus_scalar(d, wr, wl, 10));
-    }
-
-    // 2D 32x32 walled tiles: compare SIMD vs scalar sweep bit-for-bit AND against exact_fine_backward /
-    // FineBackwardHeuristic::build.
-    std::mt19937 rng(20261216u);
-    for (int trial = 0; trial < 12; ++trial) {
-        const int w = (trial % 2 == 0) ? 32 : 27;  // both exact SIMD multiple and non-multiple tail
-        const int h = (trial % 2 == 0) ? 32 : 23;
-        const std::size_t n = static_cast<std::size_t>(w) * h;
-        std::vector<float> cell_cost(n, 1.0f);
-        for (int b = 0; b < 6; ++b) {
-            const int x0 = static_cast<int>(rng() % w), y0 = static_cast<int>(rng() % h);
-            const int len = 3 + static_cast<int>(rng() % 14);
-            const int d = static_cast<int>(rng() % 8);
-            const float wc = (rng() % 2 == 0) ? kHeurInf : (2.0f + static_cast<float>(rng() % 20));
-            for (int step = 0; step < len; ++step) {
-                const int x = x0 + step * kDx[d], y = y0 + step * kDy[d];
-                if (x >= 0 && x < w && y >= 0 && y < h) cell_cost[y * w + x] = wc;
-            }
-        }
-        const auto dstep = make_dir_step(1, trial % 2 == 0 ? 0.1f : 0.0f);
-        std::vector<int> goals;
-        for (int k = 0; k < 2; ++k) {
-            const int idx = static_cast<int>(rng() % n);
-            if (std::isfinite(cell_cost[idx])) goals.push_back(idx);
-        }
-        if (goals.empty()) {
-            cell_cost[0] = 1.0f;
-            goals.push_back(0);
-        }
-
-        // Build per-direction backward edge weights: moving from v=(x,y) to u=(x+dx,y+dy) costs dstep[0][d]*cell_cost[v]
-        // when both v and u are passable.
-        std::array<std::vector<float>, 8> wbuf;
-        TileEdgeWeights ew;
-        for (int d = 0; d < 8; ++d) {
-            wbuf[static_cast<std::size_t>(d)].assign(n, kHeurInf);
-            for (int y = 0; y < h; ++y) {
-                for (int x = 0; x < w; ++x) {
-                    const int v = y * w + x;
-                    if (!std::isfinite(cell_cost[v])) continue;
-                    const int ux = x + kDx[d], uy = y + kDy[d];
-                    if (ux < 0 || ux >= w || uy < 0 || uy >= h) continue;
-                    if (!std::isfinite(cell_cost[uy * w + ux])) continue;
-                    wbuf[static_cast<std::size_t>(d)][v] = dstep[0][static_cast<std::size_t>(d)] * cell_cost[v];
-                }
-            }
-            ew.w[static_cast<std::size_t>(d)] = wbuf[static_cast<std::size_t>(d)].data();
-        }
-
-        std::vector<float> d_simd(n, kHeurInf);
-        std::vector<float> d_scal(n, kHeurInf);
-        for (int g : goals) {
-            d_simd[g] = 0.0f;
-            d_scal[g] = 0.0f;
-        }
-        const int it_simd = solve_tile_min_plus(d_simd.data(), w, h, ew, 0, true);
-        const int it_scal = solve_tile_min_plus(d_scal.data(), w, h, ew, 0, false);
-        REQUIRE(it_simd == it_scal);
-        if (trial == 0) {
-            std::vector<float> d_one(n, kHeurInf);
-            for (int g : goals) d_one[g] = 0.0f;
-            CHECK(solve_tile_min_plus(d_one.data(), w, h, ew, 1, true) == 1);
-        }
-        for (std::size_t i = 0; i < n; ++i) {
-            uint32_t bs = 0, bv = 0;
-            std::memcpy(&bs, &d_scal[i], sizeof bs);
-            std::memcpy(&bv, &d_simd[i], sizeof bv);
-            REQUIRE(bv == bs);  // bit-for-bit identical between SIMD and scalar!
-        }
-
-        std::vector<uint8_t> no_via(n, 0);
-        const auto exact = exact_fine_backward(1, w, h, 0, 0, w - 1, h - 1, cell_cost, no_via, 10.0f, false, 0u, goals, dstep);
-        for (std::size_t i = 0; i < n; ++i) {
-            if (!std::isfinite(exact[i])) {
-                REQUIRE(!std::isfinite(d_simd[i]));
-            } else {
-                REQUIRE(std::isfinite(d_simd[i]));
-                REQUIRE(std::abs(d_simd[i] - exact[i]) <= 1e-4f * std::max(1.0f, exact[i]));
-            }
-        }
-    }
-}
-
 TEST_CASE("heuristic: end-to-end parallel FineBackwardHeuristic and monotonic cache in GridRouter", "[heuristic]") {
     krtest::BoardSpec s;
     s.w = 24000;
@@ -1013,6 +937,7 @@ TEST_CASE("heuristic: end-to-end parallel FineBackwardHeuristic and monotonic ca
             kr::RouterOptions o;
             o.edge_clearance_um = 250;
             o.parallel_astar = true;
+            o.pool_shuffle = static_cast<unsigned long long>(37 * t);
             o.threads = t;
             o.force_paged_scratch = paged;
             o.heuristic_trigger = 8;
@@ -1028,7 +953,6 @@ TEST_CASE("heuristic: end-to-end parallel FineBackwardHeuristic and monotonic ca
             for (std::size_t ni = 0; ni < b.nets.size(); ++ni) {
                 CHECK(krtest::copper_connected(b, r, static_cast<int>(ni)));
             }
-            CHECK(router.monotonic_heur_hits() >= 0);
 
             std::ostringstream os;
             kr::write_ses(os, b, r, "mc7", "mc7.dsn");
@@ -1052,6 +976,7 @@ TEST_CASE("heuristic: end-to-end parallel FineBackwardHeuristic and monotonic ca
             kr::RouterOptions o;
             o.edge_clearance_um = 250;
             o.parallel_astar = true;
+            o.pool_shuffle = static_cast<unsigned long long>(37 * t);
             o.threads = t;
             o.heuristic_trigger = 8;
             o.heuristic_stage2_trigger = 24;

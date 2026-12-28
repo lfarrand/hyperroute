@@ -2254,7 +2254,9 @@ class CustomRules(unittest.TestCase):
             with open(os.path.join(d, "a.kicad_dru"), "w") as f:
                 f.write(self.DRU)
             notes = []
-            args = kr.project_rules(src, notes)
+            with self.assertRaisesRegex(kr.UnsupportedDsnRule, "unconditional track_width"):
+                kr.project_rules(src, notes)
+            args = kr.project_rules(src, notes, for_routing=False)
             self.assertEqual(args.count("--edge-clearance-um"), 1)
             self.assertEqual(args[args.index("--edge-clearance-um") + 1], "600.0")   # the rule's, stricter
             self.assertEqual(args[args.index("--min-clearance-um") + 1], "250.0")    # the project's, stricter

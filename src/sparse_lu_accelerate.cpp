@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "sparse_lu_accelerate.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <new>
+
+#if defined(KR_SPICE_ACCELERATE)
+#include <Availability.h>
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150500
+#define KR_HAS_ACCELERATE_LU 1
+#include <Accelerate/Accelerate.h>
+#include <chrono>
+#include <cstdlib>
+#include <optional>
+#include <type_traits>
+#endif
+#endif
+
+namespace kr {
+
+AccelerateSupport spice_accelerate_support() {
+#ifdef KR_HAS_ACCELERATE_LU
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+    if (__builtin_available(macOS 26.0, *)) return AccelerateSupport::lu26;
+#endif
+    if (__builtin_available(macOS 15.5, *)) return AccelerateSupport::lu;
+#endif
+    return AccelerateSupport::unavailable;
+}
+
+namespace {
+// Apply item 572's test to the original, unscaled equation for each column.
+template<class T>
+void check_column(const SpiceLUStep<T>& step, std::span<const T> rhs, std::span<const T> x,
+                  AccelerateStats& stats) {
+    const std::size_t n = rhs.size();
+    if (n > SpiceCsc<T>::max_rows) throw AccelerateStatus::solve;
+    const auto& a = step.matrix;
+    std::vector<T> delta(n);
+    std::vector<double> scale(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!std::isfinite(std::abs(x[i]))) throw AccelerateStatus::nonfinite;
+        delta[i] = -rhs[i];
+        scale[i] = std::abs(rhs[i]);
+    }
+    for (std::size_t j = 0; j < n; ++j) {
+        for (auto p = a.offsets[j]; p < a.offsets[j+1]; ++p) {
+            const auto row = step.transpose ? j : a.rows[p];
+            const auto term = a.values[p]*x[step.transpose ? a.rows[p] : j];
+            delta[row] += term;
+            scale[row] += std::abs(term);
+        }
+    }
+    for (std::size_t r = 0; r < n; ++r) {
+        const double absolute = step.voltage_rows.contains(r) ? 1e-9 : 1e-12;
+        const double error = std::abs(delta[r])/(absolute+1e-6*scale[r]);
+        if (!std::isfinite(scale[r]) || !(error <= 1)) throw AccelerateStatus::residual;
+        stats.worst = std::max(stats.worst, error);
+    }
+}
+
+#ifdef KR_HAS_ACCELERATE_LU
+// A null reportError callback permits the framework to trap on an error.
+// The callback cannot throw across the C API. Check it after each call.
+thread_local bool sparse_error = false;
+
+template<class F>
+struct API_AVAILABLE(macos(15.5)) SparseOwner {
+    F value;
+    explicit SparseOwner(F f) : value(f) {}
+    SparseOwner(const SparseOwner&) = delete;
+    SparseOwner& operator=(const SparseOwner&) = delete;
+    ~SparseOwner() { SparseCleanup(value); }
+};
+
+template<class T>
+API_AVAILABLE(macos(15.5))
+void run_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions options,
+                    std::vector<T>& output, AccelerateStats& stats) {
+    using Clock = std::chrono::steady_clock;
+    constexpr bool real = std::is_same_v<T, double>;
+    using Matrix = std::conditional_t<real, SparseMatrix_Double, SparseMatrix_Complex_Double>;
+    using Dense = std::conditional_t<real, DenseMatrix_Double, DenseMatrix_Complex_Double>;
+    using Factor = std::conditional_t<real, SparseOpaqueFactorization_Double,
+                                       SparseOpaqueFactorization_Complex_Double>;
+
+    sparse_error = false;
+    SparseSymbolicFactorOptions symbolic{SparseDefaultControl, SparseOrderDefault, nullptr, nullptr,
+                                         std::malloc, std::free, [](const char*) { sparse_error = true; }};
+    SparseNumericFactorOptions numeric{SparseDefaultControl, SparseScalingDefault, nullptr,
+                                       0.01, 1e-4*std::numeric_limits<double>::epsilon()};
+    if (options.order == AccelerateOrder::amd) symbolic.orderMethod = SparseOrderAMD;
+    if (options.order == AccelerateOrder::metis) symbolic.orderMethod = SparseOrderMetis;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+    if (__builtin_available(macOS 26.0, *)) {
+        if (options.order == AccelerateOrder::mt_metis) symbolic.orderMethod = SparseOrderMTMetis;
+        if (options.scaling == AccelerateScaling::hungarian)
+            numeric.scalingMethod = SparseScalingHungarianScalingOnly;
+        if (options.scaling == AccelerateScaling::hungarian_and_order)
+            numeric.scalingMethod = SparseScalingHungarianScalingAndOrdering;
+    }
+#endif
+    const bool combined = options.scaling == AccelerateScaling::hungarian_and_order;
+    const SpiceCsc<T>* previous = nullptr;
+    std::vector<long> offsets;
+    std::vector<int> rows;
+    std::vector<T> values;
+    std::optional<SparseOwner<Factor>> factor;
+    for (const auto& step : steps) {
+        const auto& a = step.matrix;
+        // An empty column is singular. Do not pass null data to Accelerate.
+        for (std::size_t j = 1; j < a.offsets.size(); ++j)
+            if (a.offsets[j] == a.offsets[j-1]) throw AccelerateStatus::factor;
+        const auto n = static_cast<int>(a.offsets.size()-1);
+        const bool changed = !previous || previous->offsets != a.offsets || previous->rows != a.rows;
+        if (changed || previous->values != a.values) {
+            if (changed || combined) factor.reset();
+            if (changed) {
+                offsets.assign(a.offsets.begin(), a.offsets.end());
+                rows.assign(a.rows.begin(), a.rows.end());
+            }
+            values = a.values;
+            Matrix matrix{{n, n, offsets.data(), rows.data(), {}, 1}, values.data()};
+            ++stats.factorizations;
+            auto start = Clock::now();
+            if (combined) {
+                ++stats.analyses;
+                factor.emplace(SparseFactor(SparseFactorizationLUTPP, matrix, symbolic, numeric));
+                stats.combined_seconds += std::chrono::duration<double>(Clock::now()-start).count();
+            } else {
+                if (changed) {
+                    ++stats.analyses;
+                    SparseOwner analysis(SparseFactor(SparseFactorizationLUTPP, matrix.structure, symbolic));
+                    stats.symbolic_seconds += std::chrono::duration<double>(Clock::now()-start).count();
+                    if (sparse_error || analysis.value.status != SparseStatusOK) throw AccelerateStatus::factor;
+                    start = Clock::now();
+                    factor.emplace(SparseFactor(analysis.value, matrix, numeric));
+                } else {
+                    SparseRefactor(matrix, &factor->value, numeric);
+                }
+                stats.numeric_seconds += std::chrono::duration<double>(Clock::now()-start).count();
+            }
+            if (sparse_error || factor->value.status != SparseStatusOK) throw AccelerateStatus::factor;
+            const auto& sizes = factor->value.symbolicFactorization;
+            constexpr std::size_t multiplier = real ? 1 : 2;
+            stats.factor_bytes = std::max(stats.factor_bytes, multiplier*sizes.factorSize_Double);
+            stats.workspace_bytes = std::max(stats.workspace_bytes, multiplier*sizes.workspaceSize_Double);
+            previous = &a;
+        }
+
+        const auto columns = static_cast<int>(step.rhs.size()/n);
+        const auto first = output.size();
+        output.insert(output.end(), step.rhs.begin(), step.rhs.end());
+        Dense b{n, columns, n, {}, output.data()+first};
+        const auto start = Clock::now();
+        if (step.transpose) {
+            SparseOwner view(SparseGetTranspose(factor->value));
+            if (sparse_error || view.value.status != SparseStatusOK) throw AccelerateStatus::solve;
+            // Solve noise columns separately. Destroy the view before any refactor.
+            b.columnCount = 1;
+            for (int i = 0; i < columns; ++i) {
+                SparseSolve(view.value, b);
+                if (sparse_error) throw AccelerateStatus::solve;
+                b.data += n;
+            }
+        } else {
+            SparseSolve(factor->value, b);
+            if (sparse_error) throw AccelerateStatus::solve;
+        }
+        stats.solve_seconds += std::chrono::duration<double>(Clock::now()-start).count();
+        stats.solves += columns;
+    }
+}
+#endif
+}  // namespace
+
+template<class T>
+SpiceLUComparison<T> detail::check_spice_accelerate(std::span<const SpiceLUStep<T>> steps,
+                                                    AccelerateOptions options, AccelerateSupport support,
+                                                    AccelerateTrial<T> run) {
+    SpiceLUComparison<T> result;
+    for (const auto& step : steps) {
+        if (step.matrix.offsets.empty()) throw std::invalid_argument("Invalid SPICE right side");
+        const std::size_t n = step.matrix.offsets.size()-1;
+        if (!n || n > SpiceCsc<T>::max_rows || step.rhs.empty() || step.rhs.size()%n ||
+            step.rhs.size()/n > std::numeric_limits<int>::max())
+            throw std::invalid_argument("Invalid SPICE right side");
+    }
+    const bool needs26 = options.order == AccelerateOrder::mt_metis ||
+                         options.scaling != AccelerateScaling::standard;
+    if (run && support != AccelerateSupport::unavailable && (!needs26 || support == AccelerateSupport::lu26)) {
+        try {
+            run(steps, options, result.trial, result.stats);
+            std::span<const T> remaining(result.trial);
+            for (const auto& step : steps) {
+                const auto n = step.matrix.offsets.size()-1;
+                if (remaining.size() < step.rhs.size()) throw AccelerateStatus::solve;
+                for (std::size_t i = 0; i < step.rhs.size(); i += n) {
+                    check_column<T>(step, std::span(step.rhs).subspan(i, n), remaining.first(n), result.stats);
+                    remaining = remaining.subspan(n);
+                }
+            }
+            if (!remaining.empty()) throw AccelerateStatus::solve;
+            result.status = AccelerateStatus::accepted;
+        } catch (AccelerateStatus error) {
+            result.status = error;
+        } catch (const std::bad_alloc&) {
+            result.status = AccelerateStatus::allocation;
+        }
+    }
+    if (result.status != AccelerateStatus::accepted) std::vector<T>().swap(result.trial);
+
+    // Always start the full reference analysis with fresh portable factors.
+    SpiceSparseLU<T> portable;
+    for (const auto& step : steps) {
+        const auto n = step.matrix.offsets.size()-1;
+        for (auto it = step.rhs.begin(); it != step.rhs.end(); it += n) {
+            const auto x = portable.solve(step.matrix, {it, it+n}, step.sample, step.voltage_rows, step.transpose);
+            result.solution.insert(result.solution.end(), x.begin(), x.end());
+        }
+    }
+    if (result.status == AccelerateStatus::accepted) {
+        for (std::size_t i = 0; i < result.solution.size(); ++i) {
+            // Bound each sample by the RMS limit, even for large signals.
+            const double limit = std::min(1e-3, 1e-9+1e-6*std::abs(result.solution[i]));
+            if (std::abs(result.solution[i]-result.trial[i]) > limit) {
+                result.trial.clear();
+                result.status = AccelerateStatus::mismatch;
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+template<class T>
+SpiceLUComparison<T> compare_spice_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions options) {
+    detail::AccelerateTrial<T> run = nullptr;
+#ifdef KR_HAS_ACCELERATE_LU
+    if (__builtin_available(macOS 15.5, *)) run = run_accelerate<T>;
+#endif
+    return detail::check_spice_accelerate(steps, options, spice_accelerate_support(), run);
+}
+
+using Complex = std::complex<double>;
+template SpiceLUComparison<double> detail::check_spice_accelerate(
+    std::span<const SpiceLUStep<double>>, AccelerateOptions, AccelerateSupport, AccelerateTrial<double>);
+template SpiceLUComparison<Complex> detail::check_spice_accelerate(
+    std::span<const SpiceLUStep<Complex>>, AccelerateOptions, AccelerateSupport, AccelerateTrial<Complex>);
+template SpiceLUComparison<double> compare_spice_accelerate(std::span<const SpiceLUStep<double>>, AccelerateOptions);
+template SpiceLUComparison<Complex> compare_spice_accelerate(std::span<const SpiceLUStep<Complex>>, AccelerateOptions);
+}  // namespace kr

@@ -637,6 +637,19 @@ double layer_ps_per_um(const DiffPairInspectReport& report, std::string_view lay
     return 0.0;
 }
 
+double layer_ps_per_um(const KiCadPcb& pcb, const DiffPairInspectReport& report, std::string_view layer,
+                       double width_um) {
+    for (const auto& lp : report.layer_propagation) {
+        if (lp.layer == layer && lp.ps_per_mm > 0.0) return lp.ps_per_mm / 1000.0;
+    }
+    const StackupDelayModel zmodel = StackupDelayModel::build(pcb);
+    const int lidx = zmodel.layer_index(layer);
+    if (!zmodel.used_fallback && lidx >= 0) {
+        return zmodel.track_ps_per_um(lidx, width_um);
+    }
+    return layer_ps_per_um(report, layer);
+}
+
 std::vector<CandidateSpan> collect_candidate_spans(const KiCadPcb& pcb, const RoutedPairView& view,
                                                    const DiffPairInspectReport& baseline,
                                                    const TunerBoardContext& ctx,
@@ -670,7 +683,7 @@ std::vector<CandidateSpan> collect_candidate_spans(const KiCadPcb& pcb, const Ro
         cs.start_dist_um = sp.start_dist_um;
         cs.end_dist_um = sp.end_dist_um;
         cs.layer_idx = lidx;
-        cs.ps_per_um = layer_ps_per_um(baseline, sp.layer);
+        cs.ps_per_um = layer_ps_per_um(pcb, baseline, sp.layer, sp.width_um);
 
         if (target_delay_matching && baseline.delay_available && baseline.end_to_end_delay_skew_ps &&
             cs.ps_per_um > 0.0) {
@@ -2002,6 +2015,25 @@ NativeCleanupResult cleanup_native_diff_pair(const KiCadPcb& pcb, const DiffPair
         res.cleaned_pcb_text = pcb.serialize();
     }
     return res;
+}
+
+XSignalTuneResult tune_xsignal_diff_pair_skew(const KiCadPcb& pcb,
+                                              const XSignalSpec& pos_xsignal,
+                                              const XSignalSpec& neg_xsignal,
+                                              const KiCadDesignRules* rules,
+                                              const XSignalTuneOptions& options) {
+    XSignalConfig cfg;
+    XSignalSpec p = pos_xsignal;
+    XSignalSpec n = neg_xsignal;
+    p.polarity = XSignalPolarity::Positive;
+    n.polarity = XSignalPolarity::Negative;
+    if (p.mate_xsignal.empty()) p.mate_xsignal = n.name;
+    if (n.mate_xsignal.empty()) n.mate_xsignal = p.name;
+    if (p.diff_pair_name.empty() && !n.diff_pair_name.empty()) p.diff_pair_name = n.diff_pair_name;
+    if (n.diff_pair_name.empty() && !p.diff_pair_name.empty()) n.diff_pair_name = p.diff_pair_name;
+    cfg.xsignals.push_back(std::move(p));
+    cfg.xsignals.push_back(std::move(n));
+    return tune_xsignals(pcb, cfg, rules, options);
 }
 
 }  // namespace kr

@@ -19,6 +19,24 @@ namespace kr {
 using detail::SpatialIndex;
 using detail::StaticItem;
 
+bool in_pad_notch(Vec2 p, const Shape& copper) {
+    if (copper.kind != Shape::Kind::Polygon || copper.pts.size() < 4 || point_in_shape(p, copper)) return false;
+    // A point outside the copper lies in a notch if the vertices surround it:
+    // no open half-plane through p contains them all. Measure the extreme
+    // rays on either side of the first ray without angles or a new polygon.
+    const Vec2 first = copper.pts.front() - p;
+    Vec2 left = first, right = first;
+    for (Vec2 vertex : copper.pts) {
+        const Vec2 ray = vertex - p;
+        const double side = cross(first, ray);
+        if (side == 0 && dot(first, ray) < 0) return true;
+        if (side > 0 && cross(left, ray) > 0) left = ray;
+        if (side < 0 && cross(right, ray) < 0) right = ray;
+    }
+    const double turn = cross(right, left);
+    return turn < 0 || (turn == 0 && dot(right, left) < 0);
+}
+
 namespace {
 struct RItem {
     int net;
@@ -150,7 +168,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
         }
         it.span = all_layers;
         it.multilayer = it.pad_hole = true;
-        it.clearance = std::max(it.clearance, opt.hole_clearance_um);
+        it.clearance = std::max(it.clearance, detail::pad_hole_clearance(pad, opt));
         for (const auto& hole : pad.holes) {
             it.shape = hole;
             items.push_back(it);
@@ -844,6 +862,94 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
     if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
     return out;
 }
+
+// A track can end in a notch at a junction. Only the cap at that end
+// counts, not a contact farther back along the same segment.
+bool terminal_contact(const Board& b, int net, const NetRoute& route, const RoutedWire& wire, bool start) {
+    const std::size_t segment = start ? 1 : wire.pts.size() - 1;
+    const Vec2 p = start ? wire.pts.front() : wire.pts.back();
+    const Vec2 opposite = start ? wire.pts[1] : wire.pts[segment - 1];
+    const Shape cap = Shape::circle(p, wire.width * 0.5);
+    for (int pi : b.nets[net].pads)
+        for (const auto& cs : b.pads[pi].copper)
+            if ((cs.layer < 0 || cs.layer == wire.layer) && shapes_connect(cap, cs.shape)) return true;
+    // A short terminal segment can overlap its neighbor at both ends.
+    // KiCad credits only the nearer end, and the second end on an exact tie.
+    auto nearer = [&](Vec2 a, Vec2 z) {
+        auto nearest = [&](Vec2 q) { return std::min(norm(q - a), norm(q - z)); };
+        return start ? nearest(p) < nearest(opposite) - kZeroGap : nearest(p) <= nearest(opposite) + kZeroGap;
+    };
+    auto touches_track = [&](const auto& other, bool same) {
+        if (other.layer != wire.layer) return false;
+        for (std::size_t k = 1; k < other.pts.size(); ++k) {
+            if (same && k == segment) continue;
+            const Vec2 a = other.pts[k - 1], z = other.pts[k];
+            const double reach = cap.r + other.width * 0.5 - kZeroGap;
+            if (dist_point_segment(p, a, z) >= reach) continue;
+            if (dist_point_segment(opposite, a, z) >= reach || nearer(a, z)) return true;
+        }
+        return false;
+    };
+    for (const auto& w : route.wires)
+        if (touches_track(w, &w == &wire)) return true;
+    for (const auto& w : b.fixed_wires)
+        if (w.net == net && touches_track(w, false)) return true;
+    for (const auto& a : route.arcs) {
+        if (a.layer != wire.layer) continue;
+        KiCadArc arc;
+        arc.start_um = a.start;
+        arc.mid_um = a.mid;
+        arc.end_um = a.end;
+        const double reach = cap.r + a.width * 0.5 - kZeroGap;
+        if (arc.distance_um(p) < reach && (arc.distance_um(opposite) >= reach || nearer(a.start, a.end))) return true;
+    }
+    auto touches_via = [&](int ps, Vec2 center, const FixedVia* fixed) {
+        if (ps < 0 || ps >= static_cast<int>(b.vias.size())) return false;
+        const auto& via = b.vias[ps];
+        const LayerSpan span = fixed ? effective_via_span(b, *fixed) : effective_via_span(b, via);
+        return span.contains(wire.layer) && norm(p - center) < cap.r + via.diameter * 0.5 - kZeroGap;
+    };
+    for (const auto& v : route.vias)
+        if (touches_via(v.padstack, v.pos, nullptr)) return true;
+    for (const auto& v : b.fixed_vias)
+        if (v.net == net && touches_via(v.padstack, v.pos, &v)) return true;
+    return false;
+}
+
+void verify_pad_notches(const Board& b, const RouteResult& r, std::vector<Violation>& out) {
+    for (std::size_t ni = 0; ni < std::min(b.nets.size(), r.nets.size()); ++ni) {
+        const auto& route = r.nets[ni];
+        if (route.wires.empty()) continue;
+        for (int pi : b.nets[ni].pads) {
+            const auto& pad = b.pads[pi];
+            for (const auto& cs : pad.copper) {
+                const auto& pts = cs.shape.pts;
+                if (pts.size() < 4) continue;
+                bool left = false, right = false;
+                for (std::size_t i = 0; i < pts.size(); ++i) {
+                    const Vec2 v = pts[(i + 1) % pts.size()];
+                    const double turn = cross(v - pts[i], pts[(i + 2) % pts.size()] - v);
+                    left |= turn > 0;
+                    right |= turn < 0;
+                }
+                if (!left || !right) continue;
+                const Box bounds = cs.shape.bbox();
+                for (const auto& w : route.wires) {
+                    if (w.pts.size() < 2 || (cs.layer >= 0 && cs.layer != w.layer)) continue;
+                    const auto check = [&](bool start) {
+                        const Vec2 p = start ? w.pts.front() : w.pts.back();
+                        if (!bounds.contains(p) || !in_pad_notch(p, cs.shape)) return;
+                        const int net = static_cast<int>(ni);
+                        if (!terminal_contact(b, net, route, w, start))
+                            out.push_back({"track_dangling in notch of " + pad.ref + "-" + pad.pin, net, net, p});
+                    };
+                    check(true);
+                    check(false);
+                }
+            }
+        }
+    }
+}
 }  // namespace
 
 std::vector<Violation> verify_routes(const Board& b, const RouteResult& r, const RouterOptions& opt) {
@@ -1180,6 +1286,10 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
 }  // namespace
 
 std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResult& r, const RouterOptions& opt) {
+    auto finish = [&](std::vector<Violation> out) {
+        verify_pad_notches(b, r, out);
+        return out;
+    };
     // Disclosed recovery ladder: if this result used disclosed fab-floor escalation and caller
     // opted into Disclosed mode, verify escalated nets against their disclosed fab floors while
     // keeping non-escalated nets strictly at original board/DRU rules.
@@ -1206,19 +1316,19 @@ std::vector<Violation> detail::verify_routes_raw(const Board& b, const RouteResu
         }
         eopt.min_clearance_um = min_esc_c;
         const PolicyContext epol = PolicyContext::build(eb, eopt, &esc_floors);
-        if (!is_through_only_board(eb)) return verify_routes_span_aware(eb, r, eopt, &epol);
+        if (!is_through_only_board(eb)) return finish(verify_routes_span_aware(eb, r, eopt, &epol));
         RouteResult r_view = r;
         r_view.used_fab_floor_escalation = false;
         r_view.escalated_nets.clear();
-        return verify_routes_through_impl(eb, r_view, eopt, epol);
+        return finish(verify_routes_through_impl(eb, r_view, eopt, epol));
     }
 
     // Fast path: when all vias are default full-stackup through vias and no ViaSpanRules are
     // enabled, run the original through-via verifier untouched (zero overhead, 100% identical).
-    if (!is_through_only_board(b)) return verify_routes_span_aware(b, r, opt);
+    if (!is_through_only_board(b)) return finish(verify_routes_span_aware(b, r, opt));
 
     const PolicyContext pol = PolicyContext::build(b, opt);
-    return verify_routes_through_impl(b, r, opt, pol);
+    return finish(verify_routes_through_impl(b, r, opt, pol));
 }
 
 std::vector<detail::MaskClaim> detail::contested_mask_claims(const Board& b, const RouteResult& r,

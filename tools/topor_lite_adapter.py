@@ -122,7 +122,10 @@ def prepare(args):
         if count > limit:
             return stop("excluded", f"{kind}: {count} exceeds the confirmed limit of {limit}.")
     notes = []
-    options = rt.project_rules(str(stripped), notes)
+    try:
+        options = rt.project_rules(str(stripped), notes)
+    except rt.UnsupportedDsnRule as exc:
+        return stop("excluded", str(exc))
     if notes:
         return stop("excluded", "Project rule translation: " + str(notes))
     shutil.copytree(stripped.parent, work / "topor_lite")

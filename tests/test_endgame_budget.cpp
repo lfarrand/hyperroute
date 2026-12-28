@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <sstream>
@@ -28,6 +29,164 @@ namespace kr::grid_router {
 
 // Exercise real phase boundaries without preparing or routing a board.
 struct PhaseProfileTest {
+    static RouteResult spatial_passes(const Board& board, int threads, bool retry) {
+        RouterOptions o;
+        o.wide_batch = true;
+        o.threads = threads;
+        o.grid_um = 100;
+        o.edge_clearance_um = 300;
+        detail::ScopedTopologyOverride topology(detail::make_mock_topology(2, 8));
+        GridRouter r(board, detail::with_margin(o), o);
+        RouteResult result;
+        REQUIRE(r.prepare_for_test(result));
+        auto& cx = r.ctx_.front();
+        std::vector<int> order;
+        r.hard_ = true;
+        for (std::size_t n = 0; n < board.nets.size(); ++n) {
+            const int net = static_cast<int>(n);
+            if (retry && board.nets[n].name.front() == 'N') {
+                r.states_[n].connections = 1;
+                order.push_back(net);
+                continue;
+            }
+            r.route_net(cx, net);
+            r.stamp_net(net, 1);
+            if (!retry) order.push_back(net);
+        }
+        REQUIRE(order.size() == detail::kSpatialMinJobs);
+        if (retry) {
+            r.extra_budget_ = 10000000;
+            GridRouter::EndgameTally tally;
+            int waves = 0;
+            r.set_test_wave_hook([&](const char*, const auto& nets) {
+                REQUIRE(nets.size() == order.size());
+                ++waves;
+            });
+            r.second_chance(cx, order, 3, tally);
+            REQUIRE(waves == 1);
+            REQUIRE(tally.forbid_retries >= static_cast<int>(order.size()));
+            // The main wave and each reverse-clearance retry use the pool.
+            CHECK(r.pool_->spatial_runs() == (threads == 1 ? 0u : 1 + tally.forbid_retries / order.size()));
+        } else {
+            r.cleanup(result, order);
+            const auto cleanup_runs = r.pool_->spatial_runs();
+            CHECK(cleanup_runs == (threads == 1 ? 0u : 1u));
+            bool capped = false;
+            r.reroute_layer_changes(result, order, r.total_expansions() + 10000000, capped);
+            CHECK_FALSE(capped);
+            CHECK((r.pool_->spatial_runs() > cleanup_runs) == (threads > 1));
+        }
+        r.export_result(result);
+        return result;
+    }
+
+    static void interrupt_seeding() {
+        BoardSpec s;
+        s.comps = {{"TP1", "A", 2500, 5000}, {"TP1", "B", 17500, 5000}};
+        s.nets = {{"N", {"A-1", "B-1"}}};
+        const Board board = read_dsn(make_dsn(s));
+        RouterOptions o;
+        o.grid_um = 50;
+        o.threads = 1;
+        GridRouter r(board, detail::with_margin(o), o);
+        RouteResult result;
+        REQUIRE(r.prepare_for_test(result));
+        auto& cx = r.ctx_.front();
+        r.states_[0].unreachable = {0, 1};
+        r.opt_.cancel_poll_ms = 0;
+        bool stopped_in_seed = false;
+        r.opt_.cancel = [&] {
+            stopped_in_seed = !cx.marked_terms.empty();
+            return stopped_in_seed;
+        };
+        int reachable = -1;
+        long long used = -1;
+        CHECK_FALSE(r.probe_solo_unroutable(cx, 0, reachable, GridRouter::kSoloProbePerNetBudget, &used));
+        REQUIRE(stopped_in_seed);
+        CHECK(cx.marked_terms.empty());
+        CHECK(used == 0);
+        CHECK(reachable == -1);
+        CHECK(r.states_[0].unreachable == std::vector<uint8_t>{0, 0});
+    }
+
+    static void heuristic_cache() {
+        BoardSpec s;
+        s.w = 8000;
+        s.h = 6000;
+        s.comps = {{"SMD1", "A", 1500, 3000}, {"SMD1", "B", 6500, 3000}};
+        s.nets = {{"N", {"A-1", "B-1"}}};
+        const Board board = read_dsn(make_dsn(s));
+        RouterOptions o;
+        o.parallel_astar = true;
+        o.grid_um = 100;
+        o.threads = 2;
+        GridRouter r(board, detail::with_margin(o), o);
+        RouteResult result;
+        REQUIRE(r.prepare_for_test(result));
+        auto& cx = r.ctx_.front();
+        r.mark_net_terms(cx, 0);
+        const int x = r.nx_ / 2, y = r.ny_ / 2;
+        const int goal = static_cast<int>(r.idx(0, x, y));
+        const int via = static_cast<int>(r.idx(1, x, y));
+        const int other = goal + 1;
+        GridRouter::set_flag(cx, cx.marked_goals, goal, GridRouter::kFlagGoal);
+        auto activate = [&](int source, bool fine) {
+            ++cx.search_gen;
+            return r.activate_coarse_heuristic(cx, 0, {source}, x - 2, y - 2, x + 2, y + 2, fine);
+        };
+        r.hard_ = false;
+        r.pres_ = 1.0f;
+        REQUIRE(activate(via, true));
+        REQUIRE(cx.fheur.exhausted());
+        const auto first = cx.heur_expansions;
+        REQUIRE(first > 0);
+        r.add_history(goal, 1.0f);
+        r.grid_stamp_.flush();
+        REQUIRE(activate(via, true));
+        CHECK(r.monotonic_heur_hits() == 1);
+        CHECK(cx.heur_expansions == first);
+        r.add_history(goal, -1.0f);
+        r.grid_stamp_.flush();
+        REQUIRE(activate(via, true));
+        CHECK(cx.heur_expansions > first);
+        CHECK(r.monotonic_heur_hits() == 1);
+
+        // A barred cell is reachable only when the fine field marks it as a source.
+        r.mark_net_terms(cx, 0);
+        r.begin_forbid(cx);
+        cx.forbid.mut_idx(other) = cx.forbid_gen;
+        cx.forbid_any = true;
+        REQUIRE(activate(via, true));
+        REQUIRE(cx.fheur.exhausted());
+        CHECK_FALSE(std::isfinite(cx.fheur.lookup(0, x + 1, y)));
+        const auto before_change = cx.heur_expansions;
+        REQUIRE(activate(other, true));
+        CHECK(cx.heur_expansions > before_change);
+        CHECK(std::isfinite(cx.fheur.lookup(0, x + 1, y)));
+        cx.forbid_on = false;
+
+        // A neighboring margin cell adds a soft via penalty. The hard exact
+        // check sees no copper there and permits the same via at normal cost.
+        r.add_count_m(other, other, x + 1, y, 1);
+        r.grid_stamp_.flush();
+        r.soft_margin_on_ = true;
+        REQUIRE(activate(via, true));
+        const float soft = cx.fheur.settled_distance(1, x, y);
+        REQUIRE(r.via_check(cx, 0, x, y) > 0);
+        r.soft_margin_on_ = false;
+        r.hard_ = true;
+        REQUIRE(activate(via, true));
+        CHECK(r.via_check(cx, 0, x, y) == 0);
+        CHECK(cx.fheur.settled_distance(1, x, y) < soft);
+
+        REQUIRE(activate(via, false));
+        REQUIRE(cx.heur_mono_valid);
+        REQUIRE(cx.fheur_mono_valid);
+        r.mark_net_terms(cx, 0);
+        CHECK_FALSE(cx.heur_mono_valid);
+        CHECK_FALSE(cx.fheur_mono_valid);
+    }
+
     static void check() {
         Board board;
         RouterOptions options;
@@ -157,6 +316,72 @@ struct PhaseProfileTest {
 };
 
 }  // namespace kr::grid_router
+
+TEST_CASE("ccd_domains: cleanup, layer changes and second chance retries reach spatial dispatch", "[ccd_domains][router]") {
+    for (bool retry : {false, true}) {
+        BoardSpec s;
+        s.w = 21000;
+        s.h = 56000;
+        s.layers = retry ? 1 : 2;
+        s.width = 200;
+        s.with_via = !retry;
+        std::ostringstream walls;
+        if (retry) {
+            // The diagonal beside the wide track clears its vertices but fails
+            // reverse clearance, as in the diagonal reverse-conflict fixture.
+            s.extra_library =
+                " (image P (pin Small 1 0 0)) (padstack Small (shape (circle F.Cu 250)) (attach off))"
+                " (image W (pin Tiny 1 0 0)) (padstack Tiny (shape (circle F.Cu 60)) (attach off))";
+            s.classes = " (class hv W0 W1 W2 W3 (rule (width 200) (clearance 438)))";
+        } else {
+            // Every front-layer route must use two vias.
+            walls << " (keepout \"\" (polygon F.Cu 0 9500 -10 11500 -10 11500 56010 9500 56010))";
+        }
+        for (int i = 0; i < 4; ++i) {
+            const auto id = std::to_string(i);
+            const double y = i * 14000.0;
+            if (retry) {
+                auto wall = [&](int x0, int y0, int x1, int y1) {
+                    walls << " (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y + y0 << " " << x1 << " " << y + y0
+                          << " " << x1 << " " << y + y1 << " " << x0 << " " << y + y1 << "))";
+                };
+                wall(-10, 6400, 17200, 7600);
+                wall(18750, 8850, 21010, 12600);
+                s.comps.push_back({"P", "A" + id, 2000, y + 5000});
+                s.comps.push_back({"P", "B" + id, 2000, y + 9000});
+                s.comps.push_back({"W", "C" + id, 18000, y + 5800});
+                s.comps.push_back({"W", "D" + id, 18000, y + 7000});
+                s.comps.push_back({"W", "E" + id, 18000, y + 8200});
+                s.nets.push_back({"W" + id, {"C" + id + "-1", "D" + id + "-1", "E" + id + "-1"}});
+            } else {
+                s.comps.push_back({"SMD1", "A" + id, 2000, y + 7000});
+                s.comps.push_back({"SMD1", "B" + id, 19000, y + 7000});
+            }
+            s.nets.push_back({"N" + id, {"A" + id + "-1", "B" + id + "-1"}});
+        }
+        s.extra_structure = walls.str();
+        const Board b = read_dsn(make_dsn(s));
+        const auto one = kr::grid_router::PhaseProfileTest::spatial_passes(b, 1, retry);
+        const auto many = kr::grid_router::PhaseProfileTest::spatial_passes(b, 4, retry);
+        RouterOptions verify;
+        verify.edge_clearance_um = 300;
+        REQUIRE(verify_routes(b, many, verify).empty());
+        for (std::size_t n = 0; n < b.nets.size(); ++n)
+            if (many.nets[n].complete()) CHECK(krtest::copper_connected(b, many, static_cast<int>(n)));
+        std::ostringstream a, c;
+        write_ses(a, b, one, "spatial", "spatial.dsn");
+        write_ses(c, b, many, "spatial", "spatial.dsn");
+        CHECK(a.str() == c.str());
+    }
+}
+
+TEST_CASE("prune unroutable: terminal seeding observes cancellation", "[router][prune_unroutable]") {
+    kr::grid_router::PhaseProfileTest::interrupt_seeding();
+}
+
+TEST_CASE("heuristic: a real history change reuses the fine field only on a cost increase", "[heuristic]") {
+    kr::grid_router::PhaseProfileTest::heuristic_cache();
+}
 
 TEST_CASE("phase memory and attempts combine worker data and reset at close", "[phase-telemetry]") {
     kr::grid_router::PhaseProfileTest::check();

@@ -744,8 +744,8 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
     out.ok = !out.partial;
 }
 
-void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
-                   KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
+void match_lengths(const RoutingPlan& plan, const LengthMatchStageParams& p, PlanStageContext& ctx,
+                   const NativePlanInputs& inputs, KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
     LengthMatchOptions opt;
     opt.mode = p.time_matching ? LengthMatchMode::Time : LengthMatchMode::Length;
     opt.kicad_pro_json = inputs.project;
@@ -766,6 +766,14 @@ void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const
         g.max_diff_ps = spec.max_diff_ps;
         opt.groups.push_back(std::move(g));
     }
+    if (opt.groups.empty() &&
+        (!plan.xsignals.empty() || !plan.xsignal_groups.empty() || !plan.xsignal_discoveries.empty())) {
+        XSignalConfig xcfg;
+        xcfg.xsignals = plan.xsignals;
+        xcfg.groups = plan.xsignal_groups;
+        xcfg.discoveries = plan.xsignal_discoveries;
+        opt.xsignal_config = std::move(xcfg);
+    }
     const auto result = match_board_lengths(pcb, &inputs.rules, opt);
     if (result.groups.empty()) throw std::invalid_argument("No length groups on this board.");
     for (const auto& group : result.groups) {
@@ -775,6 +783,8 @@ void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const
         for (const auto& m : group.members) {
             if (m.status == "unrouted" || m.status == "shortfall")
                 throw std::invalid_argument(group.name + ": " + m.name + " " + m.status);
+            // Named paths have independent budgets. The xSignal audit checks each path, pair and group.
+            if (opt.xsignal_config) continue;
             const bool outside = time_mode
                 ? std::abs(m.achieved_delay_ps - group.target_delay_ps) > group.tolerance_ps + 1e-6
                 : std::abs(m.achieved_length_um - group.target_length_um) > group.tolerance_um + 1e-3;
@@ -1208,8 +1218,8 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
     }
 }
 
-void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
-                        Names& keep, std::string& text, PlanStageOutcome& out) {
+void apply_native_stage(const RoutingPlan& plan, const PlanStage& stage, PlanStageContext& ctx,
+                        const NativePlanInputs& inputs, Names& keep, std::string& text, PlanStageOutcome& out) {
     if (stage.kind == PlanStageKind::Escape || stage.kind == PlanStageKind::Verify) return;
     auto any = [](const auto& removed) { return std::any_of(removed.begin(), removed.end(), [](auto r) { return r != 0; }); };
     if (any(ctx.result.fixed_wire_removed) || any(ctx.result.fixed_via_removed))
@@ -1220,7 +1230,7 @@ void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const Nat
         route_pairs(std::get<DiffPairsStageParams>(stage.params), ctx, inputs, pcb, keep, out);
         text = std::move(pcb.raw_text);
     } else if (stage.kind == PlanStageKind::LengthMatch) {
-        match_lengths(std::get<LengthMatchStageParams>(stage.params), ctx, inputs, pcb, keep, out);
+        match_lengths(plan, std::get<LengthMatchStageParams>(stage.params), ctx, inputs, pcb, keep, out);
         text = std::move(pcb.raw_text);
     } else {
         text = export_tracks(ctx, pcb, InputCopper(inputs.pcb), keep);

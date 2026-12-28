@@ -88,6 +88,7 @@ AUDITS = {
                          ("gate_loop_hazards", "impedance_deviations", "reference_splits", "return_via_findings")),
     "tool_access": ("Tool access", ("findings",)),
     "via_stubs": ("Via stubs", ("exceeded",)),
+    "xsignals": ("Named xSignals", ("findings",)),
 }
 # Parts of the audit file that are not an audit of the board, or that the record gives elsewhere.
 NOT_AUDITS = {
@@ -196,7 +197,7 @@ def rules_section(stem, run, audit):
     nets = {c["name"]: c["matched_net_count"] for c in coverage.get("net_classes", [])}
     classes = {c.get("name", "?"): c for c in (project.get("net_settings") or {}).get("classes") or []}
     notes = []
-    kr.project_rules(stem + ".kicad_pcb", notes)
+    kr.project_rules(stem + ".kicad_pcb", notes, for_routing=False)
     return {
         "used_by_router": list(run["rule_options"]),
         "net_classes": [{"name": name, "nets": nets.get(name),

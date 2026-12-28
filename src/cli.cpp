@@ -16,6 +16,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <initializer_list>
+#include <iostream>
 #include <locale>
 #include <map>
 #include <memory>
@@ -41,6 +43,8 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/em3d_contract.hpp"
+#include "kr/em3d_regime.hpp"
 #include "kr/footprint_gen.hpp"
 #include "kr/fdtd_discontinuity_extract.hpp"
 #include "kr/package_3d.hpp"
@@ -99,6 +103,7 @@
 #include "pour_cost.hpp"
 #include "preflight.hpp"
 #include "route_quality.hpp"
+#include "strict_json.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -114,6 +119,10 @@ namespace fs = std::filesystem;
 
 namespace kr {
 
+namespace detail {
+std::string em_cutout_html(std::string_view json);
+}
+
 namespace {
 
 const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerated heterogeneous routing for KiCad
@@ -122,6 +131,8 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute session [idle_timeout_ms]
   hyperroute --doctor[=json]
+  hyperroute --sim-triage BOARD.kicad_pcb [text|json|html] < request.json
+  hyperroute --pcb-in BOARD.kicad_pcb --sim-triage REQUEST.json [text|json|html]
   hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --board-facts [--] FILE
@@ -176,6 +187,8 @@ Usage:
   hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
              [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --fdtd-extract spec.json --output out.s2p
+  hyperroute --pcb-in board.kicad_pcb --em-cutout request.json [--report cutout.json]
+             [--report-html cutout.html]
   hyperroute --pcb-in board.kicad_pcb --extract-pex out.spice [--pex-fmax-mhz N]
              [--pex-nets LIST]... [--pex-reduce-r-ohm N] [--pex-reduce-tau-ps N]
              [--pex-no-coupling] [--report manifest.json]
@@ -292,6 +305,8 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
+  --xsignals FILE        load named xSignals, groups, and discovery specs from JSON for
+                         --match-lengths or --audit-board (implies --audit-board with --pcb-in)
   --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
@@ -707,6 +722,8 @@ Options:
                          --pcb-out) or backward (board to schematic, writes --sch-out or in place).
                          Write every added, removed or modified net and footprint as JSON.
   --fdtd-extract FILE    Compare board launches with a straight control. Write Touchstone and JSON.
+  --em-cutout FILE       Read a cutout request in integer nm. Export 3D EM geometry from --pcb-in
+                         to --report or stdout. Use --report-html for the offline 2D and 3D viewer.
   --extract-pex FILE     Extract post-layout parasitic R, L and C networks from --pcb-in or
                          --input (.kicad_pcb) to a SPICE .subckt file (plan item 403).
                          Write the JSON manifest to --report or stdout.
@@ -722,6 +739,8 @@ Options:
 )" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
   --spice-max-points N   Retain waveform extrema in at most N rows (default 200000).
   --spice-tune SPEC      Search ref,series,min,max,metric,node,target with E12, E24 or E96.
+  --sim-triage FILE      Select a simulation method and estimate serial sweep costs. With --pcb-in,
+                         FILE is the JSON request. Otherwise FILE is the board and stdin supplies JSON.
   --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
   --spice-engine NAME    Select native (default) or ngspice. Only ngspice supports .sp, .pz and .disto.
   --spice-schematic FILE Read the circuit from a KiCad schematic.
@@ -2988,6 +3007,119 @@ std::string explain_text(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
+// Accept the package's request object verbatim. Keep dimensions integral until the
+// conversion to the native board units. Never ignore a misspelled optional field.
+Em3dCutout em_request(std::string_view text) {
+    using Json = detail::JsonValue;
+    Json root;
+    std::string error;
+    if (!detail::StrictJsonParser(text).parse(root, error))
+        throw std::invalid_argument("em.request_invalid: " + error);
+    auto fields = [](const Json& value, std::initializer_list<std::string_view> names) {
+        if (value.kind != Json::Kind::Object) throw std::invalid_argument("em.request_invalid");
+        for (const auto& [key, field] : value.obj_val)
+            if (std::find(names.begin(), names.end(), key) == names.end())
+                throw std::invalid_argument("em.request_invalid: unknown field " + key);
+    };
+    auto get = [](const Json& value, const char* key) -> const Json& {
+        static const Json missing;
+        const auto it = value.obj_val.find(key);
+        return it == value.obj_val.end() ? missing : it->second;
+    };
+    auto um = [](const Json& value) {
+        if (!value.is_int || std::abs(value.num_val) > 9007199254740991.0)
+            throw std::invalid_argument("em.dimension_invalid");
+        const double result = static_cast<double>(value.int_val) / 1000;
+        if (std::llround(result * 1000) != value.int_val) throw std::invalid_argument("em.dimension_invalid");
+        return result;
+    };
+    auto pad = [&](const Json& value) {
+        fields(value, {"ref", "number"});
+        const auto& number = get(value, "number");
+        if (value.obj_val.contains("number") && number.kind != Json::Kind::String)
+            throw std::invalid_argument("em.request_invalid: pad number must be a string");
+        return Em3dPadRef{get(value, "ref").str_val, number.str_val};
+    };
+    auto terminal = [&](const Json& value, const char* code) {
+        if (get(value, "pad").kind != Json::Kind::Object) throw std::invalid_argument(code);
+        fields(value, {"pad", "layer", "net"});
+        return Em3dTerminal{pad(get(value, "pad")), get(value, "layer").str_val, get(value, "net").str_val};
+    };
+    fields(root, {"box_nm", "pads", "margin_nm", "boundary_padding_nm", "plating_nm", "ports"});
+    Em3dCutout request;
+    const auto& box = get(root, "box_nm");
+    if (box.kind != Json::Kind::Null) {
+        const auto& b = box.arr_val;
+        if (b.size() != 4) throw std::invalid_argument("em.region_invalid");
+        request.box_um = Box{um(b[0]), um(b[1]), um(b[2]), um(b[3])};
+    }
+    if (root.obj_val.contains("pads")) {
+        const auto& pads = get(root, "pads");
+        if (pads.kind != Json::Kind::Array) throw std::invalid_argument("em.region_invalid");
+        for (const auto& item : pads.arr_val) request.pads.push_back(pad(item));
+    }
+    if (root.obj_val.contains("margin_nm")) request.margin_um = um(get(root, "margin_nm"));
+    if (root.obj_val.contains("boundary_padding_nm")) request.boundary_padding_um = um(get(root, "boundary_padding_nm"));
+    const auto& plating = get(root, "plating_nm");
+    if (plating.kind != Json::Kind::Null) request.plating_um = um(plating);
+    for (const auto& port : get(root, "ports").arr_val) {
+        fields(port, {"name", "signal", "return"});
+        request.ports.push_back({get(port, "name").str_val,
+                                 terminal(get(port, "signal"), "em.port_signal_missing"),
+                                 terminal(get(port, "return"), "em.port_return_missing")});
+    }
+    return request;
+}
+
+int run_em_cutout(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    std::map<std::string, std::string> files;
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        const auto& key = args[i];
+        if ((key != "--pcb-in" && key != "--em-cutout" && key != "--report" && key != "--report-html") ||
+            i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with('-') ||
+            !files.emplace(key, args[i + 1]).second) {
+            err << "error: invalid or repeated option for --em-cutout: " << key << '\n';
+            return kExitUsage;
+        }
+    }
+    const auto& pcb = files["--pcb-in"];
+    const auto& spec = files["--em-cutout"];
+    const auto& report = files["--report"];
+    const auto& html = files["--report-html"];
+    if (lower_extension(pcb) != ".kicad_pcb" || spec.empty()) {
+        err << "error: use --pcb-in BOARD.kicad_pcb --em-cutout REQUEST.json\n";
+        return kExitUsage;
+    }
+    std::vector<fs::path> paths{pcb, spec, fs::path(pcb).replace_extension(".kicad_pro"),
+                                fs::path(pcb).replace_extension(".kicad_dru")};
+#ifdef _WIN32
+    if (report.ends_with('.') || report.ends_with(' ') || html.ends_with('.') || html.ends_with(' ')) {
+        err << "error: report paths must not end with a period or space on Windows\n";
+        return kExitUsage;
+    }
+#endif
+    if (!report.empty() && !html.empty() && same_output_name(report, html)) {
+        err << "error: --report and --report-html must use different paths\n";
+        return kExitUsage;
+    }
+    if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+    paths.emplace_back(report);
+    if (!check_no_path_alias(html, "--report-html", paths, err)) return kExitUsage;
+    paths.emplace_back(html);
+    try {
+        const auto request = em_request(read_file(spec));
+        const auto json = export_em3d_cutout(read_file(pcb), request);
+        if (!html.empty() && !write_atomic_bytes(html, detail::em_cutout_html(json), paths, "EM viewer", err))
+            return kExitError;
+        if (report.empty()) out << json;
+        else if (!write_atomic_bytes(report, json, paths, "EM cutout", err)) return kExitError;
+        return kExitOk;
+    } catch (const std::exception& e) {
+        err << "error: --em-cutout: " << e.what() << '\n';
+        return kExitError;
+    }
+}
+
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
                  bool order, const std::string& plan, const std::string& part_data_path,
                  const std::string& report, const std::string& html,
@@ -3496,6 +3628,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
         if (a == "--certify-gerber-netlist") {
             if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
                 err << "error: use --certify-gerber-netlist with one manifest\n";
@@ -3542,6 +3675,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitError;
             }
         }
+        if (a == "--em-cutout") return run_em_cutout(args, out, err);
         if (a == "--fdtd-extract") {
             std::map<std::string, std::string> files;
             for (std::size_t i = 0; i + 1 < args.size(); i += 2) files.emplace(args[i], args[i + 1]);
@@ -3593,6 +3727,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool route_surface = false;
     std::string surface_conflict;
     std::string copper_overlap_path;
+    std::string xsignals_path;
     std::string tool_access_path;
     std::string feedback_path;
     AssemblyVariantOptions assembly;
@@ -3916,6 +4051,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
+        if (a == "--xsignals") {
+            if (!xsignals_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --xsignals\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            xsignals_path = args[++i];
+            list_file_inputs.emplace_back(xsignals_path);
+            continue;
+        }
         if (a == "--net-bounds" || a == "--insulation-domains" || a == "--density-profile" || a == "--copper-overlap") {
             auto& path = a == "--density-profile"     ? density_path
                          : a == "--net-bounds"        ? bounds_path
@@ -6246,6 +6392,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             << " requires a read-only assembly audit\n";
         return kExitUsage;
     }
+    if (!xsignals_path.empty() && match_lengths_file.empty()) audit_board_flag = true;
     const bool audit_uses_part_data =
         !native.cache.empty() && native.pair.empty() && !native.infer && !native.preflight &&
         native.groups.empty() && !native.checks_swap() && dc_cases_file.empty() && !pcb_in.empty() &&
@@ -6703,6 +6850,37 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (emc_profile_override) {
         cli_emc_options.profile = *emc_profile_override;
+    }
+
+    XSignalConfig xsignals_cfg;
+    if (!xsignals_path.empty()) {
+        if (match_lengths_file.empty() && pcb_in.empty()) {
+            err << "error: --xsignals requires --pcb-in or --match-lengths\n";
+            return kExitUsage;
+        }
+        if (!length_group_args.empty()) {
+            err << "error: specify --xsignals or --length-group for a single tuning pass\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(xsignals_path, "--xsignals",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  emc_json_path, emc_html_path, save_plan_file, plan_report_path,
+                                  length_report}, err)) return kExitUsage;
+        try {
+            std::vector<std::string> xerrs;
+            if (!parse_xsignal_config_json(read_file(xsignals_path), xsignals_cfg, xerrs)) {
+                err << "error: --xsignals '" << xsignals_path << "': "
+                    << (xerrs.empty() ? "invalid xSignal JSON" : xerrs.front()) << "\n";
+                return kExitUsage;
+            }
+            if (xsignals_cfg.empty()) {
+                err << "error: --xsignals requires at least one path, group or discovery\n";
+                return kExitUsage;
+            }
+        } catch (const std::exception& e) {
+            err << "error: --xsignals '" << xsignals_path << "': " << e.what() << "\n";
+            return fail("input.read", xsignals_path, e.what());
+        }
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (ipc_density_override && gen_footprint_spec.empty()) {
@@ -7386,6 +7564,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         LengthMatchOptions lm_opts;
         lm_opts.mode = time_matching ? LengthMatchMode::Time : LengthMatchMode::Length;
+        if (!xsignals_cfg.empty()) lm_opts.xsignal_config = xsignals_cfg;
         for (const auto& spec_arg : length_group_args) {
             if (!spec_arg.empty() && spec_arg[0] == '@') {
                 std::ifstream jf(fs::path(spec_arg.substr(1)), std::ios::binary);
@@ -8570,6 +8749,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.copper_overlap = std::move(copper_overlap);
         } else if (parsed_plan && !parsed_plan->copper_overlap.empty()) {
             uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
+        }
+        if (!xsignals_cfg.empty()) {
+            uopt.board_audit.xsignals = xsignals_cfg.xsignals;
+            uopt.board_audit.xsignal_groups = xsignals_cfg.groups;
+            uopt.board_audit.xsignal_options.discoveries = xsignals_cfg.discoveries;
+        } else if (parsed_plan) {
+            uopt.board_audit.xsignals = parsed_plan->xsignals;
+            uopt.board_audit.xsignal_groups = parsed_plan->xsignal_groups;
+            uopt.board_audit.xsignal_options.discoveries = parsed_plan->xsignal_discoveries;
         }
         if (parsed_plan) {
             uopt.board_audit.si.gate_loops = parsed_plan->gate_loops;
@@ -9809,6 +9997,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     uopt.board_audit.copper_overlap = std::move(copper_overlap);
                 } else if (parsed_plan && !parsed_plan->copper_overlap.empty()) {
                     uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
+                }
+                if (!xsignals_cfg.empty()) {
+                    uopt.board_audit.xsignals = xsignals_cfg.xsignals;
+                    uopt.board_audit.xsignal_groups = xsignals_cfg.groups;
+                    uopt.board_audit.xsignal_options.discoveries = xsignals_cfg.discoveries;
+                } else if (parsed_plan) {
+                    uopt.board_audit.xsignals = parsed_plan->xsignals;
+                    uopt.board_audit.xsignal_groups = parsed_plan->xsignal_groups;
+                    uopt.board_audit.xsignal_options.discoveries = parsed_plan->xsignal_discoveries;
                 }
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;

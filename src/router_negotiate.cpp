@@ -2739,6 +2739,29 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     const std::size_t np = p.terms.size();
     if (st.unreachable.size() != np) st.unreachable.assign(np, 0);
 
+    // Limit setup separately from BFS pops. Count pad records, terminal
+    // cells and routed nodes before allocating per-cell scratch. One pop can
+    // examine many neighbors, so allow 64 input records per expansion.
+    auto interrupted = [&] {
+        std::fill(st.unreachable.begin(), st.unreachable.end(), uint8_t{0});
+        return false;
+    };
+    if (exp_budget <= 0 || out_of_time()) return interrupted();
+    const auto cap = static_cast<std::size_t>(kSoloProbePerNetBudget);
+    std::size_t left = std::min(cap, static_cast<std::size_t>(std::min(exp_budget, kSoloProbePerNetBudget)) * 64);
+    if (np > left) return interrupted();
+    left -= np;
+    for (std::size_t k = 0; k < np; ++k) {
+        if (p.terms[k].size() > left || ((k & 255) == 0 && out_of_time())) return interrupted();
+        left -= p.terms[k].size();
+    }
+    for (const auto& c : st.conns) {
+        if (c.nodes.size() > left || out_of_time()) return interrupted();
+        left -= c.nodes.size();
+    }
+    std::size_t inputs = 0;
+    auto stop_setup = [&] { return (++inputs & 255) == 0 && out_of_time(); };
+
     const bool groups = p.group.size() == np;
     auto group_rep = [&](std::size_t k) -> std::size_t {
         return (groups && p.group[k] >= 0) ? static_cast<std::size_t>(p.rep[k]) : k;
@@ -2758,7 +2781,6 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     // checking and appending each existing-copper group's terminal list at most once.
     std::vector<uint8_t> joined_any(np, 0);
     std::vector<uint8_t> rep_joined(np, 0);
-    std::vector<int> target_nodes;
     if (st.conns.empty()) {
         const std::size_t root = valid_pads.front();
         joined_any[root] = 1;
@@ -2766,13 +2788,17 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
     } else {
         RouteMap<int, uint8_t> copper_nodes;
         for (const auto& c : st.conns)
-            for (int nd : c.nodes) copper_nodes[nd] = 1;
+            for (int nd : c.nodes) {
+                if (stop_setup()) return interrupted();
+                copper_nodes[nd] = 1;
+            }
         std::vector<uint8_t> rep_checked(np, 0);
         for (std::size_t k : valid_pads) {
             const std::size_t rep = group_rep(k);
             if (!rep_checked[rep]) {
                 rep_checked[rep] = 1;
                 for (int nd : p.terms[rep]) {
+                    if (stop_setup()) return interrupted();
                     if (copper_nodes.count(nd)) {
                         rep_joined[rep] = 1;
                         break;
@@ -2781,7 +2807,6 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
             }
             if (rep_joined[rep]) joined_any[k] = 1;
         }
-        for (const auto& c : st.conns) target_nodes.insert(target_nodes.end(), c.nodes.begin(), c.nodes.end());
     }
     if (groups) {
         // Propagate joined_any to every pad in a joined existing-copper group without re-appending
@@ -2789,14 +2814,6 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         for (std::size_t k = 0; k < np; ++k)
             if (p.group[k] >= 0 && rep_joined[static_cast<std::size_t>(p.rep[k])]) joined_any[k] = 1;
     }
-    for (std::size_t rep = 0; rep < np; ++rep) {
-        if (!rep_joined[rep]) continue;
-        const auto& gt = p.terms[rep];
-        target_nodes.insert(target_nodes.end(), gt.begin(), gt.end());
-    }
-    std::sort(target_nodes.begin(), target_nodes.end());
-    target_nodes.erase(std::unique(target_nodes.begin(), target_nodes.end()), target_nodes.end());
-
     // Partition all unjoined valid pads into distinct existing-copper group components in O(P)
     // time via direct representative-to-component lookup.
     // Component 0 is the current routed tree (or root pad/group when st.conns is empty);
@@ -2824,11 +2841,6 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         reachable_conns = st.routed;
         return true;
     }
-    if (exp_budget <= 0 || out_of_time()) {
-        for (std::size_t k : unjoined_valid) st.unreachable[k] = 0;
-        return false;
-    }
-
     // Bounded conservative multi-component static BFS:
     // - Ignores dynamic occupancy, forbid/corridors, own-via spacing, and path-dependent
     //   recent_via_near(), so competing via arrivals can never mask a statically legal route.
@@ -2872,12 +2884,27 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         cx.search_gen = 1;
     }
     const uint32_t gen = cx.search_gen;
-    mark_net_terms(cx, net);
+    // Mark terminals during the interruptible seed traversal, instead of
+    // walking every terminal a second time in mark_net_terms().
+    clear_flag(cx, cx.marked_terms, kFlagTerm);
+    clear_flag(cx, cx.marked_necks, kFlagNeck);
+    clear_own_sites(cx);
+    cx.hcache_valid = cx.heur_mono_valid = cx.fheur_mono_valid = false;
+    if (p.has_neck) mark_neck_zone(cx, net);
+    auto clear_probe_marks = [&] {
+        clear_flag(cx, cx.marked_terms, kFlagTerm);
+        clear_flag(cx, cx.marked_necks, kFlagNeck);
+    };
 
     std::vector<std::vector<int>> queues(static_cast<std::size_t>(num_comps));
     std::vector<std::size_t> q_head(static_cast<std::size_t>(num_comps), 0);
-    auto seed_comp = [&](int cid, const std::vector<int>& nodes) {
+    auto seed_comp = [&](int cid, const std::vector<int>& nodes, bool terminal) {
         for (int nd : nodes) {
+            if (stop_setup()) {
+                clear_probe_marks();
+                return false;
+            }
+            if (terminal) set_flag(cx, cx.marked_terms, nd, kFlagTerm);
             NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(nd));
             if (nr.seen == gen) {
                 uf_unite(nr.parent, cid);
@@ -2887,10 +2914,15 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
                 queues[static_cast<std::size_t>(cid)].push_back(nd);
             }
         }
+        return true;
     };
-    seed_comp(0, target_nodes);
+    // The generation mark deduplicates nodes without a bulk copy or sort.
+    for (const auto& c : st.conns)
+        if (!seed_comp(0, c.nodes, false)) return interrupted();
+    for (std::size_t rep = 0; rep < np; ++rep)
+        if (rep_joined[rep] && !seed_comp(0, p.terms[rep], true)) return interrupted();
     for (std::size_t j = 0; j < unjoined_reps.size(); ++j)
-        seed_comp(static_cast<int>(j) + 1, group_terms(unjoined_reps[j]));
+        if (!seed_comp(static_cast<int>(j) + 1, group_terms(unjoined_reps[j]), true)) return interrupted();
 
     // Compact round-robin list of components with nonempty queues (preserves deterministic order).
     std::vector<int> active_comps;
@@ -3020,8 +3052,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         active_comps.resize(write);
     }
 
-    clear_flag(cx, cx.marked_terms, kFlagTerm);
-    clear_flag(cx, cx.marked_necks, kFlagNeck);
+    clear_probe_marks();
     if (exp_used) *exp_used = probe_exp;
     if (comp_visits) *comp_visits = visits;
 
@@ -3159,47 +3190,37 @@ bool GridRouter::settle_with_rollback_fallback(Ctx& cx, const std::vector<int>& 
     const long long final_routed = total_routed();
     const bool consider_rb = !rb_states.empty() &&
                              (final_routed < rb_routed || (final_routed == rb_routed && last_conflicts > rb_conflicts));
-    if (consider_rb && rb_conflicts > last_conflicts) {
-        // Saved snapshot has strictly more conflicts than the final pass (whether last_conflicts
-        // is 0 or > 0): settle the lower-conflict final pass first, then settle rb_states and keep
-        // whichever legal conflict-free result routes more connections.
-        hard_ = true;
-        pres_ = 0.0f;
-        settle_conflicts(cx, order, t);
-        const bool final_clean =
-            std::none_of(net_conflicts_.begin(), net_conflicts_.end(), [](int c) { return c > 0; });
-        const long long settled_final_routed = total_routed();
-        if (final_clean && rb_routed <= settled_final_routed) return true;
-
-        const std::vector<NetState> settled_final_states = states_;
-        const std::vector<int> settled_final_conflicts = net_conflicts_;
-        const EndgameTally settled_final_t = t;
-
-        restore_all_states(rb_states);
-        check_maps();
-        EndgameTally rb_t;
-        settle_conflicts(cx, order, rb_t);
-        const bool rb_clean =
-            std::none_of(net_conflicts_.begin(), net_conflicts_.end(), [](int c) { return c > 0; });
-        const long long rb_settled_routed = total_routed();
-        if (rb_clean && (!final_clean || rb_settled_routed > settled_final_routed)) {
-            t = rb_t;
-            return false;
-        }
-        restore_all_states(settled_final_states);
-        net_conflicts_ = settled_final_conflicts;
-        t = settled_final_t;
-        check_maps();
-        return true;
-    }
-    if (consider_rb) {
-        restore_all_states(rb_states);
-        check_maps();
-    }
     hard_ = true;
     pres_ = 0.0f;
     settle_conflicts(cx, order, t);
-    return false;
+    if (!consider_rb) return true;
+
+    // A single conflicted net can lose several connections. Compare legal
+    // results even when the saved pass has fewer conflicting nets.
+    const bool final_clean =
+        std::none_of(net_conflicts_.begin(), net_conflicts_.end(), [](int c) { return c > 0; });
+    const long long settled_final_routed = total_routed();
+
+    const std::vector<NetState> settled_final_states = states_;
+    const std::vector<int> settled_final_conflicts = net_conflicts_;
+    const EndgameTally settled_final_t = t;
+
+    restore_all_states(rb_states);
+    check_maps();
+    EndgameTally rb_t;
+    settle_conflicts(cx, order, rb_t);
+    const bool rb_clean =
+        std::none_of(net_conflicts_.begin(), net_conflicts_.end(), [](int c) { return c > 0; });
+    const long long rb_settled_routed = total_routed();
+    if (rb_clean && (!final_clean || rb_settled_routed > settled_final_routed)) {
+        t = rb_t;
+        return false;
+    }
+    restore_all_states(settled_final_states);
+    net_conflicts_ = settled_final_conflicts;
+    t = settled_final_t;
+    check_maps();
+    return true;
 }
 
 bool GridRouter::probe_prune_ripup_cap_for_test(RouteResult& res, std::vector<int>& cap_pass_out) {
@@ -3334,7 +3355,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<int> fail_streak(opt_.prune_unroutable ? plans_.size() : 0, 0);
     std::vector<int> fail_whole_ripups(opt_.prune_unroutable ? plans_.size() : 0, 0);
     std::vector<int> prune_conflict_streak(opt_.prune_unroutable ? plans_.size() : 0, 0);
-    std::vector<uint8_t> pruned_unroutable(opt_.prune_unroutable ? plans_.size() : 0, 0);
+    // A nonnegative count is the pruning proof for this snapshot's pad flags.
+    std::vector<int> rb_reachable, best_reachable;
     std::vector<int> reachable_conns(opt_.prune_unroutable ? plans_.size() : 0, -1);
     std::vector<SoloProbeCache> solo_probe_cache(opt_.prune_unroutable ? plans_.size() : 0);
     cap_whole_ripup_.assign(opt_.prune_unroutable ? plans_.size() : 0, 0);
@@ -3377,7 +3399,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 const std::size_t u = static_cast<std::size_t>(n);
                 const NetState& st = states_[u];
                 if (st.routed < st.connections) {
-                    if (!pruned_unroutable[u]) {
+                    if (reachable_conns[u] < 0) {
                         if (++fail_streak[u] >= kPruneFailThreshold && !solo_probe_cache_matches(solo_probe_cache[u], st) &&
                             solo_probe_budget_left > 0) {
                             int reach = -1;
@@ -3386,9 +3408,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                             const bool pruned = probe_solo_unroutable(cx, n, reach, cap, &used);
                             solo_probe_budget_left = std::max(0LL, solo_probe_budget_left - used);
                             if (pruned) {
-                                pruned_unroutable[u] = 1;
                                 reachable_conns[u] = reach;
-                                ++res.pruned_unroutable_nets;
                                 log("pruned solo-unroutable net " + b_.nets[u].name + " after iteration " +
                                     std::to_string(iter + 1) + " (routed=" + std::to_string(st.routed) + "/" +
                                     std::to_string(st.connections) + ")");
@@ -3476,6 +3496,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 eval_pass_rollback(rb_state, iter, pass_routed, next.size(), conflict_vertices);
             if (act == PassRollbackAction::Rollback) {
                 restore_all_states(rb_states);
+                reachable_conns = rb_reachable;
                 check_maps();
                 for (auto& sc : solo_probe_cache) sc.valid = false;
                 next = rb_next;
@@ -3489,6 +3510,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                     std::to_string(rb_state.rb_routed) + " routed; kept accumulated history)");
                 if (opt_.wide_batch && !pass_interrupted) {
                     best_states = states_;
+                    best_reachable = reachable_conns;
                     saved_best_routed = pass_routed;
                     saved_best_conflicts = next.size();
                     saved_best_vertices = conflict_vertices;
@@ -3496,12 +3518,14 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             } else {
                 if (act == PassRollbackAction::SaveSnapshot && !pass_interrupted) {
                     rb_states = states_;
+                    rb_reachable = reachable_conns;
                     rb_next = next;
                 }
                 if (opt_.wide_batch && !pass_interrupted &&
                     (next.size() < prev_best_conflicts ||
                      (next.size() == prev_best_conflicts && conflict_vertices < prev_best_vertices))) {
                     best_states = states_;
+                    best_reachable = reachable_conns;
                     saved_best_routed = pass_routed;
                     saved_best_conflicts = next.size();
                     saved_best_vertices = conflict_vertices;
@@ -3526,6 +3550,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 since_best = 0;
                 if (opt_.wide_batch && !pass_interrupted) {
                     best_states = states_;
+                    best_reachable = reachable_conns;
                     saved_best_routed = pass_routed;
                     saved_best_conflicts = next.size();
                     saved_best_vertices = conflict_vertices;
@@ -3534,6 +3559,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 best_vertices = conflict_vertices;
                 if (!pass_interrupted) {
                     best_states = states_;
+                    best_reachable = reachable_conns;
                     saved_best_routed = pass_routed;
                     saved_best_conflicts = next.size();
                     saved_best_vertices = conflict_vertices;
@@ -3561,6 +3587,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                  conflict_vertices < saved_best_vertices);
             if (better_stop) {
                 best_states = states_;
+                best_reachable = reachable_conns;
                 saved_best_routed = pass_routed;
                 saved_best_conflicts = next.size();
                 saved_best_vertices = conflict_vertices;
@@ -3616,7 +3643,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 todo.clear();
                 for (int n : order) {
                     const std::size_t u = static_cast<std::size_t>(n);
-                    const bool skip_pruned = pruned_unroutable[u] && reachable_conns[u] >= 0 &&
+                    const bool skip_pruned = reachable_conns[u] >= 0 &&
                                              states_[u].routed >= reachable_conns[u] && !has_conflict[u];
                     if (!skip_pruned) todo.push_back(n);
                 }
@@ -3653,9 +3680,6 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         }
     }
     cap_whole_ripup_.clear();
-    if (res.pruned_unroutable_nets > 0)
-        note(res, "pruned " + std::to_string(res.pruned_unroutable_nets) +
-                      " solo-unroutable nets during negotiation");
     if (res.pass_rollbacks > 0)
         note(res, "rolled back " + std::to_string(res.pass_rollbacks) +
                       " exploding negotiation passes to best prior snapshot");
@@ -3677,6 +3701,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         opt_.wide_batch && !stopped_now && !best_states.empty() && last_conflicts > saved_best_conflicts;
     if (restore_for_stop || restore_for_wide) {
         restore_all_states(best_states);
+        reachable_conns = best_reachable;
         if (restore_for_wide) last_conflicts = saved_best_conflicts;
     }
     soft_margin_on_ = false;
@@ -3698,17 +3723,23 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     pres_ = 0;
     EndgameTally t;
     if (opt_.pass_rollback) {
-        settle_with_rollback_fallback(cx, order, rb_states, rb_state.rb_routed, rb_state.rb_conflicts, last_conflicts, t);
+        if (!settle_with_rollback_fallback(cx, order, rb_states, rb_state.rb_routed, rb_state.rb_conflicts,
+                                           last_conflicts, t))
+            reachable_conns = std::move(rb_reachable);
     } else {
         settle_conflicts(cx, order, t);
     }
+    res.pruned_unroutable_nets = static_cast<int>(
+        std::count_if(reachable_conns.begin(), reachable_conns.end(), [](int count) { return count >= 0; }));
+    if (res.pruned_unroutable_nets > 0)
+        note(res, "pruned " + std::to_string(res.pruned_unroutable_nets) + " solo-unroutable nets during negotiation");
     auto active_recovery_order = [&]() -> std::vector<int> {
         if (!opt_.prune_unroutable || res.pruned_unroutable_nets == 0) return order;
         std::vector<int> filtered;
         filtered.reserve(order.size());
         for (int n : order) {
             const std::size_t u = static_cast<std::size_t>(n);
-            if (pruned_unroutable[u] && reachable_conns[u] >= 0 && states_[u].routed >= reachable_conns[u]) continue;
+            if (reachable_conns[u] >= 0 && states_[u].routed >= reachable_conns[u]) continue;
             filtered.push_back(n);
         }
         return filtered;

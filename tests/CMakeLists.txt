@@ -54,6 +54,7 @@ add_executable(kr_tests
   test_test_point_inserter.cpp
   test_prog_recovery_access.cpp
   test_diff_pair_router.cpp
+  test_diff_pair_concentric.cpp
   test_diff_pair_inspector.cpp
   test_antenna_feed_audit.cpp
   test_diff_channel_audit.cpp
@@ -84,7 +85,9 @@ add_executable(kr_tests
   test_mlcc_charge.cpp
   test_sense_tap.cpp
   test_bypass_reserve.cpp
+  test_xsignal.cpp
   test_length_match.cpp
+  test_strobe_offset_match.cpp
   test_trapezoid_serpentine.cpp
   test_movable_fills.cpp
   test_antipad_sliver_audit.cpp
@@ -262,9 +265,14 @@ add_executable(kr_tests
   test_receiver_noise_inspect.cpp
   test_schematic_sweeps.cpp
   test_em3d_contract.cpp
+  test_em3d_regime.cpp
+  test_em3d_pad_cutout.cpp
+  test_em3d_verify.cpp
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
+  test_sparse_sweep_diag.cpp
+  test_sparse_lu_accelerate.cpp
   test_ibis.cpp
   test_canvas_focus_notes.cpp
   test_dense_hit_picker.cpp
@@ -335,6 +343,50 @@ target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURREN
 include(Catch)
 catch_discover_tests(kr_tests)
 
+if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE_FRAMEWORK)
+  target_compile_definitions(kr_tests PRIVATE KR_TEST_SPICE_ACCELERATE=1)
+  # vecLib reads its thread limit at process startup. Never set it in the solver.
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/accelerate_repeat.cmake" CONTENT [=[
+    execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE os OUTPUT_STRIP_TRAILING_WHITESPACE)
+    foreach(mode IN ITEMS single single default default)
+      if(mode STREQUAL "single")
+        set(setting VECLIB_MAXIMUM_THREADS=1)
+      else()
+        set(setting --unset=VECLIB_MAXIMUM_THREADS)
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "${setting}" KR_ACCELERATE_REPORT=1 "${exe}" "[lu_parity]"
+                      OUTPUT_VARIABLE log RESULT_VARIABLE status)
+      if(NOT status STREQUAL "0")
+        message(FATAL_ERROR "${log}")
+      endif()
+      string(REGEX MATCHALL "LU trial[ 0-9]+" bits "${log}")
+      if(NOT bits)
+        message(STATUS "Accelerate sparse LU unavailable")
+        return()
+      endif()
+      string(REGEX MATCHALL "LU stats[^\n]+" metrics "${log}")
+      message(STATUS "macOS ${os} ${setting} ${metrics}")
+      if(mode STREQUAL "single")
+        if(DEFINED reference AND NOT bits STREQUAL reference)
+          message(FATAL_ERROR "Single-thread Accelerate result bytes differ")
+        endif()
+        set(reference "${bits}")
+      else()
+        if(DEFINED previous AND NOT bits STREQUAL previous)
+          message(STATUS "Accelerate result bytes differ between default runs")
+        endif()
+        if(NOT bits STREQUAL reference)
+          message(STATUS "Default Accelerate result bytes differ from the single-thread result")
+        endif()
+        set(previous "${bits}")
+      endif()
+    endforeach()
+  ]=] @ONLY)
+  add_test(NAME accelerate_repeat COMMAND ${CMAKE_COMMAND} "-Dexe=$<TARGET_FILE:kr_tests>"
+           -P "${CMAKE_CURRENT_BINARY_DIR}/accelerate_repeat.cmake")
+  set_tests_properties(accelerate_repeat PROPERTIES SKIP_REGULAR_EXPRESSION "Accelerate sparse LU unavailable")
+endif()
+
 if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
     ../src/gui_schematic_view.cpp
@@ -369,6 +421,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_live_scene PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 25)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_complex_dru_dsn COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_complex_dru_dsn.py)
   add_test(NAME python_kicad11_differences COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kicad11_differences.py)
   add_test(NAME python_external_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_external_bench.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
@@ -465,6 +518,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_graphic_keepouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_track_arcs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_track_arcs.py)
   set_tests_properties(python_track_arcs PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_concave_pad_dsn COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_concave_pad_dsn.py)
+  set_tests_properties(python_concave_pad_dsn PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 
   # Plan item 361: KiCad finds no dangling track after a job with escape lanes.
   add_test(NAME python_escape_dangling COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_escape_dangling.py)
@@ -503,6 +558,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_reduce_case PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 62 (Selected-pad open explanation, shareable findings, stale revision check, native-fact verifier).
   add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
+  add_test(NAME python_npth_slot_edge_clearance COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_npth_slot_edge_clearance.py)
+  set_tests_properties(python_npth_slot_edge_clearance PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_open_connection_locator COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_open_connection_locator.py)
   # Step S11: pass-by-pass negotiation tail pricing and marginal-yield stop-rule analysis (no KiCad required).
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
@@ -735,4 +792,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_git_history_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_git_history_trace.py)
   add_test(NAME python_kouroute_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kouroute_bench.py)
   add_test(NAME python_circuit_memory COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_circuit_memory.py)
+  # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
+  add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
+  set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_local_circuit_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_llm.py)
 endif()

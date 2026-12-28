@@ -1936,6 +1936,273 @@ void validate_parallel_runs(const ParallelRunSpec& spec, std::vector<PlanValidat
     }
 }
 
+void parse_xsignal_budget(const JsonValue& v, const std::string& path, XSignalBudget& out,
+                          std::vector<PlanValidationError>& errors) {
+    if (v.kind != JsonValue::Kind::Object) {
+        push_err(errors, path, "expected budget object", &v);
+        return;
+    }
+    for (std::size_t i = 0; i < v.obj_keys.size(); ++i) {
+        const auto& k = v.obj_keys[i];
+        const auto& fv = v.obj_vals[i];
+        const auto kp = join_path(path, k);
+        if (k == "min_length_mm") read_opt_double(fv, kp, out.min_length_mm, errors);
+        else if (k == "max_length_mm") read_opt_double(fv, kp, out.max_length_mm, errors);
+        else if (k == "min_delay_ps") read_opt_double(fv, kp, out.min_delay_ps, errors);
+        else if (k == "max_delay_ps") read_opt_double(fv, kp, out.max_delay_ps, errors);
+        else if (k == "group_tolerance_mm") read_opt_double(fv, kp, out.group_tolerance_mm, errors);
+        else if (k == "group_tolerance_ps") read_opt_double(fv, kp, out.group_tolerance_ps, errors);
+        else if (k == "intra_pair_skew_mm") read_opt_double(fv, kp, out.intra_pair_skew_mm, errors);
+        else if (k == "intra_pair_skew_ps") read_opt_double(fv, kp, out.intra_pair_skew_ps, errors);
+        else {
+            push_unknown_key(errors, kp, fv, "xSignal budget key", k,
+                             {"min_length_mm", "max_length_mm", "min_delay_ps", "max_delay_ps",
+                              "group_tolerance_mm", "group_tolerance_ps", "intra_pair_skew_mm", "intra_pair_skew_ps"});
+        }
+    }
+}
+
+void parse_xsignals_array(const JsonValue& arr, std::vector<XSignalSpec>& out,
+                          std::vector<PlanValidationError>& errors) {
+    if (arr.kind != JsonValue::Kind::Array) {
+        push_err(errors, "xsignals", "expected array", &arr);
+        return;
+    }
+    for (std::size_t i = 0; i < arr.arr_val.size(); ++i) {
+        const auto& obj = arr.arr_val[i];
+        const auto path = index_path("xsignals", i);
+        auto& xs = out.emplace_back();
+        if (obj.kind != JsonValue::Kind::Object) {
+            push_err(errors, path, "expected xSignal object", &obj);
+            continue;
+        }
+        for (std::size_t j = 0; j < obj.obj_keys.size(); ++j) {
+            const auto& k = obj.obj_keys[j];
+            const auto& v = obj.obj_vals[j];
+            const auto kp = join_path(path, k);
+            if (k == "name") read_string(v, kp, xs.name, errors);
+            else if (k == "class" || k == "class_name") read_string(v, kp, xs.class_name, errors);
+            else if (k == "group" || k == "group_name") read_string(v, kp, xs.group_name, errors);
+            else if (k == "start_pin") read_string(v, kp, xs.start_pin, errors);
+            else if (k == "end_pin") read_string(v, kp, xs.end_pin, errors);
+            else if (k == "diff_pair_name") read_string(v, kp, xs.diff_pair_name, errors);
+            else if (k == "mate_xsignal") read_string(v, kp, xs.mate_xsignal, errors);
+            else if (k == "polarity") {
+                std::string pol_s;
+                if (read_string(v, kp, pol_s, errors)) {
+                    auto pol = parse_xsignal_polarity(pol_s);
+                    if (!pol) push_err(errors, kp, "invalid polarity '" + pol_s + "'", &v);
+                    else xs.polarity = *pol;
+                }
+            } else if (k == "start_package_delay_ps") {
+                read_opt_double(v, kp, xs.start_package_delay_ps, errors);
+            } else if (k == "end_package_delay_ps") {
+                read_opt_double(v, kp, xs.end_package_delay_ps, errors);
+            } else if (k == "budget") {
+                parse_xsignal_budget(v, kp, xs.budget, errors);
+            } else if (k == "series_components") {
+                if (v.kind != JsonValue::Kind::Array) {
+                    push_err(errors, kp, "expected array", &v);
+                    continue;
+                }
+                for (std::size_t si = 0; si < v.arr_val.size(); ++si) {
+                    const auto& scv = v.arr_val[si];
+                    const auto sp = index_path(kp, si);
+                    auto& sc = xs.series_components.emplace_back();
+                    if (scv.kind == JsonValue::Kind::String) {
+                        sc.ref = scv.str_val;
+                        continue;
+                    }
+                    if (scv.kind != JsonValue::Kind::Object) {
+                        push_err(errors, sp, "expected series component object", &scv);
+                        continue;
+                    }
+                    for (std::size_t sj = 0; sj < scv.obj_keys.size(); ++sj) {
+                        const auto& sk = scv.obj_keys[sj];
+                        const auto& sv = scv.obj_vals[sj];
+                        const auto skp = join_path(sp, sk);
+                        if (sk == "ref") read_string(sv, skp, sc.ref, errors);
+                        else if (sk == "kind") read_string(sv, skp, sc.kind, errors);
+                        else if (sk == "in_pin") read_string(sv, skp, sc.in_pin, errors);
+                        else if (sk == "out_pin") read_string(sv, skp, sc.out_pin, errors);
+                        else if (sk == "propagation_delay_ps") read_opt_double(sv, skp, sc.propagation_delay_ps, errors);
+                        else push_unknown_key(errors, skp, sv, "series component key", sk,
+                                              {"ref", "kind", "in_pin", "out_pin", "propagation_delay_ps"});
+                    }
+                }
+            } else {
+                push_unknown_key(errors, kp, v, "xSignal key", k,
+                                 {"name", "class_name", "group_name", "start_pin", "end_pin", "series_components",
+                                  "diff_pair_name", "polarity", "mate_xsignal", "start_package_delay_ps",
+                                  "end_package_delay_ps", "budget"});
+            }
+        }
+    }
+}
+
+void parse_xsignal_groups_array(const JsonValue& arr, std::vector<XSignalGroupSpec>& out,
+                                std::vector<PlanValidationError>& errors) {
+    if (arr.kind != JsonValue::Kind::Array) {
+        push_err(errors, "xsignal_groups", "expected array", &arr);
+        return;
+    }
+    for (std::size_t i = 0; i < arr.arr_val.size(); ++i) {
+        const auto& obj = arr.arr_val[i];
+        const auto path = index_path("xsignal_groups", i);
+        auto& g = out.emplace_back();
+        if (obj.kind != JsonValue::Kind::Object) {
+            push_err(errors, path, "expected xSignal group object", &obj);
+            continue;
+        }
+        for (std::size_t j = 0; j < obj.obj_keys.size(); ++j) {
+            const auto& k = obj.obj_keys[j];
+            const auto& v = obj.obj_vals[j];
+            const auto kp = join_path(path, k);
+            if (k == "name") read_string(v, kp, g.name, errors);
+            else if (k == "class" || k == "class_name") read_string(v, kp, g.class_name, errors);
+            else if (k == "xsignals" || k == "xsignal_names") read_string_array(v, kp, g.xsignal_names, errors);
+            else if (k == "target_length_mm") read_opt_double(v, kp, g.target_length_mm, errors);
+            else if (k == "target_delay_ps") read_opt_double(v, kp, g.target_delay_ps, errors);
+            else if (k == "tolerance_mm") read_opt_double(v, kp, g.tolerance_mm, errors);
+            else if (k == "tolerance_ps") read_opt_double(v, kp, g.tolerance_ps, errors);
+            else if (k == "intra_pair_skew_mm") read_opt_double(v, kp, g.intra_pair_skew_mm, errors);
+            else if (k == "intra_pair_skew_ps") read_opt_double(v, kp, g.intra_pair_skew_ps, errors);
+            else if (k == "time_matching") read_bool(v, kp, g.time_matching, errors);
+            else push_unknown_key(errors, kp, v, "xSignal group key", k,
+                                  {"name", "class_name", "xsignal_names", "target_length_mm", "target_delay_ps",
+                                   "tolerance_mm", "tolerance_ps", "intra_pair_skew_mm", "intra_pair_skew_ps",
+                                   "time_matching"});
+        }
+    }
+}
+
+void parse_xsignal_discoveries_array(const JsonValue& arr, std::vector<XSignalDiscoverySpec>& out,
+                                     std::vector<PlanValidationError>& errors) {
+    if (arr.kind != JsonValue::Kind::Array) {
+        push_err(errors, "xsignal_discoveries", "expected array", &arr);
+        return;
+    }
+    for (std::size_t i = 0; i < arr.arr_val.size(); ++i) {
+        const auto& obj = arr.arr_val[i];
+        const auto path = index_path("xsignal_discoveries", i);
+        auto& d = out.emplace_back();
+        if (obj.kind != JsonValue::Kind::Object) {
+            push_err(errors, path, "expected xSignal discovery object", &obj);
+            continue;
+        }
+        for (std::size_t j = 0; j < obj.obj_keys.size(); ++j) {
+            const auto& k = obj.obj_keys[j];
+            const auto& v = obj.obj_vals[j];
+            const auto kp = join_path(path, k);
+            if (k == "name_prefix") read_string(v, kp, d.name_prefix, errors);
+            else if (k == "class" || k == "class_name") read_string(v, kp, d.class_name, errors);
+            else if (k == "group" || k == "group_name") read_string(v, kp, d.group_name, errors);
+            else if (k == "source_component") read_string(v, kp, d.source_component, errors);
+            else if (k == "destination_component") read_string(v, kp, d.destination_component, errors);
+            else if (k == "source_pins") read_string_array(v, kp, d.source_pins, errors);
+            else if (k == "destination_pins") read_string_array(v, kp, d.destination_pins, errors);
+            else if (k == "discover_diff_pairs") read_bool(v, kp, d.discover_diff_pairs, errors);
+            else if (k == "max_series_hops") read_int(v, kp, d.max_series_hops, errors);
+            else if (k == "budget") parse_xsignal_budget(v, kp, d.budget, errors);
+            else if (k == "component_delays_ps" || k == "package_delays_ps") {
+                if (v.kind != JsonValue::Kind::Object) {
+                    push_err(errors, kp, "expected object", &v);
+                    continue;
+                }
+                auto& dst = (k == "component_delays_ps") ? d.component_delays_ps : d.package_delays_ps;
+                for (std::size_t mi = 0; mi < v.obj_keys.size(); ++mi) {
+                    double dv = 0.0;
+                    if (read_double(v.obj_vals[mi], join_path(kp, v.obj_keys[mi]), dv, errors)) {
+                        dst[v.obj_keys[mi]] = dv;
+                    }
+                }
+            } else {
+                push_unknown_key(errors, kp, v, "xSignal discovery key", k,
+                                 {"name_prefix", "class_name", "group_name", "source_component",
+                                  "destination_component", "source_pins", "destination_pins",
+                                  "component_delays_ps", "package_delays_ps", "budget",
+                                  "discover_diff_pairs", "max_series_hops"});
+            }
+        }
+    }
+}
+
+void validate_xsignals(const RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
+    auto check_nonneg = [&](const std::optional<double>& v, const std::string& p) {
+        if (v && (!std::isfinite(*v) || *v < 0.0)) push_err(errors, p, "must be finite and >= 0");
+    };
+    auto check_budget = [&](const XSignalBudget& b, const std::string& p) {
+        check_nonneg(b.min_length_mm, join_path(p, "min_length_mm"));
+        check_nonneg(b.max_length_mm, join_path(p, "max_length_mm"));
+        check_nonneg(b.min_delay_ps, join_path(p, "min_delay_ps"));
+        check_nonneg(b.max_delay_ps, join_path(p, "max_delay_ps"));
+        check_nonneg(b.group_tolerance_mm, join_path(p, "group_tolerance_mm"));
+        check_nonneg(b.group_tolerance_ps, join_path(p, "group_tolerance_ps"));
+        check_nonneg(b.intra_pair_skew_mm, join_path(p, "intra_pair_skew_mm"));
+        check_nonneg(b.intra_pair_skew_ps, join_path(p, "intra_pair_skew_ps"));
+        if (b.min_length_mm && b.max_length_mm && *b.min_length_mm > *b.max_length_mm) {
+            push_err(errors, p, "min_length_mm must not exceed max_length_mm");
+        }
+        if (b.min_delay_ps && b.max_delay_ps && *b.min_delay_ps > *b.max_delay_ps) {
+            push_err(errors, p, "min_delay_ps must not exceed max_delay_ps");
+        }
+    };
+    std::set<std::string> xs_names;
+    for (std::size_t i = 0; i < plan.xsignals.size(); ++i) {
+        const auto& xs = plan.xsignals[i];
+        const auto p = index_path("xsignals", i);
+        if (xs.name.empty()) push_err(errors, join_path(p, "name"), "xSignal name must not be empty");
+        else if (!xs_names.insert(xs.name).second) {
+            push_err(errors, join_path(p, "name"), "duplicate xSignal name '" + xs.name + "'");
+        }
+        if (xs.start_pin.empty()) push_err(errors, join_path(p, "start_pin"), "start_pin must not be empty");
+        if (xs.end_pin.empty()) push_err(errors, join_path(p, "end_pin"), "end_pin must not be empty");
+        check_nonneg(xs.start_package_delay_ps, join_path(p, "start_package_delay_ps"));
+        check_nonneg(xs.end_package_delay_ps, join_path(p, "end_package_delay_ps"));
+        for (std::size_t si = 0; si < xs.series_components.size(); ++si) {
+            const auto sp = index_path(join_path(p, "series_components"), si);
+            if (xs.series_components[si].ref.empty()) {
+                push_err(errors, join_path(sp, "ref"), "series component ref must not be empty");
+            }
+            check_nonneg(xs.series_components[si].propagation_delay_ps, join_path(sp, "propagation_delay_ps"));
+        }
+        check_budget(xs.budget, join_path(p, "budget"));
+    }
+    std::set<std::string> grp_names;
+    for (std::size_t i = 0; i < plan.xsignal_groups.size(); ++i) {
+        const auto& g = plan.xsignal_groups[i];
+        const auto p = index_path("xsignal_groups", i);
+        if (g.name.empty()) push_err(errors, join_path(p, "name"), "group name must not be empty");
+        else if (!grp_names.insert(g.name).second) {
+            push_err(errors, join_path(p, "name"), "duplicate xSignal group '" + g.name + "'");
+        }
+        check_nonneg(g.target_length_mm, join_path(p, "target_length_mm"));
+        check_nonneg(g.target_delay_ps, join_path(p, "target_delay_ps"));
+        check_nonneg(g.tolerance_mm, join_path(p, "tolerance_mm"));
+        check_nonneg(g.tolerance_ps, join_path(p, "tolerance_ps"));
+        check_nonneg(g.intra_pair_skew_mm, join_path(p, "intra_pair_skew_mm"));
+        check_nonneg(g.intra_pair_skew_ps, join_path(p, "intra_pair_skew_ps"));
+    }
+    for (std::size_t i = 0; i < plan.xsignal_discoveries.size(); ++i) {
+        const auto& d = plan.xsignal_discoveries[i];
+        const auto p = index_path("xsignal_discoveries", i);
+        if (d.source_component.empty() && d.source_pins.empty()) {
+            push_err(errors, p, "specify source_component or source_pins");
+        }
+        if (d.destination_component.empty() && d.destination_pins.empty()) {
+            push_err(errors, p, "specify destination_component or destination_pins");
+        }
+        if (d.max_series_hops < 0 || d.max_series_hops > 32) {
+            push_err(errors, join_path(p, "max_series_hops"), "max_series_hops must be in [0, 32]");
+        }
+        for (const auto& [ref, delay] : d.component_delays_ps)
+            check_nonneg(delay, join_path(join_path(p, "component_delays_ps"), ref));
+        for (const auto& [pin, delay] : d.package_delays_ps)
+            check_nonneg(delay, join_path(join_path(p, "package_delays_ps"), pin));
+        check_budget(d.budget, join_path(p, "budget"));
+    }
+}
+
 void parse_decoupling_loops(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
     using Kind = JsonValue::Kind;
     if (array.kind != Kind::Array) {
@@ -3915,7 +4182,17 @@ ViolationKey make_violation_key(const Violation& v) {
     int a = v.net_a;
     int b = v.net_b;
     if (a > b) std::swap(a, b);
-    return {a, b, std::llround(v.where.x * 100.0), std::llround(v.where.y * 100.0), v.what};
+    // The verifier prints the measured gap before the rule limit. Only the gap
+    // can drift for the same violation. Keep the complete message in the report.
+    std::string what = v.what;
+    for (std::string_view prefix : {"clearance ", "arc clearance ", "arc-to-arc clearance "}) {
+        if (!what.starts_with(prefix)) continue;
+        const auto end = what.find_first_not_of("0123456789.+-eE", prefix.size());
+        if (end != std::string::npos && what.compare(end, 6, " um < ") == 0)
+            what.erase(prefix.size(), end - prefix.size());
+        break;
+    }
+    return {a, b, std::llround(v.where.x * 100.0), std::llround(v.where.y * 100.0), std::move(what)};
 }
 
 // Apply the scale to the copper rule before the router adds its safety margins.
@@ -4526,6 +4803,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_ground_joins(plan.ground_joins, errors);
     validate_copper_overlap(plan.copper_overlap, errors);
     validate_parallel_runs(plan.parallel_runs, errors);
+    validate_xsignals(plan, errors);
     validate_zone_families(plan, errors);
     validate_protected_areas(plan.protected_areas, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
@@ -5525,6 +5803,12 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_copper_overlap(v, res.plan.copper_overlap, res.errors);
         } else if (k == "parallel_runs") {
             parse_parallel_runs(v, res.plan.parallel_runs, res.errors);
+        } else if (k == "xsignals") {
+            parse_xsignals_array(v, res.plan.xsignals, res.errors);
+        } else if (k == "xsignal_groups") {
+            parse_xsignal_groups_array(v, res.plan.xsignal_groups, res.errors);
+        } else if (k == "xsignal_discoveries") {
+            parse_xsignal_discoveries_array(v, res.plan.xsignal_discoveries, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
@@ -5543,7 +5827,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
                               "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
-                              "copper_overlap", "parallel_runs", "rail_voltages", "passive_margins", "pdn_rails", "fail_fast", "stages"});
+                              "copper_overlap", "parallel_runs", "xsignals", "xsignal_groups", "xsignal_discoveries",
+                              "rail_voltages", "passive_margins", "pdn_rails", "fail_fast", "stages"});
         }
     }
 
@@ -6073,6 +6358,129 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         os << "    \"exempt_length_groups\": " << (pr.exempt_length_groups ? "true" : "false") << "\n";
         os << "  },\n";
     }
+    auto write_xbudget = [&](const XSignalBudget& b) {
+        os << "{";
+        bool first = true;
+        auto put = [&](const char* key, const std::optional<double>& val) {
+            if (!val) return;
+            if (!first) os << ", ";
+            first = false;
+            os << "\"" << key << "\": " << json_double(*val);
+        };
+        put("min_length_mm", b.min_length_mm);
+        put("max_length_mm", b.max_length_mm);
+        put("min_delay_ps", b.min_delay_ps);
+        put("max_delay_ps", b.max_delay_ps);
+        put("group_tolerance_mm", b.group_tolerance_mm);
+        put("group_tolerance_ps", b.group_tolerance_ps);
+        put("intra_pair_skew_mm", b.intra_pair_skew_mm);
+        put("intra_pair_skew_ps", b.intra_pair_skew_ps);
+        os << "}";
+    };
+    if (!plan.xsignals.empty()) {
+        os << "  \"xsignals\": [\n";
+        for (std::size_t xi = 0; xi < plan.xsignals.size(); ++xi) {
+            const auto& xs = plan.xsignals[xi];
+            os << "    {\"name\": " << json_escape(xs.name);
+            if (!xs.class_name.empty()) os << ", \"class_name\": " << json_escape(xs.class_name);
+            if (!xs.group_name.empty()) os << ", \"group_name\": " << json_escape(xs.group_name);
+            os << ", \"start_pin\": " << json_escape(xs.start_pin)
+               << ", \"end_pin\": " << json_escape(xs.end_pin);
+            if (!xs.diff_pair_name.empty()) os << ", \"diff_pair_name\": " << json_escape(xs.diff_pair_name);
+            if (xs.polarity != XSignalPolarity::SingleEnded) {
+                os << ", \"polarity\": " << json_escape(xsignal_polarity_name(xs.polarity));
+            }
+            if (!xs.mate_xsignal.empty()) os << ", \"mate_xsignal\": " << json_escape(xs.mate_xsignal);
+            if (xs.start_package_delay_ps) os << ", \"start_package_delay_ps\": " << json_double(*xs.start_package_delay_ps);
+            if (xs.end_package_delay_ps) os << ", \"end_package_delay_ps\": " << json_double(*xs.end_package_delay_ps);
+            if (!xs.series_components.empty()) {
+                os << ", \"series_components\": [";
+                for (std::size_t si = 0; si < xs.series_components.size(); ++si) {
+                    if (si) os << ", ";
+                    const auto& sc = xs.series_components[si];
+                    os << "{\"ref\": " << json_escape(sc.ref) << ", \"kind\": " << json_escape(sc.kind);
+                    if (!sc.in_pin.empty()) os << ", \"in_pin\": " << json_escape(sc.in_pin);
+                    if (!sc.out_pin.empty()) os << ", \"out_pin\": " << json_escape(sc.out_pin);
+                    if (sc.propagation_delay_ps) {
+                        os << ", \"propagation_delay_ps\": " << json_double(*sc.propagation_delay_ps);
+                    }
+                    os << "}";
+                }
+                os << "]";
+            }
+            if (!xs.budget.empty()) {
+                os << ", \"budget\": ";
+                write_xbudget(xs.budget);
+            }
+            os << "}" << (xi + 1 < plan.xsignals.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
+    }
+    if (!plan.xsignal_groups.empty()) {
+        os << "  \"xsignal_groups\": [\n";
+        for (std::size_t gi = 0; gi < plan.xsignal_groups.size(); ++gi) {
+            const auto& g = plan.xsignal_groups[gi];
+            os << "    {\"name\": " << json_escape(g.name);
+            if (!g.class_name.empty()) os << ", \"class_name\": " << json_escape(g.class_name);
+            os << ", \"xsignal_names\": ";
+            write_string_array(os, g.xsignal_names);
+            if (g.target_length_mm) os << ", \"target_length_mm\": " << json_double(*g.target_length_mm);
+            if (g.target_delay_ps) os << ", \"target_delay_ps\": " << json_double(*g.target_delay_ps);
+            if (g.tolerance_mm) os << ", \"tolerance_mm\": " << json_double(*g.tolerance_mm);
+            if (g.tolerance_ps) os << ", \"tolerance_ps\": " << json_double(*g.tolerance_ps);
+            if (g.intra_pair_skew_mm) os << ", \"intra_pair_skew_mm\": " << json_double(*g.intra_pair_skew_mm);
+            if (g.intra_pair_skew_ps) os << ", \"intra_pair_skew_ps\": " << json_double(*g.intra_pair_skew_ps);
+            if (g.time_matching) os << ", \"time_matching\": true";
+            os << "}" << (gi + 1 < plan.xsignal_groups.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
+    }
+    if (!plan.xsignal_discoveries.empty()) {
+        os << "  \"xsignal_discoveries\": [\n";
+        for (std::size_t di = 0; di < plan.xsignal_discoveries.size(); ++di) {
+            const auto& d = plan.xsignal_discoveries[di];
+            os << "    {";
+            bool df = true;
+            auto dsep = [&]() {
+                if (!df) os << ", ";
+                df = false;
+            };
+            if (!d.name_prefix.empty()) { dsep(); os << "\"name_prefix\": " << json_escape(d.name_prefix); }
+            if (!d.class_name.empty()) { dsep(); os << "\"class_name\": " << json_escape(d.class_name); }
+            if (!d.group_name.empty()) { dsep(); os << "\"group_name\": " << json_escape(d.group_name); }
+            if (!d.source_component.empty()) { dsep(); os << "\"source_component\": " << json_escape(d.source_component); }
+            if (!d.destination_component.empty()) { dsep(); os << "\"destination_component\": " << json_escape(d.destination_component); }
+            if (!d.source_pins.empty()) { dsep(); os << "\"source_pins\": "; write_string_array(os, d.source_pins); }
+            if (!d.destination_pins.empty()) { dsep(); os << "\"destination_pins\": "; write_string_array(os, d.destination_pins); }
+            if (!d.component_delays_ps.empty()) {
+                dsep();
+                os << "\"component_delays_ps\": {";
+                bool cf = true;
+                for (const auto& [ck, cv] : d.component_delays_ps) {
+                    if (!cf) os << ", ";
+                    cf = false;
+                    os << json_escape(ck) << ": " << json_double(cv);
+                }
+                os << "}";
+            }
+            if (!d.package_delays_ps.empty()) {
+                dsep();
+                os << "\"package_delays_ps\": {";
+                bool pf = true;
+                for (const auto& [pk, pv] : d.package_delays_ps) {
+                    if (!pf) os << ", ";
+                    pf = false;
+                    os << json_escape(pk) << ": " << json_double(pv);
+                }
+                os << "}";
+            }
+            if (!d.budget.empty()) { dsep(); os << "\"budget\": "; write_xbudget(d.budget); }
+            if (!d.discover_diff_pairs) { dsep(); os << "\"discover_diff_pairs\": false"; }
+            if (d.max_series_hops != 6) { dsep(); os << "\"max_series_hops\": " << d.max_series_hops; }
+            os << "}" << (di + 1 < plan.xsignal_discoveries.size() ? "," : "") << "\n";
+        }
+        os << "  ],\n";
+    }
     if (!plan.gate_loops.empty()) {
         os << "  \"gate_loops\": [\n";
         for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
@@ -6364,6 +6772,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent ground_joins");
     if (!plan.pdn_rails.empty())
         throw std::invalid_argument("the plugin plan cannot represent pdn_rails");
+    if (!plan.xsignals.empty() || !plan.xsignal_groups.empty() || !plan.xsignal_discoveries.empty())
+        throw std::invalid_argument("the plugin plan cannot represent xsignals, xsignal_groups or xsignal_discoveries");
     if (!plan.copper_overlap.empty())
         throw std::invalid_argument("the plugin plan cannot represent copper_overlap");
     if (!plan.parallel_runs.empty())
@@ -6392,7 +6802,10 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     bool improvement_gate = false;
     bool rollback_gate = false;
 
+    // The plugin accepts native plan files, but its settings reject duplicate tab IDs.
+    std::set<PlanStageKind> seen;
     for (const PlanStage& st : plan.stages) {
+        if (!seen.insert(st.kind).second) return serialize_routing_plan_json(plan);
         if (st.kind != PlanStageKind::Verify && st.enabled) {
             if (st.rollback_on_regression) rollback_gate = true;
             if (st.strict_objective) improvement_gate = true;
@@ -7371,7 +7784,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         for (const auto& [ck, cv] : outcome.checker_versions) report.checker_versions[ck] = cv;
         if (native && outcome.ok && !builtin_refill_verify) {
             try {
-                apply_native_stage(st, ctx, *native, protected_nets, candidate, outcome);
+                apply_native_stage(plan, st, ctx, *native, protected_nets, candidate, outcome);
                 if (st.kind == PlanStageKind::DiffPairs || st.kind == PlanStageKind::LengthMatch) {
                     sync_result_connectivity_counts(board, active_result);
                     for (const auto& name : protected_nets) {
@@ -7416,6 +7829,11 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         srep.escalated = outcome.escalated;
         srep.stopped_early = stage_stopped_early;
         srep.time_limit_phase = stage_tl_phase;
+        // A rollback restores copper, but the interruption still applies to the run.
+        if (stage_stopped_early) {
+            any_stopped_early = true;
+            if (report.time_limit_phase.empty()) report.time_limit_phase = stage_tl_phase;
+        }
         srep.expansions = outcome.expansions;
         srep.searches = outcome.searches;
         srep.seconds = st_seconds;
@@ -7475,7 +7893,6 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             srep.rolled_back = true;
             srep.rollback_reason = "stage stopped early before checkpoint";
             srep.kept = srep.before;
-            any_stopped_early = true;
             aborted_early = true;
             cancelled = true;
             halted_fast = true;
@@ -7550,8 +7967,6 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             if (outcome.escalated) any_escalated = true;
             if (stage_stopped_early) {
                 active_result.stopped_early = true;
-                any_stopped_early = true;
-                if (report.time_limit_phase.empty() && !stage_tl_phase.empty()) report.time_limit_phase = stage_tl_phase;
                 if (active_result.time_limit_phase.empty() && !stage_tl_phase.empty())
                     active_result.time_limit_phase = stage_tl_phase;
             }
@@ -7694,6 +8109,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         active_result.connections_routed = std::max(0, active_result.connections - open);
     }
     report.stopped_early = active_result.stopped_early || any_stopped_early;
+    active_result.stopped_early = report.stopped_early;
     if (report.time_limit_phase.empty() && !active_result.time_limit_phase.empty())
         report.time_limit_phase = active_result.time_limit_phase;
     if (active_result.time_limit_phase.empty() && !report.time_limit_phase.empty())
@@ -7725,9 +8141,8 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     if (current_metrics.drc_violations > 0 || report.rule_checks.failed() ||
         report.sense_tap_audit.total_tap_violations() > 0 || report.sense_tap_audit.total_quiet_violations() > 0) {
         report.verdict = PlanVerdict::DrcFailed;
-    } else if (pin_failure || report.sense_tap_audit.total_decoupling_failures() > 0 || report.rule_checks.pending()) {
-        report.verdict = PlanVerdict::Incomplete;
-    } else if (current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
+    } else if (pin_failure || report.sense_tap_audit.total_decoupling_failures() > 0 || report.rule_checks.pending() ||
+               current_metrics.unrouted_connections > 0 || board.connections_not_attempted > 0 ||
                any_verify_failed || any_stage_failed_unrecovered || aborted_early || report.stopped_early ||
                routed_ratio + 1e-12 < required_min_routed_ratio) {
         report.verdict = PlanVerdict::Incomplete;

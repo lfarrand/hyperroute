@@ -3787,8 +3787,16 @@ void GridRouter::build_terminals(RouteResult& res) {
                         for (int x = x0; x <= x1; ++x) {
                             Vec2 c = center(x, y);
                             bool inside = false;
-                            for (const auto& cs : pad.copper)
-                                if ((cs.layer == -1 || cs.layer == l) && point_in_shape(c, cs.shape)) inside = true;
+                            for (const auto& cs : pad.copper) {
+                                if (cs.layer != -1 && cs.layer != l) continue;
+                                // A cap can reach a notch wall even when its center misses
+                                // copper. Tangency alone does not connect a KiCad track.
+                                const double gap = dist_point_shape(c, cs.shape);
+                                if (gap == 0 || (gap < lw * 0.5 - kZeroGap && in_pad_notch(c, cs.shape))) {
+                                    inside = true;
+                                    break;
+                                }
+                            }
                             if (!inside) continue;
                             if (!exact_ok(cx, static_cast<int>(ni), l, c, c, lw)) continue;
                             out.push_back(static_cast<int>(idx(l, x, y)));
@@ -4282,7 +4290,7 @@ void GridRouter::build_partial_via_tables() {
         }
         it.span = all_layers;
         it.multilayer = it.pad_hole = true;
-        it.clearance = std::max(it.clearance, opt_.hole_clearance_um);
+        it.clearance = std::max(it.clearance, detail::pad_hole_clearance(pad, opt_));
         for (const auto& hole : pad.holes) {
             it.shape = hole;
             partial_statics_.push_back(it);

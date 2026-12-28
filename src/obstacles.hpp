@@ -76,6 +76,11 @@ inline const char* via_on_pad_reason(const Board& b) {
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
 double net_clearance(const Board& b, int net, const RouterOptions& opt);
 
+// KiCad also measures copper to the milled wall of a non-plated slot as a board edge.
+inline double pad_hole_clearance(const PadClearance& pad, const RouterOptions& opt) {
+    return pad.npth_slot ? std::max(opt.hole_clearance_um, opt.edge_clearance_um) : opt.hole_clearance_um;
+}
+
 // Both the flat and span-aware indexes use the same distances.
 template <typename Item>
 void set_keepout(Item& it, const Keepout& ko, const Board& b, const RouterOptions& opt) {

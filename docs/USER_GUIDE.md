@@ -3049,6 +3049,50 @@ The channel report (`schema_version: 1`) gives these results for each state.
 
 The plugin plan format cannot store `channels`.
 
+## Named xSignals
+
+An xSignal is a path between two pins. The path can cross a resistor, capacitor, inductor, ferrite bead or common-mode choke.
+A differential pair has two xSignals. Each path can have limits for length, delay and skew.
+
+Give each path a different name. List the series parts in order from the source pin to the destination pin.
+For example, save this definition in `xsignals.json`.
+
+```json
+{
+  "schema_version": 1,
+  "xsignals": [{
+    "name": "CTRL",
+    "start_pin": "U1-1",
+    "end_pin": "U2-1",
+    "series_components": [{"ref": "R1", "propagation_delay_ps": 1.5}],
+    "budget": {"min_length_mm": 86, "max_length_mm": 90}
+  }]
+}
+```
+
+Use the first command to tune the path. Use the second command to check the result.
+
+```bash
+hyperroute --match-lengths board.kicad_pcb --xsignals xsignals.json --time-matching --output tuned.kicad_pcb --length-report tuned.json
+hyperroute --pcb-in tuned.kicad_pcb --xsignals xsignals.json --audit-json audit.json --report-html audit.html
+```
+
+Use separate tuning passes for `--xsignals` and `--length-group`. The xSignal file must contain a path, group or discovery.
+The tuner can add meanders on both sides of a series part. It checks clearance and keepouts.
+The router, tuner and audit use the same delay model. The model uses microstrip data for outer layers and stripline data for inner layers.
+Only the part of the via barrel between the two path layers contributes to the delay.
+The total includes the specified package and component delays.
+
+A routing plan accepts `xsignals`, `xsignal_groups` and `xsignal_discoveries`.
+For automatic discovery, set `source_component` and `destination_component` in a discovery record.
+Use `component_delays_ps` to specify the delay of each series part.
+The report identifies ambiguous branches, missing delays and changes in polarity.
+An ambiguous path stops the tuner before it changes the copper.
+
+The audit reads the board properties `hyperroute.xsignal.<name>` and `hyperroute.xsignal_group.<name>`.
+An explicit definition takes precedence over a discovered path or a board property with the same name.
+A failed check gives exit code 3. An incomplete check gives exit code 2 if no check fails.
+
 ## Paths around a series protection switch
 
 Use this check for a connector with a series protection switch, such as a USB-C data line.
@@ -4904,7 +4948,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `pin.open_input` | The input has no defined level, or the part has no supply. |
 | `protection_open_normal_path` | A connection that normal operation needs is open. |
 | `ground_join.missing` | A required connection between two separate ground nets is absent. |
-| `open_leg`, `channel_open_leg` | One net of the pair has no complete path, so the link has no signal. |
+| `open_leg`, `channel_open_leg`, `xsignal.open_path` | One net or xSignal path has no complete copper connection, so the link has no signal. |
 | `polarity_crossing` | The two nets of the pair touch on one layer. This is a short circuit. |
 | `copper_touching` | Copper objects that must be separate touch or overlap. |
 | `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
@@ -4913,7 +4957,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `boot.wrong_level` | The pin selects the wrong boot state at reset release. |
 | `passive_rating.voltage_exceeded`, `passive_rating.power_exceeded`, `passive_rating.current_exceeded` | The working voltage, power or current of a passive part is above its rated limit, so the part can fail. |
 | `vmin.pin_undervoltage` | The supply at the pin is below the minimum of the part. |
-| `channel_polarity_inversion` | P and N change places, so the receiver gets the opposite signal. |
+| `channel_polarity_inversion`, `xsignal.polarity_swap` | P and N change places, so the receiver gets the opposite signal. |
 | `referee.net_partition_changed`, `swap.not_permutation`, `swap.outside_contract`, `swap.crosses_groups`, `swap.role_changed`, `swap.channel_split`, `swap.channel_unequal`, `swap.shared_pin_moved`, `swap.pair_split`, `swap.polarity_reversed`, `swap.inverse_failed` | A pin is on an incorrect net, so the board is not the circuit of the schematic. |
 | `referee.component_missing`, `referee.pad_missing` | A part or a pad of the circuit is absent. |
 | `referee.footprint_mirrored`, `referee.pad_pose_mismatch` | The pads do not agree with the pins of the part, so the part cannot connect correctly. |
@@ -4950,11 +4994,12 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `vmin.kelvin_sense_resistance`, `SenseTapViolation`, `QuietZoneViolation`, `electrical-intent.kelvin-sense-tap` | The measured voltage or current has an error, so the regulation is not correct. |
 | `GateLoopHazard`, `copper-overlap.capacitance-exceeded`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
 | `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
+| `pad.ground_cut_missing`, `pad.ground_cut_oversized`, `pad.ground_cut_asymmetric` | The reference plane under a wide differential pad can change the impedance or cause common-mode noise. |
 | `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via`, `si.plane-edge-proximity`, `si.board-edge-proximity`, `si.foreign-region-crossing` | The return current has a long path or enters another functional area, so there is more noise and radiation. A foreign region crossing is a review point and not an error. |
 | `si.impedance-deviation`, `impedance_out_of_band`, `trunk_width_violation`, `breakout_length_exceeded`, `narrow_leg_layer_forbidden`, `narrow_leg_share_exceeded`, `uncoupled_run_exceeded`, `uncoupled_total_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
 | `parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed` | Two nets run together for too long or with high coupling, or the stackup data is absent for a coupling limit. |
 | `emc.clock-plane-split`, `emc.return-path-discontinuity`, `emc.switching-loop-area`, `emc.harmonic-band-exposure`, `emc.edge-radiation-perimeter`, `emc.slot-antenna-resonance`, `emc.io-esd-distance`, `emc.crosstalk-coupling`, `emc.via-stub-resonance`, `emc.ground-join-risk`, `emc.unassessed` | Pre-compliance EMC geometry screening found a radiator, a distant ESD filter, an aggregated return-path hazard or missing clock or switching timing inputs. This screening does not replace chamber testing. |
-| `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
+| `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition`, `xsignal.ambiguous_branch`, `xsignal.length_out_of_range`, `xsignal.delay_out_of_range`, `xsignal.group_skew_exceeded`, `xsignal.intra_pair_skew_exceeded`, `xsignal.unassessed` | The signals do not arrive within their path, delay or skew budget, or the path cannot be measured cleanly. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
 | `capacitor-stress` | Bending at a break line, a screw hole or a connector can crack a ceramic capacitor. This is a stress risk, not a failure rate. |
@@ -4981,7 +5026,7 @@ The circuit does not need a change. The finding is about appearance, assembly, p
 | `silkscreen_hazard` | The text or a line on the board is not easy to read, or the supplier cuts it. |
 | `hole-covered`, `tool.fixed`, `tool.before`, `tool.cycle`, `tool.unassessed` | The parts need a special order of assembly. |
 | `courtyard_gap`, `edge_gap`, `rule_not_evaluated`, `referee.courtyard_deleted`, `referee.courtyard_shrunk`, `preflight.courtyard` | The space around a part is less than the rule or is not known. The parts do not touch. |
-| `unmodeled_package_delay` | This is information about the data that the check used. |
+| `unmodeled_package_delay`, `xsignal.missing_component_delay` | This is information about missing package or series-component delay data. |
 | `rule_coverage.unused-net-class`, `preflight.editor-lock` | The rule or the file has no effect on the copper. |
 | `placement.part_rule_violation`, `placement.utilization_refuse`, `placement.utilization_warn`, `preflight.utilisation`, `floorplan`, `hard_fence_violation`, `overfull_hard_fence`, `contradictory_hard_fences`, `member_too_large_for_fence`, `fixed_part_fence_conflict`, `fence_outside_outline`, `unresolved_ref`, `ambiguous_ref`, `unresolved_group`, `unresolved_glob`, `unresolved_sheet`, `no_board_outline`, `invalid_channel_array` | The placer cannot obey an instruction of the floorplan. The circuit does not need the instruction. |
 | `clearance_board_edge`, `clearance_foreign_pad`, `clearance_foreign_track`, `clearance_foreign_via`, `clearance_foreign_zone`, `clearance_graphic_copper`, `clearance_hole`, `clearance_keepout`, `too_short`, `filter_ratio`, `invalid_geometry`, `existing_teardrop`, `disabled` | The program did not add a teardrop. The connection is complete without it. |
@@ -5149,6 +5194,9 @@ or `status` field is an explanation and has no row.
 | [`silkscreen_hazard`](troubleshooting/more-drc-errors.md) | A silkscreen mark or text is too close to a pad, under a part body, too small, too thin, or uses too many reading directions. | Gap to a pad, text height, line width, position against part bodies, or reading directions per side against the limits. | Move the mark or text away from pads and bodies, increase the text size or line width, or align the text to one or two reading directions. |
 | [`pour_intrusion`](troubleshooting/zone-conflict.md) | A track, arc or via on another net enters a power or ground pour. | Length of the centerline inside the pour. A via or an overlap at the track edge alone gives zero length. | Move the copper clear of the pour. Refill the zone and check the return path. |
 | [`plane_void`](troubleshooting/zone-conflict.md) | A track crosses a gap in its reference plane. | Length of the gap outside antipads against the minimum gap length. | Route over continuous reference copper or restore the fill. |
+| [`pad.ground_cut_missing`](troubleshooting/zone-conflict.md) | A wide differential pad has reference copper under it. | Compare the pad width, trace width and dielectric height. | Check a pad-size cutout with a 3D solver before a board change. |
+| [`pad.ground_cut_oversized`](troubleshooting/zone-conflict.md) | The plane cutout extends too far past the pads. | Compare the overhang with 0.20 mm. | Check a smaller cutout with a 3D solver. |
+| [`pad.ground_cut_asymmetric`](troubleshooting/zone-conflict.md) | The cutout center differs from the pad or pair center. | Check the X and Y offsets. | Align the centers and check the return path. |
 | [`plane_net_split`](troubleshooting/zone-conflict.md) | The reference net changes along a track. | Net names on each side and length of the gap, which can be zero. | Keep the track above one continuous reference net. |
 | [`no_reference_copper`](troubleshooting/zone-conflict.md) | The selected reference layer has no filled reference polygon. | Reference layer and length of the affected segment. | Check the reference layer assignment and refill its zones. |
 | [`net_uncoupled`](troubleshooting/open-connection.md) | An IC supply pin has no decoupling capacitor to ground. | Count of recognised capacitors on the supply net. | Check the capacitor connections and part data. Add a capacitor if necessary. |
@@ -5380,6 +5428,15 @@ or `status` field is an explanation and has no row.
 | [`channel_split_reference_plane`](troubleshooting/zone-conflict.md) | A channel crosses a split between two reference zones. | Reference zones at the two sides of the crossing. | Route on one continuous reference zone. |
 | [`uncompensated_uncoupled_launch`](troubleshooting/more-drc-errors.md) | The two nets run apart at a component without a width correction. | Length of the uncoupled run against its limit, and its impedance or width. | Make the run shorter or use the recommended width. |
 | [`unmodeled_package_delay`](troubleshooting/rule-not-supported.md) | The channel has no package delay for a component. This is information and not a failure. | Package delay values for the P and N pins. | Supply the package delays from the component data. |
+| [`xsignal.open_path`](troubleshooting/open-connection.md) | A named xSignal has no continuous copper path from its start pin to its end pin. | Copper continuity across the nets and series components of the xSignal. | Complete the missing track, via or series passive connection. |
+| [`xsignal.polarity_swap`](troubleshooting/more-drc-errors.md) | A differential xSignal pair swaps positive and negative polarity across a series component. | Net polarity suffixes at the start and end pins of the pair. | Correct the pin wiring at the series component or choke. |
+| [`xsignal.ambiguous_branch`](troubleshooting/more-drc-errors.md) | Multiple series paths or a copper loop exist between the start pin and end pin of an xSignal. | Simple paths in the copper and series-passive graph between the start and end pins. | Remove the extra branch or declare the intended series components. |
+| [`xsignal.length_out_of_range`](troubleshooting/more-drc-errors.md) | The total 3D Z-stack length of an xSignal is below its minimum or above its maximum. | Sum of planar copper, traversed via barrels and die length in mm against the budget. | Add meanders to a short path or shorten a long path. |
+| [`xsignal.delay_out_of_range`](troubleshooting/more-drc-errors.md) | The total 3D Z-stack propagation delay of an xSignal is below its minimum or above its maximum. | Sum of layer-specific trace delay, traversed via barrel delay, series component delay and package delay in ps. | Add meanders to a fast path or shorten a slow path. |
+| [`xsignal.group_skew_exceeded`](troubleshooting/more-drc-errors.md) | The spread across a matched xSignal group exceeds its length or delay tolerance. | Difference between the longest and shortest group members against the group tolerance. | Tune the shorter xSignals in the group across available series segments. |
+| [`xsignal.intra_pair_skew_exceeded`](troubleshooting/more-drc-errors.md) | The skew between the positive and negative xSignals of a differential pair exceeds its limit. | Absolute difference between the P and N xSignals in mm or ps. | Tune the shorter leg across segments on either side of its series passive. |
+| [`xsignal.missing_component_delay`](troubleshooting/rule-not-supported.md) | A series component on an xSignal has no declared propagation delay. This is a warning. | Declared `propagation_delay_ps` on each series component. | Supply `propagation_delay_ps` for the series component in the xSignal spec or discovery map. |
+| [`xsignal.unassessed`](troubleshooting/rule-not-supported.md) | The audit cannot identify a pin, series part, group member or differential pair. | Presence of the declared start pin, end pin and series components on the board. | Check the component references and pad numbers in the xSignal file. |
 | [`GateLoopHazard`](troubleshooting/more-drc-errors.md) | A gate drive path and its return path do not obey the loop limits. | Loop area, separation, layers and distance to the return vias. | Route the return next to the gate path and add return vias at the two ends. |
 | [`solder-heat-near`](troubleshooting/more-drc-errors.md) | A small surface mount part is too close to a pad with a large thermal mass. | Distance between the pad edges against the limit. | Move the small part away from the large pad. |
 | [`hole-covered`](troubleshooting/more-drc-errors.md) | A module covers a mounting hole. This is an assembly note and not a failure. | Module courtyard or body against the hole and its margin. | Install the screw before the module, or move the module. |

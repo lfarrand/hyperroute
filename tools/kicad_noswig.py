@@ -2363,6 +2363,7 @@ def parse_board(text, board_path=None):
             "class_clearance_nm": min_class_clr_nm,
             "mask_bridges_ignored": mask_bridges_ignored(pro),
             "hole_clearance_nm": hole_clearance_nm,
+            "edge_clearance_nm": _rule_nm("min_copper_edge_clearance", None, 0.5),
             "tent_vias_front": tent_front,
             "tent_vias_back": tent_back,
         },
@@ -2766,10 +2767,16 @@ def _pad_clearance_constants(board, hole_clearance_um=0.0):
     hole_margin = hole_floor - ds["copper_floor_nm"]
     records = []
     for pad in board["pads"]:
-        floor = pad["local_clearance_nm"]
+        local = pad["local_clearance_nm"]
+        floor = local
         sinfo = pad["shape"]
         hole_only = floor <= 0
-        if hole_only:
+        hole = sinfo["hole_seg"]
+        if pad["type"] == "np_thru_hole" and hole is not None and hole[1] != hole[2]:
+            floor = max(floor, hole_floor, ds["edge_clearance_nm"])
+            if floor <= 0:
+                continue
+        elif hole_only:
             if (hole_floor <= 0 or sinfo["hole_seg"] is None
                     or _land_covers_hole(pad, board["copper_canonical"], hole_margin)):
                 continue
@@ -2796,6 +2803,10 @@ def _pad_clearance_constants(board, hole_clearance_um=0.0):
         if shapes:
             uid = pad["uuid"] or _deterministic_uuid(f"pad-{pad['ref']}-{pad['number']}-{pad['pos_nm']}")
             net = _dsn_net_name(pad["net"]).encode("utf-8").hex() if pad["net"] else "-"
+            if not hole_only and floor > local and len(shapes) > 1:
+                records.append('    (constant HR_PAD_V1_%s:land "(%s %s %s)")' % (
+                    uid, _nm_to_um_str(local), net, " ".join(shapes[:-1])))
+                shapes = shapes[-1:]
             records.append('    (constant HR_PAD_V1_%s "(%s %s %s)")' % (
                 uid, _nm_to_um_str(floor), net, " ".join(shapes)))
     return sorted(records)

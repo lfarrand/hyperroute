@@ -87,6 +87,7 @@ add_library(kr_core STATIC
   src/placement_rules.cpp
   src/placement_reuse.cpp
   src/diff_pair_router.cpp
+  src/diff_pair_concentric.cpp
   src/diff_pair_inspector.cpp
   src/antenna_feed_audit.cpp
   src/diff_channel_audit.cpp
@@ -115,7 +116,9 @@ add_library(kr_core STATIC
   src/vmin_signoff.cpp
   src/sense_tap.cpp
   src/bypass_reserve.cpp
+  src/xsignal.cpp
   src/length_match.cpp
+  src/strobe_offset_match.cpp
   src/trapezoid_serpentine.cpp
   src/movable_fills.cpp
   src/channel_arrays.cpp
@@ -236,9 +239,14 @@ add_library(kr_core STATIC
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
+  src/em3d_regime.cpp
+  src/em3d_pad_cutout.cpp
+  src/em3d_verify.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
+  src/sparse_sweep_diag.cpp
+  src/sparse_lu_accelerate.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
@@ -491,6 +499,19 @@ if(KR_GPU_PLACER)
   target_compile_definitions(kr_core PRIVATE KR_GPU_PLACER)
   target_include_directories(kr_core SYSTEM PRIVATE "${KR_VULKAN_HEADERS}")
   target_link_libraries(kr_core PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+option(KR_SPICE_ACCELERATE "Compare sparse circuit LU with Apple Accelerate on macOS" OFF)
+if(KR_SPICE_ACCELERATE)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    find_library(KR_ACCELERATE_FRAMEWORK Accelerate)
+  endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE_FRAMEWORK)
+    target_compile_definitions(kr_core PRIVATE KR_SPICE_ACCELERATE=1)
+    target_link_libraries(kr_core PRIVATE ${KR_ACCELERATE_FRAMEWORK})
+  else()
+    message(STATUS "Accelerate sparse LU unavailable. Use the portable solver.")
+  endif()
 endif()
 
 option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver" OFF)

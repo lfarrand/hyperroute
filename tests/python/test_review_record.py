@@ -205,7 +205,8 @@ class Run(unittest.TestCase):
                   "refill_routed": True,
                   "score": {"connections": 3, "routed": 2, "unconnected": 1, "percent": 66.67, "off_board": 0}}
         kr.write_run_file(self.path("demo.run.json", folder), self.path("source.kicad_pcb", folder),
-                          self.path("router.exe", folder), kr.project_rules(self.path("demo.kicad_pcb", folder)),
+                          self.path("router.exe", folder),
+                          kr.project_rules(self.path("demo.kicad_pcb", folder), for_routing=False),
                           list(options), result, [self.path(n, folder) for n in names] + ["", "not/there"])
         self.put("audit.json", dict(AUDIT, input_board_sha256=kr.file_sha256(
             self.path("demo.routed.kicad_pcb", folder))), folder)

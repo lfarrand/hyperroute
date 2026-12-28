@@ -171,7 +171,7 @@ Board impossible_net_board() {
 // (best_conflicts == 2); once history builds inside the 1-track slot, C0/C1 dives below the wall
 // and cuts horizontally across all ten vertical nets P0..P9, exploding conflicts from 2 to 12
 // (> 1.5 * 2 + 4 = 7) and triggering mid-negotiation bad-pass explosion rollback.
-Board congested_oscillation_board() {
+Board congested_oscillation_board(bool isolated = false) {
     BoardSpec s;
     s.w = 36000;
     s.h = 30000;
@@ -193,6 +193,11 @@ Board congested_oscillation_board() {
         s.comps.push_back({"SMD1", b, x, 27000.0});
         s.nets.push_back({"P" + std::to_string(i), {a + "-1", b + "-1"}});
     }
+    if (isolated) {
+        s.comps.push_back({"SMD1", "Z1", 2000, 20000});
+        s.comps.push_back({"SMD1", "Z2", 6000, 20000});
+        s.nets.push_back({"ISOLATED", {"Z1-1", "Z2-1"}});
+    }
     // Keepout walls at x = 17000..19000 leave ONLY one narrow 1-track slot at y = 6000..7000
     // (1.0 mm: fits one 250 um track with 250 um clearance, cannot fit two) and block the bottom
     // margin below P0..P9, so escaping the slot must cut across all 10 vertical bus tracks P0..P9.
@@ -200,6 +205,12 @@ Board congested_oscillation_board() {
         "    (keepout \"\" (polygon F.Cu 0 17000 -100  19000 -100  19000  6000 17000  6000))\n"
         "    (keepout \"\" (polygon F.Cu 0 17000 7000  19000 7000  19000 12000 17000 12000))\n"
         "    (keepout \"\" (polygon F.Cu 0 17000 26500 19000 26500 19000 30100 17000 30100))\n";
+    if (isolated) {
+        s.extra_structure +=
+            " (keepout \"\" (polygon F.Cu 0 -100 17500 3800 17500 3800 18100 -100 18100))"
+            " (keepout \"\" (polygon F.Cu 0 -100 21900 3800 21900 3800 22500 -100 22500))"
+            " (keepout \"\" (polygon F.Cu 0 3200 17500 3800 17500 3800 22500 3200 22500))";
+    }
     return read_dsn(make_dsn(s));
 }
 
@@ -516,6 +527,30 @@ TEST_CASE("prune unroutable: pruned net with still-conflicting reachable leg sti
     check_deterministic(b, opt);
 }
 
+TEST_CASE("pass rollback: prune proofs follow the selected snapshot", "[router][pass_rollback][prune_unroutable]") {
+    const Board b = congested_oscillation_board(true);
+    RouterOptions o;
+    o.threads = 1;
+    o.edge_clearance_um = 300;
+    // Pass one keeps the best vertex count. The probe prunes on pass
+    // two, then the fourth pass restores the pre-probe state.
+    o.hist_increment = 16;
+    o.pres_growth = 0.5;
+    o.stall_iterations = 8;
+    o.pass_rollback = true;
+    o.prune_unroutable = true;
+    o.verbose = true;
+    std::string log;
+    o.log = [&](const std::string& line) { log += line + "\n"; };
+    o.max_iterations = 4;
+    const auto result = route_board(b, o);
+    INFO(log);
+    REQUIRE(log.find("pruned solo-unroutable net ISOLATED after iteration 2") != std::string::npos);
+    REQUIRE(result.pass_rollbacks > 0);
+    CHECK(result.pruned_unroutable_nets == 0);
+    check_sound(b, result);
+}
+
 TEST_CASE("pass rollback: restores clean occupancy maps and maintains 1t == 4t == 8t determinism",
           "[router][pass_rollback]") {
     const Board b = congested_oscillation_board();
@@ -720,6 +755,57 @@ TEST_CASE("pass rollback: wide_batch preserves lowest-conflict snapshot before d
     const RouteResult r_off = route_board(b, wb_off);
     check_sound(b, r_off);
     CHECK(r_rb.connections_routed >= r_off.connections_routed);
+}
+
+TEST_CASE("pass rollback: equal or fewer conflicting nets can lose more connections", "[router][pass_rollback]") {
+    // Four isolated one-track slots retain one net each. The snapshot has
+    // nine raw connections but seven or eight compete for the same slot.
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 60000;
+    s.layers = 1;
+    std::ostringstream walls;
+    auto wall = [&](int x0, int x1, int y0, int y1) {
+        walls << "    (keepout \"\" (polygon F.Cu 0 " << x0 << " " << y0 << " " << x1 << " " << y0 << " "
+              << x1 << " " << y1 << " " << x0 << " " << y1 << "))\n";
+    };
+    std::vector<int> final_nets;
+    for (int band = 0; band < 5; ++band) {
+        const int y = band * 12000;
+        if (band) wall(-100, 20100, y - 300, y + 300);
+        if (band < 4) {
+            wall(9000, 11000, y - 100, y + 5500);
+            wall(9000, 11000, y + 6500, y + 12100);
+            final_nets.push_back(static_cast<int>(s.nets.size()));
+            final_nets.push_back(static_cast<int>(s.nets.size()) + 1);
+        }
+        for (int i = 0; i < (band == 0 ? 8 : 2); ++i) {
+            const std::string id = std::to_string(s.nets.size());
+            const double py = y + 1600.0 + i * 1250.0;
+            s.comps.push_back({"SMD1", "A" + id, 2500, py});
+            s.comps.push_back({"SMD1", "B" + id, 17500, py});
+            s.nets.push_back({"N" + id, {"A" + id + "-1", "B" + id + "-1"}});
+        }
+    }
+    s.extra_structure = walls.str();
+    const Board b = read_dsn(make_dsn(s));
+    for (int last : {7, 15}) {
+        RouterOptions o;
+        o.edge_clearance_um = 300;
+        o.self_check = true;
+        o.threads = 1;
+        kr::grid_router::GridRouter router(b, o, o);
+        RouteResult result;
+        long long settled = -1;
+        bool retained = false;
+        std::size_t conflicts = 0;
+        REQUIRE(router.probe_clean_fallback_for_test(result, final_nets, {0, 1, 2, 3, 4, 5, 6, last, 14},
+                                                     settled, retained, true, &conflicts));
+        REQUIRE(conflicts == 8);
+        CHECK(retained);
+        CHECK(settled == 4);
+        check_sound(b, result);
+    }
 }
 
 TEST_CASE("pass rollback: conflict-free final pass is preserved over conflicted rollback snapshot",
@@ -1384,6 +1470,17 @@ TEST_CASE("round 5 regressions: symmetric via landing, solo-probe cache, linear 
         CHECK(reach == 19);
         REQUIRE(unreach.size() == 21);
         CHECK(unreach[20] == 1);
+
+        // The existing group alone exceeds the tiny setup allowance. No
+        // BFS pop or negative reachability proof is permitted.
+        kr::grid_router::GridRouter limited(b, opt, opt);
+        long long used = -1;
+        RouteResult limited_result;
+        const std::vector<uint8_t> stale(21, 1);
+        CHECK_FALSE(limited.probe_solo_unroutable_for_test(limited_result, 0, stale, reach, unreach, false, 1, &used));
+        CHECK(used == 0);
+        CHECK(reach == -1);
+        CHECK(unreach == std::vector<uint8_t>(21, 0));
     }
 
     // 5. Round-5 Finding 6: linear O(P) component assignment on a 256-pad non-incremental net.

@@ -1213,6 +1213,129 @@ TEST_CASE("DSN: repeated pad tokens deduplicate per physical pad while shared pr
     CHECK(b_rep.nets[1].pads == b_base.nets[1].pads);
 }
 
+TEST_CASE("Item 593: a track end in the Q12 notch must overlap copper", "[dsn][item593]") {
+    // KiCad 10.0.9 exports the six-corner padstack. The bridge records the
+    // placed union of the rectangular anchor and the 16-vertex primitive.
+    const std::string dsn = R"dsn((pcb notch (resolution um 10) (unit um)
+      (parser (constant HR_OUTLINE_V1_pad_0 "(513132 35 187870.501 -132566 (polygon 0 0
+        187083.001 -131193.5 187083.001 -131703.5 187338.001 -131703.5 187338.001 -131193.5
+        187743.001 -131193.5 187743.001 -131703.5 187998.001 -131703.5 187998.001 -131193.5
+        188403.001 -131193.5 188403.001 -131703.5 188658.001 -131703.5 188658.001 -131193.5
+        189065.501 -131193.5 189065.501 -131953.5 188988.001 -131953.5 188988.001 -133428.5
+        186753.001 -133428.5 186753.001 -131953.5 186675.501 -131953.5 186675.501 -131193.5))"))
+      (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
+        (boundary (rect pcb 183000 -136000 192000 -125000)) (rule (width 100) (clearance 100)))
+      (placement (component Q (place Q12 187870.501 -133123 front 90))
+                 (component R (place R1 187164.8 -128000 front 0)))
+      (library (image Q (pin Cust 5 557 0)) (image R (pin Disc 1 0 0))
+        (padstack Cust (shape (polygon F.Cu 0 -862.5 1117.5 612.5 1195 1372.5 1195
+          1372.5 -1195 612.5 -1195 -862.5 -1117.5 -862.5 1117.5)))
+        (padstack Disc (shape (circle F.Cu 500))))
+      (network (net /Supply/12V_aux_fused (pins Q12-5 R1-1)))))dsn";
+    Board b = read_dsn(dsn);
+    REQUIRE(b.nets.size() == 1);
+    REQUIRE(b.nets[0].pads.size() == 2);
+    const Pad* pad = find_pad(b, "Q12", "5");
+    REQUIRE(pad);
+    REQUIRE(pad->copper.size() == 1);
+    const auto& shape = pad->copper.front().shape;
+    REQUIRE(shape.pts.size() == 20);
+    const Vec2 end{187164.8, -131212.6};
+    CHECK(in_pad_notch(end, shape));
+    // The old land still protects foreign copper, but cannot connect this net.
+    REQUIRE(b.pad_clearances.size() == 1);
+    const auto& envelope = b.pad_clearances.front();
+    REQUIRE(envelope.copper.size() == 1);
+    CHECK(envelope.net == pad->net);
+    CHECK(envelope.copper.front().layer == 0);
+    CHECK(point_in_shape(end, envelope.copper.front().shape));
+    REQUIRE(b.input->supplements.size() == 1);
+    CHECK_THAT(b.input->supplements.front().scope, ContainsSubstring("HR_OUTLINE_V1"));
+    CHECK_FALSE(in_pad_notch({187000, end.y}, shape));
+    CHECK_FALSE(in_pad_notch({186720, -133000}, shape));  // outside even the sloping shoulder
+    CHECK(dist_point_shape(end, shape) - 50 == Approx(31.799));
+
+    RouterOptions opt;
+    RouteResult r;
+    r.nets.resize(1);
+    auto& net = r.nets[0];
+    net.connections = net.connections_routed = 1;
+    net.wires.push_back({0, 100, {{end.x, -128000}, end}});
+    CHECK_FALSE(krtest::copper_connected(b, r, 0));
+    CHECK(krtest::dangling_track_ends(b, r, 0).size() == 1);
+    const auto errors = verify_routes(b, r, opt);
+    REQUIRE(errors.size() == 1);
+    CHECK_THAT(errors.front().what, ContainsSubstring("track_dangling in notch of Q12-5"));
+    CHECK(errors.front().where.x == end.x);
+    CHECK(errors.front().where.y == end.y);
+
+    SECTION("tangency fails but a cap overlapping a notch wall connects") {
+        auto& points = net.wires.front().pts;
+        std::reverse(points.begin(), points.end());
+        points.front().x = 187133.001;
+        CHECK_FALSE(verify_routes(b, r, opt).empty());
+        points.front().x = 187132.001;
+        CHECK(krtest::copper_connected(b, r, 0));
+        CHECK(krtest::dangling_track_ends(b, r, 0).empty());
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("the neighboring segment cannot connect both ends of a short stub") {
+        auto& pts = net.wires.front().pts;
+        pts.insert(pts.begin() + 1, {end.x, end.y + 20});
+        CHECK(krtest::dangling_track_ends(b, r, 0).size() == 1);
+        CHECK(verify_routes(b, r, opt).size() == 1);
+        std::reverse(pts.begin(), pts.end());
+        CHECK(verify_routes(b, r, opt).size() == 1);
+    }
+    SECTION("a junction needs copper on the same layer") {
+        net.wires.push_back({1, 100, {{187000, end.y}, {187360, end.y}}});
+        CHECK_FALSE(verify_routes(b, r, opt).empty());
+        net.wires.back().layer = 0;
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+        net.wires.pop_back();
+        b.fixed_wires.push_back({0, 0, 100, {{187000, end.y}, end}});
+        CHECK(verify_routes(b, r, opt).empty());
+        r.fixed_wire_removed = {1};
+        CHECK_FALSE(verify_routes(b, r, opt).empty());
+        r.fixed_wire_removed.clear();
+        b.fixed_wires.clear();
+        net.arcs.push_back({0, 100, end, {187100, end.y - 20}, {187000, end.y}});
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("a via can supply the missing contact") {
+        b.vias.emplace_back();
+        b.vias.front().diameter = 300;
+        b.vias.front().drill = 100;
+        net.vias.push_back({0, end});
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+        net.vias.clear();
+        b.fixed_vias.push_back({0, 0, end});
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+    SECTION("grid routing reaches actual copper") {
+        const auto routed = route_board(b, opt);
+        REQUIRE(routed.connections_routed == 1);
+        CHECK(krtest::copper_connected(b, routed, 0));
+        CHECK(krtest::dangling_track_ends(b, routed, 0).empty());
+        CHECK(verify_routes(b, routed, opt).empty());
+    }
+    SECTION("invalid or unmatched outlines cannot silently restore the hull") {
+        auto bad = [&](const std::string& from, const std::string& to) {
+            std::string text = dsn;
+            text.replace(text.find(from), from.size(), to);
+            CHECK_THROWS_AS(read_dsn(text), ParseError);
+        };
+        bad("513132", "zz");
+        bad("polygon 0 0", "polygon 0 1");
+        bad("polygon 0 0", "polygon 2 0");
+        bad("513132", "513133");
+        bad("557 0)", "557 0) (pin Cust 5@1 557 0)");
+        bad("187083.001 -131193.5", "(bad x) (bad y)");
+    }
+}
+
 TEST_CASE("Item 235: unplated hole (np_thru_hole) clearance enforced from native board",
           "[dsn][obstacles][item235]") {
     // Plain DSN with no HR_PAD_V1 records and no keepout for an oval/round NPTH sitting directly

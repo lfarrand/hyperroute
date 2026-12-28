@@ -458,6 +458,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("length_report", "--length-report", "Length Matching JSON Report", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("lengths.json")
             .desc("Write structured versioned JSON length-matching results to FILE."));
+    add(SpecBuilder("xsignals", "--xsignals", "Named xSignals JSON", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
+            .filter("xSignals JSON (*.json)").hint("xsignals.json")
+            .desc("Load named xSignals, groups, and discovery specs from JSON for length matching or board audit."));
 
     add(SpecBuilder("bus_corridors", "--bus-corridors", "Parallel Bus Corridors", C::DiffPairsLength, "Bus Routing & Guides", T::BoolFlag)
             .desc("Cluster co-located signal buses into parallel corridors with middle-out routing."));
@@ -1063,8 +1066,13 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Check a local model alone and write its .source.json record."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
             .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
+    add(SpecBuilder("sim_triage", "--sim-triage", "Simulation Triage", C::AuditsSignoff, "Signal Integrity", T::FilePath)
+            .filter("JSON (*.json)").hint("request.json")
+            .desc("Select a simulation method and estimate sweep costs for --pcb-in from a JSON request."));
     add(SpecBuilder("fdtd_extract", "--fdtd-extract", "FDTD Sweep", C::AuditsSignoff, "Signal Integrity", T::FilePath)
             .filter("JSON (*.json)").desc("Compare --pcb-in with a straight line. Use --output for the Touchstone file."));
+    add(SpecBuilder("em_cutout", "--em-cutout", "3D EM Cutout Request", C::AuditsSignoff, "Signal Integrity", T::FilePath)
+            .filter("JSON (*.json)").desc("Export copper, stackup and ports from --pcb-in. Use --report for JSON and --report-html for the viewer."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
             .out_path()
             .filter("SPICE Subcircuit (*.spice;*.cir)")
@@ -1718,6 +1726,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool help_mode = state.value("help").bool_val;
     const bool list_pairs = !state.value("list_diff_pairs").str_val.empty();
     const bool facts_mode = !state.value("board_facts").str_val.empty();
+    const bool triage_mode = !state.value("sim_triage").str_val.empty();
+    if (triage_mode && (pcb_in.empty() || state.modified_count() != 2))
+        add_err("sim_triage", "Use --sim-triage with --pcb-in only.");
     const bool live_board_mode = !state.value("live_board").str_val.empty();
     const bool gerber_mode = !state.value("inspect_gerber").str_val.empty();
     const bool gen_footprint_mode = !state.value("gen_footprint").str_val.empty();
@@ -1756,6 +1767,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("commutation_loops").str_val.empty() ||
                                !state.value("net_bounds").str_val.empty() ||
                                !state.value("insulation_domains").str_val.empty() ||
+                               !state.value("xsignals").str_val.empty() ||
                                !state.value("finding_page").list_val.empty() ||
                                state.value("assembly_list").bool_val ||
                                !state.value("assembly_bom").str_val.empty() ||
@@ -1811,7 +1823,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  !state.value("without_parts").list_val.empty() ||
                                  state.value("without_dnp").bool_val;
 
-    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !list_pairs && !live_board_mode &&
+    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
