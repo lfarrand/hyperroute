@@ -243,6 +243,30 @@ drops (see the [user guide](docs/USER_GUIDE.md#custom-design-rules)).
 
 The saved file keeps the unrouted version until you save again.
 
+### Keep the router open for an editor session
+
+Start `hyperroute session [idle_timeout_ms]` with pipes for standard input and output.
+The default idle timeout is 300000 ms. The editor must keep both pipes open.
+Send one UTF-8 JSON object per line, up to 256 MiB. Wait for the reply before the next route.
+For example, in Python, use `json.dumps({"cmd": "route", "dsn": dsn_text, "only_nets": ["GND"]}) + "\n"`.
+Supply the full DSN text with each route. Omit `only_nets` to route all nets.
+
+The optional `base_design` and `session_name` fields default to `board.dsn` and `board.ses`.
+Use the same file names as the one-shot command for identical session bytes.
+The optional numeric rules are `min_clearance_um`, `edge_clearance_um`, `hole_clearance_um`
+and `hole_to_hole_um`. The router compares the DSN bytes and all four rules before it reuses a board.
+It also checks the grid geometry and temporary copper before it reuses the static maps.
+
+A successful reply contains `ok: true`, the session text in `ses`, and two cache indicators,
+`board_hit` and `grid_hit`. The deterministic `report` contains `connections`,
+`connections_routed` and `expansions`. Check both connection counts for a partial route.
+An error reply contains `ok: false` and `error`.
+
+Send `{"cmd":"cancel"}` to interrupt the current route. The router replies to the route first
+and then acknowledges the command. Send `{"cmd":"shutdown"}` for an orderly exit after the
+current request. The router also exits when the editor closes its pipes or the idle time expires.
+The KiCad plugins still use one process per route.
+
 ### By hand
 
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`

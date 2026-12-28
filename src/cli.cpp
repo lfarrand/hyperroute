@@ -65,6 +65,7 @@
 #include "kr/power_planes.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
+#include "kr/router_session_daemon.hpp"
 #include "router_surface.hpp"
 #include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
@@ -113,6 +114,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 (CPU backend; reads a Specctra DSN, writes a Specctra session)
 
 Usage:
+  hyperroute session [idle_timeout_ms]
   hyperroute --doctor[=json]
   hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
@@ -3480,6 +3482,7 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     const auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {

@@ -140,6 +140,7 @@ add_library(kr_core STATIC
   src/place_route_loop.cpp
   src/obstacles.cpp
   src/router.cpp
+  src/router_session_daemon.cpp
   src/router_grid.cpp
   src/global_router.cpp
   src/rnd_tree.cpp

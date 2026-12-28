@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "kr/copperhead_parity.hpp"
+#include "kr/router_session_daemon.hpp"
 
 namespace kr::grid_router {
 
@@ -2989,6 +2990,7 @@ void GridRouter::build_static() {
     // Which nets neck down is not known yet (build_terminals), so a neck excess that could be
     // asked for counts.
     min_static_r_ = std::numeric_limits<double>::infinity();
+    int gap_reach = -1;
     near_gap_ = detail::PageVec<float>(paged<float>("near_gap"));
     if (has_wide_) {
         bool narrower = false;
@@ -3001,6 +3003,7 @@ void GridRouter::build_static() {
             reach = std::max({reach, disk_reach(p.track_disk), disk_reach(p.neck_disk)});
         }
         if (narrower) {
+            gap_reach = reach;
             near_gap_.assign(layer_cells * nl_, std::numeric_limits<float>::infinity());
             // A disk that reaches past the grid fails its test whatever the obstacles: those
             // cells stay with the board-wide zone.
@@ -3039,11 +3042,34 @@ void GridRouter::build_static() {
     if (plan_no_terminal_pad_access()) index_static();
     if (deadline_expired()) return;
 
+    // A selection can change both the pitch and the temporary access copper.
+    // With no added copper the same stamps serve different selections.
+    auto* cache = detail::session_grid_for(input_);
+    if (cache) {
+        if (cancelled()) throw std::runtime_error("cancelled");
+        detail::SessionGrid::Key key{nx_, ny_, nl_, gap_reach, origin_.x, origin_.y, g_, w_def_, c_def_, e_max_, {}};
+        if (b_.fixed_wires.size() != base_wires_ || b_.fixed_vias.size() != base_vias_)
+            key.access_selection = opt_.only_nets;
+        const auto& saved = cache->previous;
+        if (!saved.cells.empty() && saved.key == key) {
+            std::copy(saved.cells.begin(), saved.cells.end(), static_cell_.begin());
+            std::copy(saved.no_via.begin(), saved.no_via.end(), no_via_.begin());
+            std::copy(saved.gap.begin(), saved.gap.end(), near_gap_.begin());
+            min_static_r_ = saved.min_radius;
+            cache->hit = true;
+            mark_boxed_via_sites();
+            if (!deadline_expired()) mark_fine_pitch_via_sites();
+            return;
+        }
+        cache->replacement.key = std::move(key);
+    }
+
     // Board outline: cells outside are blocked (scanline, even-odd).
     if (!b_.boundaries.empty()) {
         std::vector<double> xs;
         for (int y = 0; y < ny_; ++y) {
             if (has_deadline_ && (y & 63) == 0 && deadline_expired()) return;
+            if (cache && (y & 63) == 0 && cancelled()) throw std::runtime_error("cancelled");
             double cyv = origin_.y + y * g_;
             xs.clear();
             for (const auto& poly : b_.boundaries)
@@ -3074,6 +3100,7 @@ void GridRouter::build_static() {
     }
     for (std::size_t idx_it = 0; idx_it < items_.size(); ++idx_it) {
         if (has_deadline_ && (idx_it & 63) == 0 && deadline_expired()) return;
+        if (cache && (idx_it & 63) == 0 && cancelled()) throw std::runtime_error("cancelled");
         const auto& it = items_[idx_it];
         double r = 0;
         if (it.rule_area) {
@@ -3114,6 +3141,13 @@ void GridRouter::build_static() {
                 }
                 break;
         }
+    }
+    if (cache) {
+        auto& saved = cache->replacement;
+        saved.min_radius = min_static_r_;
+        saved.no_via.assign(no_via_.begin(), no_via_.end());
+        saved.gap.assign(near_gap_.begin(), near_gap_.end());
+        saved.cells.assign(static_cell_.begin(), static_cell_.end());
     }
     mark_boxed_via_sites();
     if (deadline_expired()) return;

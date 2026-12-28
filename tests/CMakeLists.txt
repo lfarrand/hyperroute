@@ -79,6 +79,7 @@ add_executable(kr_tests
   test_copper_overlap.cpp
   test_insulation_construction.cpp
   test_router.cpp
+  test_router_session_daemon.cpp
   test_ses_writer.cpp
   test_ses_import_compat.cpp
   test_cli.cpp
@@ -245,6 +246,9 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py $<TARGET_FILE:hyperroute>)
+  set_tests_properties(python_router_session PROPERTIES TIMEOUT 60)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
