@@ -81,6 +81,7 @@ add_library(kr_core STATIC
   src/movable_fills.cpp
   src/channel_arrays.cpp
   src/connector_edges.cpp
+  src/gpu_placer.cpp
   src/placer.cpp
   src/semantic_silkscreen.cpp
   src/footprint_gen.cpp
@@ -342,6 +343,21 @@ if(KR_ENABLE_GPU_MIS_HIP)
   target_sources(kr_core PRIVATE "${kr_gpu_mis_hip_obj}")
   target_compile_definitions(kr_core PRIVATE KR_ENABLE_GPU_MIS_HIP=1)
   target_link_libraries(kr_core PRIVATE "${KR_GPU_MIS_HIP_LIB}")
+endif()
+
+option(KR_GPU_PLACER "Build the Vulkan grid placer (item 217)" OFF)
+if(KR_GPU_PLACER)
+  find_path(KR_VULKAN_HEADERS vulkan/vulkan_raii.hpp HINTS "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include" REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(placer_shader "${CMAKE_CURRENT_SOURCE_DIR}/experiments/native_gpu/placer_density.comp")
+  set(placer_code "${CMAKE_CURRENT_BINARY_DIR}/generated/placer_density.inc")
+  add_custom_command(OUTPUT "${placer_code}"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.0 -mfmt=c "${placer_shader}" -o "${placer_code}"
+    DEPENDS "${placer_shader}" VERBATIM)
+  target_sources(kr_core PRIVATE "${placer_code}")
+  target_compile_definitions(kr_core PRIVATE KR_GPU_PLACER)
+  target_include_directories(kr_core SYSTEM PRIVATE "${KR_VULKAN_HEADERS}")
+  target_link_libraries(kr_core PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
