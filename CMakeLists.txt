@@ -68,6 +68,7 @@ add_library(kr_core STATIC
   src/placement_reuse.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
+  src/antenna_feed_audit.cpp
   src/diff_channel_audit.cpp
   src/protection_audit.cpp
   src/ground_join_audit.cpp
