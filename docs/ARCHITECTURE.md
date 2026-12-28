@@ -3161,6 +3161,55 @@ Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers u
 
 `tools/design_query_mcp.py` provides six deterministic, read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) through the CLI. It opens no network sockets. It reuses `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, and `tools/review_record.py` as read-only dependencies without modifying board or project files. Live schematic netlists run `kicad-cli sch export netlist` against a private temporary copy of the schematic sheets, project file, and local symbol tables so KiCad cannot write `.kicad_prl` or lock files into the user's project folder. Every response echoes exact SHA-256 digests for all active input files, escapes untrusted board text, enforces strict project-folder path boundaries, and marks truncated or unavailable responses explicitly. `tests/python/test_design_query_mcp.py` checks synthetic single-sheet and hierarchical projects, stale zone fill detection, multi-polygon outlines, pagination cursors, zero socket use, and live KiCad 10.0.9 runs on `pic_programmer` and `StickHub`.
 
+## Private circuit examples (item 586)
+
+`tools/circuit_memory.py` provides a Python API. The caller supplies a private directory outside the project.
+The library starts empty. Each instance needs separate lists of collection names for `allow_write` and
+`allow_read`. Both lists default to empty. `exclude_projects` takes project directories and overrides both
+lists. The tool reads only the specified files and the sources of permitted candidates. It does no project
+discovery. The SQLite file contains local paths and circuit data in clear text. Keep it in a private directory.
+
+The caller supplies a JSON file of facts and the design file for that revision. Both files must be in the
+project. The JSON object contains these fields.
+
+- `revision_sha256` is the lowercase SHA-256 digest of the design file. `variant` names the assembly.
+  `checks` maps each electrical check to its result. Approval requires at least one check and all must say
+  `pass`. The caller supplies these results. The tool does not run a simulator.
+- `parts` maps each reference to a `role`, numeric `value`, `unit`, Boolean `fitted` and `pins`.
+  Each pin number maps to a `role`, `polarity` and `net`. Include the parts across the selection boundary.
+- `nets` maps each local name to a `role` and `polarity`. Each `supply` or `reference` net needs
+  `limits` with numeric `min`, numeric `max` and `unit`. A match needs at least one set of limits.
+
+For example, with `tools` on the Python path, inspect the complete record before the separate save call.
+
+```python
+from circuit_memory import CircuitMemory, canonical_json
+
+a = CircuitMemory(library, project_a, allow_write=["lab"])
+record = a.preview("lab", "facts.json", "design.sch", ["R1", "R2"],
+                   correction="Use 20 kΩ above the tap", reason="Keep the ADC below 1.8 V",
+                   evidence="5.1 V × 10/30 = 1.7 V")
+print(canonical_json(record).decode())
+key = a.save(record)
+b = CircuitMemory(library, project_b, allow_read=["lab"])
+report = b.query("facts.json", "design.sch", ["R99", "R10"], workers=2)
+```
+
+The preview includes every pin on a selected net and the source and revision digests. Save checks the
+preview again. Use `decision="rejected"` to keep a record outside the approval index. For a correction,
+give `preview` the old key as `supersedes=key`. Save replaces the index entry in one transaction.
+`a.revoke("lab", key)` removes the entry from the index. `a.delete("lab", key)` removes the record.
+Each query opens the database for read access only. There is no result cache.
+
+The input limits are 1 MiB of JSON, 128 nodes (parts, pins and nets) and 160 edges (two per pin).
+The tool tries at most 4,096 part orders within groups of equal labels. It numbers nets at first use
+and keeps physical pin numbers. Local references and net names do not enter the structural key.
+After lookup, the tool reads the source again and compares the full graph and electrical facts.
+An exact match scores 100. A structural match with different electrical facts scores 50.
+Invalid evidence scores 0. The example digest sorts equal scores. A tie for first place, an ambiguous
+selection, stale evidence or missing limits gives `unknown`. A `match` identifies a prior example.
+It does not establish electrical safety. See `tests/python/test_circuit_memory.py` for the divider fixture.
+
 ## Release packages (item 137)
 
 The release workflow compares two independent sets of nine unsigned ZIP files and their records.
