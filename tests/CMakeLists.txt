@@ -199,6 +199,7 @@ add_executable(kr_tests
   test_time_limit.cpp
   test_pex_extract.cpp
   test_spice_sim.cpp
+  test_spice_gpu.cpp
   test_ibis.cpp
   test_gui_document.cpp
   test_gui_model.cpp

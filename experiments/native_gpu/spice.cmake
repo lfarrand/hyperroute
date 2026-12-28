@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+set(spice_dir "${CMAKE_CURRENT_LIST_DIR}")
+if(KR_SPICE_VULKAN)
+  find_package(Vulkan REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(spice_header "${CMAKE_CURRENT_BINARY_DIR}/generated/spice_shader.inc")
+  add_custom_command(OUTPUT "${spice_header}"
+    COMMAND "${KR_GLSLC}" -mfmt=num "${spice_dir}/spice.comp" -o "${spice_header}"
+    DEPENDS "${spice_dir}/spice.comp" VERBATIM)
+  target_sources(kr_core PRIVATE "${spice_header}" "${spice_dir}/spice_vulkan.cpp")
+  target_link_libraries(kr_core PRIVATE Vulkan::Vulkan)
+  target_compile_definitions(kr_core PRIVATE KR_SPICE_VULKAN)
+endif()
+if(KR_SPICE_CUDSS)
+  find_package(CUDAToolkit REQUIRED)
+  find_path(KR_CUDSS_INCLUDE cudss.h HINTS "$ENV{CUDSS_ROOT}/include" REQUIRED)
+  find_library(KR_CUDSS_LIBRARY cudss HINTS "$ENV{CUDSS_ROOT}/lib" "$ENV{CUDSS_ROOT}/lib64" REQUIRED)
+  target_include_directories(kr_core PRIVATE "${KR_CUDSS_INCLUDE}")
+  target_sources(kr_core PRIVATE "${spice_dir}/spice_cudss.cpp")
+  target_link_libraries(kr_core PRIVATE CUDA::cudart "${KR_CUDSS_LIBRARY}")
+  target_compile_definitions(kr_core PRIVATE KR_SPICE_CUDSS)
+endif()

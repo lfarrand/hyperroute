@@ -180,6 +180,7 @@ add_library(kr_core STATIC
   src/pin_audit.cpp
   src/pex_extract.cpp
   src/spice_sim.cpp
+  src/spice_gpu.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
@@ -381,6 +382,11 @@ if(KR_GPU_PLACER)
   target_include_directories(kr_core SYSTEM PRIVATE "${KR_VULKAN_HEADERS}")
   target_link_libraries(kr_core PRIVATE ${CMAKE_DL_LIBS})
 endif()
+
+option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver" OFF)
+option(KR_SPICE_CUDSS "Use a locally installed NVIDIA CUDA cuDSS sparse solver for PEX" OFF)
+if(KR_SPICE_VULKAN OR KR_SPICE_CUDSS)
+  include(experiments/native_gpu/spice.cmake)
 
 option(KR_PERSISTENT_RT "Build experimental Vulkan ray index for static track clearance" OFF)
 if(KR_PERSISTENT_RT)

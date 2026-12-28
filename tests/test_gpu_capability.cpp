@@ -75,10 +75,10 @@ TEST_CASE("gpu capability: each workload has one class and each variant is in on
         for (const auto& v : w.variants) CHECK(variants.insert(v.name).second);
     }
     CHECK(classes == std::map<std::string_view, char>{
-                         {"cell_prices", 'A'}, {"track_clearance_rays", 'B'}, {"conflict_mis", 'C'}, {"bga_escape", 'C'}});
+                         {"cell_prices", 'A'}, {"track_clearance_rays", 'B'}, {"conflict_mis", 'C'}, {"bga_escape", 'C'}, {"pex_transient", 'D'}});
     CHECK(cell_prices().name == "cell_prices");
     CHECK(variants == std::set<std::string_view>{"metal-shared", "hip-staged", "hip-mapped", "cuda-staged",
-                                                 "level-zero-staged"});
+                                                 "level-zero-staged", "vulkan-fp64", "cuda-cudss"});
 }
 
 TEST_CASE("gpu capability: a fake device gets the fastest variant that its flags allow", "[gpu_capability]") {

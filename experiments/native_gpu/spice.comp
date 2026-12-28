@@ -1,0 +1,148 @@
+#version 450
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#extension GL_ARB_gpu_shader_fp64 : require
+layout(local_size_x=64) in;
+// Integer indices are exact in binary64. One allocation keeps the descriptor count
+// within the Vulkan minimum, including on devices without buffer device address.
+layout(std430,binding=0) buffer Data { double d[]; };
+layout(push_constant) uniform Params {
+    double dt;
+    uint n,m,s,op,start,count,x,prev,old,guess,chord;
+};
+#define ROW(i) uint(d[i])
+#define COL(k) uint(d[n+1+(k)])
+#define MIRROR(k) uint(d[n+1+m+(k)])
+#define DIAG(i) uint(d[n+1+2*m+(i)])
+#define ORDER(i) uint(d[2*n+1+2*m+(i)])
+#define LOAD(i) uint(d[3*n+1+2*m+(i)])
+#define G (3*n+1+2*m+s)
+#define C (G+m)
+#define L (C+m)
+#define A (L+m)
+#define F (A+m)
+#define DRIVE (F+m)
+#define RHS (DRIVE+n)
+#define HIST (RHS+n)
+#define R (HIST+5*n)
+#define P (R+n)
+#define AP (P+n)
+#define STATUS (AP+n)
+#define CHARGE (STATUS+n)
+#define SLOPE (CHARGE+n)
+#define OFFSET (SLOPE+s)
+#define SNAP (OFFSET+s)
+#define PART (SNAP+s)
+#define SCALAR (PART+n)
+#define RHO d[SCALAR]
+#define ALPHA d[SCALAR+1]
+#define BETA d[SCALAR+2]
+#define STOP d[SCALAR+3]
+
+bool bad(double v) { return isnan(v) || isinf(v); }
+void main() {
+    uint i=gl_GlobalInvocationID.x;
+    if(i>=count) return;
+    if(op==0) {
+        precise double a=d[G+i]+(d[C+i]/dt+d[L+i]*dt);
+        d[A+i]=a;
+    } else if(op==1) {
+        precise double b=d[DRIVE+i]-d[HIST+i];
+        for(uint k=ROW(i);k<ROW(i+1);++k) b+=d[C+k]/dt*d[prev+COL(k)];
+        d[RHS+i]=b;
+        if(i==0) STOP=0;
+    } else if(op==2) {
+        uint j=LOAD(i);
+        precise double g=d[SLOPE+i];
+        if(chord==0) d[SNAP+i]=g;
+        d[A+DIAG(j)]+=d[SNAP+i];
+        precise double delta=d[OFFSET+i]+(d[SNAP+i]-g)*d[guess+j];
+        d[RHS+j]+=delta;
+    } else if(op==3) {
+        // Left-looking LDL^T. All lower neighbours are in earlier levels.
+        uint u=ORDER(start+i);
+        precise double b=d[RHS+u];
+        for(uint k=ROW(u);k<=DIAG(u);++k) {
+            uint j=COL(k), t=ROW(j);
+            precise double v=d[A+k];
+            for(uint h=ROW(u);h<k;++h) {
+                while(COL(t)<COL(h)) ++t;
+                if(COL(t)==COL(h)) v-=d[F+h]*d[F+DIAG(COL(h))]*d[F+t];
+            }
+            if(j!=u) {
+                v/=d[F+DIAG(j)];
+                b-=v*d[x+j];
+            }
+            d[F+k]=v;
+        }
+        d[x+u]=b;
+    } else if(op==4) {
+        uint u=ORDER(start+i);
+        precise double v=d[x+u]/d[F+DIAG(u)];
+        for(uint k=DIAG(u)+1;k<ROW(u+1);++k) v-=d[F+MIRROR(k)]*d[x+COL(k)];
+        d[x+u]=v;
+    } else if(op==5) {
+        // NIconvTest, finite and true KCL checks, backward Euler charge LTE.
+        precise double v=d[x+i], last=d[guess+i], residual=-d[RHS+i], scale=abs(residual), q=0;
+        for(uint k=ROW(i);k<ROW(i+1);++k) {
+            uint j=COL(k);
+            precise double term=d[A+k]*d[x+j];
+            residual+=term;
+            scale+=abs(term);
+            q+=d[C+k]*(d[x+j]-2.0LF*d[prev+j]+d[old+j]);
+        }
+        double pivot=d[F+DIAG(i)];
+        bool singular=start==0 && (bad(pivot)||pivot<=0);
+        bool invalid=singular||bad(v)||bad(q)||bad(scale)||bad(residual)||abs(residual)>1e-12LF*(1.0LF+scale);
+        d[STATUS+i]=invalid?3:(abs(v-last)>1e-9LF+1e-6LF*max(abs(last),abs(v))?1:0);
+        d[CHARGE+i]=0.5LF*abs(q);
+    } else if(op==6) {
+        uint j=LOAD(i);
+        precise double kcl=(d[SNAP+i]-d[SLOPE+i])*(d[x+j]-d[guess+j]);
+        if(bad(kcl)||abs(kcl)>1e-12LF) d[STATUS+j]=max(2.0LF,d[STATUS+j]);
+    } else if(op==7) {
+        double status=0, charge=0;
+        for(uint j=64*i;j<min(n,64*i+64);++j) {
+            status=max(status,d[STATUS+j]);
+            charge=max(charge,d[CHARGE+j]);
+        }
+        d[PART+2*i]=status;
+        d[PART+2*i+1]=charge;
+    } else if(op==8) {
+        precise double h=d[HIST+i];
+        for(uint k=ROW(i);k<ROW(i+1);++k) h+=dt*d[L+k]*d[x+COL(k)];
+        d[HIST+i]=h;
+    } else if(op==9) {
+        d[x+i]=0;
+        d[R+i]=d[RHS+i];
+        d[P+i]=d[R+i]/d[A+DIAG(i)];
+    } else if(STOP==0) {
+        // PCG with one Jacobi block per node. Reduce in fixed index order.
+        if(op==10) {
+            precise double v=0;
+            for(uint k=ROW(i);k<ROW(i+1);++k) v+=d[A+k]*d[P+COL(k)];
+            d[AP+i]=v;
+        } else if(op==11) {
+            precise double v=0;
+            for(uint j=64*i;j<min(n,64*i+64);++j)
+                v+=start==1?d[P+j]*d[AP+j]:d[R+j]*d[R+j]/d[A+DIAG(j)];
+            d[PART+i]=v;
+        } else if(op==12) {
+            precise double v=0;
+            for(uint j=0;j<(n+63)/64;++j) v+=d[PART+j];
+            if(bad(v)||v<=0) STOP=1;
+            else if(start==1) ALPHA=RHO/v;
+            else {
+                if(start==2) BETA=v/RHO;
+                RHO=v;
+            }
+        } else if(op==13) {
+            precise double v=d[x+i]+ALPHA*d[P+i], r=d[R+i]-ALPHA*d[AP+i];
+            d[x+i]=v;
+            d[R+i]=r;
+        } else if(op==14) {
+            precise double p=d[R+i]/d[A+DIAG(i)]+BETA*d[P+i];
+            d[P+i]=p;
+        }
+    }
+}

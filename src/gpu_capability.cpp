@@ -3,6 +3,9 @@
 #include "kr/gpu_capability.hpp"
 
 #include <array>
+#ifdef KR_SPICE_VULKAN
+#include <vulkan/vulkan.h>
+#endif
 
 namespace kr::gpu {
 namespace {
@@ -19,16 +22,35 @@ constexpr std::array kPriceVariants{
     Variant{"level-zero-staged", "level-zero", kPriceBatch},
 };
 
+constexpr std::array kTransientVariants{
+    Variant{"vulkan-fp64", "vulkan", {.float64 = true}},
+    Variant{"cuda-cudss", "cuda", {.float64 = true}},
+};
+
 constexpr std::array kWorkloads{
     // Binary32 values that the search uses directly. They are in class A only because the class
     // test compares each bit with the CPU.
     Workload{"cell_prices", ResultClass::Exact, kPriceVariants},
     Workload{"track_clearance_rays", ResultClass::Filter, {}},  // bench/gridless_rt
     Workload{"conflict_mis", ResultClass::Advice, {}},          // gpu_mis
+    Workload{"pex_transient", ResultClass::Analysis, kTransientVariants},
     Workload{"bga_escape", ResultClass::Advice, {}},            // gpu_bga_escape
 };
 
 }  // namespace
+
+#ifdef KR_SPICE_VULKAN
+Capabilities vulkan_spice_capabilities(VkPhysicalDevice device) {
+    VkPhysicalDeviceFeatures features{};
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceFeatures(device, &features);
+    vkGetPhysicalDeviceProperties(device, &properties);
+    Capabilities flags;
+    flags.float64 = flag(features.shaderFloat64 == VK_TRUE);
+    flags.max_buffer_bytes = properties.limits.maxStorageBufferRange;
+    return flags;
+}
+#endif
 
 std::span<const Workload> workloads() { return kWorkloads; }
 const Workload& cell_prices() { return kWorkloads.front(); }
