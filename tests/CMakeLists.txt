@@ -163,6 +163,7 @@ add_executable(kr_tests
   test_swap_contract.cpp
   test_channel_swap.cpp
   test_swap_change_record.cpp
+  test_swap_schematic_apply.cpp
   test_conflict_sat.cpp
   test_core_grow.cpp
   test_unrouted_explain.cpp
