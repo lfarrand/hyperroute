@@ -294,13 +294,6 @@ TEST_CASE("item428: load --floorplan-out, split, join, drag, resize, preview, ac
     // Replace with explicit 3 blocks that exercise split, join, pair-rule rewrite, and locked J1.
     FloorplanSpec seed_spec;
     {
-        FloorplanBlock pwr;
-        pwr.name = "power_stage";
-        pwr.domain = "power";
-        pwr.refs = {"J1", "L1", "R1", "U1"};
-        pwr.source = "inferred";
-        seed_spec.blocks.push_back(pwr);
-
         FloorplanBlock afe;
         afe.name = "analog_afe";
         afe.domain = "analog_rf";
@@ -314,6 +307,13 @@ TEST_CASE("item428: load --floorplan-out, split, join, drag, resize, preview, ac
         dig.refs = {"R3", "U3"};
         dig.source = "inferred";
         seed_spec.blocks.push_back(dig);
+
+        FloorplanBlock pwr;
+        pwr.name = "power_stage";
+        pwr.domain = "power";
+        pwr.refs = {"J1", "L1", "R1", "U1"};
+        pwr.source = "inferred";
+        seed_spec.blocks.push_back(pwr);
 
         seed_spec.keep_away.push_back({"analog_afe", "power_stage", 6000.0, 4.0, false, "inferred"});
         seed_spec.keep_away.push_back({"digital_mcu", "power_stage", 4000.0, 2.0, false, "inferred"});
@@ -703,13 +703,15 @@ TEST_CASE("item428: undersized block is flagged as advisory and estimate is neve
     CHECK(preview.estimates[0].estimate_only);
     CHECK_FALSE(preview.estimates[0].enforces_hard_constraint);
 
+    const BlockAreaEstimate est_preview = preview.estimates[0];
+
     // Accepting succeeds and saved floorplan contains no hard_fence_um synthesized from estimate.
     REQUIRE(session.accept_preview());
     REQUIRE(session.committed_floorplan().blocks.size() == 1);
     CHECK_FALSE(session.committed_floorplan().blocks[0].hard_fence_um.has_value());
 
     // JSON report keeps estimate_only and enforces_hard_constraint explicit.
-    const std::string est_json = format_block_area_estimate_json(preview.estimates[0]);
+    const std::string est_json = format_block_area_estimate_json(est_preview);
     CHECK_THAT(est_json, ContainsSubstring("\"estimate_only\":true"));
     CHECK_THAT(est_json, ContainsSubstring("\"enforces_hard_constraint\":false"));
     CHECK_THAT(est_json, ContainsSubstring("\"undersized\":true"));

@@ -209,7 +209,7 @@ TEST_CASE("Receiver inspection accounts for unsupported copper and rejects inval
     SECTION("invalid edge") { r.edge_ps = -1; }
     SECTION("invalid termination") { r.victim.input_pf = 0; }
     SECTION("zero resistance") { r.aggressor.source_ohm = 0; }
-    SECTION("too many samples for the solver") { r.sample_ps = 0.001; }
+    SECTION("too many samples for the solver") { r.sample_ps = 0.0001; }
     SECTION("no copper") { board.segments.clear(); }
     SECTION("invalid width") { board.segments.front().width_um = 0; }
     SECTION("other layer") { board.segments.front().layer = "B.Cu"; }

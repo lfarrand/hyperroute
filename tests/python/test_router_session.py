@@ -4,6 +4,7 @@
 
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -73,4 +74,6 @@ def check(router):
 
 
 if __name__ == "__main__":
-    check(str(Path(sys.argv[1]).resolve()))
+    router_arg = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("KR_ROUTER", "")
+    assert router_arg, "Pass router path as argv[1] or set KR_ROUTER"
+    check(str(Path(router_arg).resolve()))

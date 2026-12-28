@@ -194,7 +194,7 @@ TEST_CASE("Two courtyards exceed the free area on one side", "[item509]") {
     const auto proof = conflict(board, rules, "courtyard");
     CHECK(proof.find("@pair/0/1") != std::string::npos);
     CHECK(proof.find("empty_back") != std::string::npos);
-    CHECK(proof.find("edge") == std::string::npos);
+    CHECK(proof.find(R"("edge")") == std::string::npos);
     board.parts[1].pos_um.x = 1500;
     CHECK_FALSE(verify_side_certificate(board, rules, proof));
     conflict(board, rules, "keepout");

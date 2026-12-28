@@ -137,7 +137,7 @@ TEST_CASE("Slot bounds allow diagonal travel on a wall", "[intervals]") {
 
 TEST_CASE("The rail report gives the cut location and the current shortfall", "[intervals]") {
     const std::string start = R"([{"kind":"rail","source":0,"sink":3,"load":6,"edges":[["track",0,1,1,2,[8,8]],["via",2,1,-7,4,)";
-    const std::string end = R"(],["pour",2,3,5,6,[10,10]]}])";
+    const std::string end = R"(],["pour",2,3,5,6,[10,10]]]}])";
     REQUIRE(kr::verify_intervals(start + "[6,6]" + end).passed);
     const auto input = start + "[4,8]" + end;
     const auto report = kr::verify_intervals(input);

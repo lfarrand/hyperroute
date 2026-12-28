@@ -480,7 +480,7 @@ class AuditCoverage(unittest.TestCase):
             pattern = r"^    def test_(\w+)\("
         else:
             path = self.root / "tests" / ("test_" + stem + ".cpp")
-            pattern = r'^TEST_CASE\("([^"]+)"'
+            pattern = r'^TEST_CASE(?:_METHOD)?\((?:[^,"]+,\s*)?"([^"]+)"'
         parts = re.split(pattern, path.read_text(encoding="utf-8"), flags=re.M)
         matches = [body for name, body in zip(parts[1::2], parts[2::2]) if title in name]
         self.assertEqual(len(matches), 1, ref)

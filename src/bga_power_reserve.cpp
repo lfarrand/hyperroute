@@ -132,9 +132,11 @@ void GridRouter::reserve_bga_power(RouteResult& res) {
             // An input pour can also serve a net that was not explicitly
             // skipped. Leave its original tree alone if no site was legal.
             if (!p.fanout) {
+                const bool was_routable = p.routable;
                 p.planned_plane = true;
                 p.off_board_conns = 0;
                 plan_fanout(net, p);
+                if (!was_routable && p.routable) init_net_disks(p);
             }
             // Only the plane contact is a new terminal. If a different path
             // wins, collect_used_escapes emits neither the stub nor the via.

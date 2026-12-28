@@ -16,7 +16,7 @@ enum class FdtdQuantity { Ex, Ey, Ez, Hx, Hy, Hz, Kx, Ky };
 // Opposite corners in board um. Snap to the nearest Yee samples on the graded
 // mesh. Equal corners select a point, one fixed mesh axis selects a slice.
 // Components follow the mesh. K is sheet current on horizontal copper (+z normal).
-struct FdtdRegion {
+struct FdtdProbeRegion {
     FdtdPosition first, last;
     FdtdQuantity quantity;
     double hz;
@@ -26,7 +26,7 @@ struct FdtdExperiment {
     FdtdRequest request;
     std::optional<FdtdPort> port;
     Transform to_board;
-    std::vector<FdtdRegion> regions;
+    std::vector<FdtdProbeRegion> regions;
     std::string board_revision; // Optional identity for inputs outside the mesh.
 };
 

@@ -88,7 +88,7 @@ class Suggestions(unittest.TestCase):
         self.assertEqual(result.status, "review")
         self.start.assert_called_once()
         packet, = self.child.communicate.call_args.args
-        endpoint, headers, body, _ = json.loads(packet)
+        endpoint, headers, body, *_ = json.loads(packet)
         self.assertEqual(endpoint, vars(self.endpoint))
         self.vault.read.assert_called_once_with("https://example.org")
         self.assertEqual(headers["Authorization"], "Bearer private-vault-key")

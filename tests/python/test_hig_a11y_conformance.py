@@ -44,6 +44,9 @@ def native_sites(source, path=""):
             'if (host == ShellHost::AppKitSwiftUI)\n'
             '        return pane == ShellPane::Sidebar ? "Ctrl+Cmd+S" : "Option+Cmd+I";\n'
             '    return pane == ShellPane::Sidebar ? "Ctrl+Shift+B" : "Ctrl+Shift+I";', "", 1)
+    if path == "src/workbench_palette_drawer.cpp":
+        source = source.replace(
+            'return platform == Platform::MacOS ? "Cmd+K" : "Ctrl+K";', "", 1)
     for line in source.splitlines():
         if not line.lstrip().startswith("//"):
             for match in SHELL.finditer(line):

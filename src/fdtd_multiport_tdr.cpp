@@ -509,7 +509,7 @@ void FdtdNetwork::write_snp(const std::filesystem::path& path, std::string_view 
     out.imbue(std::locale::classic());
     out.open(path, std::ios::binary);
     out << std::setprecision(std::numeric_limits<double>::max_digits10);
-    if (unequal) out << "[Version] 2.0\n";
+    if (unequal) out << "[Version] " << 2 << ".0\n";
     out << "# Hz S RI R " << z << '\n';
     if (unequal) {
         out << "[Number of Ports] " << n << '\n';

@@ -385,7 +385,7 @@ TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a
             "10 30"),
         pad("(pad \"1\" smd custom (at 0 0) (size 1 2) (layers \"F.Cu\") (net 1 \"HV1\") (options (anchor circle)) (primitives))",
             "10 30"),
-        pad("(fp_line (start 0 0) (end 1 0) (stroke (width 0.1) (type solid)) (layer \"F.Cu\"))", "10 30"),
+        pad("(fp_text user \"CU\" (at 0 0) (layer \"F.Cu\"))", "10 30"),
         pad("(zone (net 0) (net_name \"\") (layers \"F.Cu\") (polygon (pts (xy 0 0) (xy 1 0) (xy 1 1))))", "10 30"),
         R"((gr_text "LOGO" (at 30 30) (layer "B.Cu")))",
         R"((zone (net 3) (net_name "X") (layer "F.Cu") (polygon (pts (xy 30 30) (xy 34 30) (xy 34 31)))))",

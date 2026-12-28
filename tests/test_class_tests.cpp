@@ -179,7 +179,8 @@ TEST_CASE("SpatialIndex: a remote track on a three-pad board has a small bucket 
         CHECK(verify_routes(far, routed, o).empty());
         CHECK(krtest::copper_connected(far, routed, n));
         CHECK(routed.expansions == reference.expansions);
-        CHECK(session(far, routed) == session(plain, reference));
+        CHECK(routed.nets[c].wires.empty());
+        CHECK(session(plain, routed) == session(plain, reference));
     }
 }
 

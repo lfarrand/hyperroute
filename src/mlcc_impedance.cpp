@@ -104,7 +104,7 @@ MlccTable MlccTable::read(std::istream& input, const MlccMeasurement& m) {
             if (units == "GHZ") scale = 1e9;
             check(scale > 0, "Unknown frequency unit.");
         } else {
-            double hz;
+            double hz = 0.0;
             check(scale > 0 && bool(row >> hz) && positive(hz*scale), "Invalid frequency or missing options.");
             hz *= scale;
             const auto z = terminal(row, m, format);

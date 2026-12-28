@@ -19,19 +19,19 @@ struct MlccEvidence {
     std::string citation;
 };
 
-struct MlccPoint {
+struct MlccChargePoint {
     double dielectric_v, charge_c, ac_f, energy_j;
-    bool operator==(const MlccPoint&) const = default;
+    bool operator==(const MlccChargePoint&) const = default;
 };
 
-struct MlccSample {
+struct MlccChargeSample {
     double time_s, rail_v, current_a;
-    MlccPoint point;
-    bool operator==(const MlccSample&) const = default;
+    MlccChargePoint point;
+    bool operator==(const MlccChargeSample&) const = default;
 };
 
 struct MlccPulse {
-    std::vector<MlccSample> accepted;
+    std::vector<MlccChargeSample> accepted;
     double minimum_v = 0;
     std::string failure;  // If a step fails, use only the accepted prefix.
 };
@@ -42,12 +42,12 @@ public:
 
     // Use the difference between the dielectric terminal voltages.
     // Charge and energy have their reference at the first curve point.
-    MlccPoint at(double dielectric_v) const;
+    MlccChargePoint at(double dielectric_v) const;
 
     // Positive current enters the positive terminal. A failed solve throws
     // an exception and leaves the previous state intact.
-    MlccPoint advance(const MlccPoint& previous, double current_a, double dt_s,
-                      double end_time_s, unsigned max_iterations = 48) const;
+    MlccChargePoint advance(const MlccChargePoint& previous, double current_a, double dt_s,
+                            double end_time_s, unsigned max_iterations = 48) const;
 
     // Select one capacitor by its exact name in the item 407 deck (for example, Cx1).
     // Keep the other branches linear. The step size is an upper limit.
@@ -56,8 +56,8 @@ public:
 
 private:
     std::string part_;
-    std::vector<MlccPoint> knots_;
-    MlccPoint solve(const MlccPoint& previous, double drive_v, double voltage_scale,
-                    double charge_scale, double target_c, double time_s, unsigned limit) const;
+    std::vector<MlccChargePoint> knots_;
+    MlccChargePoint solve(const MlccChargePoint& previous, double drive_v, double voltage_scale,
+                          double charge_scale, double target_c, double time_s, unsigned limit) const;
 };
 }  // namespace kr

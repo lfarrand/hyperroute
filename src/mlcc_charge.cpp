@@ -27,7 +27,7 @@ std::string instant(double time_s) {
 }
 
 // Integrate C(v) and v C(v) from a to v. Both integrals are exact for a linear segment.
-MlccPoint integrate(const MlccPoint& a, double v, double c) {
+MlccChargePoint integrate(const MlccChargePoint& a, double v, double c) {
     const double h = v - a.dielectric_v;
     const double dq = h * std::midpoint(a.ac_f, c);
     return {v, a.charge_c + dq, c,
@@ -53,7 +53,7 @@ MlccCharge::MlccCharge(const PartThermalElectricalRecord& part, const MlccEviden
         if (!std::isfinite(v) || !std::isfinite(c) || v < 0 || c <= 0 ||
             (!knots_.empty() && v <= knots_.back().dielectric_v))
             throw std::invalid_argument(part_ + ": Use increasing voltages and positive capacitance.");
-        const auto p = knots_.empty() ? MlccPoint{v, 0, c, 0} : integrate(knots_.back(), v, c);
+        const auto p = knots_.empty() ? MlccChargePoint{v, 0, c, 0} : integrate(knots_.back(), v, c);
         if (!std::isfinite(p.charge_c) || !std::isfinite(p.energy_j) ||
             (!knots_.empty() && p.charge_c <= knots_.back().charge_c))
             throw std::invalid_argument(part_ + ": Cannot represent the charge integral.");
@@ -61,11 +61,11 @@ MlccCharge::MlccCharge(const PartThermalElectricalRecord& part, const MlccEviden
     }
 }
 
-MlccPoint MlccCharge::at(double v) const {
+MlccChargePoint MlccCharge::at(double v) const {
     if (!(v >= knots_.front().dielectric_v && v <= knots_.back().dielectric_v))
         throw std::out_of_range(part_ + ": Dielectric voltage is outside the range.");
     const auto b = std::lower_bound(knots_.begin(), knots_.end(), v,
-        [](const MlccPoint& p, double x) { return p.dielectric_v < x; });
+        [](const MlccChargePoint& p, double x) { return p.dielectric_v < x; });
     if (v == b->dielectric_v) return *b;
     const auto& a = *(b - 1);
     const double t = (v - a.dielectric_v) / (b->dielectric_v - a.dielectric_v);
@@ -74,13 +74,13 @@ MlccPoint MlccCharge::at(double v) const {
 
 // For a current source, solve Q(v) = Qold + I dt. For the rail, solve
 // dt (v - drive) + Z (Q(v) - Qold) = 0. Both residuals increase with v.
-MlccPoint MlccCharge::solve(const MlccPoint& previous, double drive, double a, double b,
+MlccChargePoint MlccCharge::solve(const MlccChargePoint& previous, double drive, double a, double b,
                             double target, double time, unsigned limit) const {
     auto fail = [&](const char* cause) {
         return std::runtime_error(part_ + " at " + instant(time) + ": " + cause);
     };
     double lo = knots_.front().dielectric_v, hi = knots_.back().dielectric_v;
-    auto residual = [&](const MlccPoint& p) {
+    auto residual = [&](const MlccChargePoint& p) {
         return a * (p.dielectric_v - drive) + b * (p.charge_c - target);
     };
     if (!std::isfinite(residual(knots_.front())) || !std::isfinite(residual(knots_.back())) ||
@@ -105,7 +105,7 @@ MlccPoint MlccCharge::solve(const MlccPoint& previous, double drive, double a, d
     throw fail("Newton iteration limit. The residual exceeds the tolerance.");
 }
 
-MlccPoint MlccCharge::advance(const MlccPoint& previous, double current, double dt,
+MlccChargePoint MlccCharge::advance(const MlccChargePoint& previous, double current, double dt,
                               double time, unsigned limit) const {
     if (!std::isfinite(dt) || dt <= 0 || !(time >= dt) || !std::isfinite(current) ||
         !(previous.dielectric_v >= knots_.front().dielectric_v &&

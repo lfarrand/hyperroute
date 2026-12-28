@@ -1809,6 +1809,48 @@ void GridRouter::choose_grid(RouteResult& res) {
     }
 }
 
+void GridRouter::init_net_disks(NetPlan& p) {
+    auto intern_disk = [&](double r) -> int {
+        if (r <= 0.0) return 0;
+        DiskSpans ds = make_disk_spans(r, g_, nx_, ny_);
+        for (std::size_t k = 0; k < clearance_disks_.size(); ++k)
+            if (clearance_disks_[k] == ds) return static_cast<int>(k);
+        const int id = static_cast<int>(clearance_disks_.size());
+        clearance_disks_.push_back(std::move(ds));
+        return id;
+    };
+    auto intern_spacing = [&](double spacing) -> int {
+        if (spacing <= 1e-9) return -1;
+        DiskSpans ds = make_via_spacing_spans(spacing, g_, nx_, ny_);
+        if (ds.spans.empty()) return -1;
+        for (std::size_t k = 0; k < clearance_disks_.size(); ++k)
+            if (clearance_disks_[k] == ds) return static_cast<int>(k);
+        const int id = static_cast<int>(clearance_disks_.size());
+        clearance_disks_.push_back(std::move(ds));
+        return id;
+    };
+    p.stamp_r = p.w / 2 + p.c + w_def_ / 2;
+    const double e = (p.w - w_def_) / 2 + (p.c - c_def_);
+    p.exact_edges = e <= 1e-9;
+    p.track_disk = e > 1e-9 ? intern_disk(e + 2 * m_) : 0;
+    const double e_neck = p.c - c_def_;
+    p.stamp_r_neck = w_def_ / 2 + p.c + w_def_ / 2;
+    p.neck_exact_edges = e_neck <= 1e-9;
+    p.neck_disk = e_neck > 1e-9 ? intern_disk(e_neck + 2 * m_) : 0;
+    if (p.via >= 0) {
+        const double dv = b_.vias[p.via].diameter, dr = b_.vias[p.via].drill;
+        p.via_dia = dv;
+        p.via_drill = dr;
+        const double reach = std::max(dv / 2 + p.c, dr > 0 ? dr / 2 + opt_.hole_clearance_um : 0.0);
+        p.via_stamp_r = reach + w_def_ / 2;
+        const double rho = reach - c_def_ - w_def_ / 2;
+        p.via_disk = rho > 1e-9 ? intern_disk(rho + 2 * m_) : 0;
+        p.via_padded = rho > 1e-9;
+        p.via_spacing = std::max(dv, dr > 0 ? dr + std::max(opt_.hole_to_hole_um, policy_.custom_hole_bound) : 0.0);
+        p.via_spacing_disk = intern_spacing(p.via_spacing);
+    }
+}
+
 Vec2 GridRouter::best_offset(double g, int* score) const {
     const int bins = 64;
     std::vector<int> hx(bins, 0), hy(bins, 0);

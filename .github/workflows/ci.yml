@@ -59,7 +59,7 @@ jobs:
       - name: Test
         shell: bash
         run: ctest --test-dir build --output-on-failure --parallel 6
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: runner.os == 'Linux'
         with:
           node-version: 22

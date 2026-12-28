@@ -502,17 +502,19 @@ void rings(Cursor item, KiCadZone& zone) {
             if (key != "xy" && key != "arc") continue;
             have_point = true;
             auto checked = [&](Cursor p) {
-                if (!p.child(2)) throw ParseError("incomplete point in a KiCad zone cutout", pt.node->line);
+                if (!p.child(2)) throw ParseError("incomplete point in a KiCad zone polygon", pt.node->line);
                 return p.point();
             };
             if (key == "xy") {
                 if (!outline || pt.child(2)) ring.push_back(checked(pt));
-            } else if (!outline) {
+            } else {
+                if (outline && (!pt.find("start") || !pt.find("mid") || !pt.find("end"))) continue;
                 KiCadArc arc;
                 arc.start_um = checked(pt.find("start"));
                 arc.mid_um = checked(pt.find("mid"));
                 arc.end_um = checked(pt.find("end"));
-                ring.push_back(arc.start_um);
+                if (!outline || ring.empty() || norm(ring.back() - arc.start_um) > kZeroGap)
+                    ring.push_back(arc.start_um);
                 for (const auto& chord : arc.chords()) ring.push_back(chord.end_um);
             }
         }

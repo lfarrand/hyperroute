@@ -1696,6 +1696,7 @@ private:
     void plan_fanout(int net, NetPlan& p) const;
 
     void choose_grid(RouteResult& res);
+    void init_net_disks(NetPlan& p);
 
     // Offset (mod g) that puts the most routable pad centres on grid points.
     Vec2 best_offset(double g, int* score = nullptr) const;

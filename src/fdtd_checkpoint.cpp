@@ -57,7 +57,7 @@ struct Key {
     void add(const FieldCell& c) { put(c.x, c.y, c.z, c.conductor, c.vertical); }
     void add(FdtdSite s) { put(s.x, s.y, s.z, s.component); }
     void add(FdtdSeed s) { put(s.site, s.value); }
-    void add(const FdtdRegion& r) { put(r.first, r.last, r.quantity, r.hz); }
+    void add(const FdtdProbeRegion& r) { put(r.first, r.last, r.quantity, r.hz); }
     template<class T> void add(const T& v) { append(bytes, static_cast<std::uint64_t>(v)); }
     template<class T> void add(const std::optional<T>& v) {
         add(v.has_value());
@@ -232,7 +232,7 @@ struct Sampler {
     std::size_t offset, row, plane, nz;
     FdtdView view;
 
-    Sampler(const FieldMesh& m, const Transform& t, const FdtdRegion& region,
+    Sampler(const FieldMesh& m, const Transform& t, const FdtdProbeRegion& region,
             const std::set<Index>& sheets, std::size_t& budget)
         : offset(0), row(m.x.size()), plane(row * m.y.size()), nz(m.z.size()),
           view{region.quantity, region.hz, {}, {}} {

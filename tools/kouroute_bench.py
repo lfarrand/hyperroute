@@ -18,6 +18,7 @@ import argparse
 from collections import Counter, defaultdict
 import hashlib
 import heapq
+import importlib
 import json
 import math
 import os
@@ -500,7 +501,7 @@ def main(argv=None):
         return 0
     if not args.checkout or not args.build or args.repeats < 2 or args.timeout < 1:
         parser.error("Supply the checkout and build, at least two runs and a positive timeout")
-    import pcbnew
+    pcbnew = importlib.import_module("pcbnew")
     tool = identify(args.checkout.resolve(), args.build, pcbnew)
     args.out.mkdir()
     write(args.out / "tool.json", tool)

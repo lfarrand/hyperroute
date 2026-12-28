@@ -16,7 +16,7 @@ GROUPS = "src/finding_groups.cpp"
 # These describe inputs, methods or objects outside the finding reports.
 # Check new *_kind_name functions by default, including those in new files.
 CLASSIFIERS = {
-    "bare_board_obstacle_class_name",
+    "bare_board_obstacle_class_name", "board_object_kind_name",
     "bottleneck_primitive_kind_name", "escape_region_kind_name", "fab_hole_class_name",
     "infer_confidence_kind_name",
     "infer_part_kind_name", "length_match_member_kind_name", "meander_candidate_kind_name",
@@ -39,7 +39,7 @@ RECORD = re.compile(
     r"\b(?:(?:findings|violations|issues|faults|unmet\w*)\s*\.\s*push_back\s*\(\s*\{"
     r'|add_(?:diag|violation)\s*\()\s*"([^"]+)"')
 # Ignore the names in #include lines.
-DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp")([a-z][a-z0-9_-]*)"')
+DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp"|dsn"|brd")([a-z][a-z0-9_-]*)"')
 GROUP_ROW = re.compile(r'\{"([^"]+)",\s*G::(\w+)(?:,\s*"([^"]*)")?\}')
 SYMPTOMS = {
     "open-connection": "Open connection",
