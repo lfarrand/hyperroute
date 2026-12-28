@@ -135,7 +135,7 @@ class Rules(unittest.TestCase):
             if os.environ.get("KR_REQUIRE_LIVE") == "1":
                 self.fail("KiCad CLI and pcbnew are required")
             self.skipTest("requires KiCad CLI and pcbnew")
-        self.assertEqual(kr._pcbnew().GetBuildVersion(), "10.0.9")
+        self.assertEqual(kr._pcbnew().GetBuildVersion().split("-")[0], "10.0.9")
         self.board.write_text(BOARD)
         # The default KiCad class clearance of 0.20 mm masks the hole violation.
         self.board.with_suffix(".kicad_pro").write_text(json.dumps({
