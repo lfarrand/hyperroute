@@ -534,6 +534,16 @@ TEST_CASE("DSN: a pin reference with a quoted component, a quoted pin, or both",
     CHECK(net_of(b, "BDM_PORT101", "2") == -1);  // the one pad no net names
 }
 
+TEST_CASE("DSN: quotes after a hyphen in a placement ID are literal", "[dsn][pinref]") {
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "-\"A\"", 5000, 5000}, {"TP1", "R-\"B\"", 15000, 5000}};
+    s.nets = {{"N", {"-\"A\"-1", "R-\"B\"-\"1\""}}};
+    Board b = read_dsn(krtest::make_dsn(s));
+    CHECK(b.pins_not_found.empty());
+    CHECK(net_of(b, "-\"A\"", "1") == 0);
+    CHECK(net_of(b, "R-\"B\"", "1") == 0);
+}
+
 TEST_CASE("DSN: coldfire's net with the quoted part TA-101 keeps both pads", "[dsn][pinref]") {
     // The line of KiCad's kit-dev-coldfire-xilinx_5213 demo that lost a connection: the reader
     // took `"TA-101"-1` for the two pins `TA-101` and `-1` and found neither.

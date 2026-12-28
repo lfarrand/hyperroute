@@ -463,6 +463,16 @@ class CheckerComparison(unittest.TestCase):
         self.assertIn("| arc | 0 | 0 | 0 | no |",
                       bh.checker_table([dict(board="arc", checker_comparison=clean)], ["arc"]))
 
+    def test_only_router_names_use_dsn_escapes(self):
+        self.arc["description"] = "Track (arc) [U{slash}A] on F.Cu"
+        self.finding["clearance"]["actual_um"] = 150
+        self.finding["net"] = "U{brace}slash}A"
+        self.assertEqual(self.compare([self.finding], [self.error])["matched"], 1)
+        self.finding["net"] = "U{slash}A"
+        self.assertEqual(self.compare([self.finding], [self.error])["matched"], 0)
+        changes = {"U{slash}A": {"clearance": [200, 150]}}
+        self.assertEqual(kr.attribute_fab_error(self.error, changes)["matches"], ["U{slash}A"])
+
     def test_gap_tolerance_includes_both_limits(self):
         for gap in (149.95, 150.05, 149.949, 150.051):
             with self.subTest(gap=gap):
@@ -640,6 +650,26 @@ class Labels(unittest.TestCase):
         self.assertEqual(kr.split_label("tool --opt=1 {dsn} {ses}")[0], "tool")
 
 
+class ProfileBuild(unittest.TestCase):
+    def test_profile_generation_links_all_core_executables(self):
+        # Use the Catch2 sources from this build. Do not fetch a second copy.
+        catch = Path(os.environ.get("KR_ROUTER", "build/hyperroute")).resolve().parent / "_deps" / "catch2-src"
+        if not (sys.platform == "linux" and catch.is_dir() and all(shutil.which(x) for x in ("cmake", "ninja", "g++"))):
+            self.skipTest("Needs Linux, CMake, Ninja, GCC and a local Catch2 source tree")
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(HERE).parents[1]
+            config = subprocess.run(["cmake", "-S", root, "-B", d, "-G", "Ninja", "-DCMAKE_CXX_COMPILER=g++",
+                                     f"-DFETCHCONTENT_SOURCE_DIR_CATCH2={catch}", "-DKR_PGO=GENERATE",
+                                     f"-DKR_PGO_DATA={d}/profiles"], capture_output=True, text=True)
+            self.assertEqual(config.returncode, 0, config.stdout + config.stderr)
+            commands = subprocess.check_output(["ninja", "-C", d, "-t", "commands"], text=True).splitlines()
+            for target in ("hyperroute", "tests/kr_tests", "tests/kr_verify_fixture", "fuzz_kicad_pcb"):
+                with self.subTest(target=target):
+                    link, = [line for line in commands if f" -o {target} " in line]
+                    self.assertIn("-flto", link)
+                    self.assertIn("-fprofile-generate", link)
+
+
 class Scoring(unittest.TestCase):
     def test_score(self):
         self.assertEqual(kr.score(200, 12), {"connections": 200, "routed": 188, "unconnected": 12, "percent": 94.0})
@@ -667,9 +697,26 @@ class Scoring(unittest.TestCase):
                  {"items": [{"description": "no net named"}, {"description": "Pad 7 [GND] of U1 on F.Cu"}]},
                  {"items": [{"description": "something else"}, {}]},
                  {}]
-        self.assertEqual(kr.open_nets(items), {"GND": 2, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN/EXTAL": 1,
+        self.assertEqual(kr.open_nets(items), {"GND": 2, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN{slash}EXTAL": 1,
                                                "/BUS[3]": 1, "": 2})
         self.assertEqual(kr.open_nets([]), {})
+
+    def test_net_field_excludes_pad_and_reference_indices(self):
+        items = [{"items": [{"description": text}]} for text in (
+            "Pad 1 [GND] of R[1] on F.Cu",
+            "Pad A[2] [DATA[3]] of U[1] on all copper layers",
+            "Pad [4] [DATA[3]] of U2",
+            "Pad A[2] of U[1] on F.Cu",
+        )]
+        self.assertEqual(kr.open_nets(items), {"GND": 1, "DATA[3]": 2, "": 1})
+
+    def test_literal_escape_in_drc_and_pour_names(self):
+        opens = kr.open_nets([{"items": [{"description": f"Track [{name}] on F.Cu"}]}
+                              for name in ("U/A", "U{slash}A")])
+        self.assertEqual(opens, {"U/A": 1, "U{slash}A": 1})
+        self.assertEqual(kr.open_not_reported(opens, {}, left_alone=["U{slash}A"]), ["U/A"])
+        self.assertEqual(kr.open_not_reported(opens, {"unrouted_nets": ["U{slash}A"]}), ["U{slash}A"])
+        self.assertEqual(kr.open_not_reported(opens, {"pins_not_found": [{"net": "U{brace}slash}A"}]}), ["U/A"])
 
     def test_open_not_reported_is_what_kicad_counts_open_and_the_report_does_not_name(self):
         open_by_kicad = {"GND": 1, "Net-(BDM_PORT101-P22-Pad26)": 1, "/CLKIN/EXTAL": 2, "+5V": 3, "/lost": 1}

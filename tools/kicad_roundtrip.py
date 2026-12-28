@@ -1751,9 +1751,9 @@ def new_violations(routed, baseline):
     return new
 
 
-_ITEM_NET = re.compile(r"\[(.*)\]")  # "Pad 2 [GND] of C115 on F.Cu": the net, brackets in it included
-# KiCad writes a net name's awkward characters as {codes} in a session and a DSN, and plainly in
-# a DRC report. Both sides of a comparison go through plain_net_name().
+# Match the net field in "Pad A[1] [BUS[3]] of R[1] on F.Cu". Keep bus indices in the name.
+_ITEM_NET = re.compile(r"(?<!\S)\[((?:[^\[\]]|\[[^\[\]]*\])*)\](?= (?:of|on) |$)")
+# Only DSN names in router reports use these codes. DRC and pour names are plain text.
 _NET_ESCAPES = {"{slash}": "/", "{space}": " ", "{colon}": ":", "{backslash}": "\\", "{dblquote}": '"',
                 "{quote}": "'", "{lt}": "<", "{gt}": ">", "{tab}": "\t", "{return}": "\n", "{brace}": "{"}
 
@@ -1776,7 +1776,7 @@ def open_nets(unconnected_items):
             m = _ITEM_NET.search(item.get("description", ""))
             if m:
                 break
-        name = plain_net_name(m.group(1)) if m else ""
+        name = m.group(1) if m else ""
         nets[name] = nets.get(name, 0) + 1
     return nets
 
@@ -1793,7 +1793,7 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     # A pad off the board (plan item 36) is named in the report with its net: KiCad still
     # counts its connection open, and the router has said why it is.
     told |= {plain_net_name(p.get("net", "")) for p in report.get("off_board_pads", [])}
-    told |= {plain_net_name(n) for n in left_alone}
+    told.update(left_alone)
     return sorted(n for n in open_by_kicad if n not in told)
 
 
@@ -1803,7 +1803,7 @@ DRC_TYPE_CAP = 199
 
 def _copper_key(items, layer):
     # KiCad reports positions in mm to 1 nm. The gap text has less precision.
-    return layer, tuple(sorted((plain_net_name(net), round(x, 6), round(y, 6)) for net, x, y in items))
+    return layer, tuple(sorted((net, round(x, 6), round(y, 6)) for net, x, y in items))
 
 
 def _kicad_key(error):
@@ -1841,8 +1841,8 @@ def compare_clearances(report, routed, baseline):
             result["uncompared"].append({"reason": "unknown_items", "verifier": finding})
             continue
         # The DSN Y axis points up. KiCad reports Y down.
-        key = _copper_key([(finding["net"], finding["x_mm"], -finding["y_mm"]),
-                           (finding["other"], gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
+        key = _copper_key([(plain_net_name(finding["net"]), finding["x_mm"], -finding["y_mm"]),
+                           (plain_net_name(finding["other"]), gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
         pairs.setdefault(key, ([], []))[0].append(finding)
 
     remaining = Counter(baseline["signatures"])
@@ -2993,8 +2993,7 @@ def selected_fab_changes(report):
 def attribute_fab_error(violation, changes):
     """A dimension match explains an error. It never removes the error."""
     kind = violation["type"]
-    nets = sorted({plain_net_name(m[1]) for item in violation["items"]
-                   if (m := _ITEM_NET.search(item["description"]))})
+    nets = sorted({m[1] for item in violation["items"] if (m := _ITEM_NET.search(item["description"]))})
     related = [name for name in nets if name in changes]
     dim = {"track_width": "width", "clearance": "clearance"}.get(kind)
     actual = re.search(r"\bactual (\d+(?:\.\d+)?) mm\b", violation["description"])
