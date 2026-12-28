@@ -698,6 +698,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 8. Fabrication & Release
     // -----------------------------------------------------------------------
+    add(SpecBuilder("copper_weight", "--copper-weight", "Copper Weight", C::FabAssembly, "Fabrication Limits", T::String)
+            .hint("auto").desc("For a board audit, enter auto for the stackup or ounces for missing copper thickness."));
     add(SpecBuilder("fab_profile", "--fab-profile", "Fabrication Capability Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
             .choices({"", "2026-standard-multilayer", "2026-standard-2layer", "jlcpcb_2l_standard",
                       "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l"}, "")

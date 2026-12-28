@@ -1996,11 +1996,12 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     const int fab_unconfirmed =
         static_cast<int>(res.board_audit.fab_profile.hard_limit_findings.size()) - fab_failures;
     // Without a selected profile the limits are only a reference, so they do not change the verdict.
-    if (opt.board_audit.fab_profile) {
+    const bool selected_fab = opt.board_audit.fab_profile || opt.board_audit.fab_weight_mask;
+    if (selected_fab) {
         vi.fab_limits_failed = fab_failures;
         vi.fab_unverified_limits = res.board_audit.fab_profile.unverified_board_limits;
     }
-    vi.fab_profile_condition_mismatch = opt.board_audit.fab_profile && res.board_audit.fab_profile.condition_mismatch();
+    vi.fab_profile_condition_mismatch = selected_fab && res.board_audit.fab_profile.condition_mismatch();
     for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
         if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
     }
@@ -2014,7 +2015,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         "0=complete-clean (or non-strict escalated), 2=incomplete (outputs written), "
         "3=drc-failed (outputs written); 1 reserved for hard error (nothing written)";
 
-    if (!opt.board_audit.fab_profile && fab_failures > 0) {
+    if (!selected_fab && fab_failures > 0) {
         res.verdict.reasons.push_back("fab_reference_limit_findings=" + std::to_string(fab_failures));
     }
     if (fab_unconfirmed > 0) {
@@ -2369,6 +2370,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
 
     o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(res.board_audit.fab_profile) << ",\n";
+    if (res.board_audit.fab_weight_mask)
+        o << "  \"fab_weight_mask\": " << format_fab_weight_mask_json(*res.board_audit.fab_weight_mask, json_escape) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
     o << "  \"open_pins\": " << format_open_pins_json(res.board_audit.open_pins) << ",\n";
     o << "  \"parallel_runs\": " << format_parallel_runs_json(res.board_audit.parallel_runs) << ",\n";

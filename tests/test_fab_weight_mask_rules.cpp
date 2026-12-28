@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <random>
+#include <sstream>
+
+#include "kr/audit_report.hpp"
+#include "kr/cli.hpp"
+#include "kr/fab_weight_mask_rules.hpp"
+
+using namespace kr;
+
+namespace {
+
+constexpr auto jlc = "jlcpcb_2l_standard";
+
+std::string stack(std::string thickness_mm, std::string color = "Green") {
+    return "(stackup (layer \"F.Mask\" (type \"Top Solder Mask\") (color \"" + color +
+           "\")) (layer \"F.Cu\" (type \"copper\") (thickness " + thickness_mm +
+           ")) (layer \"B.Cu\" (type \"copper\") (thickness " + thickness_mm +
+           ")) (layer \"B.Mask\" (type \"Bottom Solder Mask\") (color \"White\")))";
+}
+
+std::string board(std::string items, std::string stackup = "") {
+    return R"((kicad_pcb (version 20241229) (generator "test") (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (25 "Edge.Cuts" user))
+ (setup (pad_to_mask_clearance 0) )" + stackup + R"()
+ (net 0 "") (net 1 "A") (net 2 "B")
+ (gr_rect (start 0 0) (end 20 20) (stroke (width 0.05) (type solid)) (fill none) (layer "Edge.Cuts"))
+ )" + items + ")";
+}
+
+std::string hole(std::string diameter) {
+    return R"((footprint "J" (layer "F.Cu") (at 10 10) (property "Reference" "J1" (at 0 0) (layer "F.SilkS"))
+ (pad "1" thru_hole circle (at 0 0) (size )" + diameter + " " + diameter +
+        R"() (drill 0.6) (layers "*.Cu" "*.Mask") (net 1 "A"))))";
+}
+
+constexpr auto trace = R"((segment (start 4 4) (end 8 4) (width 0.15) (layer "F.Cu") (net 1)))";
+
+bool has(const FabProfileAuditReport& report, std::string_view code, double limit) {
+    return std::any_of(report.hard_limit_findings.begin(), report.hard_limit_findings.end(),
+                       [&](const auto& f) { return f.code == code && f.limit_um == limit; });
+}
+
+FabProfileAuditReport check(const std::string& text, std::optional<double> oz = {}) {
+    const auto pcb = read_kicad_pcb(text);
+    auto selected = select_fab_weight_mask_rules(pcb, jlc, {oz});
+    return audit_weighted_fab_profile(pcb, *lookup_fab_capability_profile(jlc), selected);
+}
+
+}  // namespace
+
+TEST_CASE("fab weight: BASIC standard uses the exact starting foil", "[item331][foil]") {
+    const double weights[] = {0.5, 1, 2, 3};
+    const double outside[] = {120, 180, 275, 390};
+    const double inside[] = {100, 120, 180, 250};
+    for (int i = 0; i < 4; ++i) {
+        const auto row = fab_layer_rules("wuerth_basic", "B.Cu", weights[i]);
+        CHECK(row.spacing.minimum_um == outside[i]);
+        CHECK(row.date == "2023-04");
+        CHECK(row.source.ends_with("basic-design-rules-0423-cbt-en.pdf"));
+        CHECK(fab_layer_rules("wuerth_basic", "In1.Cu", weights[i]).spacing.minimum_um == inside[i]);
+        CHECK_FALSE(row.mask_bridge.minimum_um);
+    }
+    for (const auto* id : {jlc, "wuerth_basic", "oshpark_4l", "unknown"}) {
+        for (double oz : {1.5, 4.0, 1.00001, -1.0, std::numeric_limits<double>::infinity()}) {
+            const auto r = fab_layer_rules(id, "F.Cu", oz, "green");
+            CHECK(r.width.evaluate(500) == FabMargin::Unknown);
+            CHECK_FALSE(r.spacing.minimum_um);
+            CHECK_FALSE(r.mask_bridge.minimum_um);
+        }
+    }
+}
+
+TEST_CASE("fab weight: service and mask are independent conditions", "[item331][foil]") {
+    for (const auto* color : {"Green", "RED", "yellow", "blue", "Purple"}) {
+        CHECK(fab_layer_rules(jlc, "F.Cu", 1, color).mask_bridge.evaluate(110) == FabMargin::Pass);
+        CHECK(fab_layer_rules(jlc, "F.Cu", 2, color).mask_bridge.minimum_um == 200);
+    }
+    for (const auto* color : {"Black", "White"}) {
+        auto bridge = fab_layer_rules(jlc, "B.Cu", 1, color).mask_bridge;
+        CHECK(bridge.evaluate(110) == FabMargin::Fail);
+        CHECK(bridge.evaluate(130) == FabMargin::Pass);
+        bridge = fab_layer_rules(jlc, "B.Cu", 2, color).mask_bridge;
+        CHECK(bridge.evaluate(199) == FabMargin::Fail);
+        CHECK(bridge.evaluate(200) == FabMargin::Pass);
+    }
+    CHECK_FALSE(fab_layer_rules(jlc, "F.Cu", 2, "orange").mask_bridge.minimum_um);
+    CHECK_FALSE(fab_layer_rules("jlcpcb_2l_2oz", "F.Cu", 1).width.minimum_um);
+    CHECK_FALSE(fab_layer_rules("jlcpcb_8l_hdi", "F.Cu", 1).width.minimum_um);
+    CHECK(fab_layer_rules("oshpark_2l", "B.Cu", 1).width.minimum_um == 152.4);
+    CHECK(fab_layer_rules("oshpark_4l", "In1.Cu", 0.5).width.minimum_um == 127);
+    CHECK(fab_layer_rules("2026-standard-multilayer", "F.Cu", 2).pth_ring.minimum_um == 254);
+    CHECK(fab_layer_rules("jlcpcb_6l_standard", "In1.Cu", 2).spacing.minimum_um == 150);
+    CHECK(fab_layer_rules("jlcpcb_4l_standard", "F.Cu", 1).pth_ring.recommended_um == 200);
+}
+
+TEST_CASE("fab weight: stackup preserves side, inner foil and explicit thickness", "[item331][foil]") {
+    auto text = board("", stack("0.07", "Black"));
+    text.insert(text.find("(2 \"B.Cu\""), "(4 \"In1.Cu\" signal) ");
+    text.insert(text.find("(layer \"B.Cu\""), "(layer \"In1.Cu\" (type \"copper\") (thickness 0.0175)) ");
+    const auto pcb = read_kicad_pcb(text);
+    auto rows = select_fab_weight_mask_rules(pcb, "wuerth_basic", {1.0});
+    REQUIRE(rows.layers.size() == 3);
+    REQUIRE(rows.find("In1.Cu"));
+    CHECK(rows.find("In1.Cu")->spacing.minimum_um == 100);
+    CHECK(rows.find("F.Cu")->copper_weight_oz == 2);
+    CHECK_FALSE(rows.find("F.Cu")->supplied);
+    CHECK(rows.find("F.Cu")->mask_color == "black");
+    CHECK(rows.find("B.Cu")->mask_color == "white");
+    CHECK_FALSE(rows.find("In2.Cu"));
+    CHECK_FALSE(check(board(trace, stack("0.0525")), 1).hard_limits_passed());
+    auto osh = select_fab_weight_mask_rules(read_kicad_pcb(board("", stack("0.0356"))), "oshpark_2l");
+    CHECK(osh.find("F.Cu")->width.minimum_um == 152.4);
+}
+
+TEST_CASE("fab weight: 150 um width, spacing and a 200 um ring on the same board", "[item331][foil]") {
+    const auto items = hole("1.0") + trace +
+        R"((segment (start 4 4.30) (end 8 4.30) (width 0.15) (layer "F.Cu") (net 2)))";
+    CHECK(check(board(items, stack("0.035"))).hard_limits_passed());
+    auto heavy = check(board(items, stack("0.07")), 1);
+    CHECK(heavy.profile.id == "jlcpcb_2l_2oz");
+    CHECK(has(heavy, "below_min_track_width", 160));
+    CHECK(has(heavy, "copper_spacing_violation", 160));
+    CHECK(has(heavy, "below_min_pth_annular_ring", 254));
+    CHECK(heavy.board_limit_failures() == 4);
+    CHECK(check(board(R"((segment (start 4 4) (end 8 4) (width 0.16) (layer "F.Cu") (net 1)))"), 2)
+              .hard_limits_passed());
+    const auto unknown = check(board(trace));
+    CHECK_FALSE(unknown.hard_limits_passed());
+    CHECK(unknown.unverified_board_limits == std::vector<std::string>{"copper_weight"});
+    CHECK(check(board(trace), 1).hard_limits_passed());
+    CHECK(has(check(board(trace), 2), "below_min_track_width", 160));
+}
+
+TEST_CASE("fab weight: multilayer limits require a consistent process", "[item331][foil]") {
+    auto text = board(hole("1.0"), stack("0.07"));
+    text.insert(text.find("(2 \"B.Cu\""), "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) ");
+    const auto pcb = read_kicad_pcb(text);
+    const auto four = lookup_fab_capability_profile("jlcpcb_4l_standard").value();
+    auto mixed = select_fab_weight_mask_rules(pcb, four.id, {1});
+    CHECK_FALSE(audit_weighted_fab_profile(pcb, four, mixed).hard_limits_passed());
+    auto uniform = select_fab_weight_mask_rules(pcb, four.id, {2});
+    const auto report = audit_weighted_fab_profile(pcb, four, uniform);
+    CHECK(has(report, "below_min_pth_annular_ring", 254));
+    CHECK(report.profile.min_track_width_um == 150);
+    CHECK(report.profile.sources.front().conditions.find("2 oz") != std::string::npos);
+    CHECK(audit_weighted_fab_profile(pcb, *lookup_fab_capability_profile(jlc), uniform).layer_mismatch);
+
+    const auto osh = lookup_fab_capability_profile("oshpark_2l").value();
+    const auto two = read_kicad_pcb(board(hole("1.0")));
+    auto rows = select_fab_weight_mask_rules(two, osh.id, {1});
+    const auto unverified = audit_weighted_fab_profile(two, osh, rows);
+    CHECK_FALSE(unverified.hard_limits_passed());
+    CHECK(unverified.unverified_board_limits == std::vector<std::string>{"min_pth_annular_ring"});
+}
+
+TEST_CASE("fab weight: only a minimum breach changes the ring verdict", "[item331][foil]") {
+    for (const auto* diameter : {"0.94", "0.96", "1.0", "1.10", "1.12"}) {
+        CAPTURE(diameter);
+        const auto pcb = read_kicad_pcb(board(hole(diameter), stack("0.035")));
+        auto selected = select_fab_weight_mask_rules(pcb, jlc);
+        const auto report = audit_weighted_fab_profile(pcb, *lookup_fab_capability_profile(jlc), selected);
+        const std::string d = diameter;
+        CHECK(report.hard_limits_passed() == (d != "0.94"));
+        CHECK(has(report, "below_min_pth_annular_ring", 180) == (d == "0.94"));
+        const bool advisory = d == "0.96" || d == "1.0";
+        REQUIRE(selected.warnings.size() == (advisory ? 1 : 0));
+        if (advisory) {
+            CHECK(selected.warnings[0].category == "warning");
+            CHECK(selected.warnings[0].limit_um == 250);
+            CHECK(selected.warnings[0].subject == "J1-1");
+        }
+    }
+}
+
+TEST_CASE("fab weight: generated openings use the selected face and mask expansion", "[item331]") {
+    const std::string pads = R"((footprint "J" (layer "F.Cu") (at 10 10) (solder_mask_margin 0.05)
+      (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net 1 "A"))
+      (pad "2" smd rect (at 1.21 0) (size 1 1) (layers "F.Cu" "F.Mask") (net 2 "B"))))";
+    BoardAuditOptions opt;
+    opt.fab_weight_mask.emplace();
+    opt.verdict_input.emplace();
+    for (const auto* color : {"Green", "Black", "White", "Orange"}) {
+        const auto report = audit_board(read_kicad_pcb(board(pads, stack("0.035", color))), nullptr, opt);
+        const std::string c = color;
+        const bool fail = c == "Black" || c == "White";
+        CHECK(has(report.fab_profile, "below_min_mask_bridge", 130) == fail);
+        CHECK(report.fab_profile.hard_limits_passed() == (c == "Green"));
+        CHECK(format_board_audit_json(report).find("\"fab_weight_mask\"") != std::string::npos);
+    }
+    const auto heavy = audit_board(read_kicad_pcb(board(pads, stack("0.07"))), nullptr, opt);
+    CHECK(has(heavy.fab_profile, "below_min_mask_bridge", 200));
+}
+
+TEST_CASE("fab weight: CLI no-stackup override, unknown and legacy report", "[item331]") {
+    const auto file = std::filesystem::temp_directory_path() /
+        ("kr-item331-" + std::to_string(std::random_device{}()) + ".kicad_pcb");
+    REQUIRE((std::ofstream(file) << board(trace)).good());
+    auto run = [&](std::vector<std::string> args, int expected, std::string_view message) {
+        std::ostringstream out, err;
+        const int rc = run_cli(args, out, err);
+        CAPTURE(args, out.str(), err.str());
+        CHECK(rc == expected);
+        CHECK((out.str() + err.str()).find(message) != std::string::npos);
+    };
+    run({"--pcb-in", file.string(), "--audit-board"}, kExitOk, "verdict=complete-clean");
+    run({"--pcb-in", file.string(), "--copper-weight", "auto"}, kExitPartial, "fab_unverified_limit=copper_weight");
+    run({"--pcb-in", file.string(), "--copper-weight", "1"}, kExitOk, "fab_warnings=0");
+    run({"--pcb-in", file.string(), "--copper-weight", "2"}, kExitDrcFailed, "verdict=drc-failed");
+    run({"--pcb-in", file.string(), "--copper-weight", "1.5"}, kExitPartial, "verdict=incomplete");
+    run({"--copper-weight", "0"}, kExitUsage, "positive weight");
+    run({"--copper-weight", "2"}, kExitUsage, "read-only");
+    CHECK(std::filesystem::remove(file));
+
+    UnifiedAuditOptions opt;
+    const auto pcb = read_kicad_pcb(board(hole("1.0"), stack("0.035")));
+    const auto old = run_unified_board_audit(pcb, nullptr, opt);
+    CHECK(format_unified_audit_json(old).find("\"fab_weight_mask\"") == std::string::npos);
+    opt.board_audit.fab_weight_mask.emplace();
+    const auto result = run_unified_board_audit(pcb, nullptr, opt);
+    CHECK(result.verdict.exit_code == old.verdict.exit_code);
+    CHECK(result.verdict.exit_code == kExitOk);
+    CHECK(format_unified_audit_json(result).find("below_recommended_pth_annular_ring") != std::string::npos);
+    const auto missing = run_unified_board_audit(read_kicad_pcb(board(trace)), nullptr, opt);
+    CHECK(format_unified_audit_json(missing).find("\"copper_status\":\"unknown\"") != std::string::npos);
+}

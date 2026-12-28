@@ -3722,9 +3722,8 @@ HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAudit
     return report;
 }
 
-HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
-                                       const KiCadDesignRules* rules,
-                                       const HygieneAuditOptions& options) {
+static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRules* rules,
+                                        const HygieneAuditOptions& options, FabWeightMaskAudit* fab) {
     HygieneAuditReport report = audit_pour_intrusions(pcb, options);
 
     // Index copper elements by net (including top-level routed copper `(arc ...)` chords).
@@ -4717,17 +4716,26 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                                              const std::string& cu_layer,
                                              const std::vector<GeneratedMaskOpening>& openings,
                                              const std::vector<FaceCopperItem>& face_copper) {
+            auto* row = fab ? fab->find(cu_layer) : nullptr;
+            const double bridge = row ? row->mask_bridge.minimum_um.value_or(0) : 0;
             for (std::size_t a = 0; a < openings.size(); ++a) {
                 const auto& oa = openings[a];
                 for (std::size_t b = a + 1; b < openings.size(); ++b) {
                     const auto& ob = openings[b];
                     if (oa.net_name == ob.net_name) continue;
-                    const Box ta = oa.expanded_bbox.inflated(options.solder_mask_clearance_um + 1.0);
+                    if (row) row->mask_required = true;
+                    const Box ta = oa.expanded_bbox.inflated(std::max(bridge, options.solder_mask_clearance_um) + 1.0);
                     if (ob.expanded_bbox.x1 < ta.x0 || ob.expanded_bbox.x0 > ta.x1 ||
                         ob.expanded_bbox.y1 < ta.y0 || ob.expanded_bbox.y0 > ta.y1) {
                         continue;
                     }
                     const double dam_um = dist_shape_shape(oa.shape, ob.shape) - oa.margin_um - ob.margin_um;
+                    if (bridge > 0 && dam_um < bridge - kEpsUm) {
+                        const auto pos = (oa.pos_um + ob.pos_um) * 0.5;
+                        fab->mask_failures.push_back({"below_min_mask_bridge", "hard_limit", mask_layer,
+                            pos.x, pos.y, dam_um, bridge, "", oa.label, ob.label,
+                            "The mask strip between the openings is below the supplier minimum"});
+                    }
                     if (dam_um < options.solder_mask_clearance_um - kEpsUm) {
                         HygieneFinding f;
                         f.kind = HygieneKind::SolderMaskHazard;
@@ -5266,6 +5274,11 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                      });
 
     return report;
+}
+
+HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb, const KiCadDesignRules* rules,
+                                       const HygieneAuditOptions& options) {
+    return audit_hygiene(pcb, rules, options, nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -6407,7 +6420,12 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
             report.si.two_layer_return_path = tlrp;
         }
     }
-    report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    auto profile = options.fab_profile ? *options.fab_profile
+                                       : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size()));
+    if (options.fab_weight_mask)
+        report.fab_weight_mask = select_fab_weight_mask_rules(pcb, profile.id, *options.fab_weight_mask);
+    report.hygiene = audit_hygiene(pcb, rules, options.hygiene,
+                                    report.fab_weight_mask ? &*report.fab_weight_mask : nullptr);
     report.semantic_silkscreen = audit_semantic_silkscreen(pcb, options.semantic_silkscreen);
     report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
     report.parallel_runs = audit_parallel_runs(pcb, rules, options.parallel_runs);
@@ -6439,11 +6457,11 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.open_pins = audit_open_pins(pcb, report.assembly_variant ? &*report.assembly_variant : nullptr);
-    report.fab_profile = audit_board_fab_profile(
-        pcb, options.fab_profile ? *options.fab_profile
-                                 : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
+    report.fab_profile = report.fab_weight_mask
+        ? audit_weighted_fab_profile(pcb, std::move(profile), *report.fab_weight_mask)
+        : audit_board_fab_profile(pcb, profile);
     auto& fab = report.fab_profile;
-    if (!options.fab_profile || options.post_route) fab.unverified_board_limits.clear();
+    if ((!options.fab_profile && !options.fab_weight_mask) || options.post_route) fab.unverified_board_limits.clear();
     for (const auto& limit : fab.unverified_board_limits) {
         const auto source = std::find_if(fab.profile.sources.begin(), fab.profile.sources.end(),
                                          [&](const FabLimitSource& s) { return s.limit == limit; });
@@ -6546,7 +6564,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         BoardVerdictInput input = *options.verdict_input;
         input.insulation_failed = report.insulation.count(InsulationResult::Fail);
         input.insulation_unknown = report.insulation.count(InsulationResult::Unknown);
-        if (options.fab_profile) {
+        if (options.fab_profile || options.fab_weight_mask) {
             input.fab_profile_condition_mismatch = report.fab_profile.condition_mismatch();
             input.fab_limits_failed += report.fab_profile.board_limit_failures();
             input.fab_unverified_limits = report.fab_profile.unverified_board_limits;
@@ -7234,6 +7252,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
     o << "  \"open_pins\": " << format_open_pins_json(report.open_pins) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
+    if (report.fab_weight_mask)
+        o << "  \"fab_weight_mask\": " << format_fab_weight_mask_json(*report.fab_weight_mask, json_escape) << ",\n";
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     o << "  \"copper_density\": " << format_density_json(report.copper_density, json_escape) << ",\n";
     if (!report.net_bounds.empty())

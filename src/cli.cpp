@@ -338,6 +338,8 @@ Options:
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --copper-weight OZ     board audit only: read foil and mask from the stackup (auto), or give
+                         positive ounces for missing foil. Unknown rows make the audit incomplete.
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
                          clearances, track width, copper spacing, via ring, copper-to-edge distance,
                          surcharges, width-eroded Gerber connectivity, critical/advisory
@@ -1093,6 +1095,8 @@ void print_audit_summary(std::ostream& out,
     const auto& fab = ures.board_audit.fab_profile;
     out << ", fab_profile=" << fab.profile.id << "@" << fab.profile.version;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
+    if (ures.board_audit.fab_weight_mask)
+        out << ", fab_warnings=" << ures.board_audit.fab_weight_mask->warnings.size();
     for (const auto& limit : fab.unverified_board_limits) out << ", fab_unverified_limit=" << limit;
     out << ", " << detail::single_line(density_summary(ures.board_audit.copper_density));
     if (!ures.board_audit.net_bounds.empty()) {
@@ -3593,6 +3597,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     bool fab_profile_set = false;
+    std::optional<FabWeightMaskOptions> fab_weight_mask;
     std::string fab_limits_file;
     std::optional<double> transition_limit_um;
     std::optional<double> return_cap_frequency_hz;
@@ -4659,6 +4664,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             max_drill_mm = v;
+            continue;
+        }
+        if (a == "--copper-weight") {
+            double oz = 0;
+            if (fab_weight_mask || i + 1 >= args.size() ||
+                (args[i + 1] != "auto" && (!to_double(args[i + 1], oz) || oz <= 0))) {
+                err << "error: --copper-weight needs one positive weight in ounces or auto\n";
+                return kExitUsage;
+            }
+            fab_weight_mask.emplace();
+            if (args[++i] != "auto") fab_weight_mask->copper_weight_oz = oz;
+            audit_board_flag = true;
             continue;
         }
         if (a == "--fab-profile") {
@@ -5767,6 +5784,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitError;
             }
         }
+    }
+    if (fab_weight_mask && (pcb_in.empty() || !pcb_out.empty() || !input.empty() || !output.empty() || !fab_limits_file.empty() ||
+                            !inspect_gerber_path.empty() || autoroute || place_set || add_teardrops || repair_hygiene)) {
+        err << "error: --copper-weight requires a read-only --pcb-in audit with a built-in profile\n";
+        return kExitUsage;
     }
     if (require_complete) {
         if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||
@@ -8325,6 +8347,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
         uopt.board_audit.fab_profile = fab_profile;
+        uopt.board_audit.fab_weight_mask = fab_weight_mask;
         if (parsed_plan && !parsed_plan->zone_families.empty()) {
             uopt.board_audit.zone_families = parsed_plan->zone_families;
         }
