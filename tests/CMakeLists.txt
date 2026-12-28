@@ -260,6 +260,7 @@ add_executable(kr_tests
   test_hig_a11y_conformance.cpp
   test_save_review_markers.cpp
   test_cross_probe.cpp
+  test_schematic_guided_place.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
