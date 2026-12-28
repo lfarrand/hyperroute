@@ -222,6 +222,37 @@ def _via_span(v):
         return None
 
 
+def _via_protection(via):
+    """Keep the IPC modes, including explicit No and FromDesignRules, on each face."""
+    stack = via.proto.pad_stack
+    return (stack.drill.capped, stack.drill.filled,
+            *((face.solder_mask_mode, face.plugging_mode, face.covering_mode)
+              for face in (stack.front_outer_layers, stack.back_outer_layers)))
+
+
+def _keep_via_protection(create, remove):
+    """A session gives a replacement its new dimensions but carries no IPC-4761 fields."""
+    from kipy.board_types import Via
+
+    removed = {}
+    for old in remove:
+        if isinstance(old, Via):
+            removed.setdefault((old.net.name, _via_span(old)), []).append(old)
+    for via in create:
+        if not isinstance(via, Via):
+            continue
+        candidates = removed.get((via.net.name, _via_span(via)), ())
+        modes = {_via_protection(old) for old in candidates if _near(_xy(old.position), _xy(via.position))}
+        if not modes:
+            continue  # A new via takes the board defaults.
+        if len(modes) != 1:
+            raise ValueError("different via protection settings match the replacement on " + via.net.name)
+        stack = via.proto.pad_stack
+        stack.drill.capped, stack.drill.filled, front, back = modes.pop()
+        for face, values in ((stack.front_outer_layers, front), (stack.back_outer_layers, back)):
+            face.solder_mask_mode, face.plugging_mode, face.covering_mode = values
+
+
 _VIA_TYPE_NAMES = {
     1: "through",
     2: "blind_buried",
@@ -696,7 +727,7 @@ class LiveBoard:
                              and _near(_xy(v.position), tuple(item["pos"]))
                              and (item.get("diameter") is None or _close(v.diameter, item["diameter"]))
                              and (item.get("drill") is None or _close(v.drill_diameter, item["drill"]))]
-                    kinds = {(v.diameter, v.drill_diameter, _via_span(v)) for v in found}
+                    kinds = {(v.diameter, v.drill_diameter, _via_span(v), _via_protection(v)) for v in found}
                     where = item["pos"]
                 if not found:
                     problems.append("no %s of %s found at (%.3f, %.3f) mm"
@@ -712,6 +743,7 @@ class LiveBoard:
             if problems:
                 raise ValueError("the router removed copper that is not on the board as it was exported: "
                                  + "; ".join(problems))
+            _keep_via_protection(create, remove)
         return create, remove, notes
 
     def apply(self, create, remove, message):

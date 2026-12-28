@@ -3,6 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Plan items 267 and 327: via protection and version-aware KiCad via-tenting defaults."""
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -233,6 +234,44 @@ class PcbnewImport(unittest.TestCase):
                         self.assertEqual(self.modes(self.pcbnew.LoadBoard(out)), before if x_mm == 10 else [0] * 8)
                         self.assertEqual("via_protection_dropped" in err.getvalue(),
                                          x_mm == 12 and name == "filled_capped")
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("Xvfb") and shutil.which("pcbnew"),
+                         "the IPC editor check needs Linux, Xvfb and pcbnew")
+    def test_ipc_replacement_keeps_all_eight_modes_in_the_saved_board(self):
+        from functools import partial
+        from unittest import mock
+        import ipc_headless_check as ipc
+        if not os.environ.get("KR_REQUIRE_LIVE") and not importlib.util.find_spec("kipy"):
+            self.skipTest("kicad-python is not installed")
+        with mock.patch.object(sys, "path", [ipc.PLUGIN] + sys.path):
+            import hr_kicad
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "protected.kicad_pcb")
+            protection = ("(tenting (front no) (back yes)) (covering (front yes) (back no)) "
+                          "(plugging (front no) (back yes)) (capping yes) (filling yes)")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(tenting_board(20260206, via_extra=protection))
+            before = self.modes(self.pcbnew.LoadBoard(path))
+            self.assertEqual(before, [2, 1, 1, 2, 2, 1, 1, 1])
+            editor = ipc.Editor(path, tmp)
+            sockets = partial(ipc.socket_candidates, folder=os.path.join(tmp, "kicad"))
+            try:
+                with mock.patch.dict(os.environ, TMPDIR=tmp), mock.patch.object(ipc, "socket_candidates", sockets):
+                    editor.start()
+                live = hr_kicad.LiveBoard(editor.kicad)
+                old = {"kind": "via", "net": "B", "pos": [100550000, 98000000],
+                       "diameter": 600000, "drill": 300000}
+                new = dict(old, diameter=800000, drill=400000)
+                create, remove, _ = live.plan({"remove": [old], "add": [new]})
+                self.assertEqual(live.apply(create, remove, "resize via"), (1, 1))
+                editor.board.save()
+            finally:
+                editor.stop()
+            saved = self.pcbnew.LoadBoard(path)
+            self.assertEqual(self.modes(saved), before)
+            via, = [t for t in saved.GetTracks() if t.Type() == self.pcbnew.PCB_VIA_T]
+            self.assertEqual(via.GetDrillValue(), 400000)
 
     def test_live_kicad_tenting_defaults_and_dsn_parity_across_versions(self):
         # Plan item 327: compare board-level and per-via tenting AND exported DSNs between

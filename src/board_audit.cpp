@@ -4522,34 +4522,17 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
             const bool on_f = v.spans_layer("F.Cu");
             const bool on_b = v.spans_layer("B.Cu");
             if (!on_f && !on_b) continue;
-            bool tent_f = false;
-            bool tent_b = false;
+            const auto protection = pcb.effective_protection(v);
             double via_margin = board_mask_margin_um;
             if (pcb.root.is_list && v.top_level_index > 0 && v.top_level_index < pcb.root.size()) {
                 const KiCadSExpr& vn = pcb.root.items[v.top_level_index];
-                if (const auto* tn = vn.find("tenting")) {
-                    for (std::size_t ti = 1; ti < tn->size(); ++ti) {
-                        // KiCad 10 can store each face in a list, for example (front yes).
-                        const auto& face = tn->items[ti];
-                        if (face.is_list) {
-                            if (face.size() >= 2 && face.atom_at(1) == "yes") {
-                                if (face.head() == "front") tent_f = true;
-                                if (face.head() == "back") tent_b = true;
-                            }
-                            continue;
-                        }
-                        const std::string& tok = tn->atom_at(ti);
-                        if (tok == "front" || tok == "yes") tent_f = true;
-                        if (tok == "back" || tok == "yes") tent_b = true;
-                    }
-                }
                 if (const auto* sm = vn.find("solder_mask_margin"); sm && sm->size() >= 2) {
                     const double val = sm->number_at(1) * 1000.0;
                     if (std::isfinite(val)) via_margin = val;
                 }
             }
-            const bool open_f = on_f && !tent_f;
-            const bool open_b = on_b && !tent_b;
+            const bool open_f = on_f && protection.tent_front == ViaFeature::No;
+            const bool open_b = on_b && protection.tent_back == ViaFeature::No;
             if (!open_f && !open_b) continue;
             Shape sh = Shape::circle(v.position_um, 0.5 * v.size_um);
             const std::string lbl = "via#" + std::to_string(vi);

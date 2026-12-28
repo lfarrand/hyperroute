@@ -1768,6 +1768,60 @@ class Adapter(unittest.TestCase):
         self.vias.append(twin)  # two identical vias: either is the one
         self.assertEqual(len(self.live.plan(dict(empty, remove=[dict(at, diameter=800000, drill=400000)]))[1]), 1)
 
+    def test_apply_keeps_via_protection_when_the_drill_changes(self):
+        bt = self.bt
+        old = self.vias[1]
+        old.diameter, old.drill_diameter = 800000, 400000
+        stack = old.proto.pad_stack
+        stack.drill.capped, stack.drill.filled = bt.VDCM_CAPPED, bt.VDFM_FILLED
+        front, back = stack.front_outer_layers, stack.back_outer_layers
+        front.solder_mask_mode, back.solder_mask_mode = bt.SMM_MASKED, bt.SMM_UNMASKED
+        front.plugging_mode, back.plugging_mode = bt.VPM_UNPLUGGED, bt.VPM_PLUGGED
+        front.covering_mode, back.covering_mode = bt.VCM_FROM_DESIGN_RULES, bt.VCM_COVERED
+        before = old.proto.SerializeToString()
+
+        create, remove, _ = self.live.plan(self.changes())
+        with mock.patch.object(self.live.board, "create_items", return_value=create) as send:
+            self.assertEqual(self.live.apply(create, remove, "resize"), (2, 3))
+        replacement = send.call_args.args[0][1]
+        self.assertEqual((replacement.diameter, replacement.drill_diameter), (600000, 300000))
+        self.assertNotEqual(replacement.id.value, old.id.value)
+        new = replacement.proto.pad_stack
+        self.assertEqual((new.drill.capped, new.drill.filled), (bt.VDCM_CAPPED, bt.VDFM_FILLED))
+        self.assertEqual(new.front_outer_layers, front)
+        self.assertEqual(new.back_outer_layers, back)
+        self.assertEqual(old.proto.SerializeToString(), before)
+
+    def test_new_vias_do_not_take_settings_from_another_place_net_or_span(self):
+        from kipy.board_types import Via
+        old = self.vias[1]
+        old.proto.pad_stack.drill.filled = self.bt.VDFM_FILLED
+        changes = self.changes()
+        added = changes["add"][1]
+        for other in (dict(added, pos=[120000, 50000]), dict(added, net="B")):
+            created, _, _ = self.live.plan(dict(changes, add=[other]))
+            self.assertEqual(created[0].proto.pad_stack.drill.filled, Via().proto.pad_stack.drill.filled)
+        old.proto.pad_stack.drill.end_layer = self.bt.BL_In1_Cu
+        created, _, _ = self.live.plan(changes)
+        self.assertEqual(created[1].proto.pad_stack.drill.filled, Via().proto.pad_stack.drill.filled)
+
+    def test_ambiguous_via_protection_stops_before_the_commit(self):
+        from kipy.board_types import Via
+        old = self.vias[1]
+        old.diameter, old.drill_diameter = 800000, 400000
+        twin = Via(proto=old.proto)
+        twin.id.value = "other"
+        twin.proto.pad_stack.drill.filled = self.bt.VDFM_FILLED
+        self.vias.append(twin)
+        changes = self.changes()
+        with self.assertRaisesRegex(ValueError, "2 different vias"):
+            self.live.plan(changes)
+        twin.diameter = 900000
+        changes["remove"] = [dict(changes["remove"][-1], diameter=d) for d in (800000, 900000)]
+        with self.assertRaisesRegex(ValueError, "different via protection"):
+            self.live.plan(changes)
+        self.assertEqual(self.log, [])
+
     def test_tolerance_grows_with_the_coordinate(self):
         self.assertEqual(hr_kicad._tol(0), hr_kicad.MATCH_TOL_NM)
         self.assertEqual(hr_kicad._tol(-2e9), 1e4)  # 2 m: six digits are 10 um steps
