@@ -310,7 +310,10 @@ struct Reference {
             x[i] /= lu[i][i];
             if (!std::isfinite(x[i])) return {};
         }
-        return {x.begin(), x.end()};
+        if constexpr (std::is_same_v<F, double>) return x;
+        Vector result(n);
+        for (std::size_t i = 0; i < n; ++i) result[i] = x[i];
+        return result;
     }
 };
 
