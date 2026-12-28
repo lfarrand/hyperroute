@@ -535,6 +535,23 @@ Use the settled limits in section 3. Measure a hypothesis before relying on it.
 
 ## 1. Reassessment
 
+### 2026-12-28. All-PR review-thread and post-PR-470 follow-up audit (Phase BT, items 574 to 585)
+
+The [all-PR follow-up audit](research/pr-followup-audit-2026-12-28/NOTES.md) inspected all 473 pull requests (`#1` to `#476`) across open, draft, merged and closed states, including descriptions, comments, reviews and inline review threads, against Merge Train 21 (`2a50b5dd8`) and read-only `merge-train-22`.
+Twelve genuine, verified items enter Phase BT (Wave 18, items **574 to 585**): ten items fix live unaddressed defects from unresolved review threads on merged pull requests (`#69`, `#78`, `#207`, `#211`, `#213`, `#215`, `#217`, `#218`, `#220`, `#224`, `#226`, `#229`, `#231`), item **584** covers desktop GUI macOS `.app`/`.icns` packaging and CI `KR_BUILD_GUI` coverage and `clang-tidy` checks (`#474`, `#476`), and item **585** records the first KiCad 10.0.9 routing benchmark baseline on all 19 complex boards in `bench/corpus/complex` (`#471`).
+No existing item from `1` to `573` is duplicated or renumbered.
+
+### 2026-12-28. Sparse CPU factors for linear circuits (Phase BS, items 572 and 573)
+
+The [source review](research/ngspice-accel-2026-12-28/NOTES.md) found a limit of 1,024 unknowns in the native circuit solver.
+Item 572 adds a portable sparse solver above that limit. Item 573 checks Apple Accelerate against it.
+Item 405 retains the GPU transient work. The author's times do not establish a speed gain for HyperRoute.
+Renumbered from provisional Phase BR items 569 and 570 to Phase BS items 572 and 573 to follow the Mars review.
+
+### 2026-12-28. Differential pairs and strobe references (Phase BR, items 569 to 571)
+
+The [Mars review](research/machdyne-mars-2026-12-28/NOTES.md) adds Phase BR (items **569 to 571**): total uncoupled pair length against KiCad 10.0.9 rules (item 569), concentric differential-pair bend rounding (item 570), and strobe-referenced data-path length matching with signed offsets (item 571).
+
 ### 2026-12-27. 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification (Phase BQ, items 558 to 568)
 
 Parallel CLI `ultra` deep research ([REPORT.md](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/REPORT.md), run `trun_a9856c0370424028b6d36a109605ad82`) and direct [primary-source checks](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md) on Near Field Notes Note 91 (`circuit-vs-field-sim`, 26 December 2026), companion notes (`gate-ringing` Note 4, `ground-cut` Note 1), `PCBUnit` (`arXiv:2612.27211`), `Heaviside` (`arXiv:2612.31575`), `Analog Design Bench` (`arXiv:2609.33356`), `AnalogLayoutWorld` (`arXiv:2611.16991`), and open-source 3D field solvers (`Palace`, `openEMS`, `PyPEEC`) add eleven open items (**558 to 568**, Wave 16):
@@ -2367,6 +2384,23 @@ item's work can be done on a cloud machine.
 | 566 | Build a part-by-physics verification matrix with error bands and safe bench plans | CI | audit_report, spice_sim, tools, tests | 277, 286, 404, 481 | open |
 | 567 | Audit and size reference-plane cutouts under high-speed pads | CI | board_audit, audit_report, CLI, tests | 191, 312, 326, 341, 558 | open |
 | 568 | Add open-hardware EM and switching-loop validation fixtures | CI, PC | tools, tests | 559, 560, 561, 562, 563, 564 | open |
+| 569 | Check the total uncoupled length of a pair against the KiCad rule | CI, PC | diff_pair_inspector, native_plan, diff_pair_router, tests | 58, 90, 368, 374, 447 | open |
+| 570 | Round both legs of a differential pair about one center | CI, PC | diff_pair_router, diff_pair_inspector, kicad_pcb, verify, tests | 57, 90, 243, 368, 569 | open |
+| 571 | Match data paths to a strobe with a signed offset | CI, PC | length_match, routing_plan, native_plan, tests | 60, 69, 312, 366, 569 | open |
+| 572 | Solve large linear circuits with sparse CPU factors | CI, PC | spice_sim, tests | 403, 404 | open |
+| 573 | Check Apple Accelerate against the portable circuit solver | CI, Mac | spice_sim, CMake, tests | 572 | open |
+| 574 | Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects | CI, PC | board, via_spans, verify, tests | 66 | open |
+| 575 | Harden length matching rules, arcs, auto-discovery, junctions and CLI reports | CI, PC | length_match, cli, tests | 69, 366 | open |
+| 576 | Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps | CI, PC | existing, obstacles, tests | 65 | open |
+| 577 | Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring | CI, PC | bus_guidance, tests | 70 | open |
+| 578 | Harden declarative routing-plan static checks, zone contacts and plugin settings | CI, PC | routing_plan, tests | 72 | open |
+| 579 | Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization | CI, PC | conflict_sat, tests | 82 | open |
+| 580 | Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases | CI, PC | heuristic, router_search, ccd_domains, scheduler, router_negotiate, router_cleanup, tests | 79, 80, 87 | open |
+| 581 | Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation | CI, PC | live_view, live_view_3d, router, router_negotiate, tests | 85, 378 | open |
+| 582 | Fix offset-pad teardrop origins and native round-trip parity checks | CI, PC | teardrops, dru_rules, native_roundtrip_check, tests | 65, 71 | open |
+| 583 | Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding | CI, PC | CMakeLists, sexpr, kicad_roundtrip, tests | 32, 37 | open |
+| 584 | Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI | CI, Mac | CMakeLists, ci.yml, release.yml, clang_tidy_db, gui_app, gui_icon | 146, 535 | open |
+| 585 | Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards | PC, CI | bench/corpus/complex, bench/history, docs/BENCHMARKS.md, tools/bench.py | 25, 132 | open |
 
 ### Order of work
 
@@ -2400,10 +2434,12 @@ stays in the item table.
 | 10 | Release evidence and workbench integration | 524, 217, 226, 265, 434, 443, 477, 483, 498, 533, 534, 536, 541, 545, 470 | Check workbench markers, native writers, field displays and the release candidate. Lee controls the tag. |
 | 11 | Device results, electrical certificates and collaboration | 202, 339, 350, 436, 452, 456, 475, 481, 484, 506, 507, 516, 543 | Decide which workloads qualify for ports. Check the copper, current, collaboration and library results. |
 | 12 | Delay, dense views and repair | 408, 465, 467, 485, 517, 531, 544, 549 | Check conversion error, mesh budgets, insulation and the via cost experiment. |
-| 13 | Placement, floorplan approval and refill repair | 468, 474, 501, 511, 514, 548 | Check alignment, locks, approval hashes and repair on a refilled copy. |
-| 14 | Rule limits, attached tracks and schematic preflight | 499, 504, 512 | Check nominal values against hard limits. Restore rejected moves and refuse an invalid sheet before writing it. |
-| 15 | Group editing, conflict drafts and the version hold | 473, 502, 162 | Finish 473 and 502 on KiCad 10.0.9. Keep 162 blocked until decision 42 changes, 11.0.0 ships and 311 closes. |
+| 13 | Placement, floorplan approval and refill repair | 468, 474, 501, 511, 514, 548, 569 | Check alignment, locks, approval hashes and repair on a refilled copy. |
+| 14 | Rule limits, attached tracks and schematic preflight | 499, 504, 512, 570 | Check nominal values against hard limits. Restore rejected moves and refuse an invalid sheet before writing it. |
+| 15 | Group editing, conflict drafts and the version hold | 473, 502, 571, 162 | Finish 473 and 502 on KiCad 10.0.9. Keep 162 blocked until decision 42 changes, 11.0.0 ships and 311 closes. |
 | 16 | 3D EM cutouts, external solvers and field-to-SPICE verification | 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568 | Phase BQ (Near Field Notes Note 91, renumbered from PR #475 provisional 506-516). Keep every optional external solver behind a file-based subprocess boundary, offline by default. |
+| 17 | Sparse CPU factors for linear circuits | 572, 573 | Phase BS (renumbered from provisional 569-570). Check the portable reference before the optional Mac backend. |
+| 18 | Review-thread fixes, GUI CI checks and complex corpus baseline | 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585 | Phase BT (all-PR review-thread and post-PR-470 follow-up audit). Fix verified live defects from merged PR review threads and qualify GUI CI and complex boards. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -2860,6 +2896,8 @@ Beside the waves: item 7 in a separate visible editor session.
     - **514** Model and audit rigid-flex stackup zones, bend lines, stiffeners and coverlay (follows 377).
     <!-- 548 -->
     - **548** Repair new copper from KiCad findings after a refill (follows 395).
+    <!-- 569 -->
+    - **569** Check the total uncoupled length of a pair against the KiCad rule (follows 447).
 
 14. **Wave 14.** Rule limits, attached tracks and schematic preflight.
     <!-- 499 -->
@@ -2868,12 +2906,16 @@ Beside the waves: item 7 in a separate visible editor session.
     - **504** Move a part automatically with its attached tracks after routing (follows 500).
     <!-- 512 -->
     - **512** Preflight declarative schematic block plans and lint schematic geometry before writes (follows 450).
+    <!-- 570 -->
+    - **570** Round both legs of a differential pair about one center (follows 569).
 
 15. **Wave 15.** Group editing, conflict drafts and the version hold.
     <!-- 473 -->
     - **473** Route a group of traces with one gesture (follows 423, 469, 470).
     <!-- 502 -->
     - **502** Show a complete draft with all conflicts in the preview (follows 279).
+    <!-- 571 -->
+    - **571** Match data paths to a strobe with a signed offset (follows 569).
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked; follows 311).
 
@@ -2900,6 +2942,38 @@ Beside the waves: item 7 in a separate visible editor session.
     - **567** Audit and size reference-plane cutouts under high-speed pads (follows 558).
     <!-- 568 -->
     - **568** Add open-hardware EM and switching-loop validation fixtures (follows 559, 560, 561, 562, 563, 564).
+
+17. **Wave 17.** Sparse CPU factors for linear circuits.
+    <!-- 572 -->
+    - **572** Solve large linear circuits with sparse CPU factors.
+    <!-- 573 -->
+    - **573** Check Apple Accelerate against the portable circuit solver (follows 572).
+
+18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline.
+    <!-- 574 -->
+    - **574** Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects.
+    <!-- 575 -->
+    - **575** Harden length matching rules, arcs, auto-discovery, junctions and CLI reports.
+    <!-- 576 -->
+    - **576** Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps.
+    <!-- 577 -->
+    - **577** Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring.
+    <!-- 578 -->
+    - **578** Harden declarative routing-plan static checks, zone contacts and plugin settings.
+    <!-- 579 -->
+    - **579** Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization (follows 82).
+    <!-- 580 -->
+    - **580** Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases.
+    <!-- 581 -->
+    - **581** Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation.
+    <!-- 582 -->
+    - **582** Fix offset-pad teardrop origins and native round-trip parity checks.
+    <!-- 583 -->
+    - **583** Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding.
+    <!-- 584 -->
+    - **584** Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI (follows 146, 535).
+    <!-- 585 -->
+    - **585** Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards.
 
 <!-- plan_graph: end order -->
 
@@ -2950,6 +3024,8 @@ flowchart LR
     i81["81 Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals (in progress)"]
     %% 95
     i95["95 Large-board compute and memory scaling follow-ups (in progress)"]
+    %% 580
+    i580["580 Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases"]
   end
   %% Lane: Completion
   subgraph completion ["Lane: Completion"]
@@ -2964,6 +3040,8 @@ flowchart LR
   subgraph processor_stalls ["Lane: Processor stalls"]
     %% 82
     i82["82 uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair (in progress)"]
+    %% 579
+    i579["579 Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization"]
   end
   %% Lane: Device profiles
   subgraph device_profiles ["Lane: Device profiles"]
@@ -2988,6 +3066,8 @@ flowchart LR
     i370["370 Route from the board file without a DSN"]
     %% 514
     i514["514 Model and audit rigid-flex stackup zones, bend lines, stiffeners and coverlay"]
+    %% 582
+    i582["582 Fix offset-pad teardrop origins and native round-trip parity checks"]
   end
   %% Lane: Placement limits
   subgraph placement_limits ["Lane: Placement limits"]
@@ -3062,6 +3142,8 @@ flowchart LR
     i511["511 Gate routing on hash-bound human-approved corridor and power-plane floorplans"]
     %% 499
     i499["499 Use minimum and nominal values for clearance and width"]
+    %% 578
+    i578["578 Harden declarative routing-plan static checks, zone contacts and plugin settings"]
   end
   %% Lane: Records
   subgraph records ["Lane: Records"]
@@ -3084,6 +3166,8 @@ flowchart LR
     i524["524 Add automated cross-platform HIG and accessibility conformance checks to CI"]
     %% 162
     i162["162 Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked)"]
+    %% 584
+    i584["584 Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI"]
   end
   %% Lane: Negotiation
   subgraph negotiation ["Lane: Negotiation"]
@@ -3147,6 +3231,10 @@ flowchart LR
     i405["405 Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS"]
     %% 478
     i478["478 Save probe and parameter sweeps with the schematic"]
+    %% 572
+    i572["572 Solve large linear circuits with sparse CPU factors"]
+    %% 573
+    i573["573 Check Apple Accelerate against the portable circuit solver"]
   end
   %% Lane: Capacitor loss
   subgraph capacitor_loss ["Lane: Capacitor loss"]
@@ -3190,6 +3278,8 @@ flowchart LR
     i454["454 Compare each sheet image with the KiCad plot"]
     %% 465
     i465["465 Read large boards one record at a time for display"]
+    %% 581
+    i581["581 Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation"]
   end
   %% Lane: Scale tests
   subgraph scale_tests ["Lane: Scale tests"]
@@ -3201,6 +3291,8 @@ flowchart LR
     i292["292 Compare the memory estimate with measured peaks"]
     %% 294
     i294["294 Measure time and memory up to 46,656 connections"]
+    %% 585
+    i585["585 Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards"]
   end
   %% Lane: Placement
   subgraph placement ["Lane: Placement"]
@@ -3230,6 +3322,8 @@ flowchart LR
   subgraph kicad_versions ["Lane: KiCad versions"]
     %% 311
     i311["311 Resolve the three open differences in the KiCad 11 report"]
+    %% 583
+    i583["583 Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding"]
   end
   %% Lane: Board canvas
   subgraph board_canvas ["Lane: Board canvas"]
@@ -3245,6 +3339,10 @@ flowchart LR
     i474["474 Move a pair or a part with its connected traces"]
     %% 473
     i473["473 Route a group of traces with one gesture"]
+    %% 574
+    i574["574 Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects"]
+    %% 576
+    i576["576 Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps"]
   end
   %% Lane: Electrical findings
   subgraph electrical_findings ["Lane: Electrical findings"]
@@ -3293,6 +3391,14 @@ flowchart LR
     i534["534 Join collinear pieces in --widen-kept, mirror paired vias in LeadAndFollow, allow multi-span skew tuning, and expose PageStats on LargePagesReport"]
     %% 408
     i408["408 Support first-class named xSignals through series passives and differential pairs"]
+    %% 569
+    i569["569 Check the total uncoupled length of a pair against the KiCad rule"]
+    %% 570
+    i570["570 Round both legs of a differential pair about one center"]
+    %% 571
+    i571["571 Match data paths to a strobe with a signed offset"]
+    %% 575
+    i575["575 Harden length matching rules, arcs, auto-discovery, junctions and CLI reports"]
   end
   %% Lane: Areas and fills
   subgraph areas_and_fills ["Lane: Areas and fills"]
@@ -3413,6 +3519,8 @@ flowchart LR
     i261["261 Swap complete differential pairs inside a declared group (in progress)"]
     %% 501
     i501["501 Apply a verified pin or gate swap to the schematic"]
+    %% 577
+    i577["577 Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring"]
   end
   %% Lane: Analysis panels
   subgraph analysis_panels ["Lane: Analysis panels"]
@@ -4041,6 +4149,19 @@ flowchart LR
   i563 --> i568
   %% 568 follows 564
   i564 --> i568
+  %% 569 follows 447
+  %% 570 follows 569
+  i569 --> i570
+  %% 571 follows 569
+  i569 --> i571
+  %% 573 follows 572
+  i572 --> i573
+  %% 579 follows 82
+  i82 --> i579
+  %% 584 follows 146
+  i146 --> i584
+  %% 584 follows 535
+  i535 --> i584
 ```
 
 <!-- plan_graph: end graph -->
@@ -4362,38 +4483,38 @@ file before the next writer starts. File order does not add a technical prerequi
 |---|---|---|---|
 | Plugin checks | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `tools/ipc_headless_check.py` | **7**, **92**, **171**, **527** | Check live Apply, mask fields and Undo on a copy. |
 | Power planes | `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/pour_cost.cpp` | **17**, **237**, **230**, **533** | Check plane contacts and the current in each barrel. |
-| Decomposition | `src/rnd_tree.cpp`, `src/global_router.cpp`, `src/heuristic.hpp`, `src/router_endgame.cpp` | **81**, **95** | Bound region work and the memory of each worker. |
+| Decomposition | `src/rnd_tree.cpp`, `src/global_router.cpp`, `src/heuristic.hpp`, `src/router_endgame.cpp` | **81**, **95**, **580** | Bound region work, fix heuristic/affinity/rollback edge cases and bound worker memory. |
 | Completion | `tools/ci_regression.py`, `src/router_repair.cpp`, `src/clear_path_recovery.cpp` | **41**, **236**, **548** | Use the right witness for each repair. |
-| Processor stalls | `src/conflict_sat.cpp`, `tools/hard_regions.py` | **82** | Retain Track B and measure cache misses for Track A. |
+| Processor stalls | `src/conflict_sat.cpp`, `tools/hard_regions.py` | **82**, **579** | Retain Track B, harden CDCL certification and measure cache misses for Track A. |
 | Device profiles | `tools/ab_bench.py`, `src/exact_copper_simd.cpp` | **206**, **208**, **297** | Measure the GPU workload and the SIMD limits. |
-| Native geometry | `src/outline_shapes.cpp`, `src/fab_board_limits.cpp`, `src/kicad_pcb.cpp` | **526**, **377**, **373**, **384**, **370**, **514** | Read the real outline, rings and stackup. |
+| Native geometry | `src/outline_shapes.cpp`, `src/fab_board_limits.cpp`, `src/kicad_pcb.cpp` | **526**, **377**, **373**, **384**, **370**, **514**, **582** | Read the real outline, rings, offset pads and stackup. |
 | Placement limits | `src/assembly_placement_audit.cpp`, `src/tool_access_audit.cpp`, `src/placement_rules.cpp` | **345**, **333**, **264**, **397**, **265** | Apply height and probe constraints before adding targets. |
 | Design identity | `src/gui_document.cpp`, `tools/review_anchors.py` | **421**, **437**, **422**, **439**, **482** | Keep references valid across sheets and revisions. |
 | Window system | `src/gui_main.cpp`, `src/gui_dialogs.cpp`, `src/gui_theme.cpp` | **518**, **519**, **520**, **521**, **522** | Use native windows, commands, focus and accessible controls. |
 | Services | `src/gui_runner.cpp`, `tools/part_data_fetch.py`, `src/part_data.cpp` | **430**, **432**, **431**, **433**, **434**, **481** | Isolate optional services from the local engine. |
 | Profiles | `src/fab_profile_conditions.cpp`, `src/fab_profile_audit.cpp` | **263**, **271**, **331**, **531** | Keep each limit with its source and conditions. |
-| Rules | `src/dru_rules.cpp`, `src/open_pin_audit.cpp`, `src/routing_plan.cpp` | **529**, **511**, **499** | Reject incomplete inputs and enforce approved limits. |
+| Rules | `src/dru_rules.cpp`, `src/open_pin_audit.cpp`, `src/routing_plan.cpp` | **529**, **511**, **499**, **578** | Reject incomplete inputs and enforce approved limits. |
 | Records | `tools/bench_history.py`, `tools/bench_repeat.py`, `tools/heldout_corpus.py` | **284**, **283**, **218** | Protect the sealed inputs and repeat the final records. |
-| Build checks | `.github/workflows/quality.yml`, `.github/workflows/ci.yml`, `tests/CMakeLists.txt` | **535**, **146**, **224**, **524**, **162** | Keep version and required check decisions explicit. |
+| Build checks | `.github/workflows/quality.yml`, `.github/workflows/ci.yml`, `tests/CMakeLists.txt` | **535**, **146**, **224**, **524**, **162**, **584** | Keep version, GUI CI and required check decisions explicit. |
 | Negotiation | `src/router_negotiate.cpp`, `src/corridor_profile.hpp` | **94**, **291**, **553**, **549** | Settle the default before the via trial. Keep replay read-only. |
 | Scene worker | `src/scene_export.cpp`, `src/live_view_3d.cpp`, `src/package_3d.cpp` | **417**, **402**, **453**, **442**, **490**, **517** | Keep revisions, model instances and display meshes distinct. |
 | Workbench | `src/gui_app.cpp`, `src/gui_options.cpp`, `include/kr/gui_theme.hpp` | **418**, **444**, **440**, **435**, **452** | Keep one search, one command palette and one selection. |
 | Fabrication | `tools/fab_output_check.py`, `tools/netlist_check.py`, `src/gerber_reader.cpp` | **508**, **525**, **486**, **494**, **506** | Separate identity, connectivity and geometry. |
-| Circuit analysis | `src/spice_sim.cpp`, `src/pex_extract.cpp`, `include/kr/spice_sim.hpp` | **513**, **554**, **405**, **478** | Keep the circuit reference independent of field updates. |
+| Circuit analysis | `src/spice_sim.cpp`, `src/pex_extract.cpp`, `include/kr/spice_sim.hpp` | **513**, **554**, **405**, **478**, **572**, **573** | Keep the circuit reference independent of field updates. |
 | Capacitor loss | `src/pdn_impedance.cpp`, `include/kr/pdn_impedance.hpp`, `tests/test_pdn_impedance.cpp` | **555**, **556** | Check terminal impedance before calculating ripple loss. |
 | Route selection | `src/variant_portfolio.cpp`, `src/router_portfolio.cpp` | **135**, **280**, **225**, **498** | Verify each result before comparing it. |
 | Causes | `src/unrouted_explain.cpp`, `tools/gap_report.py` | **274**, **211**, **502** | Keep evidence, explanations and draft copper distinct. |
 | Memory | `src/router_grid.cpp`, `src/obstacles.cpp`, `src/page_alloc.cpp` | **532**, **391** | Bound storage and apply hole rules before checking routes. |
-| Viewer | `src/live_view.cpp` | **523**, **454**, **465** | Compare the plotted, streamed and accessible views. |
-| Scale tests | `tools/bench.py`, `tools/tiled_video.py`, `docs/PERFORMANCE.md` | **123**, **232**, **292**, **294** | Check the estimate and run the scale series. |
+| Viewer | `src/live_view.cpp` | **523**, **454**, **465**, **581** | Compare the plotted, streamed and accessible views. |
+| Scale tests | `tools/bench.py`, `tools/tiled_video.py`, `docs/PERFORMANCE.md` | **123**, **232**, **292**, **294**, **585** | Check the estimate and run the scale and complex-board series. |
 | Placement | `src/placer.cpp`, `src/placement_io.cpp` | **300**, **509**, **510**, **550**, **551**, **217**, **350** | Keep legal moves deterministic on the CPU. |
 | Human review | `docs/USER_GUIDE.md`, `tools/review_record.py` | **287**, **285** | Record independent use and review. |
-| KiCad versions | `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py` | **311** | Explain the comparison before changing a pin. |
-| Board canvas | `src/existing.cpp`, `src/verify.cpp` | **423**, **469**, **470**, **436**, **474**, **473** | Check each trace and move before acceptance. |
+| KiCad versions | `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py` | **311**, **583** | Explain the comparison before changing a pin and fix DSN/DRC parsing and LTO/PGO builds. |
+| Board canvas | `src/existing.cpp`, `src/verify.cpp` | **423**, **469**, **470**, **436**, **474**, **473**, **574**, **576** | Check each trace, via span, existing-copper edit and move before acceptance. |
 | Electrical findings | `src/audit_report.cpp`, `src/finding_witness.cpp`, `src/pin_voltage_limits.cpp` | **530**, **537**, **528** | Trace each finding to the physical input. |
 | Search | `src/router_search.cpp`, `src/search_contract.hpp` | **207**, **367**, **290**, **249**, **298**, **339** | Keep legality independent of search costs. |
 | Field reference | `include/kr/pex_extract.hpp`, `include/kr/board.hpp` | **538**, **539**, **540**, **542**, **515** | Use the native geometry and port interfaces for one new local field solver. |
-| Timing and shape | `src/length_match.cpp`, `src/diff_pair_tuner.cpp`, `src/smooth.cpp`, `src/widen_kept.cpp` | **497**, **496**, **534**, **408** | Check copper, delay and skew after import. |
+| Timing and shape | `src/length_match.cpp`, `src/diff_pair_tuner.cpp`, `src/smooth.cpp`, `src/widen_kept.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_router.cpp` | **497**, **496**, **534**, **408**, **569**, **570**, **571**, **575** | Check copper, delay and skew after import. |
 | Areas and fills | `src/zone_fill_check.cpp`, `src/native_plan.cpp`, `src/movable_fills.cpp` | **426**, **424**, **425**, **471** | Apply checked changes to the selected revision only. |
 | Editor previews | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/hr_core.py` | **275**, **276**, **295**, **273**, **279** | Keep rejected jobs out of the editor. |
 | Benchmark adapters | `tools/other_routers.py`, `tools/external_bench.py`, `tools/connectivity_score.py` | **547**, **495**, **505** | Use isolated boards and one referee per result. |
@@ -4403,7 +4524,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Schematic | `src/schematic_writer.cpp`, `src/semantic_silkscreen.cpp` | **420**, **450**, **484**, **512** | Check sheets before writing the batch. |
 | Board differences | `tools/visual_report.py`, `tools/route_pictures.py`, `.github/workflows/route-pictures.yml` | **321**, **323**, **438**, **557**, **483**, **516** | Keep revision and actor identities through each edit. |
 | Release | `.github/workflows/release.yml`, `tools/check_release_zip.py`, `tools/check_reproducible.py` | **20**, **137**, **316**, **226** | Check the packages before Lee tags a release. |
-| Pin assignment | `src/swap_change_record.cpp`, `src/swap_contract.cpp`, `src/bus_guidance.cpp` | **257**, **260**, **258**, **262**, **261**, **501** | Preserve pin permissions, polarity and parity. |
+| Pin assignment | `src/swap_change_record.cpp`, `src/swap_contract.cpp`, `src/bus_guidance.cpp` | **257**, **260**, **258**, **262**, **261**, **501**, **577** | Preserve pin permissions, polarity and parity. |
 | Analysis panels | `src/net_bounds.cpp`, `src/diff_channel_audit.cpp`, `src/vmin_signoff.cpp` | **429**, **476**, **477**, **475** | Use the confirmed tags and the selected signal or supply. |
 | Placement trials | `src/place_route_loop.cpp`, `tools/placement_eval.py` | **552**, **179**, **504** | Discard trial copper. Check the accepted layout. |
 | Field acceleration | `include/kr/gpu_device.hpp`, `include/kr/gpu_capability.hpp` | **546** | Test field kernels independently of route kernels. |
@@ -23395,6 +23516,327 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 **Done when.** All three validation tiers have pinned provenance, reproducible comparison scripts and clear error-budget reports separating solver error from measurement/model uncertainty.
 
 **Estimated cost.** 4 to 6 days.
+
+
+### Phase BR (2026-12-28). Differential pairs and strobe references (items 569 to 571)
+
+The [Mars review](research/machdyne-mars-2026-12-28/NOTES.md) includes a separate KiCad 10.0.9 test.
+Use independent implementations and new test boards. All three items use the Timing and shape lane.
+
+### 569. Check the total uncoupled length of a pair against the KiCad rule
+
+**Status:** open
+
+**Why.** KiCad 10.0.9 counts two separate 1 mm ends against one 1.5 mm limit.
+The pair inspector checks each run separately. A pair can pass that check and fail KiCad DRC.
+
+**Scope.** Keep the longest run and its location for the HyperRoute run limit.
+Give the KiCad `diff_pair_uncoupled` rule a separate result for each applicable pair and rule.
+Use the longer leg length less the coupled length that KiCad credits on the negative leg.
+Check the rule scope, gap limits, layer, partial overlap, copper between the legs and exclusions for tune patterns.
+Report the lengths of both legs, the credited length, the limit and the source rule.
+
+Apply both checks to the final native copper in the inspector and the pair stage.
+If one required check fails, restore both legs. If the rule scope is unknown, report it as unassessed.
+
+**Done when.** On a 10 mm positive track with a central 8 mm mate, report a total of 2 mm.
+Report a longest run of 1 mm. Match the KiCad failure at 1.5 mm and the pass at 2 mm.
+Compare split tracks, partial arcs, a layer change and a gap outside the rule with KiCad 10.0.9.
+
+Check the [quarter circles](research/machdyne-mars-2026-12-28/NOTES.md#concentric-arcs-at-the-radius-limit) at a constant gap.
+At a 0.05 mm limit, reproduce the failure for radii of 0.4 and 0.9 mm.
+Reproduce the pass for radii of 0.5 and 1.0 mm.
+Show that an explicit run limit cannot suppress the KiCad rule. Keep the default sessions identical on all 29 boards.
+
+### 570. Round both legs of a differential pair about one center
+
+**Status:** open
+
+**Why.** Item 243 skips pairs. Two separate fillets can change the gap through a bend.
+Item 496 shortens individual routes and protects pairs. Neither operation makes a common bend.
+
+**Scope.** Add an optional step for new, constant-width bends in the native pair router.
+Fit one tangent arc to the centerline. Offset the radius by half the center distance on each side.
+Keep the original pads, via positions, straight entries, polarity and layer.
+Exclude locked copper, tuned spans, branches and width transitions.
+
+Check both arcs after coordinate conversion. Check the inside radius, tangents, gap, clearances, contacts, signed skew and both limits from item 569.
+Keep the original pair if either leg fails. Keep this step separate from the general fillet option.
+
+**Done when.** A 90-degree bend with a 0.4 mm pitch keeps its gap through the full turn.
+The absolute length difference on the arcs equals 0.4 × π/2 mm within the stated coordinate error.
+An opposite bend cancels this difference. A blocked outer arc and an insufficient inner radius each restore both legs byte for byte.
+
+Verify connectivity with `copper_connected()` and native readback. Check for open track ends. Require zero new KiCad 10.0.9 findings.
+Keep the default output identical on all 29 boards.
+
+### 571. Match data paths to a strobe with a signed offset
+
+**Status:** open
+
+**Why.** Item 69 sets a numeric target or uses the longest member.
+Item 408 names paths and their limits. Neither expresses a data window that moves with the measured strobe.
+
+**Scope.** Let a group name one reference net or pair, a signed offset and a tolerance in length or time.
+Use the mean of both legs for a pair. Check the skew of the pair separately.
+Define the error as the data value minus the reference value minus the offset.
+Keep the reference fixed unless the user permits an increase.
+
+For an adjustable reference, calculate the smallest increase that puts the longest data path within the upper limit.
+Set the targets once. Add length only to paths that need it.
+Measure the actual reference and each error again after native import.
+Refuse mixed units, ambiguous references and incompatible fixed targets. Restore the group if any path fails.
+
+**Done when.** With a 100 ps strobe, a +10 ps offset and a 2 ps tolerance, accept 108 and 112 ps.
+Reject 115 ps with the fixed strobe. Permit a strobe increase on a board with space for both legs.
+Verify that a 103 ps strobe permits 115 ps.
+
+Check a negative offset, separate byte lanes, a skew failure and a blocked strobe.
+Report the initial and final values and the reason for each refusal.
+Require zero new KiCad 10.0.9 findings and identical default output on all 29 boards.
+
+### Phase BS (2026-12-28). Sparse CPU factors for linear circuits (items 572 and 573)
+
+The [primary sources](research/ngspice-accel-2026-12-28/NOTES.md) give design information only.
+Use an independent implementation. Keep all results in analysis class D.
+Neither item can change copper, route sessions or DRC results. Permit zero new DRC violations.
+Renumbered from provisional Phase BR items 569 and 570 to Phase BS items 572 and 573.
+
+### 572. Solve large linear circuits with sparse CPU factors
+
+**Status:** open
+
+**Why.** The native solver in item 404 stops at 1,024 unknowns.
+An ideal voltage source can give a zero diagonal in a nonsingular circuit.
+Controlled sources can give a nonsymmetric matrix. A positive definite solver cannot cover these cases.
+
+**Do.**
+- Keep the dense reference and its output for small circuits.
+- Assemble the same equations directly in compressed sparse columns for larger circuits.
+- Use portable real and complex FP64 LU with a fixed fill order and threshold partial pivots.
+- Use the original row or column index to break ties. Set explicit limits on fill and storage.
+- Reuse the symbolic analysis only for identical structure, variable order, type and options.
+- Reuse numeric factors only for identical coefficients. Solve each new right side with those factors.
+- Refactor after a change to the step, frequency or component value that changes the matrix.
+- Check each residual against the original equations with the tolerances from item 404.
+- Retry a failed refactor once with fresh pivots. Report the row and sample if the solve still fails.
+- Record the nonzero count, fill, symbolic analyses, numeric factorizations, solves and retries.
+  Keep the original component values. Do not add conductance or impose a resistance floor.
+
+**Tests.** Compare both paths on the DC, AC, transient and noise cases from item 404.
+Include an ideal source, a controlled source, mutual inductance and 1 mΩ and 0.1 mΩ branches.
+Check the ordinary transpose for noise. Check a short final step and a change of pattern at constant nonzero count.
+
+Check a true singularity and a fill limit. Verify one factorization for repeated identical matrices.
+Use a 4,096-section RC ladder and a circuit from item 403 above the dense limit.
+Compare the ladder with an independent recurrence and the extracted circuit with ngspice.
+
+**Done when.** Both large cases pass without a dense square allocation or an external runtime.
+Every scaled residual is at most one. Each transient probe meets the 1 mV RMS and 5 mV peak limits of item 405.
+Repeated portable reports agree byte for byte across thread counts on Linux, Windows and macOS.
+
+### 573. Check Apple Accelerate against the portable circuit solver
+
+**Status:** open
+
+**Why.** Apple supplies sparse LU for general circuits. Its thread use, fill and pivot choices can change with the system release.
+The portable solver gives a reference on the same Mac without a GPU requirement.
+
+**Do.**
+- Add an optional CPU backend behind the interface from item 572. Keep the portable path as the default.
+- Check the SDK and runtime for automatic and explicit requests.
+- Require macOS 15.5 for LU. Select threshold partial pivots explicitly.
+- Compare AMD and METIS with MT-METIS where macOS 26.0 or later supplies it.
+- On macOS 26 or later, compare the default with Hungarian scale factors on the low-resistance cases.
+  Use a separate combined factorization for the option that also moves large entries to the diagonal.
+  Check each result against the original equations. Include the cost of each new symbolic analysis.
+- Release transpose views before a refactor. Check each right side and each noise column independently.
+- On absence, allocation failure, bad status, nonfinite output or a failed residual, discard the trial.
+  Repeat the complete analysis with item 572. Report the reason separately from the reference output.
+- Keep the portable result for all decisions. Never use elapsed time to select the algorithm.
+
+**Tests.** Run the cases from item 572. Compare a batch of complex right sides with separate solves.
+Use a nonsymmetric complex matrix that distinguishes the transpose from the conjugate transpose.
+Force a missing framework, a pre-26 system, a failed pivot and a corrupt second column.
+Check that each rejected run returns the exact portable output. Check that other platforms need no Apple library.
+
+Run each Accelerate case twice in separate processes with `VECLIB_MAXIMUM_THREADS=1`.
+Compare the result bytes. Repeat with the library default and record any differences.
+Check every result against the portable solver. Keep thread controls local to the test process.
+
+**Done when.** All accepted trials meet the residual and waveform limits of item 572 and the assertions of item 404.
+Record the OS, SDK, order, pivots, thread settings, peak memory and times for each phase separately.
+Report the minimum factor size and workspace size in bytes. If the backend omits the fill count, mark it unavailable.
+
+Use Lee's M5 Max and the [PC protocol](BENCHMARKS.md#pc-timing-protocol) for any authorized Apple speed comparison.
+Decision 48 covers Metal only. Ask Lee to extend it to CPU tests before a speed claim for Accelerate.
+Use AC power, `pmset`, `caffeinate`, an exclusive slot, a warm-up and at least three interleaved pairs.
+Compare identical circuits and options on that Mac. If the ranges overlap, report the difference as unresolved.
+
+**Kill criterion.** Reject the backend if it changes a verdict, misses a bad column or returns partial results.
+Keep it experimental without a repeatable end-to-end benefit.
+
+### Phase BT (2026-12-28). Review-thread fixes, GUI CI checks and complex corpus baseline (items 574 to 585)
+
+The [all-PR follow-up audit](research/pr-followup-audit-2026-12-28/NOTES.md) audited all 473 pull requests (`#1` to `#476`) across all statuses, including inline review threads and pull requests `#471` to `#476`.
+Every item below tracks verified live defects or uncompleted checks that are not covered by items 1 to 573.
+
+### 574. Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects
+
+**Status:** open
+
+**Why.** Sixteen unresolved review threads on [PR #218](https://github.com/lfarrand/hyperroute/pull/218) remain unaddressed in `src/via_spans.cpp` and `src/verify.cpp` (`src/via_spans.cpp` has zero commits since `#218`).
+
+**Do.**
+- Stop `validate_via_span_rules()` from re-applying `RouteResult::fixed_via_removed` to boards already compacted by `board_as_written()` in `src/verify.cpp`.
+- Retain fixed-only `via_in_pad`, `microvia_stack_forbidden` and `microvia_stagger` violations instead of discarding them as duplicates of routed-only checks.
+- Model backdrill diameter in `include/kr/board.hpp`, resolve effective copper vs physical drill spans on fixed vias (including explicit span overrides and `via_spans()` overloads), and use the same default stagger fallback for fixed and routed micro-vias.
+- Report unknown `drill == 0` when a positive `min_drill_um` is active, require a finite positive `dielectric_thickness_um` when `max_stub_um` is configured, combine all matching global and class drill-pair floors, accept class-scoped backdrill rules during padstack validation, scan only kept fixed wires and `fixed_wire_kept_parts`, include via-to-via contacts in stub layer calculation, add spatial culling to micro-via pair checks, and clean up the dead push/pop in `tests/test_via_spans.cpp`.
+
+**Done when.** Regression tests in `tests/test_via_spans.cpp` cover every defect above, `copper_connected()` and verifier checks pass, and default 29-board sessions stay byte-identical with zero new KiCad 10.0.9 DRC violations.
+
+### 575. Harden length matching rules, arcs, auto-discovery, junctions and CLI reports
+
+**Status:** open
+
+**Why.** Thirty-one unresolved review threads on [PR #215](https://github.com/lfarrand/hyperroute/pull/215) identify live rule, geometry, parser and CLI gaps in `src/length_match.cpp` and `src/cli.cpp`.
+
+**Do.**
+- Enforce JSON nesting depth limits (`kMaxDepth = 512`) and UTF-8 decoding (including surrogate pairs) for `\uXXXX` escapes in `src/length_match.cpp`.
+- Enforce `.kicad_dru` `custom_rules`, maximum applicable class clearance across multi-class nets, mate-net clearance floors, exact circular/arc `Edge.Cuts` and copper-arc clearances (or proven sagitta inflation), custom-pad primitives (or conservative refusal), oval slotted drill clearances, zone local clearances, and diff-pair gap, uncoupled-length and leg-skew budgets.
+- Fix DDR auto-discovery (`*VTT*` power nets, require memory prefix/context for `DQ*`, `CMD*`, `CS`, `WE`, `ACT`, `RAS`, `CAS`, `CKE`, `ODT`), reject malformed JSON groups and signed integer suffix overflow, and exclude shunt terminators between differential pair legs.
+- Measure connected endpoint paths rather than summing stubbed segments, verify endpoint connectivity, update live copper measurements between overlapping groups, preserve pad/via junctions on trombone edits and collinear merges, run full clearance checks on collinear merges, fix non-strict-weak-ordering in `std::stable_sort`, reject incompatible units and over-target goals, protect only actually locked nets, emit JSON to stdout when `--output` is set without `--length-report`, and reject `--length-report` paths that alias any input file.
+
+**Done when.** Regression tests in `tests/test_length_match.cpp` cover each defect, `copper_connected()` and KiCad 10.0.9 DRC pass with zero new violations, and default routing does not change.
+
+### 576. Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps
+
+**Status:** open
+
+**Why.** Twelve unresolved review threads on [PR #217](https://github.com/lfarrand/hyperroute/pull/217) identify live regex, lock-protection, clearance, connectivity and quadratic-scaling defects in `src/existing.cpp` and `src/obstacles.cpp`.
+
+**Do.**
+- Decode supported escapes and reject unsupported escapes in regex character classes and range bounds in `src/existing.cpp`.
+- Pass lock and scope editability masks into normalization and T-joint splitting so locked, protected and excluded wires stay immutable while remaining valid snap targets.
+- Include `Board::pad_clearances`, `Board::cutouts`, outline edge clearances and same-net contact preservation in `snap_safe`, detect segment-interior pour contacts before `--drop-dangling` removes single-anchor rings, distinguish default through `ViaPadstack` spans from explicit `{0,0}` legacy spans, isolate `SpatialIndex` scratch buffers across differently sized indexes, and sort/binary-search locked wire and via IDs.
+- Replace the three-disk off-board swept-capsule shortcut in `src/obstacles.cpp` with analytical or conservatively proven containment, and apply per-edge inward limits when `pad_edge_dist > 0` instead of waiving all edges on `crosses_outline`.
+
+**Done when.** Regression tests in `tests/test_existing.cpp` cover every defect above, `copper_connected()` and verifier checks pass, and default 29-board sessions stay byte-identical with zero new KiCad 10.0.9 DRC violations.
+
+### 577. Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring
+
+**Status:** open
+
+**Why.** Fourteen unresolved review threads on [PR #224](https://github.com/lfarrand/hyperroute/pull/224) remain unaddressed in `src/bus_guidance.cpp`.
+
+**Do.**
+- Share the full power-rail classifier (including `VIO`, `VUSB`, `VAUX` and `VMAIN`) and inspect all pads connected to each live net before permitting pin swaps when `allow_power_pins == false`.
+- Check full custom-pad primitives (or refuse custom pads), check touching same-net physical pads, and use exact or sagitta-bounded arc contact checks in swap preflight; replay `plan.swaps` against `final_assignments` whenever both exist.
+- Make co-located pin representatives and duplicate group definitions deterministic across input order, include crossings against unchanged nets outside the current group, replace O(m^4) layer-swap and O(k^4) 2-opt full recounts with incremental O(k) crossing deltas, score lane deviation against per-pair spacing, stop guide traces at all degree>=3 junctions, and consume non-bus labels at their nearest guide.
+
+**Done when.** Regression tests in `tests/test_bus_guidance.cpp` verify each fix and determinism under reversed inputs, with zero new KiCad 10.0.9 DRC violations and unchanged default sessions.
+
+### 578. Harden declarative routing-plan static checks, zone contacts and plugin settings
+
+**Status:** open
+
+**Why.** Twelve unresolved review threads on [PR #220](https://github.com/lfarrand/hyperroute/pull/220) remain unaddressed in `src/routing_plan.cpp`.
+
+**Do.**
+- Include static pad-to-pad clearance checks in board-wide plan verification even when a board has no fixed wires or vias.
+- Require full cell-to-cell and item-to-cell segments to stay inside both board and zone outlines, block zero-clearance window contacts in point and edge checks, use the spatial index for same-net copper connectivity, merge contacting same-net filled zones (existing and planned), and refuse to mark thermal-relief pad connections verified without spoke verification.
+- Stop duplicating unselected plane zones across filtered stages, honor protected nets in `auto_planes`, promote accepted plane zones and exclusions before routing starts, and preserve or explicitly reject enabled plugin rule, selector and audit fields at their JSON paths.
+
+**Done when.** Regression tests in `tests/test_routing_plan.cpp` cover every defect above, `copper_connected()` and verifier checks pass, and default routing does not change.
+
+### 579. Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization
+
+**Status:** open
+
+**Why.** Eight unresolved review threads on [PR #229](https://github.com/lfarrand/hyperroute/pull/229) remain unaddressed in `src/conflict_sat.cpp`.
+
+**Do.**
+- Honor serialized single-layer `{0,0}` padstack spans instead of widening them to full-stack spans.
+- Require sampled pad-to-plane contact points to lie inside actual copper for concave or holed pads, check `nr.fanout` directly instead of connection counts alone, preserve zero required connections for skipped plane nets whose pads already sit on the plane, and reject `required_connections = 0` when the router-equivalent requirement is positive.
+- Enforce each net's `min_width` on quantized candidate wires, quantize via diameters before computing conflict radii, and use effective spans for mask claims while keeping raw spans for copper and drill checks.
+
+**Done when.** Regression tests in `tests/test_conflict_sat.cpp` verify every defect above, `copper_connected()` and verifier checks pass, and default routing does not change.
+
+### 580. Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases
+
+**Status:** open
+
+**Why.** Twenty unresolved review threads across [PR #211](https://github.com/lfarrand/hyperroute/pull/211), [PR #213](https://github.com/lfarrand/hyperroute/pull/213) and [PR #226](https://github.com/lfarrand/hyperroute/pull/226) remain unaddressed in `src/heuristic.hpp`, `src/router_search.cpp`, `src/ccd_domains.cpp`, `src/scheduler.hpp`, `src/router_negotiate.cpp` and `src/router_cleanup.cpp`.
+
+**Do.**
+- Reject soft-margin-to-hard fine-field reuse and different-source exhausted fine-field reuse in `src/heuristic.hpp`, clear worker monotonic-valid flags in `mark_net_terms()`, pad flat fine-field rows and align `FheurShardWork` to 64 bytes against false sharing, enforce exact `max_expansions` shard pop quotas, either dispatch SIMD tile relaxation through an isolated runtime-dispatched kernel or remove the unused prototype, and fix multilayer exhaustive parity and real monotonic-cache hit assertions in `tests/test_heuristic.cpp`.
+- Fall back cleanly on multi-processor-group Windows hosts in `src/ccd_domains.cpp` (or use group-aware affinity APIs), handle unequal-capacity L3 domains proportionally or via fallback in `src/scheduler.hpp`, preserve explicit `--pin-main-cpu` pins, add spatial-dispatch assertions for second-chance/cleanup/layer-change waves, and keep live topology assertions model-independent in `tests/test_ccd_domains.cpp`.
+- Settle and compare both final and rollback candidates whenever `consider_rb` is true in `src/router_negotiate.cpp`, snapshot or revalidate `pruned_unroutable` alongside `unreachable` flags across rollback, bound/interrupt terminal preprocessing and seeding under expansion and cancellation budgets, and reserve neighbor capacity in soft-via seed clusters in `src/router_cleanup.cpp`.
+
+**Done when.** Targeted Catch2 regressions (`[heuristic]`, `[ccd_domains]`, `[router]`, `[golden]`) and ThreadSanitizer pass, default 29-board sessions stay byte-identical (or any intentional opt-in change has zero new KiCad 10.0.9 DRC violations), and any speed claim follows the exclusive PC timing protocol.
+
+### 581. Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation
+
+**Status:** open
+
+**Why.** Fourteen unresolved review threads on [PR #207](https://github.com/lfarrand/hyperroute/pull/207) remain unaddressed in `include/kr/live_view.hpp`, `src/live_view.cpp`, `src/live_view_3d.cpp`, `src/router.cpp` and `src/router_negotiate.cpp`.
+
+**Do.**
+- Include existing and generated planes in the live payload with layer visibility controls, serve static board geometry once with revision/conditional polling, supply physical pad drills independently of `pad_clearances`, imbue `std::locale::classic()` on all JSON and HTTP streams, draw pad drills after routed tracks, and restrict initial `fitView()` so 3D view selection before the first poll still receives snapshots.
+- Support more than four inner copper layers cleanly (or report unsupported layer counts explicitly), infer rectangular substrate bounds when board outlines are empty, render depth-aware blind and buried via drill/barrel intersections instead of full-depth holes, and expand `layer == -1` through-hole shapes onto visible inner layers in `src/live_view_3d.cpp`.
+- Remove quadratic airline root scans and quadratic dangling-fragment scans in `src/router.cpp`, exclude `--live` snapshot serialization from `--time-limit-s` (or document and isolate the budget), and check Stop before scheduling `replan_global()` in `src/router_negotiate.cpp`.
+
+**Done when.** Regression tests in `tests/test_live_view.cpp` (including custom-locale, empty-outline, blind/buried via, >4-layer, and Stop-before-replan cases) pass, and default non-live sessions stay byte-identical.
+
+### 582. Fix offset-pad teardrop origins and native round-trip parity checks
+
+**Status:** open
+
+**Why.** Eight unresolved review threads on [PR #231](https://github.com/lfarrand/hyperroute/pull/231) remain unaddressed in `src/teardrops.cpp`, `include/kr/dru_rules.hpp` and `tools/native_roundtrip_check.py`.
+
+**Do.**
+- Keep drill shapes at `pad.position_um` while using shifted copper centres for teardrop copper, anchor and custom-primitive helpers in `src/teardrops.cpp`, and align `include/kr/dru_rules.hpp` and offset-pad tests.
+- Update `tools/native_roundtrip_check.py` to use shifted copper centres in overlap and custom-primitive helpers, compare per-layer placed via copper diameters and encoded drill diameters instead of `max(dias)`, check full covered intervals and widths along tracks rather than midpoints, resolve partial net-class properties independently across ordered classes, mark missing DSN placement/image data as incomplete rather than PASS, and compare actual placed pad polygons (or mark unsupported shapes unchecked).
+
+**Done when.** Unit tests in `tests/test_teardrops.cpp` and `tests/python/test_native_roundtrip.py` cover each defect, all 29 native round-trip boards pass with KiCad 10.0.9, and default routing does not change.
+
+### 583. Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding
+
+**Status:** open
+
+**Why.** Two unresolved review threads on [PR #69](https://github.com/lfarrand/hyperroute/pull/69) and four unresolved review threads on [PR #78](https://github.com/lfarrand/hyperroute/pull/78) remain unaddressed in `CMakeLists.txt`, `src/sexpr.cpp` and `tools/kicad_roundtrip.py`.
+
+**Do.**
+- Propagate `INTERPROCEDURAL_OPTIMIZATION` and PGO profiling-runtime link requirements from `kr_core` to `kr_tests` and all fuzz targets when `KR_LTO=ON` or `KR_PGO=GENERATE` is set in `CMakeLists.txt`, `tests/CMakeLists.txt` and `fuzz/CMakeLists.txt`.
+- Restrict `closing_quote_of_pin` in `src/sexpr.cpp` to pin-reference contexts so component placement identifiers such as `-"A"` are not stripped.
+- Preserve plain DRC net names and `left_alone` names verbatim in `tools/kicad_roundtrip.py` (decoding only DSN-escaped names from router reports) and extract net fields without greedy bracket capture across pad numbers or references such as `Pad 1 [GND] of R[1] on F.Cu`.
+
+**Done when.** Clang and GCC builds with `KR_LTO=ON` and `KR_PGO=GENERATE` link `kr_tests` cleanly, regression tests in `tests/test_dsn.cpp` and `tests/python/test_tools.py` cover quoted component IDs, literal `{slash}` DRC names and bracketed references, and default sessions stay byte-identical.
+
+### 584. Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI
+
+**Status:** open
+
+**Why.** [PR #474](https://github.com/lfarrand/hyperroute/pull/474) left macOS `.app` `.icns` bundle packaging unverified and noted that `KR_BUILD_GUI` stays `OFF` in CI `coverage`. [PR #476](https://github.com/lfarrand/hyperroute/pull/476) noted that optional `clang-tidy` also builds with `-DKR_BUILD_GUI=OFF` and skips `src/gui_*.cpp`.
+
+**Do.**
+- Verify macOS `.app` `.icns` icon generation and packaging in a `release.yml` dry run on `macos-latest`.
+- Enable headless GUI library and test coverage (`-DKR_BUILD_GUI=ON` with `kr_gui_tests`) in CI `coverage` (or a dedicated GUI coverage merge) and pass GUI include paths to `tools/clang_tidy_db.py` so `src/gui_*.cpp` is checked cleanly in `clang-tidy`.
+
+**Done when.** The macOS release dry run confirms the packaged `.app` icon bundle, `src/gui_*.cpp` is included in CI coverage and `clang-tidy` runs cleanly with zero warnings, and all 10 required CI checks pass.
+
+### 585. Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards
+
+**Status:** open
+
+**Why.** [PR #471](https://github.com/lfarrand/hyperroute/pull/471) added 19 complex public KiCad 10 boards in `bench/corpus/complex` (Git LFS) with dry-run screening only. No full KiCad 10.0.9 routing benchmark baseline exists yet for these boards.
+
+**Do.**
+- Pull the Git LFS boards (`git lfs pull --include="bench/corpus/complex/**"`) on Lee's PC and run `tools/bench.py` with KiCad 10.0.9 across all 19 boards under a documented deterministic cap.
+- Record routed connection counts, KiCad 10.0.9 DRC counts (confirming zero new violations, or filing concrete items for any violation or refusal), expansion counts, memory peaks and per-board provenance in a dedicated `bench/history/complex-boards/` series and `docs/BENCHMARKS.md`.
+- Label `PC in use` if run on a shared slot (functional and count record only, no speed claims), or follow the exclusive PC timing protocol if wall-clock timings are claimed.
+
+**Done when.** All 19 boards in `bench/corpus/complex` have a recorded KiCad 10.0.9 baseline with provenance, hashes and `docs/BENCHMARKS.md` documentation, with zero uninvestigated DRC regressions and unchanged default routing on the 29 standard benchmark boards.
 
 
 ## 5. Findings for later stages, and left out on purpose
