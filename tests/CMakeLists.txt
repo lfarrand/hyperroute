@@ -24,6 +24,7 @@ add_executable(kr_tests
   test_placement_reuse.cpp
   test_placement_rules.cpp
   test_test_access_audit.cpp
+  test_test_point_inserter.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_channel_audit.cpp
