@@ -480,6 +480,10 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 198: schematic-to-board parity and schema-version pre-flight checks.
   add_test(NAME python_schematic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_parity.py)
+  add_executable(kr_sheet_plot_scene sheet_plot_scene.cpp)
+  target_link_libraries(kr_sheet_plot_scene PRIVATE kr_core)
+  add_test(NAME python_sheet_plot_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_sheet_plot_compare.py)
+  set_tests_properties(python_sheet_plot_compare PROPERTIES ENVIRONMENT "KR_SHEET_SCENE=$<TARGET_FILE:kr_sheet_plot_scene>")
   add_test(NAME python_project_save_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_project_save_check.py)
   # Plan item 260: swap change record, inverse revert, (was_is ...), and live KiCad 10.0.9 netlist parity.
   add_test(NAME python_swap_change_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_swap_change_record.py)
