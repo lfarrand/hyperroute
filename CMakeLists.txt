@@ -126,6 +126,7 @@ add_library(kr_core STATIC
   src/net_bounds.cpp
   src/insulation_construction.cpp
   src/insulation.cpp
+  src/board_measure.cpp
   src/insulation_surface.cpp
   src/isolation_slots.cpp
   src/copper_overlap.cpp
