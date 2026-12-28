@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_port.hpp"
 #include "kr/fdtd_accel.hpp"
+#include "kr/fdtd_checkpoint.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -232,6 +233,25 @@ struct Drive final : detail::FdtdCoupling {
         return energy;
     }
 
+    void history(detail::FdtdArchive& archive) {
+        archive.value(peak);
+        archive.index(last_signal);
+        for (auto& e : edges) {
+            archive.value(e.old);
+            archive.value(e.pole);
+            // predict() overwrites mid and impedance before their next use.
+        }
+        for (auto& [node, path] : paths) {
+            archive.value(path.voltage);
+            archive.value(path.inductor);
+        }
+        for (auto& bin : result.bins)
+            for (auto& strip : bin.strips) {
+                archive.complex(strip.voltage);
+                archive.complex(strip.current);
+            }
+    }
+
     void evaluate(const FdtdResult& run) {
         const double duration = run.steps * run.dt;
         const double tail = 3 / port.band.low_hz;
@@ -322,12 +342,9 @@ Complex fdtd_permittivity(const FieldLayer& l, FdtdBand b, double hz) {
     return l.epsilon_r - loss + 2 * loss / Complex(1, ratio);
 }
 
-FdtdReflection solve_fdtd_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port) {
-    return detail::port_kernel(mesh, request, port, nullptr);
-}
-
-FdtdReflection detail::port_kernel(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
-                                   FieldKernel* kernel) {
+namespace {
+FdtdReflection run_port_impl(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
+                             FieldKernel* kernel, detail::FdtdObserver* observer, FdtdResult& run) {
     check(request.initial.empty() && request.decay_fraction == 0, "Start with zero fields and use port decay");
     const bool x = port.direction == FdtdDirection::positive_x || port.direction == FdtdDirection::negative_x;
     const auto outside = [&](std::size_t i, int axis, std::size_t size) {
@@ -342,8 +359,31 @@ FdtdReflection detail::port_kernel(const FieldMesh& mesh, const FdtdRequest& req
     settings.check_every = 1;
     Drive drive(mesh, port);
     drive.kernel = kernel;
-    drive.evaluate(solve_kernel(mesh, settings, &drive, kernel, port.strips.size() * port.frequencies_hz.size()));
+    if (observer) {
+        observer->drive = [&](detail::FdtdArchive& archive) { drive.history(archive); };
+        run = detail::observe_cpu(mesh, settings, &drive, observer);
+    } else {
+        run = detail::solve_kernel(mesh, settings, &drive, kernel, port.strips.size() * port.frequencies_hz.size());
+    }
+    drive.evaluate(run);
     return std::move(drive.result);
+}
+}  // namespace
+
+FdtdReflection solve_fdtd_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port) {
+    FdtdResult run;
+    return run_port_impl(mesh, request, port, nullptr, nullptr, run);
+}
+
+FdtdReflection detail::port_kernel(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
+                                   FieldKernel* kernel) {
+    FdtdResult run;
+    return run_port_impl(mesh, request, port, kernel, nullptr, run);
+}
+
+FdtdReflection detail::observe_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
+                                    FdtdObserver* observer, FdtdResult& run) {
+    return run_port_impl(mesh, request, port, nullptr, observer, run);
 }
 
 std::string FdtdReflection::json() const {

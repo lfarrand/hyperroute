@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_cpu.hpp"
 #include "kr/fdtd_accel.hpp"
+#include "kr/fdtd_checkpoint.hpp"
 
 #include <algorithm>
 #include <barrier>
@@ -374,12 +375,9 @@ FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
     return detail::solve_coupled(mesh, request, nullptr);
 }
 
-FdtdResult detail::solve_coupled(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling) {
-    return solve_kernel(mesh, request, coupling, nullptr, 0);
-}
-
-FdtdResult detail::solve_kernel(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling,
-                                FieldKernel* kernel, std::size_t bins) {
+namespace {
+FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling,
+                         FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer) {
     Grid grid(mesh, request, coupling);
     auto& result = grid.result;
     for (const auto& seed : request.initial) {
@@ -389,12 +387,24 @@ FdtdResult detail::solve_kernel(const FieldMesh& mesh, const FdtdRequest& reques
         result.fields[n][d] = seed.value;
     }
     result.traces.resize(request.probes.size());
-    if (grid.sample()) {
+    const auto history = [&](detail::FdtdArchive& archive) {
+        archive.value(grid.extra_energy);
+        for (auto& axis : grid.axis)
+            for (auto& line : axis)
+                for (auto* stretch : {&line.electric, &line.magnetic})
+                    for (auto& pair : stretch->history)
+                        for (double& v : pair) archive.value(v);
+        if (observer && observer->drive) observer->drive(archive);
+    };
+    bool advance = observer && observer->restore ? observer->restore(result, history) : grid.sample();
+    if (advance) {
         std::optional<Team> team;
         if (kernel) {
             grid.describe(*kernel);
             kernel->prepare(result, bins);
-        } else team.emplace(grid);
+        } else {
+            team.emplace(grid);
+        }
         do {
             if (kernel) kernel->advance(result);
             else {
@@ -404,9 +414,27 @@ FdtdResult detail::solve_kernel(const FieldMesh& mesh, const FdtdRequest& reques
             if (coupling) grid.extra_energy = coupling->after_curl(result.steps);
             ++result.steps;
             if (request.observe) request.observe(result);
-        } while (grid.sample());
+            advance = grid.sample();
+            if (observer && !observer->sample(result)) break;
+        } while (advance);
     }
+    if (observer && observer->save) observer->save(result, history);
     return std::move(result);
+}
+}  // namespace
+
+FdtdResult detail::solve_coupled(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling) {
+    return run_fdtd_impl(mesh, request, coupling, nullptr, 0, nullptr);
+}
+
+FdtdResult detail::solve_kernel(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling,
+                                FieldKernel* kernel, std::size_t bins) {
+    return run_fdtd_impl(mesh, request, coupling, kernel, bins, nullptr);
+}
+
+FdtdResult detail::observe_cpu(const FieldMesh& mesh, const FdtdRequest& request,
+                               FdtdCoupling* coupling, FdtdObserver* observer) {
+    return run_fdtd_impl(mesh, request, coupling, nullptr, 0, observer);
 }
 
 }  // namespace kr

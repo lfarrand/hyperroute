@@ -61,6 +61,7 @@ add_library(kr_core STATIC
   src/fdtd_multiport_tdr.cpp
   src/fdtd_radiation.cpp
   src/fdtd_matching.cpp
+  src/fdtd_checkpoint.cpp
   src/kicad_pcb.cpp
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp
@@ -362,6 +363,7 @@ if(KR_FDTD_VULKAN)
   target_sources(kr_core PRIVATE "${yee_output}")
   target_compile_definitions(kr_core PRIVATE KR_FDTD_VULKAN=1)
   target_link_libraries(kr_core PRIVATE Vulkan::Vulkan)
+endif()
 set(KR_TEST_HASH_SALT "" CACHE STRING "Test only: perturb router hash tables (1 or 2)")
 if(NOT KR_TEST_HASH_SALT STREQUAL "")
   if(NOT KR_TEST_HASH_SALT MATCHES "^[12]$")
