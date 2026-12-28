@@ -21,15 +21,18 @@ zero live duplicates against installed KiCad demos, and live round-trip + `conne
 evaluation (including missing-output scoring) when `KR_ROUTER` is set.
 """
 import contextlib
+import gzip
 import io
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import sys
 import tempfile
 import unittest
 from unittest import mock
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -742,6 +745,118 @@ class HeldoutCorpusRepoIntegrityTest(unittest.TestCase):
         self.assertIn("NOT speed evidence", readme)
         for entry in manifest["boards"]:
             self.assertIn(f"`{entry['board']}`", readme)
+
+
+class SecondSealTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for name in hc.SEALED_SETS:
+            folder = self.root / "corpus" / name
+            folder.mkdir(parents=True)
+            shutil.copyfile(hc.BENCH_DIR / "corpus" / name / "manifest.json", folder / "manifest.json")
+        self.folder = self.root / "corpus" / "heldout2"
+        self.manifest = hc.load_manifest(self.folder)
+        self.entry = self.manifest["boards"][0]
+
+    def test_committed_seals_and_all_records(self):
+        with mock.patch.object(hc, "evaluate_board_entry") as evaluate, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hc.main([]), 0)
+            evaluate.assert_not_called()
+        directory = hc.BENCH_DIR / "corpus" / "heldout2"
+        boards = self.manifest["boards"]
+        self.assertGreaterEqual(len(boards), 20)
+        first = hc.load_manifest(HELDOUT_DIR)
+        for key in ("board", "sha256", "geometry_hash"):
+            values = {b[key].lower() for b in boards}
+            self.assertEqual(len(values), len(boards))
+            self.assertTrue(values.isdisjoint(b[key].lower() for b in first["boards"]))
+        self.assertEqual(len({b["source"]["upstream_repo"].lower() for b in boards}), len(boards))
+        references = {s["suite"]: len(s["boards"]) for s in self.manifest["reference_suites_checked"]}
+        self.assertEqual(references, dict(kicad_demos_8=8, krt_21=21, heldout=17, complex=19,
+                                          copperhead=18, hard_regions=36, power=3, large=6))
+        for entry in boards:
+            self.assertEqual(entry["licence"], "MIT")
+            notice = (directory / entry["licence_files"][0]).read_text(encoding="utf-8")
+            self.assertIn(entry["copyright"], notice)
+            self.assertIn("Permission is hereby granted, free of charge", notice)
+            self.assertIn("THE SOFTWARE IS PROVIDED", notice)
+            self.assertEqual(entry["metrics"], hc.compact_fingerprint(hc.fingerprint_file(directory / entry["file"])))
+            self.assertEqual(entry["source"]["rules_origin"], entry["source"]["upstream_path"][:-3] + "pro")
+        stored = corpus.load(directory)
+        self.assertEqual(stored, corpus.build(directory, source=stored["source"], synthetic=False))
+
+    def test_manifest_rejects_results_invalid_provenance_duplicates_and_short_sets(self):
+        for reason, target, change in (
+            ("schema", self.manifest, {"results": []}),
+            ("at least 20", self.manifest, {"boards": self.manifest["boards"][:19]}),
+            ("access rule", self.manifest["sources"][0], {"may_open": "anyone"}),
+            ("only input", self.entry, {"routed": 10}),
+            ("only input", self.entry["metrics"], {"expansions": 0}),
+            ("provenance", self.entry["source"], {"commit": "main"}),
+            ("provenance", self.entry["source"], {"url": "https://example.org/other"}),
+            ("provenance", self.entry, {"licence": "NOASSERTION"}),
+            ("provenance", self.entry, {"origin": "synthetic"}),
+            ("duplicate", self.entry, {"sha256": self.manifest["boards"][1]["sha256"]}),
+            ("reference suite", self.entry, {"sha256": self.manifest["reference_suites_checked"][0]["boards"][0]["sha256"]}),
+        ):
+            with self.subTest(change=list(change)), mock.patch.dict(target, change):
+                hc.write_manifest(self.folder, self.manifest)
+                self.assertIn(reason, hc.check_seals(self.root)[0])
+
+    def test_other_corpus_manifest_and_lfs_pointer(self):
+        path = self.root / "corpus" / "other"
+        path.mkdir()
+        (path / "sources.json").write_text(json.dumps(self.entry["source"]), encoding="utf-8")
+        self.assertIn("sources.json", hc.check_seals(self.root)[0])
+        (path / "sources.json").write_text("{}", encoding="utf-8")
+        (path / "renamed.kicad_pcb").write_text(
+            "version https://git-lfs.github.com/spec/v1\noid sha256:" + self.entry["sha256"] + "\nsize 100\n",
+            encoding="utf-8")
+        self.assertIn("renamed.kicad_pcb", hc.check_seals(self.root)[0])
+
+    def test_renamed_attachment_matches_by_content(self):
+        attachment = self.root / "sweeps" / "renamed.kicad_pcb"
+        attachment.parent.mkdir()
+        attachment.write_text(_sample_kicad10_board(), encoding="utf-8")
+        self.entry["sha256"] = hc.file_sha256(attachment)
+        hc.write_manifest(self.folder, self.manifest)
+        self.assertIn("sealed board in benchmark record", hc.check_seals(self.root)[0])
+
+    def test_leak_fails_before_validation_or_evaluation(self):
+        first = hc.load_manifest(HELDOUT_DIR)["boards"][0]
+        for rel, leak in (
+            ("history/sample/nested/run.json", {"input_sha256": self.entry["sha256"].upper()}),
+            ("sweeps/sample/sub/rows.csv", self.entry["board"].upper() + ".kicad_pcb,10"),
+            ("history/other/raw.jsonl.gz", self.entry["source"]["url"]),
+            ("sweeps/old/results.zip", self.entry["board"]),
+            ("sweeps/2026-12-13_e4-heldout-corpus/scores.json", first["sha256"]),
+            ("history/other/" + first["board"] + ".txt", "renamed"),
+        ):
+            with self.subTest(rel=rel):
+                path = self.root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                raw = json.dumps(leak).encode() if isinstance(leak, dict) else leak.encode()
+                if path.suffix == ".zip":
+                    with zipfile.ZipFile(path, "w") as archive:
+                        archive.writestr("samples/rows.tsv", raw)
+                else:
+                    path.write_bytes(gzip.compress(raw) if path.suffix == ".gz" else raw)
+                err = io.StringIO()
+                with mock.patch.object(hc, "BENCH_DIR", self.root), mock.patch.object(hc, "validate_manifest") as validate, \
+                        contextlib.redirect_stderr(err):
+                    self.assertEqual(hc.main(["check"]), 1)
+                    self.assertEqual(hc.main(["validate", str(self.folder)]), 1)
+                    validate.assert_not_called()
+                self.assertIn("sealed board in benchmark record " + rel, err.getvalue())
+                path.unlink()
+
+    def test_missing_manifest_fails_closed(self):
+        (self.folder / "manifest.json").unlink()
+        with mock.patch.object(hc, "BENCH_DIR", self.root), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(hc.main([]), 1)
+        self.assertIn("cannot check sealed sets", err.getvalue())
 
 
 @unittest.skipUnless(HAVE_PCBNEW or REQUIRE_LIVE, "pcbnew not available")

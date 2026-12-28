@@ -1,0 +1,2159 @@
+{
+  "schema": 1,
+  "corpus_name": "heldout-native-kicad-2",
+  "created": "2026-12-28",
+  "sources": [
+    {
+      "name": "Item 134 sealed evaluation protocol",
+      "url": "docs/BENCHMARKS.md#item-134-variant-matrix-and-sealed-evaluation",
+      "commit": "930db4da9ce4a39011fdd5e6e58258bc2a6ccea4",
+      "may_open": "Lee Farrand",
+      "decision": "Item 225 and subsequent default decisions",
+      "usage": "Sealed. Only Lee Farrand can open this set for a final default decision. Log the frozen proposal before access. Require all pairs and zero new DRC violations. Never use the set for development. Retire it if it informs development."
+    },
+    {
+      "name": "devnithw/stm32-devboard",
+      "url": "https://github.com/devnithw/stm32-devboard",
+      "commit": "9c80b74b151aad1fe5f825a7dd0430029ac644f8",
+      "repo_licence": "MIT",
+      "usage": "stm32_board.kicad_pcb"
+    },
+    {
+      "name": "StrawberryTurtle/AnothaOne",
+      "url": "https://github.com/StrawberryTurtle/AnothaOne",
+      "commit": "550982edea2703f794439b51658a96d139bbe85c",
+      "repo_licence": "MIT",
+      "usage": "Kicad/AnothaOne_2.kicad_pcb"
+    },
+    {
+      "name": "chl33/Plant133",
+      "url": "https://github.com/chl33/Plant133",
+      "commit": "3f579ea28dc1d0df5321262bc49d19ee72a16201",
+      "repo_licence": "MIT",
+      "usage": "KiCAD/Plant1337.kicad_pcb"
+    },
+    {
+      "name": "mietzen/RP-Pico-Fan-Controller",
+      "url": "https://github.com/mietzen/RP-Pico-Fan-Controller",
+      "commit": "6e9dc7d611fff496803aaf1f07e2d52260c44624",
+      "repo_licence": "MIT",
+      "usage": "kicad/RP2040_Fan_Controller.kicad_pcb"
+    },
+    {
+      "name": "niw/mfk5",
+      "url": "https://github.com/niw/mfk5",
+      "commit": "5f805beb4e514544bc74e31b96feb78a00d431ff",
+      "repo_licence": "MIT",
+      "usage": "mfk5.kicad_pcb"
+    },
+    {
+      "name": "shazmeenShz/ESP32-Flight-Controller",
+      "url": "https://github.com/shazmeenShz/ESP32-Flight-Controller",
+      "commit": "d6dfbbb90a5bd5004c119a9a1ffc37b7ca904f28",
+      "repo_licence": "MIT",
+      "usage": "Rev2/KiCad/flight_controller_rev2.kicad_pcb"
+    },
+    {
+      "name": "chl33/Dough133",
+      "url": "https://github.com/chl33/Dough133",
+      "commit": "e75ea4919260901a7775f871b3bbf09bd719590e",
+      "repo_licence": "MIT",
+      "usage": "KiCAD/DoughLee2.kicad_pcb"
+    },
+    {
+      "name": "temonuv/dormouse",
+      "url": "https://github.com/temonuv/dormouse",
+      "commit": "232db64bdd349c82838f28b850f2554ae41492e6",
+      "repo_licence": "MIT",
+      "usage": "hardware/mgm210l_sensor.kicad_pcb"
+    },
+    {
+      "name": "RCMgames/BSED",
+      "url": "https://github.com/RCMgames/BSED",
+      "commit": "55183a21deea2a73e7dece1b4197a86ffe8dee94",
+      "repo_licence": "MIT",
+      "usage": "extras/hardware/ByteSizedEncoderDecoder.kicad_pcb"
+    },
+    {
+      "name": "Dominik-Workshop/resonant-converter",
+      "url": "https://github.com/Dominik-Workshop/resonant-converter",
+      "commit": "dd08ace2602f07083dec4cfe3712d73b3dce8998",
+      "repo_licence": "MIT",
+      "usage": "pcb/resonant-converter.kicad_pcb"
+    },
+    {
+      "name": "CainPatel/diy-ert",
+      "url": "https://github.com/CainPatel/diy-ert",
+      "commit": "f7425dea551603fc01bd6c3bfce7db3e00f26284",
+      "repo_licence": "MIT",
+      "usage": "hardware/kicad/diy-ert.kicad_pcb"
+    },
+    {
+      "name": "trailcurrentoss/TrailCurrentTapper",
+      "url": "https://github.com/trailcurrentoss/TrailCurrentTapper",
+      "commit": "6d712082b826e7bce6c6c9ef913df5203d8183e4",
+      "repo_licence": "MIT",
+      "usage": "EDA/trailcurrent-tapper.kicad_pcb"
+    },
+    {
+      "name": "Pakequis/Chaos_papagali",
+      "url": "https://github.com/Pakequis/Chaos_papagali",
+      "commit": "06486f0e47d56f5fa3735b676ee68bbd56ce7ee0",
+      "repo_licence": "MIT",
+      "usage": "hardware-basic/chaos_papagali.kicad_pcb"
+    },
+    {
+      "name": "LucaBenzi/orologio-eink",
+      "url": "https://github.com/LucaBenzi/orologio-eink",
+      "commit": "a8447701cce4fb25a17e489399a12aa905deef40",
+      "repo_licence": "MIT",
+      "usage": "pcb/progetto.kicad_pcb"
+    },
+    {
+      "name": "tobycm/skibidi-usb-c-hub",
+      "url": "https://github.com/tobycm/skibidi-usb-c-hub",
+      "commit": "819d9cfaea9ac401aab6c65cea73a54f9b670b7c",
+      "repo_licence": "MIT",
+      "usage": "pcb/skibidi-usb-c-hub.kicad_pcb"
+    },
+    {
+      "name": "tobycm/raspberry-pi-power-hub",
+      "url": "https://github.com/tobycm/raspberry-pi-power-hub",
+      "commit": "eadf16ea1abc010b072bb075355074f37dc29b32",
+      "repo_licence": "MIT",
+      "usage": "raspberry-pi-power-hub.kicad_pcb"
+    },
+    {
+      "name": "tenko/STM32C5-eval-board",
+      "url": "https://github.com/tenko/STM32C5-eval-board",
+      "commit": "321b54b9521cf25dcadac57d41983eb8746d7729",
+      "repo_licence": "MIT",
+      "usage": "stm32c5-evaluation-board.kicad_pcb"
+    },
+    {
+      "name": "DennisRathgeb/doppler-radar-detector",
+      "url": "https://github.com/DennisRathgeb/doppler-radar-detector",
+      "commit": "3da2c4d56ded705e37df0381e348aa455e786d04",
+      "repo_licence": "MIT",
+      "usage": "hardware/kicad/HW_Radar_V3/HW_Radar.kicad_pcb"
+    },
+    {
+      "name": "julianschuler/esp-led-dimmer",
+      "url": "https://github.com/julianschuler/esp-led-dimmer",
+      "commit": "60787dadfa8e9e696bc7d517770843c9a09ba53f",
+      "repo_licence": "MIT",
+      "usage": "pcb/esp-led-dimmer.kicad_pcb"
+    },
+    {
+      "name": "FrancoSpitale/sht45-qt",
+      "url": "https://github.com/FrancoSpitale/sht45-qt",
+      "commit": "1bc695d2daca00fdaf9f064a13e1a7bcd721439c",
+      "repo_licence": "MIT",
+      "usage": "hardware/sht45-qt.kicad_pcb"
+    }
+  ],
+  "reference_suites_checked": [
+    {
+      "suite": "kicad_demos_8",
+      "description": "KiCad 10.0.9 demos.",
+      "boards": [
+        {
+          "board": "ecc83-pp",
+          "sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+          "geometry_hash": "df0c508fc6f8f8bae6a3d57e7ac23f65159a3679851fad98bbf51835830db912"
+        },
+        {
+          "board": "interf_u",
+          "sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+          "geometry_hash": "c2d376c3f04d3f7a5d927391c9225d45c1831c48d5cb0b2da3ac1aaca85b8514"
+        },
+        {
+          "board": "pic_programmer",
+          "sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+          "geometry_hash": "1b07f8c6bcab26ff0b1316a8604e944d488bd3738a13b4715aa28923d7256bb2"
+        },
+        {
+          "board": "StickHub",
+          "sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+          "geometry_hash": "035c56966f06aa46f7463cde99e80b6ee754dfda99ef80d19e9c53649ebd4a85"
+        },
+        {
+          "board": "multichannel_mixer-unrouted",
+          "sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+          "geometry_hash": "624964a536c0d7027738d338cc3ce65d2721d7a7180b502cb60dbfb66698b323"
+        },
+        {
+          "board": "complex_hierarchy",
+          "sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+          "geometry_hash": "75bbac1d8e7784c5b3e9c60a3d3b6e91e901faa5a648ba40e0486bc2842ffaed"
+        },
+        {
+          "board": "kit-dev-coldfire-xilinx_5213",
+          "sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+          "geometry_hash": "d1341d5ccef98662e5c3737a489d4319e6f10a11d9ee4984bd9f5d64484a8a7d"
+        },
+        {
+          "board": "video",
+          "sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+          "geometry_hash": "3ebf9d4d87ab610f463fb03605c512ede5e133b607954456a62545f645954f36"
+        }
+      ]
+    },
+    {
+      "suite": "krt_21",
+      "description": "bench/corpus/krt",
+      "boards": [
+        {
+          "board": "cap_chain",
+          "sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+          "geometry_hash": "4a4d5cc79f2d3b8ef1e53f9b8bd330e3cf471d669312c38789885754dabfb93a"
+        },
+        {
+          "board": "esp_prog",
+          "sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+          "geometry_hash": "19314a941fe31001f95d046a78761a40f1287956a3fc3b19ba11bc714890029c"
+        },
+        {
+          "board": "fb_t2q_fresh",
+          "sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+          "geometry_hash": "f0f2335ea00db10966779519ee12689fb57d04651cf18bcf3c1f4e6c1852c7e8"
+        },
+        {
+          "board": "fb_t2q_human",
+          "sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+          "geometry_hash": "544c3885098f6d0e3178105a5d8d544c5bb9aee070733222ad1c9175a4a665f2"
+        },
+        {
+          "board": "fb_t2q_pairs",
+          "sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+          "geometry_hash": "f0f2335ea00db10966779519ee12689fb57d04651cf18bcf3c1f4e6c1852c7e8"
+        },
+        {
+          "board": "fb_t2q_pairs2",
+          "sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+          "geometry_hash": "f0f2335ea00db10966779519ee12689fb57d04651cf18bcf3c1f4e6c1852c7e8"
+        },
+        {
+          "board": "flat_hierarchy",
+          "sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+          "geometry_hash": "4d79c85355e6dc4500de2676682ec98af02e794f4a14be4abefdf01d805daacc"
+        },
+        {
+          "board": "glasgow_revC",
+          "sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+          "geometry_hash": "b1d7eeeba346152ec4003ce48225678cd1c58f13a7db5bf0155befdb2892d5b7"
+        },
+        {
+          "board": "haasoscope_pro_max_test",
+          "sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+          "geometry_hash": "a92083444c0143b9c503724af4ced18dfdc8455ce6a245f141e0f380f1c571ad"
+        },
+        {
+          "board": "lvds_converter_dualclk",
+          "sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+          "geometry_hash": "db2dae99b3ae4122dab398a9f43dc3b6d480980e064c6401c89333b17741598b"
+        },
+        {
+          "board": "orangecrab_ext_pll",
+          "sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+          "geometry_hash": "582f9abf29922d2675dcf25c901d6a07c624ec51aedc514b6cec39029ce7e49e"
+        },
+        {
+          "board": "qfn_csi_underpad_diff",
+          "sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+          "geometry_hash": "117cf070fa260b56ea5fff4008629fb0cf899126981dbe3e8602bfbcaff9df2f"
+        },
+        {
+          "board": "qfn_diffpair_escape",
+          "sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+          "geometry_hash": "11ff692e6896da6b234fc0bf3f7877cdbc7730d8343fb626468809a74bf4ced3"
+        },
+        {
+          "board": "qfn_interior_pads",
+          "sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+          "geometry_hash": "0d340ee4e0aebe458932ba5f311ffefcf7afcdd0fae2b2819d9e771a5aa20d0b"
+        },
+        {
+          "board": "qfn_underpad_coupling",
+          "sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+          "geometry_hash": "cf6be23b16867697e40dfb362e73536b31f64e61d28d4da4c1500141c3ac862b"
+        },
+        {
+          "board": "rp2350_fpga_eensy_prePlane",
+          "sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+          "geometry_hash": "ce232e6c4628da7c5fd253071204203ced5a3d1520efa5cebe3114d889a26c6f"
+        },
+        {
+          "board": "sonde_u",
+          "sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+          "geometry_hash": "f8a3b3b8a37ca00b8da516e668f26c9338b5f13a888a58d90fdd20bbccdd26d7"
+        },
+        {
+          "board": "splitflap_driver",
+          "sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+          "geometry_hash": "118f591a334209558908a1d7d80c1f69dd161177fece6581bede932bb2ca5923"
+        },
+        {
+          "board": "tigard",
+          "sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+          "geometry_hash": "84e6e29a6df47d3c86deb3843e5737198de81a0cd5b22de5e9b535ea145a0f25"
+        },
+        {
+          "board": "ulx3s",
+          "sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+          "geometry_hash": "ba657f1db9b9786d67f67620f06da3afeeba15c24150c0a2a4b6d0e598032561"
+        },
+        {
+          "board": "watchy",
+          "sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+          "geometry_hash": "1e9261a0c95f90eda6c6a07351757eab93f63cb205118e99aaf53cf05dc6f5f6"
+        }
+      ]
+    },
+    {
+      "suite": "complex",
+      "description": "bench/corpus/complex",
+      "boards": [
+        {
+          "board": "obc-adcs-board",
+          "sha256": "593d7ec7bccf9bd2d7fc80214d274bbb43159c3fcb585399cb9388e6a4e91330",
+          "geometry_hash": "d6a9148cf018b93f233b55df17c873e2e32b2f9686c55ed699665eb405963238"
+        },
+        {
+          "board": "artix-dc-scm",
+          "sha256": "dbe43adeead3700b30daf2c8e18cd95e28f00c479ca23ebd884d40bd7f6dfcc6",
+          "geometry_hash": "c60c37cc0d8f2482c5171f88527dd3bff81a042b64357bef8bf249415ab7afb2"
+        },
+        {
+          "board": "Marble",
+          "sha256": "966412c0bb27056f672665dcf9b95fb39783ada1c002879ffb8ac552d030b050",
+          "geometry_hash": "f539d76e3dac3f331c487ec765d173ab5376748a13182b683ed4a6cb30f2468a"
+        },
+        {
+          "board": "EDA-03613-V3-1",
+          "sha256": "62c1fe720a077d5dca4110945fb2621124510255dfb7bb43e8be41dac33787b1",
+          "geometry_hash": "1b120b1a251c1e0143ba4e4bd8298adf2e85b45f190d4ff91fa33669a3ce194c"
+        },
+        {
+          "board": "ddr5-testbed",
+          "sha256": "cf729318cc6d2b5044b4bacf6d3f253784a5eacc5785925031decd6e8af8ab27",
+          "geometry_hash": "1b2f5e323ef92090a0dbbeafabde7860570b7a2fc39645391d74bcd0a2e82fd2"
+        },
+        {
+          "board": "ducktop2-center",
+          "sha256": "a2bffd1320f74aed584be4667f531f42311e4b59d555f620727bdb26d7757f5a",
+          "geometry_hash": "9cc2f374cd95aea9a4a79a5875dfb12d3f54cf671bbd24be18f77ce6f99d72a4"
+        },
+        {
+          "board": "haasoscope_pro_adc_fpga_board",
+          "sha256": "57f8cb2a5601dabe4b9654667ec9841637fa0a4e0939be75f6e56b113ecd0829",
+          "geometry_hash": "c877e01610343bbe6ba01f53d047bdcb65f35746de429e46aa2a1e26156f3fa0"
+        },
+        {
+          "board": "linecard",
+          "sha256": "0a7b8007fa434c699d05c39c0f81dddf91179269a8043b052777d4b9ad44a6c0",
+          "geometry_hash": "eb76d6d7520ffbec5a60cb620fea6646c46ffcd3460eec4c8770cf65360c6796"
+        },
+        {
+          "board": "switch-engine",
+          "sha256": "02de935787294c3d9a62393d71cccf68ce941814d9272a016568c9e97cd5d598",
+          "geometry_hash": "25b876a4d556db57486c489161d230781efd1092dbfbae6d9bb786dad08faf52"
+        },
+        {
+          "board": "lpddr5-testbed",
+          "sha256": "f67b519f2fd2752af6fcdb5c09a821ce20d2e712bd50c3b1c4c786495cd01896",
+          "geometry_hash": "6e92b46d714feae8d5aa3f555c6a0b6c796f34b03eba9917df2d6ee9a7d47965"
+        },
+        {
+          "board": "oculink-to-10gbe-adapter",
+          "sha256": "13253b20bd5b06f45344dfab24a9de56c0b15ba40e23b99492050ba4f3a0580f",
+          "geometry_hash": "82954fccf184403a32b6e4ec74df26432d204d2af6418b5fc4aeea737bb0d5b7"
+        },
+        {
+          "board": "iMX8MPLUS-SOM-EVB_Rev_B",
+          "sha256": "9607165fbc7abdb3cb566f715ee8c5c1c2af2ac2874213a0a8124a49fa7f6e07",
+          "geometry_hash": "df0d00ee056d314d320d1ff00c56813ad290f99328359e9cfc4411a6eba9164c"
+        },
+        {
+          "board": "bmc-reference-osm",
+          "sha256": "6d52c0e8fb263779b17f4ec65e67c13ae70513a984efc1bf672b86fc26eea550",
+          "geometry_hash": "fbf3a2f3a7e68cbe172b93f640930562570ef9ca30f603fbe216464a4a0c60b1"
+        },
+        {
+          "board": "satnogs-comms",
+          "sha256": "c2ddc1bcaad64be4fddd57d2fd88508d6d109702744590b77a95baa6d004b0dd",
+          "geometry_hash": "3c8364007a30b4422abaad6d131c25aa3fa71343b20214a37976b1c3e1bab0aa"
+        },
+        {
+          "board": "sdi-mipi-video-converter",
+          "sha256": "1717481e6834e09ae3088eee0aca590894c8f3a3d19cb985ba4158b1393c435b",
+          "geometry_hash": "65cdf1e50416f02c8ce23f5b6bda5fdc2e895fdcab1da160395ce4c076e0b866"
+        },
+        {
+          "board": "sodimm-ddr5-tester",
+          "sha256": "408175a040c89ffe6bfe0d1c850a990af3fd85876ddb40eb0c2da6de6c5234f5",
+          "geometry_hash": "c8c58b4e217d69123795ce34e49fa6568cd59637af3364afe9c688b9a035a754"
+        },
+        {
+          "board": "thunderbolt-to-10gbe-adapter",
+          "sha256": "cfd17acf1dd46f160c1111da9893ea0cd19c16c41645b566fab1b3f703397eb2",
+          "geometry_hash": "941126886a5c93127da08a90624733bac4d5a3c1a486f9b25ab823aace558d94"
+        },
+        {
+          "board": "thunderbolt-gpu-adapter",
+          "sha256": "5fb4cfe994f5d5f944b2dc2a0b6058111c2ed4e4f4424db4303171e1efda79ff",
+          "geometry_hash": "c609f6b5b89136e032b9dc1315caa8fac5d16b5bdd60e4770a44da2ea4690aa7"
+        },
+        {
+          "board": "DFTBoard",
+          "sha256": "2a9eedc9b1658e4d5e8a464229c25c1a50c5bd4fb6812bb54cddd14257f32bf0",
+          "geometry_hash": "aab6009758c4fef5748a0c3b514f48ed7e0e0f7ec45804c14218292fba0c71fe"
+        }
+      ]
+    },
+    {
+      "suite": "copperhead",
+      "description": "bench/corpus/copperhead",
+      "boards": [
+        {
+          "board": "board",
+          "sha256": "c092a257a95be12aa46321d1c21ada970aff2b39098b88d41f9c1134e48da365",
+          "geometry_hash": "fd3cfe13cfa690b860324bb7a9c10860cf3d1c62d5dbd18b1b4337e1d038d47b"
+        },
+        {
+          "board": "board",
+          "sha256": "88b1e578519a6b00567f4f61f3451c467209ea3fe09f2b04749132e5c0989292",
+          "geometry_hash": "0bb543e047e24c37efa722a666cceedc0e3ade6344bde8d5c4a42171c6ac2499"
+        },
+        {
+          "board": "board",
+          "sha256": "db826f2204a0930d4319d4d5d03c965018202150d1f342a38807ac9d471787ac",
+          "geometry_hash": "e4f97f0d6c18016335bb6a5030d2e8af2fc3df9a65b5e067d9af538d2fd371dd"
+        },
+        {
+          "board": "board",
+          "sha256": "6228b7901513e09f388fbe1b73ad99123edaa7c8d5edcbadb0a3b78f2f955c53",
+          "geometry_hash": "c31efb89f2ab5ef376e12a3fc1dc7403ae0adc95d842ac046d340bd117a5f34e"
+        },
+        {
+          "board": "board",
+          "sha256": "c8111a495fbc51494e760d1643cb8cad9afffde6783840069538ca10e79460d8",
+          "geometry_hash": "5ad87baa98af2fd98c0831b1ff6bd3218767cf5a85ef4ab6fcb86a4f95764ecc"
+        },
+        {
+          "board": "board",
+          "sha256": "a5fc1325145c6b54bdfd6f60e0c41a652ee29d692814c431677e6c38ba78a4c9",
+          "geometry_hash": "f73fa5d81795611371964ba24c3951d895888b621649c6991cf04451d10a8e77"
+        },
+        {
+          "board": "board",
+          "sha256": "f750f914f7ac94c383774570792d39e101ad3953b3c15fb93cd1e37015a1140a",
+          "geometry_hash": "9cc3b27a53aa2926499472b8aa6f2974bd3136679760d3eb5ef21f4393d930d9"
+        },
+        {
+          "board": "board",
+          "sha256": "dcd7e54672b3b0f3de3e5a092926841a91a2c3aa5235ca5b872b2080b70bccbc",
+          "geometry_hash": "228c25a717762e53f881fed91c7fe97911b7b25ba5180c521e781e8f7653f4f7"
+        },
+        {
+          "board": "board",
+          "sha256": "3a7bbf3018e0e7c0dc7238e3e974041352e3166f775f29c7a756b192ed27f9ec",
+          "geometry_hash": "f9f068a442141f8fe17f0b0180efbdbe38cbb5d1d2f906784476a717f04c1dfe"
+        },
+        {
+          "board": "board",
+          "sha256": "d644c991df1255fa8fd8875394b39d709a0b7ee50dea9d2f92b6d97c0aeb070b",
+          "geometry_hash": "2bbe4d7f3b155fde6d1b94dc6d7557d2242f6f59349621ca6489e7b49b90de1c"
+        },
+        {
+          "board": "board",
+          "sha256": "5f790ce2e4739ed0390fb0100da11853b8b106407c789221024ad571f6a0d793",
+          "geometry_hash": "b7e06d7961582a61169c79ee3d33598b5956a848c018016e4e30a18609753851"
+        },
+        {
+          "board": "board",
+          "sha256": "9f1e429379a6b15f020325001e9453504acda2c84cefcc15c14de132af4091fa",
+          "geometry_hash": "11c597a486767c8839f7068ef8e121f62990a70e176d044d60f74418f0972a40"
+        },
+        {
+          "board": "board",
+          "sha256": "a587204d35533ef50f08eae6502c64ab64a11353728c4fbfaa2f4bd3664249ad",
+          "geometry_hash": "2220b495a8e502cdb31f5c35787e638b249f0d82b369417cff687fd1f87316eb"
+        },
+        {
+          "board": "board",
+          "sha256": "e21b84a4fac1733f4111c0875f2f366c3b66e4b8ea347a6e9dadd2aa82ff0937",
+          "geometry_hash": "41dd9b34f49c43f8081aed764dfde73343c451f8a32d61e84c93843497aceeff"
+        },
+        {
+          "board": "board",
+          "sha256": "d532ed13efc856c589a95163973c453a89b967ca47eb55119194d5594111602f",
+          "geometry_hash": "41e6ee3f2641b8d750dba6c6e38690d9ad541218d56696a6f37a64e8aa4d196e"
+        },
+        {
+          "board": "board",
+          "sha256": "4fd988f06ffb47b0614e67bef7e4511e65e592f32a83e82c9aa2a23ddcae4209",
+          "geometry_hash": "86ddad962391d93d609558a8fff7ac2139e11d9ee2ca4d2817c3f55eb57700bb"
+        },
+        {
+          "board": "board",
+          "sha256": "485f0ffb4a6cbf49c847e131b3fc218761ca7fb63b4a2c9fe2cd8b9836ee732e",
+          "geometry_hash": "4d15aae62a1fc5dbbd2d4d90cfd6075274ff5abb91fbc28e0856eba12f5cb674"
+        },
+        {
+          "board": "board",
+          "sha256": "ef531bb5a4280d6d2d6ec360531b6d4070a3aa9fa1730a20a19aab22cf25a9ce",
+          "geometry_hash": "228c25a717762e53f881fed91c7fe97911b7b25ba5180c521e781e8f7653f4f7"
+        }
+      ]
+    },
+    {
+      "suite": "hard_regions",
+      "description": "bench/corpus/hard_regions",
+      "boards": [
+        {
+          "board": "arr_glasgow_u30_bga121",
+          "sha256": "0f3124b8eef3b07d8c81946de84f7a04e575ba667bcccb4dfa2524da0d6ae609",
+          "geometry_hash": "4298da01d1c014bc1029b025cab07d4e78fa474a1481e110c0e33b8c2df695cc"
+        },
+        {
+          "board": "arr_haasoscope_ic1_bga256_nw",
+          "sha256": "1fb6b086f3323c19da38bb529de61b3ee78ca373b445f2e29b7c4bbb8361d220",
+          "geometry_hash": "2290831008d00e196f887608f0d5118b4da22ff7bf473e0970d5b882f932cab7"
+        },
+        {
+          "board": "arr_haasoscope_u1_bga200_n",
+          "sha256": "6e91d30103e35f6dda59055598e2113d458493d7ea31c6ea6bd0ba977ce932a9",
+          "geometry_hash": "77b8df80e17674eb4bb1e9b561848a92daaad37b85a02456a06d1543a58ba42a"
+        },
+        {
+          "board": "arr_haasoscope_u3_bga529_nw",
+          "sha256": "b6c48b12f171b03f63fa33c7d1bddf4b79d2f3b5e27f89db0e01118444cbbc16",
+          "geometry_hash": "b4a1fc5ff2457af53c0dff3c0793b2d9b03277fb18c2691df295f4e294f80eb2"
+        },
+        {
+          "board": "arr_interf_u_pga120_nw",
+          "sha256": "91943e104ed1bf1db05e27e5b82f96f0330aab9c793cba01995213dc71dd6159",
+          "geometry_hash": "e6d7726b9d777458417d259f1296c1055b30a07eb07d066d91cdcfff5b1f653b"
+        },
+        {
+          "board": "arr_interf_u_pga120_se",
+          "sha256": "9bd6b320a9117d06f37412ce1aecc236b2abba93c92904bdab9a66f9b94531f6",
+          "geometry_hash": "9c08cff17b78487923dec024bd39becb7ad0aa173fb98d158972ea5657e56cf0"
+        },
+        {
+          "board": "arr_kintex_u5_fbga78",
+          "sha256": "73828073b70e0bff59a4f79ec645161a365178818fab85609240701673773066",
+          "geometry_hash": "918f41b8bfe8def940a6003efc2ecfb517cac268a676e1edf21e3764d41a0ffb"
+        },
+        {
+          "board": "arr_lpddr4_u1_fbga25",
+          "sha256": "82573d9870d00fe83ba395c7bbb49a29045277d389b78c5c97997221f5ee346f",
+          "geometry_hash": "7c27f70a8979a2851acef9b226c720c48395331f0b1a618ec1ef5e28b3eb6e82"
+        },
+        {
+          "board": "arr_lpddr4_u3_bga484_nw",
+          "sha256": "686d92c14d233e3ffc5c5467caa37e43bc915e5c17637963cf6c92bacd363acf",
+          "geometry_hash": "d1a867f1f5a4b9276a5ef06dd67228978c45f5257e186339aa4d6f6bc86a63f9"
+        },
+        {
+          "board": "arr_polarfire_u12_bga200_n",
+          "sha256": "e75bd42fce01b725d85eb73a878c38507294a811a62ca794a32baea851354d6f",
+          "geometry_hash": "a0ec8635f6ec58911496345a9d68227ad46db9061369c00a462c1415c0471ed9"
+        },
+        {
+          "board": "arr_polarfire_u16_bga80",
+          "sha256": "a8382a4d11d8e0e099a7391d63878371b97ee08af8cac02455089180f674319d",
+          "geometry_hash": "5bf7e0b02578860f6909e2c4ca71f8288a520bfb3e88a968fbd78e42af3eb7f1"
+        },
+        {
+          "board": "arr_polarfire_u1_bga484_nw",
+          "sha256": "c313316d583485960d4307763cb58cf259d39fa6387817fa0b00f053f40c75dc",
+          "geometry_hash": "22f7312cf4cdb91436c99804bde1e09971aed797094d105f63abc79ba1411708"
+        },
+        {
+          "board": "bus_interf_u_bus_u1",
+          "sha256": "558d8ebf96d905a2c3ab6f6b802581ff08f9cbeee1413672d5a821277d2c6ea5",
+          "geometry_hash": "eff24ada1c21b33a26a0b8a8a8a8c0bb1e9179c02eee48aeb47664e9000541df"
+        },
+        {
+          "board": "bus_interf_u_bus_u2",
+          "sha256": "5636acf00388ffab7eb1026651fd760793809b475f01a0dce23cd25ed97966d0",
+          "geometry_hash": "a550c7e43c0bd0ec9785ff55d79eef3131d364dae54d42d3c0983102bce6bce3"
+        },
+        {
+          "board": "bus_interf_u_bus_u3",
+          "sha256": "ded263b417eb0f38d2fb4ae389af59fd37fc15cc7afb5c404677fa94b14f9f6b",
+          "geometry_hash": "24a0996f6681b6c6c5438cc7022c9ddf05399be584b9d8f60feb29b8284fb99f"
+        },
+        {
+          "board": "bus_interf_u_p1_io",
+          "sha256": "228dda260381cb5c69536831270776ceaba8513dd39b628a2d53443e88c323c9",
+          "geometry_hash": "835afaaafceafecc4d1058e9e523a0d2706c0a9b71319874b4bb1d8b12bc675d"
+        },
+        {
+          "board": "bus_interf_u_u5_bus",
+          "sha256": "d38cd0d6a200205f00e9320e10282fc5e77a3318a7f9a7c2bd29a2e33dce8f2f",
+          "geometry_hash": "c78354b95b6642858437f2ebfe12234f3b94019cbe1870cd306ddeb05676e1be"
+        },
+        {
+          "board": "bus_interf_u_u8_u3",
+          "sha256": "5ff471913bfd2ade87f87e0a9de7bdc91173273ee1047bf5d9eb954d3ae33965",
+          "geometry_hash": "f38ec8f19622c70bdb00f8a2f215a96154a984ec8352258030f8a958bb105fb3"
+        },
+        {
+          "board": "bus_lvds_dualclk_core",
+          "sha256": "6fdd1f3c6583a36b009bfa287db55bc93eaafcaccb6482b5a9db37a403226da4",
+          "geometry_hash": "c4af099d9404a79a36a0bfe7a21ec7cd5204028a69da48be0653b89a186adff9"
+        },
+        {
+          "board": "bus_pic_prog_p3_p2",
+          "sha256": "359336006b70722456e333a2cd9d017137e5f301bbb4feae414140e7209f4df1",
+          "geometry_hash": "fe2cfc5c231a57bba438d465a699f5b73487c101901ba785623ad6f7ed29646c"
+        },
+        {
+          "board": "bus_pic_prog_u5_u6",
+          "sha256": "8b98a309a153ebe6e94554528ab79dbfed43a208d520c6e586d1ba5f59da20f5",
+          "geometry_hash": "0ee4c17b5daa7c0ac44bc1e56f579bec93026fbed9e6426bee0da353b2b0ae24"
+        },
+        {
+          "board": "bus_sonde_xilinx_j1_u1",
+          "sha256": "5b4d01f12807785ca61a0cc7795130529dfc16c5f133ea77ff897da32bb008bc",
+          "geometry_hash": "b54f3bf5103d5ce99dd9d9fd65137239af7f2b389394d1905ff20639ac45c858"
+        },
+        {
+          "board": "bus_stickhub_j4_j5",
+          "sha256": "72cca87ee66508e5aede44c5c64c03f5a324ad891a3c7bad7e6c3043312a1694",
+          "geometry_hash": "d9cba81552362dde1d2dfd6453c6dae7ca8db1927bebc9219a03a07118cfa51c"
+        },
+        {
+          "board": "bus_stickhub_j6_j8",
+          "sha256": "66ecda4df529e14103f9a0ad7469d3ac138f4295ff72557468f84ea38124d97c",
+          "geometry_hash": "e30c5e2c971cf4de58696870289dacf1b3099e2a967102c87d97672444e3afc3"
+        },
+        {
+          "board": "fp_coldfire_u102_lqfp100",
+          "sha256": "ec65bc208945249fd5113d21331bff30186c2f5ed50e4eefcd40064f63320b50",
+          "geometry_hash": "6dd5d17254cbaf78bc2a79e44b955f3f34742b0f8fe3dbee974c8870684c7c39"
+        },
+        {
+          "board": "fp_coldfire_u301_tqfp144_nw",
+          "sha256": "3129a80880cbeeb8a00ac57d235b41d6b874dac9c477c38d134b038d5644884c",
+          "geometry_hash": "240cd5278c734b5ef1ba5b569b8b4d60a963c8f6e1d61b7caa2d7a56055a7001"
+        },
+        {
+          "board": "fp_coldfire_u301_tqfp144_se",
+          "sha256": "d39c35443009c68b7b53336966f5ae8f404b92320509e30813b91981ee89b56e",
+          "geometry_hash": "89ba00b4bda115d0be997834aebc982c68ff56fa7e8e82004fa50dd67ad0659c"
+        },
+        {
+          "board": "fp_glasgow_u1_qfn56",
+          "sha256": "aadaef2df26d95d654137f45829e382aec7d4be14f271a079b6cac0b5e876e57",
+          "geometry_hash": "26d5c56e84737444ff94acb9cd7b1ada69b3cf6d2b9fd1afbeda63d1ed0d27a0"
+        },
+        {
+          "board": "fp_lpddr4_u4_qfn56",
+          "sha256": "c9600dbad90b94f6c2f692492eb376f6f12697d33bea11285d88a05acb71cf16",
+          "geometry_hash": "d9e257e8af18d215422aedba21c2be9d6ee42f8d7305b82411a5b3fd2c047a3d"
+        },
+        {
+          "board": "fp_polarfire_j1_hirose",
+          "sha256": "6dc48fc507f413a8f6d9f19bf5c722309c6c2eab041349e2337b808c3146a3ec",
+          "geometry_hash": "230ced661b5396ce0fd1182935f60d62c1fcdf7a92db79912e9d8a5152d0d1f8"
+        },
+        {
+          "board": "fp_stickhub_u1_lqfp48",
+          "sha256": "44973e44300a561ce1833aff710d1ac60783add11ef071f23afe0745c86977f1",
+          "geometry_hash": "cb69938122d7c7ec4462fd34ac6e1e43168b582ef6d87bbcc7077b6c11598336"
+        },
+        {
+          "board": "fp_video_u11_pqfp160_n",
+          "sha256": "ebbcc01aef5f4ba139ca982a8ff19242dbd301c930abe50c33d4ce5f84652c93",
+          "geometry_hash": "b67d40add00849b148b43aa9707cf615c0269a7e09b8e750c1a8b6593f6db17b"
+        },
+        {
+          "board": "fp_video_u22_tqfp100",
+          "sha256": "01e2b36827499e3b02348b0269698d17422634d2bfad757a1a8944683d804926",
+          "geometry_hash": "641eedd98aac4d99043e5e8f03108db4e494d838eae548b38f802a1a2e0858b7"
+        },
+        {
+          "board": "fp_video_u23_pqfp100",
+          "sha256": "076d3acd29a84bbd988d6900713fdf740ec29710bd8256db95a3f95e7fbbe007",
+          "geometry_hash": "fc5c8f867a7fcd3f648e8ef6f78a195fa50a137937d18d4a60da55f2b4bb520a"
+        },
+        {
+          "board": "fp_watchy_j3_zif24",
+          "sha256": "b8f919a4561c4dd4faebf07261fae6ba45219558406f31ee0c971381723353ef",
+          "geometry_hash": "ac9baed0236ad270b5ebc435a3fd79fa40c36618d93986fa291da43ff32f4efc"
+        },
+        {
+          "board": "fp_watchy_u4_qfn56",
+          "sha256": "c9c1ac2ad277198764019bd0751a3910e6ac81eaa6526a707780eddf82f0cd75",
+          "geometry_hash": "d2ac3544b538ac09100850834f3a5d589d0a61543d97264db6ae143a3a8c17c7"
+        }
+      ]
+    },
+    {
+      "suite": "power",
+      "description": "bench/corpus/power",
+      "boards": [
+        {
+          "board": "moteus_c1",
+          "sha256": "55009c8c05b55c7ac7426857832b37bf56279c9bd3b4f886e3262a0a83804c27",
+          "geometry_hash": "9f74df8763a58f7fbaea6e116405a25538ea2abca59d63de3e976f5299b1465c"
+        },
+        {
+          "board": "moteus_r5",
+          "sha256": "66dab5501bf213c892bc90f0f944e7c692735198a54c124bed4b7ff18994d728",
+          "geometry_hash": "7d506614cf7335d909ea52603eb05abf88f0cf54c9ac5398eb3993f1748790d0"
+        },
+        {
+          "board": "moteus_x1",
+          "sha256": "a8057496b5cce8b57f831cf9bfbefd62e4eaf840334eb2237f5800a77dfe6242",
+          "geometry_hash": "e74f02ed5d417cb781717641c1ecfa35a45e7c439e8eb430c8bdbf2548b213f1"
+        }
+      ]
+    },
+    {
+      "suite": "large",
+      "description": "bench/corpus/large",
+      "boards": [
+        {
+          "board": "jetson-agx-thor-baseboard",
+          "sha256": "bc0426ccf33c2063cfd0c5d9de8a852d408ca7881a2e4f1860b4a097002c347f",
+          "geometry_hash": "4a689433b161e8ed6f6fbfdbe9c758ee98cdf63fb5a1f97795f876f2735670cc"
+        },
+        {
+          "board": "k410t-devboard",
+          "sha256": "2620197c8bebd6f08bdabf2cf84247c08666ff3cde0e906f5b05a1d71b9ca30f",
+          "geometry_hash": "c7da8b1c216101f5c8bc8d086d8a03bee4e5f1030b5ee4c6ee7e8fe4b607d05a"
+        },
+        {
+          "board": "lpddr4-test-board",
+          "sha256": "515e85cf971d7634c3f30aedb631fc00b3b42dc00fb58c6e323b42431c08f99e",
+          "geometry_hash": "9b405558c028b27da1dcb4ef53d622104a55b30bb49e641f64df7e4ef7b20a7e"
+        },
+        {
+          "board": "polarfire-som",
+          "sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
+          "geometry_hash": "5238d8a64de586e78a1bdced8bfd15b5f464b18fc0d32460118bf6336472da08"
+        },
+        {
+          "board": "data-center-rdimm-ddr4-tester",
+          "sha256": "de397b73b29dec7a4f3e44868bc6abfed0f3be6622e27395ab272d0d0eae6b79",
+          "geometry_hash": "5c558343881e507d10d27b19ffb4e2f680efb43338d064e144f9fb5e8dbcee25"
+        },
+        {
+          "board": "data-center-rdimm-ddr5-tester",
+          "sha256": "2d5e5a547689ca3fd14682c21f077e658007f5245c473c6598c4785c8adaa6dc",
+          "geometry_hash": "449d913d50672a1d6a7e1cccb7049d22d4b0a63840e5de760a4468a5d185b19b"
+        }
+      ]
+    },
+    {
+      "suite": "heldout",
+      "description": "Item 134 manifest only.",
+      "boards": [
+        {
+          "board": "tepmachcha",
+          "sha256": "ab3cd566c7455b78c8cb7fa36d69b6605befcb5c33f8652e54706489ae8a48e1",
+          "geometry_hash": "27d1675120a9af14c5963086e0137e857ff02299554c97ebe04ed3e5528930f7"
+        },
+        {
+          "board": "swd_uart",
+          "sha256": "af508df9d6da50a6374fa75cf6900c36d43e72c85e1680b51a497ea3ef5219b0",
+          "geometry_hash": "eae84ad173bda987127a3e0d03c6b69536085aa5221d70e16a4c400501571948"
+        },
+        {
+          "board": "gamelights_leds",
+          "sha256": "a514f3e58a6fe85ab9548e646e49fe939798b678b3c56fb4a40949e901557af1",
+          "geometry_hash": "563ea35bc2464e8a3ac9876d24ba81d000a34adb7c040b184da44056b1156f50"
+        },
+        {
+          "board": "mavbridge",
+          "sha256": "da96310c6d2107e288c2db7ce74ac176603ed7804d53506e714623c700adcc9f",
+          "geometry_hash": "599e59088d6bd57c2a62e009d8c2bc2a2327de438fb998f408dd9dfd41fe5cf9"
+        },
+        {
+          "board": "fan_controller",
+          "sha256": "908ff3564adedc669d3e0682c856fc2719fe0a1c101ea15bc4638293acb120fd",
+          "geometry_hash": "e35b08b0bc4483708fb649d2e8e0dfd6c4bdc5726fd0c38313e6046c5cc09ec4"
+        },
+        {
+          "board": "tinytracker_ub",
+          "sha256": "64df4bb09f73803946d16e46280c8288fad4566882e0ae48ad5e31ba51986269",
+          "geometry_hash": "40716ab4ef9f66d38229b45cc4cbf284b45e5822b877eb4df57daa32494c02de"
+        },
+        {
+          "board": "a123_bcm",
+          "sha256": "4b1603769e1e9a988cba0098f2932ff6c1cc3384035244feb29f35f904fb46b7",
+          "geometry_hash": "bbd38b543d6ffd15701c6e7480140dadbdd597036c0f0fb021ba94c581905df9"
+        },
+        {
+          "board": "rxadc_14",
+          "sha256": "be193b0b3689516a21f1d6f722ae834eb7193ac9714531089ab0ddb6128041b7",
+          "geometry_hash": "073eb01ee081d57da6ea28fa526d3ff1978900de4f0cbfc5c4a38010f070a0df"
+        },
+        {
+          "board": "synth_2l_low_tht",
+          "sha256": "070067d79de41b64833c915bbafe44887233fdf929625cda53b693a04e8bb09a",
+          "geometry_hash": "7b74ca4d591c15892414ed1efa4b54b60c8d63746cfd09285e7a6d9a2d84e210"
+        },
+        {
+          "board": "synth_2l_med_fine",
+          "sha256": "f7eab527ee7848727d4538ced4c3399662a335ad14588af504e4665808c518e7",
+          "geometry_hash": "5af9298426d9961e6c22e7945d1e225a96d3f622b01712ad62912acf7a9d2dc4"
+        },
+        {
+          "board": "synth_2l_high_bga",
+          "sha256": "5da2088c0e1a3495da48e1c5e2b21fb0b7f8c9128a807906028dae12bed2e9b8",
+          "geometry_hash": "b755ed2dba3a9c4c12e741d788590cd328e6ac5100f8be54395a46d487e3a0a9"
+        },
+        {
+          "board": "synth_4l_low_fine",
+          "sha256": "3bb7a25c3518a7af74bc1062d0957f6e02e01e8daefe6e3889070e39d0ef3ac7",
+          "geometry_hash": "308fd27640857d94f3197ec916072895166f6af1f09897aeab604c11c3fbba6c"
+        },
+        {
+          "board": "synth_4l_med_bga",
+          "sha256": "9f52da4954a67fb214aa02acfbfe23b12cbb237ec56b7f076d6e01989907c027",
+          "geometry_hash": "ebd671580d4b83e4bb682c902331e8a9d3d4b0d10227dd01f219ac359770fa76"
+        },
+        {
+          "board": "synth_4l_high_tht",
+          "sha256": "485377ef365f8b6328b6574e86727383e9893f6aae96d3bc6f62fe0a8d16a842",
+          "geometry_hash": "8dd7da27b20490686534105d8c3662a54b869eecabcec226cfa78d206cde81bc"
+        },
+        {
+          "board": "synth_6l_low_bga",
+          "sha256": "0edc1955271e413018f90e6646ad4e4ded89d2c52fe6959ff57c1a5334f82209",
+          "geometry_hash": "649f6d1b1659a4a66eeb18881aca81e69e4052500b263934947f60a9b39f1750"
+        },
+        {
+          "board": "synth_6l_med_tht",
+          "sha256": "6d924f2300c9e56c4ed2ca18ea7041387a8469b6e9227cdf0f888b3598e31ad2",
+          "geometry_hash": "bd28df60493de16a03a436348a614c37bc87505ee9e0509e9276cfc7fed61b2f"
+        },
+        {
+          "board": "synth_6l_high_fine",
+          "sha256": "b3eceda78633462d13bb4234e4a7088c75427421f64d188cf9380b5a9b2346e2",
+          "geometry_hash": "cc66318fdd830e09c51c7b22e581456c1243428e28d3c55b331310ff05c42489"
+        }
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "board": "stm32_board",
+      "file": "real/stm32_board.kicad_pcb",
+      "project_file": "real/stm32_board.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "devnithw/stm32-devboard",
+        "commit": "9c80b74b151aad1fe5f825a7dd0430029ac644f8",
+        "url": "https://github.com/devnithw/stm32-devboard",
+        "upstream_path": "stm32_board.kicad_pcb",
+        "rules_origin": "stm32_board.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Devnith Wijesinghe",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/stm32_board-LICENSE.txt"
+      ],
+      "sha256": "acd06180262d15f629029d1ce6acce4929e85ac0ce306c2146ab7f82c7c085e9",
+      "project_sha256": "ca3ea6045522791045432a2d19dbe0d3896a592063dbdf815fcf7604efa5a910",
+      "geometry_hash": "511d3b063c1ddccac6227ffe21312c432094e54386340a6e7bce9a1f1fd842fc",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "stm32_board",
+        "sha256": "acd06180262d15f629029d1ce6acce4929e85ac0ce306c2146ab7f82c7c085e9",
+        "geometry_hash": "511d3b063c1ddccac6227ffe21312c432094e54386340a6e7bce9a1f1fd842fc",
+        "copper_layers": 2,
+        "outline_mm": [
+          32.8,
+          37.0
+        ],
+        "area_cm2": 12.136,
+        "pad_count": 124,
+        "smd_count": 108,
+        "tht_count": 16,
+        "smd_ratio": 0.871,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": false,
+        "routable_nets": 19,
+        "estimated_connections": 73,
+        "connections_per_cm2": 6.015,
+        "pads_per_cm2": 10.218
+      },
+      "rules": {
+        "track_width_mm": 0.25,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.8,
+        "via_drill_mm": 0.4,
+        "min_track_width_mm": 0.19999999999999998,
+        "min_clearance_mm": 0.19999999999999998,
+        "min_copper_edge_mm": 0.0,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "AnothaOne_2",
+      "file": "real/AnothaOne_2.kicad_pcb",
+      "project_file": "real/AnothaOne_2.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "StrawberryTurtle/AnothaOne",
+        "commit": "550982edea2703f794439b51658a96d139bbe85c",
+        "url": "https://github.com/StrawberryTurtle/AnothaOne",
+        "upstream_path": "Kicad/AnothaOne_2.kicad_pcb",
+        "rules_origin": "Kicad/AnothaOne_2.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 StrawberryTurtle",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/AnothaOne_2-LICENSE.txt"
+      ],
+      "sha256": "6684f55223aecd858eacc18d5308d82e7eec6133b0073f95e6db8de93bc4daa5",
+      "project_sha256": "e7a931d5d17b03385e50ffc59c42803f58afcb90d75cef574afe377b5e9a31b4",
+      "geometry_hash": "d633c5b05941b6f4911a9104314d773d6f7bc334b0fad4938cce7103b45a5dd3",
+      "strata": {
+        "layer_count": "2L",
+        "density": "medium",
+        "pad_access": "standard-tht",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "AnothaOne_2",
+        "sha256": "6684f55223aecd858eacc18d5308d82e7eec6133b0073f95e6db8de93bc4daa5",
+        "geometry_hash": "d633c5b05941b6f4911a9104314d773d6f7bc334b0fad4938cce7103b45a5dd3",
+        "copper_layers": 2,
+        "outline_mm": [
+          73.0,
+          95.5
+        ],
+        "area_cm2": 69.715,
+        "pad_count": 52,
+        "smd_count": 14,
+        "tht_count": 38,
+        "smd_ratio": 0.269,
+        "min_pitch_mm": 0.835,
+        "has_bga_like": false,
+        "routable_nets": 13,
+        "estimated_connections": 39,
+        "connections_per_cm2": 0.559,
+        "pads_per_cm2": 0.746
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.0,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "Plant1337",
+      "file": "real/Plant1337.kicad_pcb",
+      "project_file": "real/Plant1337.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "chl33/Plant133",
+        "commit": "3f579ea28dc1d0df5321262bc49d19ee72a16201",
+        "url": "https://github.com/chl33/Plant133",
+        "upstream_path": "KiCAD/Plant1337.kicad_pcb",
+        "rules_origin": "KiCAD/Plant1337.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2024 Chris Lee",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/Plant1337-LICENSE.txt"
+      ],
+      "sha256": "6d30d87829646af74ca49990dba440061fbb5a19df419bd750d40b44ad3affdc",
+      "project_sha256": "3be93ee675859712337a83d48753cf8c4de72fbc5c2a5e937662a47d4cef9f6b",
+      "geometry_hash": "b90fd111f152bc9d12876d9f6d82124de2ad998b00b6c3fe9115b70ae9911898",
+      "strata": {
+        "layer_count": "4L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "Plant1337",
+        "sha256": "6d30d87829646af74ca49990dba440061fbb5a19df419bd750d40b44ad3affdc",
+        "geometry_hash": "b90fd111f152bc9d12876d9f6d82124de2ad998b00b6c3fe9115b70ae9911898",
+        "copper_layers": 4,
+        "outline_mm": [
+          48.26,
+          59.56
+        ],
+        "area_cm2": 28.745,
+        "pad_count": 202,
+        "smd_count": 160,
+        "tht_count": 42,
+        "smd_ratio": 0.792,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": false,
+        "routable_nets": 37,
+        "estimated_connections": 141,
+        "connections_per_cm2": 4.905,
+        "pads_per_cm2": 7.027
+      },
+      "rules": {
+        "track_width_mm": 0.25,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.8,
+        "via_drill_mm": 0.4,
+        "min_track_width_mm": 0.2,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.0,
+        "net_classes": [
+          "Default",
+          "Power"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "RP2040_Fan_Controller",
+      "file": "real/RP2040_Fan_Controller.kicad_pcb",
+      "project_file": "real/RP2040_Fan_Controller.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "mietzen/RP-Pico-Fan-Controller",
+        "commit": "6e9dc7d611fff496803aaf1f07e2d52260c44624",
+        "url": "https://github.com/mietzen/RP-Pico-Fan-Controller",
+        "upstream_path": "kicad/RP2040_Fan_Controller.kicad_pcb",
+        "rules_origin": "kicad/RP2040_Fan_Controller.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 Nils",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/RP2040_Fan_Controller-LICENSE.txt"
+      ],
+      "sha256": "30670c1814dbaa1769d8dfbdaf7c7d0a4337cb2cba3ccdc811098e4b4fb08995",
+      "project_sha256": "5dfb290b401ff8b327d8e248a32a62fb5590e1de33d265bb94613e0b80edf8c8",
+      "geometry_hash": "5a71235db4d8c17bcd2311fa3d1b2369d8b0089b39131e16d050b22954119b6e",
+      "strata": {
+        "layer_count": "2L",
+        "density": "medium",
+        "pad_access": "standard-tht",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "RP2040_Fan_Controller",
+        "sha256": "30670c1814dbaa1769d8dfbdaf7c7d0a4337cb2cba3ccdc811098e4b4fb08995",
+        "geometry_hash": "5a71235db4d8c17bcd2311fa3d1b2369d8b0089b39131e16d050b22954119b6e",
+        "copper_layers": 2,
+        "outline_mm": [
+          52.0,
+          80.0
+        ],
+        "area_cm2": 41.6,
+        "pad_count": 106,
+        "smd_count": 0,
+        "tht_count": 106,
+        "smd_ratio": 0.0,
+        "min_pitch_mm": 2.54,
+        "has_bga_like": false,
+        "routable_nets": 29,
+        "estimated_connections": 61,
+        "connections_per_cm2": 1.466,
+        "pads_per_cm2": 2.548
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.0,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "mfk5",
+      "file": "real/mfk5.kicad_pcb",
+      "project_file": "real/mfk5.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "niw/mfk5",
+        "commit": "5f805beb4e514544bc74e31b96feb78a00d431ff",
+        "url": "https://github.com/niw/mfk5",
+        "upstream_path": "mfk5.kicad_pcb",
+        "rules_origin": "mfk5.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2023 Yoshimasa Niwa",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/mfk5-LICENSE.txt"
+      ],
+      "sha256": "c2b8d6466120f30e5ca2485272f392f3bdedfcb91442d7b17fe632d6c575c3b8",
+      "project_sha256": "0042da207da1e5da505df90f0a35e421b6da67c857cfbf04a7a6e62324ee6d1d",
+      "geometry_hash": "c558c34c22c36b41b6cbabf782f59c797a5574807057c5a39d9dff4750d04f30",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "mfk5",
+        "sha256": "c2b8d6466120f30e5ca2485272f392f3bdedfcb91442d7b17fe632d6c575c3b8",
+        "geometry_hash": "c558c34c22c36b41b6cbabf782f59c797a5574807057c5a39d9dff4750d04f30",
+        "copper_layers": 2,
+        "outline_mm": [
+          57.15,
+          57.15
+        ],
+        "area_cm2": 32.661,
+        "pad_count": 129,
+        "smd_count": 113,
+        "tht_count": 16,
+        "smd_ratio": 0.876,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": false,
+        "routable_nets": 29,
+        "estimated_connections": 83,
+        "connections_per_cm2": 2.541,
+        "pads_per_cm2": 3.95
+      },
+      "rules": {
+        "track_width_mm": 0.25,
+        "clearance_mm": 0.127,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.127,
+        "min_clearance_mm": 0.127,
+        "min_copper_edge_mm": 0.3,
+        "net_classes": [
+          "Default",
+          "Power"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "flight_controller_rev2",
+      "file": "real/flight_controller_rev2.kicad_pcb",
+      "project_file": "real/flight_controller_rev2.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "shazmeenShz/ESP32-Flight-Controller",
+        "commit": "d6dfbbb90a5bd5004c119a9a1ffc37b7ca904f28",
+        "url": "https://github.com/shazmeenShz/ESP32-Flight-Controller",
+        "upstream_path": "Rev2/KiCad/flight_controller_rev2.kicad_pcb",
+        "rules_origin": "Rev2/KiCad/flight_controller_rev2.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Shazmeen Siddiqui",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/flight_controller_rev2-LICENSE.txt"
+      ],
+      "sha256": "3037e55623d61e58d3b73a73d017a89485bbea39819eb76cae2fa8c66919d090",
+      "project_sha256": "659ecdf5e57b090917ae2c67030129a4a212ae23e8d82bdb99d9786e3704e336",
+      "geometry_hash": "8c0a93a4dcf1b81749ca23a536f8ef7303c50bb6c0d44f7f0291d0a352043424",
+      "strata": {
+        "layer_count": "4L",
+        "density": "high",
+        "pad_access": "dense-bga-like",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "flight_controller_rev2",
+        "sha256": "3037e55623d61e58d3b73a73d017a89485bbea39819eb76cae2fa8c66919d090",
+        "geometry_hash": "8c0a93a4dcf1b81749ca23a536f8ef7303c50bb6c0d44f7f0291d0a352043424",
+        "copper_layers": 4,
+        "outline_mm": [
+          53.52,
+          67.53
+        ],
+        "area_cm2": 36.143,
+        "pad_count": 266,
+        "smd_count": 226,
+        "tht_count": 40,
+        "smd_ratio": 0.85,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": true,
+        "routable_nets": 50,
+        "estimated_connections": 179,
+        "connections_per_cm2": 4.953,
+        "pads_per_cm2": 7.36
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.2,
+        "min_clearance_mm": 0.2,
+        "min_copper_edge_mm": 0.25,
+        "net_classes": [
+          "Default",
+          "Battery",
+          "Power3V3",
+          "Power5V",
+          "Signal",
+          "USB"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "DoughLee2",
+      "file": "real/DoughLee2.kicad_pcb",
+      "project_file": "real/DoughLee2.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "chl33/Dough133",
+        "commit": "e75ea4919260901a7775f871b3bbf09bd719590e",
+        "url": "https://github.com/chl33/Dough133",
+        "upstream_path": "KiCAD/DoughLee2.kicad_pcb",
+        "rules_origin": "KiCAD/DoughLee2.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2024 chl33",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/DoughLee2-LICENSE.txt"
+      ],
+      "sha256": "1dfdd022e494b024d378cb12f93ba0811100be68c5064dbcc253c0ff32e510d9",
+      "project_sha256": "a2a43241361eeb51056c91010ffffa6b4e4e160d557af9b143b9359583271c95",
+      "geometry_hash": "e1764381e25d4d6c67cfea3bb0185cbcbe667704e9e79cbc0ace7c039cb1b4fc",
+      "strata": {
+        "layer_count": "4L",
+        "density": "high",
+        "pad_access": "dense-bga-like",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "DoughLee2",
+        "sha256": "1dfdd022e494b024d378cb12f93ba0811100be68c5064dbcc253c0ff32e510d9",
+        "geometry_hash": "e1764381e25d4d6c67cfea3bb0185cbcbe667704e9e79cbc0ace7c039cb1b4fc",
+        "copper_layers": 4,
+        "outline_mm": [
+          44.45,
+          69.85
+        ],
+        "area_cm2": 31.048,
+        "pad_count": 213,
+        "smd_count": 173,
+        "tht_count": 40,
+        "smd_ratio": 0.812,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": true,
+        "routable_nets": 39,
+        "estimated_connections": 150,
+        "connections_per_cm2": 4.831,
+        "pads_per_cm2": 6.86
+      },
+      "rules": {
+        "track_width_mm": 0.25,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.8,
+        "via_drill_mm": 0.4,
+        "min_track_width_mm": 0.2,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.0,
+        "net_classes": [
+          "Default",
+          "Power"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "mgm210l_sensor",
+      "file": "real/mgm210l_sensor.kicad_pcb",
+      "project_file": "real/mgm210l_sensor.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "temonuv/dormouse",
+        "commit": "232db64bdd349c82838f28b850f2554ae41492e6",
+        "url": "https://github.com/temonuv/dormouse",
+        "upstream_path": "hardware/mgm210l_sensor.kicad_pcb",
+        "rules_origin": "hardware/mgm210l_sensor.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Piotr B\u0142achnio",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/mgm210l_sensor-LICENSE.txt"
+      ],
+      "sha256": "61d0297fcdd129671e299ed54ee1fa21601dd6484ff74ec985908ed3eb75586c",
+      "project_sha256": "5d76da67593f49b9c7fcede2818d54894f0adca16c992b58d5e1aa9848f68372",
+      "geometry_hash": "14bf29d6f798fa9072034fffaa71788b4e8e66f0d9b00ec5891c394e1a7b403e",
+      "strata": {
+        "layer_count": "2L",
+        "density": "medium",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "mgm210l_sensor",
+        "sha256": "61d0297fcdd129671e299ed54ee1fa21601dd6484ff74ec985908ed3eb75586c",
+        "geometry_hash": "14bf29d6f798fa9072034fffaa71788b4e8e66f0d9b00ec5891c394e1a7b403e",
+        "copper_layers": 2,
+        "outline_mm": [
+          25.05,
+          36.0
+        ],
+        "area_cm2": 9.018,
+        "pad_count": 39,
+        "smd_count": 34,
+        "tht_count": 5,
+        "smd_ratio": 0.872,
+        "min_pitch_mm": 0.8,
+        "has_bga_like": false,
+        "routable_nets": 7,
+        "estimated_connections": 22,
+        "connections_per_cm2": 2.44,
+        "pads_per_cm2": 4.325
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.0,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "ByteSizedEncoderDecoder",
+      "file": "real/ByteSizedEncoderDecoder.kicad_pcb",
+      "project_file": "real/ByteSizedEncoderDecoder.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "RCMgames/BSED",
+        "commit": "55183a21deea2a73e7dece1b4197a86ffe8dee94",
+        "url": "https://github.com/RCMgames/BSED",
+        "upstream_path": "extras/hardware/ByteSizedEncoderDecoder.kicad_pcb",
+        "rules_origin": "extras/hardware/ByteSizedEncoderDecoder.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2024-2025 RCMgames, joshua-8",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/ByteSizedEncoderDecoder-LICENSE.txt"
+      ],
+      "sha256": "a33dcf61b6d2eee6dc29d98d66ffe85bc25f8b481246e48f9e13f79fa48b268c",
+      "project_sha256": "b9825258785503b0763e5309bc45cfb3ba1a69510f5c37e3327bd63327154cad",
+      "geometry_hash": "7a1396938857f032979aa48548509d78c2999e32fb08a55afb26a9af57c45041",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "ByteSizedEncoderDecoder",
+        "sha256": "a33dcf61b6d2eee6dc29d98d66ffe85bc25f8b481246e48f9e13f79fa48b268c",
+        "geometry_hash": "7a1396938857f032979aa48548509d78c2999e32fb08a55afb26a9af57c45041",
+        "copper_layers": 2,
+        "outline_mm": [
+          21.59,
+          25.4
+        ],
+        "area_cm2": 5.484,
+        "pad_count": 86,
+        "smd_count": 48,
+        "tht_count": 38,
+        "smd_ratio": 0.558,
+        "min_pitch_mm": 0.8,
+        "has_bga_like": false,
+        "routable_nets": 25,
+        "estimated_connections": 56,
+        "connections_per_cm2": 10.212,
+        "pads_per_cm2": 15.682
+      },
+      "rules": {
+        "track_width_mm": 0.25,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.8,
+        "via_drill_mm": 0.4,
+        "min_track_width_mm": 0.1525,
+        "min_clearance_mm": 0.1525,
+        "min_copper_edge_mm": 0.0,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "resonant-converter",
+      "file": "real/resonant-converter.kicad_pcb",
+      "project_file": "real/resonant-converter.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "Dominik-Workshop/resonant-converter",
+        "commit": "dd08ace2602f07083dec4cfe3712d73b3dce8998",
+        "url": "https://github.com/Dominik-Workshop/resonant-converter",
+        "upstream_path": "pcb/resonant-converter.kicad_pcb",
+        "rules_origin": "pcb/resonant-converter.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 Dominik Pluta",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/resonant-converter-LICENSE.txt"
+      ],
+      "sha256": "23013343202204dd65b778c7c85d1c789c541e49f7dffcc90cac590b9bdcb740",
+      "project_sha256": "80857189f0f95c0506c8d44ba3140242b9de70ac013bd222d691c8970470aa77",
+      "geometry_hash": "f1b0fcd4eb524114fce465db06d11a1df5f43309ec5175da7ca97dfb663b3c23",
+      "strata": {
+        "layer_count": "4L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "resonant-converter",
+        "sha256": "23013343202204dd65b778c7c85d1c789c541e49f7dffcc90cac590b9bdcb740",
+        "geometry_hash": "f1b0fcd4eb524114fce465db06d11a1df5f43309ec5175da7ca97dfb663b3c23",
+        "copper_layers": 4,
+        "outline_mm": [
+          55.0,
+          100.0
+        ],
+        "area_cm2": 55.0,
+        "pad_count": 303,
+        "smd_count": 273,
+        "tht_count": 30,
+        "smd_ratio": 0.901,
+        "min_pitch_mm": 0.65,
+        "has_bga_like": false,
+        "routable_nets": 52,
+        "estimated_connections": 245,
+        "connections_per_cm2": 4.455,
+        "pads_per_cm2": 5.509
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.1,
+        "min_clearance_mm": 0.1,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default",
+          "GND",
+          "PWR"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "diy-ert",
+      "file": "real/diy-ert.kicad_pcb",
+      "project_file": "real/diy-ert.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "CainPatel/diy-ert",
+        "commit": "f7425dea551603fc01bd6c3bfce7db3e00f26284",
+        "url": "https://github.com/CainPatel/diy-ert",
+        "upstream_path": "hardware/kicad/diy-ert.kicad_pcb",
+        "rules_origin": "hardware/kicad/diy-ert.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Cain Patel",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/diy-ert-LICENSE.txt"
+      ],
+      "sha256": "a4e3558cddbc0f6c57bbca789ee9c2ad5a0dc6c709eeb2fdb1dc1542b32cbc9e",
+      "project_sha256": "62a24be19f48c5de2cd255ab5225ce1f9d1126156b3e10d42d185ab6e91ae199",
+      "geometry_hash": "7e122c5f44d259c1dcc6226f50f3b7db85da4c7c33d5f24308d2f70375d0476b",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "standard-tht",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "diy-ert",
+        "sha256": "a4e3558cddbc0f6c57bbca789ee9c2ad5a0dc6c709eeb2fdb1dc1542b32cbc9e",
+        "geometry_hash": "7e122c5f44d259c1dcc6226f50f3b7db85da4c7c33d5f24308d2f70375d0476b",
+        "copper_layers": 2,
+        "outline_mm": [
+          117.5,
+          127.0
+        ],
+        "area_cm2": 149.225,
+        "pad_count": 297,
+        "smd_count": 0,
+        "tht_count": 297,
+        "smd_ratio": 0.0,
+        "min_pitch_mm": 2.5,
+        "has_bga_like": false,
+        "routable_nets": 64,
+        "estimated_connections": 202,
+        "connections_per_cm2": 1.354,
+        "pads_per_cm2": 1.99
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.15,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.2,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "trailcurrent-tapper",
+      "file": "real/trailcurrent-tapper.kicad_pcb",
+      "project_file": "real/trailcurrent-tapper.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "trailcurrentoss/TrailCurrentTapper",
+        "commit": "6d712082b826e7bce6c6c9ef913df5203d8183e4",
+        "url": "https://github.com/trailcurrentoss/TrailCurrentTapper",
+        "upstream_path": "EDA/trailcurrent-tapper.kicad_pcb",
+        "rules_origin": "EDA/trailcurrent-tapper.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 TrailCurrent Open Source",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/trailcurrent-tapper-LICENSE.txt"
+      ],
+      "sha256": "ed4b73f62c7328637405ecb34d2d322813fb9ba49c46d9ac06f063cca9f5b8dc",
+      "project_sha256": "3ab0beba2d2182c16c69aa06012f5af23fed2438eeb540d205fec338365dae4e",
+      "geometry_hash": "f5fb0c7547c51ac862bad1dfdd278d11ba736b161ff005d0e2d659da9a437cee",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "dense-bga-like",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "trailcurrent-tapper",
+        "sha256": "ed4b73f62c7328637405ecb34d2d322813fb9ba49c46d9ac06f063cca9f5b8dc",
+        "geometry_hash": "f5fb0c7547c51ac862bad1dfdd278d11ba736b161ff005d0e2d659da9a437cee",
+        "copper_layers": 2,
+        "outline_mm": [
+          65.77,
+          113.42
+        ],
+        "area_cm2": 74.596,
+        "pad_count": 192,
+        "smd_count": 140,
+        "tht_count": 52,
+        "smd_ratio": 0.729,
+        "min_pitch_mm": 0.7,
+        "has_bga_like": true,
+        "routable_nets": 43,
+        "estimated_connections": 135,
+        "connections_per_cm2": 1.81,
+        "pads_per_cm2": 2.574
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.0,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "chaos_papagali",
+      "file": "real/chaos_papagali.kicad_pcb",
+      "project_file": "real/chaos_papagali.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "Pakequis/Chaos_papagali",
+        "commit": "06486f0e47d56f5fa3735b676ee68bbd56ce7ee0",
+        "url": "https://github.com/Pakequis/Chaos_papagali",
+        "upstream_path": "hardware-basic/chaos_papagali.kicad_pcb",
+        "rules_origin": "hardware-basic/chaos_papagali.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2024 Rodrigo Feliciano",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/chaos_papagali-LICENSE.txt"
+      ],
+      "sha256": "43ddb4102dfd91b17463827f35f6ebbfd1c528d84ff231ed13fa8d403a99318c",
+      "project_sha256": "d83ccadbb3fcdc324ee8782f6dc80f60f51a21dfbfd949fb48236b193d0de6ac",
+      "geometry_hash": "c9f724fe11176c32c6a5508e2749db73faceec7dd79290d9a8a2c08b535c58a4",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "chaos_papagali",
+        "sha256": "43ddb4102dfd91b17463827f35f6ebbfd1c528d84ff231ed13fa8d403a99318c",
+        "geometry_hash": "c9f724fe11176c32c6a5508e2749db73faceec7dd79290d9a8a2c08b535c58a4",
+        "copper_layers": 2,
+        "outline_mm": [
+          43.69,
+          49.4
+        ],
+        "area_cm2": 21.583,
+        "pad_count": 149,
+        "smd_count": 119,
+        "tht_count": 30,
+        "smd_ratio": 0.799,
+        "min_pitch_mm": 0.43,
+        "has_bga_like": false,
+        "routable_nets": 30,
+        "estimated_connections": 95,
+        "connections_per_cm2": 4.402,
+        "pads_per_cm2": 6.904
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.254,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.508,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "progetto",
+      "file": "real/progetto.kicad_pcb",
+      "project_file": "real/progetto.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "LucaBenzi/orologio-eink",
+        "commit": "a8447701cce4fb25a17e489399a12aa905deef40",
+        "url": "https://github.com/LucaBenzi/orologio-eink",
+        "upstream_path": "pcb/progetto.kicad_pcb",
+        "rules_origin": "pcb/progetto.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Luca Benzi",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/progetto-LICENSE.txt"
+      ],
+      "sha256": "bf89e1b2bf8a96956344fabd6749b6256023947254f4ae2c377ffcc0a5de2094",
+      "project_sha256": "7ec307550f8889743d66d5293759640abefbf98d6777c1db9a25ab6f725d9095",
+      "geometry_hash": "e2a0574105f72c2e4e4077ed760e64e178a8be1b38bd13ce84728677803f1450",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "dense-bga-like",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "progetto",
+        "sha256": "bf89e1b2bf8a96956344fabd6749b6256023947254f4ae2c377ffcc0a5de2094",
+        "geometry_hash": "e2a0574105f72c2e4e4077ed760e64e178a8be1b38bd13ce84728677803f1450",
+        "copper_layers": 2,
+        "outline_mm": [
+          53.8,
+          105.79
+        ],
+        "area_cm2": 56.915,
+        "pad_count": 211,
+        "smd_count": 193,
+        "tht_count": 18,
+        "smd_ratio": 0.915,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": true,
+        "routable_nets": 36,
+        "estimated_connections": 156,
+        "connections_per_cm2": 2.741,
+        "pads_per_cm2": 3.707
+      },
+      "rules": {
+        "track_width_mm": 0.25,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.15,
+        "min_clearance_mm": 0.15,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default",
+          "Charge",
+          "Power",
+          "USB"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "skibidi-usb-c-hub",
+      "file": "real/skibidi-usb-c-hub.kicad_pcb",
+      "project_file": "real/skibidi-usb-c-hub.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "tobycm/skibidi-usb-c-hub",
+        "commit": "819d9cfaea9ac401aab6c65cea73a54f9b670b7c",
+        "url": "https://github.com/tobycm/skibidi-usb-c-hub",
+        "upstream_path": "pcb/skibidi-usb-c-hub.kicad_pcb",
+        "rules_origin": "pcb/skibidi-usb-c-hub.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Toby Cm",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/skibidi-usb-c-hub-LICENSE.txt"
+      ],
+      "sha256": "437aba6913ee45d07e07652f7e05accde0d7c1474d821205768d3039767712f0",
+      "project_sha256": "acf844dcb257b5bc4496b038fb4e4a7f7a2a59e272d21e48b339d304e01a8241",
+      "geometry_hash": "4be1e4845745ce44b6df10f8e9256aa2beb8b3d8f31c2e3bae05f351d3994023",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "skibidi-usb-c-hub",
+        "sha256": "437aba6913ee45d07e07652f7e05accde0d7c1474d821205768d3039767712f0",
+        "geometry_hash": "4be1e4845745ce44b6df10f8e9256aa2beb8b3d8f31c2e3bae05f351d3994023",
+        "copper_layers": 2,
+        "outline_mm": [
+          17.5,
+          40.0
+        ],
+        "area_cm2": 7.0,
+        "pad_count": 134,
+        "smd_count": 102,
+        "tht_count": 32,
+        "smd_ratio": 0.761,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": false,
+        "routable_nets": 23,
+        "estimated_connections": 89,
+        "connections_per_cm2": 12.714,
+        "pads_per_cm2": 19.143
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.1,
+        "via_diameter_mm": 0.45,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.1,
+        "min_clearance_mm": 0.1,
+        "min_copper_edge_mm": 0.3,
+        "net_classes": [
+          "Default",
+          "QSPI",
+          "USB 2.0"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "raspberry-pi-power-hub",
+      "file": "real/raspberry-pi-power-hub.kicad_pcb",
+      "project_file": "real/raspberry-pi-power-hub.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "tobycm/raspberry-pi-power-hub",
+        "commit": "eadf16ea1abc010b072bb075355074f37dc29b32",
+        "url": "https://github.com/tobycm/raspberry-pi-power-hub",
+        "upstream_path": "raspberry-pi-power-hub.kicad_pcb",
+        "rules_origin": "raspberry-pi-power-hub.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 Toby Cm",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/raspberry-pi-power-hub-LICENSE.txt"
+      ],
+      "sha256": "2aba71990f8972890fa4fe3094439da817460baa46a11506b7c39347f7fc8440",
+      "project_sha256": "accee0286e11bfb1927fd462680d9a990f98cc63cbfba2e30adbc88221c66534",
+      "geometry_hash": "9ca7c41b59dad3d1cee47834c5c1821be0e77e624e0456283548cd82e4fdce4e",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "raspberry-pi-power-hub",
+        "sha256": "2aba71990f8972890fa4fe3094439da817460baa46a11506b7c39347f7fc8440",
+        "geometry_hash": "9ca7c41b59dad3d1cee47834c5c1821be0e77e624e0456283548cd82e4fdce4e",
+        "copper_layers": 2,
+        "outline_mm": [
+          27.0,
+          39.0
+        ],
+        "area_cm2": 10.53,
+        "pad_count": 279,
+        "smd_count": 257,
+        "tht_count": 22,
+        "smd_ratio": 0.921,
+        "min_pitch_mm": 0.4,
+        "has_bga_like": false,
+        "routable_nets": 69,
+        "estimated_connections": 186,
+        "connections_per_cm2": 17.664,
+        "pads_per_cm2": 26.496
+      },
+      "rules": {
+        "track_width_mm": 0.1,
+        "clearance_mm": 0.1,
+        "via_diameter_mm": 0.45,
+        "via_drill_mm": 0.2,
+        "min_track_width_mm": 0.1,
+        "min_clearance_mm": 0.1,
+        "min_copper_edge_mm": 0.3,
+        "net_classes": [
+          "Default",
+          "USB"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "stm32c5-evaluation-board",
+      "file": "real/stm32c5-evaluation-board.kicad_pcb",
+      "project_file": "real/stm32c5-evaluation-board.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "tenko/STM32C5-eval-board",
+        "commit": "321b54b9521cf25dcadac57d41983eb8746d7729",
+        "url": "https://github.com/tenko/STM32C5-eval-board",
+        "upstream_path": "stm32c5-evaluation-board.kicad_pcb",
+        "rules_origin": "stm32c5-evaluation-board.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Runar Tenfjord",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/stm32c5-evaluation-board-LICENSE.txt"
+      ],
+      "sha256": "be3cb18da29cde07e02c6794b4711178c5070bdb74cb1ac8d230f13ef8441fab",
+      "project_sha256": "14eae6c9df1291bdd3e6b0c2047b304cd0217f08f4afa7831e1fe24b0b06eabb",
+      "geometry_hash": "ffaf85e754fa2cbb44c803887296f1a0d23c3e4c694b914984b997b221002027",
+      "strata": {
+        "layer_count": "4L",
+        "density": "high",
+        "pad_access": "dense-bga-like",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "stm32c5-evaluation-board",
+        "sha256": "be3cb18da29cde07e02c6794b4711178c5070bdb74cb1ac8d230f13ef8441fab",
+        "geometry_hash": "ffaf85e754fa2cbb44c803887296f1a0d23c3e4c694b914984b997b221002027",
+        "copper_layers": 4,
+        "outline_mm": [
+          20.0,
+          53.5
+        ],
+        "area_cm2": 10.7,
+        "pad_count": 197,
+        "smd_count": 156,
+        "tht_count": 41,
+        "smd_ratio": 0.792,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": true,
+        "routable_nets": 54,
+        "estimated_connections": 135,
+        "connections_per_cm2": 12.617,
+        "pads_per_cm2": 18.411
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.15,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.15,
+        "min_clearance_mm": 0.15,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default",
+          "GND",
+          "PWR",
+          "SWD",
+          "USB",
+          "XTAL"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "HW_Radar",
+      "file": "real/HW_Radar.kicad_pcb",
+      "project_file": "real/HW_Radar.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "DennisRathgeb/doppler-radar-detector",
+        "commit": "3da2c4d56ded705e37df0381e348aa455e786d04",
+        "url": "https://github.com/DennisRathgeb/doppler-radar-detector",
+        "upstream_path": "hardware/kicad/HW_Radar_V3/HW_Radar.kicad_pcb",
+        "rules_origin": "hardware/kicad/HW_Radar_V3/HW_Radar.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 Dennis Rathgeb, Bryan Uhlmann, Benjamin Tschopp",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/HW_Radar-LICENSE.txt"
+      ],
+      "sha256": "3ca3f7eca060e3e795d37ef388f3e1b64df5f443fe2adfd807a91a76424952d3",
+      "project_sha256": "b3dfe6dbb7f18e0e3662970c49a7fb16cda0d1ede29675d5aadfe02607a31d2d",
+      "geometry_hash": "7c1f508f1edcccbd96e8642d812d572eaa18445d54bc5e9a7a8368ad165c057a",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "dense-bga-like",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "HW_Radar",
+        "sha256": "3ca3f7eca060e3e795d37ef388f3e1b64df5f443fe2adfd807a91a76424952d3",
+        "geometry_hash": "7c1f508f1edcccbd96e8642d812d572eaa18445d54bc5e9a7a8368ad165c057a",
+        "copper_layers": 2,
+        "outline_mm": [
+          66.0,
+          119.3
+        ],
+        "area_cm2": 78.738,
+        "pad_count": 446,
+        "smd_count": 283,
+        "tht_count": 163,
+        "smd_ratio": 0.635,
+        "min_pitch_mm": 0.5,
+        "has_bga_like": true,
+        "routable_nets": 68,
+        "estimated_connections": 241,
+        "connections_per_cm2": 3.061,
+        "pads_per_cm2": 5.664
+      },
+      "rules": {
+        "track_width_mm": 0.5,
+        "clearance_mm": 0.25,
+        "via_diameter_mm": 1.0,
+        "via_drill_mm": 0.5,
+        "min_track_width_mm": 0.25,
+        "min_clearance_mm": 0.25,
+        "min_copper_edge_mm": 0.25,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "esp-led-dimmer",
+      "file": "real/esp-led-dimmer.kicad_pcb",
+      "project_file": "real/esp-led-dimmer.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "julianschuler/esp-led-dimmer",
+        "commit": "60787dadfa8e9e696bc7d517770843c9a09ba53f",
+        "url": "https://github.com/julianschuler/esp-led-dimmer",
+        "upstream_path": "pcb/esp-led-dimmer.kicad_pcb",
+        "rules_origin": "pcb/esp-led-dimmer.kicad_pro",
+        "licence_path": "LICENSE.txt"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2025 Julian Schuler",
+      "licence_basis": "Upstream LICENSE.txt at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/esp-led-dimmer-LICENSE.txt"
+      ],
+      "sha256": "63319f14bb689a2671237e6aa425484e2df1a32a4df7873205946ae1d4b64cf9",
+      "project_sha256": "21b68697e579b761f00c62e09a6d1804581bb411448db7a357f27df1efbba7a8",
+      "geometry_hash": "ea34c2918d76699d263ebe37c3196602380362439278e2d88e2360f4c5961d30",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "esp-led-dimmer",
+        "sha256": "63319f14bb689a2671237e6aa425484e2df1a32a4df7873205946ae1d4b64cf9",
+        "geometry_hash": "ea34c2918d76699d263ebe37c3196602380362439278e2d88e2360f4c5961d30",
+        "copper_layers": 2,
+        "outline_mm": [
+          22.5,
+          33.5
+        ],
+        "area_cm2": 7.537,
+        "pad_count": 54,
+        "smd_count": 31,
+        "tht_count": 23,
+        "smd_ratio": 0.574,
+        "min_pitch_mm": 0.849,
+        "has_bga_like": false,
+        "routable_nets": 10,
+        "estimated_connections": 38,
+        "connections_per_cm2": 5.042,
+        "pads_per_cm2": 7.165
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.0,
+        "min_clearance_mm": 0.0,
+        "min_copper_edge_mm": 0.5,
+        "net_classes": [
+          "Default",
+          "Power"
+        ]
+      },
+      "placement_frozen": true
+    },
+    {
+      "board": "sht45-qt",
+      "file": "real/sht45-qt.kicad_pcb",
+      "project_file": "real/sht45-qt.kicad_pro",
+      "origin": "real",
+      "source": {
+        "suite": "GitHub",
+        "upstream_repo": "FrancoSpitale/sht45-qt",
+        "commit": "1bc695d2daca00fdaf9f064a13e1a7bcd721439c",
+        "url": "https://github.com/FrancoSpitale/sht45-qt",
+        "upstream_path": "hardware/sht45-qt.kicad_pcb",
+        "rules_origin": "hardware/sht45-qt.kicad_pro",
+        "licence_path": "LICENSE"
+      },
+      "licence": "MIT",
+      "copyright": "Copyright (c) 2026 Franco Spitale",
+      "licence_basis": "Upstream LICENSE at the same commit, verified on 2026-12-28 and copied verbatim.",
+      "licence_files": [
+        "licences/sht45-qt-LICENSE.txt"
+      ],
+      "sha256": "d898d33d4fe3718ea3ad02a6395c3a4dc13533bc201875333208b35105e8d1a0",
+      "project_sha256": "d2f9f928214050013ed84085d53bc1dd6d9024a74cb6a545dac518bc47db9297",
+      "geometry_hash": "6571276d5b55cceb6e2a82bebd3867999e37776b77fbdbed984c917966a2f32d",
+      "strata": {
+        "layer_count": "2L",
+        "density": "high",
+        "pad_access": "fine-pitch-smd",
+        "origin": "real"
+      },
+      "metrics": {
+        "board": "sht45-qt",
+        "sha256": "d898d33d4fe3718ea3ad02a6395c3a4dc13533bc201875333208b35105e8d1a0",
+        "geometry_hash": "6571276d5b55cceb6e2a82bebd3867999e37776b77fbdbed984c917966a2f32d",
+        "copper_layers": 2,
+        "outline_mm": [
+          20.32,
+          25.4
+        ],
+        "area_cm2": 5.161,
+        "pad_count": 28,
+        "smd_count": 24,
+        "tht_count": 4,
+        "smd_ratio": 0.857,
+        "min_pitch_mm": 0.8,
+        "has_bga_like": false,
+        "routable_nets": 5,
+        "estimated_connections": 19,
+        "connections_per_cm2": 3.681,
+        "pads_per_cm2": 5.425
+      },
+      "rules": {
+        "track_width_mm": 0.2,
+        "clearance_mm": 0.2,
+        "via_diameter_mm": 0.6,
+        "via_drill_mm": 0.3,
+        "min_track_width_mm": 0.15,
+        "min_clearance_mm": 0.15,
+        "min_copper_edge_mm": 0.25,
+        "net_classes": [
+          "Default"
+        ]
+      },
+      "placement_frozen": true
+    }
+  ],
+  "exclusions": [
+    {
+      "category": "prior_use",
+      "reason": "Exclude prior corpus and benchmark identities by name, upstream repository and SHA-256. Exclude repeated geometry and near duplicates against the public suites. Compare the first sealed set by recorded identities and geometry hashes only."
+    },
+    {
+      "category": "licence",
+      "reason": "Require an upstream MIT licence for the board and a project file from the same commit."
+    }
+  ]
+}

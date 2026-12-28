@@ -292,6 +292,7 @@ class Adapter(unittest.TestCase):
         rows = eb.manifest(self.work, "pcbworld")
         self.assertEqual([r["sealed"] for r in rows if "sealed" in r], ["tepmachcha"])
         self.assertEqual(eb.sealed_board("festlv/mavbridge@abc/board.kicad_pcb"), "mavbridge")
+        self.assertEqual(eb.sealed_board("https://github.com/devnithw/stm32-devboard"), "stm32_board")
         self.assertIsNone(eb.sealed_board("festlv/other@abc/board.kicad_pcb"))
 
         self.write("pcbench/PCBs/easy0/processed.kicad_pcb", "board")
