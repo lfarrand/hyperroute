@@ -2223,7 +2223,7 @@ item's work can be done on a cloud machine.
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 210, 403, 404 | in progress |
 | 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | done 2026-12-25 |
 | 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | done 2026-12-26 |
-| 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
+| 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | done 2026-12-28 |
 | 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | done 2026-12-26 |
 | 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/interface_diff.py, tools/review_record.py, tools/review_record.schema.json, tests | 198, 199, 277 | done 2026-12-26 |
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | done 2026-12-26 |
@@ -2373,43 +2373,43 @@ item's work can be done on a cloud machine.
 | 555 | Use measured capacitor impedance in the rail sweep | CI, PC | pdn_impedance, part_data, tests | 343, 407 | done 2026-12-28 |
 | 556 | Calculate ripple loss and temperature rise for each ceramic capacitor | CI, PC | pdn_impedance, passive_ratings, thermal_dc, tests | 45, 342, 555 | done 2026-12-28 |
 | 557 | Trace a net or sheet through local Git history | CI | tools/visual_report.py, tools/review_anchors.py, tests | 321, 412, 413, 454, 523 | done 2026-12-28 |
-| 558 | Define a versioned 3D EM cutout, stackup and port contract | CI | pex_extract, kicad_pcb, live_view, CLI, tests | 65, 164, 326, 403 | in progress |
-| 559 | Check mesh quality, passivity and refinement convergence on 3D EM runs | CI | tools, audit_report, tests | 558 | open |
+| 558 | Define a versioned 3D EM cutout, stackup and port contract | CI | pex_extract, kicad_pcb, live_view, CLI, tests | 65, 164, 326, 403 | done 2026-12-28 |
+| 559 | Check mesh quality, passivity and refinement convergence on 3D EM runs | CI | tools, audit_report, tests | 558 | done 2026-12-28 |
 | 560 | Connect local 3D FEM field solving through AWS Palace | CI, PC | tools, CLI, live_view, tests | 286, 558, 559 | open |
 | 561 | Connect local 3D FDTD field solving through openEMS | CI, PC | tools, CLI, live_view, tests | 286, 558, 559 | open |
 | 562 | Extract 3D quasi-static R/L and AC current density with PyPEEC | CI, PC | commutation_loop, tools, live_view, tests | 196, 286, 307, 558, 559 | open |
 | 563 | Convert multiport field responses into passive SPICE macromodels | CI | pex_extract, spice_sim, tools, tests | 403, 404, 558, 559 | open |
 | 564 | Run coupled switching-stress sweeps with assumption sensitivity bands | CI | commutation_loop, spice_sim, audit_report, tools, tests | 193, 196, 404, 478, 563 | open |
-| 565 | Classify simulation regime and estimate sweep compute budget | CI | board_audit, audit_report, CLI, tests | 196, 403, 404, 558 | open |
+| 565 | Classify simulation regime and estimate sweep compute budget | CI | board_audit, audit_report, CLI, tests | 196, 403, 404, 558 | done 2026-12-28 |
 | 566 | Build a part-by-physics verification matrix with error bands and safe bench plans | CI | audit_report, spice_sim, tools, tests | 277, 286, 404, 481 | done 2026-12-28 |
-| 567 | Audit and size reference-plane cutouts under high-speed pads | CI | board_audit, audit_report, CLI, tests | 191, 312, 326, 341, 558 | open |
+| 567 | Audit and size reference-plane cutouts under high-speed pads | CI | board_audit, audit_report, CLI, tests | 191, 312, 326, 341, 558 | done 2026-12-28 |
 | 568 | Add open-hardware EM and switching-loop validation fixtures | CI, PC | tools, tests | 559, 560, 561, 562, 563, 564 | open |
 | 569 | Check the total uncoupled length of a pair against the KiCad rule | CI, PC | diff_pair_inspector, native_plan, diff_pair_router, tests | 58, 90, 368, 374, 447 | done 2026-12-28 |
-| 570 | Round both legs of a differential pair about one center | CI, PC | diff_pair_router, diff_pair_inspector, kicad_pcb, verify, tests | 57, 90, 243, 368, 569 | open |
-| 571 | Match data paths to a strobe with a signed offset | CI, PC | length_match, routing_plan, native_plan, tests | 60, 69, 312, 366, 569 | open |
+| 570 | Round both legs of a differential pair about one center | CI, PC | diff_pair_router, diff_pair_inspector, kicad_pcb, verify, tests | 57, 90, 243, 368, 569 | done 2026-12-28 |
+| 571 | Match data paths to a strobe with a signed offset | CI, PC | length_match, routing_plan, native_plan, tests | 60, 69, 312, 366, 569 | done 2026-12-28 |
 | 572 | Solve large linear circuits with sparse CPU factors | CI, PC | spice_sim, tests | 403, 404 | done 2026-12-28 |
-| 573 | Check Apple Accelerate against the portable circuit solver | CI, Mac | spice_sim, CMake, tests | 572 | open |
+| 573 | Check Apple Accelerate against the portable circuit solver | CI, Mac | spice_sim, CMake, tests | 572 | in progress |
 | 574 | Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects | CI, PC | board, via_spans, verify, tests | 66 | done 2026-12-28 |
 | 575 | Harden length matching rules, arcs, auto-discovery, junctions and CLI reports | CI, PC | length_match, cli, tests | 69, 366 | done 2026-12-28 |
 | 576 | Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps | CI, PC | existing, obstacles, tests | 65 | done 2026-12-28 |
 | 577 | Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring | CI, PC | bus_guidance, tests | 70 | done 2026-12-28 |
 | 578 | Harden declarative routing-plan static checks, zone contacts and plugin settings | CI, PC | routing_plan, tests | 72 | done 2026-12-28 |
 | 579 | Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization | CI, PC | conflict_sat, tests | 82 | done 2026-12-28 |
-| 580 | Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases | CI, PC | heuristic, router_search, ccd_domains, scheduler, router_negotiate, router_cleanup, tests | 79, 80, 87 | open |
+| 580 | Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases | CI, PC | heuristic, router_search, ccd_domains, scheduler, router_negotiate, router_cleanup, tests | 79, 80, 87 | done 2026-12-28 |
 | 581 | Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation | CI, PC | live_view, live_view_3d, router, router_negotiate, tests | 85, 378 | done 2026-12-28 |
 | 582 | Fix offset-pad teardrop origins and native round-trip parity checks | CI, PC | teardrops, dru_rules, native_roundtrip_check, tests | 65, 71 | done 2026-12-28 |
 | 583 | Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding | CI, PC | CMakeLists, sexpr, kicad_roundtrip, tests | 32, 37 | done 2026-12-28 |
 | 584 | Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI | CI, Mac | CMakeLists, ci.yml, release.yml, clang_tidy_db, gui_app, gui_icon | 146, 535 | done 2026-12-28 |
 | 585 | Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards | PC, CI | bench/corpus/complex, bench/history, docs/BENCHMARKS.md, tools/bench.py | 25, 132 | done 2026-12-28 |
 | 586 | Reuse approved circuit examples across local projects | CI | review records, design queries, tests | 286, 409, 412 | done 2026-12-28 |
-| 587 | Explain a circuit match with an offline local language model | CI, PC | local helper, selection view, tests | 286, 409, 441, 586 | open |
+| 587 | Explain a circuit match with an offline local language model | CI, PC | local helper, selection view, tests | 286, 409, 441, 586 | in progress |
 | 588 | Check local model updates on independent circuit projects | CI, PC | local model, evaluation, tests | 134, 286, 586, 587 | open |
 | 589 | Check Core ML for local circuit advice on Apple silicon | CI, Mac | local helper, Core ML, tests | 286, 296, 587 | open |
-| 590 | Measure changes in sparse circuit matrices across a sweep | CI, PC | spice_sim, tests | 404, 513, 572 | open |
-| 591 | Fix three remaining PR #220 routing-plan report and serialization defects | CI | routing_plan, tests | 578 | open |
-| 592 | Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing | CI, PC | dru_rules, kicad_roundtrip, router, tests | 585 | open |
-| 593 | Preserve concave custom-pad outlines and check terminal contact against actual copper | CI, PC | kicad_noswig, dsn_reader, existing, verify, tests | 585 | open |
-| 594 | Apply board edge clearance to non-plated slots during export and verification | CI, PC | kicad_noswig, kicad_roundtrip, obstacles, verify, tests | 585 | open |
+| 590 | Measure changes in sparse circuit matrices across a sweep | CI, PC | spice_sim, tests | 404, 513, 572 | done 2026-12-28 |
+| 591 | Fix three remaining PR #220 routing-plan report and serialization defects | CI | routing_plan, tests | 578 | done 2026-12-28 |
+| 592 | Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing | CI, PC | dru_rules, kicad_roundtrip, router, tests | 585 | done 2026-12-28 |
+| 593 | Preserve concave custom-pad outlines and check terminal contact against actual copper | CI, PC | kicad_noswig, dsn_reader, existing, verify, tests | 585 | done 2026-12-28 |
+| 594 | Apply board edge clearance to non-plated slots during export and verification | CI, PC | kicad_noswig, kicad_roundtrip, obstacles, verify, tests | 585 | done 2026-12-28 |
 
 ### Order of work
 
@@ -2776,7 +2776,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 12. **Wave 12.** Delay, dense views and repair.
     <!-- 408 -->
-    - **408** Support first-class named xSignals through series passives and differential pairs.
     <!-- 465 -->
     <!-- 467 -->
     <!-- 485 -->
@@ -2795,26 +2794,22 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 548 -->
     <!-- 569 -->
 
-14. **Wave 14.** Rule limits, attached tracks and schematic preflight.
+14. **Wave 14.** Rule limits, attached tracks and schematic preflight. No open items.
     <!-- 499 -->
     <!-- 504 -->
     <!-- 512 -->
     <!-- 570 -->
-    - **570** Round both legs of a differential pair about one center (follows 569).
 
 15. **Wave 15.** Group editing, conflict drafts and the version hold.
     <!-- 473 -->
     <!-- 502 -->
     <!-- 571 -->
-    - **571** Match data paths to a strobe with a signed offset (follows 569).
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked; follows 311).
 
 16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification.
     <!-- 558 -->
-    - **558** Define a versioned 3D EM cutout, stackup and port contract (in progress).
     <!-- 559 -->
-    - **559** Check mesh quality, passivity and refinement convergence on 3D EM runs (follows 558).
     <!-- 560 -->
     - **560** Connect local 3D FEM field solving through AWS Palace (follows 558, 559).
     <!-- 561 -->
@@ -2826,19 +2821,17 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 564 -->
     - **564** Run coupled switching-stress sweeps with assumption sensitivity bands (follows 478, 563).
     <!-- 565 -->
-    - **565** Classify simulation regime and estimate sweep compute budget (follows 558).
     <!-- 566 -->
     <!-- 567 -->
-    - **567** Audit and size reference-plane cutouts under high-speed pads (follows 558).
     <!-- 568 -->
     - **568** Add open-hardware EM and switching-loop validation fixtures (follows 559, 560, 561, 562, 563, 564).
 
 17. **Wave 17.** Sparse CPU factors for linear circuits.
     <!-- 572 -->
     <!-- 573 -->
-    - **573** Check Apple Accelerate against the portable circuit solver (follows 572).
+    - **573** Check Apple Accelerate against the portable circuit solver (in progress; follows 572).
 
-18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline.
+18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline. No open items.
     <!-- 574 -->
     <!-- 575 -->
     <!-- 576 -->
@@ -2846,31 +2839,25 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 578 -->
     <!-- 579 -->
     <!-- 580 -->
-    - **580** Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases.
     <!-- 581 -->
     <!-- 582 -->
     <!-- 583 -->
     <!-- 584 -->
     <!-- 585 -->
     <!-- 591 -->
-    - **591** Fix three remaining PR #220 routing-plan report and serialization defects (follows 578).
     <!-- 592 -->
-    - **592** Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing (follows 585).
     <!-- 593 -->
-    - **593** Preserve concave custom-pad outlines and check terminal contact against actual copper (follows 585).
     <!-- 594 -->
-    - **594** Apply board edge clearance to non-plated slots during export and verification (follows 585).
 
 19. **Wave 19.** Local circuit advice and sparse circuit diagnostics.
     <!-- 586 -->
     <!-- 587 -->
-    - **587** Explain a circuit match with an offline local language model (follows 409, 441, 586).
+    - **587** Explain a circuit match with an offline local language model (in progress; follows 409, 441, 586).
     <!-- 588 -->
     - **588** Check local model updates on independent circuit projects (follows 586, 587).
     <!-- 589 -->
     - **589** Check Core ML for local circuit advice on Apple silicon (follows 296, 587).
     <!-- 590 -->
-    - **590** Measure changes in sparse circuit matrices across a sweep (follows 513, 572).
 
 <!-- plan_graph: end order -->
 
@@ -2919,7 +2906,6 @@ flowchart LR
     %% 95
     i95["95 Large-board compute and memory scaling follow-ups (in progress)"]
     %% 580
-    i580["580 Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases"]
   end
   %% Lane: Completion
   subgraph completion ["Lane: Completion"]
@@ -3068,9 +3054,8 @@ flowchart LR
     %% 478
     %% 572
     %% 573
-    i573["573 Check Apple Accelerate against the portable circuit solver"]
+    i573["573 Check Apple Accelerate against the portable circuit solver (in progress)"]
     %% 590
-    i590["590 Measure changes in sparse circuit matrices across a sweep"]
   end
   %% Lane: Capacitor loss
     %% 555
@@ -3172,19 +3157,14 @@ flowchart LR
     %% 542
     %% 515
   %% Lane: Timing and shape
-  subgraph timing_and_shape ["Lane: Timing and shape"]
     %% 497
     %% 496
     %% 534
     %% 408
-    i408["408 Support first-class named xSignals through series passives and differential pairs"]
     %% 569
     %% 570
-    i570["570 Round both legs of a differential pair about one center"]
     %% 571
-    i571["571 Match data paths to a strobe with a signed offset"]
     %% 575
-  end
   %% Lane: Areas and fills
     %% 426
     %% 424
@@ -3328,9 +3308,7 @@ flowchart LR
   %% Lane: 3D EM external solvers
   subgraph 3d_em_external_solvers ["Lane: 3D EM external solvers"]
     %% 558
-    i558["558 Define a versioned 3D EM cutout, stackup and port contract (in progress)"]
     %% 559
-    i559["559 Check mesh quality, passivity and refinement convergence on 3D EM runs"]
     %% 560
     i560["560 Connect local 3D FEM field solving through AWS Palace"]
     %% 561
@@ -3342,10 +3320,8 @@ flowchart LR
     %% 564
     i564["564 Run coupled switching-stress sweeps with assumption sensitivity bands"]
     %% 565
-    i565["565 Classify simulation regime and estimate sweep compute budget"]
     %% 566
     %% 567
-    i567["567 Audit and size reference-plane cutouts under high-speed pads"]
     %% 568
     i568["568 Add open-hardware EM and switching-loop validation fixtures"]
   end
@@ -3353,23 +3329,17 @@ flowchart LR
   subgraph local_circuit_advice ["Lane: Local circuit advice"]
     %% 586
     %% 587
-    i587["587 Explain a circuit match with an offline local language model"]
+    i587["587 Explain a circuit match with an offline local language model (in progress)"]
     %% 588
     i588["588 Check local model updates on independent circuit projects"]
     %% 589
     i589["589 Check Core ML for local circuit advice on Apple silicon"]
   end
   %% Lane: Complex-board DRC follow-ups
-  subgraph complex_board_drc_follow_ups ["Lane: Complex-board DRC follow-ups"]
     %% 591
-    i591["591 Fix three remaining PR #35;220 routing-plan report and serialization defects"]
     %% 592
-    i592["592 Enforce or refuse complex-board .kicad_dru custom rules in DSN routing"]
     %% 593
-    i593["593 Preserve concave custom-pad outlines and check terminal contact against actual copper"]
     %% 594
-    i594["594 Apply board edge clearance to non-plated slots during export and verification"]
-  end
   %% Boards, editor, power, release and demos
     %% 144
     %% 234
@@ -3716,33 +3686,21 @@ flowchart LR
   %% 557 follows 454
   %% 557 follows 523
   %% 559 follows 558
-  i558 --> i559
   %% 560 follows 558
-  i558 --> i560
   %% 560 follows 559
-  i559 --> i560
   %% 561 follows 558
-  i558 --> i561
   %% 561 follows 559
-  i559 --> i561
   %% 562 follows 558
-  i558 --> i562
   %% 562 follows 559
-  i559 --> i562
   %% 563 follows 558
-  i558 --> i563
   %% 563 follows 559
-  i559 --> i563
   %% 564 follows 478
   %% 564 follows 563
   i563 --> i564
   %% 565 follows 558
-  i558 --> i565
   %% 566 follows 481
   %% 567 follows 558
-  i558 --> i567
   %% 568 follows 559
-  i559 --> i568
   %% 568 follows 560
   i560 --> i568
   %% 568 follows 561
@@ -19725,7 +19683,7 @@ The tests check numerical convergence on each circuit. They do not establish mes
 
 ### 408. Support first-class named xSignals through series passives and differential pairs
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** Item 141 enforces single-net pin-pair topology and delay, item 189 audits differential channels, item 312 adds physical stackup delay, and `src/length_match.cpp` already chains across two-pin series passives during tuning. These paths are implicit and temporary. Engineers cannot define, inspect, route, tune and audit first-class named `xSignal` pin-to-pin paths (such as a DDR byte lane or high-speed differential link passing through AC-coupling capacitors or series termination resistors) as persistent design objects.
 
@@ -22948,9 +22906,9 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 
 ### 558. Define a versioned 3D EM cutout, stackup and port contract
 
-**Status:** in progress
+**Status:** done 2026-12-28
 
-**Progress (2026-12-28).** Added `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` versioned `kr.em3d.cutout` exporter (`96.09%` coverage). CLI `--em-cutout` and viewer overlay remain open.
+**Result (2026-12-28).** Completed `--em-cutout` CLI parsing, option documentation, `gui_options.cpp` registration, and the shared offline HTML / live viewer 2D/3D overlay in `src/cli.cpp` and `src/live_view.cpp` on top of `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp`.
 
 **Why.** Item 403 models 2D quasi-TEM traces and axisymmetric vias only, while whole-board 3D EM solves take hours to core-weeks. Routine local 3D field solving needs a solver-neutral, hashable local cutout contract that preserves real copper polygons, filled zones, cutouts, vias, stackup dielectrics and explicit return conductors.
 
@@ -22970,7 +22928,7 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 
 ### 559. Check mesh quality, passivity and refinement convergence on 3D EM runs
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** A single coarse 3D EM run can produce a precise-looking inductance or S-parameter that shifts materially on mesh refinement or violates physical passivity and reciprocity.
 
@@ -23085,7 +23043,7 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 
 ### 565. Classify simulation regime and estimate sweep compute budget
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** Note 91 shows that circuit solves take seconds, one 3D cutout takes 17 to 77 minutes, and a 1,000-point 3D parameter sweep takes 11.7 days unless swept on the circuit side or narrowed first. Engineers need deterministic triage before launching expensive solves.
 
@@ -23125,7 +23083,7 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 
 ### 567. Audit and size reference-plane cutouts under high-speed pads
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** Note 1 (`ground-cut`, 327 `openEMS` runs) shows that on thin-dielectric boards (`H ~ 0.10 mm`), high-speed differential connector, choke and 0402/0201 pads wider than their controlled-impedance traces create capacitive impedance dips (`-5.6%`), while an oversized reference-plane cutout (`+0.2 mm`) overshoots `+5.8%` and an off-center cutout leaks common-mode noise. HyperRoute audits accidental plane slots (item 191) and plane edges (item 341) but not intentional pad ground cutouts.
 
@@ -23198,7 +23156,7 @@ Show that an explicit run limit cannot suppress the KiCad rule. Keep the default
 
 ### 570. Round both legs of a differential pair about one center
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** Item 243 skips pairs. Two separate fillets can change the gap through a bend.
 Item 496 shortens individual routes and protects pairs. Neither operation makes a common bend.
@@ -23220,7 +23178,7 @@ Keep the default output identical on all 29 boards.
 
 ### 571. Match data paths to a strobe with a signed offset
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** Item 69 sets a numeric target or uses the longest member.
 Item 408 names paths and their limits. Neither expresses a data window that moves with the measured strobe.
@@ -23287,7 +23245,9 @@ Repeated portable reports agree byte for byte across thread counts on Linux, Win
 
 ### 573. Check Apple Accelerate against the portable circuit solver
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-28).** Added optional `KR_SPICE_ACCELERATE` comparison harness (`src/sparse_lu_accelerate.{hpp,cpp}`, `tests/test_sparse_lu_accelerate.cpp`, `97.00%` portable coverage) verified against macOS 15.5 and 26.0 SDK headers. Native Apple Silicon M5 Max A/B timing measurement remains open.
 
 **Why.** Apple supplies sparse LU for general circuits. Its thread use, fill and pivot choices can change with the system release.
 The portable solver gives a reference on the same Mac without a GPU requirement.
@@ -23426,7 +23386,7 @@ Every item below tracks verified live defects or uncompleted checks that are not
 
 ### 580. Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Why.** Twenty unresolved review threads across [PR #211](https://github.com/lfarrand/hyperroute/pull/211), [PR #213](https://github.com/lfarrand/hyperroute/pull/213) and [PR #226](https://github.com/lfarrand/hyperroute/pull/226) remain unaddressed in `src/heuristic.hpp`, `src/router_search.cpp`, `src/ccd_domains.cpp`, `src/scheduler.hpp`, `src/router_negotiate.cpp` and `src/router_cleanup.cpp`.
 
@@ -23549,7 +23509,9 @@ The library changes no design file, default report or route.
 
 ### 587. Explain a circuit match with an offline local language model
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-28).** Added verified offline helper contract, approved manifest/license/SHA-256 checks, private-pipe subprocess boundary, and CPU reference model (`tools/local_circuit_llm.py`, `tests/python/test_local_circuit_llm.py`, `98%` coverage). Real local LLM weights and item 441 C++ selection-view integration remain open.
 
 **Depends on.** 286, 409, 441, 586.
 
@@ -23646,7 +23608,7 @@ Make no speed claim for Core ML under the Metal exception in decision 48.
 
 ### 590. Measure changes in sparse circuit matrices across a sweep
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Depends on.** 404, 513, 572.
 
@@ -23681,7 +23643,7 @@ Default reports, solutions and verdicts stay identical. Record the evidence for 
 Keep factor updates and mixed precision out of the production path.
 ### 591. Fix three remaining PR #220 routing-plan report and serialization defects
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Depends on.** 578.
 
@@ -23701,7 +23663,7 @@ Keep factor updates and mixed precision out of the production path.
 
 ### 592. Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Depends on.** 585.
 
@@ -23720,7 +23682,7 @@ Keep factor updates and mixed precision out of the production path.
 
 ### 593. Preserve concave custom-pad outlines and check terminal contact against actual copper
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Depends on.** 585.
 
@@ -23736,7 +23698,7 @@ Keep factor updates and mixed precision out of the production path.
 
 ### 594. Apply board edge clearance to non-plated slots during export and verification
 
-**Status:** open
+**Status:** done 2026-12-28
 
 **Depends on.** 585.
 
