@@ -6494,15 +6494,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // must never replace a primary input, a companion, or an earlier output.
     InputReport status{!match_lengths_file.empty() ? match_lengths_file :
                        !input.empty() ? input : !pcb_in.empty() ? pcb_in : plan_file, {}, {}};
-    // A usage error already has a one-line hint. Only record the code in its JSON report.
-    auto report_failure = [&](const std::string& code, const std::string& object, const std::string& message) {
-        if (report.empty()) return kExitError;
-#ifdef _WIN32
-        if (report.ends_with('.') || report.ends_with(' ')) {
-            err << "error: --report must not end with a period or space on Windows\n";
-            return kExitUsage;
-        }
-#endif
+    auto report_paths = [&] {
         std::vector<fs::path> paths = list_file_inputs;
         for (const auto& p : {input, pcb_in, match_lengths_file, plan_file, currents_file, floorplan_file,
                               opt.initial_session, cancel_file, output, pcb_out, audit_json_path, report_html_path,
@@ -6516,7 +6508,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         for (const auto& arg : length_group_args)
             if (arg.starts_with('@')) paths.emplace_back(arg.substr(1));
-        if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+        return paths;
+    };
+    // A usage error already has a one-line hint. Only record the code in its JSON report.
+    auto report_failure = [&](const std::string& code, const std::string& object, const std::string& message) {
+        if (report.empty()) return kExitError;
+#ifdef _WIN32
+        if (report.ends_with('.') || report.ends_with(' ')) {
+            err << "error: --report must not end with a period or space on Windows\n";
+            return kExitUsage;
+        }
+#endif
+        if (!check_no_path_alias(report, "--report", report_paths(), err)) return kExitUsage;
         return status.fail(report, err, code, object, message);
     };
     auto fail = [&](const std::string& code, const std::string& object, const std::string& message) {
@@ -7383,10 +7386,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
         }
-        if (!effective_report.empty() && same_file(effective_report, in_path)) {
-            err << "error: --length-report must not be the input file\n";
+        if (!effective_report.empty() && !check_no_path_alias(effective_report, "--length-report", report_paths(), err))
             return kExitUsage;
-        }
 
         LengthMatchOptions lm_opts;
         lm_opts.mode = time_matching ? LengthMatchMode::Time : LengthMatchMode::Length;
@@ -7457,7 +7458,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return true;
         };
 
-        if (!output.empty()) {
+        if (!output.empty() && lm_res.ok) {
             if (!write_atomic(fs::path(output), lm_res.tuned_pcb_text, "output"))
                 return fail("output.write", output, "Cannot write the board.");
             if (!report.empty()) status.completed.push_back(output);
@@ -7472,12 +7473,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             out << "matched " << lm_res.groups.size() << " group(s): all_matched="
                 << (lm_res.all_matched ? "true" : "false") << ", modified="
                 << (lm_res.modified ? "true" : "false") << " (report written to " << effective_report << ")\n";
-        } else if (output.empty()) {
-            out << json;
         } else {
-            out << "matched " << lm_res.groups.size() << " group(s): all_matched="
-                << (lm_res.all_matched ? "true" : "false") << ", modified="
-                << (lm_res.modified ? "true" : "false") << " (board written to " << output << ")\n";
+            out << json;
         }
         if (!lm_res.ok) return fail("operation.failed", match_lengths_file, "Length matching failed.");
         return kExitOk;
