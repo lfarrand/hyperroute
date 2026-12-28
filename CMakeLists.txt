@@ -93,6 +93,7 @@ add_library(kr_core STATIC
   src/passive_ratings.cpp
   src/pdn_impedance.cpp
   src/pdn_cavity.cpp
+  src/mlcc_charge.cpp
   src/via_current.cpp
   src/vmin_signoff.cpp
   src/sense_tap.cpp

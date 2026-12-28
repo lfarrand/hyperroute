@@ -65,6 +65,7 @@ add_executable(kr_tests
   test_passive_ratings.cpp
   test_pdn_impedance.cpp
   test_pdn_cavity.cpp
+  test_mlcc_charge.cpp
   test_sense_tap.cpp
   test_bypass_reserve.cpp
   test_length_match.cpp
