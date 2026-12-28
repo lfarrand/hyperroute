@@ -266,6 +266,7 @@ add_library(kr_core STATIC
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
+  src/canvas_focus_notes.cpp
   src/gui_document.cpp
   src/coedit_coordinator.cpp
   src/native_shell.cpp

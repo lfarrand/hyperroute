@@ -246,6 +246,7 @@ add_executable(kr_tests
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_ibis.cpp
+  test_canvas_focus_notes.cpp
   test_gui_document.cpp
   test_coedit_coordinator.cpp
   test_native_shell.cpp
