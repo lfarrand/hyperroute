@@ -161,6 +161,7 @@ add_library(kr_core STATIC
   src/gpu_capability.cpp
   src/power_planes.cpp
   src/bga_power_reserve.cpp
+  src/pour_island_bridge.cpp
   src/power_stage_pours.cpp
   src/routing_plan.cpp
   src/native_plan.cpp
