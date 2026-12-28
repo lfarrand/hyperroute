@@ -3,8 +3,13 @@
 #include "gui_runner.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <cstdlib>
-#include <filesystem>
+#include <memory>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -15,9 +20,16 @@
 #endif
 #include <windows.h>
 #else
+#include <cerrno>
 #include <csignal>
+#include <fcntl.h>
+#include <spawn.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
+extern char** environ;
 #endif
 
 namespace fs = std::filesystem;
@@ -27,6 +39,8 @@ namespace kr {
 namespace {
 
 constexpr std::size_t kMaxLogLines = 4000;
+constexpr std::size_t kMaxLineBytes = 16 * 1024;
+constexpr std::size_t kMaxLogBytes = 1024 * 1024;
 
 void maybe_detect_live_url(const std::string& line, std::string& dst) {
     const std::size_t pos = line.find("http://127.0.0.1:");
@@ -40,15 +54,6 @@ void maybe_detect_live_url(const std::string& line, std::string& dst) {
 }
 
 #ifdef _WIN32
-std::wstring utf8_to_wide(const std::string& s) {
-    if (s.empty()) return {};
-    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    if (n <= 0) return {};
-    std::wstring w(static_cast<std::size_t>(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-    return w;
-}
-
 std::wstring quote_win_arg(const std::wstring& arg) {
     if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) return arg;
     std::wstring out = L"\"";
@@ -71,44 +76,298 @@ std::wstring quote_win_arg(const std::wstring& arg) {
     return out;
 }
 
-fs::path current_exe_dir() {
-    wchar_t buf[MAX_PATH * 4];
-    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(sizeof(buf) / sizeof(buf[0])));
-    if (n == 0) return {};
-    return fs::path(buf).parent_path();
+fs::path current_executable() {
+    std::wstring buf(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+        if (!n) return {};
+        if (n < buf.size()) return buf.substr(0, n);
+        buf.resize(buf.size() * 2);
+    }
 }
+
+using Handle = std::unique_ptr<void, decltype(&CloseHandle)>;
+
+void check(BOOL ok, const char* operation) {
+    if (!ok) throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), operation);
+}
+
+struct Child {
+    Handle job{nullptr, CloseHandle};
+    Handle process{nullptr, CloseHandle};
+    Handle output{nullptr, CloseHandle};
+    bool terminating = false;
+
+    void spawn(const std::string& binary, const std::vector<std::string>& args, const std::string& cwd) {
+        auto application = gui_path(binary);
+        if (!application.has_parent_path()) {
+            // CreateProcessW does not search PATH with an explicit application name.
+            std::wstring path(32768, L'\0');
+            const DWORD n = SearchPathW(nullptr, application.c_str(), L".exe",
+                                        static_cast<DWORD>(path.size()), path.data(), nullptr);
+            check(n && n < path.size(), "SearchPathW");
+            application = path.substr(0, n);
+        }
+        std::wstring command = quote_win_arg(application.native());
+        for (const auto& arg : args) command += L" " + quote_win_arg(gui_path(arg).native());
+        const auto directory = gui_path(cwd);
+
+        SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+        HANDLE rd{}, wr{};
+        check(CreatePipe(&rd, &wr, &sa, 0), "CreatePipe(output)");
+        output.reset(rd);
+        Handle writer(wr, CloseHandle);
+        check(SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0), "SetHandleInformation");
+        check(CreatePipe(&rd, &wr, &sa, 0), "CreatePipe(input)");
+        Handle input(rd, CloseHandle);
+        CloseHandle(wr);  // No interactive input. The child reads EOF.
+
+        SIZE_T bytes = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+        std::vector<unsigned char> storage(bytes);
+        auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+        check(InitializeProcThreadAttributeList(list, 1, 0, &bytes), "InitializeProcThreadAttributeList");
+        const std::unique_ptr<std::remove_pointer_t<decltype(list)>, decltype(&DeleteProcThreadAttributeList)>
+            attributes(list, DeleteProcThreadAttributeList);
+        HANDLE handles[] = {input.get(), writer.get()};
+        check(UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
+                                        sizeof(handles), nullptr, nullptr), "UpdateProcThreadAttribute");
+        STARTUPINFOEXW si{};
+        si.StartupInfo.cb = sizeof(si);
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdInput = input.get();
+        si.StartupInfo.hStdOutput = si.StartupInfo.hStdError = writer.get();
+        si.lpAttributeList = list;
+
+        job.reset(CreateJobObjectW(nullptr, nullptr));
+        check(job != nullptr, "CreateJobObjectW");
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        check(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)),
+              "SetInformationJobObject");
+        PROCESS_INFORMATION pi{};
+        check(CreateProcessW(application.c_str(), command.data(), nullptr, nullptr, TRUE,
+                             CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
+                             nullptr, cwd.empty() ? nullptr : directory.c_str(), &si.StartupInfo, &pi),
+              "CreateProcessW");
+        process.reset(pi.hProcess);
+        Handle thread(pi.hThread, CloseHandle);
+        if (!AssignProcessToJobObject(job.get(), process.get()) || ResumeThread(thread.get()) == DWORD(-1)) {
+            const DWORD error = GetLastError();
+            TerminateProcess(process.get(), 1);
+            WaitForSingleObject(process.get(), INFINITE);
+            throw std::system_error(static_cast<int>(error), std::system_category(), "Assign or resume child");
+        }
+    }
+
+    std::size_t read(char* buf, std::size_t size, bool& eof) const {
+        DWORD available = 0;
+        if (!PeekNamedPipe(output.get(), nullptr, 0, nullptr, &available, nullptr)) {
+            if (GetLastError() != ERROR_BROKEN_PIPE) check(FALSE, "PeekNamedPipe");
+            eof = true;
+            return 0;
+        }
+        if (!available) return 0;
+        DWORD got = 0;
+        if (!ReadFile(output.get(), buf, std::min(available, static_cast<DWORD>(size)), &got, nullptr)) {
+            if (GetLastError() != ERROR_BROKEN_PIPE) check(FALSE, "ReadFile");
+            eof = true;
+            return 0;
+        }
+        return got;
+    }
+
+    bool poll(bool cancel, int& code) {
+        const DWORD result = WaitForSingleObject(process.get(), 0);
+        check(result == WAIT_OBJECT_0 || result == WAIT_TIMEOUT, "WaitForSingleObject");
+        if (!terminating && (cancel || result == WAIT_OBJECT_0)) {
+            check(TerminateJobObject(job.get(), 2), "TerminateJobObject");
+            terminating = true;
+        }
+        if (result == WAIT_TIMEOUT) return false;
+        // Termination is asynchronous. A descendant can close stdout and
+        // still own other resources after the launcher exits.
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+        check(QueryInformationJobObject(job.get(), JobObjectBasicAccountingInformation,
+                                        &accounting, sizeof(accounting), nullptr), "QueryInformationJobObject");
+        if (accounting.ActiveProcesses != 0) return false;
+        job.reset();
+        DWORD exit_code{};
+        check(GetExitCodeProcess(process.get(), &exit_code), "GetExitCodeProcess");
+        code = static_cast<int>(exit_code);
+        return true;
+    }
+};
 #else
-fs::path current_exe_dir() {
+fs::path current_executable() {
+#ifdef __APPLE__
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> buf(size);
+    if (!size || _NSGetExecutablePath(buf.data(), &size) != 0) return {};
     std::error_code ec;
-    const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-    if (!ec && exe.has_parent_path()) return exe.parent_path();
-    return {};
+    const auto path = fs::weakly_canonical(buf.data(), ec);
+    return ec ? fs::path(buf.data()) : path;
+#else
+    std::error_code ec;
+    return fs::read_symlink("/proc/self/exe", ec);
+#endif
 }
+
+void check(int error, const char* operation) {
+    if (error) throw std::system_error(error, std::generic_category(), operation);
+}
+
+struct Child {
+    int pipe[2]{-1, -1};
+    pid_t pid = -1;
+    std::chrono::steady_clock::time_point deadline{};
+
+    ~Child() {
+        if (pid > 0) {
+            ::kill(-pid, SIGKILL);
+            while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+        }
+        for (int fd : pipe) if (fd >= 0) ::close(fd);
+    }
+
+    void spawn(const std::string& binary, const std::vector<std::string>& args, const std::string& cwd) {
+        std::vector<char*> argv{const_cast<char*>(binary.c_str())};
+        for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+        argv.push_back(nullptr);
+#ifdef __linux__
+        if (::pipe2(pipe, O_CLOEXEC) < 0) check(errno, "pipe2");
+#else
+        if (::pipe(pipe) < 0) check(errno, "pipe");
+        for (int fd : pipe) if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) check(errno, "FD_CLOEXEC");
+#endif
+        // A GUI can start with one or more standard descriptors closed.
+        for (int& fd : pipe) {
+            if (fd > STDERR_FILENO) continue;
+            const int copy = fcntl(fd, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+            if (copy < 0) check(errno, "F_DUPFD_CLOEXEC");
+            ::close(fd);
+            fd = copy;
+        }
+        if (fcntl(pipe[0], F_SETFL, O_NONBLOCK) < 0) check(errno, "O_NONBLOCK");
+
+        posix_spawn_file_actions_t io;
+        check(posix_spawn_file_actions_init(&io), "spawn file actions");
+        struct ActionsGuard {
+            posix_spawn_file_actions_t& actions;
+            ~ActionsGuard() { posix_spawn_file_actions_destroy(&actions); }
+        } actions_guard{io};
+        posix_spawnattr_t attr;
+        check(posix_spawnattr_init(&attr), "spawn attributes");
+        struct AttrGuard {
+            posix_spawnattr_t& attributes;
+            ~AttrGuard() { posix_spawnattr_destroy(&attributes); }
+        } attr_guard{attr};
+        short flags = POSIX_SPAWN_SETPGROUP;
+#ifdef __APPLE__
+        flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+        check(posix_spawnattr_setflags(&attr, flags), "spawn flags");
+        check(posix_spawnattr_setpgroup(&attr, 0), "spawn process group");
+        if (!cwd.empty()) {
+#if defined(__APPLE__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 260000
+            check(posix_spawn_file_actions_addchdir(&io, cwd.c_str()), "spawn chdir");
+#elif defined(__APPLE__)
+            if (__builtin_available(macOS 10.15, *)) {
+                check(posix_spawn_file_actions_addchdir_np(&io, cwd.c_str()), "spawn chdir");
+            } else {
+                check(ENOTSUP, "spawn chdir");
+            }
+#elif defined(__GLIBC__) && (__GLIBC__ == 2 && __GLIBC_MINOR__ < 29)
+            check(ENOTSUP, "spawn chdir");
+#else
+            check(posix_spawn_file_actions_addchdir_np(&io, cwd.c_str()), "spawn chdir");
+#endif
+        }
+        check(posix_spawn_file_actions_addopen(&io, STDIN_FILENO, "/dev/null", O_RDONLY, 0), "spawn stdin");
+        for (int fd : {STDOUT_FILENO, STDERR_FILENO})
+            check(posix_spawn_file_actions_adddup2(&io, pipe[1], fd), "spawn output");
+        for (int fd : pipe) check(posix_spawn_file_actions_addclose(&io, fd), "spawn close");
+        pid_t child{};
+        check(posix_spawnp(&child, binary.c_str(), &io, &attr, argv.data(), environ), "posix_spawnp");
+        pid = child;
+        ::close(pipe[1]);
+        pipe[1] = -1;
+    }
+
+    std::size_t read(char* buf, std::size_t size, bool& eof) const {
+        const auto n = ::read(pipe[0], buf, size);
+        eof = n == 0;
+        if (n >= 0) return static_cast<std::size_t>(n);
+        if (errno != EINTR && errno != EAGAIN) check(errno, "read");
+        return 0;
+    }
+
+    bool poll(bool cancel, int& code) {
+        using namespace std::chrono;
+        if (cancel && deadline == steady_clock::time_point{}) {
+            ::kill(-pid, SIGTERM);
+            deadline = steady_clock::now() + milliseconds(250);
+        }
+        // Do not reap until the last group signal. This pins the group ID even
+        // if the leader exits first and a descendant ignores SIGTERM.
+        siginfo_t info{};
+        if (::waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) < 0) {
+            if (errno == EINTR) return false;
+            if (errno == ECHILD) pid = -1;
+            check(errno, "waitid");
+        }
+        if (cancel && steady_clock::now() < deadline) return false;
+        if (!info.si_pid && !cancel) return false;
+        ::kill(-pid, SIGKILL);
+        int status{};
+        while (::waitpid(pid, &status, 0) < 0) {
+            if (errno == EINTR) continue;
+            if (errno == ECHILD) pid = -1;
+            check(errno, "waitpid");
+        }
+        pid = -1;
+        code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        return true;
+    }
+};
 #endif
 
 }  // namespace
 
+fs::path gui_sibling_binary(const fs::path& executable) {
+#ifdef _WIN32
+    return executable.parent_path() / "hyperroute.exe";
+#else
+    return executable.parent_path() / "hyperroute";
+#endif
+}
+
 std::string gui_find_hyperroute_binary(const std::string& preferred_path) {
     std::error_code ec;
-    if (!preferred_path.empty() && fs::is_regular_file(preferred_path, ec)) {
-        return preferred_path;
-    }
-    if (const char* env_bin = std::getenv("HYPERROUTE"); env_bin && *env_bin) {
-        if (fs::is_regular_file(env_bin, ec)) return std::string(env_bin);
-    }
+    if (!preferred_path.empty() && fs::is_regular_file(gui_path(preferred_path), ec)) return preferred_path;
 #ifdef _WIN32
-    constexpr const char* kExeName = "hyperroute.exe";
+    if (const auto* env = _wgetenv(L"HYPERROUTE"); env && fs::is_regular_file(env, ec))
+        return gui_path_text(env);
 #else
-    constexpr const char* kExeName = "hyperroute";
+    if (const auto* env = std::getenv("HYPERROUTE"); env && fs::is_regular_file(env, ec)) return env;
 #endif
-    const fs::path exe_dir = current_exe_dir();
-    if (!exe_dir.empty()) {
-        const fs::path sibling = exe_dir / kExeName;
-        if (fs::is_regular_file(sibling, ec)) return sibling.string();
+    const auto sibling = gui_sibling_binary(current_executable());
+    if (fs::is_regular_file(sibling, ec)) return gui_path_text(sibling);
+#ifdef __APPLE__
+    // CMake puts the CLI beside the .app in a build, and in bin/ on install.
+    const auto macos = sibling.parent_path();
+    if (macos.filename() == "MacOS" && macos.parent_path().filename() == "Contents") {
+        const auto root = macos.parent_path().parent_path().parent_path();
+        for (const auto& dir : {root, root / "bin"}) {
+            const auto candidate = dir / sibling.filename();
+            if (fs::is_regular_file(candidate, ec)) return gui_path_text(candidate);
+        }
     }
-    const fs::path cwd_cand = fs::current_path(ec) / kExeName;
-    if (!ec && fs::is_regular_file(cwd_cand, ec)) return cwd_cand.string();
-    return kExeName;
+#endif
+    const auto local = fs::current_path(ec) / sibling.filename();
+    if (!ec && fs::is_regular_file(local, ec)) return gui_path_text(local);
+    return gui_path_text(sibling.filename());
 }
 
 GuiProcessRunner::~GuiProcessRunner() {
@@ -124,12 +383,17 @@ bool GuiProcessRunner::is_running() const {
     return running_.load(std::memory_order_acquire);
 }
 
-void GuiProcessRunner::clear_log() {
-    std::lock_guard<std::mutex> lock(mu_);
+void GuiProcessRunner::reset_log() {
     lines_.clear();
-    partial_line_.clear();
+    log_bytes_ = 0;
+    line_open_ = truncated_ = false;
     live_viewer_url_.clear();
-    if (!running_.load(std::memory_order_acquire)) {
+}
+
+void GuiProcessRunner::clear_log() {
+    std::lock_guard lock(mu_);
+    reset_log();
+    if (!is_running()) {
         status_ = GuiRunStatus::Idle;
         exit_code_ = 0;
         final_elapsed_s_ = 0.0;
@@ -138,46 +402,52 @@ void GuiProcessRunner::clear_log() {
 }
 
 GuiRunSnapshot GuiProcessRunner::snapshot() const {
-    std::lock_guard<std::mutex> lock(mu_);
+    std::lock_guard lock(mu_);
     GuiRunSnapshot snap;
     snap.status = status_;
     snap.exit_code = exit_code_;
     snap.live_viewer_url = live_viewer_url_;
     snap.status_detail = status_detail_;
-    snap.lines = lines_;
-    if (!partial_line_.empty()) snap.lines.push_back(partial_line_);
-    if (status_ == GuiRunStatus::Running) {
-        snap.elapsed_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count();
-    } else {
-        snap.elapsed_s = final_elapsed_s_;
-    }
+    snap.lines.assign(lines_.begin(), lines_.end());
+    snap.elapsed_s = status_ == GuiRunStatus::Running
+        ? std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count()
+        : final_elapsed_s_;
     return snap;
 }
 
+void GuiProcessRunner::finish_line() {
+    if (line_open_ && !truncated_) maybe_detect_live_url(lines_.back(), live_viewer_url_);
+    line_open_ = truncated_ = false;
+}
+
 void GuiProcessRunner::append_text(const char* data, std::size_t len) {
-    std::lock_guard<std::mutex> lock(mu_);
+    std::lock_guard lock(mu_);
     for (std::size_t i = 0; i < len; ++i) {
         const char ch = data[i];
         if (ch == '\r') continue;
-        if (ch == '\n') {
-            maybe_detect_live_url(partial_line_, live_viewer_url_);
-            lines_.push_back(std::move(partial_line_));
-            partial_line_.clear();
-            if (lines_.size() > kMaxLogLines) {
-                lines_.erase(lines_.begin(), lines_.begin() + static_cast<std::ptrdiff_t>(lines_.size() - kMaxLogLines));
-            }
-        } else {
-            partial_line_.push_back(ch);
+        // The unfinished line counts towards both limits, even before EOF.
+        if (!line_open_) {
+            lines_.emplace_back();
+            line_open_ = true;
         }
-    }
-}
-
-void GuiProcessRunner::finish_line_buffer() {
-    std::lock_guard<std::mutex> lock(mu_);
-    if (!partial_line_.empty()) {
-        maybe_detect_live_url(partial_line_, live_viewer_url_);
-        lines_.push_back(std::move(partial_line_));
-        partial_line_.clear();
+        auto& line = lines_.back();
+        if (ch == '\n') {
+            finish_line();
+        } else if (line.size() < kMaxLineBytes) {
+            line.push_back(ch);
+            ++log_bytes_;
+        } else if (!truncated_) {
+            constexpr std::string_view marker = " [truncated]";
+            auto end = line.size() - marker.size();
+            while (end && (static_cast<unsigned char>(line[end]) & 0xc0) == 0x80) --end;
+            log_bytes_ -= line.size() - end - marker.size();
+            line.replace(end, std::string::npos, marker);
+            truncated_ = true;
+        }
+        while (lines_.size() > kMaxLogLines || log_bytes_ > kMaxLogBytes) {
+            log_bytes_ -= lines_.front().size();
+            lines_.pop_front();
+        }
     }
 }
 
@@ -186,180 +456,77 @@ bool GuiProcessRunner::start(const std::string& binary,
                              const std::string& working_dir) {
     if (is_running()) return false;
     join_worker();
-
     {
-        std::lock_guard<std::mutex> lock(mu_);
-        lines_.clear();
-        partial_line_.clear();
-        live_viewer_url_.clear();
+        std::lock_guard lock(mu_);
+        reset_log();
         status_detail_.clear();
         exit_code_ = 0;
         final_elapsed_s_ = 0.0;
         started_at_ = std::chrono::steady_clock::now();
         status_ = GuiRunStatus::Running;
+        cancel_requested_ = false;
+        running_ = true;
     }
-    cancel_requested_.store(false, std::memory_order_release);
-    running_.store(true, std::memory_order_release);
-
-#ifdef _WIN32
-    SECURITY_ATTRIBUTES sa{};
-    sa.nLength = sizeof(sa);
-    sa.bInheritHandle = TRUE;
-
-    HANDLE read_pipe = nullptr;
-    HANDLE write_pipe = nullptr;
-    if (!CreatePipe(&read_pipe, &write_pipe, &sa, 0)) {
-        std::lock_guard<std::mutex> lock(mu_);
-        status_ = GuiRunStatus::SpawnFailed;
-        status_detail_ = "Failed to create output pipe.";
-        running_.store(false, std::memory_order_release);
-        return false;
-    }
-    SetHandleInformation(read_pipe, HANDLE_FLAG_INHERIT, 0);
-
-    std::wstring cmdline = quote_win_arg(utf8_to_wide(binary));
-    for (const auto& a : args) {
-        cmdline.push_back(L' ');
-        cmdline += quote_win_arg(utf8_to_wide(a));
-    }
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdOutput = write_pipe;
-    si.hStdError = write_pipe;
-    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-
-    PROCESS_INFORMATION pi{};
-    const std::wstring wdir = working_dir.empty() ? std::wstring() : utf8_to_wide(working_dir);
-    const BOOL ok = CreateProcessW(
-        nullptr,
-        cmdline.data(),
-        nullptr,
-        nullptr,
-        TRUE,
-        CREATE_NO_WINDOW,
-        nullptr,
-        wdir.empty() ? nullptr : wdir.c_str(),
-        &si,
-        &pi);
-    CloseHandle(write_pipe);
-    if (!ok) {
-        const DWORD err_num = GetLastError();
-        CloseHandle(read_pipe);
-        std::lock_guard<std::mutex> lock(mu_);
-        status_ = GuiRunStatus::SpawnFailed;
-        status_detail_ = "Cannot start '" + binary + "' (Windows error " + std::to_string(err_num) + ").";
-        lines_.push_back(status_detail_);
-        running_.store(false, std::memory_order_release);
-        return false;
-    }
-    CloseHandle(pi.hThread);
-    {
-        std::lock_guard<std::mutex> lock(mu_);
-        native_proc_ = reinterpret_cast<std::intptr_t>(pi.hProcess);
-    }
-
-    worker_ = std::thread([this, read_pipe, hproc = pi.hProcess]() {
-        char buf[2048];
-        DWORD got = 0;
-        while (ReadFile(read_pipe, buf, static_cast<DWORD>(sizeof(buf)), &got, nullptr) && got > 0) {
-            append_text(buf, static_cast<std::size_t>(got));
-        }
-        CloseHandle(read_pipe);
-        WaitForSingleObject(hproc, INFINITE);
-        DWORD code = 0;
-        GetExitCodeProcess(hproc, &code);
-        finish_line_buffer();
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            native_proc_ = 0;
+    try {
+        auto child = std::make_unique<Child>();
+        child->spawn(binary, args, working_dir);
+        // One thread owns the native resources. stop() can never signal a
+        // recycled process ID or handle, or block the GUI during escalation.
+        worker_ = std::thread([this, child = std::move(child)]() mutable {
+            int code = 0;
+            bool cancelled = false;
+            std::string error;
+            try {
+                using namespace std::chrono;
+                char buf[8192];
+                bool done = false;
+                bool eof = false;
+                steady_clock::time_point drain_deadline{};
+                while (!done || !eof) {
+                    // A stop request during the final drain cannot cancel a completed run.
+                    if (!done) {
+                        cancelled = cancel_requested_.load();
+                        done = child->poll(cancelled, code);
+                        if (done) drain_deadline = steady_clock::now() + seconds(5);
+                    }
+                    if (done && steady_clock::now() >= drain_deadline)
+                        throw std::system_error(std::make_error_code(std::errc::timed_out), "Drain child output");
+                    const auto n = eof ? 0 : child->read(buf, sizeof(buf), eof);
+                    if (n) append_text(buf, n);
+                    else if (!done || !eof) std::this_thread::sleep_for(milliseconds(10));
+                }
+            } catch (const std::system_error& e) {
+                code = 1;
+                error = e.what();
+                append_text(error.data(), error.size());
+            }
+            child.reset();
+            std::lock_guard lock(mu_);
+            finish_line();
             final_elapsed_s_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count();
-            exit_code_ = static_cast<int>(code);
-            status_ = cancel_requested_.load(std::memory_order_acquire) ? GuiRunStatus::Cancelled : GuiRunStatus::Finished;
-        }
-        CloseHandle(hproc);
-        running_.store(false, std::memory_order_release);
-    });
-    return true;
-#else
-    int fds[2];
-    if (::pipe(fds) != 0) {
-        std::lock_guard<std::mutex> lock(mu_);
+            exit_code_ = code;
+            status_ = cancelled ? GuiRunStatus::Cancelled : GuiRunStatus::Finished;
+            if (!error.empty()) status_detail_ = error;
+            else if (code && status_ == GuiRunStatus::Finished)
+                status_detail_ = lines_.empty() ? "Exited with code " + std::to_string(code) : lines_.back();
+            running_ = false;
+        });
+        return true;
+    } catch (const std::exception& e) {
+        const std::string error = "Cannot start '" + binary + "': " + e.what();
+        append_text(error.data(), error.size());
+        std::lock_guard lock(mu_);
+        finish_line();
         status_ = GuiRunStatus::SpawnFailed;
-        status_detail_ = "Failed to create output pipe.";
-        running_.store(false, std::memory_order_release);
+        status_detail_ = error;
+        exit_code_ = 1;
+        running_ = false;
         return false;
     }
-    const pid_t pid = ::fork();
-    if (pid < 0) {
-        ::close(fds[0]);
-        ::close(fds[1]);
-        std::lock_guard<std::mutex> lock(mu_);
-        status_ = GuiRunStatus::SpawnFailed;
-        status_detail_ = "Failed to fork hyperroute process.";
-        running_.store(false, std::memory_order_release);
-        return false;
-    }
-    if (pid == 0) {
-        ::close(fds[0]);
-        ::dup2(fds[1], STDOUT_FILENO);
-        ::dup2(fds[1], STDERR_FILENO);
-        ::close(fds[1]);
-        if (!working_dir.empty()) {
-            const int cd_rc = ::chdir(working_dir.c_str());
-            (void)cd_rc;
-        }
-        std::vector<char*> cargs;
-        cargs.reserve(args.size() + 2);
-        cargs.push_back(const_cast<char*>(binary.c_str()));
-        for (const auto& a : args) cargs.push_back(const_cast<char*>(a.c_str()));
-        cargs.push_back(nullptr);
-        ::execvp(binary.c_str(), cargs.data());
-        ::_exit(127);
-    }
-    ::close(fds[1]);
-    {
-        std::lock_guard<std::mutex> lock(mu_);
-        native_proc_ = static_cast<std::intptr_t>(pid);
-    }
-    worker_ = std::thread([this, read_fd = fds[0], pid]() {
-        char buf[2048];
-        for (;;) {
-            const ssize_t n = ::read(read_fd, buf, sizeof(buf));
-            if (n <= 0) break;
-            append_text(buf, static_cast<std::size_t>(n));
-        }
-        ::close(read_fd);
-        int st = 0;
-        ::waitpid(pid, &st, 0);
-        finish_line_buffer();
-        {
-            std::lock_guard<std::mutex> lock(mu_);
-            native_proc_ = 0;
-            final_elapsed_s_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count();
-            exit_code_ = WIFEXITED(st) ? WEXITSTATUS(st) : (WIFSIGNALED(st) ? 128 + WTERMSIG(st) : 1);
-            status_ = cancel_requested_.load(std::memory_order_acquire) ? GuiRunStatus::Cancelled : GuiRunStatus::Finished;
-        }
-        running_.store(false, std::memory_order_release);
-    });
-    return true;
-#endif
 }
 
 void GuiProcessRunner::stop() {
-    cancel_requested_.store(true, std::memory_order_release);
-    std::intptr_t proc = 0;
-    {
-        std::lock_guard<std::mutex> lock(mu_);
-        proc = native_proc_;
-    }
-    if (proc == 0) return;
-#ifdef _WIN32
-    TerminateProcess(reinterpret_cast<HANDLE>(proc), 2u);
-#else
-    ::kill(static_cast<pid_t>(proc), SIGTERM);
-#endif
+    cancel_requested_ = true;
 }
 
 }  // namespace kr

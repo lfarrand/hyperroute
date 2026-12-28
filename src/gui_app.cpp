@@ -564,6 +564,9 @@ void GuiApp::render_frame() {
             if (runner_.start(bin, route_args)) {
                 toast_message_ = "Routing started for " + quick_view_.scene.file_name;
                 toast_until_time_ = ImGui::GetTime() + 3.0;
+            } else {
+                toast_message_ = runner_.snapshot().status_detail;
+                toast_until_time_ = ImGui::GetTime() + 4.0;
             }
         };
         cb.on_stop_run = [this]() { runner_.stop(); };
@@ -585,8 +588,8 @@ void GuiApp::render_frame() {
                 return;
             }
             const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-            runner_.start(bin, live_args);
-            toast_message_ = "Starting WebGL 3D viewer...";
+            toast_message_ = runner_.start(bin, live_args) ? "Starting WebGL 3D viewer..."
+                                                           : runner_.snapshot().status_detail;
             toast_until_time_ = ImGui::GetTime() + 3.0;
         };
         cb.on_export_layers_png = [this]() {

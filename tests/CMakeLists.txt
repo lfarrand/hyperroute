@@ -297,6 +297,7 @@ add_executable(kr_tests
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
+  test_gui_runner.cpp
   test_scene_worker.cpp
   test_board_search.cpp
   test_studio_render.cpp
@@ -311,7 +312,9 @@ target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
-add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header)
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute)
+set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
@@ -391,13 +394,14 @@ if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE
 endif()
 
 if(KR_BUILD_GUI)
-  add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
+  add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
+  target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS)
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)
@@ -414,6 +418,8 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
