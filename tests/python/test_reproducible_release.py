@@ -499,6 +499,21 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             text.index("/pathmap:${_kr_src_native}=src"),
         )
 
+    def test_cpp_tests_do_not_use_file_macro_for_paths(self):
+        # Reproducible builds remap __FILE__ via -ffile-prefix-map and /pathmap,
+        # which breaks fixture lookups from out-of-tree build directories.
+        offenders = []
+        non_ascii_cases = []
+        for cpp in sorted((Path(ROOT) / "tests").glob("*.cpp")):
+            text = cpp.read_text(encoding="utf-8")
+            if "__FILE__" in text:
+                offenders.append(cpp.name)
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if "TEST_CASE(" in line and any(ord(ch) > 127 for ch in line):
+                    non_ascii_cases.append(f"{cpp.name}:{lineno}")
+        self.assertEqual(offenders, [], "Use KR_SOURCE_DIR instead of __FILE__ in C++ tests")
+        self.assertEqual(non_ascii_cases, [], "Use ASCII characters in Catch2 TEST_CASE names for Windows ctest")
+
     def test_release_workflow_two_builds_and_verify_gate(self):
         text = Path(ROOT, ".github", "workflows", "release.yml").read_text(encoding="utf-8")
         for token in (

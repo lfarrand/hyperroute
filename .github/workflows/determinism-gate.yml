@@ -32,12 +32,20 @@ permissions:
 jobs:
   native-declaration-order:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: determinism-gate-ubuntu-24.04
+          max-size: 500M
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --target hyperroute kr_tests --parallel 4
       - name: Run C++ native declaration-order tests
         run: build/tests/kr_tests "[native-order]"

@@ -217,7 +217,7 @@ TEST_CASE("src/a11y_tree_nav.cpp - HIG 9 - keyboard traversal has an exit at eve
         GuiDocument document;
         const auto menus = [&] { return native_menus(host, {}, 1024, document); };
         REQUIRE(menus().command(primary_key(host, "O")) == "open");
-        document.open(std::filesystem::path(__FILE__).parent_path() / "fixtures" / "native-front.kicad_pcb");
+        document.open(std::filesystem::path(KR_SOURCE_DIR) / "tests" / "fixtures" / "native-front.kicad_pcb");
         const auto bar = menus();
         CHECK(bar.command(primary_key(host, "F")) == "find");
         GuiCommand edit;

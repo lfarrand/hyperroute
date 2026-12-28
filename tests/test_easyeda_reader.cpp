@@ -355,7 +355,7 @@ TEST_CASE("easyeda: committed review fixture matches independent manifest and re
     CHECK_FALSE(ij.obj_val.at("operation_allowed").obj_val.at("route").bool_val);
 }
 
-TEST_CASE("easyeda: kill criteria — missing rules, unsupported rules, unknown shapes, or remote parts block routing",
+TEST_CASE("easyeda: kill criteria - missing rules, unsupported rules, unknown shapes, or remote parts block routing",
           "[easyeda]") {
     const std::string valid_rules =
         R"("DRCRULE": {"unit": "mm", "trackWidth": 0.2, "clearance": 0.2, "viaDiameter": 0.6, "viaHoleDiameter": 0.3})";
@@ -504,7 +504,7 @@ TEST_CASE("easyeda: cross-format loader integrates EasyEDA Standard inspection c
     CHECK(saw_rules_loss);
 }
 
-TEST_CASE("easyeda: additional edge cases — circular outline, polygon pad, NPTH pad, unfilled pour, and missing file",
+TEST_CASE("easyeda: additional edge cases - circular outline, polygon pad, NPTH pad, unfilled pour, and missing file",
           "[easyeda]") {
     // Missing file returns refusal cleanly without throwing.
     const auto missing = read_easyeda_file(easyeda_fixture_dir() / "does_not_exist.json");

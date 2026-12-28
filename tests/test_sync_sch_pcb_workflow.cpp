@@ -57,7 +57,7 @@ void resistor(SchematicSheetSpec& sheet, const std::string& ref, double x) {
 
 struct Project {
     fs::path dir = fs::temp_directory_path() / ("item422-" + std::to_string(std::random_device{}()));
-    fs::path sch = dir / "demo.kicad_sch", pcb = dir / "demo.kicad_pcb", child = dir / "load.kicad_sch";
+    fs::path sch, pcb, child;
     SchematicProjectSpec project;
     std::vector<std::string> calls;
     std::string erc = R"({"source":"demo.kicad_sch","kicad_version":"10.0.9","sheets":[{"violations":[]}]})";
@@ -66,6 +66,10 @@ struct Project {
 
     explicit Project(bool hierarchy = false) {
         REQUIRE(fs::create_directory(dir));
+        dir = fs::canonical(dir);
+        sch = dir / "demo.kicad_sch";
+        pcb = dir / "demo.kicad_pcb";
+        child = dir / "load.kicad_sch";
         project.project_name = "demo";
         project.root_sheet.file_name = sch.filename().string();
         resistor(project.root_sheet, "R1", 50.8);
