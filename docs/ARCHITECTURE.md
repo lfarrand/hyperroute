@@ -653,6 +653,45 @@ DC policy, RMS and maximum errors, minimum sampled passivity margin, port map an
 checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
 Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
 
+## Switching stress (item 564)
+
+`sweep_switching_stress` in `include/kr/switching_stress.hpp` and
+`src/switching_stress.cpp` runs one half-bridge pulse at constant load current.
+Supply the item 563 inputs in port order. Use separate terminal pairs for the
+supply loop, high gate and optional low gate. Put the supply or driver first
+in each pair. The sweep connects the generated `.subckt` in that order.
+Add package inductance only if both models exclude it.
+
+Supply two local models as text. Use an N-channel `.model name VDMOS(...)`
+with numeric `key=value` pairs separated by spaces. Give positive `VTO`,
+`KP` and `CGS`. Include `BV` if the model has a breakdown knee. Use a linear
+driver `.subckt` with command, output and source pins in that order. Use
+voltage-controlled voltage sources, resistors and capacitors with positive
+values. The command changes between 0 and 1 V in 1 ns. The adapter rebuilds
+the cards and rejects directives and file references. It runs local ngspice
+in batch mode because the flat `simulate_spice` parser cannot read VDMOS.
+
+For each pair of gate resistors and optional low-side RC snubber, the sweep
+combines the endpoints of three ranges. These are the resistance in series
+with each added output capacitor, the total package inductance and the bus
+voltage. Equal endpoints give one value. The report uses the larger drain
+to source peak of the two switches. Two successive peaks above 101% of the
+bus give the ringing period. One peak gives no frequency. `SpiceWaveform`
+interpolates both gate transitions at `VTO`. The smaller time gap is the
+dead-time margin. A zero or negative gap indicates possible shoot-through.
+The loss estimate integrates positive channel power on both switches above
+`VTO` and 1% of the bus voltage and multiplies the energy by the switching
+frequency. It excludes driver, snubber and body diode losses.
+
+A peak at or above 99% of the model's `BV` flags possible avalanche. A clamp
+or a band across the rating requires a bench measurement (`unresolved`).
+Without a clamp, all corners above the rating give `fail`. All peaks
+must be below the rating and all gate gaps positive for `pass`. Other cases
+are `unresolved`. Invalid input or an incomplete transient stops the sweep.
+The JSON and offline HTML show each corner and each setting's range. The
+Pareto front compares the highest peak and highest loss per unclamped setting.
+Set `KR_TEST_NGSPICE=1` for the live cases in `tests/test_switching_stress.cpp`.
+
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.
