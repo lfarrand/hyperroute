@@ -41,6 +41,7 @@
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
+#include "kr/track_targets.hpp"
 
 namespace kr {
 
@@ -167,6 +168,8 @@ struct RouteStageParams {
     int place_rounds = 4;             // 1..20
     std::string floorplan = {};       // optional JSON floorplan path
 
+    std::vector<TrackTarget> track_targets{};
+
     bool operator==(const RouteStageParams& o) const {
         return wide_batch == o.wide_batch && parallel_astar == o.parallel_astar &&
                global_route == o.global_route && portfolio == o.portfolio && threads == o.threads &&
@@ -174,7 +177,7 @@ struct RouteStageParams {
                protect_nets == o.protect_nets && incremental == o.incremental &&
                clearance_scale == o.clearance_scale && bus_corridors == o.bus_corridors &&
                guide_layers == o.guide_layers && guide_mode == o.guide_mode && place_mode == o.place_mode &&
-               place_rounds == o.place_rounds && floorplan == o.floorplan;
+               place_rounds == o.place_rounds && floorplan == o.floorplan && track_targets == o.track_targets;
     }
 };
 
@@ -459,6 +462,7 @@ struct PlanStageOutcome {
     bool partial = false;
     std::vector<StagePair> pairs;
     std::vector<StageViolation> violations;
+    std::vector<TrackShortfall> shortfalls{};
 };
 
 namespace detail {
@@ -499,6 +503,7 @@ struct StageExecutionReport {
     bool partial = false;
     std::vector<StagePair> pairs;
     std::vector<StageViolation> violations;  // of the candidate, also if the runner removed it
+    std::vector<TrackShortfall> shortfalls{};
 };
 
 struct PinAudit {

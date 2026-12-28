@@ -9265,7 +9265,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 has_keepout_zone = true;
             }
         }
-        if (!raw_dru.empty() || has_kelvin_group || has_keepout_zone || policy_flag_set) {
+        const bool track_targets = parsed_plan && std::any_of(parsed_plan->stages.begin(), parsed_plan->stages.end(),
+            [](const PlanStage& s) {
+                const auto* route = std::get_if<RouteStageParams>(&s.params);
+                return s.enabled && route && !route->track_targets.empty();
+            });
+        if (!raw_dru.empty() || has_kelvin_group || has_keepout_zone || policy_flag_set || track_targets) {
             DruEngineConfig dcfg;
             dcfg.raw_dru_text = raw_dru;
             dcfg.layer_cost_multipliers = opt.layer_cost_multipliers;

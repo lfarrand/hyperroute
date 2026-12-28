@@ -132,6 +132,7 @@ add_executable(kr_tests
   test_topology_lock.cpp
   test_auto_part_move.cpp
   test_clearance_metrics.cpp
+  test_track_targets.cpp
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp

@@ -1077,6 +1077,7 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     sr.executed = true;
     sr.ok = true;
     sr.pairs.push_back({"USB", "USB_P", "USB_N", true, ""});
+    sr.shortfalls.push_back({"bus", "width", "BUS0", {}, "F.Cu", {10, 20}, {40, 60}, 100, 300, 200});
     sr.violations.push_back({"clearance", "USB_P", "BUS0", "F.Cu", {1000.0, -2000.0}});
     st.stages.push_back(std::move(sr));
 
@@ -1149,6 +1150,7 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     CHECK(loaded.result.power_planes.solid_pad_overrides.size() == 1);
     CHECK(loaded.result.power_planes.thermal_pad_overrides.size() == 1);
     CHECK(loaded.stages[0].violations.size() == 1);
+    CHECK(detail::track_shortfalls_json(loaded.stages[0].shortfalls) == detail::track_shortfalls_json(st.stages[0].shortfalls));
 
     // Exercise companion file mismatch branches (modified and missing).
     {
@@ -1190,6 +1192,12 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     check_mutated("\"checkpoint_pcb_sha256\": \"", "\"checkpoint_pcb_sha256\": \"ZZZZ", "SHA-256");
     check_mutated("\"options_sha256\": \"", "\"options_sha256\": \"ZZZZ", "SHA-256");
     check_mutated("\"total_stages\": 6", "\"total_stages\": 5", "stage count");
+    check_mutated("\"length_um\": 50", "\"length_um\": 51", "Invalid length");
+    check_mutated("\"actual_um\": 200", "\"actual_um\": 99", "Invalid track shortfall");
+    check_mutated("\"actual_um\": 200", "\"actual_um\": 300", "Invalid track shortfall");
+    check_mutated("\"kind\": \"width\"", "\"kind\": \"unknown\"", "Invalid track shortfall");
+    check_mutated("\"shortfalls\": " + detail::track_shortfalls_json(st.stages[0].shortfalls),
+                  "\"shortfalls\": 0", "Expected an array");
     check_mutated("\"stage\": \"escape\"", "\"stage\": \"not_a_stage\"", "Unknown stage kind");
     check_mutated("\"id\": \"esc\"", "\"id\": \"wrong_id\"", "does not match plan stage");
     check_mutated("\"topology\": 1", "\"topology\": 9", "Invalid plane topology");

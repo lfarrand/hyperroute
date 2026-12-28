@@ -3153,6 +3153,53 @@ The plugin plan format cannot store `ground_joins`.
 
 The plugin plan format cannot store `protection_checks`.
 
+## Track widths and clearances
+
+Use `track_targets` in a `route` stage to set a minimum and a nominal value in micrometers.
+Each rule needs a unique name. These targets apply only to the new tracks of this stage.
+
+```json
+{
+  "schema_version": 1,
+  "stages": [
+    {"stage": "route", "params": {"track_targets": [
+      {"name": "feed", "kind": "width", "class": "Power", "minimum_um": 250, "nominal_um": 500},
+      {"name": "patch", "kind": "width", "class": "Power", "layer": "F.Cu", "area": "Supply", "minimum_um": 500, "nominal_um": 700},
+      {"name": "quiet", "kind": "pair", "class": "Power", "other_class": "RF*", "minimum_um": 300, "nominal_um": 600},
+      {"name": "socket", "kind": "part", "part": "J1", "minimum_um": 250, "nominal_um": 400},
+      {"name": "outline", "kind": "edge", "minimum_um": 500, "nominal_um": 800}
+    ]}}
+  ]
+}
+```
+
+- `width` selects a net class. The optional `layer` selects one copper layer by name.
+  The optional `area` selects a named KiCad rule area. Use `--pcb-in` to supply the board with the rule area.
+- `pair` sets the clearance between two net classes in both directions.
+- `part` sets the clearance from tracks to the pads of other nets on the specified part.
+- `edge` sets the clearance to the board edge and the cutouts.
+
+Use `*` or `?` in class names, part references and area names for a pattern.
+The stage rejects a selector that matches nothing.
+The largest applicable minimum and the largest nominal width govern each interval.
+Where rules overlap, each nominal value must meet the highest applicable minimum.
+For example, the minimum width in `Supply` cannot exceed the nominal width of `feed`.
+A part minimum also applies to a pair at the specified pads.
+The order of the rules has no effect on the minimum.
+
+The original track width, the rule floors and the electrical width remain lower limits.
+The stage rejects a nominal value below the applicable minimum.
+A class in `--no-neckdown-classes` must keep the nominal width.
+The router adds its usual safety margins to clearance rules.
+Do not use these targets with arc fillets, a fabrication tier that permits smaller dimensions or power width fallback.
+
+Use `--plan-report` to read the results. A stage with a shortfall gives `width_reductions` and `shortfalls`.
+Each entry gives the rule, net, layer, start and end points, length, minimum, nominal value and actual value.
+
+The coordinates use the DSN axes in micrometers. A clearance entry also identifies the other object.
+The actual gap is the smallest gap on that section. A bend starts a new straight section.
+Check `rolled_back` before you use the results. The report describes the trial before a rollback.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.

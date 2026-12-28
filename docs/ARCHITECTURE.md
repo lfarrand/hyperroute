@@ -2711,6 +2711,32 @@ It multiplies each net clearance after the board minimum and caps the increase a
 The router adds its usual safety margins. The stage keeps the original board and options
 for the next stage and the verification checks.
 
+**Minimum and nominal values (item 499).** A route stage can set `track_targets`.
+The model is in `include/kr/track_targets.hpp`. The implementation is in `src/track_targets.cpp`.
+Without these targets, the route stage uses its usual path.
+
+Before the search, the stage checks each nominal value against the minima of all matching targets.
+It checks both orders of a net pair and includes part minima at the applicable pads.
+Width targets share a minimum only where the classes, layers and areas overlap.
+The report gives each minimum before the safety margin. The verifier checks the margin.
+
+The router first tries the nominal values together on a copy of the board.
+A pair target adds a symmetric clearance rule to the negotiation for both net classes.
+A part target adds clearance to the copper of each pad on the part.
+An edge target increases the clearance to the outline and the cutouts.
+
+For an incomplete route, the router also tries the width floor, the clearance floor and both floors together.
+The first trial with the most connections wins. All trials share the time limit.
+
+The width check uses the class, the copper layer and the rule areas that each interval intersects.
+The router checks each increase against static obstacles and the other routes.
+It uses the session resolution for width changes. It checks pad connectivity on each changed net.
+The exact verifier checks the result against the minimum rules and the safety margins.
+
+The report gives the length of each straight section below target.
+For a gap, the router clips the centerline against the obstacle at the nominal distance plus half the track width.
+The native checkpoint keeps the same sections.
+
 **Pull-tight and copper audit.** After export, wires are straightened geometrically (`smooth.cpp`)
 in four stages: (1) merging degree-2 same-layer, same-width wire-to-wire splices, (2) straightening
 runs of grid steps between fixed vertices into one octilinear segment or a 45° dogleg when shorter

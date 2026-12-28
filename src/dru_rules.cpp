@@ -5074,6 +5074,29 @@ DisallowCheck DruRuleEngine::query_disallow(DruItemType item_type, int net_idx, 
 
 std::size_t DruRuleEngine::rule_area_count() const { return impl_->areas.size(); }
 
+bool DruRuleEngine::has_rule_area(const std::string& pattern, int layer_idx) const {
+    for (const auto& area : impl_->areas) {
+        if (layer_idx >= 0 && !area.all_layers &&
+            (layer_idx >= 64 || !(area.layer_mask & (std::uint64_t{1} << layer_idx)))) continue;
+        if (!area.name.empty() && glob_match(pattern, area.name)) return true;
+    }
+    return false;
+}
+
+bool DruRuleEngine::rule_areas_overlap(const std::string& first, const std::string& second, int layer_idx) const {
+    auto matches = [layer_idx](const CompiledRuleArea& area, const std::string& pattern) {
+        return (area.all_layers || (layer_idx >= 0 && layer_idx < 64 &&
+                (area.layer_mask & (std::uint64_t{1} << layer_idx)))) &&
+               !area.name.empty() && glob_match(pattern, area.name);
+    };
+    for (const auto& a : impl_->areas) {
+        if (!matches(a, first)) continue;
+        for (const auto& b : impl_->areas)
+            if (matches(b, second) && dist_shape_shape(a.polygon_shape, b.polygon_shape) <= kZeroGap) return true;
+    }
+    return false;
+}
+
 std::vector<int> DruRuleEngine::rule_areas_containing_point(Vec2 p, int layer_idx) const {
     const Impl& d = *impl_;
     std::vector<int> hits;

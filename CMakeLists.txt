@@ -260,6 +260,7 @@ add_library(kr_core STATIC
   src/topology_lock.cpp
   src/auto_part_move.cpp
   src/clearance_metrics.cpp
+  src/track_targets.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
   src/ses_import_compat.cpp

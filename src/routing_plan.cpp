@@ -2472,6 +2472,82 @@ void write_gate_loop_pin_json(std::ostringstream& os, const GateLoopPinRef& pin)
     os << "{\"ref\": " << json_escape(pin.ref) << ", \"pin\": " << json_escape(pin.pin) << "}";
 }
 
+void read_track_targets(const JsonValue& array, const std::string& path, RouteStageParams& out,
+                        std::vector<PlanValidationError>& errors) {
+    if (array.kind != JsonValue::Kind::Array) {
+        push_err(errors, path, "expected an array", &array);
+        return;
+    }
+    for (const auto& obj : array.arr_val) {
+        const auto at = index_path(path, out.track_targets.size());
+        auto& t = out.track_targets.emplace_back();
+        if (obj.kind != JsonValue::Kind::Object) {
+            push_err(errors, at, "expected a track target", &obj);
+            continue;
+        }
+        for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+            const auto& k = obj.obj_keys[i];
+            const auto& v = obj.obj_vals[i];
+            const auto kp = join_path(at, k);
+            if (k == "minimum_um") read_double(v, kp, t.minimum_um, errors);
+            else if (k == "nominal_um") read_double(v, kp, t.nominal_um, errors);
+            else if (k == "name") read_string(v, kp, t.name, errors);
+            else if (k == "kind") read_string(v, kp, t.kind, errors);
+            else if (k == "class") read_string(v, kp, t.net_class, errors);
+            else if (k == "other_class") read_string(v, kp, t.other_class, errors);
+            else if (k == "part") read_string(v, kp, t.part, errors);
+            else if (k == "layer") read_string(v, kp, t.layer, errors);
+            else if (k == "area") read_string(v, kp, t.area, errors);
+            else push_unknown_key(errors, kp, v, "track target", k,
+                                  {"name", "kind", "minimum_um", "nominal_um", "class", "other_class", "part", "layer", "area"});
+            if (v.kind == JsonValue::Kind::String && v.str_val.find_first_not_of(" \t\r\n") == std::string::npos)
+                push_err(errors, kp, "expected a non-empty name", &v);
+        }
+    }
+}
+
+void check_track_targets(const RouteStageParams& route, const std::string& path,
+                         std::vector<PlanValidationError>& errors) {
+    std::set<std::string> names;
+    for (std::size_t i = 0; i < route.track_targets.size(); ++i) {
+        const auto at = index_path(join_path(path, "track_targets"), i);
+        const auto& t = route.track_targets[i];
+        if (t.name.empty() || !names.insert(t.name).second)
+            push_err(errors, at + ".name", "each track target needs a unique name");
+        if (!valid_length_um(t.minimum_um) || t.minimum_um <= 0)
+            push_err(errors, at + ".minimum_um", "expected a positive length");
+        if (!valid_length_um(t.nominal_um) || t.nominal_um <= 0 || t.nominal_um < t.minimum_um)
+            push_err(errors, at + ".nominal_um", "expected a positive length at or above the minimum");
+        if (t.kind != "width" && t.kind != "pair" && t.kind != "part" && t.kind != "edge")
+            push_err(errors, at + ".kind", "expected width, pair, part or edge");
+        if ((t.kind == "width" || t.kind == "pair") != !t.net_class.empty())
+            push_err(errors, at + ".class", "only width and pair targets require a class");
+        if ((t.kind == "pair") != !t.other_class.empty())
+            push_err(errors, at + ".other_class", "only a pair target requires another class");
+        if ((t.kind == "part") != !t.part.empty())
+            push_err(errors, at + ".part", "only a part target requires a reference");
+        if (t.kind != "width" && (!t.layer.empty() || !t.area.empty()))
+            push_err(errors, at, "only a width target can specify a layer or a rule area");
+    }
+}
+
+void write_track_targets(std::ostringstream& os, const RouteStageParams& p) {
+    if (p.track_targets.empty()) return;
+    os << "        \"track_targets\": [";
+    for (std::size_t i = 0; i < p.track_targets.size(); ++i) {
+        const auto& t = p.track_targets[i];
+        os << (i ? ", " : "") << "{\"name\": " << json_escape(t.name) << ", \"kind\": " << json_escape(t.kind)
+           << ", \"minimum_um\": " << json_double(t.minimum_um) << ", \"nominal_um\": " << json_double(t.nominal_um);
+        if (!t.net_class.empty()) os << ", \"class\": " << json_escape(t.net_class);
+        if (!t.other_class.empty()) os << ", \"other_class\": " << json_escape(t.other_class);
+        if (!t.part.empty()) os << ", \"part\": " << json_escape(t.part);
+        if (!t.layer.empty()) os << ", \"layer\": " << json_escape(t.layer);
+        if (!t.area.empty()) os << ", \"area\": " << json_escape(t.area);
+        os << "}";
+    }
+    os << "],\n";
+}
+
 void read_clearance_scale(const JsonValue& v, const std::string& path, RouteStageParams& out,
                           std::vector<PlanValidationError>& errors) {
     double scale = 0;
@@ -2513,6 +2589,8 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             read_int(v, kp, out.threads, errors);
         } else if (k == "max_iterations") {
             if (read_int(v, kp, out.max_iterations, errors)) out.max_iterations_explicit = true;
+        } else if (k == "track_targets") {
+            read_track_targets(v, kp, out, errors);
         } else if (k == "clearance_scale") {
             read_clearance_scale(v, kp, out, errors);
         } else if (k == "net_patterns") {
@@ -2533,7 +2611,7 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             push_unknown_key(errors, kp, v, "route parameter", k,
                              {"wide_batch", "parallel_astar", "global_route", "portfolio",
                               "bus_corridors", "guide_layers", "guide_mode", "place_mode", "place_rounds", "floorplan", "threads",
-                              "max_iterations", "clearance_scale", "net_patterns", "protect_nets", "incremental"});
+                              "max_iterations", "track_targets", "clearance_scale", "net_patterns", "protect_nets", "incremental"});
         }
     }
 }
@@ -3842,8 +3920,13 @@ ViolationKey make_violation_key(const Violation& v) {
 
 // Apply the scale to the copper rule before the router adds its safety margins.
 // The 500 um limit applies only to the increase. Keep larger rules intact.
-RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const RouteStageParams& params) {
-    if (!params.clearance_scale || *params.clearance_scale == 1.0) return route_board(board, opt);
+RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const RouteStageParams& params,
+                             std::vector<TrackShortfall>& shortfalls) {
+    auto route = [&](const Board& b) {
+        if (params.track_targets.empty()) return route_board(b, opt);
+        return detail::route_with_targets(b, opt, params.track_targets, shortfalls);
+    };
+    if (!params.clearance_scale || *params.clearance_scale == 1.0) return route(board);
     const double scale = *params.clearance_scale;
     auto scaled = [scale](double rule) {
         if (rule <= 0 || rule >= 500.0) return rule;
@@ -3852,7 +3935,7 @@ RouteResult route_with_scale(const Board& board, const RouterOptions& opt, const
     Board stage = board;
     stage.default_clearance = scaled(std::max(board.default_clearance, opt.min_clearance_um));
     for (Net& net : stage.nets) net.clearance = scaled(std::max(net.clearance, opt.min_clearance_um));
-    return route_board(stage, opt);
+    return route(stage);
 }
 
 PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx,
@@ -4089,7 +4172,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                     working = ctx.board;
                     promote_planes(*working, prev_planes, stage_opt);
                 }
-                RouteResult routed = route_with_scale(working ? *working : ctx.board, stage_opt, p);
+                RouteResult routed = route_with_scale(working ? *working : ctx.board, stage_opt, p, out.shortfalls);
                 via_pass = ran_via_pass(routed);
                 out.expansions = routed.expansions;
                 out.searches = routed.searches;
@@ -4127,7 +4210,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 working_opt.drop_dangling = false;
 
                 promote_planes(wmap.working, ctx.result.power_planes, working_opt);
-                RouteResult step = route_with_scale(wmap.working, working_opt, p);
+                RouteResult step = route_with_scale(wmap.working, working_opt, p, out.shortfalls);
                 via_pass = ran_via_pass(step);
                 out.expansions = step.expansions;
                 out.searches = step.searches;
@@ -4643,6 +4726,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                 if (p.max_iterations < 1 || p.max_iterations > 10000) {
                     push_err(errors, join_path(pp, "max_iterations"), "max_iterations must be in range [1, 10000]");
                 }
+                check_track_targets(p, pp, errors);
                 if (p.clearance_scale && (!std::isfinite(*p.clearance_scale) || *p.clearance_scale < 1.0)) {
                     push_err(errors, join_path(pp, "clearance_scale"), "clearance_scale must be finite and at least 1");
                 }
@@ -5207,6 +5291,8 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             read_int(ov, okp, rp.threads, res.errors);
                         } else if (ok == "max_iterations") {
                             if (read_int(ov, okp, rp.max_iterations, res.errors)) rp.max_iterations_explicit = true;
+                        } else if (ok == "track_targets") {
+                            read_track_targets(ov, okp, rp, res.errors);
                         } else if (ok == "clearance_scale") {
                             read_clearance_scale(ov, okp, rp, res.errors);
                         } else if (ok == "time_limit_s" || ok == "watchdog_s") {
@@ -5236,7 +5322,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             push_unknown_key(res.errors, okp, ov, "route option", ok,
                                              {"wide_batch", "parallel_astar", "global_route", "portfolio",
                                               "bus_corridors", "guide_layers", "guide_mode", "place_mode", "place_rounds", "floorplan",
-                                              "threads", "max_iterations", "clearance_scale", "time_limit_s",
+                                              "threads", "max_iterations", "track_targets", "clearance_scale", "time_limit_s",
                                               "watchdog_s", "live", "live_port", "checkpoint", "initial_session",
                                               "incremental_scope", "incremental", "drop_dangling", "only_nets",
                                               "only_parts", "reroute_nets", "skip_nets"});
@@ -6184,6 +6270,7 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 os << "        \"portfolio\": " << p.portfolio << ",\n";
                 os << "        \"threads\": " << p.threads << ",\n";
                 os << "        \"max_iterations\": " << p.max_iterations << ",\n";
+                write_track_targets(os, p);
                 if (p.clearance_scale)
                     os << "        \"clearance_scale\": " << json_double(*p.clearance_scale) << ",\n";
                 os << "        \"net_patterns\": ";
@@ -6486,6 +6573,7 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "        \"portfolio\": " << rp.portfolio << ",\n";
     os << "        \"threads\": " << rp.threads << ",\n";
     os << "        \"max_iterations\": " << rp.max_iterations << ",\n";
+    write_track_targets(os, rp);
     if (rp.clearance_scale)
         os << "        \"clearance_scale\": " << json_double(*rp.clearance_scale) << ",\n";
     os << "        \"time_limit_s\": 0,\n";
@@ -7272,7 +7360,12 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                 outcome.error = e.what();
             }
         } else {
-            outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass, stage_selection);
+            try {
+                outcome = run_builtin_stage(st, ctx, options_, protected_nets, candidate_via_pass, stage_selection);
+            } catch (const detail::TrackTargetError& e) {
+                outcome.ok = false;
+                outcome.error = e.what();
+            }
         }
         for (const auto& [ck, cv] : outcome.checker_versions) report.checker_versions[ck] = cv;
         if (native && outcome.ok && !builtin_refill_verify) {
@@ -7336,6 +7429,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         const auto new_violations = detail::new_violations(current_violations, after_violations);
         const int new_drc_count = static_cast<int>(new_violations.size());
         srep.partial = outcome.partial;
+        srep.shortfalls = std::move(outcome.shortfalls);
         srep.pairs = std::move(outcome.pairs);
         srep.violations = std::move(outcome.violations);
         for (auto& v : detail::describe_violations(board, active_result, new_violations))
@@ -7700,6 +7794,25 @@ PlanExecutionReport RoutingPlanRunner::run_json(const Board& board, std::string_
 // Canonical execution report JSON serializer
 // ---------------------------------------------------------------------------
 
+std::string detail::track_shortfalls_json(const std::vector<TrackShortfall>& shortfalls) {
+    std::ostringstream os;
+    os << "[";
+    for (std::size_t i = 0; i < shortfalls.size(); ++i) {
+        const auto& t = shortfalls[i];
+        os << (i ? ", " : "") << "{\"rule\": " << json_escape(t.rule) << ", \"kind\": " << json_escape(t.kind)
+           << ", \"net\": " << json_escape(t.net) << ", \"other\": " << json_escape(t.other)
+           << ", \"layer\": " << json_escape(t.layer)
+           << ", \"start_um\": [" << json_double(t.start.x) << ", " << json_double(t.start.y) << "]"
+           << ", \"end_um\": [" << json_double(t.end.x) << ", " << json_double(t.end.y) << "]"
+           << ", \"length_um\": " << json_double(norm(t.end - t.start))
+           << ", \"minimum_um\": " << json_double(t.minimum_um)
+           << ", \"nominal_um\": " << json_double(t.nominal_um)
+           << ", \"actual_um\": " << json_double(t.actual_um) << "}";
+    }
+    os << "]";
+    return os.str();
+}
+
 std::string format_plan_report_json(const PlanExecutionReport& report, bool include_timing) {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -7853,6 +7966,11 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
             }
             os << "\n      ]";
         };
+        if (!s.shortfalls.empty()) {
+            os << ",\n      \"width_reductions\": " << std::count_if(s.shortfalls.begin(), s.shortfalls.end(),
+                [](const TrackShortfall& t) { return t.kind == "width"; });
+            os << ",\n      \"shortfalls\": " << detail::track_shortfalls_json(s.shortfalls);
+        }
         list("pairs", s.pairs, [&](const StagePair& p) {
             os << "\"name\": " << json_escape(p.name) << ", \"net_p\": " << json_escape(p.net_p) << ", \"net_n\": "
                << json_escape(p.net_n) << ", \"ok\": " << (p.ok ? "true" : "false") << ", \"reason\": "

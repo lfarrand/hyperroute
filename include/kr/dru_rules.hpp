@@ -626,6 +626,8 @@ public:
 
     // Spatial rule-area and keepout queries
     std::size_t rule_area_count() const;
+    bool has_rule_area(const std::string& pattern, int layer_idx = -1) const;
+    bool rule_areas_overlap(const std::string& first, const std::string& second, int layer_idx) const;
     std::vector<int> rule_areas_containing_point(Vec2 p, int layer_idx = -1) const;
     std::vector<int> rule_areas_intersecting_segment(Vec2 a, Vec2 b, int layer_idx = -1) const;
     bool point_in_rule_area(Vec2 p, std::string_view area_name, int layer_idx = -1) const;

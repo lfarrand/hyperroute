@@ -1604,6 +1604,15 @@ uint64_t match_board_layers(const Board& b, const DruRuleEngine* dru, const std:
 
 }  // namespace
 
+std::vector<uint8_t> PolicyContext::class_members(const Board& b, const std::string& pattern) const {
+    std::vector<uint8_t> members(b.nets.size());
+    for (int n = 0; n < static_cast<int>(b.nets.size()); ++n) {
+        const int dn = dru_active ? board_to_dru_net[n] : -1;
+        members[n] = class_matches_pattern(net_classes_of(b, n, dru, dn), pattern);
+    }
+    return members;
+}
+
 PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, const EscalatedNetFloorMap* escalated) {
     PolicyContext ctx;
     const bool has_esc = escalated != nullptr && !escalated->empty();
