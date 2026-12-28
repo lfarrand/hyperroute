@@ -28,6 +28,7 @@ add_executable(kr_tests
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp
   test_schematic_writer.cpp
+  test_schematic_editor.cpp
   test_copperhead.cpp
   test_copperhead_parity.cpp
   test_dru_rules.cpp
@@ -296,7 +297,7 @@ if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
-    ../src/gui_app.cpp ../src/gui_dialogs.cpp ../src/gui_runner.cpp)
+    ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_link_libraries(kr_gui_tests PRIVATE kr_core kr_imgui Catch2::Catch2WithMain)
   if(WIN32)

@@ -65,6 +65,7 @@ add_library(kr_core STATIC
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp
   src/schematic_writer.cpp
+  src/schematic_editor.cpp
   src/dru_rules.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp
@@ -269,6 +270,7 @@ add_library(kr_core STATIC
   src/native_dialogs.cpp
   src/os_accessibility.cpp
   src/a11y_tree_nav.cpp
+  src/gui_runner.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
@@ -522,7 +524,6 @@ if(KR_BUILD_GUI)
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
     src/gui_quick_canvas.cpp
-    src/gui_runner.cpp
     src/gui_dialogs.cpp
   )
   target_link_libraries(hyperroute-gui PRIVATE kr_core kr_imgui)
