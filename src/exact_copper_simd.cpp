@@ -20,6 +20,10 @@
 
 namespace kr::grid_router::exact_simd {
 
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+const ExactCopperOps& exact_copper_ops_neon() noexcept;
+#endif
+
 namespace {
 
 #if KR_SIMD_CAN_DETECT_X86_64
@@ -274,12 +278,12 @@ const ExactCopperOps kScalarOps = {
 };
 
 const ExactCopperOps* select_default_ops() noexcept {
-    const SimdLevel lvl = detected_simd_level();
 #if KR_SIMD_CAN_DETECT_X86_64
+    const SimdLevel lvl = detected_simd_level();
     if (lvl == SimdLevel::Avx512) return &exact_copper_ops_avx512();
     if (lvl == SimdLevel::Avx2) return &exact_copper_ops_avx2();
-#else
-    (void)lvl;
+#elif defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+    return &exact_copper_ops_neon();
 #endif
     return &kScalarOps;
 }

@@ -13,6 +13,7 @@ option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 8
 option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
+option(KR_EXACT_SIMD_NEON "Use the experimental Arm64 NEON exact clearance checks (item 297)" OFF)
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
 option(KR_REPRODUCIBLE_BUILD "Use deterministic compiler and linker flags for reproducible binaries" OFF)
 # Plan item 32: build experiments that must leave every route as it is. None is part of the
@@ -397,6 +398,10 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
 endif()
 if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
   set(KR_ARCH_X86_64 FALSE)
+endif()
+if(KR_EXACT_SIMD_NEON)
+  target_sources(kr_core PRIVATE src/exact_copper_simd_neon.cpp)
+  set_source_files_properties(src/exact_copper_simd.cpp PROPERTIES COMPILE_DEFINITIONS KR_EXACT_SIMD_NEON=1)
 endif()
 if(KR_ARCH_X86_64)
   target_sources(kr_core PRIVATE
@@ -799,6 +804,9 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  if(KR_EXACT_SIMD_NEON)
+    target_compile_definitions(kr_tests PRIVATE KR_EXACT_SIMD_NEON=1)
+  endif()
 endif()
 
 if(KR_FUZZ)
