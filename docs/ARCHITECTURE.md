@@ -184,6 +184,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2; standalone `run_place_only` for `--place-only` in item 178; editable floorplan export `export_floorplan` for `--floorplan-out` in item 347; KiCad placement rule areas as block regions in item 348 via `--rule-areas off|soft|hard` with floorplan priority, polygon/side constraints, duplicate/empty/undersized notes, and `outside_parts` matching KiCad 10 `insideArea`): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. Item 352 keys part state, thermal maps and write-back moves by footprint UUID or deterministic fallback key, reports fallback keys in `identity_notes`, and ignores ambiguous shared-reference floorplan, heat and current rules with their conflicting UUIDs in `ambiguous_rules`. |
 | `preflight` | `src/preflight.cpp` and `src/preflight.hpp` check a native board, its placement data and companion rules, and detect KiCad editor lock files (`preflight.editor-lock`). Each fault has a stable code and an object. |
 | `field_mesh` | `include/kr/field_mesh.hpp` and `src/field_mesh.cpp` (item 538) check the board contacts and the port terminals before a field calculation. See the field mesh preview below. |
+| `fdtd_port` | `include/kr/fdtd_port.hpp` and `src/fdtd_port.cpp` (item 540) measure reflection at a vertical gap. |
 | `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
@@ -867,7 +868,7 @@ caller adds the energy terms in node order.
 The solver samples material at the cell centre. It uses the outline and
 cutouts for the board layers. A specified body replaces the material in its
 box. Each adjacent cell supplies its share of the area around an edge for
-the relative permittivity. The solver ignores dielectric loss. It holds E
+the relative permittivity. Without port coupling the solver ignores dielectric loss. It holds E
 at zero on copper edges, vertical links and tangential edges of conducting
 walls.
 
@@ -899,6 +900,72 @@ the difference by the incident spectrum at eleven frequencies from 0.045
 to 0.055 times the vacuum speed divided by the cell length (13.49 to
 16.49 GHz). The limit is 1% in amplitude for both 12 and 20 absorber cells.
 This test does not establish the reflection level for a board.
+
+## Reflection at one port (item 540)
+
+Use `solve_fdtd_port` on a mesh that passed the contact checks. Specify two
+conductor indices and the z node for each terminal. The signal terminal
+must be above the return. Select a direction along x or y into the board.
+Set the reference plane at a node on this axis. List the strip nodes on
+the other horizontal axis. Keep the port outside the absorbing layers.
+The source measures all paths from this gap. The direction identifies the
+board side of the plane. It does not remove a branch behind the plane.
+There is no correction for a length of line between the gap and the load.
+
+Each strip must touch both specified conductors. A missing contact, an
+extra sheet or an inactive electric edge blocks the strip. If no strip
+remains, the solver rejects the port. The edges in each strip carry the
+same circuit current. The live strips share the source conductance and
+the parallel load admittance in proportion to their dual areas. Use ohms,
+henries and farads. Omit the resistance for an open circuit. Set it to
+zero for a short circuit. The gap retains its field capacitance.
+
+Set the valid band in Hz. Use only positive frequencies in increasing
+order inside this band. The pulse has a Gaussian envelope and a carrier
+at the arithmetic centre of the band. The default spectral standard
+deviation is half the band width. The time record starts eight time
+standard deviations before the peak. The drive stops eight after it.
+The solver rejects a band or an upper pulse limit of eight spectral
+standard deviations above the carrier that reaches the Nyquist frequency.
+
+The two loss models use the layer data at the band centre. Let D be the
+relative permittivity times the loss tangent. The constant conductivity
+is the centre angular frequency times the vacuum permittivity times D.
+Its effective loss tangent varies as 1/f. The single Debye pole has a
+relaxation time equal to the reciprocal of the centre angular frequency.
+Subtract D from the specified relative permittivity for the high frequency
+limit and add a pole of strength 2D. The solver rejects a limit below one.
+This fit matches one material data point. Compare both models over the
+specified band before you use a wide sweep. Copper is a perfect conductor.
+The calculation excludes skin effect, surface roughness and body loss.
+A layer without a loss tangent has zero loss. Check the mesh omissions.
+
+The solver uses the mean of the two electric voltages about the half step.
+It solves for the circuit current at that half step. Both Fourier sums use
+the same time and the same peak amplitude scale of 2 divided by the step
+count. The strip power is half the real part of V times the conjugate of I.
+Use the weighted mean voltage and the sum of the currents for the port.
+S11 is (V − Z0 I) / (V + Z0 I).
+
+The last three periods at the lower band limit must follow the pulse.
+During this interval the strip signal must stay below 1e-8 of its peak
+and the stored energy must stay at or below 1e-12 of its peak. The energy
+includes the lumped elements and the Debye pole. It excludes absorber
+memory. A short record or a failed decay check gives truncated bins.
+The solver marks a bin weak if the incident voltage sum after scaling,
+times the duration, is at most 1e-6 of the pulse time standard deviation.
+It rejects more than 1% excess reflected power on a strip. The port power
+balance, total reflected power excess and S11 magnitude excess have a
+relative tolerance of 1e-6. No export is available if any bin fails.
+Use `write_s1p` for Touchstone in Hz with real and imaginary parts.
+Use `json` for the same data with the band, reference resistance and loss model.
+
+The line test uses a 100 mm shorted parallel plate line from 1.6 to
+2.4 GHz. It changes the reference to the complex line impedance to
+measure attenuation from the round trip. It halves the mesh spacing
+on all three axes. The test limit is 5% for attenuation. The small gap
+test limits the complex reflection error to 0.01. These tests do not
+establish the accuracy of a board model.
 
 ## Board input checks (item 164)
 

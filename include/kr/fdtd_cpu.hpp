@@ -59,4 +59,17 @@ struct FdtdResult {
 // hard step limit. Invalid input throws std::invalid_argument.
 FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request);
 
+namespace detail {
+// The solver calls these functions on the main thread. The edge references
+// stay valid until the solver returns. Supply the extra stored energy in J.
+struct FdtdCoupling {
+    virtual ~FdtdCoupling() = default;
+    virtual void edge(FdtdSite site, double& field, double length, double area,
+                      double capacitance, double loss_capacitance) = 0;
+    virtual void prepare(double dt) = 0;
+    virtual double after_curl(std::size_t step) = 0;
+};
+FdtdResult solve_coupled(const FieldMesh&, const FdtdRequest&, FdtdCoupling*);
+}  // namespace detail
+
 }  // namespace kr

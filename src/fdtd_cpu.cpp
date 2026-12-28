@@ -59,7 +59,9 @@ struct Grid {
     std::array<std::vector<Line>, 3> axis;
     std::vector<Triple> er;  // A zero marks an edge in a perfect conductor.
 
-    Grid(const FieldMesh& mesh, const FdtdRequest& r) : request(r) {
+    double extra_energy = 0;
+
+    Grid(const FieldMesh& mesh, const FdtdRequest& r, detail::FdtdCoupling* coupling) : request(r) {
         require(mesh.pass && r.steps && r.step_limit && r.workers && r.check_every,
                 "Check the mesh, step counts and worker count");
         require(r.decay_fraction >= 0 && r.decay_fraction < 1 &&
@@ -111,7 +113,7 @@ struct Grid {
         }
         result.fields.resize(count);
         er.resize(count, {1, 1, 1});
-        materials(mesh);
+        materials(mesh, coupling);
     }
 
     std::size_t offset(const FdtdSite& s) const {
@@ -125,7 +127,9 @@ struct Grid {
         return p[0] + p[1] * stride[1] + p[2] * stride[2];
     }
 
-    void materials(const FieldMesh& m) {
+    void materials(const FieldMesh& m, detail::FdtdCoupling* coupling) {
+        std::vector<Triple> loss;
+        if (coupling) loss.resize(er.size());
         for (const auto& layer : m.layers)
             require(layer.epsilon_r == 0 || (layer.epsilon_r >= 1 && std::isfinite(layer.epsilon_r)),
                     "Invalid layer permittivity");
@@ -141,14 +145,18 @@ struct Grid {
                         [&](const auto& hole) { return point_in_shape(q, hole); });
                 for (std::size_t z = 0; z < last[2]; ++z) {
                     const double h = std::midpoint(m.z[z], m.z[z + 1]);
-                    double value = 1;
+                    double value = 1, loss_factor = 0;
                     for (const auto& layer : m.layers)
-                        if (board && layer.epsilon_r && h >= layer.top && h < layer.bottom)
+                        if (board && layer.epsilon_r && h >= layer.top && h < layer.bottom) {
                             value = layer.epsilon_r;
+                            loss_factor = value * layer.loss_tangent;
+                        }
                     for (const auto& body : m.bodies)
-                        if (body.bounds.contains(q) && h >= body.top && h < body.bottom)
+                        if (body.bounds.contains(q) && h >= body.top && h < body.bottom) {
                             value = body.epsilon_r;
-                    if (value == 1) continue;
+                            loss_factor = 0;
+                        }
+                    if (value == 1 && (!coupling || !loss_factor)) continue;
                     const Index p{x, y, z};
                     const auto n = x + y * stride[1] + z * stride[2];
                     for (int d = 0; d < 3; ++d) {
@@ -157,7 +165,9 @@ struct Grid {
                             for (std::size_t j = 0; j < 2; ++j) {
                                 const double wa = axis[a][p[a]].length / (2 * axis[a][p[a] + i].dual);
                                 const double wb = axis[b][p[b]].length / (2 * axis[b][p[b] + j].dual);
-                                er[n + i * stride[a] + j * stride[b]][d] += (value - 1) * wa * wb;
+                                const auto edge = n + i * stride[a] + j * stride[b];
+                                er[edge][d] += (value - 1) * wa * wb;
+                                if (coupling) loss[edge][d] += loss_factor * wa * wb;
                             }
                         }
                     }
@@ -172,6 +182,20 @@ struct Grid {
             if (cell.vertical)
                 for (auto v : {n, n + 1, n + stride[1], n + stride[1] + 1}) er[v][2] = 0;
         }
+        if (!coupling) return;
+        for (std::size_t n = 0; n < er.size(); ++n) {
+            const auto p = position(n);
+            for (int d = 0; d < 3; ++d) {
+                if (!active(p, n, d, true)) continue;
+                const int a = (d + 1) % 3, b = (d + 2) % 3;
+                const double length = axis[d][p[d]].length;
+                const double area = axis[a][p[a]].dual * axis[b][p[b]].dual;
+                coupling->edge({p[0], p[1], p[2], static_cast<FdtdSite::Component>(d)},
+                               result.fields[n][d], length, area, eps * er[n][d] * area / length,
+                               eps * loss[n][d] * area / length);
+            }
+        }
+        coupling->prepare(result.dt);
     }
 
     Index position(std::size_t n) const {
@@ -254,7 +278,7 @@ struct Grid {
         }
         if (result.steps % request.check_every && result.steps < std::min(request.steps, request.step_limit))
             return true;
-        const double stored = energy();
+        const double stored = energy() + extra_energy;
         result.energy.push_back({result.steps, stored});
         if (!std::isfinite(stored)) result.stop = FdtdStop::non_finite;
         else if (request.energy_limit_j && stored > request.energy_limit_j) result.stop = FdtdStop::energy_limit;
@@ -319,7 +343,11 @@ public:
 }  // namespace
 
 FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
-    Grid grid(mesh, request);
+    return detail::solve_coupled(mesh, request, nullptr);
+}
+
+FdtdResult detail::solve_coupled(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling) {
+    Grid grid(mesh, request, coupling);
     auto& result = grid.result;
     for (const auto& seed : request.initial) {
         const auto n = grid.offset(seed.site);
@@ -333,6 +361,7 @@ FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
         do {
             team.advance(false);
             team.advance(true);
+            if (coupling) grid.extra_energy = coupling->after_curl(result.steps);
             ++result.steps;
         } while (grid.sample());
     }
