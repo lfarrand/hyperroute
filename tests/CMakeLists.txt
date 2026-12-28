@@ -261,6 +261,7 @@ add_executable(kr_tests
   test_save_review_markers.cpp
   test_cross_probe.cpp
   test_schematic_guided_place.cpp
+  test_pad_align_snap.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
