@@ -254,6 +254,7 @@ add_executable(kr_tests
   test_os_accessibility.cpp
   test_a11y_tree_nav.cpp
   test_hig_a11y_conformance.cpp
+  test_save_review_markers.cpp
   test_cross_probe.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp

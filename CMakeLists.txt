@@ -274,6 +274,7 @@ add_library(kr_core STATIC
   src/os_accessibility.cpp
   src/a11y_tree_nav.cpp
   src/gui_runner.cpp
+  src/save_review_markers.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
