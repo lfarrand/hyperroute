@@ -46,6 +46,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The selector lists verified portfolio results by via count, keeps the automatic choice before Apply and exports the Pareto set as JSON. |
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
+| `conflict_replay` | Item 553. `include/kr/conflict_replay.hpp` and `src/conflict_replay.cpp` record conflicts for offline review. See "Conflict locations". |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
 | `escape_site_density` | Item 551. `include/kr/escape_site_density.hpp` and `src/escape_site_density.cpp` estimate the space for pad escapes. The trial uses a copy of the board. It does not reserve copper or change the placer or router defaults. |
@@ -1837,6 +1838,32 @@ by default): each worker's state covers the whole grid (16 bytes a node and 8 a 
 padded classes). On a large grid the budget is the limit: at the default, video has 4 workers
 and coldfire 9 whatever `--threads` says (measured 2026-11-22). The report's `workers` says how
 many a run had. No route depends on it.
+
+**Conflict locations** (item 553). Use one `kr::grid_router::ConflictReplay` for one grid run.
+Supply the SHA-256 values of the input board and the rule set as 64 lower-case hexadecimal digits each.
+In the progress callback, call `observe(router, progress)` on the routing thread. Use the same
+`GridRouter` that sent the progress data. See `tests/test_conflict_replay.cpp` for the connection.
+Use a run without a time limit. After the run, call `write_json(out)` with a separate output stream.
+The normal router does not install this callback. The record has no paths or padstacks.
+The session writer cannot use it as copper.
+
+The recorder checks the same path vertices as negotiation. A via starts at the vertex before
+a change of layer. Each row gives the layer, X and Y grid indices, net index, type and number
+of other nets that fail the exact clearance test. Indices start at zero. Passes start at one.
+The recorder sorts the rows in this order and counts a repeated vertex of the same type once.
+It reserves space for at most 65,536 entries across 4,096 passes. The entry limit applies before
+the removal of duplicate rows in each pass. `storage_bytes()` gives the reserved storage in bytes.
+An interrupted pass, an unknown owner, a conflict at a partial via or a difference in the net
+count makes the pass incomplete. The record identifies a cut at either limit.
+
+Run `python3 tools/conflict_replay.py conflicts.json --board-sha256 BOARD --rules-sha256 RULES --json changes.json --html review.html`.
+Replace `BOARD` and `RULES` with the expected hashes. The tool rejects a different input.
+Open the HTML file offline. Use the previous and next links to select a pass. The table gives
+the counts before and after the pass. It also shows positions that overlap on the map.
+The first pass starts with an empty set. A change of layer clears the old position and adds a
+new one. A complete empty pass clears the previous conflicts. A missing or truncated pass
+prevents comparison on both sides of the gap. The next complete snapshot is still available.
+The tool marks an unknown comparison as `missing_data` and gives no change counts.
 
 **A recorded wave** (plan item 209, `src/router_wave.cpp`, `src/wave_replay.cpp`). All searches of
 a wide-batch wave read the same frozen maps, so each search can run again alone. `route_pass`

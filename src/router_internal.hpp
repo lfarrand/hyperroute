@@ -1639,6 +1639,8 @@ private:
     int phase_index_ = 0;  // index phases_ will give the open phase (SearchRec::phase)
 
     void phase(const std::string& next);
+    friend class ConflictReplay;
+    friend struct ConflictReplayTest;
     friend struct PhaseProfileTest;
     void close_phase_profile();
     std::chrono::steady_clock::time_point profile_now() const {
