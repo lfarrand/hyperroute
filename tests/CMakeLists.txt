@@ -567,6 +567,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_datasheet_claim_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_datasheet_claim_check.py)
   add_test(NAME python_part_archive_import COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_archive_import.py)
   add_test(NAME python_layout_template COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_template.py)
+  add_test(NAME python_physics_verify_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_physics_verify_matrix.py)
   # Plan item 326: zone cutouts compared with KiCad DRC, zone fill and the DSN of pcbnew.
   add_test(NAME python_zone_cutouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_cutouts.py)
   set_tests_properties(python_zone_cutouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

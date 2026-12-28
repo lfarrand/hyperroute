@@ -414,6 +414,42 @@ For the board model in item 45, prepare one heat source with zero power for each
 Call `apply_mlcc_heat` once. It sets only the capacitor power. Supply copper heat separately.
 Do not add the independent rise estimate to the temperature from the board model.
 
+||||||| 930db4da9
+## Part verification and bench checks (item 566)
+
+`tools/physics_verify_matrix.py` reads the default assembly from a KiCad board.
+Each fitted part gets four cells for steady state, transients, signal integrity and temperature.
+Only an explicit DNP flag removes a part. The ledger lists those references separately.
+A missing check gives an unassessed cell. Each exclusion needs a reason.
+
+Run `python tools/physics_verify_matrix.py BOARD FINDINGS CHECKS OUTPUT`.
+Use the trusted local JSON report from item 481 for `FINDINGS`.
+Use `--help` for the check format.
+Keep the three inputs separate from the output files.
+Use `--verify` with the original inputs to repeat the calculations and compare both JSON files and both HTML files.
+
+The tool requires a verified page and a circuit check for the same part, pin and net.
+It accepts a single statement such as `Maximum voltage 5 V.` or `Minimum temperature -20 C.`.
+The fault condition must use the same number with `>` for a maximum or `<` for a minimum.
+The source is the net or the part. The fact is `voltage_V` or `temperature_C`.
+
+The tool trusts the report. It does not authenticate the author or read the original PDF again.
+
+Only the internal models supply results. The DC model uses a voltage divider.
+The transient and signal models add a capacitor across the load.
+They use backward Euler at two time resolutions to calculate the step response from zero.
+The thermal model adds power times thermal resistance to the ambient temperature.
+
+The interval covers all combinations of the specified endpoints and time resolutions.
+It does not bound errors in the physical model.
+
+The bench plan puts each gap in the unpowered phase.
+It puts each unresolved measurement in its phase, with the highest risk first.
+A violation or a confirmed circuit fault prevents power-up.
+`next_card(board, report, checks, passed)` rebuilds the plan from the original inputs.
+Each operator record in `passed` must give the current `ledger_sha256`, the next consecutive `step` from 1 and `passed: true`.
+The tool cannot verify physical actions or control instruments.
+
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.
