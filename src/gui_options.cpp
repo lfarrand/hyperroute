@@ -1091,6 +1091,34 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("pex_no_coupling", "--pex-no-coupling", "PEX Disable Mutual Coupling", C::AuditsSignoff, "Post-Layout PEX", T::BoolFlag)
             .adv()
             .desc("Omit mutual inductance (K) and mutual coupling capacitance (CC) during parasitic extraction."));
+    add(SpecBuilder("certify_gerber_netlist", "--certify-gerber-netlist", "Certify Gerber Netlist", C::FabAssembly, "Fabrication Output", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Verify Gerber copper connectivity against the reference netlist from one manifest."));
+    add(SpecBuilder("current_plane", "--current-plane", "Adjacent Current Plane", C::PowerPlanes, "Current & Thermal", T::RepeatableList)
+            .adv()
+            .hint("In1.Cu")
+            .desc("Name a continuous copper plane next to a trace for IPC-2152 current-sizing estimates (repeatable)."));
+    add(SpecBuilder("relax_thermal_gap", "--relax-thermal-gap", "Relax Starved Thermal Gap", C::PowerPlanes, "Thermal Reliefs", T::BoolFlag)
+            .adv()
+            .desc("Try 80% and 65% thermal gap at full spoke width on starved outer pads while preserving clearances."));
+    add(SpecBuilder("lint_schematic", "--lint-schematic", "Lint Schematic", C::AuditsSignoff, "Schematic Checks", T::FilePath)
+            .filter("KiCad Schematic (*.kicad_sch)")
+            .desc("Check schematic geometry and connectivity errors on one standalone sheet."));
+    add(SpecBuilder("preflight_schematic_plan", "--preflight-schematic-plan", "Preflight Schematic Plan", C::AuditsSignoff, "Schematic Checks", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Check schematic geometry and block plan nets before writing a sheet."));
+    add(SpecBuilder("verify_intervals", "--verify-intervals", "Verify Interval Checks", C::AuditsSignoff, "Interval Checks", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Check tolerance ranges and copper capacities in one standalone JSON file."));
+    add(SpecBuilder("seed_routing_plan", "--seed-routing-plan", "Seed Routing Plan Draft", C::PlacementFloorplan, "Floorplan Approval", T::BoolFlag)
+            .desc("Create a version 1 pending floorplan draft from --pcb-in without routing."));
+    add(SpecBuilder("require_approved_plan", "--require-approved-plan", "Require Approved Plan", C::PlacementFloorplan, "Floorplan Approval", T::FilePath)
+            .filter("JSON (*.json)")
+            .desc("Require a matching approved floorplan record before routing."));
+    add(SpecBuilder("placement_trial", "--placement-trial", "Placement Routing Trial Budget", C::PlacementFloorplan, "Placement", T::Int)
+            .adv()
+            .def_int(0, 0.0, 1e9)
+            .desc("Print JSON routing-trial counts for one DSN and stop at the first check after N fine expansions."));
 
     return out;
 }
