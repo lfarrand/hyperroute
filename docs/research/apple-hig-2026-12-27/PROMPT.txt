@@ -1,0 +1,55 @@
+Research the Apple Human Interface Guidelines (https://developer.apple.com/design/human-interface-guidelines) for desktop and professional technical applications (such as CAD, EDA, and engineering workspaces). Provide concrete, verifiable rules with exact URL citations to primary Apple HIG pages and official Windows and Linux platform guidelines.
+
+Cover these ten areas in detail:
+
+1. Core design principles and recent macOS HIG structure:
+   - Hierarchy, harmony, consistency, clarity, deference, direct manipulation, feedback, and progressive disclosure.
+   - Note any current macOS HIG updates (including Liquid Glass / macOS materials and window chrome guidance if present on developer.apple.com) alongside standing macOS desktop layout rules.
+
+2. Windows, split views, sidebars, inspectors, and toolbars:
+   - Multi-pane desktop workspace architecture (navigation sidebar, main canvas/content view, trailing inspector, bottom drawer/console).
+   - Window chrome, unified titlebar/toolbar patterns, title bar proxy icons and edited-document indicators, toolbar item organization, segmented controls, search fields, and split-view resize/collapse rules.
+
+3. Layout, spacing, alignment, and typography:
+   - Layout grids, margins, padding, alignment, visual grouping (inset grouped lists, boxes, separators), and avoiding visual clutter.
+   - System font rules, type scale and text styles on macOS, monospaced/tabular numerals for technical readouts and coordinates, line length, truncation, and scaling.
+
+4. Semantic color, materials, Light/Dark modes, and contrast:
+   - Semantic color roles (label, secondaryLabel, tertiaryLabel, windowBackground, controlBackground, separator, accent, destructive, status colors).
+   - Light Mode, Dark Mode, and Increased Contrast adaptation; contrast ratio minimums (WCAG AA/AAA and Apple HIG guidance); never relying on color alone to convey status or errors.
+   - Materials, vibrancy, and Reduce Transparency fallbacks.
+
+5. Menus, keyboard shortcuts, and command discovery:
+   - Standard macOS menu bar structure (App, File, Edit, View, Window, Help) and Help menu search.
+   - Context menus, command palettes/search, standard shortcut conventions, modifier symbols, and avoiding system shortcut conflicts.
+
+6. Dialogs, alerts, sheets, standard pickers, and non-destructive workflows:
+   - Window-modal sheets vs app-modal alerts vs popovers vs inspectors.
+   - Alert writing rules: concise title, informative text, specific action verbs (avoiding generic OK/Yes/No), destructive button styling, default button (Return) and cancel button (Escape).
+   - Button order on macOS (Cancel trailing-left, primary/default trailing-right; destructive separated or marked).
+   - Non-destructive editing, pervasive Undo/Redo with named action titles, autosave/dirty-state indicators, and standard OS file/folder/color dialogs (NSOpenPanel/NSSavePanel/NSColorPanel).
+
+7. Progress, feedback, and error states:
+   - Determinate vs indeterminate progress bars and spinners, status messaging, cancellable background operations, inline validation vs modal errors, and actionable error text.
+
+8. Accessibility (macOS, Windows, Linux):
+   - VoiceOver / screen-reader labels, roles, hints, values, grouping, and focus announcements.
+   - Full keyboard navigation, visible focus rings, logical tab order, roving tabindex/arrow navigation in lists and toolbars.
+   - System accessibility settings: Reduce Motion, Increase Contrast, Reduce Transparency, Differentiate Without Color, and text size / DPI scaling.
+
+9. Adapting Apple HIG principles to native controls on macOS, Windows, and Linux:
+   - Concrete side-by-side comparison matrix for macOS (AppKit/SwiftUI), Windows (WinUI 3 / Fluent / Win32), and Linux (GTK4/GNOME HIG, Qt/KDE HIG, freedesktop.org / XDG Desktop Portals):
+     - Native widget rendering and standard controls
+     - Window chrome and titlebar buttons
+     - Menu bar placement (global screen top vs per-window)
+     - Dialog button order and default/cancel alignment
+     - Primary command modifier key (Cmd vs Ctrl) and standard shortcuts (Preferences/Settings, Undo/Redo, Quit, Close, Find)
+     - Standard OS dialogs (file open/save, folder pick, color picker, print)
+     - System theme detection (Light, Dark, High Contrast, system accent color, Reduced Motion)
+     - Accessibility bridges (NSAccessibility vs Windows UI Automation vs Linux AT-SPI2)
+     - Immediate-mode / custom-drawn toolkit (such as Dear ImGui or custom 2D/3D canvas) gaps and how to bridge or combine native OS controls with high-performance CAD/EDA viewports.
+
+10. Testable compliance checklist:
+    - Provide concrete, measurable acceptance criteria that an engineering team can audit and test automatically or manually across macOS, Windows, and Linux.
+
+Cite exact official URLs for every major claim. Clearly distinguish confirmed primary-source requirements from interpretive recommendations.
