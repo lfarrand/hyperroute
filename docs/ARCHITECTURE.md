@@ -800,6 +800,60 @@ the real part of the first bin at DC. The result has the bandwidth of the pulse.
 `tests/python/test_em3d_openems.py` checks a line and a pad discontinuity with test
 bindings and runs the same fixtures with local bindings when available.
 
+## Quasi-static conductor extraction (item 562)
+
+`tools/em3d_pypeec.py` reads a version 1 cutout and a separate analysis file.
+Only a local child process imports PyPEEC (MPL-2.0). The adapter makes no network requests.
+Run `python tools/em3d_pypeec.py --em-solver pypeec cutout.json analysis.json`.
+Use `--python` to select the solver interpreter. Use `--work-dir` with a dedicated directory
+to keep the geometry, terminal pairs, tolerance, per-drive problem and response JSON files.
+The adapter replaces these files on each run. The router and viewer do not start this tool.
+
+This example requests two frequencies for a compact copper loop.
+
+```json
+{
+  "frequencies_hz": [1000000, 100000000],
+  "path_length_nm": 40000000, "xy_nm": 500000, "z_nm": 35000,
+  "rho_ohm_m": 1.724e-8,
+  "radiation": false, "capacitive": false, "displacement_dominates": false
+}
+```
+
+Supply an upper bound on the longest current path, including its return.
+The tool also checks the cutout diagonal and the total track and arc length on each net.
+It uses the highest frequency and the largest stackup dielectric constant to calculate
+`lambda / 20`. If any length exceeds this limit, the result is `escalate` to Palace or openEMS.
+The same rule applies unless all three declarations are explicitly false. The caller must
+assess dielectric displacement, capacitance and radiation before use. PyPEEC cannot determine
+these limits from a conductor solve.
+
+The shape mesh uses the cutout box, included fills, tracks, arcs, surface pads and vias.
+PyPEEC uses a free-space Green function. The mesh needs no air padding.
+The adapter rounds each ply to the nearest positive cell count and reports any rounding.
+It rejects a ply that rounds to zero, drilled or offset pads and ambiguous terminals.
+Use an XY pitch no larger than the plating thickness to resolve a barrel. At or above the
+drill diameter the coarse model uses one solid cell and reports a warning. Intermediate
+pitches fail. Optional `bridges` are copper polygons with a `layer` and `points` in cutout
+nanometers. Supply them only for explicit component closures such as the U1 link in item 307.
+
+Each drive grounds its own return. Other terminals have high impedance.
+The `kr.em3d.pypeec` JSON report retains the cutout ports in order. Each frequency gives
+`R_ohm`, `L_H` and signed `K` matrices indexed by receive port, then drive port.
+The adapter divides each terminal voltage difference by the drive current to get Z.
+It uses the real part for R, the imaginary part divided by angular frequency for L,
+and `Lij / sqrt(Lii * Ljj)` for K.
+Each drive overlay gives current density magnitude in A/m² for a 1 A drive, frequency,
+linear scale and sorted pairs of voxel index and value. X varies fastest, Y increases down
+and Z increases toward the top copper. The first cell center and pitch use meters.
+
+An `extracted` report contains a single mesh result. It makes no item 559 convergence claim.
+An absent interpreter or PyPEEC module gives `unavailable`. Invalid data and solver failures
+give `unresolved`. Only `extracted` returns exit code zero.
+`tests/python/test_em3d_pypeec.py` compares all six full-loop meshes with the item 307
+generator and replays stored 100 MHz responses in a subprocess. Set `KR_PYPEEC_PYTHON`
+to the local solver interpreter to run the separate six-board live check with a 2% limit.
+
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.

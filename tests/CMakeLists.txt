@@ -769,6 +769,8 @@ if(Python3_Interpreter_FOUND)
   # Plan item 248: compare HyperRoute surface creepage checks with KiCad 10.0.9 DRC at each limit.
   add_test(NAME python_creepage_kicad_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_creepage_kicad_compare.py)
   set_tests_properties(python_creepage_kicad_compare PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 562: offline PyPEEC adapter and optional live loop checks.
+  add_test(NAME python_em3d_pypeec COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_pypeec.py)
   # Plan item 316: deterministic release packaging, comparator, and workflow contract checks.
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
   add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
