@@ -50,7 +50,7 @@ def _hash(value):
     return hashlib.sha256(cm.canonical_json(value)).hexdigest()
 
 
-def _keys(family, capture):
+def _capture_keys(capture):
     """Group by any common identity. Ignore names, values and pin labels.
 
     The degree lists deliberately over-group circuits with the same size
@@ -61,9 +61,26 @@ def _keys(family, capture):
     connections = [{pin["net"] for pin in part["pins"].values()} for part in parts]
     degrees = Counter(net for nets in connections for net in nets)
     shape = sorted(map(len, connections)), sorted(degrees.values())
-    return {_hash(["family", cm._text(family).strip().casefold()]),
-            _hash(["project", str(capture["project"])]),
+    return {_hash(["project", str(capture["project"])]),
             _hash(["revision", capture["revision_sha256"]]), _hash(["shape", shape])}
+
+
+def _keys(family, capture):
+    return _capture_keys(capture) | {_hash(["family", cm._text(family).strip().casefold()])}
+
+
+def _library_overlap(memory, questions):
+    """Check all approved identities without adding rows to the retrieval set."""
+    if not memory.path.exists():
+        return False
+    held_out = {key for _, _, keys, _, _ in questions for key in keys}
+    with closing(memory._open(readonly=True)) as db:
+        for key, body in db.execute("SELECT id,body FROM examples WHERE state='approved'"):
+            cm._require(isinstance(body, bytes) and hashlib.sha256(body).hexdigest() == key,
+                        "Invalid library evidence")
+            if not held_out.isdisjoint(_capture_keys(json.loads(body))):
+                return True
+    return False
 
 
 def _read_examples(memory, ids, *, required=False):
@@ -260,6 +277,7 @@ class Evaluator:
         hashes = dict(runtime=self.model.runtime.sha256, model=self.model.model.sha256,
                       tokenizer=self.model.tokenizer.sha256,
                       code=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                      llm=hashlib.sha256(Path(llm.__file__).read_bytes()).hexdigest(),
                       memory=hashlib.sha256(Path(cm.__file__).read_bytes()).hexdigest())
         return base, words, hashes
 
@@ -333,6 +351,7 @@ class Evaluator:
                 cm._require(labels.setdefault(identity, note) == note,
                             "Contradictory feedback")
             families = _partition(db, dev, questions)
+            cm._require(not _library_overlap(self.memory, questions), "Evaluation library overlap")
             delta, steps = _train(examples, grants, words, budget, seed)
             candidate = _adapt(base, delta)
             active = db.execute("SELECT * FROM runs WHERE state='active'").fetchone()
@@ -361,6 +380,8 @@ class Evaluator:
             if (examples.keys() & banned or examples != _read_examples(self.memory, examples)
                     or questions != _questions(self.memory, cases)):
                 failures.add("changed inputs")
+            if _library_overlap(self.memory, questions):
+                failures.add("library overlap")
             report.update(scores=scores, failures=sorted(failures))
             state = "refused" if failures else "candidate"
             changed = db.execute("""UPDATE runs SET state=?, report=?, delta=?, guard=?

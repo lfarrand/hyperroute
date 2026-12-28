@@ -115,6 +115,7 @@ class LocalEvaluation(unittest.TestCase):
         self.assertEqual(report["assets"]["model"], self.model.model.sha256)
         self.assertEqual(report["assets"]["tokenizer"], self.model.tokenizer.sha256)
         self.assertEqual(report["assets"]["runtime"], self.model.runtime.sha256)
+        self.assertEqual(report["assets"]["llm"], hashlib.sha256(Path(llm.__file__).read_bytes()).hexdigest())
         for digest in [*report["assets"].values(), report["adapter"], report["data"]]:
             self.assertRegex(digest, r"^[0-9a-f]{64}$")
         self.assertEqual(report["python"], sys.version.split()[0])
@@ -193,6 +194,40 @@ class LocalEvaluation(unittest.TestCase):
             self.run_cycle()
         self.assertEqual(self.router.history(), [])
 
+    def test_unlisted_library_examples_block_sealed_and_validation_cases(self):
+        renamed = self.case("unlisted", 2, pins=True, renamed=True)
+        for case, note in [(self.new, "Use 20 kΩ above the tap"), (renamed, "Check R41 pin 1")]:
+            key = self.save(case, note)
+            self.assertNotIn(key, self.dev)
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                self.run_cycle()
+            self.assertEqual(self.router.history(), [])
+            self.memory(case).revoke("lab", key)
+        self.assertEqual(self.run_cycle()["state"], "candidate")
+
+    def test_library_overlap_during_scoring_refuses_promotion(self):
+        score = ev._score
+
+        def save_answer(*args):
+            self.save(self.new)
+            return score(*args)
+
+        with mock.patch.object(ev, "_score", side_effect=save_answer):
+            report = self.run_cycle()
+        self.assertEqual(report["state"], "refused")
+        self.assertIn("library overlap", report["failures"])
+
+    def test_overlap_check_needs_no_retrieval_grant(self):
+        memory = cm.CircuitMemory(self.root / "empty", self.new.project, allow_write=["private"])
+        self.router = ev.Evaluator(memory, self.model)
+        report = self.run_cycle(cases=[self.old])
+        self.assertIn("no training consent", report["failures"])
+        memory.save(memory.preview("private", self.new.source, self.new.revision, self.new.refs,
+                                   correction="Use 20 kΩ above the tap", reason=MARKER, evidence="checked"))
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            self.run_cycle("next", [self.old, self.case("same-shape", 3, renamed=True)])
+        self.assertEqual(self.router.history(), [report])
+
     def test_group_transitive_aliases_and_consume_even_failed_seals(self):
         twin = self.case("other name", 3, renamed=True)
         report = self.run_cycle(cases=[self.old, self.new, twin._replace(family=self.other.family),
@@ -242,6 +277,20 @@ class LocalEvaluation(unittest.TestCase):
         with self.assertRaisesRegex(PermissionError, "Restricted"):
             restricted.advise(self.new.project, self.new.refs)
         self.assertEqual(self.advise()["status"], "verified")
+
+    def test_changed_decoder_digest_blocks_promotion_and_advice(self):
+        version = self.promote()
+        candidate = self.run_cycle("next", self.fresh(6))["version"]
+        with closing(sqlite3.connect(self.router.path)) as db, db:
+            for number in (version, candidate):
+                raw, = db.execute("SELECT report FROM runs WHERE version=?", (number,)).fetchone()
+                report = json.loads(raw)
+                report["assets"]["llm"] = "0" * 64
+                db.execute("UPDATE runs SET report=? WHERE version=?", (cm.canonical_json(report), number))
+        with self.assertRaisesRegex(ValueError, "Changed model or adapter"):
+            self.restart().promote(candidate, approved=True)
+        with self.assertRaisesRegex(ValueError, "Changed model or adapter"):
+            self.advise()
 
     def test_refuse_changed_weights_and_network_project(self):
         self.run_cycle()
