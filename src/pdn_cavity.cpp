@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/pdn_cavity.hpp"
+#include "kr/mlcc_impedance.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
 #include "pdn_ports.hpp"
@@ -250,7 +251,8 @@ Row solve(std::vector<Row>& a) {
 // zero) and currents into the VRM and capacitors. Keeping the uniform
 // mode in KCL avoids subtracting two unbounded impedances near DC.
 PdnCavitySample sample(const Plane& plane, const std::vector<Port>& ports, double hz,
-                       PdnCavityPeak* peak = nullptr) {
+                       PdnCavityPeak* peak = nullptr, std::size_t changed = 0,
+                       Complex mounted = {}, detail::MlccSolution* measured = nullptr) {
     const auto n = ports.size();
     const double w = 2*pi*hz;
     const Complex sheet(plane.sheet_r, w*mu0*plane.h);
@@ -277,9 +279,17 @@ PdnCavitySample sample(const Plane& plane, const std::vector<Port>& ports, doubl
         a[i][0] = -1;
         a[i][n] = g[i][0];
         for (std::size_t j = 1; j < n; ++j) a[i][j] = g[i][j];
-        a[i][i] += Complex(p.r, w*p.l - (p.c > 0 ? 1/(w*p.c) : 0));
+        a[i][i] += i == changed ? mounted : Complex(p.r, w*p.l - (p.c > 0 ? 1/(w*p.c) : 0));
+    }
+    if (measured) {
+        auto unit = a;
+        for (std::size_t i = 0; i < n; ++i) unit[i][n] = i == changed ? 1 : 0;
+        measured->inverse_diagonal = solve(unit)[changed];
     }
     const Row x = solve(a);
+    if (measured) {
+        for (std::size_t i = 2; i < n; ++i) measured->point.currents_a.emplace(ports[i].name, x[i]);
+    }
     auto voltage = [&](std::size_t i) {
         auto v = x[0] + g[i][0];
         for (std::size_t j = 1; j < n; ++j) v -= g[i][j]*x[j];
@@ -324,8 +334,8 @@ const KiCadPad& pad(const KiCadPcb& pcb, const std::string& net, const std::stri
     return *hit;
 }
 
-PdnCavityAc ac_analysis(const KiCadPcb& pcb, const PdnCavityRequest& q,
-                        const PdnRailImpedanceReport& rail) {
+std::vector<Port> ac_ports(const KiCadPcb& pcb, const PdnCavityRequest& q,
+                           const PdnRailImpedanceReport& rail) {
     require(rail.capacitors.size() <= 32, "The cavity supports up to 32 capacitors.");
     require(rail.plane_pair.present, "Supply and return fills have no common area.");
     std::vector<const KiCadPad*> pads{&pad(pcb, q.net, q.load, false), &pad(pcb, q.net, q.vrm, false)};
@@ -338,6 +348,12 @@ PdnCavityAc ac_analysis(const KiCadPcb& pcb, const PdnCavityRequest& q,
         ports.push_back({cap.reference, contacts[ports.size()].position_um, cap.esr_ohm + cap.mount_r_ohm,
                          cap.esl_h + cap.mount_l_h, cap.effective_capacitance_f});
     }
+    return ports;
+}
+
+PdnCavityAc ac_analysis(const KiCadPcb& pcb, const PdnCavityRequest& q,
+                        const PdnRailImpedanceReport& rail) {
+    const auto ports = ac_ports(pcb, q, rail);
     PdnCavityAc result;
     result.target_ohm = rail.target_impedance_ohm;
     const auto plane = cavity(pcb, rail, ports, q.f_max_hz, result);
@@ -511,6 +527,36 @@ PdnCavityRequest parse_pdn_cavity(std::string_view spec) {
         if (q.v_min >= q.v_max) throw bad;
     }
     return q;
+}
+
+MlccSweep sweep_mlcc_cavity(const KiCadPcb& pcb, const PdnCavityRequest& q,
+                            const PdnRailImpedanceReport& rail, const MlccTable& table,
+                            const MlccAcRequest& request) {
+    require(q.net == rail.rail_net && q.load != q.vrm && !rail.skipped_unknown_capacitor_count &&
+            request.max_hz <= q.f_max_hz && std::isfinite(q.f_max_hz), "Invalid AC rail or ports.");
+    require(!rail.rail_voltage_v || *rail.rail_voltage_v == request.condition.bias_v,
+            "The rail voltage and the test bias do not agree.");
+    const auto ports = ac_ports(pcb, q, rail);
+    PdnCavityAc ac;
+    const auto plane = cavity(pcb, rail, ports, q.f_max_hz, ac);
+    Vector frequencies;
+    for (const auto& mode : ac.modes)
+        for (int k = -10; k <= 10; ++k) frequencies.push_back(mode.second*(1 + k*0.002));
+    const auto it = std::find_if(ports.begin()+2, ports.end(),
+                                 [&](const Port& p) { return p.name == request.reference; });
+    const auto index = static_cast<std::size_t>(it-ports.begin());
+    auto sweep = request;
+    if (!sweep.target_ohm) sweep.target_ohm = rail.target_impedance_ohm;
+    return detail::sweep_mlcc(rail.capacitors, table, sweep, frequencies, [&](double hz, Complex mounted) {
+        detail::MlccSolution result;
+        PdnCavityPeak peak;
+        const auto ac_point = sample(plane, ports, hz, &peak, index, mounted, &result);
+        result.point.z = ac_point.z11;
+        result.point.z21 = ac_point.z21;
+        result.point.mode = peak.mode;
+        result.point.rlc_z = sample(plane, ports, hz).z11;
+        return result;
+    });
 }
 
 PdnCavityReport audit_pdn_cavity(const KiCadPcb& pcb, const PdnCavityRequest& q,

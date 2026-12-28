@@ -92,6 +92,7 @@ add_library(kr_core STATIC
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
   src/pdn_impedance.cpp
+  src/mlcc_impedance.cpp
   src/pdn_cavity.cpp
   src/mlcc_charge.cpp
   src/via_current.cpp

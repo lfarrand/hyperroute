@@ -64,6 +64,7 @@ add_executable(kr_tests
   test_pin_voltage_limits.cpp
   test_passive_ratings.cpp
   test_pdn_impedance.cpp
+  test_mlcc_impedance.cpp
   test_pdn_cavity.cpp
   test_mlcc_charge.cpp
   test_sense_tap.cpp

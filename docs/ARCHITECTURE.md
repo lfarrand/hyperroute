@@ -112,6 +112,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `boot_strap` | Item 460 adds the optional checks in `src/boot_strap.hpp` to each supply profile. `dc_cases` reads the limits and selects the assembly. `pin_voltage_limits` checks the fitted pads and selects the driver state for the full sample interval. At each trial voltage, the sign of each branch current selects the worst resistance. The solver rounds the current bounds out to whole femtoamperes. A binary search for zero net current gives the outer voltage bounds in microvolts. |
 | `passive_ratings` | Passive part voltage, power and current rating audit (`include/kr/passive_ratings.hpp`, `src/passive_ratings.cpp`; plan item 342): compares capacitor working voltage ratios, resistor power ratios and inductor current ratios against cached qualified ratings from `part_data` (`rated_voltage_v`, `max_power_w`, `max_current_a`, `rms_current_a`, `saturation_current_a`) and per-class margin factors (default assumption 2.0). Evaluates qualified `dc_bias_capacitance` curves at the working DC voltage without extrapolation, takes rail voltages from `--plan` (`rail_voltages`) or `current_infer` with explicit notes for net-name voltages, excludes unfitted DNP parts (including `--assembly-variant`), and marks missing ratings or unknown operating points as `unknown`. |
 | `mlcc_charge` | Item 554 (`include/kr/mlcc_charge.hpp`, `src/mlcc_charge.cpp`). The caller supplies a part record and evidence for a reversible differential curve. The model integrates the curve for charge and energy. The local slope gives the AC capacitance. For one selected dielectric in the item 407 deck, two native backward Euler runs give the open circuit voltage and the response to a current pulse. A bounded Newton solve uses the charge change at each step. The network retains the series resistance, inductance and other capacitors. A failure stops the calculation at the last accepted sample. The direct sum of past currents takes quadratic time. In the 5 V test in `tests/test_mlcc_charge.cpp`, the independent Runge-Kutta reference gives a minimum of 4.593005458 V. At 25, 12.5 and 6.25 ns, the errors as a percentage of the reference drop are 0.2833%, 0.1449% and 0.0724%. |
+| `mlcc_impedance` | Optional AC sweep for one capacitor (item 555, `include/kr/mlcc_impedance.hpp`, `src/mlcc_impedance.cpp`). Use `sweep_mlcc_pin` for item 343 or `sweep_mlcc_cavity` for item 407. The latter uses the same plane modes and ports as the cavity audit. The default audit and the step solver keep the original model. See [Measured capacitor impedance](#measured-capacitor-impedance). |
 | `pdn_cavity` | Optional plane and pulse audit (item 407, `include/kr/pdn_cavity.hpp`, `src/pdn_cavity.cpp`). The contact search in `src/pdn_ports.hpp` and `src/pdn_impedance.cpp` follows tracks and vias to the plane. The solver uses cosine modes for rectangles and a sheet network for other fills. It solves for the uniform voltage and the branch currents at each frequency. The step calculation uses the item 403 rail network. The AC upper limit does not select the pulse mesh. The pulse solver in item 404 composes trapezoidal substeps for each linear part of the pulse. It checks successive grids and reserves a final interval to confirm the return to limits. The normal SPICE command still uses backward Euler. |
 | `pdn_impedance` | Lumped-element supply rail PDN impedance audit (`include/kr/pdn_impedance.hpp`, `src/pdn_impedance.cpp`; plan item 343): builds a complex RLC network per supply rail at each supply pin combining the regulator/VRM (`R_vrm`, `L_vrm`), power/ground plane pair capacitance and spreading inductance, each fitted decoupling capacitor (`C_eff` from Item 342 DC-bias curves when cached, `ESR`, `ESL` from `part_data` or the KYOCERA AVX package table), and track/via mounting inductance (Sierra Circuits via-pair loop equation and microstrip/strip inductance). Sweeps `\|Z(f)\|` from `1 kHz` to the plane quarter-wave lumped limit, attributes each series resonance and parallel anti-resonance peak from branch susceptance, exports SPICE AC netlists, and compares against `Z_target = voltage * ripple / step` only when all three user inputs are supplied. Closed at the item 343 kill criterion as a relative comparison with no pass or fail verdict. |
 | `sense_tap` | Physical Kelvin sense-tap branch verification, switching quiet-zone envelope checking, and role-aware local decoupling-loop copper-path auditing (`include/kr/sense_tap.hpp`, `src/sense_tap.cpp`; plan item 194): builds a deterministic copper graph over tracks, routed arc chords, vias, pads, and refilled `filled_polygon` pours, verifies that the first physical junction between a sense branch and main load copper sits within `tap_radius_um` of `allowed_tap_pads`, flags `SenseTapViolation` and same-layer or vertical-projection `QuietZoneViolation` findings, enforces router target restriction and keep-away envelopes when active, and measures routed copper plus via-barrel decoupling loop lengths against Euclidean detours. |
@@ -319,6 +320,38 @@ a courtyard pair by zero-based reference order. Each relaxation removes one
 rule from the proof. Other conflicts can remain on the board.
 `verify_side_certificate` checks each implication, the closed path, the exact
 JSON fields and a legal assignment for each single removal from the proof.
+
+## Measured capacitor impedance
+
+Use `MlccTable::read` with a local stream and a measurement record. Identify the part, data source,
+DC bias in volts, temperature in degrees Celsius and RMS AC voltage. Give the maximum frequency ratio
+between adjacent samples and the absolute uncertainty in ohms. Set this ratio from the resolution of
+the test near resonance. Use only the part terminals as reference planes. Record a direct measurement
+or remove the fixture and its mount before import. The reader cannot remove a fixture from the data.
+
+Supply one row per frequency in ascending order. Use space-separated Hz, resistance and reactance
+in ohms. For calibrated Touchstone 1 data use one complete record per line and an explicit option line.
+Use Hz, kHz, MHz or GHz and RI, MA or DB with angles in degrees. The real reference impedance must
+agree with the record. Identify the fixture topology before conversion. For one port use order `11`
+and `Z = Z0 (1 + S11) / (1 - S11)`. For two equal matched ports use order `11 21 12 22`.
+Use `Z = Z0 S21 / (2 (1 - S21))` for a shunt and `Z = 2 Z0 (1 - S21) / S21` for a series part.
+The reader rejects a denominator at or below 1e-10 in magnitude before the scale factor.
+
+Select one reference and the same part and test conditions. Use only the measured band.
+The AC sweep interpolates R and X separately against log frequency. It adds the board mount once.
+The pin model also adds the copper path. The cavity model solves for the plane voltage and currents.
+Each point retains the original RLC result. The largest capacitor current identifies the main
+contributor. The sweep includes the table frequencies and refines local extrema before it finds crossings.
+
+Supply independent terminal samples in frequency order. Exclude these frequencies from the table.
+Compare the maximum of `abs(Zmodel - Zreference) / abs(Zreference)` for both models on those samples.
+The table must have a smaller maximum error to show an improvement. This comparison cannot qualify
+a different part or condition. Add the largest absolute residual to the specified uncertainty to get
+the terminal error radius `u`. For a reciprocal network with a 1 A input, branch current `I` and branch
+diagonal `D` of the inverse circuit matrix, the rail error bound is `u abs(I)^2 / (1 - u abs(D))`.
+If the denominator is zero or negative, the bound is infinite. This bound covers one branch only.
+A target on or inside the interval is uncertain. A crossing reports frequency and impedance uncertainty.
+The sweep gives no compliance verdict. Never use a frequency table for a load step.
 
 ## Single-sided boards (item 503)
 
