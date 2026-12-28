@@ -130,6 +130,7 @@ add_executable(kr_tests
   test_search_contract.cpp
   test_portfolio.cpp
   test_portfolio_pareto.cpp
+  test_via_price_hull.cpp
   test_variant_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
