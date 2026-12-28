@@ -285,7 +285,7 @@ std::string format_strobe_offset_report_json(const StrobeOffsetResult& r) {
     out.imbue(std::locale::classic());
     out << std::boolalpha << std::setprecision(std::numeric_limits<double>::max_digits10);
     auto number = [&](std::optional<double> value) {
-        if (value && std::isfinite(*value)) out << *value;
+        if (value && std::isfinite(*value)) out << (*value == 0.0 ? 0.0 : *value);
         else out << "null";
     };
     auto path = [&](const StrobePathMeasurement& p) {
