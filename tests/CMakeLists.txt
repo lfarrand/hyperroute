@@ -260,6 +260,8 @@ add_executable(kr_tests
   test_pex_extract.cpp
   test_receiver_noise_inspect.cpp
   test_schematic_sweeps.cpp
+||||||| 930db4da9
+  test_em3d_contract.cpp
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_ibis.cpp

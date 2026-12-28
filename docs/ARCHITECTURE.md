@@ -450,6 +450,48 @@ A violation or a confirmed circuit fault prevents power-up.
 Each operator record in `passed` must give the current `ledger_sha256`, the next consecutive `step` from 1 and `passed: true`.
 The tool cannot verify physical actions or control instruments.
 
+||||||| 930db4da9
+## Local 3D EM cutouts (item 558)
+
+`include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
+`export_em3d_cutout` reads the original KiCad board bytes and returns one JSON document.
+The library does not start a solver or change the router.
+The CLI and the local viewer do not yet use this interface.
+
+The request selects a box or the pads of a loop, connector or group.
+An empty pad number selects all pads of a component.
+The API uses micrometers on a grid of one nanometer. The JSON uses integer nanometers in the KiCad frame.
+X increases to the right. Y increases down.
+
+`clip_nm` gives the limits `[xmin, ymin, xmax, ymax]` after the margin.
+The air boundary extends past all six faces by `boundary_padding_nm`.
+The arrays `included` and `excluded` contain zero-based indices into `geometry`.
+For each included index, the cutout contains the intersection of the shape and the closed box.
+For each excluded index, the overlay uses the part outside the box.
+A shape across the boundary has an index in both arrays.
+
+Each record keeps its net and UUID. The list `excluded_nets` gives the names of all nets with copper outside the box.
+Three points define each arc. The zone fills give the copper on each layer.
+The outline and the cutouts keep the original ring order and arc points.
+The exporter does not replace a missing fill with the zone outline.
+
+Version 1 accepts circular, oval, rectangular and rounded rectangular pads.
+It rejects custom pads, chamfers, pad stacks with different shapes on different layers, and vias with backdrills or removed annular rings.
+It also rejects copper zones in footprints and arcs in fill polygons.
+The exporter ignores zones and graphics on non-copper layers.
+It rejects board and footprint graphics on copper layers with `em.graphic_unsupported`.
+These checks apply to the entire board because the overlay needs the excluded copper.
+
+The stackup gives the copper layers and dielectric plies in order from top to bottom.
+Each ply includes its height, relative permittivity (`dk`) and loss tangent (`df`).
+The request supplies the barrel wall thickness for vias and plated holes.
+Each port identifies a signal pad and a return pad by reference, number, layer and net.
+The exporter rejects incomplete stackups with `em.stackup_missing` and missing returns with `em.port_return_missing`.
+
+`board_sha256` covers all original board bytes.
+`request_sha256` covers the exact JSON bytes of the `request` object, from its first brace through its last brace.
+The tests in `tests/test_em3d_contract.cpp` compare two exports of each synthetic board.
+
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.

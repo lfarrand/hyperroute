@@ -235,6 +235,8 @@ add_library(kr_core STATIC
   src/pex_extract.cpp
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
+||||||| 930db4da9
+  src/em3d_contract.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/ibis.cpp
