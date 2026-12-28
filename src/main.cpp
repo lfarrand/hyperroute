@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "kr/cli.hpp"
+#include "kr/em3d_regime.hpp"
 
 #ifdef _WIN32
 #include <filesystem>
@@ -20,6 +21,8 @@
 
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
+    if (!args.empty() && args.front() == "--sim-triage")
+        return kr::run_sim_triage(args, std::cin, std::cout, std::cerr);
 #ifdef _WIN32
     // The narrow CRT argument can lose characters before the viewer sees it.
     // Keep the existing encoding of every other option.

@@ -236,7 +236,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `insulation_construction` | `include/kr/insulation_construction.hpp` and `src/insulation_construction.cpp` record the board and pair construction (`outer_surface`, `inner_layer`, `coating_type` and `qualifying_document`) and evaluate coating credit (plan item 250). Ordinary solder mask and an unqualified coating receive zero credit. A reduced distance applies only when a qualified construction names its qualifying document and the user supplies the reduced value. |
 | `isolation_slots` | `include/kr/isolation_slots.hpp` and `src/isolation_slots.cpp` check each slot on a copy of the surface model (item 253). The audit uses the copper on all layers and the air and surface solvers of item 247. Each alternative applies to one pair. The original board and verdict stay the same. |
 | `copper_overlap` | `include/kr/copper_overlap.hpp` and `src/copper_overlap.cpp` estimate the parallel-plate capacitance between overlapping copper (tracks, arcs, pads, vias and filled zones) of named net pairs on different layers (plan item 252). The user marks nets as `switching`, `quiet` or `driven_shield` and sets pair limits in pF via `--copper-overlap` or the `copper_overlap` routing plan object. Intermediate-layer copper intercepts vertical parallel-plate field lines, missing stackup thickness or `epsilon_r` gives `unknown`, and marked switching or paired nets are exempt from reference-plane coverage demands so added ground copper never improves the audit score. |
-| `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
+| `cli` | Argument parsing, safe output, JSON report. `main.cpp` sends `--sim-triage` to `run_sim_triage` and all other commands to `run_cli`. |
 | `doctor` | `src/doctor.cpp` and `src/doctor.hpp` check the allocator, CPU topology, build, SIMD, GPU, KiCad and IPC environment. The CLI selects this command before it processes paths. Text and JSON use the same checks in the same order. |
 | IPC plugin API | `tools/check_kipy.py` checks the calls in `kicad_plugin/hyperroute_ipc/hr_kicad.py` on request. The plugin interpreter checks signatures, properties, message descriptors and enum values without a connection to KiCad. The parent process reports only known member names, result codes and the package version. `tools/ipc_headless_check.py` checks the live editor separately. |
 | `gui_options` | Headless desktop GUI option model (`include/kr/gui_options.hpp`, `src/gui_options.cpp`). Catalogs all CLI options parsed by `src/cli.cpp` with typed metadata, 10 workspace categories, 6 quick presets, fuzzy search, validation rules, exact CLI argument generation and parsing, and strict versioned JSON preset persistence. Always compiled in `kr_core` and verified against `src/cli.cpp` by `tests/test_gui_model.cpp` and `tests/python/test_gui_options.py`. |
@@ -491,6 +491,48 @@ The exporter rejects incomplete stackups with `em.stackup_missing` and missing r
 `board_sha256` covers all original board bytes.
 `request_sha256` covers the exact JSON bytes of the `request` object, from its first brace through its last brace.
 The tests in `tests/test_em3d_contract.cpp` compare two exports of each synthetic board.
+
+## Simulation triage and sweep budget (item 565)
+
+`include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.
+The command reads one JSON request from standard input. It never starts a solver.
+Use `hyperroute --sim-triage board.kicad_pcb [text|json|html] < request.json`. The default is text.
+This synthetic example specifies a 1,000-point sweep of a buck converter.
+
+```json
+{
+  "kind": "loop", "nets": ["SW", "RET"], "frequency_hz": 500000,
+  "rise_ns": 2, "effective_er": 4, "di_dt_a_ns": 2,
+  "loop_area_mm2": 3, "reference_continuous": true,
+  "geometry_steps": [10, 20, 5], "max_seconds": 86400, "max_mib": 4096,
+  "runs": [{"regime": "quasi_static", "elements": 50000, "peak_mib": 256, "seconds": 120}]
+}
+```
+
+Use `net`, `loop` or `connector` for `kind`. Supply the magnitude of the current slew and the 10% to 90% rise time.
+Specify the continuity of the return path. Only a loop requires the enclosed area.
+The advisor adds all track and arc lengths on each net. Each via adds one board thickness as an upper bound.
+It adds the lengths for a loop and uses the longest leg for parallel signals.
+The largest pad dimension divided by the narrowest trace width on the same net bounds the width ratio.
+These bounds include branches. They do not prove connectivity.
+Missing required inputs or geometry give `unknown` and a list of the missing data.
+
+The bandwidth is the larger of the signal frequency and `0.35 / rise_time_s`.
+The electrical length is `length_m * bandwidth_hz * sqrt(effective_er) / c`.
+The thresholds below are conservative screening assumptions. They do not specify solver accuracy.
+A distributed path has at least 0.05 wavelength. A fast signal has a rise time of at most 1 ns or bandwidth of at least 100 MHz.
+
+1. Use `full_wave` for a fast or distributed signal at a connector, a reference gap or a pad ratio of 2 or more outside a loop.
+   Also use it for a distributed loop, a distributed path at 0.1 A/ns or more, or a distributed path with loop area at least 25 mm².
+2. Use `quasi_static` for other loops, reference gaps, slew of at least 0.1 A/ns or area of at least 25 mm².
+3. Use `pex` for other fast signals, distributed paths or connectors.
+4. Use `lumped` for the remaining short, slow nets.
+
+Supply comparable local `runs` for the same solver, hardware, mesh policy and geometry range.
+Each complete record for the selected regime supplies a cell or element count, peak MiB and seconds for one solve.
+The report gives the minimum and maximum of each quantity. Only wall time scales with the product of `geometry_steps` (default one point).
+The upper bounds trigger warnings above either optional limit. Without matching records, costs stay unknown (JSON `null`).
+`tests/test_em3d_regime.cpp` checks the rules, estimates and all three output formats.
 
 ## Single-sided boards (item 503)
 

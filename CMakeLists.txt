@@ -237,6 +237,7 @@ add_library(kr_core STATIC
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
+  src/em3d_regime.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
