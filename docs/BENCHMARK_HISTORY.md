@@ -802,6 +802,395 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 | video | 423/1458 | 29.0 |  | 604.4 |  | 172 | 8530.9 | 0 |
 | **total** | **1687/2875** | 58.7 | | 1095.3 | | | | 0 |
 
+## Series `complex-boards`
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### Item 585 complex boards: 2026-12-28, `930db4d`
+
+StudyPC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance; MSVC 19.52.37032.0, Release /O2 /Ob2 /DNDEBUG /std:c++20; KiCad 10.0.9. Settings: PC in use. Functional counts, DRC and memory only. No speed claims. Ordinary pages, --threads 8 --max-iterations 1 --repair-rounds 0. No time limit. Project rules, stripped pours, no zone refill. KiCad counts exclude off-board pads. Compare errors with the stripped copy by type and item ID. Peak working set is the largest value at a phase boundary. Reject the five sessions with new DRC errors. KiCad reported at least 839 new errors. See item 585 in BENCHMARKS.md for causes and report limits.
+
+Source: 19 complex public KiCad boards upgraded to KiCad 10.0.9 across NICs/switches, video/PCIe/GPU carriers, DDR3/DDR5/LPDDR5 memory, FPGA instrumentation, CERN/LBNL/ESA aerospace, and laptop/SBC mainboards. See sources.json for upstream commits, licences and checksums.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| obc-adcs-board | 8 | Default 0.25/0.2, CANs 0.15/0.2, MEM_DATA 0.25/0.2, MRAM 0.25/0.2, Magnetometer 0.2/0.2, NAND_Flash 0.25/0.2, Power 0.3/0.2 |  | 0.2 | 0.3 | 18 (/ADCS module/Over-voltage Protection/MOSFET_S, /ADCS_VDD, /EPS_5V_PANELS, /OBC module/3V3_PROT, and 4 more), stripped | none |
+| artix-dc-scm | 8 | Default 0.1/0.1, Ethernet 0.11/0.1, PCIe 0.11/0.1, PCIe_inner 0.11/0.15, USB 0.16/0.15 |  | 0.15 | 0.16 | 51 (/DDR3/DDR3_VTT, /Power supply/VCC12V, GND, Net-(C101-Pad2), and 18 more), stripped | none |
+| Marble | 12 | Default 0.102/0.102, DDR 0.135/0.102, FMC 0.11/0.127, POWER 0.381/0.102, SE50 0.254/0.127, SE55DE100 0.13/0.117, SE60DE100 0.254/0.102 |  | 0.127 | 0.381 | 110 (+12V, +12V_FMC1, +12V_FMC2, +1V0, and 30 more), stripped | none |
+| EDA-03613-V3-1 | 8 | Default 0.25/0.2, PairDiff 0.2/0.4 |  | 0.4 | 0.25 | 10 (GND, P12V, P1V5, P3V3, and 2 more), stripped | none |
+| ddr5-testbed | 6 | Default 0.12/0.1 |  | 0.1 | 0.12 | 9 (1V1_SYS, 1V8_SYS, GND, VDD, and 1 more), stripped | none |
+| ducktop2-center | 8 | Default 0.2/0.15, DIFF_100 0.1521/0.15, DIFF_85 0.183/0.15, DIFF_90 0.1796/0.15, POWER_HI 1/0.15, POWER_MID 0.6/0.15 | DIFF_100 width 0.1521, DIFF_85 width 0.183, DIFF_90 width 0.1796 | 0.15 | 1 | 89 (/AUX_DC_RAW, /EC_AON_IN, /FG_VSS, /MU_12V, and 31 more), stripped | 160 |
+| haasoscope_pro_adc_fpga_board | 10 | Default 0.2/0.0889, critical 0.12/0.0889, diffpair 0.0889/0.0889, gnd 0.2/0.0889, loosediffpair 0.1016/0.0889, looserdiffpair 0.1524/0.0889, power 0.1524/0.0889 | critical clearance 0.15, loosediffpair clearance 0.127, looserdiffpair clearance 0.3048 | 0.3048 | 0.2 | 22 (2V5+, 2V5-1, 2V5-2, 3V3, and 9 more), stripped | none |
+| linecard | 6 | Default 0.13/0.1 |  | 0.1 | 0.13 | 28 (/1V0, /1V0_2, /2V5, /3V3, and 14 more), stripped | none |
+| switch-engine | 10 | Default 0.123/0.075 |  | 0.075 | 0.123 | 37 (/1V8, /2V5, /3V3, /FPGA support/GTY_VCC, and 15 more), stripped | 1 |
+| lpddr5-testbed | 6 | Default 0.15/0.09 |  | 0.09 | 0.15 | 32 (+0V5, +0V9, +1V05, +1V1, and 7 more), stripped | none |
+| oculink-to-10gbe-adapter | 8 | Default 0.15/0.15, 100Ohm-diff_10GbE 0.15/0.15, 100Ohm-diff_CLK 0.15/0.15, 85Ohm-diff_PCIe 0.15/0.15, GND 0.15/0.15, PWR 0.15/0.15 |  | 0.15 | 0.15 | 110 (+1V0, +1V88, +1V88_CT, +3V3, and 30 more), stripped | none |
+| iMX8MPLUS-SOM-EVB_Rev_B | 4 | Default 0.1524/0.1524, Zdiff=100Ohm 0.1524/0.1524, Zdiff=90Ohm 0.1778/0.1524 |  | 0.1524 | 0.1778 | 623 (/1.25_EXT, /1.25_EXT1, /CAN1H, /CAN1L, and 172 more), stripped | none |
+| bmc-reference-osm | 10 | Default 0.082/0.082, 100Ohm-diff /, 45Ohm-se 0.14/0.082, 50Ohm-se 0.1/0.082, 85Ohm-diff 1/0.082, 90Ohm-diff 1/0.082 | 45Ohm-se clearance 0.082 | 0.082 | 1 | 78 (+0V8, +1V0, +1V1, +1V8, and 23 more), stripped | 41 |
+| satnogs-comms | 6 | Default 0.25/0.1, LVDS-Inner 0.132/0.1, RF-50-Outer 0.18/0.16, RF-50diff-Outer 0.18/0.16, RGMII 0.18/0.1, eMMC 0.18/0.1 |  | 0.16 | 0.25 | 124 (/MCU/3V3_EMMC, /MCU/JTCK-SWCLK, /MCU/MCU_NRST, /MCU/NJRST, and 52 more), stripped | none |
+| sdi-mipi-video-converter | 8 | Default 0.15/0.1, 100Ohm-diff_CSI 0.15/0.1, 100Ohm-diff_SDO 0.15/0.1, 140Ohm-diff_SDI 0.3/0.1, 50Ohm-se_DDR3 0.15/0.1, 50Ohm-se_SDI_D 0.2/0.1, 75Ohm-se_SDI 0.45/0.1, 90Ohm-diff_DDR3 0.15/0.1 | 100Ohm-diff_CSI width 0.15, 100Ohm-diff_SDO width 0.15, 140Ohm-diff_SDI width 0.4, 50Ohm-se_DDR3 width 0.15, 50Ohm-se_SDI_D width 0.15, 75Ohm-se_SDI width 0.45, 90Ohm-diff_DDR3 width 0.15 | 0.1 | 0.45 | 73 (+1V2, +1V5, +1V8, +3V3, and 31 more), stripped | 14 |
+| sodimm-ddr5-tester | 12 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 12V 0.1/0.2, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, Supply 0.1/0.1 |  | 0.2 | 0.1 | 69 (+12V, +1V0, +1V0_MGTAVCC, +1V1, and 26 more), stripped | 29 |
+| thunderbolt-to-10gbe-adapter | 8 | Default 0.1/0.1, 100Ohm-diff_10GbE 0.15/0.1, 85Ohm-diff_PCIe 0.2/0.1, 85Ohm-diff_USB4 0.2/0.1, 90Ohm-diff_USB2 0.15/0.1 |  | 0.1 | 0.2 | 113 (+1V0, +1V88, +3V3, +3V3_TB, and 36 more), stripped | 12 |
+| thunderbolt-gpu-adapter | 6 | Default 0.1/0.1, 85Ohm-diff_PCIE3 0.1/0.1, 85Ohm-diff_USB4 0.1/0.1, 90Ohm-diff_USB2 0.1/0.1 |  | 0.1 | 0.1 | 80 (/Thunderbolt Controller - Power/VCC_0P9, 12V0_DCDC, 12V0_MOLEX, 12V0_PCIE, and 21 more), stripped | none |
+| DFTBoard | 8 | Default 0.102/0.102, DDR_Differential 0.102/0.102, DDR_Single 0.102/0.102, HDMI 0.102/0.102, Line Level 0.3/0.102, Power 0.3/0.102, USB SIG 0.28/0.102 |  | 0.102 | 0.3 | 22 (+1V0, +1V35, +1V8, +3V3, and 8 more), stripped | none |
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| obc-adcs-board | 837/938 | 89.2 |  | 70.2 |  | 325 | 7176.3 | 0 |
+| artix-dc-scm | 1579/1710 | 92.3 |  | 125.3 |  | 710 | 11722.0 | 0 |
+| Marble | 3577/3766 (2 off-board) | 95.0 |  | 290.1 |  | 1982 | 37751.3 | 0 |
+| EDA-03613-V3-1 | 596/622 (1 off-board) | 95.8 |  | 26.1 |  | 308 | 5191.2 | 0+ |
+| ddr5-testbed | 228/255 | 89.4 |  | 16.1 |  | 82 | 658.4 | 0 |
+| ducktop2-center | 2033/2313 | 87.9 |  | 298.7 |  | 1043 | 24612.7 | 555+ (items_not_allowed 199, clearance 290, track_width 27, diff_pair_gap_out_of_range 39) |
+| haasoscope_pro_adc_fpga_board | 1709/1820 | 93.9 |  | 141.6 |  | 596 | 14748.7 | 0 |
+| linecard | 2553/2643 | 96.6 |  | 109.8 |  | 766 | 14593.6 | 0 |
+| switch-engine | 1530/1581 | 96.8 |  | 115.9 |  | 574 | 10757.8 | 199+ (hole_clearance 199) |
+| lpddr5-testbed | 736/863 | 85.3 |  | 16.0 |  | 219 | 2564.5 | 0 |
+| oculink-to-10gbe-adapter | 1271/1311 | 96.9 |  | 40.8 |  | 356 | 4565.1 | 0 |
+| iMX8MPLUS-SOM-EVB_Rev_B | 893/997 | 89.6 |  | 49.6 |  | 626 | 12267.1 | 0 |
+| bmc-reference-osm | 1506/1627 | 92.6 |  | 162.7 |  | 704 | 5678.0 | 0 |
+| satnogs-comms | 1106/1631 (-3 off-board) | 67.8 |  | 325.6 |  | 296 | 4752.2 | 0 |
+| sdi-mipi-video-converter | 964/1079 | 89.3 |  | 58.9 |  | 476 | 6035.3 | 83 (track_width 83) |
+| sodimm-ddr5-tester | 1813/1915 | 94.7 |  | 112.3 |  | 794 | 12654.2 | 1 (track_dangling 1) |
+| thunderbolt-to-10gbe-adapter | 1818/1883 | 96.5 |  | 70.8 |  | 526 | 6794.1 | 1 (copper_edge_clearance 1) |
+| thunderbolt-gpu-adapter | 1016/1074 | 94.6 |  | 23.5 |  | 307 | 3866.8 | 0 |
+| DFTBoard | 1008/1187 | 84.9 |  | 61.3 |  | 397 | 4892.2 | 0 |
+| **total** | **26773/29215** (3 off-board) | 91.6 | | 2115.2 | | | | 839+ |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| obc-adcs-board | 0 | 0 | 0 | no |
+| artix-dc-scm | 0 | 0 | 0 | no |
+| Marble | 0 | 0 | 0 | no |
+| EDA-03613-V3-1 | 0 | 0 | 0 | no |
+| ddr5-testbed | 0 | 0 | 0 | no |
+| ducktop2-center | 290 | 0 | 0 | yes |
+| haasoscope_pro_adc_fpga_board | 0 | 0 | 0 | no |
+| linecard | 0 | 0 | 0 | no |
+| switch-engine | 0 | 0 | 0 | no |
+| lpddr5-testbed | 0 | 0 | 0 | no |
+| oculink-to-10gbe-adapter | 0 | 0 | 0 | no |
+| iMX8MPLUS-SOM-EVB_Rev_B | 0 | 0 | 0 | no |
+| bmc-reference-osm | 0 | 0 | 0 | no |
+| satnogs-comms | 0 | 0 | 0 | no |
+| sdi-mipi-video-converter | 0 | 0 | 0 | no |
+| sodimm-ddr5-tester | 0 | 0 | 0 | no |
+| thunderbolt-to-10gbe-adapter | 0 | 0 | 0 | no |
+| thunderbolt-gpu-adapter | 0 | 0 | 0 | no |
+| DFTBoard | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| obc-adcs-board | 325 | 2768 | 7176.3 | 22 | 11 | 0 | 66 | 12/56 | 16.52 |
+| artix-dc-scm | 710 | 4533 | 11722.0 | 24 | 5 | 0 | 199 | 0/0 | 33.26 |
+| Marble | 1982 | 10455 | 37751.3 | 44 | 11 | 0 | 719 | 0/0 | 64.99 |
+| EDA-03613-V3-1 | 308 | 1997 | 5191.2 | 23 | 4 | 0 | 61 | 0/0 | 2.73 |
+| ddr5-testbed | 82 | 518 | 658.4 | 4 | 1 | 0 | 37 | 0/0 | 0.44 |
+| ducktop2-center | 1043 | 7031 | 24612.7 | 52 | 9 | 0 | 236 | 13/25 | 23.70 |
+| haasoscope_pro_adc_fpga_board | 596 | 3909 | 14748.7 | 30 | 5 | 0 | 274 | 0/0 | 0.00 |
+| linecard | 766 | 5696 | 14593.5 | 47 | 7 | 0 | 277 | 0/0 | 62.52 |
+| switch-engine | 574 | 3728 | 10757.8 | 45 | 1 | 0 | 246 | 0/0 | 5.34 |
+| lpddr5-testbed | 219 | 1697 | 2564.5 | 13 | 1 | 0 | 131 | 0/0 | 0.35 |
+| oculink-to-10gbe-adapter | 356 | 2489 | 4565.1 | 11 | 1 | 0 | 183 | 0/0 | 23.83 |
+| iMX8MPLUS-SOM-EVB_Rev_B | 626 | 3266 | 12267.1 | 13 | 4 | 0 | 171 | 0/0 | 19.32 |
+| bmc-reference-osm | 704 | 4627 | 5678.0 | 28 | 10 | 0 | 204 | 0/1 | 2.21 |
+| satnogs-comms | 296 | 2845 | 4752.2 | 17 | 6 | 0 | 85 | 0/1 | 19.90 |
+| sdi-mipi-video-converter | 476 | 2729 | 6035.3 | 30 | 4 | 0 | 149 | 0/0 | 2.40 |
+| sodimm-ddr5-tester | 794 | 5202 | 12654.2 | 31 | 7 | 0 | 255 | 0/0 | 6.24 |
+| thunderbolt-to-10gbe-adapter | 526 | 3824 | 6794.1 | 20 | 7 | 0 | 251 | 0/0 | 4.87 |
+| thunderbolt-gpu-adapter | 307 | 2216 | 3866.8 | 10 | 5 | 0 | 142 | 0/0 | 14.14 |
+| DFTBoard | 397 | 2841 | 4892.2 | 25 | 13 | 0 | 184 | 0/0 | 8.93 |
+
+Route quality. The via bins count connections with a net mean of 0, (0, 1], (1, 2] and above 2.
+
+| source | scope | connections | bends/conn | 90° | acute | segments/conn | jogs | wrong-way share | via bins | bus coherence | pair uncoupled (mm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| obc-adcs-board router | board | 837 | 1.7993 | 22 | 7 | 3.307 | 61 | 0.50425 | [224, 531, 80, 2] | 0.014791 | 616.61 |
+| obc-adcs-board router | CANs | 20 | 4.3 | 3 | 0 | 6 | 0 | 0.42189 | [0, 10, 10, 0] | n/a | 582.38 |
+| obc-adcs-board router | Default | 758 | 1.5989 | 16 | 7 | 3.0369 | 52 | 0.51038 | [206, 505, 46, 1] | 0.021512 | 34.229 |
+| obc-adcs-board router | MEM_DATA | 8 | 5 | 1 | 0 | 8.375 | 0 | 0.51059 | [0, 0, 8, 0] | 0 | n/a |
+| obc-adcs-board router | MRAM | 11 | 4.7273 | 0 | 0 | 7.0909 | 6 | 0.63705 | [5, 0, 6, 0] | 0.0040728 | n/a |
+| obc-adcs-board router | Magnetometer | 10 | 1.8 | 1 | 0 | 4 | 1 | 0.59834 | [0, 6, 3, 1] | n/a | n/a |
+| obc-adcs-board router | NAND_Flash | 16 | 2.875 | 0 | 0 | 5.4375 | 2 | 0.64536 | [9, 4, 3, 0] | 0.012613 | n/a |
+| obc-adcs-board router | Power | 14 | 3.7143 | 1 | 0 | 5.2857 | 0 | 0.3972 | [4, 6, 4, 0] | n/a | n/a |
+| obc-adcs-board designer | board | 646 | 4.9319 | 84 | 134 | 6.952 | 208 | 0.4838 | [319, 188, 65, 74] | n/a | n/a |
+| obc-adcs-board designer | CANs | 20 | 19.8 | 8 | 92 | 28.65 | 70 | 0.50989 | [0, 20, 0, 0] | n/a | n/a |
+| obc-adcs-board designer | Default | 534 | 4.1124 | 72 | 28 | 5.7903 | 125 | 0.50445 | [293, 127, 40, 74] | n/a | 53.389 |
+| obc-adcs-board designer | MEM_DATA | 16 | 8.25 | 1 | 1 | 10.562 | 6 | 0.45414 | [0, 10, 6, 0] | 0.33817 | n/a |
+| obc-adcs-board designer | MRAM | 29 | 7.3793 | 0 | 0 | 9.4483 | 1 | 0.29571 | [8, 8, 13, 0] | 0.33603 | n/a |
+| obc-adcs-board designer | Magnetometer | 17 | 5.9412 | 2 | 1 | 7.4118 | 4 | 0.71929 | [0, 11, 6, 0] | n/a | n/a |
+| obc-adcs-board designer | NAND_Flash | 20 | 5 | 1 | 12 | 9.7 | 2 | 0.59069 | [13, 7, 0, 0] | 0.24792 | n/a |
+| obc-adcs-board designer | Power | 10 | 4.7 | 0 | 0 | 6.3 | 0 | 0.36589 | [5, 5, 0, 0] | n/a | n/a |
+| artix-dc-scm router | board | 1579 | 1.4839 | 24 | 1 | 2.8708 | 64 | 0.48978 | [152, 1217, 201, 9] | 0.016 | 799.65 |
+| artix-dc-scm router | Default | 1538 | 1.4714 | 24 | 1 | 2.8446 | 63 | 0.4831 | [132, 1211, 188, 7] | 0.016 | 126.65 |
+| artix-dc-scm router | Ethernet | 8 | 2.25 | 0 | 0 | 3.625 | 0 | 0.76093 | [7, 1, 0, 0] | n/a | 79.74 |
+| artix-dc-scm router | PCIe | 30 | 1.8333 | 0 | 0 | 3.8333 | 1 | 0.5593 | [13, 5, 10, 2] | n/a | 431.28 |
+| artix-dc-scm router | USB | 3 | 2.3333 | 0 | 0 | 4.6667 | 0 | 0.59949 | [0, 0, 3, 0] | n/a | 161.98 |
+| artix-dc-scm designer | board | 1040 | 10.162 | 95 | 47 | 12.194 | 363 | 0.47092 | [185, 357, 356, 142] | 0.4105 | 167.5 |
+| artix-dc-scm designer | Default | 994 | 9.5392 | 95 | 41 | 11.585 | 287 | 0.46727 | [153, 349, 350, 142] | 0.4105 | 49.235 |
+| artix-dc-scm designer | Ethernet | 8 | 101.38 | 0 | 0 | 102.38 | 29 | 0.56964 | [8, 0, 0, 0] | n/a | 58.834 |
+| artix-dc-scm designer | PCIe | 34 | 6.5588 | 0 | 6 | 8.5294 | 38 | 0.40168 | [20, 8, 6, 0] | n/a | 53.03 |
+| artix-dc-scm designer | USB | 4 | 13 | 0 | 0 | 14.5 | 9 | 0.77716 | [4, 0, 0, 0] | n/a | 6.4007 |
+| Marble router | board | 3591 | 1.5503 | 44 | 6 | 2.9114 | 65 | 0.51363 | [246, 2768, 482, 95] | 0.013537 | 9917.8 |
+| Marble router | Default | 3591 | 1.5503 | 44 | 6 | 2.9114 | 65 | 0.51363 | [246, 2768, 482, 95] | 0.013537 | 9917.8 |
+| Marble designer | board | 1996 | 15.983 | 278 | 120 | 18.727 | 1453 | 0.49421 | [359, 434, 739, 464] | 0.16185 | 1488.4 |
+| Marble designer | Default | 1996 | 15.983 | 278 | 120 | 18.727 | 1453 | 0.49421 | [359, 434, 739, 464] | 0.16185 | 1488.4 |
+| EDA-03613-V3-1 router | board | 600 | 1.895 | 23 | 2 | 3.3283 | 57 | 0.51191 | [49, 472, 64, 15] | 0.03703 | 37.481 |
+| EDA-03613-V3-1 router | Default | 596 | 1.8909 | 23 | 2 | 3.3272 | 56 | 0.51195 | [45, 472, 64, 15] | 0.03703 | n/a |
+| EDA-03613-V3-1 router | PairDiff | 4 | 2.5 | 0 | 0 | 3.5 | 1 | 0.50667 | [4, 0, 0, 0] | n/a | 37.481 |
+| EDA-03613-V3-1 designer | board | 389 | 3.8303 | 25 | 10 | 6.0129 | 56 | 0.43205 | [73, 158, 93, 65] | 0.40244 | 22.529 |
+| EDA-03613-V3-1 designer | Default | 385 | 3.8286 | 25 | 9 | 6.026 | 56 | 0.43279 | [69, 158, 93, 65] | 0.40244 | n/a |
+| EDA-03613-V3-1 designer | PairDiff | 4 | 4 | 0 | 1 | 4.75 | 0 | 0.35758 | [4, 0, 0, 0] | n/a | 22.529 |
+| ddr5-testbed router | board | 228 | 1.0439 | 4 | 0 | 2.2719 | 12 | 0.53455 | [29, 184, 15, 0] | 0 | 40.525 |
+| ddr5-testbed router | Default | 228 | 1.0439 | 4 | 0 | 2.2719 | 12 | 0.53455 | [29, 184, 15, 0] | 0 | 40.525 |
+| ddr5-testbed designer | board | 150 | 32.233 | 22 | 6 | 34.267 | 213 | 0.54452 | [38, 7, 105, 0] | 0.026344 | 36.714 |
+| ddr5-testbed designer | Default | 150 | 32.233 | 22 | 6 | 34.267 | 213 | 0.54452 | [38, 7, 105, 0] | 0.026344 | 36.714 |
+| ducktop2-center router | board | 2118 | 1.8088 | 52 | 2 | 3.3196 | 173 | 0.56946 | [297, 1531, 257, 33] | 0.012715 | 1609.3 |
+| ducktop2-center router | DIFF_100 | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| ducktop2-center router | DIFF_85 | 29 | 3.7931 | 0 | 0 | 6.6552 | 5 | 0.797 | [0, 10, 14, 5] | n/a | 1104.7 |
+| ducktop2-center router | DIFF_90 | 38 | 2.6053 | 1 | 0 | 4.6053 | 3 | 0.70793 | [6, 17, 12, 3] | n/a | 31.209 |
+| ducktop2-center router | Default | 1589 | 1.8219 | 34 | 2 | 3.2895 | 83 | 0.55535 | [288, 1064, 212, 25] | 0.012715 | 473.36 |
+| ducktop2-center router | POWER_HI | 239 | 1.2636 | 6 | 0 | 2.7029 | 33 | 0.50802 | [1, 226, 12, 0] | n/a | n/a |
+| ducktop2-center router | POWER_MID | 223 | 1.9058 | 11 | 0 | 3.5426 | 49 | 0.55479 | [2, 214, 7, 0] | n/a | n/a |
+| ducktop2-center designer | board | 1646 | 5.5656 | 315 | 284 | 8.7357 | 606 | 0.35273 | [273, 409, 324, 640] | 0.056074 | n/a |
+| ducktop2-center designer | DIFF_100 | 8 | 23.75 | 4 | 2 | 31.625 | 6 | 0.84123 | [0, 0, 2, 6] | n/a | n/a |
+| ducktop2-center designer | DIFF_85 | 44 | 11.636 | 17 | 0 | 16.614 | 57 | 0.41839 | [2, 20, 20, 2] | n/a | n/a |
+| ducktop2-center designer | DIFF_90 | 51 | 12.667 | 10 | 8 | 17.471 | 50 | 0.33227 | [6, 25, 6, 14] | n/a | n/a |
+| ducktop2-center designer | Default | 1200 | 5.6092 | 225 | 218 | 8.8642 | 403 | 0.32739 | [265, 213, 165, 557] | 0.056074 | 30.789 |
+| ducktop2-center designer | POWER_HI | 135 | 2.8222 | 31 | 24 | 5.163 | 36 | 0.38667 | [0, 20, 57, 58] | n/a | n/a |
+| ducktop2-center designer | POWER_MID | 208 | 3.3702 | 28 | 32 | 5.625 | 54 | 0.34597 | [0, 131, 74, 3] | n/a | n/a |
+| haasoscope_pro_adc_fpga_board router | board | 1709 | 1.0977 | 30 | 2 | 2.2873 | 27 | 0.49848 | [244, 1321, 144, 0] | 0.0019002 | 4402.7 |
+| haasoscope_pro_adc_fpga_board router | Default | 1048 | 0.91031 | 16 | 0 | 2.0964 | 14 | 0.47054 | [183, 808, 57, 0] | 0.0018228 | n/a |
+| haasoscope_pro_adc_fpga_board router | critical | 20 | 1.85 | 0 | 0 | 3.65 | 1 | 0.53164 | [5, 5, 10, 0] | 0.0057209 | n/a |
+| haasoscope_pro_adc_fpga_board router | diffpair | 214 | 2.229 | 2 | 1 | 3.2991 | 6 | 0.53322 | [0, 138, 76, 0] | n/a | 4263.5 |
+| haasoscope_pro_adc_fpga_board router | loosediffpair | 22 | 0.54545 | 0 | 0 | 1.5455 | 0 | 0.92101 | [22, 0, 0, 0] | n/a | 55.294 |
+| haasoscope_pro_adc_fpga_board router | looserdiffpair | 8 | 0.25 | 0 | 0 | 1.25 | 0 | 0.55781 | [8, 0, 0, 0] | n/a | 83.921 |
+| haasoscope_pro_adc_fpga_board router | power | 397 | 0.99244 | 12 | 1 | 2.2393 | 6 | 0.49888 | [26, 370, 1, 0] | 0 | n/a |
+| haasoscope_pro_adc_fpga_board designer | board | 1187 | 3.9267 | 188 | 87 | 5.2561 | 526 | 0.52078 | [332, 584, 99, 172] | 0.04293 | 468.5 |
+| haasoscope_pro_adc_fpga_board designer | Default | 591 | 3.308 | 86 | 28 | 4.7293 | 116 | 0.54472 | [238, 143, 58, 152] | 0.039367 | n/a |
+| haasoscope_pro_adc_fpga_board designer | critical | 26 | 6.6154 | 3 | 1 | 8.2692 | 4 | 0.34698 | [6, 8, 10, 2] | 0.11966 | n/a |
+| haasoscope_pro_adc_fpga_board designer | diffpair | 248 | 6.9516 | 57 | 19 | 8.2339 | 277 | 0.55912 | [0, 248, 0, 0] | n/a | 397.95 |
+| haasoscope_pro_adc_fpga_board designer | loosediffpair | 28 | 3.8571 | 6 | 2 | 4.6429 | 25 | 0.29591 | [28, 0, 0, 0] | n/a | 47.671 |
+| haasoscope_pro_adc_fpga_board designer | looserdiffpair | 8 | 5.125 | 0 | 0 | 6.125 | 10 | 0.55981 | [8, 0, 0, 0] | n/a | 22.885 |
+| haasoscope_pro_adc_fpga_board designer | power | 286 | 2.3112 | 36 | 37 | 3.5245 | 94 | 0.36593 | [52, 185, 31, 18] | 0 | n/a |
+| linecard router | board | 2553 | 1.0114 | 47 | 2 | 2.2311 | 72 | 0.51781 | [166, 2206, 163, 18] | 0 | 5777.2 |
+| linecard router | Default | 2553 | 1.0114 | 47 | 2 | 2.2311 | 72 | 0.51781 | [166, 2206, 163, 18] | 0 | 5777.2 |
+| linecard designer | board | 2631 | 2.0977 | 236 | 38 | 3.7628 | 76 | 0.42036 | [308, 963, 1327, 33] | 0.012068 | n/a |
+| linecard designer | Default | 2631 | 2.0977 | 236 | 38 | 3.7628 | 76 | 0.42036 | [308, 963, 1327, 33] | 0.012068 | n/a |
+| switch-engine router | board | 1530 | 1.2229 | 45 | 0 | 2.4366 | 76 | 0.48893 | [79, 1308, 141, 2] | 0.028357 | 1984 |
+| switch-engine router | Default | 1530 | 1.2229 | 45 | 0 | 2.4366 | 76 | 0.48893 | [79, 1308, 141, 2] | 0.028357 | 1984 |
+| switch-engine designer | board | 1581 | 2.1999 | 194 | 32 | 4.2201 | 124 | 0.51966 | [148, 420, 276, 737] | 0.029089 | n/a |
+| switch-engine designer | Default | 1581 | 2.1999 | 194 | 32 | 4.2201 | 124 | 0.51966 | [148, 420, 276, 737] | 0.029089 | n/a |
+| lpddr5-testbed router | board | 739 | 1.2124 | 13 | 0 | 2.2963 | 12 | 0.48837 | [58, 606, 75, 0] | 0.008102 | 206.04 |
+| lpddr5-testbed router | Default | 739 | 1.2124 | 13 | 0 | 2.2963 | 12 | 0.48837 | [58, 606, 75, 0] | 0.008102 | 206.04 |
+| lpddr5-testbed designer | board | 482 | 4.7365 | 26 | 342 | 10.535 | 287 | 0.52061 | [66, 232, 25, 159] | n/a | n/a |
+| lpddr5-testbed designer | Default | 482 | 4.7365 | 26 | 342 | 10.535 | 287 | 0.52061 | [66, 232, 25, 159] | n/a | n/a |
+| oculink-to-10gbe-adapter router | board | 1276 | 0.80251 | 11 | 0 | 1.9506 | 29 | 0.52316 | [164, 1069, 43, 0] | 0 | 880.29 |
+| oculink-to-10gbe-adapter router | 100Ohm-diff_10GbE,Default | 16 | 1.8125 | 0 | 0 | 3.25 | 0 | 0.68423 | [10, 6, 0, 0] | n/a | 293.61 |
+| oculink-to-10gbe-adapter router | 100Ohm-diff_CLK,Default | 6 | 0.16667 | 0 | 0 | 1.3333 | 0 | 0.57785 | [5, 0, 1, 0] | n/a | 5.5051 |
+| oculink-to-10gbe-adapter router | 85Ohm-diff_PCIe,Default | 61 | 1.0656 | 1 | 0 | 2.7049 | 2 | 0.50376 | [20, 35, 6, 0] | n/a | 573.93 |
+| oculink-to-10gbe-adapter router | Default | 285 | 1.0421 | 2 | 0 | 2.2667 | 17 | 0.53597 | [125, 126, 34, 0] | 0 | 7.2489 |
+| oculink-to-10gbe-adapter router | GND,Default | 520 | 0.65385 | 3 | 0 | 1.7077 | 4 | 0.50418 | [0, 520, 0, 0] | n/a | n/a |
+| oculink-to-10gbe-adapter router | PWR,Default | 388 | 0.75258 | 5 | 0 | 1.8814 | 6 | 0.48108 | [4, 382, 2, 0] | n/a | n/a |
+| oculink-to-10gbe-adapter designer | board | 714 | 2.0462 | 39 | 6 | 3.4496 | 111 | 0.44908 | [168, 245, 113, 188] | 0.052827 | n/a |
+| oculink-to-10gbe-adapter designer | 100Ohm-diff_10GbE | 16 | 0.875 | 2 | 0 | 14.688 | 0 | 0.27015 | [0, 16, 0, 0] | n/a | n/a |
+| oculink-to-10gbe-adapter designer | 100Ohm-diff_CLK | 8 | 3.125 | 2 | 0 | 5.125 | 0 | 0.33817 | [8, 0, 0, 0] | n/a | n/a |
+| oculink-to-10gbe-adapter designer | 85Ohm-diff_PCIe | 72 | 2.8056 | 6 | 2 | 6.6667 | 60 | 0.47503 | [38, 34, 0, 0] | n/a | n/a |
+| oculink-to-10gbe-adapter designer | Default | 278 | 3.4317 | 21 | 1 | 4.4317 | 40 | 0.50027 | [119, 146, 13, 0] | 0.052827 | 10.962 |
+| oculink-to-10gbe-adapter designer | GND | 168 | 0.27976 | 3 | 0 | 0.77976 | 5 | 0.5286 | [0, 0, 0, 168] | n/a | n/a |
+| oculink-to-10gbe-adapter designer | PWR | 172 | 1.2733 | 5 | 3 | 2 | 6 | 0.35682 | [3, 49, 100, 20] | n/a | n/a |
+| iMX8MPLUS-SOM-EVB_Rev_B router | board | 909 | 2.0044 | 13 | 2 | 3.593 | 64 | 0.51266 | [140, 607, 102, 60] | 0.025487 | 1210.7 |
+| iMX8MPLUS-SOM-EVB_Rev_B router | Default | 909 | 2.0044 | 13 | 2 | 3.593 | 64 | 0.51266 | [140, 607, 102, 60] | 0.025487 | 1210.7 |
+| iMX8MPLUS-SOM-EVB_Rev_B designer | board | 836 | 6.8026 | 147 | 28 | 8.9761 | 454 | 0.32858 | [226, 245, 218, 147] | 0.58394 | 331.04 |
+| iMX8MPLUS-SOM-EVB_Rev_B designer | Default | 836 | 6.8026 | 147 | 28 | 8.9761 | 454 | 0.32858 | [226, 245, 218, 147] | 0.58394 | 331.04 |
+| bmc-reference-osm router | board | 1508 | 1.7168 | 28 | 4 | 3.0683 | 88 | 0.51345 | [88, 1226, 184, 10] | 0.0099361 | 465.34 |
+| bmc-reference-osm router | 100Ohm-diff,Default | 18 | 4.3333 | 0 | 0 | 6.8889 | 0 | 0.45745 | [2, 3, 11, 2] | n/a | 314.33 |
+| bmc-reference-osm router | 45Ohm-se,Default | 38 | 4.2368 | 0 | 0 | 6.5789 | 12 | 0.51919 | [6, 0, 32, 0] | 0.011522 | n/a |
+| bmc-reference-osm router | 50Ohm-se,Default | 106 | 5.2547 | 2 | 2 | 7.6038 | 30 | 0.53904 | [5, 28, 71, 2] | 0.013546 | n/a |
+| bmc-reference-osm router | 85Ohm-diff,Default | 16 | 2.5625 | 0 | 0 | 4.1875 | 6 | 0.47673 | [8, 5, 2, 1] | n/a | 73.413 |
+| bmc-reference-osm router | 90Ohm-diff,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| bmc-reference-osm router | Default | 1330 | 1.3173 | 26 | 2 | 2.5414 | 40 | 0.50741 | [67, 1190, 68, 5] | 0 | 77.593 |
+| bmc-reference-osm designer | board | 863 | 5.5539 | 47 | 19 | 9.0012 | 220 | 0.54846 | [104, 134, 349, 276] | n/a | n/a |
+| bmc-reference-osm designer | 100Ohm-diff | 26 | 18.808 | 6 | 1 | 31.038 | 29 | 0.40682 | [0, 2, 4, 20] | n/a | n/a |
+| bmc-reference-osm designer | 45Ohm-se | 56 | 9 | 0 | 0 | 26.143 | 24 | 0.73029 | [29, 0, 0, 27] | n/a | n/a |
+| bmc-reference-osm designer | 50Ohm-se | 133 | 8.7519 | 3 | 1 | 13.865 | 34 | 0.57384 | [10, 14, 63, 46] | n/a | n/a |
+| bmc-reference-osm designer | 85Ohm-diff | 40 | 11.7 | 2 | 3 | 17.025 | 44 | 0.45109 | [10, 2, 24, 4] | n/a | n/a |
+| bmc-reference-osm designer | 90Ohm-diff | 6 | 18.167 | 2 | 0 | 24.167 | 6 | 0.57768 | [0, 0, 0, 6] | n/a | n/a |
+| bmc-reference-osm designer | Default | 602 | 3.4203 | 34 | 14 | 4.696 | 83 | 0.52119 | [55, 116, 258, 173] | 0.22198 | 9.7375 |
+| satnogs-comms router | board | 1293 | 1.0572 | 17 | 1 | 2.2003 | 44 | 0.49147 | [160, 1076, 55, 2] | 0.010207 | 23.963 |
+| satnogs-comms router | Default | 1252 | 1.0479 | 17 | 1 | 2.1869 | 42 | 0.49498 | [127, 1073, 50, 2] | 0.010342 | 17.948 |
+| satnogs-comms router | LVDS-Inner | 4 | 0.75 | 0 | 0 | 1.75 | 0 | 0.8619 | [4, 0, 0, 0] | n/a | n/a |
+| satnogs-comms router | RF-50-Outer | 23 | 1.6957 | 0 | 0 | 3.1304 | 2 | 0.50304 | [16, 2, 5, 0] | n/a | n/a |
+| satnogs-comms router | RF-50diff-Outer | 10 | 0.6 | 0 | 0 | 1.6 | 0 | 0.21559 | [10, 0, 0, 0] | n/a | 6.0148 |
+| satnogs-comms router | RGMII | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| satnogs-comms router | eMMC | 4 | 1.75 | 0 | 0 | 3 | 0 | 0.21056 | [3, 1, 0, 0] | 0 | n/a |
+| satnogs-comms designer | board | 1383 | 2.8778 | 131 | 62 | 5.2993 | 372 | 0.48044 | [311, 445, 604, 23] | n/a | n/a |
+| satnogs-comms designer | Default | 1196 | 2.806 | 111 | 32 | 4.4256 | 296 | 0.49272 | [197, 378, 598, 23] | 0.52866 | n/a |
+| satnogs-comms designer | LVDS-Inner | 20 | 9.55 | 5 | 4 | 20.75 | 21 | 0.43176 | [0, 20, 0, 0] | n/a | n/a |
+| satnogs-comms designer | RF-50-Outer | 76 | 0.86842 | 1 | 7 | 3.6447 | 2 | 0.35493 | [73, 2, 1, 0] | n/a | n/a |
+| satnogs-comms designer | RF-50diff-Outer | 52 | 2.7115 | 7 | 3 | 4.1346 | 35 | 0.46168 | [40, 12, 0, 0] | n/a | 5.1844 |
+| satnogs-comms designer | RGMII | 12 | 6.5833 | 0 | 4 | 37.417 | 5 | 0.46143 | [0, 12, 0, 0] | n/a | n/a |
+| satnogs-comms designer | eMMC | 27 | 5.4444 | 7 | 12 | 25.185 | 13 | 0.41695 | [1, 21, 5, 0] | n/a | n/a |
+| sdi-mipi-video-converter router | board | 968 | 1.4101 | 30 | 0 | 2.8192 | 39 | 0.49319 | [142, 697, 114, 15] | 0.012764 | 896.57 |
+| sdi-mipi-video-converter router | 100Ohm-diff_CSI | 21 | 2.9048 | 0 | 0 | 5.381 | 1 | 0.48296 | [0, 0, 18, 3] | n/a | 762.39 |
+| sdi-mipi-video-converter router | 100Ohm-diff_SDO | 2 | 2 | 0 | 0 | 4 | 0 | 0.51136 | [0, 0, 2, 0] | n/a | 49.503 |
+| sdi-mipi-video-converter router | 140Ohm-diff_SDI | 10 | 0.4 | 0 | 0 | 1.4 | 0 | 0.18978 | [10, 0, 0, 0] | n/a | 6.841 |
+| sdi-mipi-video-converter router | 50Ohm-se_DDR3 | 35 | 4.0571 | 3 | 0 | 6.4571 | 4 | 0.46479 | [0, 7, 27, 1] | 0 | n/a |
+| sdi-mipi-video-converter router | 50Ohm-se_SDI_D | 11 | 6.5455 | 1 | 0 | 9.6364 | 2 | 0.43497 | [0, 0, 7, 4] | 0.006781 | n/a |
+| sdi-mipi-video-converter router | 75Ohm-se_SDI | 8 | 0.375 | 0 | 0 | 1.375 | 0 | 0.12549 | [8, 0, 0, 0] | n/a | n/a |
+| sdi-mipi-video-converter router | 90Ohm-diff_DDR3 | 6 | 5.6667 | 2 | 0 | 7 | 3 | 0.67177 | [1, 4, 1, 0] | n/a | 77.839 |
+| sdi-mipi-video-converter router | Default | 875 | 1.1943 | 24 | 0 | 2.5246 | 29 | 0.50299 | [123, 686, 59, 7] | 0.035173 | n/a |
+| sdi-mipi-video-converter designer | board | 675 | 7.437 | 141 | 723 | 12.351 | 567 | 0.51866 | [166, 181, 183, 145] | n/a | n/a |
+| sdi-mipi-video-converter designer | 100Ohm-diff_CSI | 30 | 26.267 | 16 | 185 | 46.667 | 141 | 0.47924 | [0, 0, 30, 0] | n/a | n/a |
+| sdi-mipi-video-converter designer | 100Ohm-diff_SDO | 2 | 9.5 | 2 | 0 | 18 | 3 | 0.71711 | [2, 0, 0, 0] | n/a | n/a |
+| sdi-mipi-video-converter designer | 140Ohm-diff_SDI | 11 | 1.0909 | 1 | 0 | 2.0909 | 0 | 0.26119 | [11, 0, 0, 0] | n/a | 9.5564 |
+| sdi-mipi-video-converter designer | 50Ohm-se_DDR3 | 66 | 15.288 | 26 | 186 | 32.773 | 190 | 0.55351 | [9, 48, 9, 0] | n/a | n/a |
+| sdi-mipi-video-converter designer | 50Ohm-se_SDI_D | 21 | 35.81 | 13 | 294 | 53.381 | 103 | 0.43827 | [0, 0, 21, 0] | n/a | n/a |
+| sdi-mipi-video-converter designer | 75Ohm-se_SDI | 8 | 1 | 1 | 1 | 1.625 | 0 | 0.16895 | [8, 0, 0, 0] | n/a | n/a |
+| sdi-mipi-video-converter designer | 90Ohm-diff_DDR3 | 8 | 16.5 | 10 | 33 | 34.25 | 33 | 0.5989 | [2, 4, 0, 2] | n/a | n/a |
+| sdi-mipi-video-converter designer | Default | 529 | 4.3478 | 72 | 24 | 6.2514 | 97 | 0.53381 | [134, 129, 123, 143] | 0.097693 | n/a |
+| sodimm-ddr5-tester router | board | 1826 | 1.5323 | 31 | 2 | 2.8488 | 32 | 0.52312 | [157, 1448, 219, 2] | 0.012558 | 1562.7 |
+| sodimm-ddr5-tester router | 100Ohm-diff | 49 | 1.449 | 1 | 0 | 3.1224 | 1 | 0.62849 | [26, 9, 14, 0] | n/a | 743.85 |
+| sodimm-ddr5-tester router | 12V | 35 | 0.54286 | 0 | 0 | 1.7143 | 0 | 0.43465 | [9, 26, 0, 0] | n/a | n/a |
+| sodimm-ddr5-tester router | 40Ohm-se_DQ | 53 | 3.3774 | 0 | 0 | 6.0189 | 1 | 0.52711 | [5, 0, 48, 0] | 0 | n/a |
+| sodimm-ddr5-tester router | 50Ohm-se | 108 | 2.8981 | 0 | 0 | 4.9907 | 8 | 0.55045 | [4, 37, 66, 1] | 0.031552 | n/a |
+| sodimm-ddr5-tester router | 80Ohm-diff_DQS | 14 | 3.6429 | 0 | 0 | 6.4286 | 0 | 0.54024 | [1, 0, 13, 0] | n/a | 411.56 |
+| sodimm-ddr5-tester router | 85Ohm-diff_PCIe | 24 | 1.2083 | 0 | 0 | 2.9167 | 0 | 0.42263 | [10, 5, 9, 0] | n/a | 353.29 |
+| sodimm-ddr5-tester router | 90Ohm-diff | 7 | 1 | 0 | 0 | 2.7143 | 0 | 0.49232 | [0, 7, 0, 0] | n/a | 54.008 |
+| sodimm-ddr5-tester router | Default | 409 | 1.5281 | 15 | 1 | 2.9291 | 10 | 0.50001 | [94, 245, 69, 1] | 0.013002 | n/a |
+| sodimm-ddr5-tester router | Supply | 1127 | 1.3345 | 15 | 1 | 2.4437 | 12 | 0.52448 | [8, 1119, 0, 0] | 0 | n/a |
+| sodimm-ddr5-tester designer | board | 1150 | 6.9513 | 112 | 1548 | 14.635 | 1480 | 0.50512 | [182, 376, 366, 226] | n/a | n/a |
+| sodimm-ddr5-tester designer | 100Ohm-diff | 50 | 7.7 | 5 | 20 | 20.52 | 42 | 0.38195 | [32, 0, 18, 0] | n/a | n/a |
+| sodimm-ddr5-tester designer | 12V | 3 | 3 | 0 | 0 | 5.3333 | 0 | 0.3768 | [1, 0, 0, 2] | n/a | n/a |
+| sodimm-ddr5-tester designer | 40Ohm-se_DQ | 72 | 31.583 | 16 | 779 | 73.528 | 752 | 0.53562 | [0, 0, 72, 0] | n/a | n/a |
+| sodimm-ddr5-tester designer | 50Ohm-se | 127 | 15.583 | 9 | 597 | 32.094 | 434 | 0.5344 | [3, 65, 59, 0] | n/a | n/a |
+| sodimm-ddr5-tester designer | 80Ohm-diff_DQS | 20 | 29.25 | 9 | 104 | 59.35 | 165 | 0.51721 | [0, 0, 20, 0] | n/a | n/a |
+| sodimm-ddr5-tester designer | 85Ohm-diff_PCIe | 28 | 0.32143 | 0 | 0 | 18.429 | 0 | 0.48601 | [18, 10, 0, 0] | n/a | n/a |
+| sodimm-ddr5-tester designer | 90Ohm-diff | 8 | 3.5 | 0 | 0 | 5 | 4 | 0.49613 | [0, 8, 0, 0] | n/a | 15.342 |
+| sodimm-ddr5-tester designer | Default | 410 | 4.4659 | 35 | 33 | 6.6268 | 44 | 0.48944 | [112, 235, 62, 1] | 0.042549 | n/a |
+| sodimm-ddr5-tester designer | Supply | 432 | 2.0694 | 38 | 15 | 4.5324 | 39 | 0.52501 | [16, 58, 135, 223] | 0 | n/a |
+| thunderbolt-to-10gbe-adapter router | board | 1835 | 0.92752 | 20 | 2 | 2.0839 | 37 | 0.47799 | [180, 1558, 87, 10] | 0 | 1902.7 |
+| thunderbolt-to-10gbe-adapter router | 100Ohm-diff_10GbE,Default | 16 | 3.9375 | 0 | 0 | 5.8125 | 1 | 0.46793 | [0, 14, 2, 0] | n/a | 825.06 |
+| thunderbolt-to-10gbe-adapter router | 85Ohm-diff_PCIe | 40 | 2.15 | 0 | 0 | 4.1 | 2 | 0.51725 | [22, 0, 14, 4] | n/a | 866.35 |
+| thunderbolt-to-10gbe-adapter router | 85Ohm-diff_USB4 | 11 | 2.3636 | 0 | 0 | 4.7273 | 1 | 0.34926 | [1, 1, 9, 0] | n/a | 131.8 |
+| thunderbolt-to-10gbe-adapter router | 85Ohm-diff_USB4,90Ohm-diff_USB2 | 6 | 1.6667 | 0 | 0 | 3.5 | 1 | 0.52352 | [0, 5, 1, 0] | 0 | n/a |
+| thunderbolt-to-10gbe-adapter router | 90Ohm-diff_USB2 | 5 | 4 | 0 | 0 | 6.2 | 0 | 0.53764 | [0, 0, 5, 0] | n/a | 72.405 |
+| thunderbolt-to-10gbe-adapter router | Default | 1517 | 0.84707 | 16 | 0 | 1.9657 | 24 | 0.48073 | [157, 1300, 54, 6] | 0 | 7.045 |
+| thunderbolt-to-10gbe-adapter router | PWR,Default | 240 | 0.88333 | 4 | 2 | 2.0042 | 8 | 0.44006 | [0, 238, 2, 0] | n/a | n/a |
+| thunderbolt-to-10gbe-adapter designer | board | 1173 | 3.0989 | 191 | 60 | 4.7698 | 198 | 0.45313 | [199, 356, 569, 49] | 0.13895 | n/a |
+| thunderbolt-to-10gbe-adapter designer | 100Ohm-diff_10GbE | 16 | 14.875 | 14 | 40 | 46.125 | 30 | 0.42038 | [0, 16, 0, 0] | n/a | n/a |
+| thunderbolt-to-10gbe-adapter designer | 85Ohm-diff_PCIe | 46 | 11.891 | 4 | 0 | 15.739 | 26 | 0.33277 | [26, 0, 20, 0] | n/a | n/a |
+| thunderbolt-to-10gbe-adapter designer | 85Ohm-diff_USB4 | 18 | 9.1667 | 0 | 0 | 14 | 17 | 0.52769 | [6, 8, 4, 0] | n/a | n/a |
+| thunderbolt-to-10gbe-adapter designer | 85Ohm-diff_USB4,90Ohm-diff_USB2 | 8 | 6.5 | 1 | 0 | 8.625 | 3 | 0.50998 | [0, 6, 2, 0] | 0.22491 | n/a |
+| thunderbolt-to-10gbe-adapter designer | 90Ohm-diff_USB2 | 6 | 16 | 0 | 0 | 23 | 14 | 0.37044 | [0, 0, 6, 0] | n/a | n/a |
+| thunderbolt-to-10gbe-adapter designer | Default | 1079 | 2.3513 | 172 | 20 | 3.405 | 108 | 0.49107 | [167, 326, 537, 49] | 0.010309 | 10.895 |
+| thunderbolt-gpu-adapter router | board | 1027 | 0.98929 | 10 | 1 | 2.1577 | 11 | 0.44693 | [55, 922, 50, 0] | 0.054538 | 704.17 |
+| thunderbolt-gpu-adapter router | 85Ohm-diff_PCIE3 | 22 | 1.5909 | 0 | 0 | 3.7727 | 0 | 0.55336 | [1, 8, 13, 0] | n/a | 417.06 |
+| thunderbolt-gpu-adapter router | 85Ohm-diff_USB4 | 9 | 2.3333 | 0 | 0 | 4.4444 | 0 | 0.53799 | [3, 0, 6, 0] | n/a | 188.19 |
+| thunderbolt-gpu-adapter router | 90Ohm-diff_USB2 | 4 | 3.25 | 0 | 0 | 5.25 | 0 | 0.44192 | [0, 0, 4, 0] | n/a | 72.645 |
+| thunderbolt-gpu-adapter router | Default | 992 | 0.95464 | 10 | 1 | 2.0887 | 11 | 0.42773 | [51, 914, 27, 0] | 0.054538 | 26.267 |
+| thunderbolt-gpu-adapter designer | board | 744 | 1.6116 | 132 | 39 | 6.1089 | 46 | 0.50775 | [61, 296, 331, 56] | n/a | n/a |
+| thunderbolt-gpu-adapter designer | 85Ohm-diff_PCIE3 | 28 | 0.75 | 1 | 6 | 30.321 | 5 | 0.70671 | [8, 18, 2, 0] | n/a | n/a |
+| thunderbolt-gpu-adapter designer | 85Ohm-diff_USB4 | 14 | 0.85714 | 0 | 2 | 26.357 | 3 | 0.54793 | [8, 0, 6, 0] | n/a | n/a |
+| thunderbolt-gpu-adapter designer | 90Ohm-diff_USB2 | 6 | 3.5 | 3 | 4 | 51.167 | 2 | 0.48823 | [0, 0, 6, 0] | n/a | n/a |
+| thunderbolt-gpu-adapter designer | Default | 696 | 1.6451 | 128 | 27 | 4.3391 | 36 | 0.46254 | [45, 278, 317, 56] | n/a | n/a |
+| DFTBoard router | board | 1012 | 1.5148 | 25 | 4 | 2.8073 | 70 | 0.49006 | [86, 833, 92, 1] | 0.00019413 | 396.09 |
+| DFTBoard router | DDR_Differential | 7 | 4.7143 | 0 | 0 | 7.1429 | 2 | 0.43132 | [0, 0, 7, 0] | n/a | 99.757 |
+| DFTBoard router | DDR_Single | 64 | 4.8281 | 1 | 0 | 7.3125 | 18 | 0.57552 | [2, 9, 52, 1] | 0.00029993 | n/a |
+| DFTBoard router | Default | 199 | 2.3417 | 8 | 0 | 3.7839 | 14 | 0.46836 | [71, 96, 32, 0] | 0 | 190.87 |
+| DFTBoard router | Line Level | 3 | 3 | 0 | 0 | 4.6667 | 0 | 0.38487 | [2, 1, 0, 0] | n/a | 42.393 |
+| DFTBoard router | Power | 735 | 0.96054 | 15 | 4 | 2.0925 | 36 | 0.47089 | [9, 726, 0, 0] | n/a | n/a |
+| DFTBoard router | USB SIG | 4 | 2.5 | 1 | 0 | 4.5 | 0 | 0.6481 | [2, 1, 1, 0] | n/a | 63.066 |
+| DFTBoard designer | board | 515 | 21.948 | 110 | 52 | 24.491 | 404 | 0.47053 | [102, 185, 118, 110] | 0.043369 | 380.71 |
+| DFTBoard designer | DDR_Differential | 14 | 88.071 | 1 | 5 | 90.643 | 29 | 0.56095 | [0, 6, 8, 0] | n/a | 145.57 |
+| DFTBoard designer | DDR_Single | 110 | 64.3 | 49 | 27 | 66.755 | 229 | 0.5563 | [0, 72, 38, 0] | 0.0027864 | n/a |
+| DFTBoard designer | Default | 256 | 10.492 | 43 | 9 | 12.719 | 126 | 0.42676 | [88, 85, 72, 11] | 0.09697 | 165.48 |
+| DFTBoard designer | Line Level | 6 | 4.6667 | 0 | 0 | 6.3333 | 3 | 0.4832 | [2, 4, 0, 0] | n/a | 41.186 |
+| DFTBoard designer | Power | 125 | 2.088 | 17 | 11 | 5.424 | 15 | 0.49621 | [10, 16, 0, 99] | n/a | n/a |
+| DFTBoard designer | USB SIG | 4 | 5.5 | 0 | 0 | 7.25 | 2 | 0.4458 | [2, 2, 0, 0] | n/a | 28.465 |
+
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| obc-adcs-board | 69.2 | 1.1 (0%) | 0.8 (7%) | 11.4 (12%) | 42.1 (63%) | 0.0 (0%) | 13.8 (17%) | 0.1 (0%) | 100% |
+| artix-dc-scm | 122.7 | 3.4 (0%) | 3.4 (18%) | 34.6 (21%) | 47.9 (43%) | 0.0 (0%) | 33.1 (19%) | 0.2 (0%) | 100% |
+| Marble | 287.5 | 2.1 (0%) | 9.2 (18%) | 107.6 (24%) | 77.0 (39%) | 0.0 (0%) | 90.6 (19%) | 0.9 (0%) | 100% |
+| EDA-03613-V3-1 | 25.7 | 0.6 (0%) | 1.1 (19%) | 6.2 (15%) | 14.0 (52%) | 0.0 (0%) | 3.7 (15%) | 0.0 (0%) | 100% |
+| ddr5-testbed | 15.6 | 1.9 (0%) | 0.2 (2%) | 2.4 (8%) | 10.2 (86%) | 0.0 (0%) | 1.0 (4%) | 0.0 (0%) | 100% |
+| ducktop2-center | 290.7 | 8.7 (0%) | 14.5 (23%) | 93.5 (18%) | 106.9 (42%) | 0.0 (0%) | 66.6 (17%) | 0.5 (0%) | 100% |
+| haasoscope_pro_adc_fpga_board | 138.6 | 3.4 (0%) | 3.0 (8%) | 43.9 (20%) | 57.4 (54%) | 0.0 (0%) | 30.6 (18%) | 0.3 (0%) | 100% |
+| linecard | 108.1 | 2.1 (0%) | 3.0 (13%) | 22.7 (14%) | 27.4 (58%) | 0.0 (0%) | 52.5 (15%) | 0.4 (0%) | 100% |
+| switch-engine | 114.8 | 1.8 (0%) | 2.1 (7%) | 33.4 (20%) | 36.4 (52%) | 0.0 (0%) | 40.7 (20%) | 0.4 (0%) | 100% |
+| lpddr5-testbed | 15.2 | 0.9 (0%) | 0.3 (8%) | 2.8 (9%) | 8.7 (71%) | 0.0 (0%) | 2.6 (12%) | 0.1 (0%) | 100% |
+| oculink-to-10gbe-adapter | 38.6 | 1.4 (0%) | 2.7 (14%) | 5.8 (13%) | 17.9 (59%) | 0.0 (0%) | 10.5 (14%) | 0.2 (0%) | 100% |
+| iMX8MPLUS-SOM-EVB_Rev_B | 49.0 | 0.8 (0%) | 0.6 (4%) | 16.6 (24%) | 20.3 (51%) | 0.0 (0%) | 10.6 (21%) | 0.1 (0%) | 100% |
+| bmc-reference-osm | 161.0 | 1.8 (0%) | 14.0 (20%) | 25.2 (12%) | 87.0 (52%) | 0.0 (0%) | 32.8 (15%) | 0.1 (0%) | 100% |
+| satnogs-comms | 321.7 | 17.1 (0%) | 10.9 (15%) | 160.6 (29%) | 83.6 (43%) | 0.0 (0%) | 48.8 (13%) | 0.6 (0%) | 100% |
+| sdi-mipi-video-converter | 57.7 | 1.5 (0%) | 13.7 (33%) | 13.6 (14%) | 18.9 (42%) | 0.0 (0%) | 9.9 (11%) | 0.1 (0%) | 100% |
+| sodimm-ddr5-tester | 109.6 | 15.0 (0%) | 4.0 (15%) | 33.5 (21%) | 24.0 (47%) | 0.0 (0%) | 32.8 (17%) | 0.2 (0%) | 100% |
+| thunderbolt-to-10gbe-adapter | 68.0 | 2.7 (0%) | 14.3 (62%) | 10.3 (7%) | 18.7 (25%) | 0.0 (0%) | 21.8 (7%) | 0.3 (0%) | 100% |
+| thunderbolt-gpu-adapter | 22.3 | 2.1 (0%) | 2.4 (32%) | 3.5 (12%) | 6.4 (44%) | 0.0 (0%) | 7.8 (13%) | 0.1 (0%) | 100% |
+| DFTBoard | 60.5 | 1.3 (0%) | 1.0 (10%) | 7.4 (11%) | 33.6 (64%) | 0.0 (0%) | 17.0 (15%) | 0.1 (0%) | 100% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| obc-adcs-board | 2.27 | 70.19 | 0.36 | 3.57 | 8% |
+| artix-dc-scm | 11.06 | 125.31 | 2.56 | 6.68 | 14% |
+| Marble | 9.08 | 290.14 | 1.87 | 8.35 | 6% |
+| EDA-03613-V3-1 | 2.73 | 26.07 | 0.49 | 4.12 | 22% |
+| ddr5-testbed | 1.66 | 16.11 | 0.51 | 66.97 | 81% |
+| ducktop2-center | 16.40 | 298.73 | 0.86 | 9.37 | 8% |
+| haasoscope_pro_adc_fpga_board | 3.32 | 141.59 | 0.41 | 3.38 | 5% |
+| linecard | 2.46 | 109.82 | 0.51 | 3.40 | 5% |
+| switch-engine | 2.25 | 115.94 | 0.33 | 3.31 | 5% |
+| lpddr5-testbed | 3.06 | 15.99 | 0.56 | 3.00 | 29% |
+| oculink-to-10gbe-adapter | 8.06 | 40.79 | 1.65 | 5.08 | 27% |
+| iMX8MPLUS-SOM-EVB_Rev_B | 2.20 | 49.58 | 0.38 | 3.45 | 11% |
+| bmc-reference-osm | 6.70 | 162.67 | 1.77 | 4.89 | 8% |
+| satnogs-comms | 3.35 | 325.56 | 0.49 | 3.85 | 2% |
+| sdi-mipi-video-converter | 5.11 | 58.85 | 1.64 | 5.95 | 18% |
+| sodimm-ddr5-tester | 11.97 | 112.26 | 1.77 | 4.45 | 14% |
+| thunderbolt-to-10gbe-adapter | 7.01 | 70.83 | 1.67 | 4.66 | 16% |
+| thunderbolt-gpu-adapter | 3.54 | 23.46 | 0.76 | 2.84 | 23% |
+| DFTBoard | 1.35 | 61.27 | 0.24 | 2.70 | 7% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| obc-adcs-board | 0.15 / 0.25 / 1.0 | 0.15 / 0.25 / 0.3 | 8.13% / 0.00% | 45.09% / 48.41% | 75 / 229 | 550 / 325 | 0.591 |
+| artix-dc-scm | 0.1 / 0.15 / 0.5 | 0.1 / 0.1 / 0.16 | 0.35% / 0.00% | 59.31% / 51.04% | 321 / 384 | 1558 / 710 | 0.456 |
+| Marble | 0.1 / 0.13 / 2.0 | 0.102 / 0.102 / 0.102 | 3.68% / 0.00% | 65.92% / 74.63% | 659 / 840 | 3664 / 1982 | 0.541 |
+| EDA-03613-V3-1 | 0.2 / 0.2 / 0.4 | 0.2 / 0.25 / 0.25 | 3.21% / 0.00% | 35.37% / 62.37% | 5 / 155 | 449 / 308 | 0.686 |
+| ddr5-testbed | 0.1016 / 0.1016 / 0.2 | 0.12 / 0.12 / 0.12 | 0.00% / 0.00% | 32.25% / 26.45% | 32 / 43 | 180 / 82 | 0.456 |
+| ducktop2-center | 0.091 / 0.2 / 2.5 | 0.1521 / 0.2 / 1.0 | 7.91% / 19.79% | 64.59% / 64.63% | 69 / 487 | 3427 / 1043 | 0.304 |
+| haasoscope_pro_adc_fpga_board | 0.0889 / 0.0889 / 1.27 | 0.0889 / 0.2 / 0.2 | 9.95% / 0.00% | 42.40% / 55.76% | 92 / 410 | 1360 / 596 | 0.438 |
+| linecard | 0.09 / 0.09 / 0.5 | 0.13 / 0.13 / 0.13 | 0.71% / 0.00% | 38.67% / 43.40% | 6 / 548 | 3082 / 766 | 0.249 |
+| switch-engine | 0.079 / 0.106 / 0.25 | 0.123 / 0.123 / 0.123 | 0.00% / 0.00% | 57.69% / 56.56% | 1 / 296 | 3246 / 574 | 0.177 |
+| lpddr5-testbed | 0.09 / 0.15 / 0.5 | 0.15 / 0.15 / 0.15 | 2.32% / 0.00% | 18.10% / 43.22% | 19 / 88 | 590 / 219 | 0.371 |
+| oculink-to-10gbe-adapter | 0.125 / 0.15 / 1.0 | 0.15 / 0.15 / 0.15 | 0.81% / 0.00% | 36.05% / 40.99% | 72 / 215 | 1174 / 356 | 0.303 |
+| iMX8MPLUS-SOM-EVB_Rev_B | 0.1524 / 0.254 / 2.032 | 0.1524 / 0.1524 / 0.1524 | 15.51% / 0.00% | 0.00% / 49.57% | 260 / 298 | 1183 / 626 | 0.529 |
+| bmc-reference-osm | 0.082 / 0.082 / 0.4 | 0.082 / 0.082 / 1.0 | 0.05% / 1.09% | 76.87% / 61.48% | 91 / 307 | 1763 / 704 | 0.399 |
+| satnogs-comms | 0.132 / 0.25 / 1.0 | 0.132 / 0.25 / 0.25 | 16.99% / 0.00% | 51.05% / 38.94% | 28 / 223 | 1408 / 296 | 0.210 |
+| sdi-mipi-video-converter | 0.1 / 0.162 / 0.5 | 0.15 / 0.15 / 0.45 | 1.75% / 0.47% | 46.42% / 55.75% | 104 / 246 | 1093 / 476 | 0.435 |
+| sodimm-ddr5-tester | 0.1 / 0.148 / 2.0 | 0.1 / 0.1 / 0.1 | 6.17% / 0.00% | 69.92% / 60.76% | 283 / 413 | 2115 / 794 | 0.375 |
+| thunderbolt-to-10gbe-adapter | 0.1 / 0.1 / 1.0 | 0.1 / 0.1 / 0.2 | 3.38% / 0.00% | 41.04% / 54.12% | 83 / 316 | 1411 / 526 | 0.373 |
+| thunderbolt-gpu-adapter | 0.1 / 0.2 / 1.0 | 0.1 / 0.1 / 0.1 | 4.64% / 0.00% | 27.73% / 37.76% | 98 / 184 | 1092 / 307 | 0.281 |
+| DFTBoard | 0.102 / 0.102 / 1.0 | 0.102 / 0.3 / 0.3 | 0.33% / 0.00% | 76.38% / 46.28% | 6 / 189 | 964 / 397 | 0.412 |
+
 ## Series `krt-boards`
 
 Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
