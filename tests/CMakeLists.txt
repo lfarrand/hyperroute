@@ -562,6 +562,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_sheet_plot_compare PROPERTIES ENVIRONMENT "KR_SHEET_SCENE=$<TARGET_FILE:kr_sheet_plot_scene>")
   add_test(NAME python_project_save_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_project_save_check.py)
   add_test(NAME python_design_snapshots COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_snapshots.py)
+  add_test(NAME python_semantic_design_merge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_semantic_design_merge.py)
   # Plan item 260: swap change record, inverse revert, (was_is ...), and live KiCad 10.0.9 netlist parity.
   add_test(NAME python_swap_change_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_swap_change_record.py)
   set_tests_properties(python_swap_change_record PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
