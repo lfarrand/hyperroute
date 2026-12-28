@@ -2314,6 +2314,16 @@ pads. Then `finish_escapes()` emits an escape's stub and via when another layer 
 it, emits only a safely trimmed same-layer copper stub (omitting the dead-end via) when only the
 pad's own layer touched it, and drops unused escapes, so an unused escape costs nothing.
 
+**Manual traces** (`include/kr/manual_trace.hpp`, `src/manual_trace.cpp`). One
+`ManualTrace` command keeps the start pad and its net. A cursor move checks the
+draft path, including each via and each foreign pour. The preview gives the
+width, clearance, rule names and CPU findings. A blocked cursor can move again.
+A refused click discards the draft. The command compensates for the CPU
+verifier's 1 nm file conversion tolerance. Before it changes the board, it
+checks the pad groups on a copy with the new copper. Undo removes all segments
+and vias together. A change to fixed copper prevents a stale command from
+changing the board.
+
 **Incremental routing** (`--incremental`, on when the DSN has wiring; `src/existing.cpp` and
 `src/router_incremental.cpp`). Existing copper (the DSN's `wiring`) used to be only an obstacle,
 so every connection was routed again around it. Now:

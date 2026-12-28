@@ -189,6 +189,7 @@ add_library(kr_core STATIC
   src/swap_change_record.cpp
   src/gate_loop.cpp
   src/existing.cpp
+  src/manual_trace.cpp
   src/verify.cpp
   src/smooth.cpp
   src/widen_kept.cpp
