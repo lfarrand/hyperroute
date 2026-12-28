@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_cpu.hpp"
+#include "kr/fdtd_accel.hpp"
 
 #include <algorithm>
 #include <barrier>
@@ -230,6 +231,33 @@ struct Grid {
         return stretch.apply(diff, transverse, slot);
     }
 
+    // Describe each active edge and face once. Use the same staggered sites,
+    // material averages and absorber coefficients as the scalar update.
+    void describe(detail::FieldKernel& kernel) const {
+        const auto count = result.fields.size();
+        for (int component = 0; component < 6; ++component) {
+            const bool electric = component < 3;
+            const int d = component % 3, a = (d + 1) % 3, b = (d + 2) % 3;
+            for (std::size_t n = 0; n < count; ++n) {
+                const auto p = position(n);
+                if (!active(p, n, d, electric)) continue;
+                auto difference = [&](int axis_id, int source) {
+                    using D = detail::Difference;
+                    const auto i = p[axis_id];
+                    const auto& line = axis[axis_id][i];
+                    const auto& s = electric ? line.electric : line.magnetic;
+                    const auto base = static_cast<std::ptrdiff_t>((source + (electric ? 3 : 0)) * count);
+                    const auto delta = static_cast<std::ptrdiff_t>(stride[axis_id]);
+                    if (!electric) return D{base + delta, base, line.length, s.a, s.b};
+                    return D{i == last[axis_id] ? D::zero : base, i ? base - delta : D::zero,
+                             line.dual, s.a, s.b};
+                };
+                kernel.add(component * count + n, electric ? result.dt / (eps * er[n][d]) : -result.dt / mu,
+                           difference(a, b), difference(b, a));
+            }
+        }
+    }
+
     void advance(std::size_t worker, std::size_t workers, bool electric) {
         const auto count = result.fields.size();
         const auto first = worker * (count / workers) + std::min(worker, count % workers);
@@ -347,6 +375,11 @@ FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
 }
 
 FdtdResult detail::solve_coupled(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling) {
+    return solve_kernel(mesh, request, coupling, nullptr, 0);
+}
+
+FdtdResult detail::solve_kernel(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling,
+                                FieldKernel* kernel, std::size_t bins) {
     Grid grid(mesh, request, coupling);
     auto& result = grid.result;
     for (const auto& seed : request.initial) {
@@ -357,10 +390,17 @@ FdtdResult detail::solve_coupled(const FieldMesh& mesh, const FdtdRequest& reque
     }
     result.traces.resize(request.probes.size());
     if (grid.sample()) {
-        Team team(grid);
+        std::optional<Team> team;
+        if (kernel) {
+            grid.describe(*kernel);
+            kernel->prepare(result, bins);
+        } else team.emplace(grid);
         do {
-            team.advance(false);
-            team.advance(true);
+            if (kernel) kernel->advance(result);
+            else {
+                team->advance(false);
+                team->advance(true);
+            }
             if (coupling) grid.extra_energy = coupling->after_curl(result.steps);
             ++result.steps;
         } while (grid.sample());

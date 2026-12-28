@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_port.hpp"
+#include "kr/fdtd_accel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +75,8 @@ struct Path {
 };
 
 struct Drive final : detail::FdtdCoupling {
+    detail::FieldKernel* kernel = nullptr;
+    std::vector<detail::Phasors> terms;
     const FdtdPort& port;
     FdtdReflection result;
     std::map<std::size_t, Path> paths;
@@ -180,6 +183,7 @@ struct Drive final : detail::FdtdCoupling {
         const double cap = 2 * load.farad / dt;
         const double coil = load.henry ? dt / (2 * load.henry) : 0;
         std::size_t i = 0;
+        terms.clear();
         for (auto& [node, path] : paths) {
             double free = 0, z = 0;
             for (auto j : path.edges) {
@@ -203,10 +207,24 @@ struct Drive final : detail::FdtdCoupling {
             signal = std::max({signal, std::abs(v), std::abs(source - v)});
             for (auto& bin : result.bins) {
                 const auto phase = std::polar(1.0, -turn * bin.hz * time);
-                bin.strips[i].voltage += v * phase;
-                bin.strips[i].current += amps * phase;
+                if (kernel) {
+                    terms.push_back({v * phase.real(), v * phase.imag(), amps * phase.real(), amps * phase.imag()});
+                } else {
+                    bin.strips[i].voltage += v * phase;
+                    bin.strips[i].current += amps * phase;
+                }
             }
             ++i;
+        }
+        if (kernel) {
+            kernel->accumulate(terms);
+            std::size_t j = 0;
+            for (std::size_t strip = 0; strip < i; ++strip)
+                for (auto& bin : result.bins) {
+                    const auto& term = terms[j++];
+                    bin.strips[strip].voltage = {term[0], term[1]};
+                    bin.strips[strip].current = {term[2], term[3]};
+                }
         }
         peak = std::max(peak, signal);
         if (signal > peak * 1e-8) last_signal = step + 1;
@@ -305,6 +323,11 @@ Complex fdtd_permittivity(const FieldLayer& l, FdtdBand b, double hz) {
 }
 
 FdtdReflection solve_fdtd_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port) {
+    return detail::port_kernel(mesh, request, port, nullptr);
+}
+
+FdtdReflection detail::port_kernel(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
+                                   FieldKernel* kernel) {
     check(request.initial.empty() && request.decay_fraction == 0, "Start with zero fields and use port decay");
     const bool x = port.direction == FdtdDirection::positive_x || port.direction == FdtdDirection::negative_x;
     const auto outside = [&](std::size_t i, int axis, std::size_t size) {
@@ -318,7 +341,8 @@ FdtdReflection solve_fdtd_port(const FieldMesh& mesh, const FdtdRequest& request
     auto settings = request;
     settings.check_every = 1;
     Drive drive(mesh, port);
-    drive.evaluate(detail::solve_coupled(mesh, settings, &drive));
+    drive.kernel = kernel;
+    drive.evaluate(solve_kernel(mesh, settings, &drive, kernel, port.strips.size() * port.frequencies_hz.size()));
     return std::move(drive.result);
 }
 

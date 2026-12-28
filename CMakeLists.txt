@@ -53,6 +53,7 @@ add_library(kr_core STATIC
   src/dsn_reader.cpp
   src/field_mesh.cpp
   src/fdtd_cpu.cpp
+  src/fdtd_accel.cpp
   src/fdtd_port.cpp
   src/kicad_pcb.cpp
   src/zone_polygon_editor.cpp
@@ -307,6 +308,22 @@ if(KR_STEP_HEIGHTS)
   target_compile_definitions(kr_core PRIVATE KR_STEP_HEIGHTS)
   target_link_libraries(kr_core PRIVATE TKSTEP TKXSBase TKBRep TKMath TKernel TKTopAlgo)
 endif()
+
+option(KR_FDTD_VULKAN "Build the experimental binary64 Vulkan field kernel" OFF)
+if(KR_FDTD_VULKAN)
+  find_package(Vulkan REQUIRED)
+  find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  find_program(KR_SPIRV_VAL spirv-val HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
+  set(yee_shader "${CMAKE_CURRENT_SOURCE_DIR}/experiments/native_gpu/fdtd_yee.comp")
+  set(yee_output "${CMAKE_CURRENT_BINARY_DIR}/generated/fdtd_yee.inc")
+  add_custom_command(OUTPUT "${yee_output}"
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.1 "${yee_shader}" -o fdtd_yee.spv
+    COMMAND "${KR_SPIRV_VAL}" --target-env vulkan1.1 fdtd_yee.spv
+    COMMAND "${KR_GLSLC}" --target-env=vulkan1.1 -mfmt=num "${yee_shader}" -o "${yee_output}"
+    DEPENDS "${yee_shader}" VERBATIM)
+  target_sources(kr_core PRIVATE "${yee_output}")
+  target_compile_definitions(kr_core PRIVATE KR_FDTD_VULKAN=1)
+  target_link_libraries(kr_core PRIVATE Vulkan::Vulkan)
 set(KR_TEST_HASH_SALT "" CACHE STRING "Test only: perturb router hash tables (1 or 2)")
 if(NOT KR_TEST_HASH_SALT STREQUAL "")
   if(NOT KR_TEST_HASH_SALT MATCHES "^[12]$")
