@@ -36,15 +36,17 @@ namespace {
 template<class T>
 void check_column(const SpiceLUStep<T>& step, std::span<const T> rhs, std::span<const T> x,
                   AccelerateStats& stats) {
+    const std::size_t n = rhs.size();
+    if (n > SpiceCsc<T>::max_rows) throw AccelerateStatus::solve;
     const auto& a = step.matrix;
-    std::vector<T> delta(rhs.size());
-    std::vector<double> scale(rhs.size());
-    for (std::size_t i = 0; i < rhs.size(); ++i) {
+    std::vector<T> delta(n);
+    std::vector<double> scale(n);
+    for (std::size_t i = 0; i < n; ++i) {
         if (!std::isfinite(std::abs(x[i]))) throw AccelerateStatus::nonfinite;
         delta[i] = -rhs[i];
         scale[i] = std::abs(rhs[i]);
     }
-    for (std::size_t j = 0; j < rhs.size(); ++j) {
+    for (std::size_t j = 0; j < n; ++j) {
         for (auto p = a.offsets[j]; p < a.offsets[j+1]; ++p) {
             const auto row = step.transpose ? j : a.rows[p];
             const auto term = a.values[p]*x[step.transpose ? a.rows[p] : j];
@@ -52,7 +54,7 @@ void check_column(const SpiceLUStep<T>& step, std::span<const T> rhs, std::span<
             scale[row] += std::abs(term);
         }
     }
-    for (std::size_t r = 0; r < rhs.size(); ++r) {
+    for (std::size_t r = 0; r < n; ++r) {
         const double absolute = step.voltage_rows.contains(r) ? 1e-9 : 1e-12;
         const double error = std::abs(delta[r])/(absolute+1e-6*scale[r]);
         if (!std::isfinite(scale[r]) || !(error <= 1)) throw AccelerateStatus::residual;
@@ -181,8 +183,10 @@ SpiceLUComparison<T> detail::check_spice_accelerate(std::span<const SpiceLUStep<
                                                     AccelerateTrial<T> run) {
     SpiceLUComparison<T> result;
     for (const auto& step : steps) {
-        const auto n = step.matrix.offsets.size()-1;
-        if (!n || step.rhs.empty() || step.rhs.size()%n || step.rhs.size()/n > std::numeric_limits<int>::max())
+        if (step.matrix.offsets.empty()) throw std::invalid_argument("Invalid SPICE right side");
+        const std::size_t n = step.matrix.offsets.size()-1;
+        if (!n || n > SpiceCsc<T>::max_rows || step.rhs.empty() || step.rhs.size()%n ||
+            step.rhs.size()/n > std::numeric_limits<int>::max())
             throw std::invalid_argument("Invalid SPICE right side");
     }
     const bool needs26 = options.order == AccelerateOrder::mt_metis ||

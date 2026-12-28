@@ -101,6 +101,19 @@ TEST_CASE("Accelerate rejects the whole trial and returns the portable analysis"
     CHECK_THROWS_AS(compare_spice_accelerate<double>(invalid), std::invalid_argument);
 }
 
+TEST_CASE("Accelerate rejects missing offsets and invalid row counts before a solve", "[sparse_lu_accelerate]") {
+    SpiceCsc<double> a(1, [](auto) {});
+    Step steps[]{{a, {1}}};
+    a.offsets.clear();
+    CHECK_THROWS_AS(compare_spice_accelerate<double>(steps), std::invalid_argument);
+    a.offsets.push_back(0);
+    CHECK_THROWS_AS(compare_spice_accelerate<double>(steps), std::invalid_argument);
+    // Keep the right side conformable so only the row limit can reject it.
+    a.offsets.resize(SpiceCsc<double>::max_rows+2);
+    steps[0].rhs.resize(SpiceCsc<double>::max_rows+1);
+    CHECK_THROWS_AS(compare_spice_accelerate<double>(steps), std::invalid_argument);
+}
+
 TEST_CASE("A small residual cannot hide a large Accelerate waveform error", "[sparse_lu_accelerate]") {
     const SpiceCsc<double> a(1, [](auto add) { add(0, 0, 1e-16); });
     const Step steps[]{{a, {1e-16}}};
