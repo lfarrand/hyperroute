@@ -216,6 +216,8 @@ add_library(kr_core STATIC
   src/live_scene.cpp
   src/scene_export.cpp
   src/scene_worker.cpp
+  src/studio_render.cpp
+  src/gui_png.cpp
   src/doctor.cpp
   src/cli.cpp
   src/complete_route.cpp
@@ -463,7 +465,6 @@ if(KR_BUILD_GUI)
     src/gui_quick_canvas.cpp
     src/gui_runner.cpp
     src/gui_dialogs.cpp
-    src/gui_png.cpp
   )
   target_link_libraries(hyperroute-gui PRIVATE kr_core kr_imgui)
   target_include_directories(hyperroute-gui PRIVATE src)
