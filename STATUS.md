@@ -4,19 +4,25 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 568.
+- Items in the plan: 585.
 
 - Done: 354.
 
-- Not done: 214.
+- Not done: 231.
 
 - In progress: 36.
 
-- Open: 177.
+- Open: 194.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**28 December 2026. All-PR review-thread and post-PR-470 follow-up audit (Phase BT, items 574 to 585).** The [all-PR audit](docs/research/pr-followup-audit-2026-12-28/NOTES.md) inspected all 473 pull requests (`#1` to `#476`) across open, draft, merged and closed states, including descriptions, comments, reviews and inline review threads, against Merge Train 21 (`2a50b5dd8`) and read-only `merge-train-22`. Phase BT adds 12 items (Wave 18, items 574 to 585): items 574 to 583 track verified live defects from unresolved review threads on merged pull requests (`#69`, `#78`, `#207`, `#211`, `#213`, `#215`, `#217`, `#218`, `#220`, `#224`, `#226`, `#229`, `#231`), item 584 tracks macOS GUI `.app`/`.icns` bundle checks and CI `KR_BUILD_GUI` coverage and `clang-tidy` (`#474`, `#476`), and item 585 tracks the first KiCad 10.0.9 routing benchmark baseline on all 19 complex boards in `bench/corpus/complex` (`#471`).
+
+**28 December 2026. Sparse CPU factors for linear circuits (Phase BS, items 572 and 573).** The [source checks](docs/research/ngspice-accel-2026-12-28/NOTES.md) and [Parallel CLI report](docs/research/ngspice-accel-2026-12-28/REPORT.md) (run `trun_a9856c03704240289dc34e2658b6bcd8`) add Phase BS (Wave 17, items 572 and 573, renumbered from provisional 569 and 570). Item 572 adds a portable sparse CPU solver above item 404's 1,024-unknown dense limit. Item 573 checks optional Apple Accelerate sparse LU against item 572.
+
+**28 December 2026. Differential pairs and strobe references (Phase BR, items 569 to 571).** The [Mars review](docs/research/machdyne-mars-2026-12-28/NOTES.md) adds Phase BR, items 569 to 571. KiCad 10.0.9 counted two separate 1 mm ends against one 1.5 mm limit. Item 569 checks the total. Item 570 gives both legs a common center at a bend. Item 571 matches data paths to a strobe with a signed offset. The [Parallel CLI report](docs/research/machdyne-mars-2026-12-28/REPORT.md) (run `trun_a9856c0370424028bc700fc74d7ad09d`) proposed six experiments. The source checks confirmed the need for a radius test in item 569. No additional item was necessary.
 
 **28 December 2026. Merge Train 21.** Merge Train 21 lands 32 completed items (144, 234, 255, 289, 296, 317, 319, 335, 395, 396, 407, 409, 416, 419, 446, 447, 449, 451, 455, 458, 460, 461, 464, 466, 479, 480, 487, 489, 491, 492, 500, 503), bringing the 568-item plan to 354 done, 36 in progress, 177 open, and 1 blocked. Linux release CTest (2,841/2,841), 13 live KiCad 10.0.9 suites, all 29 benchmark boards (pc/0038 and krt-boards/0032), and Windows MSVC /W4 /WX with -DKR_BUILD_GUI=ON (kr_gui_tests and kr_tests) passed.
 
@@ -2340,6 +2346,8 @@ Beside the waves: item 7 in a separate visible editor session.
     - **514** Model and audit rigid-flex stackup zones, bend lines, stiffeners and coverlay (follows 377).
     <!-- 548 -->
     - **548** Repair new copper from KiCad findings after a refill (follows 395).
+    <!-- 569 -->
+    - **569** Check the total uncoupled length of a pair against the KiCad rule (follows 447).
 
 14. **Wave 14.** Rule limits, attached tracks and schematic preflight.
     <!-- 499 -->
@@ -2348,12 +2356,16 @@ Beside the waves: item 7 in a separate visible editor session.
     - **504** Move a part automatically with its attached tracks after routing (follows 500).
     <!-- 512 -->
     - **512** Preflight declarative schematic block plans and lint schematic geometry before writes (follows 450).
+    <!-- 570 -->
+    - **570** Round both legs of a differential pair about one center (follows 569).
 
 15. **Wave 15.** Group editing, conflict drafts and the version hold.
     <!-- 473 -->
     - **473** Route a group of traces with one gesture (follows 423, 469, 470).
     <!-- 502 -->
     - **502** Show a complete draft with all conflicts in the preview (follows 279).
+    <!-- 571 -->
+    - **571** Match data paths to a strobe with a signed offset (follows 569).
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked; follows 311).
 
@@ -2380,6 +2392,38 @@ Beside the waves: item 7 in a separate visible editor session.
     - **567** Audit and size reference-plane cutouts under high-speed pads (follows 558).
     <!-- 568 -->
     - **568** Add open-hardware EM and switching-loop validation fixtures (follows 559, 560, 561, 562, 563, 564).
+
+17. **Wave 17.** Sparse CPU factors for linear circuits.
+    <!-- 572 -->
+    - **572** Solve large linear circuits with sparse CPU factors.
+    <!-- 573 -->
+    - **573** Check Apple Accelerate against the portable circuit solver (follows 572).
+
+18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline.
+    <!-- 574 -->
+    - **574** Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects.
+    <!-- 575 -->
+    - **575** Harden length matching rules, arcs, auto-discovery, junctions and CLI reports.
+    <!-- 576 -->
+    - **576** Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps.
+    <!-- 577 -->
+    - **577** Harden bus guidance power guards, custom pads, tie-breaks and O(k) swap scoring.
+    <!-- 578 -->
+    - **578** Harden declarative routing-plan static checks, zone contacts and plugin settings.
+    <!-- 579 -->
+    - **579** Harden conflict-zone CDCL padstack spans, fanout checks, min-width and quantization (follows 82).
+    <!-- 580 -->
+    - **580** Fix fine-heuristic caching, multi-group Windows affinity and rollback/pruning edge cases.
+    <!-- 581 -->
+    - **581** Fix live 2D/3D browser viewer geometry, layers, locale, drills, scaling and time-budget isolation.
+    <!-- 582 -->
+    - **582** Fix offset-pad teardrop origins and native round-trip parity checks.
+    <!-- 583 -->
+    - **583** Fix LTO/PGO test and fuzz linkage, DSN quoted-pin context and DRC net-name decoding.
+    <!-- 584 -->
+    - **584** Verify macOS GUI bundle icon packaging and enable GUI build coverage and clang-tidy in CI (follows 146, 535).
+    <!-- 585 -->
+    - **585** Run and record the first KiCad 10.0.9 routing benchmark baseline on the 19 complex boards.
 
 <!-- plan_graph: end order -->
 
