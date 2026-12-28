@@ -663,6 +663,43 @@ Use `--audit-json` or `--report-html` to see foreign copper in each power pour. 
 `--net-current` or `--currents-file` to compare minimum copper sections. See docs/USER_GUIDE.md.
 Inspect the last command's proposed stub removal and teardrops on the new board.
 
+### Export a local 3D EM cutout
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --em-cutout request.json --report cutout.json --report-html cutout.html
+```
+
+Use the KiCad board coordinates (Y increases down). Give each dimension in integer nanometers.
+This example selects all pads on J1 and adds a 0.5 mm margin on each side.
+
+```json
+{
+  "pads": [{"ref": "J1"}],
+  "margin_nm": 500000,
+  "boundary_padding_nm": 2000000,
+  "plating_nm": 21000,
+  "ports": [{
+    "name": "input",
+    "signal": {"pad": {"ref": "J1", "number": "1"}, "layer": "F.Cu", "net": "SIG"},
+    "return": {"pad": {"ref": "J1", "number": "2"}, "layer": "F.Cu", "net": "GND"}
+  }]
+}
+```
+
+For a pad group or loop, give a `number` for each pad in `pads`. For a rectangle, replace
+`pads` with `"box_nm": [0, 0, 6000000, 3000000]` (minimum X and Y, then maximum X and Y).
+The margin and the air padding on all six faces default to zero. Supply the barrel wall
+thickness in `plating_nm` for boards with vias or plated holes. Fill the zones in KiCad first.
+The board must specify copper thickness and dielectric height, Dk and Df (`em.stackup_missing`).
+Each port needs a named return on a different net (`em.port_return_missing`).
+
+Open the HTML file offline, or select **EM Cutout** in the local viewer and open the JSON file.
+Use **3D stack** to see the layer heights. Select one layer to isolate its copper.
+The version 1 `kr.em3d.cutout` package includes the board hash and the hash of its normalized
+`request` object. You can reuse that object as the next request. Each index in `included` or
+`excluded` refers to a complete shape in `geometry`. A shape that crosses `clip_nm` occurs in
+both lists. The viewer clips each part at the box. Export does not start a solver or a route.
+
 ## Build a panel
 
 Use `python3 tools/panel_build.py --help` for a row of rectangular KiCad 10 boards.
@@ -786,7 +823,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--insulation-domains FILE` | off | Check the final copper and conductive hardware on `--pcb-in` against your JSON records for each pair of voltage domains. A mounting hole without an envelope prevents a pass. This option implies `--audit-board`. Each requirement gives pass, fail or unknown in `--audit-json` and `--report-html`. The exit code is 3 for a failure or 2 for an unknown result. See docs/USER_GUIDE.md. |
 | `--copper-overlap FILE` | off | Estimate the parallel-plate capacitance between overlapping copper of named net pairs on different layers of `--pcb-in`, using net roles (`switching`, `quiet`, `driven_shield`) and pair limits in pF from JSON. Implies `--audit-board`. Missing stackup thickness or `epsilon_r`, or unmeasured copper, gives unknown. A failed pair gives exit code 3. An unknown pair gives exit code 2. See docs/USER_GUIDE.md. |
 | `--xsignals FILE` | off | Read named paths, groups and discovery data from JSON. Use `--match-lengths` to tune paths through series parts. With `--pcb-in`, the audit shows each path, its vias, length, delay and skew. A failed check gives exit code 3. An incomplete check gives exit code 2. |
-| `--report-html FILE` | | Write an offline audit report, supply states for `--supply-order`, current and temperature maps for `--dc-cases`, or waveforms for `--spice`. Use a separate output file. |
+| `--report-html FILE` | | Write an offline audit report, supply states for `--supply-order`, current and temperature maps for `--dc-cases`, waveforms for `--spice`, or a 2D and 3D viewer for `--em-cutout`. Use a separate output file. |
 | `--finding-page N=FILE` | | Write one SVG page about finding `N` of the audit of `--pcb-in`: the board with a mark, the copper near the finding, the measured value and the limit. `N.M=FILE` selects joined finding `M`. Repeat the option for more pages. It implies `--audit-board` and does not operate together with a route. See docs/USER_GUIDE.md. |
 | `--verify-intervals FILE` | off | Check the tolerance ranges and copper capacities in a JSON file. Use this option alone. See [Interval checks](#interval-checks). |
 | `--dc-cases FILE` | off | Simulate named DC loads, via currents and pin voltages on `--pcb-in` without routing. Use `--part-data CACHE` for optional `V_min` data. Add `current_limits` to a case to check demand against guaranteed regulator limits and fuse hold currents. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
@@ -1006,6 +1043,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--package-3d` | off | Use with `--gen-footprint` to write a STEP model and a GLB mesh beside the footprint. Put the STEP file in the KiCad project directory. |
 | `--ipc-density LEVEL` | `nominal` | Set the IPC-7351 density level (`least`, `nominal`, or `most`) for `--gen-footprint`. |
 | `--fdtd-extract FILE` | | Compare a native board with a straight control. See [Discontinuity extraction](#discontinuity-extraction). |
+| `--em-cutout FILE` | off | Read a JSON request for a local 3D EM cutout from `--pcb-in`. Write the version 1 package to `--report FILE` or stdout. Use `--report-html FILE` for the offline viewer. |
 | `--extract-pex FILE` | | Extract post-layout parasitic R, L and C networks from `--pcb-in` or `--input` (`.kicad_pcb`) to a deterministic SPICE `.subckt` file (plan item 403). Writes the JSON manifest to `--report FILE` or stdout. |
 | `--pex-fmax-mhz N` | `1000` | With `--extract-pex`: set the maximum frequency in MHz for `<= lambda / 20` mesh partitioning and skin-effect resistance. |
 | `--pex-nets LIST` | all non-reference nets | With `--extract-pex`: restrict extraction to matching net names or globs (comma-separated, repeatable, or `@FILE`). |

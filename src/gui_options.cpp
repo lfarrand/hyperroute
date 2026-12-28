@@ -1068,6 +1068,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("fdtd_extract", "--fdtd-extract", "FDTD Sweep", C::AuditsSignoff, "Signal Integrity", T::FilePath)
             .filter("JSON (*.json)").desc("Compare --pcb-in with a straight line. Use --output for the Touchstone file."));
+    add(SpecBuilder("em_cutout", "--em-cutout", "3D EM Cutout Request", C::AuditsSignoff, "Signal Integrity", T::FilePath)
+            .filter("JSON (*.json)").desc("Export copper, stackup and ports from --pcb-in. Use --report for JSON and --report-html for the viewer."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
             .out_path()
             .filter("SPICE Subcircuit (*.spice;*.cir)")
