@@ -104,6 +104,7 @@ add_library(kr_core STATIC
   src/part_heights.cpp
   src/test_access_audit.cpp
   src/test_point_inserter.cpp
+  src/prog_recovery_access.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
   src/panel.cpp
