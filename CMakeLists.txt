@@ -206,6 +206,7 @@ add_library(kr_core STATIC
   src/live_view_3d.cpp
   src/live_scene.cpp
   src/scene_export.cpp
+  src/scene_worker.cpp
   src/doctor.cpp
   src/cli.cpp
   src/complete_route.cpp
