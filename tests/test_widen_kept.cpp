@@ -25,68 +25,12 @@
 #include "existing.hpp"
 #include "route_checks.hpp"
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
+#include "kicad_drc.hpp"
 
 namespace {
 
 using namespace kr;
 namespace fs = std::filesystem;
-
-int run_cmd_quiet(const std::string& cmd) {
-#ifdef _WIN32
-    STARTUPINFOA si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    std::string mutable_cmd = cmd;
-    if (!CreateProcessA(nullptr, mutable_cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si,
-                        &pi)) {
-        return -1;
-    }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD code = 1;
-    GetExitCodeProcess(pi.hProcess, &code);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-    return static_cast<int>(code);
-#else
-    return std::system(cmd.c_str());
-#endif
-}
-
-std::string find_kicad_cli() {
-    const char* cands[] = {
-#ifdef _WIN32
-        "C:/Program Files/KiCad/10.0/bin/kicad-cli.exe",
-#else
-        "/usr/bin/kicad-cli",
-        "/usr/local/bin/kicad-cli",
-#endif
-    };
-    for (const char* p : cands) {
-        std::error_code ec;
-        if (fs::exists(p, ec)) return p;
-    }
-    return {};
-}
-
-bool require_live_kicad() {
-#ifdef _WIN32
-    char buf[16]{};
-    const DWORD n = GetEnvironmentVariableA("KR_REQUIRE_LIVE", buf, static_cast<DWORD>(sizeof(buf)));
-    return n > 0 && buf[0] == '1';
-#else
-    const char* v = std::getenv("KR_REQUIRE_LIVE");
-    return v != nullptr && v[0] == '1';
-#endif
-}
 
 struct TwentySegFixture {
     std::string dsn_text;
@@ -454,29 +398,34 @@ TEST_CASE("20-segment fixture widens strictly 12/20 kept segments, stays determi
     }
     CHECK(reported_blocked == fx.blocked_indices);
 
-    // Verify exact endpoints preserved and widths updated strictly on the 12 unblocked segments.
+    // Each original interval must occur exactly once, even when a run is now one track.
+    auto check_run = [&](std::set<int>& seen, double x0, double x1, double width) {
+        const int first = static_cast<int>(std::llround((x0 - 3000.0) / 2000.0));
+        const int end = static_cast<int>(std::llround((x1 - 3000.0) / 2000.0));
+        REQUIRE(first >= 0);
+        REQUIRE(end <= 20);
+        REQUIRE(first < end);
+        CHECK(x0 == Catch::Approx(3000.0 + first * 2000.0));
+        CHECK(x1 == Catch::Approx(3000.0 + end * 2000.0));
+        for (int k = first; k < end; ++k) {
+            CHECK(seen.insert(k).second);
+            CHECK(width == Catch::Approx(fx.blocked_indices.count(k) ? 200.0 : 500.0));
+        }
+    };
     const Board written = detail::board_as_written(b, res_on);
-    int widened_count = 0;
-    int kept_thin_count = 0;
+    std::set<int> intervals;
+    int runs = 0;
     for (const FixedWire& fw : written.fixed_wires) {
         if (fw.net != 0) continue;
         REQUIRE(fw.pts.size() == 2);
         CHECK(fw.layer == 0);
         CHECK(fw.pts[0].y == Catch::Approx(-6000.0));
         CHECK(fw.pts[1].y == Catch::Approx(-6000.0));
-        const int seg_k = static_cast<int>(std::llround((fw.pts[0].x - 3000.0) / 2000.0));
-        CHECK(fw.pts[0].x == Catch::Approx(3000.0 + seg_k * 2000.0));
-        CHECK(fw.pts[1].x == Catch::Approx(3000.0 + (seg_k + 1) * 2000.0));
-        if (fx.blocked_indices.count(seg_k) > 0) {
-            CHECK(fw.width == Catch::Approx(200.0));
-            ++kept_thin_count;
-        } else {
-            CHECK(fw.width == Catch::Approx(500.0));
-            ++widened_count;
-        }
+        check_run(intervals, fw.pts[0].x, fw.pts[1].x, fw.width);
+        ++runs;
     }
-    CHECK(widened_count == 12);
-    CHECK(kept_thin_count == 8);
+    CHECK(runs == 17);  // Eight thin tracks separate nine wide runs.
+    CHECK(intervals.size() == 20);
     CHECK(verify_routes(b, res_on, opt_on).empty());
     CHECK(krtest::copper_connected(b, res_on, 0, true));
 
@@ -541,46 +490,61 @@ TEST_CASE("20-segment fixture widens strictly 12/20 kept segments, stays determi
 
     // Parse written native .kicad_pcb and verify strictly 12 widened + 8 thin PWR segments with original endpoints.
     const KiCadPcb out_pcb = read_kicad_pcb(pcb_1t);
-    int pcb_wide = 0;
-    int pcb_thin = 0;
+    intervals.clear();
+    int pcb_runs = 0;
     for (const KiCadSegment& ks : out_pcb.segments) {
         if (ks.net_name != "PWR") continue;
         CHECK(ks.layer == "F.Cu");
         CHECK(ks.start_um.y == Catch::Approx(6000.0));
         CHECK(ks.end_um.y == Catch::Approx(6000.0));
         const double xmin = std::min(ks.start_um.x, ks.end_um.x);
-        const int seg_k = static_cast<int>(std::llround((xmin - 3000.0) / 2000.0));
-        if (fx.blocked_indices.count(seg_k) > 0) {
-            CHECK(ks.width_um == Catch::Approx(200.0));
-            ++pcb_thin;
-        } else {
-            CHECK(ks.width_um == Catch::Approx(500.0));
-            ++pcb_wide;
-        }
+        check_run(intervals, xmin, std::max(ks.start_um.x, ks.end_um.x), ks.width_um);
+        ++pcb_runs;
     }
-    CHECK(pcb_wide == 12);
-    CHECK(pcb_thin == 8);
+    CHECK(pcb_runs == runs);
+    CHECK(intervals.size() == 20);
 
     // 3. Live KiCad 10.0.9 DRC check on the widened .kicad_pcb (0 violations, 0 unconnected).
-    const std::string kicad_cli = find_kicad_cli();
-    if (kicad_cli.empty()) {
-        if (require_live_kicad()) {
-            FAIL("KR_REQUIRE_LIVE=1 but kicad-cli was not found");
-        }
-    } else {
-        const fs::path drc_json = tmp / "drc.json";
-        const std::string cmd =
-            "\"" + kicad_cli + "\" pcb drc --all-track-errors --severity-error --format json --output \"" +
-            drc_json.string() + "\" \"" + pcb_1t_path.string() + "\"";
-        const int rc = run_cmd_quiet(cmd);
-        CHECK(rc == 0);
-        const std::string drc = read_file_bytes(drc_json);
-        INFO(drc);
-        CHECK(drc.find("\"violations\": []") != std::string::npos);
-        CHECK(drc.find("\"unconnected_items\": []") != std::string::npos);
-    }
+    krtest::check_kicad_drc(pcb_1t_path);
 
     fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("Widening joins only exact continuations of a track", "[widen_kept][item534]") {
+    Board b = make_simple_board();
+    const int net = add_net(b, "PWR", 200.0, 200.0);
+    add_smd_pad(b, net, "U1", "1", 0, {4000, 10000}, 150);
+    add_smd_pad(b, net, "U2", "1", 0, {16000, 12000}, 150);
+    b.fixed_wires.push_back({net, 0, 500, {{8000, 10000}, {4000, 10000}}});
+    b.fixed_wires.push_back({net, 0, 200, {{12000, 10000}, {8000, 10000}}});
+    RouteResult result;
+    result.nets.resize(b.nets.size());
+    auto& wires = result.nets[net].wires;
+    wires.push_back({0, 200, {{12000, 10000}, {12000, 12000}, {14000, 12000}}});
+    wires.push_back({0, 200, {{16000, 12000}, {14000, 12000}}});
+    wires.push_back({0, 200, {{16000, 12000}, {16000, 14000}}});  // turn
+    wires.push_back({0, 200, {{16000, 14000}, {16000, 13000}}});  // fold back
+    wires.push_back({0, 200, {{16000, 12999}, {16000, 12500}}});  // gap
+    wires.push_back({0, 600, {{16000, 12500}, {16000, 12000}}});  // width step
+    RouterOptions opt;
+    opt.widen_kept = {{"PWR", 500.0}};
+    const auto report = widen_kept_copper(b, result, opt);
+    REQUIRE(report.gate_accepted);
+    REQUIRE(result.fixed_wire_kept_parts.size() == 1);
+    const auto& fixed = result.fixed_wire_kept_parts.front().second;
+    REQUIRE(fixed.pts.size() == 2);
+    CHECK(fixed.pts.front().x == 4000);
+    CHECK(fixed.pts.back().x == 12000);
+    CHECK(fixed.width == 500);
+    const auto& routed = result.nets[net].wires;
+    REQUIRE(routed.size() == 5);
+    REQUIRE(routed[0].pts.size() == 3);
+    CHECK(routed[0].pts[1].y == 12000);
+    CHECK(routed[0].pts.back().x == 16000);
+    CHECK(routed[3].pts.front().y == 12999);
+    CHECK(routed.back().width == 600);
+    CHECK(verify_routes(b, result, opt).empty());
+    CHECK(krtest::copper_connected(b, result, net, true));
 }
 
 TEST_CASE("Intermediate legal stepped widening, routed copper widening, and mutual multi-target clearance",

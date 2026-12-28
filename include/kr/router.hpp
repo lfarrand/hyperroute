@@ -25,6 +25,7 @@
 #include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/page_alloc.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
 #include "kr/widen_kept.hpp"
@@ -1095,6 +1096,9 @@ struct LargePagesReport {
     std::string status = "off";
     long long bytes = 0, large_bytes = 0;  // sums over arrays
     std::vector<PageArrayReport> arrays;   // by name; empty when not requested
+    std::optional<PageSetupError> setup_error;
+    std::optional<PageAllocEvent> first_refusal;  // first by completion, even if requests overlap
+    std::vector<PageAllocEvent> events;           // in request order
 };
 
 // A pad that is on a net and off the board (plan item 36): not routed and not counted.

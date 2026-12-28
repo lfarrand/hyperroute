@@ -14,6 +14,8 @@
 #include "kr/diff_pair_router.hpp"
 #include "kr/dsn_reader.hpp"
 
+#include "kicad_drc.hpp"
+
 using namespace kr;
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -316,6 +318,37 @@ TEST_CASE("Fly-by routes connect both legs at each intermediate footprint or emi
     CHECK(failed.segments_p.empty());
     CHECK(failed.segments_n.empty());
     CHECK(out == raw);
+}
+
+TEST_CASE("LeadAndFollow mirrors the larger vias of a CSI clock transition", "[diff_pair][item534]") {
+    SyntheticBoardOpts board;
+    board.four_layer = true;
+    board.load_on_back = true;
+    const auto pcb = read_kicad_pcb(make_synthetic_pair_pcb(board));
+    auto intent = make_pair_intent("CSI_CLK");
+    intent.allowed_layers = {"F.Cu", "B.Cu"};
+    intent.preferred_via_gap_um = 300.0;
+    intent.permitted_transitions.push_back({"F.Cu", "B.Cu", "through", 900.0, 400.0});
+    DiffPairRouteOptions options;
+    options.strategy = DiffPairStrategy::LeadAndFollow;
+    options.grid_pitch_um = 100.0;
+    std::string routed;
+    const auto result = route_diff_pair(pcb, intent, {}, options, &routed);
+    REQUIRE(result.routed);
+    krtest::check_kicad_drc("hr_csi_clock", routed);
+    CHECK(result.metrics.endpoints_connected);
+    CHECK(result.metrics.violations.empty());
+    CHECK(result.metrics.unpaired_via_count == 0);
+    REQUIRE(result.paired_vias.size() == 1);
+    REQUIRE(result.vias_p.size() == 1);
+    REQUIRE(result.vias_n.size() == 1);
+    const auto& pair = result.paired_vias.front();
+    CHECK(pair.from_layer == "F.Cu");
+    CHECK(pair.to_layer == "B.Cu");
+    CHECK(result.vias_p.front().span_layers == result.vias_n.front().span_layers);
+    CHECK(pair.size_um == 900.0);
+    CHECK(pair.center_spacing_um >= 1210.0);
+    CHECK(pair.center_spacing_um <= 1210.0 + options.grid_pitch_um);
 }
 
 TEST_CASE("Paired-via escape, layer transition permissions, and return-path checking", "[diff_pair]") {

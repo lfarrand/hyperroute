@@ -1604,7 +1604,10 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.time_limit_phase = time_limit_phase_;
     }
     {
-        const detail::PageStats ps = pages_.stats();
+        PageStats ps = pages_.stats();
+        res.large_pages.setup_error = std::move(ps.setup_error);
+        res.large_pages.first_refusal = std::move(ps.first_refusal);
+        res.large_pages.events = std::move(ps.events);
         res.large_pages.requested = ps.requested;
         res.large_pages.page_bytes = static_cast<long long>(ps.page_bytes);
         res.large_pages.status = ps.status;

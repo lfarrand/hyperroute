@@ -14,6 +14,8 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/movable_fills.hpp"
 
+#include "kicad_drc.hpp"
+
 using namespace kr;
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -418,6 +420,39 @@ TEST_CASE("The tuner divides a semicircle deficit between two straight spans", "
         auto locked_board = pcb;
         locked_board.segments.back().locked = true;
         CHECK_FALSE(tune(locked_board).modified);
+    }
+}
+
+TEST_CASE("Unequal consecutive spans share the skew of a semicircle", "[diff_pair_tuner][item534]") {
+    const auto original = read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/tests/fixtures/arc-pair.kicad_pcb");
+    auto intent = make_dp_intent();
+    intent.budgets = {};
+    const auto rules = make_default_rules();
+    DiffPairTuneOptions options;
+    options.skew_limit_um = 1.0;
+    options.lead_margin_um = 550.0;
+    options.sparse_max_amplitude_um = options.max_amplitude_um = 1500.0;
+    options.evaluate_controls = false;
+
+    // The short track has room for only 2.65 mm of meander. The long track fits one full bump.
+    for (const std::string joint : {"11.75", "14.25"}) {
+        INFO(joint);
+        auto raw = original.raw_text;
+        for (const std::string prefix : {"(start ", "(end "}) {
+            const auto pos = raw.find(prefix + "13 14.6)");
+            REQUIRE(pos != std::string::npos);
+            raw.replace(pos + prefix.size(), 2, joint);
+        }
+        const auto pcb = read_kicad_pcb(raw);
+        const auto result = tune_diff_pair_skew(pcb, intent, &rules, options);
+        REQUIRE(result.ok);
+        REQUIRE(result.edits.remove_top_level_indices.size() == 2);
+        CHECK(std::abs(result.final_inspect.end_to_end_length_mismatch_um) <= 1.0);
+        CHECK(result.tuned_pcb_text == tune_diff_pair_skew(pcb, intent, &rules, options).tuned_pcb_text);
+        krtest::check_kicad_drc("hr_skew_" + joint, result.tuned_pcb_text);
+        auto locked = pcb;
+        locked.segments.back().locked = true;
+        CHECK_FALSE(tune_diff_pair_skew(locked, intent, &rules, options).modified);
     }
 }
 

@@ -1024,6 +1024,28 @@ std::vector<WireT> split_wire_by_widths(const WireT& orig, const std::vector<dou
     return out;
 }
 
+// Only remove the shared vertex when the two capsules cover exactly the same
+// centreline as the replacement. Never bridge a gap or fold back on a track.
+template <typename Wire>
+bool join_collinear(Wire& left, Wire& right) {
+    auto& a = left.pts;
+    auto& b = right.pts;
+    if (left.layer != right.layer || left.width != right.width || a.size() < 2 || b.size() < 2) return false;
+    const auto same = [](Vec2 x, Vec2 y) { return x.x == y.x && x.y == y.y; };
+    const bool reverse_a = !same(a.back(), b.front()) && !same(a.back(), b.back());
+    const Vec2 joint = reverse_a ? a.front() : a.back();
+    const bool reverse_b = !same(joint, b.front());
+    if (reverse_b && !same(joint, b.back())) return false;
+    const Vec2 in = joint - (reverse_a ? a[1] : a[a.size() - 2]);
+    const Vec2 out = (reverse_b ? b[b.size() - 2] : b[1]) - joint;
+    if (cross(in, out) != 0.0 || dot(in, out) <= 0.0) return false;
+    if (reverse_a) std::reverse(a.begin(), a.end());
+    if (reverse_b) std::reverse(b.begin(), b.end());
+    a.pop_back();
+    a.insert(a.end(), b.begin() + 1, b.end());
+    return true;
+}
+
 // Compute width summary and shortfall area on the actual RouteResult + Board for a target net.
 struct NetWidthStats {
     int segments = 0;
@@ -1312,7 +1334,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
 
         // Track modified widths per kept piece and per routed wire.
         std::map<std::pair<int, std::size_t>, std::vector<double>> kept_widths;
-        std::map<std::pair<int, std::size_t>, bool> kept_modified;
+        std::set<int> changed_sources;
         for (std::size_t slot = 0; slot < env.kept_wires_by_src.size(); ++slot) {
             const auto& pieces = env.kept_wires_by_src[slot].second;
             for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
@@ -1369,7 +1391,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
                     }
                     if (ref.is_kept) {
                         kept_widths[{ref.src_fixed_index, ref.wire_slot}][ref.seg_index] = accepted_w;
-                        kept_modified[{ref.src_fixed_index, ref.wire_slot}] = true;
+                        changed_sources.insert(env.kept_wires_by_src[ref.src_fixed_index].first);
                     } else {
                         routed_widths[{rt.ni, ref.wire_slot}][ref.seg_index] = accepted_w;
                         routed_modified[{rt.ni, ref.wire_slot}] = true;
@@ -1397,35 +1419,38 @@ WidenKeptReport widen_kept_copper(const Board& board,
             }
         }
 
-        // Write modified kept fixed wires back via fixed_wire_removed + fixed_wire_kept_parts.
+        // Both source wires stay marked as removed. Store a joined replacement once,
+        // under the first source, so board_as_written and the session writer agree.
+        std::vector<std::pair<int, FixedWire>> replacements;
         for (std::size_t slot = 0; slot < env.kept_wires_by_src.size(); ++slot) {
             const int orig_fi = env.kept_wires_by_src[slot].first;
             const auto& pieces = env.kept_wires_by_src[slot].second;
-            bool any_piece_mod = false;
-            for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
-                if (kept_modified[{static_cast<int>(slot), pi}]) {
-                    any_piece_mod = true;
-                    break;
-                }
-            }
-            if (!any_piece_mod) continue;
-
-            if (state.fixed_wire_removed.size() < board.fixed_wires.size()) {
-                state.fixed_wire_removed.resize(board.fixed_wires.size(), 0);
-            }
-            state.fixed_wire_removed[static_cast<std::size_t>(orig_fi)] = 1;
-            state.fixed_wire_kept_parts.erase(
-                std::remove_if(state.fixed_wire_kept_parts.begin(), state.fixed_wire_kept_parts.end(),
-                               [&](const auto& entry) { return entry.first == orig_fi; }),
-                state.fixed_wire_kept_parts.end());
-
             for (std::size_t pi = 0; pi < pieces.size(); ++pi) {
                 const auto& widths = kept_widths[{static_cast<int>(slot), pi}];
-                std::vector<FixedWire> rebuilt = split_wire_by_widths(pieces[pi], widths);
-                for (FixedWire& fw : rebuilt) {
-                    state.fixed_wire_kept_parts.push_back({orig_fi, std::move(fw)});
+                for (auto& fw : split_wire_by_widths(pieces[pi], widths)) {
+                    if (!replacements.empty()) {
+                        auto& [src, prev] = replacements.back();
+                        if (prev.net == fw.net && prev.locked == fw.locked &&
+                            (changed_sources.count(src) || changed_sources.count(orig_fi)) &&
+                            join_collinear(prev, fw)) {
+                            changed_sources.insert(src);
+                            changed_sources.insert(orig_fi);
+                            continue;
+                        }
+                    }
+                    replacements.emplace_back(orig_fi, std::move(fw));
                 }
             }
+        }
+
+        if (!changed_sources.empty()) {
+            state.fixed_wire_removed.resize(board.fixed_wires.size(), 0);
+            for (int src : changed_sources) state.fixed_wire_removed[src] = 1;
+            std::erase_if(state.fixed_wire_kept_parts, [&](const auto& part) {
+                return changed_sources.count(part.first) != 0;
+            });
+            for (auto& part : replacements)
+                if (changed_sources.count(part.first)) state.fixed_wire_kept_parts.push_back(std::move(part));
         }
 
         // Write modified routed wires back into state.nets[ni].wires.
@@ -1444,13 +1469,10 @@ WidenKeptReport widen_kept_copper(const Board& board,
             std::vector<RoutedWire> rebuilt_all;
             rebuilt_all.reserve(wires.size());
             for (std::size_t wi = 0; wi < wires.size(); ++wi) {
-                if (!routed_modified[{ni, wi}]) {
-                    rebuilt_all.push_back(std::move(wires[wi]));
-                    continue;
+                for (auto& piece : split_wire_by_widths(wires[wi], routed_widths[{ni, wi}])) {
+                    if (rebuilt_all.empty() || !join_collinear(rebuilt_all.back(), piece))
+                        rebuilt_all.push_back(std::move(piece));
                 }
-                const auto& widths = routed_widths[{ni, wi}];
-                std::vector<RoutedWire> pieces = split_wire_by_widths(wires[wi], widths);
-                for (RoutedWire& rw : pieces) rebuilt_all.push_back(std::move(rw));
             }
             wires = std::move(rebuilt_all);
         }
