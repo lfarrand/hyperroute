@@ -259,6 +259,7 @@ add_executable(kr_tests
   test_a11y_tree_nav.cpp
   test_hig_a11y_conformance.cpp
   test_save_review_markers.cpp
+  test_copper_fault_overlay.cpp
   test_cross_probe.cpp
   test_schematic_guided_place.cpp
   test_pad_align_snap.cpp
