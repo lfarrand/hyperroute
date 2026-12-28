@@ -1585,6 +1585,85 @@ branch, `kaushikray2/TraceMaker` `tm-phase4-cpu`, not its code]**
   ladder of parallel tracks has to shift together. For item 16, and only if HyperRoute's clean-up
   meets the same ladders.
 
+## FTLC and the time to build HyperRoute (27 December 2026)
+
+Rysana's Faster Than Light Compiler 0.4.28 builds C and C++ sources together.
+[Source and benchmark checks](research/ftlc-2026-12-27/NOTES.md) found evidence of
+faster clean builds on other projects. The evidence gives no estimate for routing.
+FTLC cannot link our normal Windows libraries. It omits `_WIN32` and accepts
+`-ffp-contract=off` without setting a contraction mode. Keep the current compilers.
+Limit any trial to an isolated CPU test on x86-64 Linux. Check the time from an edit
+to a passed test separately from route time. Item 32 covers earlier build experiments.
+FTLC supplies no new PCB algorithm.
+
+## A board as a field model, 27 December 2026
+
+[KiCad EM FDTD](https://github.com/zrecore/kicad-em-fdtd/tree/816bc17520fc51a3d7d121d260cff816f0a971a9)
+is a useful source for three checks. See the [source review](research/kicad-em-fdtd-2026-12-27/NOTES.md)
+for the files, reported results and limits. These leads apply to items 537 to 546.
+
+1. **Check the conductor graph twice.** Compare connected copper on the board and on the
+   graded grid. A missed neck splits one conductor. A shared node can close a gap. Check
+   the return and the active strips of a port as well as the signal. Inspect a feed against
+   the antenna maker's reference layout before a field solve.
+2. **Change the mesh before accepting a ranking.** The authors report a closed cavity within
+   0.17% of theory. On a board antenna the resonance had 0.73% scatter from grid placement
+   alone. Pair the layouts on identical grids. Vary spacing, origin, boundary distance and
+   decay time separately. Two open lines of different lengths give a useful check on delay
+   because the common end correction cancels. Check the cable and calibration plane before
+   comparing a prediction with an instrument.
+3. **Account for power.** The source drives one port and extracts S11. Its multiport note
+   is a proposal. Measure incident and reflected waves at each terminal before deriving
+   coupling. Check the integrated far field against the flux through a closed surface.
+   A deep reflection minimum can also result from loss. Keep the EMC risk report separate.
+
+The CPU and Vulkan implementations suggest a performance experiment. Compare separate absorber
+passes with the same terms in the field updates. Include setup, capture and readback. A fast
+kernel on one grid gives no speed result for this router.
+
+## KouRoute, read as a source (2026-12-27)
+
+The [source review](research/kouroute-2026-12-27/NOTES.md) covers the C99 router and placer at
+[`10170372f1c07a463fe13bb1a7ac945bcac44322`](https://github.com/kouhei1970/KouRoute/tree/10170372f1c07a463fe13bb1a7ac945bcac44322).
+A* and negotiated congestion already run here. These differences give us tests for [the plan](PLAN.md#4-the-items).
+
+- **External check and repair (547, 548).** KiCad can identify the new via or track that caused an
+  error after refill. Try removing just that object and its loose ends on a copy. Route the broken
+  branch again. Keep a full record of the first failure. Never remove an existing error from the count
+  to offset a new one.
+- **Via history (549).** KouRoute averages history across the routing layers and sums the occupancy
+  maxima for those layers. Test the two terms separately over the actual span of a via. Keep the
+  current hard clearance check. A blind via must ignore congestion beyond its span.
+- **Placement (550 to 552).** Keep mirrored parts together. Charge pad and via demand against local
+  copper capacity. Use a short route to rank placements. In KouRoute the trial uses a coarse grid
+  and substitutes board outlines for fills. Check the rank against full routes with real fills,
+  including the original placement. A short wire can block the last exit from an IC.
+- **Conflict locations (553).** The author illustrates the passes with maps. The router saves
+  conflicts when it writes a best route. Keep a bounded sequence of locations for offline review
+  here. The pass totals of item 28 cannot distinguish a moving conflict from a persistent one.
+
+The [published comparison](https://github.com/kouhei1970/KouRoute/blob/10170372f1c07a463fe13bb1a7ac945bcac44322/README.en.md#compared-with-other-tools)
+used one layout that the author had improved with KouRoute. Its results do not establish an advantage
+on our boards. Test dense power stages and large multilayer boards as well as the demos.
+
+## Ceramic capacitors under load (27 December 2026)
+
+The [model at 810f289a](https://github.com/neurois3/capacitor-mlcc-verilog-a-models/tree/810f289a52cc2905bd07c34743c2011da3937855)
+calculates current from the change in charge. The [source checks](research/mlcc-veriloga-2026-12-27/NOTES.md)
+show why this matters. At 9.5 V in the example, the slope of charge is 0.525 microfarad.
+Charge divided by voltage gives 0.796 microfarad. Only the slope gives the local AC capacitance.
+The three package models have no measured error limits for individual parts.
+
+- **554.** Integrate a qualified differential capacitance curve in the CPU solver.
+  Compare the rail minimum with a separate load step calculation. Keep the existing DC check in 342.
+- **555.** Use measured complex impedance at the terminals for the AC sweeps in 343 and 407.
+  Check the measurement planes before adding the board connections.
+- **556.** Use the current and loss of each part at each frequency to calculate its heat input.
+  Keep the DC rating, ripple loss and temperature limits separate.
+
+Use local data with permission. The [Parallel report](research/mlcc-veriloga-2026-12-27/REPORT.md)
+is a research record. The example plots do not establish accuracy on a board.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
@@ -1612,3 +1691,25 @@ Algorithm, a population metaheuristic that shares only the name. See "Physical a
 - The fourth round's generated reports could not recover measurements for most of the 1960s to
   1990s routers they were asked about, nor for memory-layout and Windows-specific tuning; its
   section lists them.
+
+## Backplane research (2026-12-27)
+
+**[read: `BackplaneWorks/Backplane` at `0abb90ee52` (`v0.17.3`), `BackplaneWorks/Backplane_KiCad` `v10.99.0-bp.17.3`, `BackplaneWorks/kicad-blood` `6f6ee3b456`, PR #2830, PR #2837, and Parallel CLI `ultra` run `trun_a9856c0370424028ba6dd5ab944da752`]**
+
+See [research/backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES.md) for full primary-source verification, licenses, and gap analysis. All upstream numbers below are self-reported by the project and were not reproduced here.
+
+- **Exact integer-nanometre Gerber-to-netlist isomorphism (`formal/gerber_iso/`, `gerber/iso_verify.rs`, item 506).** Models copper shapes on the integer nanometre lattice with exact dark/clear polarity folding, half-plane-clipped strokes (`Prim.clip`), local component net-tie scope, spanning-forest point witnesses, and Farkas half-plane separation certificates. Eliminates the sampling blind spot of fixed-pitch raster comparison.
+- **Exact integer interval-arithmetic layout and tolerance bounds (`formal/lean-eda/`, `kicad/formal/*.rs`, item 507).** Encloses all component, etch-width, delay, thermal, and mechanical stack-up tolerance corners in integer intervals `[lo, hi]`, and certifies PDN copper ampacity with max-flow/min-cut certificates.
+- **Two-sided placement relation groups, placement UNSAT certificates, and covered-run legalization pruning (`bp-placement`, PR #2830, items 509 and 510).** Solves `same_side_as`, `opposite_side_of`, and `under_ic` face constraints as two-colored flip groups, emits deletion-minimal placement UNSAT certificates, and prunes obstacle-covered runs of candidate contact sites (self-reported 9x speedup at 300 generated parts with identical output).
+- **Nearest-target-pad A* heuristic (`kroute.rs`, PR #2837).** Replaces net bounding-box distance with a per-search nearest-target-pad distance map. HyperRoute already computes multi-target exact and fine-backward bounds in `src/heuristic.hpp` (items 9, 207, 372).
+- **Portable CPU/GPU 3D FDTD discontinuity extraction (`Backplane_KiCad` `bp.17.3`, `kicad-blood/pkg/kicad_opencl/fdtd_kernels.h`, item 515).** Runs full-wave 3D FDTD on CPU or OpenCL GPU for local PCB discontinuities, separate from quasi-static PEX (item 403) and SPICE acceleration (item 405).
+
+## KiRi and local Git history (2026-12-27)
+
+[KiRi at `21ff94c`](https://github.com/leoheck/kiri/tree/21ff94c454d60d24b8a7561aafe64975eb57c8bb) lets a reviewer select two Git commits and compare their SVG images in one view.
+The [source checks and tests](research/kiri-2026-12-27/NOTES.md) show why the sheet instance matters.
+KiCad 10.0.9 wrote four separate plots for four uses of one child file. A file name alone cannot identify the plot.
+
+HyperRoute already compares two boards. In a three-board test, a change of track width and its reversal each changed one net.
+The two end boards had no difference. **Item 557** checks each step on one Git path and shows gaps in the evidence.
+Use the existing comparison and review tools. Keep the software independent of KiRi and its plotting tools.
