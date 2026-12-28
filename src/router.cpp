@@ -2229,69 +2229,15 @@ void GridRouter::sync_smoothed_copper(const RouteResult& res,
     }
 }
 
-void GridRouter::explain_unrouted_nets(RouteResult& res,
-                                       const std::vector<std::vector<std::vector<Vec2>>>* pre_smooth,
-                                       const std::vector<std::size_t>* smoothed_wire_counts) {
-    struct Pending {
-        int net;
-        std::vector<std::pair<std::size_t, std::string>> reasons;
-        std::vector<uint8_t> joined;
-    };
-    std::vector<Pending> todo;
-    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
-        const NetPlan& p = plans_[ni];
-        if (!p.routable || res.nets[ni].connections_routed >= res.nets[ni].connections) continue;
-        const int net = static_cast<int>(ni);
-        auto joined = joined_pads(net);
-        auto reasons = pad_reasons(net, joined);
-        if (reasons.empty()) continue;
-        todo.push_back({net, std::move(reasons), std::move(joined)});
-    }
-    if (todo.empty()) return;
-    if (pre_smooth && !out_of_time()) {
-        sync_smoothed_copper(res, *pre_smooth, smoothed_wire_counts);
-        check_maps();
-    }
-    for (const auto& item : todo) {
-        auto& nr = res.nets[static_cast<std::size_t>(item.net)];
-        nr.explain = explain_net(item.net, item.reasons, item.joined);
-        bool revised = false;
-        if (nr.explain.size() == item.reasons.size()) {
-            for (std::size_t i = 0; i < item.reasons.size(); ++i) {
-                if (nr.explain[i].stage != item.reasons[i].second) {
-                    revised = true;
-                    break;
-                }
-            }
-        }
-        if (revised) sync_unrouted_issues_from_explain(nr);
-    }
-}
-
-std::vector<UnroutedExplain> GridRouter::explain_net(int net,
-                                                     const std::vector<std::pair<std::size_t, std::string>>& reasons,
-                                                     const std::vector<uint8_t>& joined) {
-    std::vector<UnroutedExplain> out;
+void GridRouter::explain_net(Ctx& cx, ExplainJob& job) {
+    const int net = job.net;
     const NetPlan& p = plans_[net];
     const Net& bn = b_.nets[net];
-    Ctx& cx = ctx_[0];
-    const bool saved_hard = hard_;
-    const float saved_pres = pres_;
-    const bool saved_clipped = cx.clipped;
-    hard_ = false;
-    pres_ = kPenalisedPres;
-    penalised_ = true;
-    want_clean_ = true;
-    cx.clipped = false;
-    stamp_net(net, -1);
-    clear_flag(cx, cx.marked_terms, kFlagTerm);
+    auto& out = job.explanations;
+    auto& tree = job.tree;
     clear_flag(cx, cx.marked_targets, kFlagTarget);
-    clear_own_sites(cx);
-    clear_flag(cx, cx.marked_necks, kFlagNeck);
-    for (const auto& t : p.terms)
-        for (int n : t) set_flag(cx, cx.marked_terms, n, kFlagTerm);
-    if (p.has_neck) mark_neck_zone(cx, net);
-    std::vector<int> tree;
+    // Refresh the coarse heuristic's terminal squares as well as the fine marks.
+    mark_net_terms(cx, net);
     auto add = [&](int n) {
         NodeRec& nr = cx.nodes.mut_idx(static_cast<std::size_t>(n));
         if (nr.flags & kFlagTarget) return;
@@ -2300,7 +2246,7 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
         tree.push_back(n);
     };
     for (std::size_t k = 0; k < p.terms.size(); ++k)
-        if (joined[k])
+        if (job.joined[k])
             for (int n : p.terms[k]) add(n);
     // Walk the net's (post-pull-tight) copper connected to `joined` pads into the target tree.
     if (!p.fanout) {
@@ -2326,13 +2272,8 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
         }
     }
     auto restore_explain_marks = [&]() {
-        clear_flag(cx, cx.marked_terms, kFlagTerm);
         clear_flag(cx, cx.marked_targets, kFlagTarget);
-        clear_own_sites(cx);
-        clear_flag(cx, cx.marked_necks, kFlagNeck);
-        for (const auto& t : p.terms)
-            for (int n : t) set_flag(cx, cx.marked_terms, n, kFlagTerm);
-        if (p.has_neck) mark_neck_zone(cx, net);
+        mark_net_terms(cx, net);
         for (int n : tree) set_flag(cx, cx.marked_targets, n, kFlagTarget);
         if (!p.fanout) {
             const auto& conns = states_[static_cast<std::size_t>(net)].conns;
@@ -2350,7 +2291,7 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
     };
     const WindowBoxUm board_window{center(0, 0).x, center(0, 0).y, center(nx_ - 1, ny_ - 1).x,
                                    center(nx_ - 1, ny_ - 1).y, nx_ > 0 && ny_ > 0};
-    for (const auto& [k, why] : reasons) {
+    for (const auto& [k, why] : job.reasons) {
         const Pad& pad = b_.pads[bn.pads[k]];
         const WindowBoxUm pad_window{pad.pos.x, pad.pos.y, pad.pos.x, pad.pos.y, true};
         UnroutedExplain e;
@@ -2392,8 +2333,9 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
                     e.scoped_core = make_scoped_no_core_explanation("time_limit_reached", board_window);
                     sanitize_unproven_stage_wording(e, false, false, true);
                 } else {
-                    auto obs = explain_bare_board_obstacles(net, k, p.terms[k], tree);
-                    e.scoped_core = make_bare_board_no_path_explanation(board_window, std::move(obs));
+                    // The bare-board obstacle index is lazy. Build it on the routing thread.
+                    if (cx.concurrent) job.witnesses.push_back({k, out.size(), {}, {}});
+                    else finish_explain_witness(job, {k, out.size(), {}, {}}, e);
                 }
             }
             out.push_back(std::move(e));
@@ -2405,42 +2347,33 @@ std::vector<UnroutedExplain> GridRouter::explain_net(int net,
         if (p.has_neck)
             for (std::size_t i = 0; i < path.size(); ++i) narrow[i] = in_neck(cx, path[i]) ? 1 : 0;
         std::vector<ContendedResource> grid_cells;
-        explain_path(net, path, narrow, e, &grid_cells);
-        explain_reverse(net, path, narrow, e);
-        explain_scoped_window_core(net, k, tree, path, narrow, e, grid_cells);
+        explain_path(cx, net, path, narrow, e, &grid_cells);
+        ExplainWitness witness{k, out.size(), {std::move(path), std::move(narrow)}, std::move(grid_cells)};
+        if (partial_vias_active_) witness.path.via_padstacks = cx.last_path_vias;
+        if (cx.concurrent) job.witnesses.push_back(std::move(witness));
+        else finish_explain_witness(job, witness, e);
         restore_explain_marks();
-        if (opt_.self_check) {
-            ++self_.runs;
-            if (e.conflict_cells == 0 && e.reverse_cells > 0) ++self_.forward_reverse;
-        }
         out.push_back(std::move(e));
     }
-    stamp_net(net, +1);
-    hard_ = saved_hard;
-    pres_ = saved_pres;
-    penalised_ = false;
-    want_clean_ = false;
-    cx.clipped = saved_clipped;
-    return out;
 }
 
-void GridRouter::explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+void GridRouter::explain_path(const Ctx& cx, int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
                               UnroutedExplain& e, std::vector<ContendedResource>* grid_cells) {
     std::vector<int> bad;  // path indices of conflicting vertices
     // Occupancy as the search saw it: exact on padded-disk rim hits and diagonal steps.
     auto occ_at = [&](std::size_t k) {
         const int n = path[k];
         const int l = node_l(n), x = node_x(n), y = node_y(n);
-        int occ = track_occupancy(net, l, x, y, narrow[k] != 0, /*exact_only=*/true);
+        int occ = track_occupancy(net, l, x, y, narrow[k] != 0, /*exact_only=*/true, &cx);
         if (k + 1 < path.size() && node_l(path[k + 1]) != l)
-            occ = std::max(occ, via_exact_occ(net, x, y));
+            occ = std::max(occ, via_exact_occ(net, x, y, &cx));
         if (occ == 0 && k > 0) {
             const int a = path[k - 1];
             const int al = node_l(a), ax = node_x(a), ay = node_y(a);
             const bool check_seg =
                 al == l && ((ax != x && ay != y) || policy_.dru_active || policy_.net_has_hard_keep_away(net));
             if (check_seg &&
-                segment_exact_conflict(net, l, ax, ay, x, y, net_layer_width(net, l, narrow[k - 1] || narrow[k])))
+                segment_exact_conflict(net, l, ax, ay, x, y, net_layer_width(net, l, narrow[k - 1] || narrow[k]), &cx))
                 occ = 1;
         }
         return occ;

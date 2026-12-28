@@ -142,6 +142,7 @@ add_executable(kr_tests
   test_conflict_sat.cpp
   test_core_grow.cpp
   test_unrouted_explain.cpp
+  test_unrouted_explain_pool.cpp
   test_item385.cpp
   test_rnd_endgame.cpp
   test_via_renegotiate.cpp

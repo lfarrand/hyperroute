@@ -3582,19 +3582,30 @@ private:
     void sync_smoothed_copper(const RouteResult& res, const std::vector<std::vector<std::vector<Vec2>>>& pre_smooth,
                               const std::vector<std::size_t>* smoothed_wire_counts = nullptr);
 
-    // Failure diagnostics for one incomplete net (RouterOptions::explain_unrouted). Each
-    // unjoined pad's connection is searched again with sharing allowed but heavily
-    // penalised, so the path found crosses as little other copper as the board allows;
-    // the nets whose copper it still crosses are its blockers. Every net (this one
-    // included) stays stamped as it was, and no NetState changes.
-    std::vector<UnroutedExplain> explain_net(int net, const std::vector<std::pair<std::size_t, std::string>>& reasons,
-                                             const std::vector<uint8_t>& joined);
+    // A worker owns one job at a time. Only the routing thread stamps trial paths
+    // and runs the scoped solver, after the batch (immediately for serial runs).
+    struct ExplainWitness {
+        std::size_t pad;
+        std::size_t index;
+        Conn path;
+        std::vector<ContendedResource> cells;
+    };
+    struct ExplainJob {
+        int net;
+        std::vector<std::pair<std::size_t, std::string>> reasons;
+        std::vector<uint8_t> joined;
+        std::vector<int> tree;
+        std::vector<UnroutedExplain> explanations;
+        std::vector<ExplainWitness> witnesses;
+    };
+    void explain_net(Ctx& cx, ExplainJob& job);
+    void finish_explain_witness(const ExplainJob& job, const ExplainWitness& witness, UnroutedExplain& e);
 
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
     // any cell in that vertex's conflict disk.
-    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e,
-                      std::vector<ContendedResource>* grid_cells = nullptr);
+    void explain_path(const Ctx& cx, int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                      UnroutedExplain& e, std::vector<ContendedResource>* grid_cells);
 
     // Plan item 229: cached board-level logical obstacle index for bare-board proof attribution
     // (built lazily on the first bare-board proof; untouched during normal routing).
