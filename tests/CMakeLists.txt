@@ -33,6 +33,7 @@ add_executable(kr_tests
   test_sync_sch_pcb_workflow.cpp
   test_select_similar.cpp
   test_library_mech_audit.cpp
+  test_plug_cable_transit.cpp
   test_copperhead.cpp
   test_copperhead_parity.cpp
   test_dru_rules.cpp
