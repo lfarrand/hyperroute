@@ -209,6 +209,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `field_mesh` | `include/kr/field_mesh.hpp` and `src/field_mesh.cpp` (item 538) check the board contacts and the port terminals before a field calculation. See the field mesh preview below. |
 | `fdtd_checkpoint` | `include/kr/fdtd_checkpoint.hpp` and `src/fdtd_checkpoint.cpp` (item 545) inspect field samples in board coordinates and save and resume local CPU runs. |
 | `fdtd_port` | `include/kr/fdtd_port.hpp` and `src/fdtd_port.cpp` (item 540) measure reflection at a vertical gap. |
+| `fdtd_discontinuity_extract` | `include/kr/fdtd_discontinuity_extract.hpp` and `src/fdtd_discontinuity_extract.cpp` compare native board launches with a straight line. They use `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` for the port matrix, passivity checks and Touchstone output. |
 | `fdtd_accel` | `include/kr/fdtd_accel.hpp` and `src/fdtd_accel.cpp` (item 546) test CPU vector updates and the optional Vulkan kernel in `experiments/native_gpu/fdtd_yee.comp` against the CPU solver. |
 | `fdtd_uncertainty` | `include/kr/fdtd_uncertainty.hpp` and `src/fdtd_uncertainty.cpp` (item 541) compare paired RF coupons and keep mesh spread separate from VNA error. |
 | `fdtd_multiport_tdr` | `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` (item 542) extract terminated port matrices, check coupling, export Touchstone and locate reflections. |

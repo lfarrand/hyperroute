@@ -56,6 +56,7 @@ struct FieldMesh {
     std::optional<Vec2> contact;
     double contact_z = 0;
     std::vector<std::string> ports, feed_nets, omissions, substitutions, conductors;
+    std::vector<std::string> conductor_nets; // Same order as conductors. Names can contain spaces.
     std::vector<FieldLayer> layers;
     std::vector<FieldBody> bodies;
     std::vector<std::vector<Vec2>> outlines;

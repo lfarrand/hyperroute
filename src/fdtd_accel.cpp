@@ -547,8 +547,13 @@ std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, con
 
 std::optional<FdtdResult> run_fdtd(const FieldMesh& mesh, const FdtdRequest& r, const FdtdOptions& options,
                                    FdtdProfile& profile) {
+    return detail::run_coupled(mesh, r, nullptr, options, profile);
+}
+
+std::optional<FdtdResult> detail::run_coupled(const FieldMesh& mesh, const FdtdRequest& r, FdtdCoupling* coupling,
+                                              const FdtdOptions& options, FdtdProfile& profile) {
     return run<FdtdResult>(mesh, r, options, profile, [&](detail::FieldKernel* kernel) {
-        return detail::solve_kernel(mesh, r, nullptr, kernel, 0);
+        return detail::solve_kernel(mesh, r, coupling, kernel, 0);
     });
 }
 

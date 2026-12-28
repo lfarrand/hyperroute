@@ -42,6 +42,8 @@ std::optional<FdtdReflection> run_fdtd_port(const FieldMesh&, const FdtdRequest&
                                             const FdtdOptions&, FdtdProfile&);
 
 namespace detail {
+std::optional<FdtdResult> run_coupled(const FieldMesh&, const FdtdRequest&, FdtdCoupling*,
+                                      const FdtdOptions&, FdtdProfile&);
 // Relative to the first node of the span. A zero boundary has no neighbour.
 struct Difference {
     static constexpr std::ptrdiff_t zero = std::numeric_limits<std::ptrdiff_t>::max();

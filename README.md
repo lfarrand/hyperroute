@@ -970,6 +970,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--gen-footprint SPEC` | | Generate an IPC-7351 KiCad 10 `.kicad_mod` footprint from a JSON specification file or built-in preset name (`0201`–`2512`, `SOT-23`, `SOT-223`, `SOIC-8`, `TSSOP-16`, `LQFP-32`, `QFN-24`, `DFN-8`, `BGA-64`, `THT-Radial-5mm`, `THT-Axial-10mm`, `PinHeader-1x4`, `PinHeader-2x5`). Write the footprint to `--output` and optional JSON metrics to `--report` or standard output. |
 | `--package-3d` | off | Use with `--gen-footprint` to write a STEP model and a GLB mesh beside the footprint. Put the STEP file in the KiCad project directory. |
 | `--ipc-density LEVEL` | `nominal` | Set the IPC-7351 density level (`least`, `nominal`, or `most`) for `--gen-footprint`. |
+| `--fdtd-extract FILE` | | Compare a native board with a straight control. See [Discontinuity extraction](#discontinuity-extraction). |
 | `--extract-pex FILE` | | Extract post-layout parasitic R, L and C networks from `--pcb-in` or `--input` (`.kicad_pcb`) to a deterministic SPICE `.subckt` file (plan item 403). Writes the JSON manifest to `--report FILE` or stdout. |
 | `--pex-fmax-mhz N` | `1000` | With `--extract-pex`: set the maximum frequency in MHz for `<= lambda / 20` mesh partitioning and skin-effect resistance. |
 | `--pex-nets LIST` | all non-reference nets | With `--extract-pex`: restrict extraction to matching net names or globs (comma-separated, repeatable, or `@FILE`). |
@@ -1253,6 +1254,53 @@ The command writes JSON to standard output in input order. It rounds fractional 
 outwards. Exit code 0 means all checks pass. Code 3 means one or more checks fail.
 Code 1 indicates a file error, invalid data or arithmetic overflow. Code 64 indicates
 a command error. The command does not start a route or change a board.
+
+### Discontinuity extraction
+
+Run `hyperroute --pcb-in board.kicad_pcb --fdtd-extract sweep.json --output launch.s2p`.
+Use new paths for the Touchstone file and its companion `launch.json`.
+Use `.s3p` for three ports, and the corresponding extension for more ports.
+The command does not change the board.
+
+Supply these fields in the JSON file.
+
+| Field | Value |
+| --- | --- |
+| `dut`, `straight` | Two region objects. Supply a straight control with the same port order and reference impedances. |
+| `straight_board` | Path to the control board relative to the JSON file. |
+| `hz` | Increasing frequencies in Hz. The first and last frequencies set the band. |
+| `loss`, `pulse_sigma_hz` | Use `"debye"` or `"conductivity"`. Set the Gaussian width in Hz. Zero selects half the bandwidth. |
+| `steps`, `cpml` | Positive integers. Set the number of time steps and the absorber depth in cells on each face. |
+| `isolation_floor` | Measured linear amplitude limit between 0 and 1. |
+| `backend`, `disable_gpu` | Use `"reference"` or `"planes"` for CPU operation. Set `disable_gpu` to `true` to force GPU requests to the reference CPU. |
+
+This example shows one region object. Replace the dimensions, contacts and refill record with data for each board.
+
+```json
+{
+  "box_um": [0, 0, 0, 6000, 4000, 3500],
+  "stackup_confirmed": true, "feed": "J1.1", "refill_source": "KiCad 10.0.9 refill record",
+  "pitch_um": 500, "air_um": 2375, "refine": false,
+  "launches": [
+    {"signal_net":"RF","signal_layer":"F.Cu","return_net":"GND","return_layer":"In1.Cu",
+     "direction":"+x","plane_um":0,"strips_um":[1000,1500,2000,2500,3000],"z0":50},
+    {"signal_net":"RF","signal_layer":"In2.Cu","return_net":"GND","return_layer":"B.Cu",
+     "direction":"-x","plane_um":6000,"strips_um":[1000,1500,2000,2500,3000],"z0":50}
+  ]
+}
+```
+
+Use KiCad coordinates in µm. Give the minimum x, y, z and then the maximum x, y, z.
+Include the full stack from z = 0 and keep the crop clear of copper that crosses its boundary.
+Leave at least one air cell between the board and the absorber.
+Give the first signal pad in `feed`. Specify each launch direction as `+x`, `-x`, `+y` or `-y`.
+Put the plane and its transverse strips on mesh nodes. Each vertical gap must touch both named terminals.
+The solver drives one port at a time and terminates all ports at their specified resistances in ohms.
+The reference planes stay at the gaps. The control gives a separate comparison of S11 and S21 magnitudes.
+
+The experimental `"vulkan"` backend requires a build with `KR_FDTD_VULKAN` and `disable_gpu` set to `false`.
+It checks the magnitudes against the CPU with a 0.5 dB limit above the isolation floor.
+No device has an exclusive speed result for this command. The command does not select a GPU automatically.
 
 ## Benchmarks
 

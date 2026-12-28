@@ -42,6 +42,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/footprint_gen.hpp"
+#include "kr/fdtd_discontinuity_extract.hpp"
 #include "kr/package_3d.hpp"
 #include "kr/gerber_netlist_cert.hpp"
 #include "kr/gerber_reader.hpp"
@@ -174,6 +175,7 @@ Usage:
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
              [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
+  hyperroute --pcb-in board.kicad_pcb --fdtd-extract spec.json --output out.s2p
   hyperroute --pcb-in board.kicad_pcb --extract-pex out.spice [--pex-fmax-mhz N]
              [--pex-nets LIST]... [--pex-reduce-r-ohm N] [--pex-reduce-tau-ps N]
              [--pex-no-coupling] [--report manifest.json]
@@ -703,6 +705,7 @@ Options:
   --sch-sync DIR         Synchronize --sch-in and --pcb-in: forward (schematic to board, writes
                          --pcb-out) or backward (board to schematic, writes --sch-out or in place).
                          Write every added, removed or modified net and footprint as JSON.
+  --fdtd-extract FILE    Compare board launches with a straight control. Write Touchstone and JSON.
   --extract-pex FILE     Extract post-layout parasitic R, L and C networks from --pcb-in or
                          --input (.kicad_pcb) to a SPICE .subckt file (plan item 403).
                          Write the JSON manifest to --report or stdout.
@@ -3548,6 +3551,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             } catch (const std::exception& e) {
                 err << "error: " << e.what() << '\n';
                 return kExitError;
+            }
+        }
+        if (a == "--fdtd-extract") {
+            std::map<std::string, std::string> files;
+            for (std::size_t i = 0; i + 1 < args.size(); i += 2) files.emplace(args[i], args[i + 1]);
+            if (args.size() != 6 || !files.contains("--pcb-in") || !files.contains(a) || !files.contains("--output")) {
+                err << "error: use --pcb-in BOARD --fdtd-extract SPEC --output FILE.sNp\n";
+                return kExitUsage;
+            }
+            try {
+                fdtd_extract_files(files.at("--pcb-in"), files.at(a), files.at("--output"));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << '\n';
+                return kExitSimulationFailed;
             }
         }
         if (a == "--doctor" || a == "--doctor=json") {

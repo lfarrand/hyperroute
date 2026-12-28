@@ -25,6 +25,8 @@ add_executable(kr_tests
   test_fdtd_radiation.cpp
   test_fdtd_matching.cpp
   test_fdtd_checkpoint.cpp
+  test_fdtd_multiport_tdr.cpp
+  test_fdtd_discontinuity_extract.cpp
   test_kicad_pcb.cpp
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp

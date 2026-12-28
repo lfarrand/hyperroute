@@ -179,6 +179,7 @@ std::vector<Conductor> collect(const KiCadPcb& pcb, const FieldMeshRequest& r, F
         // A cut on a named net also needs a terminal model. Do not invent one.
         require(contains(m.crop, bounds), "Crop cuts " + (net.empty() ? std::string("unassigned ") : net + " ") + id);
         m.conductors.push_back(id + " " + net);
+        m.conductor_nets.push_back(net);
         parts.push_back({id, net, top, bottom, bounds, std::move(shapes), arc, via});
     };
     for (const auto& f : pcb.footprints) {

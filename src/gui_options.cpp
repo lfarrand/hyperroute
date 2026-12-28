@@ -1064,6 +1064,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Check a local model alone and write its .source.json record."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
             .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
+    add(SpecBuilder("fdtd_extract", "--fdtd-extract", "FDTD Sweep", C::AuditsSignoff, "Signal Integrity", T::FilePath)
+            .filter("JSON (*.json)").desc("Compare --pcb-in with a straight line. Use --output for the Touchstone file."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
             .out_path()
             .filter("SPICE Subcircuit (*.spice;*.cir)")
