@@ -929,9 +929,11 @@ The thermal and placement reports include `assumptions.validation_comparison`.
 This field gives the recorded differences for the reference boards.
 The [regression test](../tests/test_thermal_validation.cpp) compares each signed error with the [recorded value](../bench/sweeps/2026-12-20_item155-thermal-validation/results.json).
 A change of more than 0.25 K at any probe fails the test.
-[Item 303](../bench/sweeps/2026-12-25_item303-still-air/README.md) also compares the absolute error at each measured junction with 10% of its measured rise above ambient.
-The regression test checks which probes exceed this limit. The separate sweep returns code 2 if any measured probe exceeds it.
-Six probes exceed the limit.
+[Item 303](../bench/sweeps/2026-12-27_item303-so8-pqfp-diagnosis/README.md) compares the model against Eveloy (2003) and JEDEC JESD51-3, JESD51-7, and JESD51-8.
+It runs one-input ablations and adds two default still-air refusals in `check_still_air_model_scope()` (`src/thermal_dc.cpp`).
+The refusal codes are `still_air.non_exposed_leaded_package` and `still_air.vertical_stacked_heat_sources`.
+The regression test tracks all 18 measured probes with `allow_out_of_scope_still_air = true`.
+It also checks that the default solver refuses excluded boards and accepts exposed-pad controls.
 
 ## Package heat flow
 

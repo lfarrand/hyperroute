@@ -701,7 +701,14 @@ ThermalValidationCaseResult run_thermal_validation_case(const ThermalValidationC
         return res;
     }
 
-    const ThermalSolveResult sol = solve_thermal_steady(spec.board, spec.options);
+    const StillAirScopeCheck scope = check_still_air_model_scope(spec.board, spec.options);
+    res.still_air_in_scope = scope.in_scope;
+    res.still_air_exclusions = scope.exclusions;
+
+    // Validation suite runs keep tracking historical regression drift on excluded fixtures.
+    ThermalDcOptions run_opt = spec.options;
+    run_opt.allow_out_of_scope_still_air = true;
+    const ThermalSolveResult sol = solve_thermal_steady(spec.board, run_opt);
     res.cell_size_um = sol.assumptions.cell_size_um;
     res.nx = sol.assumptions.nx;
     res.ny = sol.assumptions.ny;
@@ -960,6 +967,16 @@ std::string ThermalValidationSuiteResult::to_json() const {
         o << "      \"failed\": " << (c.failed ? "true" : "false") << ",\n";
         o << "      \"oscillating\": " << (c.oscillating ? "true" : "false") << ",\n";
         o << "      \"termination_reason\": " << json_escape(c.termination_reason) << ",\n";
+        o << "      \"still_air_in_scope\": " << (c.still_air_in_scope ? "true" : "false") << ",\n";
+        o << "      \"still_air_exclusions\": [";
+        for (std::size_t ei = 0; ei < c.still_air_exclusions.size(); ++ei) {
+            if (ei > 0) o << ", ";
+            const auto& ex = c.still_air_exclusions[ei];
+            o << "{\"code\": " << json_escape(ex.code)
+              << ", \"ref\": " << json_escape(ex.ref)
+              << ", \"reason\": " << json_escape(ex.reason) << "}";
+        }
+        o << "],\n";
         o << "      \"cell_size_um\": " << json_num(c.cell_size_um, 2) << ",\n";
         o << "      \"nx\": " << c.nx << ",\n";
         o << "      \"ny\": " << c.ny << ",\n";

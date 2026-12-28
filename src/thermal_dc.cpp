@@ -215,7 +215,8 @@ void init_surface_assumptions(
 ThermalDcAssumptions make_assumptions(
     const ThermalDcBoard& board,
     const GridSpec& grid,
-    const ThermalDcOptions& opt) {
+    const ThermalDcOptions& opt,
+    const std::vector<StillAirScopeExclusion>* precomputed_exclusions = nullptr) {
     ThermalDcAssumptions a;
     a.disclaimer = kThermalDcDisclaimer;
     a.film_coeff_w_m2k = board.materials.film_coeff_w_m2k;
@@ -254,6 +255,11 @@ ThermalDcAssumptions make_assumptions(
         a.nonstandard_assumptions.assign(notes.begin(), notes.end());
     }
     init_surface_assumptions(a, opt, &grid);
+    if (precomputed_exclusions != nullptr) {
+        a.still_air_exclusions = *precomputed_exclusions;
+    } else if (opt.surface_loss && opt.surface_loss->air_speed_m_s == 0.0) {
+        a.still_air_exclusions = check_still_air_model_scope(board, opt).exclusions;
+    }
     return a;
 }
 
@@ -2077,8 +2083,183 @@ struct ThermalSystemCache {
     std::vector<SinkNodeCache> sinks;
     std::vector<ContactEdgeCache> contacts;
     std::vector<ThermalContactDiagnostic> contact_diagnostics;
+    std::vector<StillAirScopeExclusion> still_air_exclusions;
     double q_parts_w = 0.0;
 };
+
+// Build the active board cell mask from the thermal outline and cutouts.
+bool build_thermal_board_mask(
+    const ThermalDcBoard& board,
+    const GridSpec& grid,
+    std::vector<std::uint8_t>& out_in_board,
+    std::string& out_error) {
+    out_in_board.clear();
+    if (board.thermal_outline_um.empty() && board.thermal_cutouts_um.empty()) {
+        return true;
+    }
+    auto valid_polygon = [](const std::vector<Vec2>& poly) {
+        return poly.size() >= 3 && std::all_of(poly.begin(), poly.end(), [](Vec2 p) {
+            return std::isfinite(p.x) && std::isfinite(p.y);
+        });
+    };
+    if (!valid_polygon(board.thermal_outline_um) ||
+        !std::all_of(board.thermal_cutouts_um.begin(), board.thermal_cutouts_um.end(), valid_polygon)) {
+        out_error = "invalid thermal boundary";
+        return false;
+    }
+    const int nx = grid.nx;
+    const int ny = grid.ny;
+    const auto plane = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+    out_in_board.resize(plane);
+    for (int iy = 0; iy < ny; ++iy) {
+        for (int ix = 0; ix < nx; ++ix) {
+            const auto p = grid.cell_center_um(ix, iy);
+            bool inside = point_in_polygon(p, board.thermal_outline_um);
+            for (const auto& cut : board.thermal_cutouts_um) {
+                if (point_in_polygon(p, cut)) inside = false;
+            }
+            out_in_board[grid.cell_index(0, ix, iy)] = inside;
+        }
+    }
+    if (std::none_of(out_in_board.begin(), out_in_board.end(), [](auto v) { return v != 0; })) {
+        out_error = "no cell center is on the board";
+        return false;
+    }
+    return true;
+}
+
+struct PackageContacts {
+    std::map<std::size_t, double> areas;
+    int usable_pad_count = 0;
+    bool exposed = false;
+};
+
+// Collect usable pad contacts on the mounting face of one package.
+// Both add_package() and check_still_air_model_scope() share this filter.
+PackageContacts collect_package_contacts(
+    const ThermalDcBoard& board,
+    const GridSpec& grid,
+    const RasterizedCopper& rc,
+    const std::vector<std::uint8_t>& in_board,
+    const PartHeatSource& hs,
+    std::size_t face_cell_offset) {
+    PackageContacts out;
+    if (hs.ref.empty() || hs.layer < 0 || hs.layer >= grid.num_layers) return out;
+    const auto& data = hs.package;
+    const auto plane = grid.total_cells() / static_cast<std::size_t>(grid.num_layers);
+    for (std::size_t i = 0; i < board.pads.size(); ++i) {
+        const auto& pad = board.pads[i];
+        if (pad.ref != hs.ref) continue;
+        const bool ep = data.exposed_pins.empty()
+                            ? pad.exposed
+                            : (std::find(data.exposed_pins.begin(),
+                                         data.exposed_pins.end(),
+                                         pad.pin) != data.exposed_pins.end());
+        const auto on_face = [&](std::size_t cell) {
+            return cell / plane == static_cast<std::size_t>(hs.layer) &&
+                   (in_board.empty() || in_board[cell % plane]);
+        };
+        const auto& cells = rc.pad_cells[i];
+        const auto count = std::count_if(cells.begin(), cells.end(), on_face);
+        if (!count) continue;
+        const double area = solid_union_area({pad.shape_um});
+        if (!(area > 0.0) || !std::isfinite(area)) continue;
+        ++out.usable_pad_count;
+        if (ep) {
+            if (!out.exposed) {
+                out.areas.clear();
+                out.exposed = true;
+            }
+        } else if (out.exposed) {
+            continue;
+        }
+        for (auto cell : cells) {
+            if (on_face(cell)) {
+                out.areas[face_cell_offset + cell % plane] += area / static_cast<double>(count);
+            }
+        }
+    }
+    return out;
+}
+
+void append_vertical_stacking_exclusion(
+    const ThermalDcBoard& board,
+    const ThermalDcOptions& opt,
+    std::vector<StillAirScopeExclusion>& exclusions) {
+    if (!opt.surface_loss.has_value() ||
+        opt.surface_loss->orientation != BoardOrientation::Vertical) {
+        return;
+    }
+    std::vector<std::size_t> powered;
+    for (std::size_t i = 0; i < board.heat_sources.size(); ++i) {
+        const auto& hs = board.heat_sources[i];
+        if (!(hs.power_w > 0.0)) continue;
+        if (!is_finite_pos(hs.footprint_um.x1 - hs.footprint_um.x0) ||
+            !is_finite_pos(hs.footprint_um.y1 - hs.footprint_um.y0)) {
+            continue;
+        }
+        powered.push_back(i);
+    }
+    std::set<std::string> stacked_refs;
+    for (std::size_t a = 0; a < powered.size(); ++a) {
+        const auto& ha = board.heat_sources[powered[a]];
+        for (std::size_t b = a + 1; b < powered.size(); ++b) {
+            const auto& hb = board.heat_sources[powered[b]];
+            if (ha.footprint_um.y1 <= hb.footprint_um.y0 ||
+                hb.footprint_um.y1 <= ha.footprint_um.y0) {
+                stacked_refs.insert(ha.ref.empty() ? ("part_" + std::to_string(powered[a])) : ha.ref);
+                stacked_refs.insert(hb.ref.empty() ? ("part_" + std::to_string(powered[b])) : hb.ref);
+            }
+        }
+    }
+    if (!stacked_refs.empty()) {
+        std::string refs;
+        for (const auto& r : stacked_refs) {
+            if (!refs.empty()) refs += ",";
+            refs += r;
+        }
+        exclusions.push_back({
+            "still_air.vertical_stacked_heat_sources",
+            std::move(refs),
+            "Uniform vertical still-air film does not model rising warm air between stacked heated parts.",
+        });
+    }
+}
+
+StillAirScopeCheck check_still_air_model_scope_on_grid(
+    const ThermalDcBoard& board,
+    const GridSpec& grid,
+    const RasterizedCopper& rc,
+    const std::vector<std::uint8_t>& in_board,
+    const ThermalDcOptions& opt) {
+    StillAirScopeCheck out;
+    if (!opt.surface_loss.has_value() || !(opt.surface_loss->air_speed_m_s == 0.0)) {
+        return out;
+    }
+
+    // Rule 1: Exclude powered two-resistor packages with no usable exposed thermal pad
+    // and two or more usable lead pad contacts on the mounting face.
+    for (const auto& hs : board.heat_sources) {
+        if (!(hs.power_w > 0.0) || !hs.package.theta_jb_c_per_w.has_value() ||
+            !hs.package.valid() || hs.ref.empty()) {
+            continue;
+        }
+        const PackageContacts contacts =
+            collect_package_contacts(board, grid, rc, in_board, hs, 0);
+        if (!contacts.exposed && contacts.usable_pad_count >= 2) {
+            out.exclusions.push_back({
+                "still_air.non_exposed_leaded_package",
+                hs.ref,
+                "Two-resistor model without a usable exposed thermal pad predicts still-air junction temperature too low.",
+            });
+        }
+    }
+
+    // Rule 2: Exclude vertically stacked powered parts on a vertical board.
+    append_vertical_stacking_exclusion(board, opt, out.exclusions);
+    out.in_scope = out.exclusions.empty();
+    return out;
+}
 
 // Use only the mounting face. A through pad must not count once per layer.
 // Divide the pad area equally over its raster cells. Combine shared cells.
@@ -2094,31 +2275,10 @@ bool add_package(const ThermalDcBoard& board, const GridSpec& grid, const Raster
     }
     const auto plane = grid.total_cells() / grid.num_layers;
     const auto face = static_cast<std::size_t>(out.copper_sheet[hs.layer]) * plane;
-    std::map<std::size_t, double> areas;
-    bool exposed = false;
-    for (std::size_t i = 0; i < board.pads.size(); ++i) {
-        const auto& pad = board.pads[i];
-        if (hs.ref.empty() || pad.ref != hs.ref) continue;
-        const bool ep = data.exposed_pins.empty() ? pad.exposed :
-            std::find(data.exposed_pins.begin(), data.exposed_pins.end(), pad.pin) != data.exposed_pins.end();
-        if (exposed && !ep) continue;
-        const auto on_face = [&](std::size_t cell) {
-            return cell / plane == static_cast<std::size_t>(hs.layer) &&
-                   (out.in_board.empty() || out.in_board[cell % plane]);
-        };
-        const auto& cells = rc.pad_cells[i];
-        const auto count = std::count_if(cells.begin(), cells.end(), on_face);
-        if (!count) continue;
-        const double area = solid_union_area({pad.shape_um});
-        if (!(area > 0) || !std::isfinite(area)) continue;
-        if (ep && !exposed) {
-            areas.clear();
-            exposed = true;
-        }
-        for (auto cell : cells) {
-            if (on_face(cell)) areas[face + cell % plane] += area / static_cast<double>(count);
-        }
-    }
+    const PackageContacts contacts =
+        collect_package_contacts(board, grid, rc, out.in_board, hs, face);
+    const auto& areas = contacts.areas;
+    const bool exposed = contacts.exposed;
     if (areas.empty()) return false;
     double total = 0;
     for (const auto& entry : areas) total += entry.second;
@@ -2701,32 +2861,10 @@ bool build_thermal_system(
         }
     }
 
-    out.in_board.clear();
-    if (!board.thermal_outline_um.empty() || !board.thermal_cutouts_um.empty()) {
-        auto valid_polygon = [](const std::vector<Vec2>& poly) {
-            return poly.size() >= 3 && std::all_of(poly.begin(), poly.end(), [](Vec2 p) {
-                return std::isfinite(p.x) && std::isfinite(p.y);
-            });
-        };
-        if (!valid_polygon(board.thermal_outline_um) ||
-            !std::all_of(board.thermal_cutouts_um.begin(), board.thermal_cutouts_um.end(), valid_polygon)) {
-            out_error = "invalid thermal boundary";
-            return false;
-        }
-        out.in_board.resize(plane);
-        for (int iy = 0; iy < ny; ++iy) {
-            for (int ix = 0; ix < nx; ++ix) {
-                const auto p = grid.cell_center_um(ix, iy);
-                bool inside = point_in_polygon(p, board.thermal_outline_um);
-                for (const auto& cut : board.thermal_cutouts_um)
-                    if (point_in_polygon(p, cut)) inside = false;
-                out.in_board[grid.cell_index(0, ix, iy)] = inside;
-            }
-        }
-        if (std::none_of(out.in_board.begin(), out.in_board.end(), [](auto v) { return v != 0; })) {
-            out_error = "no cell center is on the board";
-            return false;
-        }
+    if (!build_thermal_board_mask(board, grid, out.in_board, out_error)) {
+        return false;
+    }
+    if (!out.in_board.empty()) {
         auto outside = [&](const SymEdge& e) {
             return !out.in_board[e.u % plane] || !out.in_board[e.v % plane];
         };
@@ -2737,6 +2875,17 @@ bool build_thermal_system(
         std::erase_if(out.edges, outside);
     }
     out.end_barrel = out.edges.size();
+
+    out.still_air_exclusions.clear();
+    if (opt.surface_loss && opt.surface_loss->air_speed_m_s == 0.0) {
+        const StillAirScopeCheck scope =
+            check_still_air_model_scope_on_grid(board, grid, rc, out.in_board, opt);
+        out.still_air_exclusions = scope.exclusions;
+        if (!opt.allow_out_of_scope_still_air && !scope.in_scope) {
+            out_error = scope.refusal_message();
+            return false;
+        }
+    }
 
     // Outer-face convective film conductance to ambient.
     out.g_conv_top.assign(n_thermal, 0.0);
@@ -3264,7 +3413,7 @@ ThermalSolveResult solve_thermal_with_cache(
     std::vector<double>* warm_theta) {
     ThermalSolveResult res;
     res.disclaimer = kThermalDcDisclaimer;
-    res.assumptions = make_assumptions(board, grid, opt);
+    res.assumptions = make_assumptions(board, grid, opt, &cache.still_air_exclusions);
 
     const std::size_t n_copper = grid.total_cells();
     const std::size_t n_thermal = cache.total_cells;
@@ -4118,6 +4267,72 @@ const char* bottleneck_primitive_kind_name(BottleneckPrimitiveKind kind) {
     return "unknown";
 }
 
+std::string StillAirScopeCheck::refusal_message() const {
+    if (in_scope || exclusions.empty()) return {};
+    std::string msg = "Board is outside still-air thermal model limits: ";
+    for (std::size_t i = 0; i < exclusions.size(); ++i) {
+        if (i > 0) msg += "; ";
+        msg += exclusions[i].code + " (" + exclusions[i].ref + "): " + exclusions[i].reason;
+    }
+    return msg;
+}
+
+StillAirScopeCheck check_still_air_model_scope(
+    const ThermalDcBoard& board,
+    const ThermalDcOptions& opt) {
+    StillAirScopeCheck out;
+    if (!opt.surface_loss.has_value() || !(opt.surface_loss->air_speed_m_s == 0.0)) {
+        return out;
+    }
+
+    GridSpec grid;
+    std::vector<std::uint8_t> in_board;
+    std::string err;
+    if (validate_board_and_build_grid(board, opt, grid, err) &&
+        build_thermal_board_mask(board, grid, in_board, err)) {
+        const RasterizedCopper rc = rasterize_copper(board, grid, false, {});
+        return check_still_air_model_scope_on_grid(board, grid, rc, in_board, opt);
+    }
+
+    // Fallback when the board grid or outline is not valid yet.
+    const int num_layers = board.stackup.num_layers();
+    for (const auto& hs : board.heat_sources) {
+        if (!(hs.power_w > 0.0) || !hs.package.theta_jb_c_per_w.has_value() ||
+            !hs.package.valid() || hs.ref.empty()) {
+            continue;
+        }
+        bool has_exposed = false;
+        int usable_pad_count = 0;
+        for (const auto& pad : board.pads) {
+            if (pad.ref != hs.ref) continue;
+            const auto [lo_l, hi_l] =
+                (num_layers > 0) ? pad_layer_span(pad, num_layers)
+                                 : std::pair<int, int>{pad.layer, pad.layer};
+            if (hs.layer < lo_l || hs.layer > hi_l) continue;
+            const double area = solid_union_area({pad.shape_um});
+            if (!(area > 0.0) || !std::isfinite(area)) continue;
+            ++usable_pad_count;
+            const bool is_ep = hs.package.exposed_pins.empty()
+                                   ? pad.exposed
+                                   : (std::find(hs.package.exposed_pins.begin(),
+                                                hs.package.exposed_pins.end(),
+                                                pad.pin) != hs.package.exposed_pins.end());
+            if (is_ep) has_exposed = true;
+        }
+        if (!has_exposed && usable_pad_count >= 2) {
+            out.exclusions.push_back({
+                "still_air.non_exposed_leaded_package",
+                hs.ref,
+                "Two-resistor model without a usable exposed thermal pad predicts still-air junction temperature too low.",
+            });
+        }
+    }
+
+    append_vertical_stacking_exclusion(board, opt, out.exclusions);
+    out.in_scope = out.exclusions.empty();
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // Public entry points: resolve_dc_terminal_pads, solve_dc_net, solve_thermal_steady, solve_coupled_thermal_dc
 // ---------------------------------------------------------------------------
@@ -4218,7 +4433,7 @@ ThermalSolveResult solve_thermal_steady(
     if (!build_thermal_system(board, grid, opt, cache, err)) {
         ThermalSolveResult res;
         res.disclaimer = kThermalDcDisclaimer;
-        res.assumptions = make_assumptions(board, grid, opt);
+        res.assumptions = make_assumptions(board, grid, opt, &cache.still_air_exclusions);
         res.error = err;
         if (opt.thermal_contacts && !opt.thermal_contacts->empty()) {
             ThermalContactsReport cr;
@@ -4899,11 +5114,15 @@ ThermalDcReport solve_board(const ThermalDcBoard& board, const ThermalDcOptions&
         rep.error = err;
         return rep;
     }
-    rep.assumptions = make_assumptions(board, grid, opt);
+    const std::vector<StillAirScopeExclusion> no_exclusions;
+    rep.assumptions = make_assumptions(board, grid, opt, &no_exclusions);
 
     ThermalSystemCache thermal_cache;
     SourceLoads supports;
-    if (!build_thermal_system(board, grid, opt, thermal_cache, err, analysis ? &supports : nullptr)) {
+    const bool built =
+        build_thermal_system(board, grid, opt, thermal_cache, err, analysis ? &supports : nullptr);
+    rep.assumptions.still_air_exclusions = thermal_cache.still_air_exclusions;
+    if (!built) {
         rep.error = err;
         if (opt.thermal_contacts && !opt.thermal_contacts->empty()) {
             ThermalContactsReport cr;
@@ -5316,6 +5535,17 @@ std::string ThermalDcReport::to_json() const {
     }
     if (assumptions.forced_air) {
         o << "    \"forced_air\": " << assumptions.forced_air->to_json() << ",\n";
+    }
+    if (!assumptions.still_air_exclusions.empty()) {
+        o << "    \"still_air_scope_exclusions\": [";
+        for (std::size_t i = 0; i < assumptions.still_air_exclusions.size(); ++i) {
+            if (i > 0) o << ", ";
+            const auto& ex = assumptions.still_air_exclusions[i];
+            o << "{\"code\": " << json_escape(ex.code)
+              << ", \"ref\": " << json_escape(ex.ref)
+              << ", \"reason\": " << json_escape(ex.reason) << "}";
+        }
+        o << "],\n";
     }
     o << "    \"film_coeff_top_w_m2k\": " << json_num(assumptions.film_coeff_top_w_m2k) << ",\n";
     o << "    \"film_coeff_bot_w_m2k\": " << json_num(assumptions.film_coeff_bot_w_m2k) << ",\n";

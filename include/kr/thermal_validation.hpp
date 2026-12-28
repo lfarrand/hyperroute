@@ -82,6 +82,8 @@ struct ThermalValidationCaseResult {
     bool failed = false;
     bool oscillating = false;
     std::string termination_reason;
+    bool still_air_in_scope = true;
+    std::vector<StillAirScopeExclusion> still_air_exclusions;
 
     double cell_size_um = 0.0;
     int nx = 0;

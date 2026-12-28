@@ -451,6 +451,8 @@ TEST_CASE("ThermalValidation: 1t equals 4t byte-identical loop output with packa
     opt.thermal_dc_options.cell_size_um = 1000.0;
     opt.thermal_dc_options.geometric_multigrid = true;
     opt.thermal_dc_options.surface_loss = kr::NaturalSurfaceLoss{kr::BoardOrientation::TopUp, 0.9, 10.0};
+    // R1 has two non-exposed pads. Opt in here only to test 1t versus 4t determinism.
+    opt.thermal_dc_options.allow_out_of_scope_still_air = true;
     opt.threads = 1;
 
     const kr::PlaceRouteLoopResult res1 = kr::run_place_route_verify_loop_from_text(pcb_text, opt);
@@ -470,6 +472,8 @@ TEST_CASE("ThermalValidation: 1t equals 4t byte-identical loop output with packa
     CHECK(j1 == j4);
     CHECK(res1.final_pcb_text == res4.final_pcb_text);
     CHECK_THAT(j1, ContainsSubstring("\"validation_comparison\":"));
+    CHECK(res1.final_thermal_dc.to_json() == res4.final_thermal_dc.to_json());
+    CHECK_THAT(res1.final_thermal_dc.to_json(), ContainsSubstring("\"still_air_scope_exclusions\":"));
 }
 
 TEST_CASE("ThermalValidation: case and probe IDs must match the baseline exactly once",
@@ -717,8 +721,8 @@ TEST_CASE("ThermalValidation: check each measured junction against 10% of its ri
             }
         }
     }
-    // Item 303 is open. Track each miss separately from the 0.25 K drift check.
-    // Review changes in either direction against the measured temperatures.
+    // Item 303 closed these misses by documenting and enforcing still-air model limits.
+    // Track each miss separately from the 0.25 K drift check on diagnostic runs.
     const std::map<std::string, std::vector<std::string>> known_misses{
         {"eveloy_so8_jesd51_3_1s0p", {"U1"}},
         {"eveloy_so8_jesd51_7_2s2p", {"U1"}},
@@ -727,4 +731,347 @@ TEST_CASE("ThermalValidation: check each measured junction against 10% of its ri
     };
     CHECK(count == 18);
     CHECK(outside == known_misses);
+}
+
+TEST_CASE("ThermalValidation: default still-air solver refuses excluded board classes",
+          "[thermal_validation][item303]") {
+    std::vector<kr::ThermalValidationCaseSpec> specs;
+    std::string error;
+    REQUIRE(kr::load_thermal_validation_suite(fixtures_root(), specs, error));
+
+    const std::map<std::string, bool> expected_in_scope{
+        {"eveloy_so8_jesd51_3_1s0p", false},
+        {"eveloy_so8_jesd51_7_2s2p", false},
+        {"eveloy_semi_g42_88_pqfp160_cal", false},
+        {"eveloy_stage1_pqfp160_h", false},
+        {"eveloy_stage3_15pqfp_array", false},
+        {"jedec_jesd51_7_drv8833_pwp16", true},
+        {"jedec_jesd51_7_drv8833_rty16", true},
+        {"jedec_jesd51_7_drv8833_pw16", false},
+        {"jedec_jesd51_7_tps5430_dda8", true},
+        {"jedec_jesd51_7_opa170_d8", false},
+        {"jedec_jesd51_7_opa170_dbv5", false},
+    };
+    REQUIRE(specs.size() == expected_in_scope.size());
+
+    for (const auto& spec : specs) {
+        CAPTURE(spec.id);
+        const bool want_in_scope = expected_in_scope.at(spec.id);
+        const kr::StillAirScopeCheck scope = kr::check_still_air_model_scope(spec.board, spec.options);
+        CHECK(scope.in_scope == want_in_scope);
+
+        const kr::ThermalSolveResult sol = kr::solve_thermal_steady(spec.board, spec.options);
+        if (want_in_scope) {
+            CHECK(scope.exclusions.empty());
+            CHECK(scope.refusal_message().empty());
+            REQUIRE(sol.ok);
+            CHECK(sol.assumptions.still_air_exclusions.empty());
+        } else {
+            CHECK_FALSE(scope.exclusions.empty());
+            CHECK_FALSE(sol.ok);
+            CHECK_THAT(sol.error, ContainsSubstring("Board is outside still-air thermal model limits:"));
+            CHECK_THAT(sol.error, ContainsSubstring("still_air.non_exposed_leaded_package"));
+            CHECK(sol.assumptions.still_air_exclusions.size() == scope.exclusions.size());
+            if (spec.id == "eveloy_stage3_15pqfp_array") {
+                CHECK_THAT(sol.error, ContainsSubstring("still_air.vertical_stacked_heat_sources"));
+            }
+            if (spec.id == "eveloy_so8_jesd51_3_1s0p" || spec.id == "eveloy_stage3_15pqfp_array") {
+                const kr::ThermalDcReport rep = kr::solve_coupled_thermal_dc(spec.board, spec.options);
+                CHECK_FALSE(rep.ok);
+                CHECK_THAT(rep.error, ContainsSubstring("Board is outside still-air thermal model limits:"));
+                const std::string rep_json = rep.to_json();
+                CHECK_THAT(rep_json, ContainsSubstring("\"still_air_scope_exclusions\":"));
+                CHECK_THAT(rep_json, ContainsSubstring("still_air.non_exposed_leaded_package"));
+            }
+        }
+    }
+
+    // Suite JSON records still_air_in_scope and still_air_exclusions for each fixture.
+    const kr::ThermalValidationSuiteResult suite = kr::run_thermal_validation_suite(specs);
+    const std::string suite_json = suite.to_json();
+    CHECK_THAT(suite_json, ContainsSubstring("\"still_air_in_scope\": false"));
+    CHECK_THAT(suite_json, ContainsSubstring("\"still_air_in_scope\": true"));
+    CHECK_THAT(suite_json, ContainsSubstring("\"still_air_exclusions\": [{\"code\": \"still_air.non_exposed_leaded_package\""));
+}
+
+TEST_CASE("ThermalValidation: still-air scope rules handle boundary conditions",
+          "[thermal_validation][item303]") {
+    kr::ThermalDcBoard b;
+    b.domain_um = {0.0, 0.0, 40000.0, 40000.0};
+    b.stackup = kr::ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+
+    kr::CopperPad p1;
+    p1.ref = "U1";
+    p1.pin = "1";
+    p1.net = "N1";
+    p1.layer = 0;
+    p1.center_um = {18000.0, 20000.0};
+    p1.shape_um = kr::Shape::rect(17500.0, 19500.0, 18500.0, 20500.0);
+    kr::CopperPad p2 = p1;
+    p2.pin = "2";
+    p2.net = "N2";
+    p2.center_um = {22000.0, 20000.0};
+    p2.shape_um = kr::Shape::rect(21500.0, 19500.0, 22500.0, 20500.0);
+    b.pads = {p1, p2};
+
+    kr::PartHeatSource hs;
+    hs.ref = "U1";
+    hs.layer = 0;
+    hs.footprint_um = {17000.0, 18000.0, 23000.0, 22000.0};
+    hs.power_w = 1.0;
+    hs.package.theta_jb_c_per_w = 25.0;
+    hs.package.theta_jc_c_per_w = 40.0;
+    b.heat_sources = {hs};
+
+    kr::ThermalDcOptions opt;
+    opt.cell_size_um = 2000.0;
+
+    // Fixed film and forced air are not still-air natural convection.
+    CHECK(kr::check_still_air_model_scope(b, opt).in_scope);
+    opt.surface_loss = kr::NaturalSurfaceLoss{kr::BoardOrientation::TopUp, 0.9, 10.0, 2.0};
+    CHECK(kr::check_still_air_model_scope(b, opt).in_scope);
+
+    // Still air excludes a two-pad non-exposed package.
+    opt.surface_loss = kr::NaturalSurfaceLoss{kr::BoardOrientation::TopUp, 0.9, 10.0, 0.0};
+    CHECK_FALSE(kr::check_still_air_model_scope(b, opt).in_scope);
+
+    // Empty stackup falls back to geometric pad checks safely without crashing.
+    {
+        kr::ThermalDcBoard no_stack = b;
+        no_stack.stackup = {};
+        CHECK_FALSE(kr::check_still_air_model_scope(no_stack, opt).in_scope);
+        kr::CopperPad ep = p1;
+        ep.pin = "EP";
+        ep.exposed = true;
+        no_stack.pads.push_back(ep);
+        CHECK(kr::check_still_air_model_scope(no_stack, opt).in_scope);
+    }
+
+    // Zero power, other-layer second pad, zero-area second pad, and explicit exposed_pins stay in scope.
+    {
+        kr::ThermalDcBoard zero_p = b;
+        zero_p.heat_sources[0].power_w = 0.0;
+        CHECK(kr::check_still_air_model_scope(zero_p, opt).in_scope);
+    }
+    {
+        kr::ThermalDcBoard other_layer = b;
+        other_layer.pads[1].layer = 1;
+        CHECK(kr::check_still_air_model_scope(other_layer, opt).in_scope);
+    }
+    {
+        kr::ThermalDcBoard zero_area_lead = b;
+        zero_area_lead.pads[1].shape_um = kr::Shape::rect(22000.0, 20000.0, 22000.0, 20000.0);
+        CHECK(kr::check_still_air_model_scope(zero_area_lead, opt).in_scope);
+    }
+    {
+        kr::ThermalDcBoard ep_override = b;
+        ep_override.heat_sources[0].package.exposed_pins = {"2"};
+        CHECK(kr::check_still_air_model_scope(ep_override, opt).in_scope);
+    }
+
+    // Unfitted pads still connect in add_package(), so still-air scope matches and refuses them.
+    {
+        kr::ThermalDcBoard unfitted = b;
+        unfitted.pads[1].fitted = false;
+        CHECK_FALSE(kr::check_still_air_model_scope(unfitted, opt).in_scope);
+        CHECK_FALSE(kr::solve_thermal_steady(unfitted, opt).ok);
+        kr::ThermalDcOptions diag = opt;
+        diag.allow_out_of_scope_still_air = true;
+        const kr::ThermalSolveResult sol = kr::solve_thermal_steady(unfitted, diag);
+        REQUIRE(sol.ok);
+        REQUIRE(sol.packages.size() == 1);
+        CHECK_FALSE(sol.packages[0].exposed);
+        CHECK(sol.assumptions.still_air_exclusions.size() == 1);
+    }
+
+    // Zero-area exposed pad is discarded by add_package(), so it cannot bypass the refusal.
+    {
+        kr::ThermalDcBoard zero_ep = b;
+        kr::CopperPad ep = p1;
+        ep.pin = "EP";
+        ep.exposed = true;
+        ep.center_um = {20000.0, 20000.0};
+        ep.shape_um = kr::Shape::rect(20000.0, 20000.0, 20000.0, 20000.0);
+        zero_ep.pads.push_back(ep);
+        CHECK_FALSE(kr::check_still_air_model_scope(zero_ep, opt).in_scope);
+        CHECK_FALSE(kr::solve_thermal_steady(zero_ep, opt).ok);
+        CHECK_FALSE(kr::solve_coupled_thermal_dc(zero_ep, opt).ok);
+    }
+
+    // Vertical stacking check: side-by-side parts stay in scope; stacked parts are excluded.
+    kr::ThermalDcBoard vert;
+    vert.domain_um = {0.0, 0.0, 60000.0, 60000.0};
+    vert.stackup = kr::ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+    vert.heat_sources = {
+        {"", 0, {10000.0, 25000.0, 20000.0, 35000.0}, 1.0},
+        {"U2", 0, {40000.0, 25000.0, 50000.0, 35000.0}, 1.0},
+        {"U3", 0, {10000.0, 10000.0, 10000.0, 10000.0}, 1.0},  // Degenerate footprint ignored.
+    };
+    kr::ThermalDcOptions vert_opt;
+    vert_opt.cell_size_um = 4000.0;
+    vert_opt.surface_loss = kr::NaturalSurfaceLoss{kr::BoardOrientation::Vertical, 0.9, 10.0, 0.0};
+    CHECK(kr::check_still_air_model_scope(vert, vert_opt).in_scope);
+    vert.heat_sources.pop_back();
+
+    // Move U2 above the first source along Y.
+    vert.heat_sources[1].footprint_um = {10000.0, 45000.0, 20000.0, 55000.0};
+    const kr::StillAirScopeCheck stacked = kr::check_still_air_model_scope(vert, vert_opt);
+    REQUIRE_FALSE(stacked.in_scope);
+    REQUIRE(stacked.exclusions.size() == 1);
+    CHECK(stacked.exclusions[0].code == "still_air.vertical_stacked_heat_sources");
+    CHECK(stacked.exclusions[0].ref == "U2,part_0");
+    const kr::ThermalSolveResult refused = kr::solve_thermal_steady(vert, vert_opt);
+    CHECK_FALSE(refused.ok);
+    CHECK_THAT(refused.error, ContainsSubstring("still_air.vertical_stacked_heat_sources"));
+
+    // Horizontal orientation does not trigger vertical buoyant stacking exclusion.
+    vert_opt.surface_loss->orientation = kr::BoardOrientation::TopUp;
+    CHECK(kr::check_still_air_model_scope(vert, vert_opt).in_scope);
+}
+
+TEST_CASE("ThermalValidation: exposed pad over cutout cannot bypass still-air refusal",
+          "[thermal_validation][item303]") {
+    for (bool use_explicit_exposed_pins : {false, true}) {
+        CAPTURE(use_explicit_exposed_pins);
+
+        kr::ThermalDcBoard b;
+        b.domain_um = {0.0, 0.0, 40000.0, 40000.0};
+        b.stackup = kr::ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+        b.thermal_outline_um = {{0.0, 0.0}, {40000.0, 0.0}, {40000.0, 40000.0}, {0.0, 40000.0}};
+
+        kr::CopperPad p1;
+        p1.ref = "U1";
+        p1.pin = "1";
+        p1.net = "N1";
+        p1.layer = 0;
+        p1.center_um = {18000.0, 20000.0};
+        p1.shape_um = kr::Shape::rect(17500.0, 19500.0, 18500.0, 20500.0);
+        kr::CopperPad p2 = p1;
+        p2.pin = "2";
+        p2.net = "N2";
+        p2.center_um = {22000.0, 20000.0};
+        p2.shape_um = kr::Shape::rect(21500.0, 19500.0, 22500.0, 20500.0);
+        kr::CopperPad ep = p1;
+        ep.pin = "EP";
+        ep.net = "GND";
+        ep.exposed = !use_explicit_exposed_pins;
+        ep.center_um = {20000.0, 20000.0};
+        ep.shape_um = kr::Shape::rect(19500.0, 19500.0, 20500.0, 20500.0);
+        b.pads = {p1, p2, ep};
+
+        kr::PartHeatSource hs;
+        hs.ref = "U1";
+        hs.layer = 0;
+        hs.footprint_um = {17000.0, 18000.0, 23000.0, 22000.0};
+        hs.power_w = 1.0;
+        hs.package.theta_jb_c_per_w = 25.0;
+        hs.package.theta_jc_c_per_w = 40.0;
+        if (use_explicit_exposed_pins) {
+            hs.package.exposed_pins = {"EP"};
+        }
+        b.heat_sources = {hs};
+
+        kr::ThermalDcOptions opt;
+        opt.cell_size_um = 500.0;
+        opt.surface_loss = kr::NaturalSurfaceLoss{kr::BoardOrientation::TopUp, 0.9, 10.0, 0.0};
+
+        auto make_suite_spec = [&](const kr::ThermalDcBoard& board_in) {
+            kr::ThermalValidationCaseSpec spec;
+            spec.id = "cutout_case";
+            spec.title = "Cutout exposed-pad scope regression case";
+            spec.category = "measured_validation";
+            spec.provenance.authors = "Synthetic regression test";
+            spec.provenance.year = 2026;
+            spec.provenance.title = "Still-air cutout scope test";
+            spec.provenance.publication = "HyperRoute test suite";
+            spec.provenance.url_or_doc_id = "item-303-regression";
+            spec.provenance.pages = "n/a";
+            spec.provenance.tables_and_figures = "n/a";
+            spec.provenance.assumptions = {"Synthetic cutout check"};
+            spec.board = board_in;
+            spec.options = opt;
+            spec.probes = {{"U1", "junction_temp_c", 100.0, 1.0}};
+            return spec;
+        };
+
+        // 1. Control: usable exposed pad stays in scope for both solvers and JSON.
+        {
+            const kr::StillAirScopeCheck scope = kr::check_still_air_model_scope(b, opt);
+            CHECK(scope.in_scope);
+            CHECK(scope.exclusions.empty());
+
+            const kr::ThermalSolveResult steady = kr::solve_thermal_steady(b, opt);
+            REQUIRE(steady.ok);
+            REQUIRE(steady.packages.size() == 1);
+            CHECK(steady.packages[0].exposed);
+            CHECK(steady.assumptions.still_air_exclusions.empty());
+
+            const kr::ThermalDcReport coupled = kr::solve_coupled_thermal_dc(b, opt);
+            REQUIRE(coupled.ok);
+            REQUIRE(coupled.thermal_result.packages.size() == 1);
+            CHECK(coupled.thermal_result.packages[0].exposed);
+            CHECK(coupled.assumptions.still_air_exclusions.empty());
+            CHECK(coupled.to_json().find("\"still_air_scope_exclusions\":") == std::string::npos);
+
+            const std::string steady_suite_json =
+                kr::run_thermal_validation_suite({make_suite_spec(b)}).to_json();
+            CHECK_THAT(steady_suite_json, ContainsSubstring("\"still_air_in_scope\": true"));
+            CHECK_THAT(steady_suite_json, ContainsSubstring("\"still_air_exclusions\": []"));
+        }
+
+        // 2. Cutout removes every board cell under the exposed pad: both solvers must refuse.
+        kr::ThermalDcBoard cutout_board = b;
+        cutout_board.thermal_cutouts_um = {
+            {{19100.0, 19100.0}, {20900.0, 19100.0}, {20900.0, 20900.0}, {19100.0, 20900.0}}};
+        {
+            const kr::StillAirScopeCheck scope =
+                kr::check_still_air_model_scope(cutout_board, opt);
+            CHECK_FALSE(scope.in_scope);
+            REQUIRE(scope.exclusions.size() == 1);
+            CHECK(scope.exclusions[0].code == "still_air.non_exposed_leaded_package");
+
+            const kr::ThermalSolveResult steady =
+                kr::solve_thermal_steady(cutout_board, opt);
+            CHECK_FALSE(steady.ok);
+            CHECK_THAT(steady.error, ContainsSubstring("still_air.non_exposed_leaded_package"));
+            REQUIRE(steady.assumptions.still_air_exclusions.size() == 1);
+            CHECK(steady.assumptions.still_air_exclusions[0].code ==
+                  "still_air.non_exposed_leaded_package");
+
+            const kr::ThermalDcReport coupled =
+                kr::solve_coupled_thermal_dc(cutout_board, opt);
+            CHECK_FALSE(coupled.ok);
+            CHECK_THAT(coupled.error, ContainsSubstring("still_air.non_exposed_leaded_package"));
+            REQUIRE(coupled.assumptions.still_air_exclusions.size() == 1);
+            const std::string coupled_json = coupled.to_json();
+            CHECK_THAT(coupled_json, ContainsSubstring("\"still_air_scope_exclusions\":"));
+            CHECK_THAT(coupled_json, ContainsSubstring("still_air.non_exposed_leaded_package"));
+
+            // Diagnostic mode solves through the two ordinary leads and reports the exclusion in both JSON formats.
+            kr::ThermalDcOptions diag = opt;
+            diag.allow_out_of_scope_still_air = true;
+            const kr::ThermalSolveResult steady_diag =
+                kr::solve_thermal_steady(cutout_board, diag);
+            REQUIRE(steady_diag.ok);
+            REQUIRE(steady_diag.packages.size() == 1);
+            CHECK_FALSE(steady_diag.packages[0].exposed);
+            REQUIRE(steady_diag.assumptions.still_air_exclusions.size() == 1);
+
+            const kr::ThermalDcReport coupled_diag =
+                kr::solve_coupled_thermal_dc(cutout_board, diag);
+            REQUIRE(coupled_diag.ok);
+            REQUIRE(coupled_diag.thermal_result.packages.size() == 1);
+            CHECK_FALSE(coupled_diag.thermal_result.packages[0].exposed);
+            REQUIRE(coupled_diag.assumptions.still_air_exclusions.size() == 1);
+            const std::string coupled_diag_json = coupled_diag.to_json();
+            CHECK_THAT(coupled_diag_json, ContainsSubstring("\"still_air_scope_exclusions\":"));
+            CHECK_THAT(coupled_diag_json, ContainsSubstring("still_air.non_exposed_leaded_package"));
+
+            const std::string steady_suite_json =
+                kr::run_thermal_validation_suite({make_suite_spec(cutout_board)}).to_json();
+            CHECK_THAT(steady_suite_json, ContainsSubstring("\"still_air_in_scope\": false"));
+            CHECK_THAT(steady_suite_json,
+                       ContainsSubstring("\"still_air_exclusions\": [{\"code\": \"still_air.non_exposed_leaded_package\""));
+        }
+    }
 }

@@ -3930,6 +3930,21 @@ The model gave a junction temperature 17.72 K below the measurement on the SO-8 
 In the [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md), six of 18 errors exceeded 10% of the measured rise above ambient.
 This comparison does not certify the temperature of a part on your board.
 
+### Still-air cooling limits and refusals
+
+In still air (`surface_loss` active with `air_speed_m_s == 0`), HyperRoute refuses two board classes by default ([item 303 diagnosis](../bench/sweeps/2026-12-27_item303-so8-pqfp-diagnosis/README.md)):
+
+- **`still_air.non_exposed_leaded_package`.** The solver refuses a powered two-resistor package (`theta_jb` set) with no usable exposed thermal pad contact and two or more usable pad contacts on its mounting face.
+  An exposed pad that has no active board cells (for example, over a board cutout) or zero area does not keep the package in scope.
+  This model predicts junction temperatures below measurements on `SO-8 1s0p` (`-17.0%`), `SO-8 2s2p` (`-16.4%`), and non-exposed JEDEC controls (`-17.4%` to `-42.0%`).
+  Exposed-pad packages with usable board contact, single-pad packages, and direct copper heat loads stay in scope.
+- **`still_air.vertical_stacked_heat_sources`.** The solver refuses a vertical still-air board when two or more powered heat sources sit at non-overlapping vertical `Y` positions.
+  The uniform Churchill-Chu face film does not model rising warm air between lower and upper rows (`0.0 K` predicted compared to `11.2 K` measured between `C` and `M` on Eveloy Stage 3).
+
+Set `ThermalDcOptions::allow_out_of_scope_still_air = true` only for diagnostic or regression runs on excluded boards.
+Reports record all excluded items under `assumptions.still_air_scope_exclusions`.
+Fixed-film runs and forced-air runs (`air_speed_m_s > 0`) stay outside these still-air refusals.
+
 ### Check the load against a current limit
 
 Add these fields to the `Transmit` case to check each device that supplies the full load.
