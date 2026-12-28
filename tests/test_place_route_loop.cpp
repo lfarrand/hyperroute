@@ -21,7 +21,10 @@
 #include <utility>
 #include <vector>
 
+#include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
+#include "fixtures.hpp"
 #include "route_checks.hpp"
 
 using Catch::Approx;
@@ -228,6 +231,68 @@ void verify_all_nets_clean_and_connected(const PlaceRouteLoopResult& res, const 
 }
 
 }  // namespace
+
+TEST_CASE("A trial rejects output files and invalid expansion limits", "[placement-trial]") {
+    std::ostringstream out, err;
+    CHECK(run_cli({"--placement-trial", "0"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--placement-trial", "200", "--input", "missing-552.dsn", "--grid-um", "100",
+                   "--max-iterations", "2", "--output", "trial.ses"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--placement-trial", "200", "--input", "missing-552.dsn", "--grid-um", "100",
+                   "--max-iterations", "2"}, out, err) == kExitError);
+    CHECK(out.str().empty());
+}
+
+TEST_CASE("A short path is blocked and a narrow slot closes on the coarse grid", "[placement-trial]") {
+    krtest::BoardSpec spec;
+    spec.layers = 1;
+    spec.with_via = false;
+    spec.comps = {{"SMD1", "A", 8000, 5000}, {"SMD1", "B", 12000, 5000}};
+    spec.nets = {{"N", {"A-1", "B-1"}}};
+    spec.extra_structure = "(keepout \"\" (polygon F.Cu 0  9000 -10 11000 -10 11000 10010 9000 10010))\n";
+    RouterOptions options;
+    options.max_iterations = 2;
+    options.grid_um = 50;
+    const auto blocked = read_dsn(krtest::make_dsn(spec));
+    const auto closed = run_placement_trial(blocked, options, 500000);
+    CHECK(closed.failed_connections == 1);
+    CHECK(closed.contested_cells == 0);
+    CHECK_THROWS_AS(run_placement_trial(blocked, options, 0), std::invalid_argument);
+
+    // Only the fine grid has a row at 4500 um. Both pads set the grid offset to zero.
+    spec.extra_structure =
+        "(keepout \"\" (polygon F.Cu 0  9000 -10 11000 -10 11000 4075 9000 4075))\n"
+        "(keepout \"\" (polygon F.Cu 0  9000 4925 11000 4925 11000 10010 9000 10010))\n";
+    const auto slot = read_dsn(krtest::make_dsn(spec));
+    const auto normal = run_placement_trial(slot, options, 500000);
+    CHECK(normal.passes == 1);
+    CHECK(normal.failed_connections == 0);
+    CHECK(normal.expansions > 0);
+    CHECK_FALSE(normal.budget_reached);
+    CHECK(run_placement_trial(slot, options, 1).budget_reached);
+    options.threads = 4;
+    CHECK(run_placement_trial(slot, options, 500000) == normal);
+    const auto full = route_board(slot, options);
+    CHECK(verify_routes(slot, full, options).empty());
+    CHECK(krtest::copper_connected(slot, full, 0));
+    options.grid_um = 1000;
+    CHECK(run_placement_trial(slot, options, 500000).failed_connections == 1);
+}
+
+TEST_CASE("Two crossing nets contest cells before repair", "[placement-trial]") {
+    krtest::BoardSpec spec;
+    spec.layers = 1;
+    spec.with_via = false;
+    spec.comps = {{"SMD1", "A", 1000, 5000}, {"SMD1", "B", 19000, 5000},
+                  {"SMD1", "C", 10000, 1100}, {"SMD1", "D", 10000, 8900}};
+    spec.nets = {{"X", {"A-1", "B-1"}}, {"Y", {"C-1", "D-1"}}};
+    RouterOptions options;
+    options.grid_um = 100;
+    options.max_iterations = 2;
+    const auto trial = run_placement_trial(read_dsn(krtest::make_dsn(spec)), options, 500000);
+    CHECK(trial.passes == 2);
+    CHECK(trial.contested_cells > 0);
+    CHECK(trial.failed_connections == 0);
+}
 
 // ---------------------------------------------------------------------------
 // 1. Self-correcting copper ampacity & IR-drop loop (surgical WidenAndReroute)

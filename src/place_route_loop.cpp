@@ -28,6 +28,52 @@
 
 namespace kr {
 
+PlacementTrial run_placement_trial(const Board& board, const RouterOptions& options, long long budget) {
+    if (budget <= 0 || options.max_iterations <= 0 || !std::isfinite(options.grid_um) || options.grid_um <= 0)
+        throw std::invalid_argument("The trial needs a positive pitch, pass count and expansion limit.");
+
+    // The router checks the expansion limit between searches. Use one thread per
+    // candidate so that the same search always reaches the limit first.
+    RouterOptions opt;
+    opt.grid_um = options.grid_um;
+    opt.edge_clearance_um = options.edge_clearance_um;
+    opt.min_clearance_um = options.min_clearance_um;
+    opt.hole_clearance_um = options.hole_clearance_um;
+    opt.hole_to_hole_um = options.hole_to_hole_um;
+    opt.max_iterations = options.max_iterations;
+    opt.stall_iterations = 0;
+    opt.max_expansions = budget;
+    opt.threads = 1;
+    opt.profile_nets = true;
+    opt.checkpoint = true;
+    opt.cleanup = false;
+    PlacementTrial trial;
+    opt.on_checkpoint = [&](const RouteResult& snap, const std::string& stage, int pass) {
+        if (stage.starts_with("negotiate ")) {
+            trial.passes = pass;
+            trial.failed_connections = snap.connections - snap.connections_routed;
+        }
+    };
+    bool stop = false;
+    opt.progress = [&](const Progress& p) {
+        if (p.phase == "endgame") stop = true;
+    };
+    opt.cancel_poll_ms = 0;
+    opt.cancel = [&] { return stop; };
+    const auto result = route_board(board, opt);
+    if (result.grid_um != opt.grid_um)
+        throw std::runtime_error("The router could not use the specified trial pitch.");
+    if (!trial.passes) trial.failed_connections = result.connections - result.connections_routed;
+    const auto last = "negotiate " + std::to_string(trial.passes);
+    for (const auto& phase : result.phases) {
+        if (phase.name != last) continue;
+        for (const auto& conflict : phase.conflicts) trial.contested_cells += conflict.vertices;
+    }
+    trial.expansions = result.expansions;
+    trial.budget_reached = result.expansions >= budget;
+    return trial;
+}
+
 namespace {
 
 constexpr double kEps = 1e-9;

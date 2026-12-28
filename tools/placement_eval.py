@@ -29,6 +29,7 @@ Capabilities:
 """
 import argparse
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -1926,6 +1927,15 @@ def _extract_expansions(route_report):
     return 0
 
 
+def _placement_clearances(rules):
+    return [
+        "--edge-clearance-um", _fmt_mm(rules["min_copper_edge_mm"] * 1000.0, 1),
+        "--min-clearance-um", _fmt_mm(rules["clearance_mm"] * 1000.0, 1),
+        "--hole-clearance-um", _fmt_mm(rules["clearance_mm"] * 1000.0, 1),
+        "--hole-to-hole-um", _fmt_mm(rules["min_hole_to_hole_mm"] * 1000.0, 1),
+    ]
+
+
 def route_and_verify_pcb(
     pcb_text,
     *,
@@ -1976,10 +1986,7 @@ def route_and_verify_pcb(
             "--input", dsn_path,
             "--output", ses_path,
             "--report", rep_path,
-            "--edge-clearance-um", _fmt_mm(eff_rules["min_copper_edge_mm"] * 1000.0, 1),
-            "--min-clearance-um", _fmt_mm(eff_rules["clearance_mm"] * 1000.0, 1),
-            "--hole-clearance-um", _fmt_mm(eff_rules["clearance_mm"] * 1000.0, 1),
-            "--hole-to-hole-um", _fmt_mm(eff_rules["min_hole_to_hole_mm"] * 1000.0, 1),
+            *_placement_clearances(eff_rules),
         ]
         if reroute_nets:
             cmd += ["--reroute-nets", ",".join(sorted(set(reroute_nets)))]
@@ -4120,6 +4127,185 @@ def run_channel_array_eval(
 # Command-line interface
 # ---------------------------------------------------------------------------
 
+def _trial_counts(dsn_path, router, rules, pitch, passes, budget):
+    cmd = [router, "--input", dsn_path, "--placement-trial", str(budget),
+           "--grid-um", str(pitch), "--max-iterations", str(passes), *_placement_clearances(rules)]
+    proc = rt.run_hidden(cmd, capture_output=True, text=True, timeout=180, check=False)
+    if proc.returncode:
+        raise PlacementEvalError(f"Routing trial failed. {_sanitize_text(proc.stderr[-400:])}")
+    counts = json.loads(proc.stdout)
+    for key in ("passes", "failed_connections", "contested_cells", "expansions"):
+        if type(counts.get(key)) is not int or counts[key] < 0:
+            raise PlacementEvalError(f"Invalid trial count for {key}.")
+    if counts["passes"] > passes or counts.get("budget_reached") is not (counts["expansions"] >= budget):
+        raise PlacementEvalError("The trial result does not agree with the limits.")
+    return counts
+
+
+def _trial_placements(pcb_text, alternatives):
+    """Apply each set of moves to the same board. Reject ambiguous part identities."""
+    source = parse_kicad_pcb(pcb_text)
+    if len(source.footprints) != len(source.footprints_by_ref):
+        raise PlacementEvalError("Use a different reference for each part.")
+    if "input" in alternatives or any(not isinstance(k, str) or not k for k in alternatives):
+        raise PlacementEvalError("Use a nonempty candidate ID. The ID input is reserved.")
+    frozen, rejected = {"input": pcb_text}, {}
+    for cid, moves in sorted(alternatives.items()):
+        refs = {m["ref"] for m in moves}
+        if len(refs) != len(moves) or not refs <= source.footprints_by_ref.keys():
+            raise PlacementEvalError(f"Unknown or repeated reference in {cid}.")
+        for ref in refs:
+            fp = source.footprints_by_ref[ref]
+            if fp.locked or len(fp.pads) != 2 or any(p.pad_type == "np_thru_hole" for p in fp.pads):
+                raise PlacementEvalError(f"Only unlocked parts with two pads can move. Check {ref}.")
+        for move in moves:
+            if not move.keys() <= {"ref", "x_mm", "y_mm", "angle_deg", "delta_angle_deg"} or any(
+                    not math.isfinite(float(value)) for key, value in move.items() if key != "ref"):
+                raise PlacementEvalError(f"Invalid move in {cid}.")
+        text = apply_placement_moves(pcb_text, moves)["pcb_text"]
+        board = parse_kicad_pcb(text)
+        boxes = {fp.ref: _channel_box(fp, fp.x_mm, fp.y_mm, fp.angle_deg) for fp in board.footprints}
+        if any(not _channel_inside(boxes[r][1], board.outline_edges)
+               or any(_channel_overlap(boxes[r], box) for part, box in boxes.items() if part != r)
+               for r in sorted(refs)):
+            rejected[cid] = "The part is outside the outline or overlaps another part."
+        else:
+            frozen[cid] = text
+    return frozen, rejected
+
+
+def _trial_distances(text, pin_rules):
+    distances = critical_pin_distances_mm(parse_kicad_pcb(text), pin_rules)
+    excess = sum(max(0.0, d - rule["soft_mm"]) for d, rule in zip(distances, pin_rules))
+    legal = all(d <= rule.get("hard_mm", math.inf) for d, rule in zip(distances, pin_rules))
+    return distances, round(excess, 6), legal
+
+
+def _trial_ranks(rows, pitch):
+    """Charge the input route once, even when it is outside the first two."""
+    def prediction(cid):
+        row = rows[cid]
+        if pitch == "placement":
+            return row["proxy_hpwl_mm"], row["proxy_congestion"], cid
+        trial = row[pitch]
+        return (trial["failed_connections"], trial["contested_cells"], row["excess_soft_mm"], cid)
+
+    def quality(cid):
+        return actual_routing_rank_key(rows[cid])
+
+    def best(ids):
+        valid = sorted(cid for cid in ids if rows[cid]["verified"])
+        winner = max(valid, key=quality, default=None)
+        if winner is not None and rows["input"]["verified"] and quality(winner) == quality("input"):
+            return "input"
+        return winner
+
+    ranking = sorted(rows, key=prediction)
+    predictions = ranking[:2]
+    shortlist = sorted(set(predictions + ["input"]))
+    reference = best(rows)
+    winner = best(shortlist)
+    trial_work = 0 if pitch == "placement" else sum(r[pitch]["expansions"] for r in rows.values())
+    total = trial_work + sum(rows[c]["expansions"] for c in shortlist)
+    exhaustive = sum(r["expansions"] for r in rows.values())
+    within_budget = pitch == "placement" or all(not r[pitch]["budget_reached"] for r in rows.values())
+    accept = (within_budget and winner is not None and quality(winner) == quality(reference)
+              and total < exhaustive)
+    return {"rank": ranking, "top_two": predictions, "reference": reference,
+            "missed_winner": reference is not None and reference not in predictions,
+            "shortlist_winner": winner,
+            "trial_expansions": trial_work, "total_expansions": total,
+            "saved_expansions": exhaustive - total, "within_budget": within_budget,
+            "accepted": accept, "selected": winner if accept and quality(winner) > quality("input") else "input"}
+
+
+def evaluate_placement_trials(pcb_text, alternatives, *, router, pin_rules=(), rules=None, pro_dict=None,
+                              kicad_cli="kicad-cli", workers=1, normal_um=100, coarse_um=250,
+                              passes=2, budget=250000):
+    """Compare two trial pitches with independent full routes. Return a report only."""
+    limits = (workers, normal_um, coarse_um, passes, budget)
+    if any(type(n) is not int or n <= 0 for n in limits) or coarse_um <= normal_um:
+        raise PlacementEvalError("Use positive integer limits and a larger pitch for the coarse grid.")
+    for rule in pin_rules:
+        soft = rule["soft_mm"]
+        hard = rule.get("hard_mm", soft)
+        if not (math.isfinite(soft) and math.isfinite(hard) and 0 <= soft <= hard):
+            raise PlacementEvalError("Check the soft and hard pin distances.")
+    rules = {**DEFAULT_RULES, **(rules or {})}
+    bare, _, _ = strip_copper_from_pcb(pcb_text, strip_filled_polygons=True)
+    frozen, rejected = _trial_placements(bare, alternatives)
+    pitches = {"coarse": coarse_um, "normal": normal_um}
+
+    def evaluate(cid):
+        text = frozen[cid]
+        distances, excess, legal = _trial_distances(text, pin_rules)
+        if not legal and cid != "input":
+            return "A pin distance exceeds its hard limit."
+        has_zones = bool(parse_kicad_pcb(text).zones)
+        proxy = compute_placement_proxies(text)
+        row = {"proxy_hpwl_mm": proxy["proxy_hpwl_mm"], "proxy_congestion": proxy["proxy_congestion"],
+               "excess_soft_mm": excess, "placement_sha256": hashlib.sha256(text.encode()).hexdigest()}
+        with tempfile.TemporaryDirectory(prefix="hr_trial_") as tmp:
+            if cid != "input":
+                pcb_path = os.path.join(tmp, "board.kicad_pcb")
+                with open(pcb_path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                if pro_dict is not None:
+                    with open(os.path.join(tmp, "board.kicad_pro"), "w", encoding="utf-8") as f:
+                        json.dump(pro_dict, f)
+                if run_kicad_drc(pcb_path, kicad_cli=kicad_cli, refill=has_zones)["violation_count"]:
+                    return "KiCad found a rule violation before routing."
+            path = os.path.join(tmp, "board.dsn")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(export_kicad_pcb_to_dsn(text, rules=rules))
+            for name, pitch in pitches.items():
+                row[name] = _trial_counts(path, router, rules, pitch, passes, budget)
+
+        # Start again from the frozen placement. KiCad fills the zones for the final DRC.
+        full = route_and_verify_pcb(text, router=router, rules=rules, pro_dict=pro_dict, kicad_cli=kicad_cli,
+                                    router_args=("--grid-um", str(normal_um), "--threads", "1"))
+        routed = full["routed_pcb_text"]
+        actual, _, pins_ok = _trial_distances(routed, pin_rules)
+        report = full["route_report"]
+        row.update({key: full[key] for key in ("unrouted", "vias", "total_wirelength_mm", "expansions",
+                                              "kicad_drc_total", "kicad_drc_new", "kicad_unconnected")})
+        row["pin_distances_mm"] = actual
+        row["pins_ok"] = legal and pins_ok and actual == distances
+        row["copper_ok"] = (report["grid_um"] == normal_um and not report["verifier_violations"]
+                            and not report["existing_violations"]
+                            and not report["stopped_early"] and not report["connections_off_board"]
+                            and not full["kicad_drc_total"] and not full["kicad_drc_baseline"])
+        # Track groups do not include fills. Require complete KiCad connectivity
+        # on boards with zones so that a different open group cannot replace one.
+        row["pours_ok"] = not has_zones or full["kicad_unconnected"] == 0
+        row["groups"] = compute_copper_pad_groups(routed)
+        return row
+
+    rows = {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for cid, row in zip(frozen, pool.map(evaluate, frozen)):
+            if isinstance(row, str):
+                rejected[cid] = row
+            else:
+                rows[cid] = row
+
+    required = [compute_copper_pad_groups(pcb_text), rows["input"]["groups"]]
+    for row in rows.values():
+        groups = row.pop("groups")
+        lost = [g for base in required for g in check_preserved_pad_groups(base, groups)[1]]
+        row["lost_groups"] = lost
+        row["verified"] = row["pins_ok"] and row["copper_ok"] and row["pours_ok"] and not lost
+        row["copper_score"] = list(actual_routing_rank_key(row))
+    reference_work = sum(r["expansions"] for r in rows.values())
+    comparisons = {name: _trial_ranks(rows, name) for name in ("placement", *pitches)}
+    order = sorted(cid for cid in rows if rows[cid]["verified"])
+    order.sort(key=lambda cid: rows[cid]["copper_score"], reverse=True)
+    return {"candidates": rows, "rejected": rejected, "comparisons": comparisons, "verified_rank": order,
+            "pitch_um": pitches, "passes": passes, "budget": budget,
+            "reference_expansions": reference_work,
+            "evaluation_expansions": reference_work + sum(c["trial_expansions"] for c in comparisons.values())}
+
+
 def _write_output(path, text):
     if path:
         parent = os.path.dirname(os.path.abspath(path))
@@ -4136,6 +4322,13 @@ def main(argv=None):
         description="Zero-SWIG placement-alternative scorer via actual routing and KiCad DRC (Plan item 61)."
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_trial = sub.add_parser("trials", help="Compare placement ranks with full routes.")
+    p_trial.add_argument("--pcb", required=True)
+    p_trial.add_argument("--candidates", required=True)
+    p_trial.add_argument("--router", required=True)
+    p_trial.add_argument("--kicad-cli", default="kicad-cli")
+    p_trial.add_argument("--workers", type=int, default=1)
 
     p_xf = sub.add_parser("transform", help="Move/rotate a footprint in .kicad_pcb (refuses locked)")
     p_xf.add_argument("--pcb", required=True)
@@ -4225,6 +4418,27 @@ def main(argv=None):
             if args.md_out:
                 _write_output(args.md_out, res["markdown"])
             _write_output(args.json_out, serialize_report_json(res))
+            return 0
+
+        if args.cmd == "trials":
+            stem = os.path.splitext(args.pcb)[0]
+            if os.path.exists(stem + ".kicad_dru"):
+                raise PlacementEvalError("This trial cannot apply custom project rules.")
+            with open(args.pcb, encoding="utf-8") as f:
+                text = f.read()
+            with open(args.candidates, encoding="utf-8") as f:
+                spec = json.load(f)
+            project = None
+            if os.path.exists(stem + ".kicad_pro"):
+                with open(stem + ".kicad_pro", encoding="utf-8") as f:
+                    project = json.load(f)
+            try:
+                result = evaluate_placement_trials(text, router=args.router, kicad_cli=args.kicad_cli,
+                                                   rules=read_project_rules(args.pcb), pro_dict=project,
+                                                   workers=args.workers, **spec)
+            except (TypeError, KeyError, ValueError) as exc:
+                raise PlacementEvalError(f"Invalid trial data. {exc}") from exc
+            _write_output(None, serialize_report_json(result))
             return 0
 
         if args.cmd == "channel-array":

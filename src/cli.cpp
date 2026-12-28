@@ -193,6 +193,7 @@ Usage:
              [--pcb-out synced.kicad_pcb] [--sch-out out_dir] [--report sync.json]
 
 Options:
+  --placement-trial N    limit trial searches to N expansions and print counts only
   --grid-um N            routing grid pitch in micrometres (default: automatic)
   --edge-clearance-um N  copper to board-edge clearance (default 500)
   --min-clearance-um N   board-wide minimum clearance floor (default 0)
@@ -3723,6 +3724,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool seed_plan = false, seed_conflict = false, approval_conflict = false;
     std::string approval_file;
     bool query_via = false, query_conflict = false;
+    long long trial_budget = 0;
+    bool trial_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
         if (a == "--seed-routing-plan") {
@@ -3747,6 +3750,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 a != "--min-clearance-um")
                 approval_conflict = true;
         }
+        if (a != "--placement-trial" && a != "--input" && a != "--grid-um" && a != "--max-iterations" &&
+            a != "--edge-clearance-um" && a != "--min-clearance-um" && a != "--hole-clearance-um" &&
+            a != "--hole-to-hole-um")
+            trial_conflict = true;
         if (a == "--route-surface") {
             route_surface = true;
             other_options = true;
@@ -4332,6 +4339,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--neckdown-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.neckdown_um = v;
+            continue;
+        }
+        if (a == "--placement-trial") {
+            const std::string_view value = ++i < args.size() ? std::string_view(args[i]) : std::string_view("");
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, trial_budget);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || trial_budget <= 0) {
+                err << "error: --placement-trial needs a positive integer.\n";
+                return kExitUsage;
+            }
             continue;
         }
         if (a == "--max-iterations") {
@@ -5948,6 +5965,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
         list_file_inputs.emplace_back(approval_file);
+    }
+    if (trial_budget) {
+        if (trial_conflict || input.empty() || !native_path_error.empty() || !max_iterations_set || opt.grid_um <= 0) {
+            err << "error: --placement-trial needs --input, --grid-um and --max-iterations."
+                   " Only clearance options are also permitted.\n";
+            return kExitUsage;
+        }
+        try {
+            const auto trial = run_placement_trial(read_dsn(read_file(input)), opt, trial_budget);
+            out << "{\"passes\":" << trial.passes << ",\"failed_connections\":" << trial.failed_connections
+                << ",\"contested_cells\":" << trial.contested_cells << ",\"expansions\":" << trial.expansions
+                << ",\"budget_reached\":" << (trial.budget_reached ? "true" : "false") << "}\n";
+            return 0;
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
     }
     if (require_complete) {
         if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||

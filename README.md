@@ -451,6 +451,28 @@ use, so these are quality checks only.
 
 ## Placement and signal checks
 
+### Compare placement trials (item 552)
+
+Run `python tools/placement_eval.py trials --pcb board.kicad_pcb --candidates moves.json --router PATH --workers 4`.
+The command prints a report. It does not change the board. Use a project without a custom rule file.
+In the JSON file, set `alternatives` to an object such as
+`{"a":[{"ref":"R1","x_mm":14}],"b":[{"ref":"C1","angle_deg":90}]}`.
+Use absolute board coordinates. Each candidate starts from the input. Only unlocked parts with
+two pads can move. The tool adds the candidate `input`. To check pin distances, add a
+`pin_rules` list. Each entry gives `net`, `ref`, `part_pin`, `target`, `pin`, `soft_mm` and an optional `hard_mm`.
+
+The defaults are `passes` 2, `budget` 250000 per trial, `normal_um` 100 and `coarse_um` 250.
+The tool distributes candidates across workers. Each route uses one thread. The placement rank uses
+half-perimeter wire length and then congestion. Each trial rank uses failed connections, contested
+cells per net, then total distance above the soft limits. The candidate ID resolves ties.
+The tool discards trial copper. It routes all candidates at normal pitch and checks the copper,
+pin distances and connected groups. KiCad fills the zones again. Boards with zones must have no open connections.
+
+For each rank, the tool counts all trial work plus the full routes of the first two candidates and
+the input. It counts each full route once. The report also gives the cost of the complete experiment.
+A trial that reaches its budget cannot authorize a change. Keep the input unless a candidate improves
+the copper score, matches the best verified quality and saves expansions against all full routes.
+
 ### Start a layout or reuse a revision
 
 ```bash
@@ -796,6 +818,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--fab-tier TIER` | off | Try smaller sizes on incomplete nets after strict routing. Select `standard`, `advanced`, or `hdi`. The CLI reports the original and disclosed checks in `rule_checks`. Exit 3 indicates a failure. Exit 2 requires a native KiCad check. Do not combine this option with `--strict-sizes`. |
 | `--strict-sizes` | on | Explicitly enforce strict board and `.kicad_dru` track/clearance/via sizes with zero fab-floor escalation (default; conflicts with `--fab-tier`). |
 | `--max-iterations N` | 20 (40 with `--no-wide-batch`) | Negotiation passes. |
+| `--placement-trial N` | off | Print JSON counts for one DSN. Specify `--input`, `--grid-um` and `--max-iterations`. Stop at the first search check after N fine expansions. Count all work. Do not write a session. |
 | `--self-check` | off | Compare the routing data in memory with a new calculation. Show counts on stderr and in the JSON report. A difference stops the final write. |
 | `--yield-stop-exp N` | 40000000 | With `--no-wide-batch`, set the maximum expansions per conflict removed over four passes, from pass 10. Use 0 to disable this stop. |
 | `--protect-nets LIST` | | Protect nets from routing, removal and plane assignment. Use comma-separated patterns or `@FILE`. With `--pcb-in`, the router also normalizes other wires. |
