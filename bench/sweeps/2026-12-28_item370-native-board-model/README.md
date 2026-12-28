@@ -3,22 +3,28 @@
 28 December 2026. **PC in use.** Functional checks on `ub-1` with KiCad CLI
 10.0.9 and pcbnew 10.0.9-10.0.9~ubuntu26.04.1. No speed claim.
 
-**The count gate is open.** KiCad found zero new DRC violations on all
-29 boards in both jobs. The native verifier found no violations.
-Sixteen boards gave the same routed count. Eight gained connections
-and five lost connections. A gain on one board cannot offset a loss
-on another.
+**All 29 boards met the count and DRC requirements.** Native routing
+matched DSN on 19 boards and gained connections on ten. No board lost
+a connection against DSN. KiCad found zero new DRC violations in each
+of the three outputs on each board. The native verifier found no issues.
 
 | Suite | DSN | Native | Change |
 |---|---:|---:|---:|
-| 8 KiCad demos | 2,805 / 2,835 | 2,800 / 2,835 | −5 |
-| 21 KRT boards | 3,924 / 4,688 | 4,015 / 4,688 | +91 |
-| Both suites | 6,729 / 7,523 | 6,815 / 7,523 | +86 |
+| 8 KiCad demos | 2,805 / 2,835 | 2,808 / 2,835 | +3 |
+| 21 KRT boards | 3,924 / 4,688 | 3,958 / 4,688 | +34 |
+| Both suites | 6,729 / 7,523 | 6,766 / 7,523 | +37 |
 
-The losses were on `video` (6), `glasgow_revC` (3),
-`kit-dev-coldfire-xilinx_5213` (1), `fb_t2q_human` (1) and `tigard` (1).
-The router itself counted 6,926 of 7,635 connections on native input and
-6,841 of 7,635 on DSN input.
+The router counted 6,878 of 7,635 on native input and 6,841 of 7,635
+on DSN input. The direct board and imported native session gave the same
+KiCad count on every board.
+
+**Trade-off against the previous native model.** The previous run gave
+6,815 of 7,523. The new model lost 57 on `haasoscope_pro_max_test`
+(394 to 337), nine on `ulx3s` (703 to 694), three on
+`rp2350_fpga_eensy_prePlane` (189 to 186) and one on `StickHub`
+(224 to 223). Each still beat DSN. The new land geometry changes
+the terminal choices and can change the routes of other nets. The
+comparison does not isolate each lost connection.
 
 [comparison.csv](comparison.csv) gives the two counts for every board.
 The first pair uses KiCad connectivity after import. The second pair
@@ -30,42 +36,70 @@ connection count, separate from the DRC count.
 
 ## What ran
 
-The DSN job used the pre-assembly build at `fe4ce790f` (GCC 15). Native
-runs used GCC 13 and the same base. The model changed during the first
-pass. The comparison of input models used the final code at `fb4a1758b`.
-Both used 12 threads and ordinary pages. The jobs ran in series on a shared
-machine. The times have no use for a speed comparison.
+The base was Merge Train 25 at `0762b4f8baace06386a788b1ba954ac56566fe19`.
+The DSN job used GCC 13.4.0. The native job used GCC 15.2.0 with the
+reader in this commit. Both builds used `-O3 -Werror -ffp-contract=off`.
+Each job used 12 threads and ordinary pages. The jobs ran in series on
+a shared machine.
 
-* The benchmark stripped tracks and pours and added temporary polygons for
-  graphics. Both inputs came from the same KiCad 10.0.9 preparation process.
-  The two sets of stripped files matched after removal of UUID
-  differences and sorting of temporary graphic zones. The companion
-  project and rule files matched byte for byte where present.
-* A standalone driver called `load_native_board_for_routing` on the board
-  and read the companion files when present. It passed `model.options()`
-  to `route_board` and `verify_routes`. It wrote both a session and a native
-  board. It did not open a DSN. The command-line dispatch for a job with only
-  `--pcb-in` belongs to merge assembly and was outside this check.
-* The native scores use the board from `write_routed_kicad_pcb`. The DSN
-  scores use the imported session. Both use the same KiCad checks, with
-  temporary zones removed. KiCad also imported the 29 native sessions.
-  Their routed counts matched the native board counts and no import added
-  a violation. The corrected `flat_hierarchy` session came from the same
-  model built with MSVC on Windows. KiCad on `ub-1` checked that session
-  and its board (127 of 127 on both). The CSV uses the Linux native board
-  run for all 29 boards.
-* The first pass found a clearance error on a copper graphic on U2 of
-  `esp_prog`. Temporary graphic zones now require copper clearance.
-  KiCad also skipped session tracks on layers with user names. The model
-  now uses those names in sessions. The zero-clearance project on
-  `pic_programmer` still needs obstacles for its seven round mounting holes.
-  The affected boards ran again after the fixes. The final pass
-  on `rp2350_fpga_eensy_prePlane` used the footprint rules and gave
-  189 of 227. The table uses the last run of each board.
-* A separate load check used all 29 original boards with the existing
-  copper. That check established that the reader accepts them. It did not
-  route them. The tests check retained tracks, arcs, vias, locks, cutouts,
-  planes, custom pads and clearance at an unplated slot.
+* The benchmark stripped tracks and pours. It added temporary polygons for
+  graphics. Both jobs used the same prepared boards and companion files.
+* The native driver called `load_native_board_for_routing` with only the
+  PCB path. It passed `model.options()` to `route_board` and `verify_routes`.
+  It wrote a session and a native board. It opened no DSN. Only a separate
+  process read both models for comparison. This tests the library path.
+  The command-line dispatch belongs to merge assembly.
+* KiCad checked the imported DSN session, the native board and the imported
+  native session against the stripped board. The round-trip tool removed
+  temporary zones before the checks. The `ses_*` columns give the results
+  for the imported native session.
+
+## What changed on the five boards
+
+| Board | DSN | Previous native | New native |
+|---|---:|---:|---:|
+| `video` | 1,434 / 1,458 | 1,428 / 1,458 | 1,436 / 1,458 |
+| `glasgow_revC` | 739 / 811 | 736 / 811 | 742 / 811 |
+| `kit-dev-coldfire-xilinx_5213` | 534 / 534 | 533 / 534 | 534 / 534 |
+| `fb_t2q_human` | 118 / 139 | 117 / 139 | 118 / 139 |
+| `tigard` | 290 / 290 | 289 / 290 | 290 / 290 |
+
+**Rounded pads.** The previous model used two bars and four disks for
+one land. The grid requires a single shape for some surface-mount pad
+terminals and escape sites. The new model uses a single outside contour
+per land. At the maximum corner ratio it uses a circle or a capsule.
+The contour uses KiCad's full-circle segment count with a nominal
+1 µm error. The first and last chords meet the straight sides. The pad
+retains its specified width, height, offset and rotation.
+
+**Tigard.** An isolated check on Windows replaced only the rounded pads
+of the resistor networks with the DSN shapes. The count rose from 310 to
+311 of 311 in the router. Replacing only the Y coordinates of the resistor pad
+side endpoints also recovered that connection. For example, on a 500 × 300 µm
+land of RN2, KiCad exported one horizontal side from (−182.384, 149.999)
+to (182.385, 150) µm relative to the pad centre. The native model keeps
+the full 150 µm half-height at both ends. With finer corner chords it
+closed the last connection without copying the 1 nm slope.
+
+**Glasgow.** U1 has eight mask lines, 25 rings and four filled polygons.
+The temporary zones do not store the exposed net. All 37 openings expose
+GND alone. A diagnostic that changed only the temporary zones to the DSN
+mask obstacles raised the router count from 802 to 807 of 879. The new
+reader gets each owner and gap from the native rule engine. It matches
+the layer and outline and uses each opening once. The match accounts
+for reversed polygons and the bridge across a ring. The original zone
+polygon stays in the model. A zone stays closed if there is no sole
+owner, if the outline does not match or if vias on the face are untented.
+The two actual rule areas are separate.
+
+On these five boards, the via diameters, drills and spans agreed. Pad
+order within each net agreed. DSN groups pads by image, which can change
+their order across the whole board. Some equal-axis ovals are circles
+in one model and zero-length capsules in the other. The geometry is the
+same. Only `fb_t2q_human` had different net indices among the five.
+Glasgow had 16 small differences in pin coordinates. The four Tigard
+custom pads kept their native primitives. Changing those pads alone
+did not recover the lost connection.
 
 ## How to read the model differences
 
@@ -90,8 +124,6 @@ planes and no retained tracks or vias.
   copper centre. The smaller differences above 0.00001 µm come from
   coordinate rounding during export and placement.
 * `roundrect` and `custom` count source pad records, including apertures.
-  The native model uses bars and circles for rounded rectangles. DSN uses
-  chords. The router has some tests for a single copper shape on a pad.
   Native custom pads keep the anchor and primitives. DSN can add a polygon
   to the pad clearance records (`dsn_custom_outlines`). The native reader
   needs no such record to keep a concave outline.
@@ -104,40 +136,28 @@ planes and no retained tracks or vias.
   cutouts in the keepout list. On `rp2350_fpga_eensy_prePlane`, one
   via restriction is in the footprint. Native routing compiles it
   into the rule engine. DSN includes it in the image keepouts.
-* `dsn_masks` counts obstacles with mask rules. The DSN exporter can
-  include the owner net, a mask gap and permission for one net to use
-  an opening. The temporary polygons in a saved board do not carry
-  these attributes. The native path treats them as closed obstacles.
-  On a bare board, the reader uses a conservative box for plain KiCad
-  stroke text on copper and emits a warning.
-
-## Check of the rounded pads
-
-A separate diagnostic on Windows (MSVC, PC in use) changed just the pad
-copper of the native model. It copied a DSN pad's shapes when the reference,
-pin and position matched and the native pad had the rounded rectangle's
-bars and disks. It used no DSN data in the native counts above.
-
-| Board | Native | With DSN pad shapes | Pads changed | DSN job |
-|---|---:|---:|---:|---:|
-| kit-dev-coldfire-xilinx_5213 | 533 / 534 | 534 / 534 | 535 | 534 / 534 |
-| fb_t2q_fresh | 118 / 139 | 115 / 139 | 36 | 115 / 139 |
-
-The internal verifier reported zero issues in all four diagnostic runs.
-The two native sessions matched the Linux sessions byte for byte.
-This isolates a cause on these two boards. It does not assign a cause to
-each of the other eleven routed-count differences. The model keeps the
-native copper. A follow-up needs to distinguish a pad on one layer from
-a pad with one shape in the router, then check all boards again. Until
-the counts agree, keep Item 370 open.
+* `dsn_masks` and `native_masks` count obstacles with mask rules. The
+  remaining temporary zones keep full copper clearance. This includes
+  copper graphics such as the one on U2 of `esp_prog`. For a bare board,
+  the reader uses a conservative box for plain KiCad stroke text on
+  copper and emits a warning.
 
 ## DSN checks
 
-The golden tests passed. `ci_regression.py` and `determinism.py` passed
-on the five small demos and three rule variants. The five demo sessions
-matched the pre-assembly sessions byte for byte. The reference job on
-all eight demos also passed the full regression baselines. There was no
-second DSN run of all 29 boards to compare session bytes.
+The golden sessions and the full demo regression gate passed. The
+GCC 13 CLI binaries before and after the change matched byte for byte
+(SHA-256 `3c0f4cf2763b843fd7bf36e0a3cc9f7218426d157728f376e4cb2126cd787950`).
+All 29 DSN sessions matched the previous pre-assembly run at `fe4ce790f`
+byte for byte. The five small demos and three rule variants also passed
+`ci_regression.py` and `determinism.py`.
+
+The GCC 13 build passed all 43 tests selected by
+`[native_board],[board_input],[golden]`. The focused GCC 15 and
+Clang 21 builds passed all 42 tests in the three test files. Clang
+covered 116 of 118 changed executable lines in the native reader
+(98.3%). Clang-tidy 18.1.8 reported no project warnings. MSVC built
+the core, the native test object and the comparison driver with
+`/W4 /WX`.
 
 ## Repeat the check
 
@@ -154,11 +174,12 @@ python3 tools/bench.py --router "$BASE" --demos --out "$WORK/demos" \
   --json "$WORK/demos.json" --timeout 7200 -- --threads 12
 python3 tools/bench.py --router "$BASE" --boards bench/corpus/krt --out "$WORK/krt" \
   --json "$WORK/krt.json" --timeout 7200 -- --threads 12
-g++-13 -std=c++20 -O3 -Werror -ffp-contract=off -Iinclude "$S/compare.cpp" \
+g++-15 -std=c++20 -O3 -Werror -ffp-contract=off -Iinclude "$S/compare.cpp" \
   "$BUILD/libkr_core.a" -lpthread -o "$WORK/compare"
 python3 "$S/compare.py" "$WORK/compare" "$WORK"
 ```
 
-The repeat script writes the CSV before it exits with an error on a count
-difference or a new violation. It uses the stripped board from each DSN
-job, so only one preparation pass is necessary.
+The script writes the CSV before it checks the results. It fails on
+any lost connection in either count, a changed total, a difference
+between the native board and its imported session, a verifier issue
+or a new DRC violation. A gain on another board cannot offset a loss.

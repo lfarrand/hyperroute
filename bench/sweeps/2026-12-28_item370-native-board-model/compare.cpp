@@ -40,6 +40,8 @@ void compare(const NativeBoardModel& m, const Board& d) {
         }
     }
     for (const auto& k : d.keepouts) masks += k.kind == Keepout::Kind::Mask;
+    const auto native_masks = std::count_if(b.keepouts.begin(), b.keepouts.end(),
+                                            [](const auto& k) { return k.kind == Keepout::Kind::Mask; });
     for (const auto& pc : d.pad_clearances) outlines += pc.uuid.starts_with("HR_OUTLINE_V1_");
     for (std::size_t i = 0; i < d.nets.size(); ++i) {
         const auto& n = d.nets[i];
@@ -82,12 +84,14 @@ void compare(const NativeBoardModel& m, const Board& d) {
         if (b.layers[i].name != d.layers[i].name) throw std::runtime_error("Different layer names");
     std::cout << "layers,nets,via_types,cutouts,dsn_edge_points,native_edge_points,dsn_pads,native_pads,"
                  "dsn_keepouts,native_keepouts,dsn_pad_rules,native_pad_rules,dsn_custom_outlines,dsn_masks,"
-                 "roundrect,custom,npth,net_rule_diffs,net_pad_count_diffs,net_index_diffs,offset_pins,rounded_pins\n"
+                 "native_masks,roundrect,custom,npth,net_rule_diffs,net_pad_count_diffs,net_index_diffs,"
+                 "offset_pins,rounded_pins\n"
               << b.layers.size() << ',' << b.nets.size() << ',' << b.vias.size() << ',' << b.cutouts.size()
               << ',' << d.boundaries.at(0).size() << ',' << b.boundaries.at(0).size()
               << ',' << d.pads.size() << ',' << b.pads.size() << ',' << d.keepouts.size() << ',' << b.keepouts.size()
               << ',' << d.pad_clearances.size() << ',' << b.pad_clearances.size() << ',' << outlines << ',' << masks
-              << ',' << roundrect << ',' << custom << ',' << npth << ',' << rules << ',' << pins << ',' << order
+              << ',' << native_masks << ',' << roundrect << ',' << custom << ',' << npth << ',' << rules
+              << ',' << pins << ',' << order
               << ',' << offset << ',' << rounded << '\n';
 }
 }  // namespace

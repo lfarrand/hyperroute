@@ -7,12 +7,14 @@
 #include "kr/placement_io.hpp"
 #include "kr/text_collision_audit.hpp"
 #include "obstacles.hpp"
+#include "strict_json.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <numbers>
 #include <set>
 #include <stdexcept>
 
@@ -141,6 +143,42 @@ const KiCadSExpr* land_on(const KiCadSExpr& stack, const Board& b, int layer) {
     return match;
 }
 
+// A land needs one outline. The grid uses it to find SMD terminals and
+// escape sites. Separate bars and disks would look like a compound pad.
+Shape rounded_land(const KiCadPad& p) {
+    const double r = std::min(p.size_um.x, p.size_um.y) * *p.roundrect_rratio;
+    const Vec2 center = p.position_um + rotate(p.drill_offset_um, -p.rotation_deg);
+    const double x = p.size_um.x / 2 - r, y = p.size_um.y / 2 - r;
+    auto world = [&](Vec2 a) { return center + rotate(a, -p.rotation_deg); };
+    if (x == 0 && y == 0) return Shape::circle(center, r);
+    if (x == 0 || y == 0) return Shape::capsule(world({-x, -y}), world({x, y}), r);
+
+    // KiCad selects a full-circle count, which need not divide by four.
+    // Centre the interior vertices on the diagonal of each corner. Clip
+    // the outer chords against the two sides to keep the specified box.
+    constexpr double pi = std::numbers::pi;
+    constexpr double error_um = 1;
+    const int count = r <= error_um ? 16 : static_cast<int>(std::clamp(
+        std::round(pi / std::acos(1 - error_um / r)), 16.0, static_cast<double>(kMaxArcChords)));
+    const int interior = (count - 1) / 4;
+    const double step = 2 * pi / count;
+    const double first = pi / 4 - (interior - 1) * step / 2;
+    const double outer = r / std::cos(step / 2);
+    const double end = (outer - r) / std::tan(first / 2);
+    std::vector<Vec2> ring;
+    for (int i = 0; i < 4; ++i) {
+        const Vec2 corner{i == 0 || i == 3 ? -x : x, i < 2 ? -y : y};
+        auto vertex = [&](Vec2 v) { ring.push_back(world(corner + rotate(v, 90.0 * i))); };
+        vertex({-r, -end});
+        for (int j = 0; j < interior; ++j) {
+            const double angle = first + step * j;
+            vertex({-outer * std::cos(angle), -outer * std::sin(angle)});
+        }
+        vertex({-end, -r});
+    }
+    return Shape::polygon(std::move(ring));
+}
+
 std::vector<Shape> pad_shapes(const KiCadPad& p, const KiCadSExpr& node, const Board& b, int layer) {
     if (const auto* stack = node.find("padstack")) {
         auto land = p;
@@ -156,15 +194,14 @@ std::vector<Shape> pad_shapes(const KiCadPad& p, const KiCadSExpr& node, const B
             !land.size_um.x || !land.size_um.y) return {};
         if (land.pad_shape == "roundrect" && land.roundrect_rratio && *land.roundrect_rratio > 0 &&
             *land.roundrect_rratio <= 0.5) {
-            std::vector<Shape> shapes;
-            const auto center = land.position_um + rotate(land.drill_offset_um, -land.rotation_deg);
-            const double radius = std::min(land.size_um.x, land.size_um.y) * *land.roundrect_rratio;
-            append_rounded_rect_shapes(center, land.size_um, radius, land.rotation_deg, shapes);
-            return shapes;
+            return {rounded_land(land)};
         }
         return detail::checked_pad_copper(land, nullptr);
     }
     if (p.pad_shape == "trapezoid") return {detail::trapezoid_pad_shape(p, &node)};
+    if (p.pad_shape == "roundrect" && !node.find("chamfer") && p.roundrect_rratio &&
+        *p.roundrect_rratio > 0 && *p.roundrect_rratio <= 0.5)
+        return {rounded_land(p)};
     return detail::checked_pad_copper(p, &node);
 }
 
@@ -275,11 +312,62 @@ void add_graphics(Board& b, const KiCadSExpr& parent, const KiCadFootprint* fp) 
     }
 }
 
-void add_areas(Board& b, const KiCadPcb& pcb, const PlacementBoard& layout) {
+// A temporary zone has no owner field. Compare the outline on KiCad's
+// nanometre grid. The exporter can reverse a polygon or change its start.
+bool matches_opening(const PlacementKeepout& area, const Shape& stroke) {
+    const auto& ring = area.outline_um;
+    constexpr double rounding = 0.002;
+    if (!area.cutouts_um.empty()) return false;
+    if (stroke.kind == Shape::Kind::Polygon) {
+        const auto& pts = stroke.pts;
+        if (pts.size() != ring.size() || !stroke.holes.empty()) return false;
+        auto same = [](Vec2 p, Vec2 q) { return norm(p - q) <= rounding; };
+        auto start = std::find_if(pts.begin(), pts.end(), [&](Vec2 p) { return same(p, ring.front()); });
+        if (start == pts.end()) return false;
+        const auto offset = static_cast<std::size_t>(start - pts.begin());
+        bool forward = true, reverse = true;
+        for (std::size_t i = 1; i < ring.size(); ++i) {
+            forward &= same(ring[i], pts[(offset + i) % pts.size()]);
+            reverse &= same(ring[i], pts[(offset + pts.size() - i) % pts.size()]);
+        }
+        return forward || reverse;
+    }
+
+    // Outer chords touch the stroke. A circular cutout uses inscribed
+    // chords. KiCad joins the two rings with a bridge in both directions.
+    const Vec2 end = stroke.kind == Shape::Kind::Circle ? stroke.a : stroke.b;
+    const double inner = stroke.holes.empty() ? 0 : stroke.holes.front().r;
+    if (point_in_polygon(stroke.a, ring) != (inner == 0) ||
+        point_in_polygon(end, ring) != (inner == 0)) return false;
+    int bridges = 0;
+    Vec2 prev = ring.back();
+    for (const auto p : ring) {
+        const bool inside = inner > 0 && std::abs(norm(p - stroke.a) - inner) <= rounding;
+        const bool was_inside = inner > 0 && std::abs(norm(prev - stroke.a) - inner) <= rounding;
+        if (inside != was_inside) {
+            ++bridges;
+        } else if (!inside) {
+            // A bridge can split a tangent before its point of contact.
+            // Test the supporting line of each outer chord.
+            const Vec2 edge = p - prev;
+            const double a = cross(edge, stroke.a - prev), b = cross(edge, end - prev);
+            const double length = norm(edge);
+            if (length == 0 || a * b < 0 ||
+                std::abs(std::min(std::abs(a), std::abs(b)) / length - stroke.r) > rounding ||
+                dist_point_segment(p, stroke.a, end) > stroke.r + 5 + rounding) return false;
+        }
+        prev = p;
+    }
+    return bridges == (inner > 0 ? 2 : 0);
+}
+
+void add_areas(Board& b, const KiCadPcb& pcb, const PlacementBoard& layout,
+               const std::vector<SolderMaskOpening>& openings) {
     if (std::none_of(layout.keepouts.begin(), layout.keepouts.end(), graphic_zone)) {
         add_graphics(b, pcb.root, nullptr);
         for (const auto& fp : pcb.footprints) add_graphics(b, pcb.root.items.at(fp.top_level_index), &fp);
     }
+    std::set<const SolderMaskOpening*> used;
     for (const auto& area : layout.keepouts) {
         if (!area.forbid_tracks && !area.forbid_vias) continue;
         if (area.outline_um.size() < 3 || area.layers.empty())
@@ -291,6 +379,22 @@ void add_areas(Board& b, const KiCadPcb& pcb, const PlacementBoard& layout) {
         if (!graphic_zone(area)) k.source = Keepout::Source::RuleArea;
         if (!area.forbid_tracks) k.kind = Keepout::Kind::Via;
         if (!area.forbid_vias) k.kind = Keepout::Kind::Wire;
+        // Only the sole exposed net can enter a mask opening. An untented
+        // via needs a separate web check. Keep that zone closed.
+        if (graphic_zone(area) && area.layers.size() == 1 && k.kind == Keepout::Kind::All) {
+            for (const auto& opening : openings) {
+                const auto tent = opening.copper_layer == "F.Cu" ? pcb.via_defaults.tent_front
+                                                                  : pcb.via_defaults.tent_back;
+                if (tent != ViaFeature::Yes || opening.copper_layer != area.layers.front() ||
+                    opening.allowed_net_name.empty() || used.contains(&opening) ||
+                    !matches_opening(area, opening.shape)) continue;
+                used.insert(&opening);
+                k.kind = Keepout::Kind::Mask;
+                k.allowed_net = b.net_index(opening.allowed_net_name);
+                k.clearance = k.via_clearance = opening.mask_clearance_um;
+                break;
+            }
+        }
         k.shape = up(Shape::polygon(area.outline_um, area.cutouts_um));
         for (const auto& layer : area.layers) {
             k.layer = b.layer_index(layer);
@@ -396,7 +500,8 @@ RouterOptions NativeBoardModel::options() const & {
     return opt;
 }
 
-NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRules rules, std::string dru_text) {
+namespace {
+NativeBoardModel build_model(BoardInput input, KiCadDesignRules rules, std::string dru_text, double mask_gap) {
     NativeBoardModel model{std::move(input.board), std::get<KiCadPcb>(std::move(input.records)),
                            std::move(rules), std::nullopt};
     auto& b = model.board;
@@ -416,30 +521,60 @@ NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRule
     add_nets(b, pcb, model.rules);
     add_pads(b, pcb, model.options().hole_clearance_um);
     b.warnings = model.rules.warnings;
-    add_areas(b, pcb, layout);
-    add_kept_copper(b, pcb);
     const bool footprint_zones = std::any_of(pcb.footprints.begin(), pcb.footprints.end(), [&](const auto& fp) {
         return pcb.root.items.at(fp.top_level_index).find("zone") != nullptr;
     });
-    if (!dru_text.empty() || !model.rules.custom_rules.empty() || footprint_zones) {
+    const bool use_rules = !dru_text.empty() || !model.rules.custom_rules.empty() || footprint_zones;
+    const bool temporary = std::any_of(layout.keepouts.begin(), layout.keepouts.end(), graphic_zone);
+    if (use_rules || temporary) {
         DruEngineConfig config;
         config.raw_dru_text = std::move(dru_text);
+        config.solder_mask_to_copper_clearance_um = mask_gap;
         auto& engine = model.engine.emplace(DruRuleEngine::compile(pcb, model.rules, config));
         if (!engine.ok()) throw std::invalid_argument("preflight.rules: " + engine.errors().front());
         for (const auto& warning : engine.warnings()) b.warnings.push_back(warning);
     }
+    if (model.engine) add_areas(b, pcb, layout, model.engine->solder_mask_openings());
+    else add_areas(b, pcb, layout, {});
+    // The temporary zones are already in Board. Do not apply them again
+    // as ordinary rule areas when we needed only the aperture owners.
+    if (!use_rules) model.engine.reset();
+    add_kept_copper(b, pcb);
     const auto opt = model.options();
     detail::apply_native_pad_clearances(b, pcb, opt.hole_clearance_um, opt.min_clearance_um);
     session_layers(b, pcb);
     return model;
 }
 
+// KiCadBoardRules does not carry the mask gap. Read the same field as
+// DruRuleEngine::compile_from_files without opening the PCB a second time.
+double project_mask_gap(std::string_view project) {
+    detail::JsonValue root;
+    std::string error;
+    if (!detail::StrictJsonParser(project).parse(root, error))
+        throw std::invalid_argument("preflight.rules: " + error);
+    const auto* value = &root;
+    for (const auto* key : {"board", "design_settings", "rules", "solder_mask_to_copper_clearance"}) {
+        auto it = value->obj_val.find(key);
+        if (it == value->obj_val.end()) return 0;
+        value = &it->second;
+    }
+    return std::max(0.0, value->num_val * 1000);
+}
+}  // namespace
+
+NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRules rules, std::string dru_text) {
+    return build_model(std::move(input), std::move(rules), std::move(dru_text), 0);
+}
+
 NativeBoardModel load_native_board_for_routing(const std::string& pcb_path) {
     auto input = read_kicad_input(read_file(pcb_path), pcb_path);
     KiCadDesignRules rules;
+    double mask_gap = 0;
     auto& sources = input.board.input->supplements;
     if (const auto project = load_companion_project(pcb_path)) {
         rules = parse_kicad_project_rules(*project);
+        mask_gap = project_mask_gap(*project);
         sources.push_back({std::filesystem::path(pcb_path).replace_extension(".kicad_pro").string(),
                            input_sha256(*project), "project rules"});
     }
@@ -449,7 +584,7 @@ NativeBoardModel load_native_board_for_routing(const std::string& pcb_path) {
         sources.push_back({std::filesystem::path(pcb_path).replace_extension(".kicad_dru").string(),
                            input_sha256(dru), "custom rules"});
     }
-    return make_native_board_for_routing(std::move(input), std::move(rules), std::move(dru));
+    return build_model(std::move(input), std::move(rules), std::move(dru), mask_gap);
 }
 
 }  // namespace kr

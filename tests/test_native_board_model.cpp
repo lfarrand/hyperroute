@@ -42,7 +42,7 @@ TEST_CASE("Native routing writes a session and a KiCad board without DSN input",
     const auto model = make_native_board_for_routing(input(edge + terminals));
     REQUIRE(model.board.pads.size() == 2);
     CHECK(model.board.pads.front().pos.y == -8000);
-    CHECK(model.board.pads.front().copper.size() == 6);
+    CHECK(model.board.pads.front().copper.size() == 1);
     const auto result = route(model);
     std::ostringstream ses;
     write_ses(ses, model.board, result, "native", model.board.name);
@@ -51,6 +51,39 @@ TEST_CASE("Native routing writes a session and a KiCad board without DSN input",
     REQUIRE_FALSE(output.segments.empty());
     CHECK(output.segments.front().net_name == "SIG");
     CHECK(output.segments.front().start_um.y > 0);
+}
+
+TEST_CASE("A native rounded land has one outside contour on the pad axes", "[native_board]") {
+    const auto model = make_native_board_for_routing(input(edge + R"(
+      (footprint P (at 8 8) (layer F.Cu)
+        (pad 1 smd roundrect (at 0 0 90) (size 1.7 2.4) (roundrect_rratio 0.25)
+          (drill 0 (offset 0.25 0)) (layers F.Cu))
+        (pad 2 smd roundrect (at 2 0) (size 1 1) (roundrect_rratio 0.5) (layers F.Cu))
+        (pad 3 smd roundrect (at 4 0) (size 1 2) (roundrect_rratio 0.5) (layers F.Cu))))"));
+    const auto& pads = model.board.pads;
+    REQUIRE(pads.size() == 3);
+    REQUIRE(pads[0].copper.size() == 1);
+    const auto& shape = pads[0].copper.front().shape;
+    REQUIRE(shape.kind == Shape::Kind::Polygon);
+    const auto box = shape.bbox();
+    CHECK(box.x0 == 6800);
+    CHECK(box.x1 == 9200);
+    CHECK(box.y0 == -8600);
+    CHECK(box.y1 == -6900);
+    // Each corner disk must fit. No chord can cross its interior.
+    for (double x : {7225.0, 8775.0}) {
+        for (double y : {-8175.0, -7325.0}) {
+            CHECK(point_in_polygon({x, y}, shape.pts));
+            auto prev = shape.pts.back();
+            for (auto p : shape.pts) {
+                CHECK(dist_point_segment({x, y}, prev, p) >= 425 - kZeroGap);
+                prev = p;
+            }
+        }
+    }
+    CHECK_FALSE(point_in_shape({6801, -8599}, shape));
+    CHECK(pads[1].copper.at(0).shape.kind == Shape::Kind::Circle);
+    CHECK(pads[2].copper.at(0).shape.kind == Shape::Kind::Capsule);
 }
 
 TEST_CASE("Native routing refuses a missing or incomplete outline", "[native_board]") {
@@ -270,6 +303,70 @@ TEST_CASE("Copper graphics require net clearance even inside a temporary zone", 
     CHECK(model.board.keepouts[1].source == Keepout::Source::RuleArea);
 }
 
+TEST_CASE("Only the exposed net can enter a matched temporary mask stroke", "[native_board]") {
+    const std::string stroke = R"(
+      (gr_line (start 4 8) (end 5 8) (stroke (width 0.02) (type default)) (layer F.Mask))
+      (zone (uuid abc) (name "kr_tmp_keepout:abc") (layer F.Cu)
+        (keepout (tracks not_allowed) (vias not_allowed))
+        (polygon (pts (xy 3.99 7.995858) (xy 3.995858 7.99) (xy 5.004142 7.99) (xy 5.01 7.995858)
+                      (xy 5.01 8.004142) (xy 5.004142 8.01) (xy 3.995858 8.01) (xy 3.99 8.004142)))))";
+    const auto model = make_native_board_for_routing(input(
+        edge + "(setup (solder_mask_to_copper_clearance 0.035))" + terminals + stroke));
+    REQUIRE(model.board.keepouts.size() == 1);
+    const auto& k = model.board.keepouts.front();
+    CHECK(k.kind == Keepout::Kind::Mask);
+    CHECK(k.allowed_net == model.board.net_index("SIG"));
+    CHECK(k.clearance == 35);
+    CHECK(k.via_clearance == 35);
+    CHECK_FALSE(model.engine);
+    route(model);
+
+    auto closed = [&](const std::string& records) {
+        const auto m = make_native_board_for_routing(input(edge + terminals + records));
+        REQUIRE(m.board.keepouts.size() == 1);
+        CHECK(m.board.keepouts.front().kind == Keepout::Kind::All);
+        CHECK(m.board.keepouts.front().allowed_net == -1);
+    };
+    closed("(setup (tenting back))" + stroke);
+    closed("(net 2 OTHER) (segment (start 5 8) (end 6 8) (width 0.2) (layer F.Cu) (net 2))" + stroke);
+    auto other = stroke;
+    other.replace(other.find("F.Mask"), 6, "B.Mask");
+    closed(other);
+    other = stroke;
+    other.replace(other.find("3.99 "), 4, "3.89");
+    closed(other);
+}
+
+TEST_CASE("A mask polygon can change its start and winding but cannot grant access twice", "[native_board]") {
+    const auto model = make_native_board_for_routing(input(edge + terminals + R"(
+      (gr_poly (pts (xy 4 7) (xy 6 7) (xy 6 9) (xy 4 9)) (width 0) (fill yes) (layer F.Mask))
+      (zone (uuid x) (name "kr_tmp_keepout:x") (layer F.Cu)
+        (keepout (tracks not_allowed) (vias not_allowed))
+        (polygon (pts (xy 6 9) (xy 6 7) (xy 4 7) (xy 4 9))))
+      (zone (uuid y) (name "kr_tmp_keepout:y") (layer F.Cu)
+        (keepout (tracks not_allowed) (vias not_allowed))
+        (polygon (pts (xy 4 7) (xy 6 7) (xy 6 9) (xy 4 9)))))"));
+    REQUIRE(model.board.keepouts.size() == 2);
+    CHECK(model.board.keepouts[0].kind == Keepout::Kind::Mask);
+    CHECK(model.board.keepouts[1].kind == Keepout::Kind::All);
+}
+
+TEST_CASE("A ring on the mask has a bridge across the temporary polygon", "[native_board]") {
+    const auto model = make_native_board_for_routing(input(edge + terminals + R"(
+      (gr_circle (center 4 8) (end 4.008 8) (stroke (width 0.004) (type default)) (fill no) (layer F.Mask))
+      (zone (uuid ring) (name "kr_tmp_keepout:ring") (layer F.Cu)
+        (keepout (tracks not_allowed) (vias not_allowed))
+        (polygon (pts (xy 3.99 7.995858) (xy 3.995858 7.99) (xy 4.004142 7.99) (xy 4.01 7.995858)
+                      (xy 4.01 8.004142) (xy 4.004142 8.01) (xy 3.995858 8.01) (xy 3.99 8.004142)
+                      (xy 3.99 8.002) (xy 3.994 8) (xy 4 8.006) (xy 4.006 8) (xy 4 7.994)
+                      (xy 3.994 8) (xy 3.99 8.002)))))"));
+    REQUIRE(model.board.keepouts.size() == 1);
+    const auto& k = model.board.keepouts.front();
+    CHECK(k.kind == Keepout::Kind::Mask);
+    CHECK(k.allowed_net == model.board.net_index("SIG"));
+    CHECK_FALSE(point_in_shape({4000, -8000}, k.shape));
+}
+
 TEST_CASE("Native copper drawings and a zone with no net are obstacles", "[native_board]") {
     const auto model = make_native_board_for_routing(input(edge + R"(
       (gr_line (start 1 5) (end 8 5) (width 0.4) (layer B.Cu))
@@ -325,11 +422,13 @@ TEST_CASE("Native padstack uses different shapes on inner and outer layers", "[n
     CHECK(b.layers[1].power);
     REQUIRE(b.pads.size() == 1);
     const auto& copper = b.pads[0].copper;
-    REQUIRE(copper.size() == 6);
+    REQUIRE(copper.size() == 4);
     CHECK(copper[0].shape.r == 500);
     CHECK(copper[1].shape.bbox().x1 == 6200);
     CHECK(copper[2].shape.kind == Shape::Kind::Capsule);
-    CHECK(copper[3].shape.r == 400);
+    CHECK(copper[3].shape.kind == Shape::Kind::Polygon);
+    CHECK(copper[3].shape.bbox().x1 == 6000);
+    CHECK_FALSE(point_in_shape({5999, -5999}, copper[3].shape));
     REQUIRE(b.fixed_vias.size() == 1);
     CHECK(b.fixed_vias[0].kind == ViaKind::Micro);
     CHECK(b.fixed_vias[0].layer_from == 0);

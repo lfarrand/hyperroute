@@ -20,7 +20,12 @@ def native(driver, pcb, dest):
     before = rt.drc(str(pcb), str(dest / (pcb.stem + ".before.json")))
     after = rt.drc(str(output), str(dest / (pcb.stem + ".after.json")))
     score, _ = rt.scored(str(pcb), str(output), False, False)
-    return dict(board=pcb.stem, router=counts, score=score, new=rt.new_violations(after, before))
+    session = dest / "imported" / pcb.name
+    rt.import_ses(str(pcb), str(output.with_suffix(".ses")), str(session))
+    imported = rt.drc(str(session), str(session.with_suffix(".drc.json")))
+    ses_score, _ = rt.scored(str(pcb), str(session), False, False)
+    return dict(board=pcb.stem, router=counts, score=score, new=rt.new_violations(after, before),
+                ses_score=ses_score, ses_new=rt.new_violations(imported, before))
 
 
 def row(driver, pcb, suite, job, run):
@@ -34,6 +39,8 @@ def row(driver, pcb, suite, job, run):
                 dsn_routed=job["score"]["routed"], dsn_total=job["score"]["connections"],
                 native_routed=run["score"]["routed"], native_total=run["score"]["connections"],
                 dsn_new_drc=len(job["new_violations"]), native_new_drc=len(run["new"]),
+                ses_routed=run["ses_score"]["routed"], ses_total=run["ses_score"]["connections"],
+                ses_new_drc=len(run["ses_new"]),
                 dsn_router_routed=job["router"]["connections_routed"],
                 dsn_router_total=job["router"]["connections"],
                 native_router_routed=routed, native_router_total=total,
@@ -48,6 +55,7 @@ def main():
     driver = args.driver.resolve()
     dest = args.work / "native"
     dest.mkdir()
+    (dest / "imported").mkdir()
     print(pcbnew.GetBuildVersion(), flush=True)
     rows = []
     for suite, size in (("demos", 8), ("krt", 21)):
@@ -60,13 +68,15 @@ def main():
             run = native(driver, pcb, dest)
             (dest / (pcb.stem + ".json")).write_text(json.dumps(run, indent=2), encoding="utf-8")
             rows.append(row(driver, pcb, suite, job, run))
+            print(run["router"], run["score"]["routed"], run["new"], run["ses_new"], flush=True)
     with (args.work / "comparison.csv").open("w", newline="", encoding="utf-8") as out:
         writer = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     if any(r["native_verifier_issues"] or r["native_new_drc"] or r["dsn_new_drc"] or
-           r["native_routed"] != r["dsn_routed"] or r["native_total"] != r["dsn_total"] or
-           r["native_router_routed"] != r["dsn_router_routed"] or
+           r["ses_new_drc"] or r["ses_routed"] != r["native_routed"] or r["ses_total"] != r["native_total"] or
+           r["native_routed"] < r["dsn_routed"] or r["native_total"] != r["dsn_total"] or
+           r["native_router_routed"] < r["dsn_router_routed"] or
            r["native_router_total"] != r["dsn_router_total"] for r in rows):
         raise SystemExit("At least one board failed the gate. See comparison.csv.")
 
