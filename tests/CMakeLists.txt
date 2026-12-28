@@ -20,6 +20,7 @@ add_executable(kr_tests
   test_fdtd_accel.cpp
   test_fdtd_port.cpp
   test_fdtd_uncertainty.cpp
+  test_fdtd_multiport_tdr.cpp
   test_kicad_pcb.cpp
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp
