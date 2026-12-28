@@ -48,6 +48,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
+| `escape_site_density` | Item 551. `include/kr/escape_site_density.hpp` and `src/escape_site_density.cpp` estimate the space for pad escapes. The trial uses a copy of the board. It does not reserve copper or change the placer or router defaults. |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
 | `router_session_daemon` | Editor session protocol and cache (`include/kr/router_session_daemon.hpp`, `src/router_session_daemon.cpp`). Each request starts a new router. Only the parsed DSN and compatible static obstacle maps survive. |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
@@ -427,6 +428,41 @@ The report identifies `footprint_flux` or `junction_pads`. Rises are relative to
 The ratio `margin_used` is the junction rise divided by the maximum junction temperature minus ambient.
 It is null without a positive available margin. The report gives heat flow in watts
 through the pads and the case. These values are simulation results. No measurement validates them.
+
+## Space for pad escape vias (item 551)
+
+Use `EscapeSiteDensity` for a trial on an unrouted board. Supply the source layer, target layer,
+reach and track demand in grid cells for each pad. Supply the hard pin distances for decoupling
+and termination. The trial rejects an initial distance above its limit. It checks both ends of
+each affected pair before it moves a part. Use translations of surface parts only. The caller
+must check the courtyards and keep holes and separate pad clearance shapes fixed.
+
+Each cell centre gives one sample for a track of the default width on each layer. The static
+checker tests the edge, holes, rule areas and fixed copper. A separate index holds pad copper.
+Each move updates only the tiles within clearance of the old or new pad bounds. The three
+penalties use the same samples.
+
+- For tracks, add the positive differences between demand and free cells on each layer.
+- For the pad allowance, add one cell to the source demand for each pad that needs a via
+  before the comparison.
+- For distinct sites, add one to the track penalty for each pad without a site. Match pads to
+  sites in the same tile. Check reach, drill pairs, each layer of the span and the target plane
+  windows. A via in a pad needs explicit permission. A pad on its plane needs no via.
+
+The estimate can miss a site between samples or in another tile. It can count a site behind
+a track barrier. Two different sites can be too close for both vias. The estimate does not
+test simultaneous routes. `evaluate()` routes each placement once with the same options for
+all three scores. It follows straight track segments from the pad to a via in reach that
+connects to the target layer. This measure excludes arcs and stacks of separate vias.
+The report identifies pads where the prediction and the route disagree.
+
+Run `kr_tests "[dense-escape-trial]"` for the two placements of 20, 200 and 1,000 small parts.
+The first placement keeps the sites under the parts. The second moves each part by 800 µm.
+The table shows all three penalties, access, blocked and unrouted groups, connections,
+violations, vias, length, maximum pin distance and prediction errors. Keep the term off
+unless a dense trial gains access or a clean connection. Reject a gain if another pad loses
+access, a net loses a connection, a limit fails, a violation occurs, or via count or length
+increases.
 
 ## Part rules in the placer (item 302)
 

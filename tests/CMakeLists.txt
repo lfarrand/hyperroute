@@ -211,6 +211,7 @@ add_executable(kr_tests
   test_assembler_gap_audit.cpp
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
+  test_escape_site_density.cpp
   test_gpu_mis.cpp
   test_gpu_capability.cpp
   test_gpu_bga_escape.cpp

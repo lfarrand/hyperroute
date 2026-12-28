@@ -185,6 +185,7 @@ add_library(kr_core STATIC
   src/wave_replay.cpp
   src/router_escape.cpp
   src/escape_lanes.cpp
+  src/escape_site_density.cpp
   src/clear_path_recovery.cpp
   src/gpu_bga_escape.cpp
   src/router_cleanup.cpp
