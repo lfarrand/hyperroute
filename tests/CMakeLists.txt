@@ -88,6 +88,7 @@ add_executable(kr_tests
   test_router_session_daemon.cpp
   test_manual_trace.cpp
   test_trace_drag.cpp
+  test_trace_via_insert.cpp
   test_ses_writer.cpp
   test_ses_import_compat.cpp
   test_cli.cpp

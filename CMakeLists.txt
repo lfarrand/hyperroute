@@ -199,6 +199,7 @@ add_library(kr_core STATIC
   src/existing.cpp
   src/manual_trace.cpp
   src/trace_drag.cpp
+  src/trace_via_insert.cpp
   src/verify.cpp
   src/smooth.cpp
   src/widen_kept.cpp

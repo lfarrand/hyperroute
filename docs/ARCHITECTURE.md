@@ -2353,6 +2353,15 @@ to pads, planes, vias and branches before it swaps the wire list. Cancel
 discards the preview. One undo restores the original list if the copper
 still agrees with the result. The default router does not use this command.
 
+**Via insertion during a trace** (`include/kr/trace_via_insert.hpp`,
+`src/trace_via_insert.cpp`). `TraceViaInsert` starts at the centre of a pad.
+Use `preview` for a straight or diagonal segment. Use `press_v` to show the
+via, the two layers and the width on each layer. A temporary `ManualTrace`
+checks the target layer at the via. A click adds the segment and the optional
+via to the draft. Use `preview_pad` to select the last pad. Only `accept`
+can apply the complete path. It checks the draft again before the CPU checks
+clearance and the pad connections. One Undo removes the complete path.
+
 **Incremental routing** (`--incremental`, on when the DSN has wiring; `src/existing.cpp` and
 `src/router_incremental.cpp`). Existing copper (the DSN's `wiring`) used to be only an obstacle,
 so every connection was routed again around it. Now:
