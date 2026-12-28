@@ -4,6 +4,7 @@
 """Unit and integration tests for Plan Item 147 (`tools/fab_output_check.py`)."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -19,6 +20,7 @@ if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
 
 import fab_output_check as foc  # noqa: E402
+import netlist_check as nc  # noqa: E402
 from fab_outline import board_draws  # noqa: E402
 from kicad_noswig import parse_sexpr  # noqa: E402
 
@@ -374,35 +376,74 @@ class TestIpcD356ParserAndGeometry(unittest.TestCase):
         self.assertFalse(foc.point_hits_hole(500.0, 250.0, slot, 3.0))
         self.assertFalse(foc.point_hits_hole(0.0, 0.0, {"start_um": [0, 0], "diameter_um": 0.0}, 3.0))
 
-    def test_second_checker_unavailable_disabled_and_mocked(self):
+    def test_second_checker_disabled_or_missing(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("shutil.which", return_value=None):
+            for mode in ("none", "auto", "klayout"):
+                result = foc.run_second_checker(tmp, mode=mode)
+                self.assertFalse(result["available"])
+                self.assertEqual(result["verdict"], "not_run")
+            self.assertEqual(foc.run_second_checker(tmp)["checked_binaries"], ["klayout", "pcb-rnd"])
+
+    @unittest.skipIf(os.name == "nt", "Uses a POSIX executable")
+    def test_version_only_binary_cannot_pass_a_clean_package(self):
         with tempfile.TemporaryDirectory() as tmp:
-            disabled = foc.run_second_checker(tmp, mode="none")
-            self.assertFalse(disabled["available"])
-            self.assertEqual(disabled["verdict"], "disabled")
+            gdir, ipc = _write_two_net_fixture(tmp)
+            binary = os.path.join(tmp, "version-only")
+            with open(binary, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho 'KLayout 0.29.0'\nexit 0\n")
+            os.chmod(binary, os.stat(binary).st_mode | stat.S_IEXEC)
+            result = foc.run_second_checker(gdir, klayout_bin=binary, ipcd356_path=ipc)
+            self.assertEqual(result["returncode"], 0)
+            self.assertEqual(result["verdict"], "unverified")
+            self.assertEqual(foc.run_second_checker(gdir, klayout_bin=binary)["verdict"], "not_run")
+            pcb = foc.run_second_checker(gdir, mode="pcb-rnd", pcbrnd_bin=binary, ipcd356_path=ipc)
+            self.assertTrue(pcb["available"])
+            self.assertEqual(pcb["verdict"], "not_run")
 
-            with mock.patch("shutil.which", return_value=None):
-                unavail = foc.run_second_checker(tmp, mode="auto")
-                self.assertFalse(unavail["available"])
-                self.assertEqual(unavail["verdict"], "unavailable")
-                self.assertEqual(unavail["checked_binaries"], ["klayout", "pcb-rnd"])
+    def test_second_checker_rejects_incomplete_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir, ipc = _write_two_net_fixture(tmp)
 
-            fake_kl = os.path.join(tmp, "fake_klayout")
-            fake_pr = os.path.join(tmp, "fake_pcbrnd")
-            for p, out in ((fake_kl, "KLayout 0.29.0"), (fake_pr, "pcb-rnd 3.1.4")):
-                with open(p, "w", encoding="utf-8", newline="\n") as f:
-                    f.write(f"#!/bin/sh\necho '{out}'\nexit 0\n")
-                os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
+            def incomplete(cmd):
+                self.assertIn("-r", cmd)
+                with open(os.path.join(os.path.dirname(cmd[-1]), "result.json"), "w") as f:
+                    f.write("{}")
+                return mock.Mock(returncode=0)
 
-            if os.name != "nt":
-                kl_res = foc.run_second_checker(tmp, mode="klayout", klayout_bin=fake_kl)
-                self.assertTrue(kl_res["available"])
-                self.assertEqual(kl_res["tool"], "klayout")
-                self.assertEqual(kl_res["verdict"], "pass")
+            for effect in (incomplete, OSError("cannot start KLayout")):
+                with mock.patch.object(foc, "_run_cmd", side_effect=effect):
+                    result = foc.run_second_checker(gdir, klayout_bin=__file__, ipcd356_path=ipc)
+                    self.assertEqual(result["verdict"], "unverified")
 
-                pr_res = foc.run_second_checker(tmp, mode="pcb-rnd", pcbrnd_bin=fake_pr)
-                self.assertTrue(pr_res["available"])
-                self.assertEqual(pr_res["tool"], "pcb-rnd")
-                self.assertEqual(pr_res["verdict"], "pass")
+    def test_klayout_reads_package_copper_and_ipc_points(self):
+        try:
+            kdb = nc.load_klayout()
+        except nc.CheckError as exc:
+            self.skipTest(str(exc))
+        for short in (False, True):
+            with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as work:
+                gdir, ipc = _write_two_net_fixture(tmp, short_bridge=short, use_gbrjob=short)
+                before = sorted(os.listdir(gdir))
+                row = nc.check_ipc_package(kdb, gdir, ipc, work)
+                self.assertEqual(sorted(os.listdir(gdir)), before)
+                self.assertEqual(row["test_points"], 6)
+                self.assertEqual(row["extracted_nets"], 1 if short else 2)
+                self.assertEqual(row["no_copper"], [])
+                self.assertEqual(row["opens"], [])
+                self.assertEqual([s["nets"] for s in row["shorts"]], [["SIG_A", "SIG_B"]] if short else [])
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as work:
+            gdir, ipc = _write_two_net_fixture(tmp, u2_2_spec=("N/C", "U2", "2"),
+                                               disconnect_sig_a_same_label=True)
+            row = nc.check_ipc_package(kdb, gdir, ipc, work)
+            self.assertEqual([o["net"] for o in row["opens"]], ["SIG_A"])
+            self.assertEqual(row["shorts"][0]["nets"], ["N/C U2-2", "SIG_B"])
+            gdir, ipc = _write_two_net_fixture(tmp, u2_2_access="A03")
+            with self.assertRaisesRegex(nc.CheckError, "invalid layer"):
+                nc.check_ipc_package(kdb, gdir, ipc, work)
+            with open(ipc, "w", encoding="utf-8") as f:
+                f.write("P  UNITS CUST 1\n999\n")
+            with self.assertRaisesRegex(nc.CheckError, "named IPC"):
+                nc.check_ipc_package(kdb, gdir, ipc, work)
 
 
 class TestFabOutputFiveFaults(unittest.TestCase):
@@ -410,6 +451,34 @@ class TestFabOutputFiveFaults(unittest.TestCase):
         self.hr = _find_hyperroute_for_tests()
         if not self.hr:
             self.skipTest("hyperroute binary not built")
+
+    def test_gerbonara_area_counts_overlaps_once_and_respects_clear_polarity(self):
+        if not all(importlib.util.find_spec(name) for name in ("gerbonara", "klayout")):
+            self.skipTest("Gerbonara and the KLayout Python module are required")
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "top.gbr"), "w", encoding="utf-8") as f:
+                # Two overlapping 2 mm squares cover 6 mm². Remove a 1 mm square.
+                f.write("%FSLAX46Y46*%\n%MOMM*%\n%ADD10R,2X2*%\n%ADD11R,1X1*%\n"
+                        "%LPD*%\nD10*\nX2000000Y2000000D03*\nX3000000Y2000000D03*\n"
+                        "%LPC*%\nD11*\nX2500000Y2000000D03*\nM02*\n")
+            state = {"layers": [{"path": "top.gbr", "role": "copper", "copper_index": 0}],
+                     "islands": [{"layer_index": 0, "area_um2": 5_000_000}]}
+            area = foc.run_gerbonara_area_check(tmp, state)
+            self.assertEqual(area["verdict"], "pass", area)
+            self.assertAlmostEqual(area["layers"][0]["gerbonara_area_mm2"], 5.0)
+
+    @unittest.skipUnless(shutil.which("klayout"), "KLayout executable not installed")
+    def test_second_checker_on_clean_and_shorted_gerbers(self):
+        for short in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                gdir, ipc = _write_two_net_fixture(tmp, short_bridge=short, use_gbrjob=short)
+                report = foc.check_fabrication_outputs(
+                    gerber_dir=gdir, ipcd356_path=ipc, hyperroute_bin=self.hr, second_checker_mode="klayout")
+                second = report["second_checker"]
+                self.assertEqual(second["verdict"], "fail" if short else "pass", second)
+                row = second["comparison"]
+                self.assertEqual(row["extracted_nets"], 1 if short else 2)
+                self.assertEqual([s["nets"] for s in row["shorts"]], [["SIG_A", "SIG_B"]] if short else [])
 
     def test_clean_two_net_fixture_passes_manifest_and_gbrjob(self):
         for use_gbrjob, cust in ((False, 1), (True, 0)):
@@ -846,6 +915,12 @@ class TestLiveKiCadDemoBoards(unittest.TestCase):
         self.assertGreater(rep["summary"]["ipc_pads"], 50)
         self.assertGreater(rep["summary"]["islands"], 10)
         self.assertIn("available", rep["second_checker"])
+        area = rep["gerbonara_check"]
+        if area["available"] and importlib.util.find_spec("klayout"):
+            self.assertGreaterEqual(len(area["layers"]), 2)
+            self.assertEqual(area["verdict"], "pass", area)
+        elif not area["available"]:
+            self.assertEqual(area["verdict"], "unavailable", area)
 
     def test_live_interf_u(self):
         self._run_demo("/usr/share/kicad/demos/interf_u/interf_u.kicad_pcb")

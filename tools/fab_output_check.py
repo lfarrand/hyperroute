@@ -13,7 +13,7 @@ This tool checks the fabrication files that a board house receives:
    strictly by physical coordinates and copper layer access.
 4. Report opens, shorts, unmatched test points, missing plated drills, registration
    issues, X2/X3 attribute label mismatches, and an optional second-opinion verdict
-   from `klayout` or `pcb-rnd` when installed on PATH.
+   from KLayout. A pcb-rnd installation alone cannot verify the netlist.
 5. Check the Gerber profile and cutouts. Compare them with the board within 1 um
    when a board or a version 2 release manifest is available.
 
@@ -43,6 +43,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 import importlib
 import importlib.util
+from itertools import groupby
 import json
 import math
 import os
@@ -1532,18 +1533,10 @@ def run_second_checker(
     mode: str = "auto",
     klayout_bin: str | None = None,
     pcbrnd_bin: str | None = None,
+    *,
+    ipcd356_path: str | None = None,
 ) -> dict[str, Any]:
-    """Run an optional second-opinion checker (`klayout` or `pcb-rnd`) if installed."""
-    if mode == "none":
-        return {
-            "available": False,
-            "checked_binaries": [],
-            "tool": None,
-            "version": None,
-            "verdict": "disabled",
-            "reason": "Second checker disabled by --second-checker none.",
-        }
-
+    """Compare the supplied plots with IPC-D-356 in a separate KLayout process."""
     candidates: list[tuple[str, str | None]] = []
     if mode in ("auto", "klayout"):
         candidates.append(("klayout", find_executable(klayout_bin, ["klayout"])))
@@ -1551,55 +1544,52 @@ def run_second_checker(
         candidates.append(("pcb-rnd", find_executable(pcbrnd_bin, ["pcb-rnd"])))
 
     checked = [name for name, _ in candidates]
-    chosen_tool: str | None = None
-    chosen_bin: str | None = None
-    for name, path in candidates:
-        if path:
-            chosen_tool = name
-            chosen_bin = path
-            break
+    tool, binary = next(((name, path) for name, path in candidates if path), (None, None))
+    result = {"available": bool(binary), "checked_binaries": checked, "tool": tool,
+              "binary": binary, "version": None, "verdict": "not_run"}
+    if not binary:
+        reason = "Second checker disabled." if mode == "none" else f"No executable found for {', '.join(checked)}."
+        return {**result, "reason": reason}
+    if tool == "pcb-rnd":
+        return {**result, "reason": "There is no pcb-rnd netlist script."}
+    if not ipcd356_path:
+        return {**result, "reason": "No IPC-D-356 netlist supplied."}
 
-    if not chosen_tool or not chosen_bin:
-        return {
-            "available": False,
-            "checked_binaries": checked,
-            "tool": None,
-            "version": None,
-            "verdict": "unavailable",
-            "reason": f"Neither {' nor '.join(checked)} was found on PATH.",
-        }
+    import netlist_check
 
-    if chosen_tool == "klayout":
-        ver_proc = _run_cmd([chosen_bin, "-v"])
-        version = (ver_proc.stdout or ver_proc.stderr).strip().splitlines()[0] if (ver_proc.stdout or ver_proc.stderr).strip() else ""
-        # Check whether KLayout batch mode can inspect the directory cleanly.
-        run_proc = _run_cmd([chosen_bin, "-b", "-zz", "-v"], cwd=gerber_dir)
-        verdict = "pass" if run_proc.returncode == 0 else "error"
-        return {
-            "available": True,
-            "checked_binaries": checked,
-            "tool": "klayout",
-            "binary": chosen_bin,
-            "version": version,
-            "verdict": verdict,
-            "returncode": run_proc.returncode,
-            "details": (run_proc.stdout or run_proc.stderr).strip(),
-        }
-
-    ver_proc = _run_cmd([chosen_bin, "--version"])
-    version = (ver_proc.stdout or ver_proc.stderr).strip().splitlines()[0] if (ver_proc.stdout or ver_proc.stderr).strip() else ""
-    run_proc = _run_cmd([chosen_bin, "--version"], cwd=gerber_dir)
-    verdict = "pass" if run_proc.returncode == 0 else "error"
-    return {
-        "available": True,
-        "checked_binaries": checked,
-        "tool": "pcb-rnd",
-        "binary": chosen_bin,
-        "version": version,
-        "verdict": verdict,
-        "returncode": run_proc.returncode,
-        "details": (run_proc.stdout or run_proc.stderr).strip(),
-    }
+    # A private result file proves that the batch script ran. Never infer success from stdout
+    # or the exit code. Keep the project and result outside the supplied package.
+    result["verdict"] = "unverified"
+    with tempfile.TemporaryDirectory(prefix="hr-klayout-") as tmp:
+        script = os.path.join(tmp, "check.py")
+        output = os.path.join(tmp, "result.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(
+                "import json, sys, pya\n"
+                f"sys.path.insert(0, {netlist_check.HERE!r})\n"
+                "from netlist_check import check_ipc_package\n"
+                f"row = check_ipc_package(pya, {os.path.abspath(gerber_dir)!r}, "
+                f"{os.path.abspath(ipcd356_path)!r}, {tmp!r})\n"
+                "row['version'] = pya.Application.instance().version()\n"
+                f"with open({output!r}, 'w', encoding='utf-8') as f:\n"
+                "    json.dump(row, f)\n"
+            )
+        try:
+            proc = _run_cmd([binary, "-b", "-zz", "-r", script])
+            result["returncode"] = proc.returncode
+            if proc.returncode or not os.path.isfile(output):
+                return {**result, "reason": "KLayout did not complete the netlist check.",
+                        "details": (proc.stderr or proc.stdout).strip()}
+            with open(output, encoding="utf-8") as f:
+                row = json.load(f)
+        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+            return {**result, "reason": str(exc)}
+    if (not isinstance(row, dict) or "kicad" in row or type(row.get("test_points")) is not int
+            or row["test_points"] <= 0 or type(row.get("extracted_nets")) is not int
+            or any(not isinstance(row.get(k), list) for k in ("opens", "shorts", "no_copper"))):
+        return {**result, "reason": "Invalid KLayout comparison result."}
+    return {**result, "version": row.get("version"), "comparison": row,
+            "verdict": "fail" if netlist_check.failed(row) or row["extracted_nets"] <= 0 else "pass"}
 
 
 def _gerbonara_layer_area_mm2(gerber_obj: Any) -> float | None:
@@ -1610,6 +1600,22 @@ def _gerbonara_layer_area_mm2(gerber_obj: Any) -> float | None:
         val = gerber_obj.area_mm2
         return float(val() if callable(val) else val)
     if hasattr(gerber_obj, "objects"):
+        if gerber_obj.objects and hasattr(gerber_obj.objects[0], "to_primitives"):
+            # Gerbonara 1.6 supplies shapes, not a rendered area. Union overlapping
+            # flashes and strokes. Apply each run of dark or clear shapes in plot order.
+            from gerbonara import MM
+            from klayout import db
+
+            copper = db.Region()
+            primitives = (shape for obj in gerber_obj.objects for shape in obj.to_primitives(MM))
+            for dark, shapes in groupby(primitives, key=lambda shape: shape.polarity_dark):
+                region = db.Region()
+                for shape in shapes:
+                    polygon = shape.to_arc_poly().approximate_arcs(max_error=0.001)
+                    region.insert(db.Polygon([db.Point(round(x * 1e6), round(y * 1e6))
+                                              for x, y in polygon.outline]))
+                copper = copper | region if dark else copper - region
+            return copper.area() / 1e12
         total = 0.0
         saw = False
         for obj in gerber_obj.objects:
@@ -1629,7 +1635,7 @@ def run_gerbonara_area_check(
     rel_tol: float = 0.02,
     abs_tol_mm2: float = 0.05,
 ) -> dict[str, Any]:
-    """Run an optional differential rendered copper-area cross-check via Python `gerbonara`."""
+    """Check rendered copper area. Gerbonara 1.6 needs klayout.db for polygon operations."""
     if importlib.util.find_spec("gerbonara") is None:
         return {
             "available": False,
@@ -2213,6 +2219,7 @@ def check_fabrication_outputs(
         report["second_checker"] = run_second_checker(
             actual_gerber_dir,
             mode=second_checker_mode,
+            ipcd356_path=actual_ipc,
             klayout_bin=klayout_bin,
             pcbrnd_bin=pcbrnd_bin,
         )
@@ -2400,7 +2407,7 @@ def main(argv: list[str] | None = None) -> int:
         "--second-checker",
         choices=("auto", "klayout", "pcb-rnd", "none"),
         default="auto",
-        help="Optional second-opinion checker mode (default: auto)",
+        help="Compare the plots with IPC-D-356 in KLayout (default: auto). pcb-rnd reports not_run.",
     )
     ap.add_argument("--klayout", help="Optional explicit path to klayout executable")
     ap.add_argument("--pcb-rnd", dest="pcb_rnd", help="Optional explicit path to pcb-rnd executable")
