@@ -347,6 +347,17 @@ def _extract_pts(pts_node):
     return pts
 
 
+def _zone_rings(polygons):
+    """Use the native reader's ring order and bounded arc chords for zone geometry."""
+    def node(value):
+        if isinstance(value, list):
+            return ns.SExpr(True, "", [node(v) for v in value], 0, 0)
+        return ns.SExpr(False, value, [], 0, 0)
+
+    outer, holes = ns._zone_rings(node(["zone", *polygons]))
+    return [[(x / 1e6, y / 1e6) for x, y in ring] for ring in (outer, *holes)]
+
+
 def _resolve_net(net_node, nets_by_id):
     """Resolve KiCad 6-10 `(net N "name")`, `(net N)`, or KiCad 10 inline `(net "name")`."""
     if not net_node or len(net_node) < 2:
@@ -501,6 +512,7 @@ class ZoneFill:
     polygons: list
     outline: list
     uuid: str = ""
+    cutouts: list = field(default_factory=list)
 
 
 @dataclass
@@ -839,8 +851,7 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
         zuid_n = _child(z_n, "uuid") or _child(z_n, "tstamp")
         zuid = str(zuid_n[1]) if (zuid_n and len(zuid_n) > 1) else ""
 
-        poly_n = _child(z_n, "polygon")
-        outline = _extract_pts(_child(poly_n, "pts")) if poly_n else []
+        outline, *cutouts = _zone_rings(_children(z_n, "polygon"))
 
         # Collect filled polygons grouped by layer (a zone may span multiple layers).
         filled_by_layer = defaultdict(list)
@@ -854,7 +865,8 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
         if filled_by_layer:
             for flayer in sorted(filled_by_layer.keys()):
                 polys = filled_by_layer[flayer]
-                zones.append(ZoneFill(net=znet, layer=flayer, polygons=polys, outline=outline, uuid=zuid))
+                zones.append(ZoneFill(net=znet, layer=flayer, polygons=polys, outline=outline, uuid=zuid,
+                                      cutouts=cutouts))
                 if zuid and zuid not in uuid_index:
                     cx = sum(p[0] for p in polys[0]) / len(polys[0])
                     cy = sum(p[1] for p in polys[0]) / len(polys[0])
@@ -864,7 +876,8 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
             zls_n = _child(z_n, "layers")
             zlayers = [str(zl_n[1])] if (zl_n and len(zl_n) > 1) else _expand_layers(zls_n[1:] if zls_n else (), copper_layers)
             for flayer in zlayers:
-                zones.append(ZoneFill(net=znet, layer=flayer, polygons=[], outline=outline, uuid=zuid))
+                zones.append(ZoneFill(net=znet, layer=flayer, polygons=[], outline=outline, uuid=zuid,
+                                      cutouts=cutouts))
 
     bbox, is_empty = _compute_board_bbox(outline_paths, outline_circles, pads, segments, arcs, vias, zones)
     return BoardData(
@@ -2118,9 +2131,9 @@ def _extract_raw_zones(board):
         l_n = _child(z_n, "layers") or _child(z_n, "layer") or ["layer"]
         zlayers = _expand_layers(l_n[1:], board.copper_layers) or [board.copper_layers[0]]
         poly_nodes = _children(z_n, "polygon")
-        outline_pts = _extract_pts(_child(poly_nodes[0], "pts")) if poly_nodes else []
+        rings = _zone_rings(poly_nodes)
         outline_key = (net, tuple(l_n[1:]), tuple(_record(p, geometry=True) for p in poly_nodes))
-        outlines.append((outline_key, (net, zlayers, outline_pts)))
+        outlines.append((outline_key, (net, zlayers, rings)))
 
         for fp_n in _children(z_n, "filled_polygon") + _children(z_n, "fill_segments"):
             fl_n = _child(fp_n, "layer") or l_n
@@ -2132,7 +2145,7 @@ def _extract_raw_zones(board):
         set_rec = _record(z_n, ("net", "net_name", "layer", "layers", "polygon",
                                 "filled_polygon", "fill_segments"), geometry=True)
         if len(set_rec) > 1:
-            settings.append(((net, set_rec), (net, zlayers[0], outline_pts)))
+            settings.append(((net, set_rec), (net, zlayers[0], rings)))
     return outlines, fills, settings
 
 
@@ -2511,21 +2524,22 @@ def compute_interactive_diff(before_board, after_board, *, before_drc=None, afte
                 zones_out.append([layer_index.get(flayer, 0), status_code, cid, 1, _flat_pts(fpts)])
 
     for status_code, status_lbl, items in ((1, "removed", zo_r), (2, "added", zo_a)):
-        for net, zlayers, opts in sorted(items, key=lambda it: (it[0], tuple(it[1]), len(it[2]))):
+        for net, zlayers, rings in sorted(items, key=lambda it: (it[0], tuple(it[1]), len(it[2]))):
             flayer = zlayers[0] if zlayers else (layers[0] if layers else "F.Cu")
             cid = add_change(
                 "Routing", "zones", status_lbl,
                 f"{status_lbl.title()} zone outline on {net or 'no-net'}",
                 f"Zone boundary {status_lbl} on {', '.join(zlayers)}",
-                flayer, _pts_bbox(opts, pad=0.5),
+                flayer, _pts_bbox([pt for ring in rings for pt in ring], pad=0.5),
             )
-            if len(opts) >= 3:
-                zones_out.append([layer_index.get(flayer, 0), status_code, cid, 0, _flat_pts(opts)])
+            for ring in rings:
+                if len(ring) >= 3:
+                    zones_out.append([layer_index.get(flayer, 0), status_code, cid, 0, _flat_pts(ring)])
 
     if zs_r or zs_a:
         by_net_zs = defaultdict(list)
-        for net, flayer, opts in zs_r + zs_a:
-            by_net_zs[(net, flayer)].append(opts)
+        for net, flayer, rings in zs_r + zs_a:
+            by_net_zs[(net, flayer)].extend(rings)
         for (net, flayer), opt_list in sorted(by_net_zs.items()):
             pts = [p for opts in opt_list for p in opts]
             cid = add_change(

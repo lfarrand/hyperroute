@@ -3556,8 +3556,8 @@ KiCadClearanceCheckResult check_kicad_edit_clearance_preservation(const KiCadPcb
 KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node) {
     // The points in the file select the outline, and not the ring that this function makes from them.
     const auto is_point = [](const KiCadSExpr& n) { return n.is_list && (n.head() == "xy" || n.head() == "arc"); };
-    const auto cutout_point = [](const KiCadSExpr* n, int line) -> Vec2 {
-        if (!n || n->size() < 3) throw ParseError("incomplete point in a KiCad zone cutout", line);
+    const auto zone_point = [](const KiCadSExpr* n, int line) -> Vec2 {
+        if (!n || n->size() < 3) throw ParseError("incomplete point in a KiCad zone polygon", line);
         return {n->number_at(1) * 1000.0, n->number_at(2) * 1000.0};
     };
     KiCadZoneRings rings;
@@ -3570,14 +3570,16 @@ KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node) {
             const auto& pt = pts->items[k];
             if (!is_point(pt)) continue;
             if (pt.head() == "xy") {
-                if (have_outline || pt.size() >= 3) ring.push_back(cutout_point(&pt, pt.line));
-            } else if (have_outline) {
-                // An arc in the outline is not read here. That changes the zones without a cutout.
+                if (have_outline || pt.size() >= 3) ring.push_back(zone_point(&pt, pt.line));
+            } else {
+                // Like the Python reader, ignore an incomplete outline arc but reject a broken cutout.
+                if (!have_outline && (!pt.find("start") || !pt.find("mid") || !pt.find("end"))) continue;
                 KiCadArc arc;
-                arc.start_um = cutout_point(pt.find("start"), pt.line);
-                arc.mid_um = cutout_point(pt.find("mid"), pt.line);
-                arc.end_um = cutout_point(pt.find("end"), pt.line);
-                ring.push_back(arc.start_um);
+                arc.start_um = zone_point(pt.find("start"), pt.line);
+                arc.mid_um = zone_point(pt.find("mid"), pt.line);
+                arc.end_um = zone_point(pt.find("end"), pt.line);
+                if (have_outline || ring.empty() || norm(ring.back() - arc.start_um) > kZeroGap)
+                    ring.push_back(arc.start_um);
                 for (const auto& chord : arc.chords()) ring.push_back(chord.end_um);
             }
         }

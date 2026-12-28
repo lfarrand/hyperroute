@@ -378,6 +378,51 @@ std::string stable_entity_key(const std::string& uuid, std::size_t idx) {
     return uuid.empty() ? ("idx#" + std::to_string(idx)) : uuid;
 }
 
+// Split the edges at crossings and at the ends of collinear runs. The interiors
+// on either side of an open piece are constant. Test both sides to handle reversed
+// rings, coincident fills, and the doubled bridges that KiCad uses for cutouts.
+// The caller tries both polygons so containment works in either direction.
+bool zone_overlap_point(const Shape& a, const Shape& b, Vec2& point) {
+    const auto inside = [](Vec2 p, const Shape& shape) {
+        return point_in_polygon(p, shape.pts) &&
+               std::none_of(shape.holes.begin(), shape.holes.end(),
+                            [&](const Shape& h) { return point_in_polygon(p, h.pts); });
+    };
+    const Box box = b.bbox();
+    const auto test_ring = [&](const Shape& ring) {
+        for (std::size_t i = 0; i < ring.pts.size(); ++i) {
+            const Vec2 u = ring.pts[i], v = ring.pts[(i + 1) % ring.pts.size()];
+            Box edge;
+            edge.add(u);
+            edge.add(v);
+            if (!boxes_overlap(edge, box, kZeroGap)) continue;
+            const Vec2 d = v - u;
+            const double length = norm(d);
+            if (length <= kZeroGap) continue;
+            std::vector<double> cuts{0, 1};
+            for (const Shape* shape : {&a, &b}) {
+                if (shape != &ring) detail::split_round_boundary(u, v, *shape, cuts);
+                for (const auto& h : shape->holes)
+                    if (&h != &ring) detail::split_round_boundary(u, v, h, cuts);
+            }
+            std::sort(cuts.begin(), cuts.end());
+            const Vec2 step = Vec2{-d.y, d.x} * (2 * kZeroGap / length);
+            for (std::size_t k = 1; k < cuts.size(); ++k) {
+                if ((cuts[k] - cuts[k - 1]) * length <= kZeroGap) continue;
+                const Vec2 mid = u + d * (0.5 * (cuts[k] + cuts[k - 1]));
+                for (Vec2 p : {mid + step, mid - step}) {
+                    if (inside(p, a) && inside(p, b)) {
+                        point = p;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+    return test_ring(a) || std::any_of(a.holes.begin(), a.holes.end(), test_ring);
+}
+
 void evaluate_candidate_dru_and_copper_violations(
     const KiCadPcb& pcb,
     const KiCadDesignRules* rules,
@@ -423,6 +468,19 @@ void evaluate_candidate_dru_and_copper_violations(
         }
         rac.centroid = c * (1.0 / static_cast<double>(rz.outline_um.size()));
         rule_areas.push_back(std::move(rac));
+    }
+
+    // Footprint rule areas also use board coordinates.
+    std::vector<Shape> pour_keepouts;
+    for (const auto& z : pcb.zones)
+        if (z.is_keepout) pour_keepouts.push_back(z.area());
+    for (const auto& item : pcb.root.items) {
+        if (!item.is_list || (item.head() != "footprint" && item.head() != "module")) continue;
+        for (const auto* z : item.find_all("zone")) {
+            if (!z->find("keepout")) continue;
+            const auto rings = read_zone_rings(*z);
+            pour_keepouts.push_back(Shape::polygon(rings.outline_um, rings.cutouts_um));
+        }
     }
 
     // Pre-extract non-keepout zone polygons (both pre-existing zones and newly generated teardrops)
@@ -479,15 +537,25 @@ void evaluate_candidate_dru_and_copper_violations(
         const auto& zp = zone_polys[zp_i];
         const auto& pts = *zp.pts;
 
+        // A zero-width segment query includes contact. Ask the engine about an
+        // interior point instead, preserving its layer, item and net filters.
+        for (const auto& ko : pour_keepouts) {
+            const auto box = ko.bbox();
+            if (box.x1 <= zp.bbox.x0 || zp.bbox.x1 <= box.x0 ||
+                box.y1 <= zp.bbox.y0 || zp.bbox.y1 <= box.y0) continue;
+            Vec2 p;
+            if (!zone_overlap_point(ko, zp.shape, p) && !zone_overlap_point(zp.shape, ko, p)) continue;
+            std::string blocking;
+            if (eng.is_segment_blocked_by_keepout(p, p, 0.0, 0.0, zp.layer_idx,
+                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
+                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
+            }
+        }
+
         auto check_zone_point = [&](Vec2 pt) {
             if (const DisallowCheck dc = eng.query_disallow(DruItemType::Zone, zp.net_idx, zp.layer_idx, pt);
                 dc.disallowed) {
                 add_viol("dru:disallow:zone:" + dc.rule_name + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
-            }
-            std::string blocking;
-            if (eng.is_segment_blocked_by_keepout(pt, pt, 0.0, 0.0, zp.layer_idx,
-                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
-                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
             }
         };
 
@@ -499,11 +567,6 @@ void evaluate_candidate_dru_and_copper_violations(
                                                             a, std::make_pair(a, b));
                 dc.disallowed) {
                 add_viol("dru:disallow:zone:" + dc.rule_name + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
-            }
-            std::string blocking;
-            if (eng.is_segment_blocked_by_keepout(a, b, 0.0, 0.0, zp.layer_idx,
-                                                  KeepoutQueryKind::CopperPour, zp.net_idx, &blocking)) {
-                add_viol("dru:keepout:zone:" + blocking + ":" + zp.net_name + ":" + zp.layer + ":" + zp.zkey);
             }
         }
         // Full containment check: catch rule areas lying wholly inside the zone polygon away from its centroid.
