@@ -268,6 +268,7 @@ add_library(kr_core STATIC
   src/input_referee.cpp
   src/workflow_parity.cpp
   src/canvas_focus_notes.cpp
+  src/dense_hit_picker.cpp
   src/gui_document.cpp
   src/coedit_coordinator.cpp
   src/native_shell.cpp
