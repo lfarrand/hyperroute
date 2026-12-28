@@ -209,9 +209,9 @@ CliRun run_audit(const std::string& items, const std::string& project,
     run.rc = run_cli(all, out, err);
     run.out = out.str();
     run.err = err.str();
-    for (const auto& [path, text] : {std::pair{json, &run.json}, std::pair{html, &run.html}}) {
+    for (const auto& [path, output] : {std::pair{json, &run.json}, std::pair{html, &run.html}}) {
         std::ifstream in(path, std::ios::binary);
-        text->assign(std::istreambuf_iterator<char>(in), {});
+        output->assign(std::istreambuf_iterator<char>(in), {});
     }
     return run;
 }
@@ -350,8 +350,8 @@ TEST_CASE("fab_board_limits: the edge check reads curves, footprint edges and ca
 
     const std::string pad = footprint("J1", 0, 10, smd("1", "rect", 0, 0, 1, 1, 1, "(property pad_prop_castellated)"));
     const auto castellated = audit(pad);
-    CHECK(findings(castellated, "copper_to_board_edge").empty());
-    CHECK(gap(castellated, "min_copper_to_routed_edge", "Castellated"));
+    CHECK(findings(castellated, "copper_to_board_edge").size() == 1);
+    CHECK_FALSE(gap(castellated, "min_copper_to_routed_edge", "Castellated"));
 
     const auto no_edge = audit(via(5, 5, 0.6, 0.3, 1), jlc_profile(), "");
     REQUIRE(gap(no_edge, "min_copper_to_routed_edge", "no supported Edge.Cuts"));
@@ -1386,23 +1386,112 @@ TEST_CASE("fab_board_limits: hole-to-copper uses the exact pad shape for rounded
     }
 }
 
-TEST_CASE("fab_board_limits: connect pads are checked against the routed edge unless castellated", "[fab_board_limits][item373]") {
-    const auto conn = [](double x, const std::string& extra = "") {
+TEST_CASE("fab_board_limits: only connect pads can be closer than the edge limit", "[fab_board_limits][item373]") {
+    const std::string type = GENERATE("connect", "smd", "thru_hole");
+    const bool castellated = GENERATE(false, true);
+    CAPTURE(type, castellated);
+    const auto pad = [&](double x) {
         std::ostringstream o;
-        o << "(pad \"1\" connect rect (at 0 0) (size 1 1) (layers \"F.Cu\") " << extra << " (net 1 \"A\"))";
+        o << "(pad \"1\" " << type << " rect (at 0 0) (size 1 1) ";
+        o << (type == "thru_hole" ? "(drill 0.4) (layers \"*.Cu\")" : "(layers \"F.Cu\")");
+        if (castellated) o << " (property pad_prop_castellated)";
+        o << " (net 1 \"A\"))";
         return footprint("JP1", x, 10, o.str());
     };
-    const auto prof = *lookup_fab_capability_profile("jlcpcb_2l_standard");
-    // 0.135 mm from left edge x=0 (pad center at x=0.635, half-width 0.5 -> edge at 0.135 mm).
-    const auto near = findings(audit(conn(0.635), prof), "copper_to_board_edge");
-    REQUIRE(near.size() == 1);
-    CHECK(near[0].measured_um == Approx(135.0).margin(0.5));
-    // 0.205 mm from edge -> passes.
-    CHECK(findings(audit(conn(0.705), prof), "copper_to_board_edge").empty());
-    // Castellated connect pad -> exempt and listed in limits_not_checked.
-    const auto cast = audit(conn(0.635, "(property pad_prop_castellated)"), prof);
-    CHECK(findings(cast, "copper_to_board_edge").empty());
-    CHECK(gap(cast, "min_copper_to_routed_edge", "Castellated") != nullptr);
+    for (double x : {0.635, 0.5}) {  // StickHub gap and flush with the edge
+        CAPTURE(x);
+        const auto hits = findings(audit(pad(x)), "copper_to_board_edge");
+        if (type == "connect") {
+            CHECK(hits.empty());
+        } else {
+            REQUIRE(hits.size() == 1);
+            CHECK(hits.front().measured_um == Approx(x * 1000 - 500).margin(1e-6));
+        }
+    }
+    CHECK(findings(audit(pad(0.7)), "copper_to_board_edge").empty());
+    for (double x : {0.499999, -1.0}) {  // 1 nm outside, then fully outside the search window
+        CAPTURE(x);
+        const auto hits = findings(audit(pad(x)), "copper_to_board_edge");
+        REQUIRE(hits.size() == 1);
+        CHECK(hits.front().subject == "JP1-1");
+        CHECK_THAT(hits.front().message, ContainsSubstring("outside"));
+    }
+}
+
+TEST_CASE("fab_board_limits: a connect pad must stay out of cutouts", "[fab_board_limits][item373]") {
+    const std::string hole = kEdge + R"((gr_circle (center 10 10) (end 12 10) (layer "Edge.Cuts")))";
+    const auto hits = [&](double x, const std::string& shape, const std::string& edge) {
+        const auto pad = footprint("J1", x, 10, "(pad \"1\" connect " + shape + " (at 0 0) (layers \"F.Cu\"))");
+        return findings(audit(pad, jlc_profile(), edge), "copper_to_board_edge").size();
+    };
+    for (const std::string shape : {"rect (size 1 1)", "circle (size 1 1)", "oval (size 1 2)"}) {
+        CAPTURE(shape);
+        CHECK(hits(7.5, shape, hole) == 0);
+        CHECK(hits(7.501, shape, hole) == 1);
+        CHECK(hits(10, shape, hole) == 1);
+        CHECK(hits(0.5, shape, kEdge) == 0);
+        CHECK(hits(0.499, shape, kEdge) == 1);
+    }
+    // The cutout is under the pad, clear of its center and all four corners.
+    CHECK(hits(7, "rect (size 8 8)", kEdge + R"((gr_rect (start 9 9) (end 10 10) (layer "Edge.Cuts")))") == 1);
+    CHECK(hits(7, "rect (size 8 8)", kEdge + R"((gr_circle (center 9 9) (end 10 9) (layer "Edge.Cuts")))") == 1);
+}
+
+TEST_CASE("fab_board_limits: a pad must stay inside the joined outline", "[fab_board_limits][item373]") {
+    // KiCad closes the 10 um gap in the right edge. The pad fits between the two ends.
+    const std::string edge = R"(
+        (gr_line (start 20 9.995) (end 20 0) (layer "Edge.Cuts"))
+        (gr_line (start 20 0) (end 0 0) (layer "Edge.Cuts"))
+        (gr_line (start 0 0) (end 0 20) (layer "Edge.Cuts"))
+        (gr_line (start 0 20) (end 20 20) (layer "Edge.Cuts"))
+        (gr_line (start 20 20) (end 20 10.005) (layer "Edge.Cuts")))";
+    const auto pad = [](double x) {
+        return footprint("J1", x, 10, R"((pad "1" connect rect (at 0 0) (size 1 0.008) (layers "F.Cu")))");
+    };
+    CHECK(findings(audit(pad(19.5), jlc_profile(), edge), "copper_to_board_edge").empty());
+    CHECK(findings(audit(pad(19.6), jlc_profile(), edge), "copper_to_board_edge").size() == 1);
+    const auto hole = footprint("H1", 0.4, 10, R"((pad "" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers "*.Cu")))");
+    CHECK(findings(audit(hole), "copper_to_board_edge").size() == 1);
+}
+
+TEST_CASE("fab_board_limits: the connect exemption does not extend to other copper", "[fab_board_limits][item373]") {
+    const auto items = footprint("J1", 0.635, 10, R"((pad "1" connect rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A")))")
+                     + track(0.235, 2, 0.235, 4, 0.2, 1) + via(0.435, 6, 0.6, 0.3, 1) + zone(0.135, 14, 2, 16, 1);
+    const auto hits = findings(audit(items), "copper_to_board_edge");
+    REQUIRE(hits.size() == 3);
+    for (const auto& hit : hits) {
+        CHECK(hit.subject != "J1-1");
+        CHECK(hit.measured_um == Approx(135).margin(1e-6));
+    }
+}
+
+TEST_CASE("fab_board_limits: the StickHub jumper has a 135 um gap", "[fab_board_limits][item373]") {
+    for (const char* root : {"/usr/share/kicad/demos", "/usr/local/share/kicad/demos",
+                             "C:/Program Files/KiCad/10.0/share/kicad/demos", "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos"}) {
+        const auto path = std::filesystem::path(root) / "stickhub/StickHub.kicad_pcb";
+        if (!std::filesystem::is_regular_file(path)) continue;
+        auto pcb = read_kicad_pcb_file(path.string());
+        const auto jumper = [&]() {
+            auto hits = findings(audit_board_fab_profile(pcb, jlc_profile()), "copper_to_board_edge");
+            std::erase_if(hits, [](const auto& f) { return f.subject != "JP1-1"; });
+            return hits;
+        };
+        CHECK(jumper().empty());
+        for (auto& fp : pcb.footprints) {
+            if (fp.reference != "JP1") continue;
+            for (auto& pad : fp.pads) {
+                if (pad.pad_number != "1") continue;
+                REQUIRE(pad.pad_type == "connect");
+                pad.pad_type = "smd";
+                const auto control = jumper();
+                REQUIRE(control.size() == 1);
+                CHECK(control.front().measured_um == Approx(135.0).margin(0.5));
+                return;
+            }
+        }
+        FAIL("StickHub has no JP1-1");
+    }
+    SKIP("KiCad StickHub demo is not installed");
 }
 
 TEST_CASE("fab_board_limits: a slot is measured with its real shape", "[fab_board_limits][item373]") {
