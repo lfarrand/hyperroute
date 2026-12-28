@@ -669,7 +669,7 @@ std::vector<NetCurrentSpec> CurrentInferReport::to_net_current_specs(
     double temp_rise_c, double ambient_temp_c) const {
     std::vector<NetCurrentSpec> out;
     for (const auto& br : branches) {
-        if (br.confidence == InferConfidenceKind::Unknown || !br.max_a.has_value() || *br.max_a <= 0.0) {
+        if (br.confidence == InferConfidenceKind::Unknown || !br.max_a || !is_finite_pos(*br.max_a)) {
             continue;
         }
         NetCurrentSpec spec;
@@ -2331,6 +2331,7 @@ CurrentInferReport infer_circuit_currents(
     }
 
     // 3d. Active ICs and load connectors.
+    std::set<PinKey> unknown_loads;
     for (int pi = 0; pi < num_parts; ++pi) {
         const auto& part = nb.parts[static_cast<std::size_t>(pi)];
         if (part.kind == InferPartKind::Ic) {
@@ -2371,6 +2372,7 @@ CurrentInferReport infer_circuit_currents(
                         deriv = "IC " + part.ref + " power rating p_max=" + fmt_num(*part.ratings.p_max_w) +
                                 " W / " + fmt_num(std::abs(*v_est.voltage_v)) + " V";
                     } else {
+                        unknown_loads.emplace(part.ref, pin.pad_number);
                         continue;
                     }
                     SinkContrib sc;
@@ -2398,7 +2400,10 @@ CurrentInferReport infer_circuit_currents(
                 if (!rating.has_value()) rating = part.ratings.pin_i_max_a;
                 if (!rating.has_value()) rating = part.ratings.i_rating_a;
                 if (!rating.has_value()) rating = part.ratings.i_max_a;
-                if (!rating.has_value() || !is_finite_pos(*rating)) continue;
+                if (!rating.has_value() || !is_finite_pos(*rating)) {
+                    if (pin.role == InferPinRole::PowerIn) unknown_loads.insert(pk);
+                    continue;
+                }
 
                 // Treat as load sink when the net has an upstream source OR pin is explicitly PowerIn.
                 if (net_feed[static_cast<std::size_t>(ni)].source_pins.empty() &&
@@ -3073,8 +3078,10 @@ CurrentInferReport infer_circuit_currents(
                 double sum_typ = 0.0;
                 bool has_sink = false;
                 bool all_typ = true;
+                const PinKey* unknown_load = nullptr;
                 for (int node_i : subtree_nodes[static_cast<std::size_t>(v)]) {
                     const PinKey& pk = net.pins[static_cast<std::size_t>(node_i)];
+                    if (unknown_loads.contains(pk)) unknown_load = &pk;
                     auto sit = effective_sink_max_a.find(pk);
                     if (sit == effective_sink_max_a.end()) continue;
                     has_sink = true;
@@ -3088,7 +3095,10 @@ CurrentInferReport infer_circuit_currents(
                     }
                 }
                 std::sort(br.downstream_sinks.begin(), br.downstream_sinks.end());
-                if (has_sink) {
+                if (unknown_load) {
+                    // A known tap cannot bound a shared feed if another load has no rating.
+                    br.derivation = "unknown load current at " + pad_key_str(unknown_load->first, unknown_load->second);
+                } else if (has_sink) {
                     double capped = sum_max;
                     bool was_capped = false;
                     if (nf.tightest_limiter.has_value() && capped > nf.tightest_limiter->limit_a + 1e-12) {
@@ -3461,6 +3471,8 @@ CurrentInferAuditReport audit_current_inference(
     const double tol = is_finite_nonneg(rel_tol) ? rel_tol : 1e-6;
 
     std::vector<double> branch_ratios;
+    std::set<const BranchCurrentEstimate*> matched;
+    audit.unknown_branch_count = report.unknown_branch_count;
     for (const auto& gt : branch_truth) {
         ++audit.branch_checked_count;
         BranchAuditEntry e;
@@ -3470,26 +3482,39 @@ CurrentInferAuditReport audit_current_inference(
         e.to_ref = gt.to_ref;
         e.to_pin = gt.to_pin;
         e.expected_current_a = gt.expected_current_a;
+        e.source_note = gt.source_note;
 
         const BranchCurrentEstimate* br =
             report.find_branch(gt.net_name, gt.from_ref, gt.from_pin, gt.to_ref, gt.to_pin);
-        if (!br || !br->max_a.has_value() || br->confidence == InferConfidenceKind::Unknown) {
+        if (br) {
+            e.confidence = br->confidence;
+            e.governing_limiter = br->governing_limiter;
+            e.derivation = br->derivation;
+            if (br->confidence != InferConfidenceKind::Unknown && br->max_a && is_finite_nonneg(*br->max_a)) {
+                e.inferred_current_a = br->max_a;
+            }
+        }
+        if (!br) {
+            e.cause = "branch not present in inferred spanning tree";
+        } else if (!matched.insert(br).second) {
+            e.cause = "duplicate branch reference";
+        } else if (!is_finite_nonneg(gt.expected_current_a)) {
+            e.cause = "invalid reference current";
+        } else if (!e.inferred_current_a) {
+            e.cause = "inferred branch is Unknown (" + br->derivation + ")";
+        }
+        if (!e.cause.empty()) {
             e.is_missing = true;
-            e.cause = br ? ("inferred branch is Unknown (" + br->derivation + ")")
-                         : "branch not present in inferred spanning tree";
             ++audit.branch_missing_count;
             audit.underestimates.push_back(
                 "MISSING branch " + gt.net_name + " (" + pad_key_str(gt.from_ref, gt.from_pin) +
                 " -> " + pad_key_str(gt.to_ref, gt.to_pin) + "): " + e.cause);
         } else {
-            e.inferred_current_a = *br->max_a;
             if (gt.expected_current_a > 0.0) {
                 e.overestimate_ratio = (*br->max_a) / gt.expected_current_a;
-                branch_ratios.push_back(*e.overestimate_ratio);
-            } else {
-                e.overestimate_ratio = (*br->max_a <= tol) ? 1.0 : std::numeric_limits<double>::infinity();
+                if (std::isfinite(*e.overestimate_ratio)) branch_ratios.push_back(*e.overestimate_ratio);
             }
-            const double margin = tol * std::max(1.0, std::abs(gt.expected_current_a));
+            const double margin = tol * gt.expected_current_a;
             if (*br->max_a + margin < gt.expected_current_a) {
                 e.is_underestimate = true;
                 e.cause = "inferred " + fmt_num(*br->max_a) + " A < expected " +
@@ -3502,6 +3527,7 @@ CurrentInferAuditReport audit_current_inference(
         }
         audit.branch_entries.push_back(std::move(e));
     }
+    audit.unreferenced_branch_count = report.branches.size() - matched.size();
 
     std::vector<double> power_ratios;
     for (const auto& gt : power_truth) {
@@ -3552,9 +3578,37 @@ CurrentInferAuditReport audit_current_inference(
 
     audit.underestimate_count = audit.branch_underestimate_count + audit.power_underestimate_count;
     audit.missing_count = audit.branch_missing_count + audit.power_missing_count;
-    audit.passed = (audit.underestimate_count == 0 && audit.missing_count == 0 &&
+    audit.passed = (report.ok && audit.underestimate_count == 0 && audit.missing_count == 0 &&
                     (audit.branch_checked_count + audit.power_checked_count) > 0);
     return audit;
+}
+
+BranchCurrentComparison compare_branch_currents(
+    const InferCircuitBoard& board,
+    const CurrentInferOptions& opt,
+    const std::vector<BranchCurrentGroundTruth>& references,
+    std::string operating_conditions) {
+    BranchCurrentComparison result;
+    result.board_name = board.name;
+    result.operating_conditions = std::move(operating_conditions);
+    CurrentInferOptions base = opt;
+    base.voltage_overrides.clear();
+    base.current_overrides.clear();
+    base.power_overrides.clear();
+    const auto before = infer_circuit_currents(board, base);
+    const auto after = infer_circuit_currents(board, opt);
+    result.before = audit_current_inference(before, references, {}, 0.0);
+    result.after = audit_current_inference(after, references, {}, 0.0);
+    result.ready_for_sizing = before.ok && result.after.passed &&
+        result.before.unreferenced_branch_count == 0 && result.after.unreferenced_branch_count == 0 &&
+        !trim(board.name).empty() && !trim(result.operating_conditions).empty() &&
+        std::all_of(references.begin(), references.end(), [](const auto& ref) {
+            return !trim(ref.source_note).empty();
+        });
+    if (result.ready_for_sizing) {
+        result.current_specs = after.to_net_current_specs(opt.default_temp_rise_c, opt.default_ambient_temp_c);
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -3693,6 +3747,8 @@ std::string CurrentInferAuditReport::to_json() const {
       << ",\"branch_checked_count\":" << branch_checked_count
       << ",\"branch_underestimate_count\":" << branch_underestimate_count
       << ",\"branch_missing_count\":" << branch_missing_count
+      << ",\"unreferenced_branch_count\":" << unreferenced_branch_count
+      << ",\"unknown_branch_count\":" << unknown_branch_count
       << ",\"power_checked_count\":" << power_checked_count
       << ",\"power_underestimate_count\":" << power_underestimate_count
       << ",\"power_missing_count\":" << power_missing_count
@@ -3704,8 +3760,37 @@ std::string CurrentInferAuditReport::to_json() const {
       << ",\"min_power_ratio\":" << json_opt_num(min_power_ratio)
       << ",\"median_power_ratio\":" << json_opt_num(median_power_ratio)
       << ",\"max_power_ratio\":" << json_opt_num(max_power_ratio)
-      << ",\"underestimates\":" << json_str_array(underestimates) << '}';
+      << ",\"underestimates\":" << json_str_array(underestimates)
+      << ",\"branch_entries\":[";
+    for (std::size_t i = 0; i < branch_entries.size(); ++i) {
+        if (i) o << ',';
+        const auto& e = branch_entries[i];
+        o << "{\"net_name\":" << json_escape(e.net_name)
+          << ",\"from_ref\":" << json_escape(e.from_ref)
+          << ",\"from_pin\":" << json_escape(e.from_pin)
+          << ",\"to_ref\":" << json_escape(e.to_ref)
+          << ",\"to_pin\":" << json_escape(e.to_pin)
+          << ",\"expected_current_a\":" << json_num(e.expected_current_a, 17)
+          << ",\"source_note\":" << json_escape(e.source_note)
+          << ",\"inferred_current_a\":" << json_opt_num(e.inferred_current_a, 17)
+          << ",\"confidence\":" << json_escape(infer_confidence_kind_name(e.confidence))
+          << ",\"governing_limiter\":" << json_limiter(e.governing_limiter)
+          << ",\"derivation\":" << json_escape(e.derivation)
+          << ",\"overestimate_ratio\":" << json_opt_num(e.overestimate_ratio, 17)
+          << ",\"is_underestimate\":" << (e.is_underestimate ? "true" : "false")
+          << ",\"is_missing\":" << (e.is_missing ? "true" : "false")
+          << ",\"cause\":" << json_escape(e.cause) << '}';
+    }
+    o << "]}";
     return o.str();
+}
+
+std::string BranchCurrentComparison::to_json() const {
+    return "{\"board_name\":" + json_escape(board_name) +
+           ",\"operating_conditions\":" + json_escape(operating_conditions) +
+           ",\"before\":" + before.to_json() +
+           ",\"after\":" + after.to_json() +
+           ",\"ready_for_sizing\":" + (ready_for_sizing ? "true" : "false") + "}";
 }
 
 }  // namespace kr

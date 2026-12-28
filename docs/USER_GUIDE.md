@@ -883,6 +883,29 @@ hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
   for each distinct part and a copy of each matching record. A missing key differs
   from a stored negative result (`not_found`). The operation makes no network requests.
 
+### Check branch currents against independent loads
+
+Use the C++ function `compare_branch_currents` for one board and one operating condition at a time.
+Give the board a name that identifies its revision. Record the supply voltage, load state and temperature.
+
+Keep the reference table separate from the board data and the overrides.
+For each branch, give the net, both pin identifiers, the reference current in amperes and the source.
+Use the same tree for the reference and the calculation. A part rating alone does not establish the load.
+
+The first pass excludes voltage, current and power overrides. The second pass uses the specified overrides.
+The JSON report gives both results, the limiting part, the derivation and each shortfall.
+
+For positive references, each ratio is the calculated maximum divided by the reference current.
+The summary gives the minimum, median and maximum of these ratios. A zero reference has a null ratio.
+An unknown current fails the comparison even if the reference is zero.
+
+Check `ready_for_sizing` before you use `current_specs`.
+The comparison requires one reference per branch, a source for each value and complete final estimates.
+If a final estimate is below its reference, the comparison supplies no currents to item 17.
+
+An override on a tap does not change the feed. Check both branches.
+The [private board check](../bench/sweeps/2026-12-28_item177-branch-currents/README.md) lists the missing evidence.
+
 ### Check a pin swap against a contract
 
 KiCad does not check that two pins are equivalent. Write the permitted swaps in a contract file.

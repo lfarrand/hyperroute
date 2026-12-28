@@ -6,9 +6,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include "fixtures.hpp"
+#include "route_checks.hpp"
 // Include every public header in include/kr/*.hpp to verify zero ODR / symbol collisions.
 #include "kr/board.hpp"
 #include "kr/cli.hpp"
@@ -913,6 +917,22 @@ TEST_CASE("current_infer: Fixture 4 missing data stays Unknown and leaves routes
     CHECK(rep.unknown_count == rep.unknown_voltage_count + rep.unknown_branch_count + rep.unknown_power_count);
     CHECK(rep.to_net_current_specs().empty());
 
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "U1", 3000, 5000}, {"TP1", "R1", 10000, 5000}, {"TP1", "J1", 17000, 5000}};
+    spec.nets = {{"5V_EN", {"U1-1", "R1-1", "J1-1"}}};
+    const auto route_input = read_dsn(krtest::make_dsn(spec));
+    auto session = [&](const RouterOptions& options) {
+        const auto routed = route_board(route_input, options);
+        CHECK(verify_routes(route_input, routed, options).empty());
+        CHECK(krtest::copper_connected(route_input, routed, 0));
+        std::ostringstream out;
+        write_ses(out, route_input, routed, "baseline", "baseline.dsn");
+        return out.str();
+    };
+    RouterOptions options;
+    options.net_currents = rep.to_net_current_specs();
+    CHECK(session(options) == session({}));
+
     for (const auto& br : rep.branches) {
         CHECK(br.confidence == InferConfidenceKind::Unknown);
         CHECK_FALSE(br.max_a.has_value());
@@ -984,6 +1004,143 @@ TEST_CASE("current_infer: underestimate audit detects underestimates and missing
     std::string aj = audit.to_json();
     CHECK_THAT(aj, ContainsSubstring("\"passed\":false"));
     CHECK_THAT(aj, ContainsSubstring("\"underestimate_count\":2"));
+}
+
+TEST_CASE("current_infer: independent loads on a shared feed before and after overrides", "[current_infer]") {
+    InferCircuitBoard board;
+    board.name = "synthetic star";
+    auto add = [&](const std::string& ref, InferPartKind kind, InferPinRole role) -> InferCircuitPart& {
+        auto& part = board.parts.emplace_back();
+        part.ref = ref;
+        part.kind = kind;
+        part.pins = {make_pin(ref, "1", "+5V", {}, role)};
+        return part;
+    };
+    add("J1", InferPartKind::Connector, InferPinRole::PowerOut).ratings.pin_i_max_a = 2.0;
+    add("TP1", InferPartKind::TestPoint, InferPinRole::Passive);
+    add("U1", InferPartKind::Ic, InferPinRole::PowerIn).ratings.i_supply_max_a = 0.5;
+    add("U2", InferPartKind::Ic, InferPinRole::PowerIn).ratings.i_supply_max_a = 0.25;
+    add("C1", InferPartKind::Capacitor, InferPinRole::Passive);
+    CurrentInferOptions opt;
+    opt.explicit_tree_edges = {{"+5V", "J1", "1", "TP1", "1"}, {"+5V", "TP1", "1", "U1", "1"},
+                               {"+5V", "TP1", "1", "U2", "1"}, {"+5V", "TP1", "1", "C1", "1"}};
+    opt.default_temp_rise_c = 15;
+    opt.default_ambient_temp_c = 35;
+    // Synthetic test loads. The first tap uses the reverse direction.
+    std::vector<BranchCurrentGroundTruth> refs = {
+        {"+5V", "J1", "1", "TP1", "1", 0.8125, "feed"},
+        {"+5V", "U1", "1", "TP1", "1", 0.625, "load \"A\""},
+        {"+5V", "TP1", "1", "U2", "1", 0.1875, "load B"},
+        {"+5V", "TP1", "1", "C1", "1", 0.0, "DC capacitor"},
+    };
+    const std::string conditions = "5 V DC, 35 C";
+    const auto initial = compare_branch_currents(board, opt, refs, conditions);
+    CHECK_FALSE(initial.ready_for_sizing);
+    CHECK(initial.current_specs.empty());
+    CHECK(initial.before.to_json() == initial.after.to_json());
+    CHECK(initial.before.branch_underestimate_count == 2);
+    REQUIRE(initial.before.branch_entries.size() == 4);
+    const auto& feed = initial.before.branch_entries.front();
+    CHECK(feed.inferred_current_a == 0.75);
+    REQUIRE(feed.governing_limiter);
+    CHECK(feed.governing_limiter->part_ref == "J1");
+    CHECK_THAT(feed.derivation, ContainsSubstring("subtree sink sum"));
+    CHECK(initial.before.branch_entries[1].is_underestimate);
+    CHECK_FALSE(initial.before.branch_entries.back().overestimate_ratio);
+
+    for (const auto kind : {InferPartKind::Ic, InferPartKind::Connector}) {
+        auto incomplete = board;
+        auto& tap = incomplete.parts[3];
+        REQUIRE(tap.ref == "U2");
+        tap.kind = kind;
+        tap.ratings = {};
+        const auto missing = compare_branch_currents(incomplete, opt, refs, conditions);
+        CHECK(missing.after.branch_missing_count == 2);
+        CHECK(missing.after.branch_entries[0].is_missing);
+        CHECK(missing.after.branch_entries[2].is_missing);
+        CHECK_THAT(missing.after.branch_entries[0].derivation, ContainsSubstring("U2-1"));
+        CHECK(missing.after.branch_entries[1].inferred_current_a == 0.5);
+        CHECK(missing.after.branch_entries[3].inferred_current_a == 0.0);
+        CHECK(missing.current_specs.empty());
+    }
+
+    opt.current_overrides = {{"+5V", "TP1", "1", "U1", "1", 0.75, {}, "tap budget"}};
+    const auto partial = compare_branch_currents(board, opt, refs, conditions);
+    CHECK(partial.after.branch_underestimate_count == 1);
+    CHECK(partial.current_specs.empty());
+    opt.current_overrides.push_back({"+5V", "J1", "1", "TP1", "1", 1.0, {}, "feed budget"});
+    const auto corrected = compare_branch_currents(board, opt, refs, conditions);
+    REQUIRE(corrected.ready_for_sizing);
+    CHECK(corrected.before.to_json() == initial.before.to_json());
+    CHECK(corrected.after.min_branch_ratio.value() == Approx(1.2));
+    CHECK(corrected.after.median_branch_ratio.value() == Approx(1.0 / 0.8125));
+    CHECK(corrected.after.max_branch_ratio.value() == Approx(4.0 / 3.0));
+    const auto json = corrected.to_json();
+    CHECK_THAT(json, ContainsSubstring("\"operating_conditions\":\"5 V DC, 35 C\""));
+    CHECK_THAT(json, ContainsSubstring("\"source_note\":\"load \\\"A\\\"\""));
+    CHECK_THAT(json, ContainsSubstring("\"governing_limiter\":{\"part_ref\":\"J1\""));
+    CHECK_THAT(json, ContainsSubstring("\"overestimate_ratio\":null"));
+    CHECK_THAT(json, ContainsSubstring("feed budget"));
+    CHECK(json == compare_branch_currents(board, opt, refs, conditions).to_json());
+
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "J1", 3000, 5000}, {"TP1", "TP1", 8000, 5000},
+                  {"TP1", "U1", 15000, 2000}, {"TP1", "U2", 15000, 8000}, {"TP1", "C1", 15000, 5000}};
+    spec.nets = {{"+5V", {"J1-1", "TP1-1", "U1-1", "U2-1", "C1-1"}}};
+    RouterOptions sizing;
+    sizing.net_currents = corrected.current_specs;
+    REQUIRE(sizing.net_currents.size() == 3);
+    const auto demands = reconcile_net_current_demands(read_dsn(krtest::make_dsn(spec)), 0, sizing);
+    CHECK(demands.unresolved_reasons.empty());
+    auto has_demand = [&](const std::string& from, const std::string& to, double amps) {
+        return std::any_of(demands.demands.begin(), demands.demands.end(), [&](const auto& d) {
+            return d.from_pin == from && d.to_pin == to && d.current_a == amps &&
+                   d.temp_rise_c == 15 && d.ambient_temp_c == 35;
+        });
+    };
+    CHECK(has_demand("J1-1", "TP1-1", 1.0));
+    CHECK(has_demand("TP1-1", "U1-1", 0.75));
+    CHECK(has_demand("TP1-1", "U2-1", 0.25));
+
+    CHECK_FALSE(compare_branch_currents(board, opt, refs, " ").ready_for_sizing);
+    refs[0].source_note.clear();
+    CHECK_FALSE(compare_branch_currents(board, opt, refs, conditions).ready_for_sizing);
+    refs[0].source_note = "feed";
+    refs.pop_back();
+    const auto subset = compare_branch_currents(board, opt, refs, conditions);
+    CHECK(subset.after.unreferenced_branch_count == 1);
+    CHECK(subset.current_specs.empty());
+    refs.push_back({"+5V", "TP1", "1", "U1", "1", 0.625, "duplicate"});
+    CHECK_FALSE(compare_branch_currents(board, opt, refs, conditions).after.passed);
+}
+
+TEST_CASE("current_infer: zero, invalid and unknown branch currents stay distinct", "[current_infer]") {
+    auto report = infer_circuit_currents(make_fixture4_missing_data());
+    auto& branch = report.branches.front();
+    BranchCurrentGroundTruth ref{branch.net_name, branch.from_ref, branch.from_pin, branch.to_ref, branch.to_pin,
+                                 0.0, "idle"};
+    const auto unknown = audit_current_inference(report, {ref});
+    CHECK(unknown.branch_missing_count == 1);
+    CHECK(unknown.unknown_branch_count == report.unknown_branch_count);
+    CHECK_FALSE(unknown.passed);
+    branch.confidence = InferConfidenceKind::UserOverride;
+    branch.max_a = 0.25;
+    const auto idle = audit_current_inference(report, {ref});
+    CHECK(idle.passed);
+    CHECK_FALSE(idle.min_branch_ratio);
+    CHECK_FALSE(idle.branch_entries.front().overestimate_ratio);
+    branch.max_a = 0.0;
+    ref.expected_current_a = 1e-8;
+    CHECK(audit_current_inference(report, {ref}).branch_underestimate_count == 1);
+    for (double invalid : {-1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        ref.expected_current_a = invalid;
+        CHECK_FALSE(audit_current_inference(report, {ref}).passed);
+        ref.expected_current_a = 0.0;
+        branch.max_a = invalid;
+        CHECK_FALSE(audit_current_inference(report, {ref}).passed);
+        CHECK(report.to_net_current_specs().empty());
+        branch.max_a = 0.0;
+    }
 }
 
 TEST_CASE("current_infer: KiCadPcb adapter, Prim MST, LED-first, diode, ferrite bead, and IC p_max", "[current_infer]") {

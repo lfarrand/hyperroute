@@ -363,6 +363,10 @@ struct BranchAuditEntry {
     bool is_underestimate = false;
     bool is_missing = false;
     std::string cause;
+    std::string source_note;
+    InferConfidenceKind confidence = InferConfidenceKind::Unknown;
+    std::optional<CurrentLimiterRef> governing_limiter;
+    std::string derivation;
 };
 
 struct PartPowerAuditEntry {
@@ -396,6 +400,21 @@ struct CurrentInferAuditReport {
     std::vector<BranchAuditEntry> branch_entries;
     std::vector<PartPowerAuditEntry> power_entries;
     std::vector<std::string> underestimates;
+    std::size_t unreferenced_branch_count = 0;
+    int unknown_branch_count = 0;
+
+    std::string to_json() const;
+};
+
+// One fixed operating point. Only a complete, safe final comparison supplies
+// per-connection currents to item 17. The first report retains all initial errors.
+struct BranchCurrentComparison {
+    std::string board_name;
+    std::string operating_conditions;
+    CurrentInferAuditReport before;
+    CurrentInferAuditReport after;
+    bool ready_for_sizing = false;
+    std::vector<NetCurrentSpec> current_specs;
 
     std::string to_json() const;
 };
@@ -436,5 +455,12 @@ CurrentInferAuditReport audit_current_inference(
     const std::vector<BranchCurrentGroundTruth>& branch_truth,
     const std::vector<PartPowerGroundTruth>& power_truth = {},
     double rel_tol = 1e-6);
+
+// Keep the same tree for both passes. Only the audit reads the reference loads.
+BranchCurrentComparison compare_branch_currents(
+    const InferCircuitBoard& board,
+    const CurrentInferOptions& opt,
+    const std::vector<BranchCurrentGroundTruth>& references,
+    std::string operating_conditions);
 
 }  // namespace kr
