@@ -4182,7 +4182,17 @@ ViolationKey make_violation_key(const Violation& v) {
     int a = v.net_a;
     int b = v.net_b;
     if (a > b) std::swap(a, b);
-    return {a, b, std::llround(v.where.x * 100.0), std::llround(v.where.y * 100.0), v.what};
+    // The verifier prints the measured gap before the rule limit. Only the gap
+    // can drift for the same violation. Keep the complete message in the report.
+    std::string what = v.what;
+    for (std::string_view prefix : {"clearance ", "arc clearance ", "arc-to-arc clearance "}) {
+        if (!what.starts_with(prefix)) continue;
+        const auto end = what.find_first_not_of("0123456789.+-eE", prefix.size());
+        if (end != std::string::npos && what.compare(end, 6, " um < ") == 0)
+            what.erase(prefix.size(), end - prefix.size());
+        break;
+    }
+    return {a, b, std::llround(v.where.x * 100.0), std::llround(v.where.y * 100.0), std::move(what)};
 }
 
 // Apply the scale to the copper rule before the router adds its safety margins.
@@ -6792,7 +6802,10 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     bool improvement_gate = false;
     bool rollback_gate = false;
 
+    // The plugin accepts native plan files, but its settings reject duplicate tab IDs.
+    std::set<PlanStageKind> seen;
     for (const PlanStage& st : plan.stages) {
+        if (!seen.insert(st.kind).second) return serialize_routing_plan_json(plan);
         if (st.kind != PlanStageKind::Verify && st.enabled) {
             if (st.rollback_on_regression) rollback_gate = true;
             if (st.strict_objective) improvement_gate = true;
@@ -7816,6 +7829,11 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         srep.escalated = outcome.escalated;
         srep.stopped_early = stage_stopped_early;
         srep.time_limit_phase = stage_tl_phase;
+        // A rollback restores copper, but the interruption still applies to the run.
+        if (stage_stopped_early) {
+            any_stopped_early = true;
+            if (report.time_limit_phase.empty()) report.time_limit_phase = stage_tl_phase;
+        }
         srep.expansions = outcome.expansions;
         srep.searches = outcome.searches;
         srep.seconds = st_seconds;
@@ -7875,7 +7893,6 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             srep.rolled_back = true;
             srep.rollback_reason = "stage stopped early before checkpoint";
             srep.kept = srep.before;
-            any_stopped_early = true;
             aborted_early = true;
             cancelled = true;
             halted_fast = true;
@@ -7950,8 +7967,6 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             if (outcome.escalated) any_escalated = true;
             if (stage_stopped_early) {
                 active_result.stopped_early = true;
-                any_stopped_early = true;
-                if (report.time_limit_phase.empty() && !stage_tl_phase.empty()) report.time_limit_phase = stage_tl_phase;
                 if (active_result.time_limit_phase.empty() && !stage_tl_phase.empty())
                     active_result.time_limit_phase = stage_tl_phase;
             }
@@ -8094,6 +8109,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         active_result.connections_routed = std::max(0, active_result.connections - open);
     }
     report.stopped_early = active_result.stopped_early || any_stopped_early;
+    active_result.stopped_early = report.stopped_early;
     if (report.time_limit_phase.empty() && !active_result.time_limit_phase.empty())
         report.time_limit_phase = active_result.time_limit_phase;
     if (active_result.time_limit_phase.empty() && !report.time_limit_phase.empty())

@@ -30,6 +30,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
 
+#include "kr/bypass_reserve.hpp"
 #include "kr/cli.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
@@ -581,6 +582,28 @@ TEST_CASE("version 1 plans cannot discard local copper edits", "[routing_plan][r
     CHECK(report.stages_executed == 0);
 }
 
+TEST_CASE("plugin export preserves repeated stages in order", "[routing_plan][item591]") {
+    auto plan = make_default_autoroute_plan();
+    SECTION("two enabled routes have different options and gates") {
+        auto pass = plan.stages.front();
+        pass.id = "second_pass";
+        pass.rollback_on_regression = false;
+        std::get<RouteStageParams>(pass.params).net_patterns = {"SIG_D"};
+        plan.stages.insert(plan.stages.begin() + 1, pass);
+    }
+    SECTION("a disabled verification still has its own identity") {
+        auto verify = plan.stages.back();
+        verify.id = "optional_verify";
+        verify.enabled = false;
+        plan.stages.push_back(verify);
+    }
+    const auto json = serialize_plugin_routing_plan_json(plan, RouterOptions{});
+    const auto parsed = parse_routing_plan_json(json);
+    REQUIRE(parsed.ok);
+    CHECK(parsed.plan == plan);
+    CHECK(serialize_plugin_routing_plan_json(parsed.plan) == json);
+}
+
 TEST_CASE("the plugin plan retains a route scale", "[routing_plan][clearance_scale]") {
     auto plan = make_default_autoroute_plan();
     CHECK(serialize_plugin_routing_plan_json(plan).find("clearance_scale") == std::string::npos);
@@ -1124,6 +1147,59 @@ TEST_CASE("routing_plan: live execution, presets, and 1t vs 4t byte-identical re
         CHECK_THAT(rep.stages[6].note, ContainsSubstring("cleanup=on"));
         CHECK(rep.final_metrics.drc_violations == 0);
     }
+}
+
+TEST_CASE("a rollback restores copper and retains the early stop", "[routing_plan][item591]") {
+    const auto board = make_simple_2layer_board();
+    const auto plan = make_default_autoroute_plan();
+    RoutingPlanRunnerOptions options;
+    options.threads_override = 1;
+    RoutingPlanRunner runner(options);
+    const bool stop_in_result = GENERATE(false, true);
+    runner.set_stage_id_handler("cleanup_hygiene", [stop_in_result](const PlanStage&, PlanStageContext& ctx) {
+        ctx.result.nets.at(0).wires.clear();
+        PlanStageOutcome out;
+        if (stop_in_result) {
+            ctx.result.stopped_early = true;
+            ctx.result.time_limit_phase = "cleanup";
+        } else {
+            out.stopped_early = true;
+            out.time_limit_phase = "cleanup";
+        }
+        return out;
+    });
+    const auto report = runner.run(board, plan);
+    REQUIRE(report.stages.size() == 3);
+    REQUIRE(report.stages[1].rolled_back);
+    CHECK(report.stages[1].stopped_early);
+    CHECK(report.stages[2].executed);
+    CHECK_FALSE(report.stages[2].stopped_early);
+    CHECK(report.stopped_early);
+    CHECK(report.result.stopped_early);
+    CHECK(report.time_limit_phase == "cleanup");
+    CHECK(report.result.time_limit_phase == "cleanup");
+    CHECK(report.verdict == PlanVerdict::Incomplete);
+    CHECK_FALSE(report.ok);
+    CHECK(verify_routes(board, report.result, options.base_options).empty());
+    for (int n = 0; n < static_cast<int>(board.nets.size()); ++n)
+        CHECK(copper_connected(board, report.result, n));
+}
+
+TEST_CASE("a clearance measurement is not part of the violation identity", "[routing_plan][item591]") {
+    for (const std::string kind : {"clearance", "arc clearance", "arc-to-arc clearance"}) {
+        CAPTURE(kind);
+        const Violation before{kind + " 0.0001 um < 150 um between A and B", 0, 1, {12, 34}};
+        const Violation after{kind + " 9.99e-05 um < 150 um between A and B", 0, 1, {12, 34}};
+        CHECK(detail::new_violations({before}, {after}).empty());
+        const auto extra = detail::new_violations({before}, {after, after});
+        REQUIRE(extra.size() == 1);
+        CHECK(extra.front().what == after.what);
+        const Violation stricter{kind + " 0.0001 um < 200 um between A and B", 0, 1, {12, 34}};
+        CHECK(detail::count_new_violations({before}, {stricter}) == 1);
+    }
+    const Violation wire{"clearance 10 um < 150 um between A and B", 0, 1, {12, 34}};
+    const Violation arc{"arc clearance 10 um < 150 um between A and B", 0, 1, {12, 34}};
+    CHECK(detail::count_new_violations({wire}, {arc}) == 1);
 }
 
 TEST_CASE("routing_plan: step-level improvement gate and automatic rollback", "[routing_plan]") {
@@ -4837,12 +4913,12 @@ TEST_CASE("An arc replaces the first of two equal chords of one line", "[plan_co
     around.end_um = chords[0].end_um;
     around.mid_um = pcb.arcs[0].end_um;
     pcb.arcs.push_back(around);
-    auto both = b.board;
-    CHECK(restore_track_arcs(both, pcb).empty());
+    auto two_arcs = b.board;
+    CHECK(restore_track_arcs(two_arcs, pcb).empty());
     const auto& chord = chords.at(chords.size() / 2);
     const Vec2 from{chord.start_um.x, -chord.start_um.y}, to{chord.end_um.x, -chord.end_um.y};
     std::vector<std::size_t> same, opposite;
-    const auto& pts = both.fixed_wires[0].pts;
+    const auto& pts = two_arcs.fixed_wires[0].pts;
     for (std::size_t i = 1; i < pts.size(); ++i) {
         if (norm(pts[i - 1] - from) <= 1 && norm(pts[i] - to) <= 1) same.push_back(i);
         if (norm(pts[i - 1] - to) <= 1 && norm(pts[i] - from) <= 1) opposite.push_back(i);
