@@ -1129,6 +1129,7 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                                  " mm apart in plan view. This check does not measure that path."});
                     }
                 } else {
+                    const bool separated = row.lower_bound_mm && *row.lower_bound_mm >= *check.required_mm;
                     if (surf.covered && row.surface_distance_mm && *row.surface_distance_mm < *check.required_mm) {
                         check.result = InsulationResult::Fail;
                         check.finding = InsulationFindingKind::CreepageLow;
@@ -1149,22 +1150,20 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                                          net_bound_number(check.measured_mm) + " mm."};
                     } else if (!unmeasured_text.empty()) {
                         unknown(InsulationFindingKind::NotMeasured, unmeasured_text);
-                    } else if (row.lower_bound_mm && *row.lower_bound_mm >= *check.required_mm) {
-                        check.result = InsulationResult::Pass;
-                    } else if (bound.indirect_um < unlimited && to_mm(bound.indirect_um) < *check.required_mm) {
+                    } else if (!separated && bound.indirect_um < unlimited && to_mm(bound.indirect_um) < *check.required_mm) {
                         unknown(InsulationFindingKind::NotMeasured,
                                 {"Other copper is between " + between + ": " + joined(bound.indirect_through) +
                                  ". The path through it can be " + net_bound_number(to_mm(bound.indirect_um)) + " mm."});
-                    } else if (inner_gap_um < unlimited && to_mm(inner_gap_um) < *check.required_mm) {
+                    } else if (!separated && inner_gap_um < unlimited && to_mm(inner_gap_um) < *check.required_mm) {
                         unknown(InsulationFindingKind::NotMeasured,
                                 {"Copper of " + between + " on an inner layer is " +
                                  net_bound_number(to_mm(inner_gap_um)) +
                                  " mm apart in plan view. This check does not measure inner-layer insulation."});
-                    } else if (surf.needs_slot_width) {
+                    } else if (!separated && surf.needs_slot_width) {
                         unknown(InsulationFindingKind::InputMissing,
                                 {"A slot, cutout, outer-edge notch or unplated hole lies between " + between +
                                  ", and min_slot_width_mm is not supplied."});
-                    } else if (!surf.covered) {
+                    } else if (!separated && !surf.covered) {
                         unknown(InsulationFindingKind::NotMeasured,
                                 surf.uncovered.empty()
                                     ? std::vector<std::string>{"The surface model does not cover this board geometry."}
@@ -1229,9 +1228,8 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 } else if (!unmeasured_text.empty()) {
                     inner_check.finding = InsulationFindingKind::NotMeasured;
                     inner_check.reasons = unmeasured_text;
-                } else if (!has_inner_copper(groups[a]) || !has_inner_copper(groups[b])) {
-                    inner_check.result = InsulationResult::Pass;
-                } else if (row.inner_lower_bound_mm && *row.inner_lower_bound_mm >= *inner_check.required_mm) {
+                } else if (!has_inner_copper(groups[a]) || !has_inner_copper(groups[b]) ||
+                           (row.inner_lower_bound_mm && *row.inner_lower_bound_mm >= *inner_check.required_mm)) {
                     inner_check.result = InsulationResult::Pass;
                 } else if (to_mm(inner_bound.direct_um) >= *inner_check.required_mm) {
                     inner_check.finding = InsulationFindingKind::NotMeasured;

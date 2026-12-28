@@ -2391,6 +2391,15 @@ the standard limit keys inside `"limits"`. Optional top-level keys are `"schema_
 `"name"`, `"description"`, `"effective_date"`, `"copper_layers"`, `"outer_copper_oz"`, and
 `"via_protection"` (an array of IPC-4761 type names: `"none"`, `"I"` to `"VII"`).
 
+To check the minimum surface-pad width, put `"min_surface_pad_width"` in `"limits"`
+and give the profile an `"effective_date"` in `YYYY-MM-DD` format. Use the date and
+width from the same process specification. Omit the limit to disable the check.
+The board audit uses the smaller local dimension of a supported surface pad.
+The Gerber audit measures dark `SMDPad` flashes on the outer copper layers.
+Rotation does not change the width. A pad below the limit gives
+`below_min_surface_pad_width`. If the plots identify no such flashes, the audit
+lists the limit in `unchecked_limits`.
+
 ```json
 {
   "schema_version": 1,
@@ -6297,13 +6306,17 @@ Outer coating credit never reduces `min_inner_clearance_mm`.
 If two records for one pair disagree, the report prints the two records and the fields that differ.
 It does not select a value. A different `supplied_by` alone is not a conflict.
 
+The check measures copper lines, rectangles, polygons and arcs on the board and in
+footprints. It uses the rotation and corner geometry of chamfered and trapezoidal
+pads. A drawing without a net can shorten the path between two domains.
+
 The check cannot measure these objects. Each one prevents a pass for every pair, because a path can go through it:
 
 - Zones without a saved fill on each of their copper layers, or with a fill that is not complete. Fill the zones and save the board before the check.
-- Trapezoid and chamfered pads, pads and vias with a custom pad stack, and some custom pads.
+- Pads and vias with a custom pad stack, some custom pads and pads with invalid corner geometry.
 - Tracks, arcs, vias, pads and holes without a valid position, size, drill or width.
 - Copper on a net number that the board does not name.
-- Text, graphics, barcodes, dimensions and images on a copper layer.
+- Text, unsupported graphics, barcodes, dimensions and images on a copper layer.
 - Plating on the board edge.
 
 The check uses only the metal parts that you specify in the hardware list.

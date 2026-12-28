@@ -2180,7 +2180,8 @@ TEST_CASE("531 Gerber indexed hole audit retains every exhaustive pair and its o
     for (int i = 0; i < 1024; ++i) {
         kr::GerberHole h;
         const int id = (i * 509) % 1024;
-        h.start_um = {1000.0 * (id / 2) + 300 * (id % 2), 0};
+        const int pair = id / 2;
+        h.start_um = {1000.0 * pair + 300 * (id % 2), 0};
         h.end_um = h.start_um;
         h.diameter_um = 200;
         h.plating = kr::GerberDrillPlating::Plated;
@@ -2208,4 +2209,46 @@ TEST_CASE("531 Gerber indexed hole audit retains every exhaustive pair and its o
     }
     CHECK(kr::format_fab_profile_audit_json(report) ==
           kr::format_fab_profile_audit_json(kr::audit_gerber_fab_profile(panel, profile)));
+}
+
+TEST_CASE("531 Plated drills and slots touch only the walls of nearby plane cutouts", "[fab_profile_audit]") {
+    kr::GerberReadResult panel;
+    auto& plane = panel.islands.emplace_back();
+    plane.id = 0;
+    plane.layer_index = 0;
+    plane.layer_name = "F.Cu";
+    plane.outer_um = {{0, 0}, {6000, 0}, {6000, 3000}, {0, 3000}};
+    plane.bbox_um = {0, 0, 6000, 3000};
+    // More than one index leaf. The short edges also exercise the fine Y strips.
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 6; ++col) {
+            auto& ring = plane.holes_um.emplace_back();
+            for (int i = 0; i < 160; ++i) {
+                const double angle = -2 * std::numbers::pi * i / 160;
+                ring.push_back({500 + col * 1000 + 300 * std::cos(angle),
+                                500 + row * 1000 + 300 * std::sin(angle)});
+            }
+        }
+    }
+    const auto drill = [&](double x, double end_x) {
+        auto& h = panel.holes.emplace_back();
+        h.start_um = {x, 1500};
+        h.end_um = {end_x, 1500};
+        h.is_slot = x != end_x;
+        h.diameter_um = 100;
+        h.plating = kr::GerberDrillPlating::Plated;
+        h.span_from = h.span_to = 0;
+    };
+    drill(3500, 3500);  // Inside an opening
+    drill(3751, 3751);  // Wall contact
+    drill(3500, 3700);  // Slot inside the opening
+    drill(3500, 4000);  // End in copper
+    drill(3500, 4500);  // Both ends in openings, copper between
+    drill(6000, 6000);  // Outer edge
+    const auto eroded = kr::evaluate_gerber_eroded_connectivity(panel, 90);
+    REQUIRE(eroded.eroded_groups.size() == 1);
+    CHECK(eroded.eroded_groups.front().hole_indices == std::vector<int>{1, 3, 4, 5});
+    const auto profile = kr::standard_multilayer_fab_profile_2026();
+    const auto expected = kr::format_fab_profile_audit_json(kr::audit_gerber_fab_profile(panel, profile));
+    CHECK_THAT(kr::gerber_inspect_json(panel, profile), ContainsSubstring("\"fab_profile_audit\":" + expected));
 }
