@@ -54,6 +54,7 @@ add_library(kr_core STATIC
   src/schematic_writer.cpp
   src/dru_rules.cpp
   src/hole_spacing_scope.cpp
+  src/rule_area_editor.cpp
   src/operating_power.cpp
   src/placement_io.cpp
   src/placement_rules.cpp
