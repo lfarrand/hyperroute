@@ -323,6 +323,73 @@ bool gui_parse_theme_mode(std::string_view text, GuiThemeMode& out) {
     return false;
 }
 
+float gui_clamp_zoom(float zoom) {
+    if (!std::isfinite(zoom)) return kGuiZoomDefault;
+    const float clamped = std::clamp(zoom, kGuiZoomMin, kGuiZoomMax);
+    return std::round(clamped * 100.0f) / 100.0f;
+}
+
+float gui_step_zoom(float current_zoom, int steps) {
+    static constexpr float kStops[] = {
+        0.75f, 0.80f, 0.90f, 1.00f, 1.10f, 1.20f, 1.30f, 1.40f, 1.50f,
+        1.60f, 1.70f, 1.80f, 1.90f, 2.00f, 2.10f, 2.20f, 2.30f, 2.40f, 2.50f,
+    };
+    constexpr int kCount = static_cast<int>(sizeof(kStops) / sizeof(kStops[0]));
+    const float cur = gui_clamp_zoom(current_zoom);
+    if (steps == 0) return cur;
+
+    int idx = 0;
+    if (steps > 0) {
+        idx = kCount - 1;
+        for (int i = 0; i < kCount; ++i) {
+            if (kStops[i] > cur + 0.004f) {
+                idx = std::min(kCount - 1, i + (steps - 1));
+                break;
+            }
+        }
+    } else {
+        idx = 0;
+        for (int i = kCount - 1; i >= 0; --i) {
+            if (kStops[i] < cur - 0.004f) {
+                idx = std::max(0, i + (steps + 1));
+                break;
+            }
+        }
+    }
+    return kStops[idx];
+}
+
+int gui_zoom_percent(float zoom) {
+    return static_cast<int>(std::lround(static_cast<double>(gui_clamp_zoom(zoom)) * 100.0));
+}
+
+bool gui_parse_zoom(std::string_view text, float& out) {
+    while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) text.remove_prefix(1);
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
+    if (text.empty()) return false;
+
+    bool is_percent = false;
+    if (text.back() == '%') {
+        is_percent = true;
+        text.remove_suffix(1);
+        while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.remove_suffix(1);
+    }
+    if (text.empty()) return false;
+
+    std::string copy(text);
+    char* end = nullptr;
+    const double raw = std::strtod(copy.c_str(), &end);
+    if (end == copy.c_str() || *end != '\0' || !std::isfinite(raw) || raw <= 0.0) return false;
+
+    const double factor = (is_percent || raw >= 50.0) ? (raw / 100.0) : raw;
+    if (factor < static_cast<double>(kGuiZoomMin) - 1e-6 ||
+        factor > static_cast<double>(kGuiZoomMax) + 1e-6) {
+        return false;
+    }
+    out = gui_clamp_zoom(static_cast<float>(factor));
+    return true;
+}
+
 void gui_prefs_record_recent(std::vector<std::string>& list, const std::string& path, std::size_t max_items) {
     if (path.empty() || max_items == 0) return;
     list.erase(std::remove(list.begin(), list.end(), path), list.end());
@@ -331,11 +398,15 @@ void gui_prefs_record_recent(std::vector<std::string>& list, const std::string& 
 }
 
 std::string serialize_gui_user_prefs_json(const GuiUserPrefs& prefs) {
+    const int zoom_pct = gui_zoom_percent(prefs.ui_zoom);
+    char zoom_buf[16];
+    std::snprintf(zoom_buf, sizeof(zoom_buf), "%d.%02d", zoom_pct / 100, zoom_pct % 100);
     std::ostringstream o;
     o << "{\n"
       << "  \"schema_version\": " << GuiUserPrefs::kSchemaVersion << ",\n"
       << "  \"theme_mode\": " << json_escape_str(gui_theme_mode_label(prefs.theme_mode)) << ",\n"
       << "  \"show_advanced\": " << (prefs.show_advanced ? "true" : "false") << ",\n"
+      << "  \"ui_zoom\": " << zoom_buf << ",\n"
       << "  \"router_binary\": " << json_escape_str(prefs.router_binary) << ",\n"
       << "  \"recent_inputs\": [";
     for (std::size_t i = 0; i < prefs.recent_inputs.size(); ++i) {
@@ -381,6 +452,12 @@ bool parse_gui_user_prefs_json(std::string_view json_text, GuiUserPrefs& out, st
                 return false;
             }
             parsed.show_advanced = v.bool_val;
+        } else if (k == "ui_zoom") {
+            if (v.kind != detail::JsonValue::Kind::Number || !std::isfinite(v.num_val) || v.num_val <= 0.0) {
+                error = "ui_zoom must be a positive number";
+                return false;
+            }
+            parsed.ui_zoom = gui_clamp_zoom(static_cast<float>(v.num_val));
         } else if (k == "router_binary") {
             if (v.kind != detail::JsonValue::Kind::String) {
                 error = "router_binary must be a string";

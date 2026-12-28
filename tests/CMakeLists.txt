@@ -183,6 +183,7 @@ add_executable(kr_tests
   test_spice_sim.cpp
   test_gui_document.cpp
   test_gui_model.cpp
+  test_gui_quick_view.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
