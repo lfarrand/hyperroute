@@ -41,6 +41,7 @@ enum class BoardFormatKind {
     AllegroBrd,
     GerberJob,
     EagleXml,
+    EasyEdaStandard,
 };
 
 const char* board_format_name(BoardFormatKind kind);

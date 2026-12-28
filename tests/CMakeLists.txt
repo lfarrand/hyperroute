@@ -15,6 +15,7 @@ add_executable(kr_tests
   test_eagle_reader.cpp
   test_altium_reader.cpp
   test_gerber_netlist_cert.cpp
+  test_easyeda_reader.cpp
   test_gerber_reader.cpp
   test_field_mesh.cpp
   test_fdtd_cpu.cpp
@@ -663,6 +664,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_service_isolation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_service_isolation.py)
   add_test(NAME python_distributor_stock COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_distributor_stock.py)
   add_test(NAME python_offline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_offline.py)
+  # Plan item 493: EasyEDA Standard offline zero-network verification and CLI report checks.
+  add_test(NAME python_easyeda_offline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_easyeda_offline.py)
+  set_tests_properties(python_easyeda_offline PROPERTIES ENVIRONMENT
+    "KR_ROUTER=$<TARGET_FILE:hyperroute>;KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 287: first-run tutorial with three example projects (hashes, opens, --explain-unrouted, live KiCad DRC).
   add_test(NAME python_tutorial COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tutorial.py)
   set_tests_properties(python_tutorial PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

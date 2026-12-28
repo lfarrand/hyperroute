@@ -6623,6 +6623,18 @@ variables as unavailable. It resolves `${REFERENCE}` and `%R` on footprints.
 It uses the default schematic drawing settings. Check custom project settings
 against the KiCad plot. Curves use short straight segments.
 
+## Inspect an EasyEDA Standard board offline
+
+HyperRoute reads local EasyEDA Standard PCB JSON documents (`head.docType == "3"`) without an online service (Plan Item 493).
+
+```bash
+hyperroute --input board_easyeda_std.json --cross-format-report out/easyeda.json
+```
+
+- **Document check before conversion.** HyperRoute rejects EasyEDA Pro archives (`.epro`), EasyEDA Pro JSON, EasyEDA schematic documents (`docType` `"1"`, `"2"`, `"5"`), and footprint libraries (`docType` `"4"`, `"6"`).
+- **Zero network access.** HyperRoute resolves only local embedded `LIB` packages, `10 mil` (`254.0 um`) coordinates, copper layers (`1`, `21..52`, `2`, `10`, `11`), pads, slots, tracks, arcs, vias, copper pours, and plane cutouts. If a component references a remote library without local geometry, HyperRoute keeps the part in the report as unresolved and makes zero network requests.
+- **Inspection-only until rules and geometry are complete.** When design rules (`DRCRULE`) are missing or contain unsupported constraints, or when unknown shapes or unresolved remote parts exist, HyperRoute permits inspection and refuses routing and `.ses` output (`ses.inspection_only` or `ses.unsupported_constraint`).
+
 ## Create and edit KiCad schematics with board sync
 
 HyperRoute can create deterministic KiCad 10 `.kicad_sch` files from JSON, apply repeatable lossless edits to existing schematics, and synchronize changes between `.kicad_sch` and `.kicad_pcb` (plan item 400).

@@ -65,6 +65,7 @@ TEST_CASE("cross_format: detect_board_format identifies magic bytes and extensio
     CHECK(std::string(board_format_name(BoardFormatKind::AltiumProject)) == "altium_project");
     CHECK(std::string(board_format_name(BoardFormatKind::AllegroBrd)) == "allegro");
     CHECK(std::string(board_format_name(BoardFormatKind::GerberJob)) == "gerber");
+    CHECK(std::string(board_format_name(BoardFormatKind::EasyEdaStandard)) == "easyeda_std");
     CHECK(std::string(board_format_name(BoardFormatKind::Unknown)) == "unknown");
 
     const std::string cfb_magic("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8);
@@ -83,6 +84,8 @@ TEST_CASE("cross_format: detect_board_format identifies magic bytes and extensio
     CHECK(detect_board_format("board.brd") == BoardFormatKind::AllegroBrd);
     CHECK(detect_board_format("board.gbrjob") == BoardFormatKind::GerberJob);
     CHECK(detect_board_format("manifest.json", "{\"manifest_version\": 1}") == BoardFormatKind::GerberJob);
+    CHECK(detect_board_format("board.json", "{\"head\":{\"docType\":\"3\"}}") == BoardFormatKind::EasyEdaStandard);
+    CHECK(detect_board_format("board.epro", "PK\x03\x04") == BoardFormatKind::EasyEdaStandard);
     CHECK(detect_board_format("notes.txt", "plain text") == BoardFormatKind::Unknown);
 }
 

@@ -19,6 +19,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/eagle_reader.hpp"
+#include "kr/easyeda_reader.hpp"
 #include "kr/exact_geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
@@ -1446,6 +1447,66 @@ static LoadedCrossFormatBoard load_cross_format(const fs::path& path, const Cros
             facts.expected_losses.push_back({"netlist", "Raw Gerber artwork carries no authoritative design netlist"});
             facts.expected_losses.push_back({"operating_power", "Raw Gerber artwork carries no per-part operating dissipation"});
             facts.expected_losses.push_back({"rules", "Raw Gerber artwork carries no routing clearance or width rules"});
+        }
+    } else if (kind == BoardFormatKind::EasyEdaStandard) {
+        facts.format_key = "easyeda_std";
+        EasyEdaInput ei = read_easyeda_input(primary_bytes, path.filename().string(), opts.budget);
+        facts.file_hashes[path.filename().string()] = input_sha256(primary_bytes);
+        facts.revision = ei.records.doc_check.editor_version.empty()
+                             ? "easyeda_std_doc3"
+                             : ("easyeda_std_" + ei.records.doc_check.editor_version);
+        loaded.board = std::move(ei.board);
+
+        std::map<std::string, bool> pad_mirrored;
+        std::map<std::string, std::string> pad_uid;
+        std::map<std::string, std::pair<bool, double>> pad_drill;
+        for (const auto& comp : ei.records.components) {
+            CanonicalComponentFact cf;
+            cf.ref = comp.designator;
+            cf.source_id = comp.g_id.empty() ? comp.designator : comp.g_id;
+            cf.mirrored = comp.mirrored;
+            cf.pos_um = comp.pos_um;
+            cf.power_source = "absent";
+            facts.components.push_back(std::move(cf));
+        }
+        for (const auto& ep : ei.records.pads) {
+            const std::string pk = pad_key(ep.component, ep.number);
+            pad_mirrored[pk] = ep.mirrored;
+            pad_uid[pk] = ep.g_id;
+            pad_drill[pk] = {ep.plated && ep.hole_radius_um > 0.0, ep.hole_radius_um * 2.0};
+        }
+        populate_board_facts_common(loaded.board, facts);
+        for (auto& pf : facts.pads) {
+            const std::string pk = pad_key(pf.component, pf.pin);
+            if (auto it = pad_mirrored.find(pk); it != pad_mirrored.end()) pf.mirrored = it->second;
+            if (auto it = pad_uid.find(pk); it != pad_uid.end()) pf.source_id = it->second;
+            if (auto it = pad_drill.find(pk); it != pad_drill.end()) {
+                pf.plated = it->second.first;
+                pf.drill_um = it->second.second;
+            }
+        }
+        for (const auto& tr : ei.records.tracks) {
+            if (tr.locked && !tr.net.empty()) loaded.protected_nets.push_back(tr.net);
+        }
+        facts.expected_losses.push_back(
+            {"operating_power", "EasyEDA Standard JSON does not carry per-part operating dissipation"});
+        facts.expected_losses.push_back(
+            {"stackup_materials", "EasyEDA Standard JSON does not carry dielectric thickness or thermal conductivity"});
+        if (!ei.records.rules.missing_rules.empty() || !ei.records.rules.unsupported_rules.empty()) {
+            facts.expected_losses.push_back(
+                {"rules", "EasyEDA Standard board has missing or unsupported routing rules"});
+        }
+        if (!ei.records.unknown_shapes.empty()) {
+            facts.expected_losses.push_back(
+                {"unknown_shapes", "EasyEDA Standard board contains " +
+                                       std::to_string(ei.records.unknown_shapes.size()) +
+                                       " unknown shape record(s)"});
+        }
+        if (!ei.records.unresolved_parts.empty()) {
+            facts.expected_losses.push_back(
+                {"unresolved_parts", "EasyEDA Standard board contains " +
+                                         std::to_string(ei.records.unresolved_parts.size()) +
+                                         " unresolved remote library part(s)"});
         }
     }
 

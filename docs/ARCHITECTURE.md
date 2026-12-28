@@ -20,6 +20,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `eagle_reader.cpp`, `eagle_reader.hpp` | Item 492. EAGLE XML board input and source objects for the common checks. |
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
 | `gerber_netlist_cert.cpp`, `gerber_netlist_cert.hpp` | Item 506. Read metric plots and drill files in integer nm. Compare the two copper bounds with the schematic pins. Give contact points and separating planes for an independent check. |
+| `easyeda_reader.cpp`, `easyeda_reader.hpp` | Item 493. Clean-room offline reader for EasyEDA Standard PCB JSON documents (`docType` `"3"`). Identifies the document type before conversion, rejects EasyEDA Pro archives/JSON and schematic documents, resolves local embedded `LIB` packages, 10-mil coordinate scale, layers, slotted pads, tracks, arcs, vias, pours and plane cutouts without network access, reports unknown shapes, unresolved remote library parts and missing rules, and enforces inspection-only mode until the common Item 164 contract confirms routing eligibility. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, preserved drill cut boundaries (`G85` and `M15`..`M16`/`M17`, item 399), attribute conflict detection, and Item 164 eligibility checks. |
 | `fab_price_tier.cpp`, `fab_price_tier.hpp` | Item 271. Read-only native board audit of dated process tiers, with each limiting feature and the change count per threshold. |
 | `workbench_palette_drawer.cpp`, `workbench_palette_drawer.hpp` | Item 440. Command search, drawer state, grouped parts, check revisions and reversible KiCad fabrication rule edits. |
@@ -1260,6 +1261,29 @@ an optional Extracta ASCII/tabular report (`J!`/`A!`/`S!`) against a decoded
 native `.brd` model. Supplements are recorded in `Board::input->supplements` only
 after application, never replace native `.brd` decoding, and report every conflict
 as an `InputIssue`.
+
+## EasyEDA Standard reader (item 493)
+
+`include/kr/easyeda_reader.hpp` and `src/easyeda_reader.cpp` read local EasyEDA Standard PCB JSON
+files (`head.docType == "3"`) with zero network access.
+
+- **Document check before conversion.** `identify_easyeda_document` parses the header strictly
+  before any geometry conversion. It rejects EasyEDA Pro `.epro` ZIP archives, EasyEDA Pro JSON,
+  EasyEDA schematic documents (`docType` `"1"`, `"2"`, `"5"`), footprint libraries (`docType` `"4"`,
+  `"6"`), and malformed JSON with explicit `InputFacts` refusals and zero copper.
+- **Local geometry and coordinates.** Coordinates use the exact EasyEDA Standard `10 mil`
+  (`254.0 um`) scale with `canvas` origin subtraction and Y-down to Y-up board conversion. Active
+  copper layers map `1 -> F.Cu`, configured `21..52 -> In1.Cu..In32.Cu` (preserving plane flags),
+  `2 -> B.Cu`, `10 -> Edge.Cuts`, and `11 -> Multi-Layer`. Local embedded `LIB` packages resolve
+  front and back components, pad shapes, plated and unplated slotted holes (`Board::pad_clearances`),
+  `HOLE`, `TRACK`, `ARC` (chorded within `kArcChordErrorUm`), `VIA`, `COPPERAREA` pours, and
+  `SOLIDREGION` plane cutouts (`Plane::windows`) and board cutouts (`Board::cutouts`).
+- **Offline loss reporting and inspection-only safety.** The reader never fetches remote libraries.
+  An unresolved remote library reference stays in `EasyEdaBoard::components` (`resolved = false`)
+  and `EasyEdaBoard::unresolved_parts` and never vanishes silently. Unknown shape commands and
+  missing or unsupported design rules (`DRCRULE`) are recorded explicitly and block routing and
+  `.ses` export (`ses.inspection_only` / `ses.unsupported_constraint`) while permitting inspection
+  until the common Item 164 contract confirms routing eligibility.
 
 ## Local Gerber view (item 411)
 
