@@ -98,6 +98,7 @@ add_executable(kr_tests
   test_route_quality.cpp
   test_route_tidy.cpp
   test_topology_lock.cpp
+  test_auto_part_move.cpp
   test_clearance_metrics.cpp
   test_fuzz.cpp
   test_reverse_bar.cpp
@@ -575,6 +576,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_free_angle_formats PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   add_test(NAME python_topology_lock COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topology_lock.py)
   set_tests_properties(python_topology_lock PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  add_test(NAME python_auto_part_move COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_auto_part_move.py)
+  set_tests_properties(python_auto_part_move PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 243: checked tangent arc fillets round trip through KiCad 10.0.9 (native arcs and SES chords).
   add_test(NAME python_arc_fillets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_arc_fillets.py)
   set_tests_properties(python_arc_fillets PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

@@ -214,6 +214,7 @@ add_library(kr_core STATIC
   src/route_quality.cpp
   src/route_tidy.cpp
   src/topology_lock.cpp
+  src/auto_part_move.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp

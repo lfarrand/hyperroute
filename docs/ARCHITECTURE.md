@@ -2214,6 +2214,29 @@ final session copper. They do not change the route or the score. The saved-board
 `tools/compare_routes.py` gives the copper graph to `tools/route_quality.py`.
 See [route quality](BENCHMARKS.md#route-quality) for the definitions and limits.
 
+**Move a part after routing (item 504).**
+`include/kr/auto_part_move.hpp` and `src/auto_part_move.cpp` provide `auto_part_move()`.
+The caller gives the KiCad board text, a list of references, a displacement limit and a region for each origin.
+The operation tries each part once in list order. An empty list changes nothing.
+The grid starts at the original position. Its default pitch is 10 µm. The maximum radius is 512 steps.
+The search uses increasing squared distance. For a tie, it tries the larger X offset first, then the larger Y offset.
+
+The operation changes only the footprint origin and the track ends on its pads.
+Each bend, branch, via and far pad stays fixed.
+The operation compares physical contacts on each layer and checks the area that each track crosses.
+For a path with two legs, item 500 also compares the contacts and the order of passages.
+Only the first pad position can change in that comparison. The span check excludes keepout records.
+The placement check and the CPU clearance verifier use the complete board with the keepouts.
+
+The operation keeps locked copper, tuned nets and differential pairs fixed.
+It checks declared pair limits, courtyards, pad and hole clearances, board edges and connectivity.
+It refuses geometry that it cannot check. This includes arcs, copper pours, blind vias,
+custom or rounded rectangle pads, non-plated holes and ambiguous branches.
+A custom clearance rule also prevents a move.
+The selected position must remove the most violations without a new violation.
+For equal results the shortest move wins. The report gives both positions, the distance
+and each corrected violation or the reason for refusal. A refusal keeps the input bytes for that part.
+
 **Native topology lock (item 500).**
 `include/kr/topology_lock.hpp` and `src/topology_lock.cpp` provide a separate C++ operation for one bend.
 Two segment UUIDs identify the span and its direction.
