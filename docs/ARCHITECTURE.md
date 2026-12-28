@@ -520,6 +520,8 @@ assess dielectric displacement, capacitance and radiation before use. PyPEEC can
 these limits from a conductor solve.
 
 The shape mesh uses the cutout box, included fills, tracks, arcs, surface pads and vias.
+Convert nanometers to millimeters first, then to meters as in the item 307 generator.
+A difference in the last digit at a voxel center can change an entire row of copper.
 PyPEEC uses a free-space Green function. The mesh needs no air padding.
 The adapter rounds each ply to the nearest positive cell count and reports any rounding.
 It rejects a ply that rounds to zero, drilled or offset pads and ambiguous terminals.
@@ -542,8 +544,11 @@ An `extracted` report contains a single mesh result. It makes no item 559 conver
 An absent interpreter or PyPEEC module gives `unavailable`. Invalid data and solver failures
 give `unresolved`. Only `extracted` returns exit code zero.
 `tests/python/test_em3d_pypeec.py` compares all six full-loop meshes with the item 307
-generator and replays stored 100 MHz responses in a subprocess. Set `KR_PYPEEC_PYTHON`
-to the local solver interpreter to run the separate six-board live check with a 2% limit.
+generator and replays stored 100 MHz responses in a subprocess. For live checks, install
+`pypeec==5.8.0` in a separate Python environment and set `KR_PYPEEC_PYTHON` to its
+interpreter. Run `python tests/python/test_em3d_pypeec.py`. The six live solves must
+match the stored inductances within 2%. A second test repeats a synthetic two-capacitor
+loop at 1 MHz and 100 MHz and checks the matrices and current maps.
 
 ## Single-sided boards (item 503)
 
