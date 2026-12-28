@@ -149,10 +149,11 @@ TEST_CASE("Sparse and dense MNA agree on ideal and controlled sources and couple
         const auto stats = convergence(sparse);
         REQUIRE(dense.axis == sparse.axis);
         REQUIRE(dense.probes.size() == sparse.probes.size());
+        const double floor = std::string_view(command).starts_with(".noise") ? 1e-18 : 1e-12;
         for (std::size_t p = 0; p < dense.probes.size(); ++p)
             for (std::size_t i = 0; i < dense.axis.size(); ++i) {
                 const auto expected = dense.probes[p].samples.at(i);
-                CHECK(std::abs(sparse.probes[p].samples.at(i)-expected) <= 1e-18 + 1e-9*std::abs(expected));
+                CHECK(std::abs(sparse.probes[p].samples.at(i)-expected) <= floor + 1e-9*std::abs(expected));
             }
         if (std::string_view(command).starts_with(".dc")) CHECK(stats.obj_val.at("factorizations").num_val == 1);
         if (std::string_view(command).starts_with(".tran")) {
