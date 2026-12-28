@@ -256,11 +256,53 @@ private:
         return pts;
     }
 
+    // KiCad's custom padstack is a convex hull. The bridge supplies the effective
+    // polygon in board coordinates, so do not rotate or mirror it a second time.
+    void read_pad_outline(const SNode& entry) {
+        const auto data = parse_sexpr(entry.atom_at(2));
+        std::string ref, pin;
+        if (data.size() != 5 || !decode_hex_utf8(data.atom_at(0), ref) || !decode_hex_utf8(data.atom_at(1), pin))
+            throw ParseError("invalid custom pad identity", entry.line);
+        const Vec2 pos{num(data, 2), num(data, 3)};
+        const auto& poly = data.items[4];
+        if (poly.head() != "polygon" || poly.size() < 9 || poly.size() % 2 == 0 || poly.number_at(2) != 0)
+            throw ParseError("invalid custom pad outline", entry.line);
+        const double ordinal = poly.number_at(1);
+        if (!(ordinal >= 0 && ordinal < board_.layers.size() && ordinal == static_cast<int>(ordinal)))
+            throw ParseError("invalid custom pad layer", entry.line);
+        const int layer = static_cast<int>(ordinal);
+        // KiCad suffixes repeated pin numbers with @N. Resolve the physical pad
+        // by its origin as well, allowing for DSN coordinate rounding.
+        LayerShape* target = nullptr;
+        int net = -1;
+        for (auto match : pads_of(ref, pin)) {
+            auto& pad = board_.pads[match.pad];
+            if (norm(pad.pos - pos) > 1.0) continue;
+            for (auto& cs : pad.copper) {
+                if (cs.layer != layer) continue;
+                if (target) throw ParseError("ambiguous custom pad " + ref + "-" + pin, entry.line);
+                target = &cs;
+                net = pad.net;
+            }
+        }
+        if (!target) throw ParseError("missing custom pad " + ref + "-" + pin, entry.line);
+        auto pts = coords(poly, 3);
+        if (pts.size() != (poly.size() - 3) / 2) throw ParseError("invalid custom pad vertices", entry.line);
+        // Keep the conservative DSN land for foreign clearance only. KiCad's
+        // effective polygon can inscribe curved edges. It alone decides contact.
+        board_.pad_clearances.push_back({entry.atom_at(1), net, 0, {std::move(*target)}, {}});
+        target->shape = Shape::polygon(std::move(pts));
+    }
+
     // The KiCad bridge writes optional standard parser constants. Use placed native
     // shapes, never a pin number as a physical-pad key (duplicate and empty numbers exist).
     void read_pad_clearances(const SNode& parser) {
         constexpr std::string_view prefix = "HR_PAD_V1_";
         for (const SNode* entry : parser.find_all("constant")) {
+            if (entry->size() >= 2 && entry->atom_at(1).starts_with("HR_OUTLINE_V1_")) {
+                read_pad_outline(*entry);
+                continue;
+            }
             if (entry->size() < 2 || !entry->atom_at(1).starts_with(prefix)) continue;
             PadClearance pad;
             pad.uuid = entry->atom_at(1).substr(prefix.size());
@@ -1189,7 +1231,11 @@ static BoardInput import_dsn(std::string_view text, std::string source, bool ins
     board.input->source = {source.empty() ? board.name : std::move(source), input_sha256(text), "dsn"};
     if (!board.pad_clearances.empty()) {
         const auto& file = board.input->source;
-        board.input->supplements.push_back({file.name, file.sha256, "HR_PAD_V1 local pad clearances"});
+        const auto outline = [](const PadClearance& pc) { return pc.uuid.starts_with("HR_OUTLINE_V1_"); };
+        if (std::any_of(board.pad_clearances.begin(), board.pad_clearances.end(), outline))
+            board.input->supplements.push_back({file.name, file.sha256, "HR_OUTLINE_V1 custom pad outlines"});
+        if (!std::all_of(board.pad_clearances.begin(), board.pad_clearances.end(), outline))
+            board.input->supplements.push_back({file.name, file.sha256, "HR_PAD_V1 local pad clearances"});
     }
     return {std::move(board), std::move(root)};
 }

@@ -518,6 +518,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_graphic_keepouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_track_arcs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_track_arcs.py)
   set_tests_properties(python_track_arcs PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_concave_pad_dsn COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_concave_pad_dsn.py)
+  set_tests_properties(python_concave_pad_dsn PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 
   # Plan item 361: KiCad finds no dangling track after a job with escape lanes.
   add_test(NAME python_escape_dangling COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_escape_dangling.py)

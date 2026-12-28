@@ -503,8 +503,28 @@ def _pad_local_clearance_nm(pad):
     return 0
 
 
+def _custom_pad_outlines(pcbnew, pad, layers, point):
+    """KiCad 10 exports the convex hull. Carry the placed copper, including the anchor, instead."""
+    for index, layer in enumerate(layers):
+        if pad.GetShape(layer) != pcbnew.PAD_SHAPE_CUSTOM or not pad.CanFlashLayer(layer):
+            continue
+        poly = pad.GetEffectivePolygon(layer)
+        if poly.OutlineCount() != 1 or poly.HoleCount(0):
+            raise ValueError(f"Custom pad {pad.m_Uuid.AsString()} needs one solid outline")
+        ring = poly.Outline(0)
+        pts = [ring.CPoint(i) for i in range(ring.PointCount())]
+        turns = [(b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+                 for a, b, c in zip(pts[-2:] + pts, pts[-1:] + pts, pts)]
+        if min(turns) < 0 < max(turns):
+            ref = pad.GetParentFootprint().GetReference().replace('"', "''").encode().hex()
+            pin = pad.GetNumber().replace('"', "''").encode().hex()
+            coords = " ".join(map(point, pts))
+            yield (f'    (constant HR_OUTLINE_V1_{pad.m_Uuid.AsString()}_{index} '
+                   f'"({ref} {pin} {point(pad.GetPosition())} (polygon {index} 0 {coords}))")')
+
+
 def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
-    """Standard Specctra parser constants, one per physical pad with a positive local floor.
+    """Standard Specctra parser constants for pad clearance and concave copper.
 
     KiCad's DSN has the land of a pad but not its hole. A pad without a local floor therefore
     gets a record of its hole only, with the hole clearance as the floor, when copper that is
@@ -529,6 +549,8 @@ def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     hole_margin = hole_floor - _copper_floor(ds)
     records = []
     for pad in board.GetPads():
+        if hasattr(pad, "CanFlashLayer") and pad.GetNumber() and pad.GetNetname():
+            records.extend(_custom_pad_outlines(pcbnew, pad, layers, point))
         floor = _pad_local_clearance_nm(pad)
         hole_only = floor is None or floor <= 0
         if hole_only:
@@ -608,7 +630,6 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
     and the track arcs from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
-    pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
     track_arcs_to_chords(pcbnew, board)
     # KiCad already disambiguates repeated references. Supply names for empty ones so the
@@ -622,6 +643,7 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
                 if ref == "":
                     renamed.append(fp)
                     fp.SetReference(name)
+        pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
         if not pcbnew.ExportSpecctraDSN(board, dsn):
             raise SystemExit("ExportSpecctraDSN failed")
     finally:

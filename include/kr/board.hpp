@@ -32,6 +32,9 @@ struct LayerShape {
     Shape shape;
 };
 
+// True only in the missing part of a concave polygon, never on its copper.
+bool in_pad_notch(Vec2 p, const Shape& copper);
+
 struct Pad {
     std::string ref;      // component reference, e.g. "R1"
     std::string pin;      // pin id as written in the image, e.g. "1" or "MP@1"
