@@ -367,6 +367,18 @@ PlanExecutionReport run_native_until_stage(const std::string& dsn_in, const std:
 
 }  // namespace
 
+TEST_CASE("native checkpoints distinguish tangent paths from fillets alone", "[native_checkpoint][tangent_paths]") {
+    const NativeCheckpointOptionContext context{};
+    RouterOptions opt;
+    opt.taut_corridor = opt.arc_fillets = true;
+    const auto control = build_native_checkpoint_options_json(opt, context);
+    CHECK(control.find("tangent_paths") == std::string::npos);
+    opt.tangent_paths = true;
+    const auto candidate = build_native_checkpoint_options_json(opt, context);
+    CHECK_THAT(candidate, ContainsSubstring("\"tangent_paths\": true"));
+    CHECK(input_sha256(control) != input_sha256(candidate));
+}
+
 TEST_CASE("native checkpoint distinguishes the two optional recovery passes", "[native_checkpoint][clear_path]") {
     const NativeCheckpointOptionContext context{};
     RouterOptions opt;

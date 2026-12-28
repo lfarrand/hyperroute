@@ -581,6 +581,7 @@ Options:
                          with a protected-intent guard (default off)
   --taut-corridor        shorten single-ended routes with a taut path in a rule-aware corridor
                          and check clearance and connectivity (plan item 242, default off)
+  --tangent-paths        try complete paths around round pads after taut shortening and fillets (default off)
   --arc-fillets          replace eligible corners with checked tangent arcs after routing; write
                          native arcs to --pcb-out and chords to --output .ses (default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
@@ -5311,6 +5312,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--taut-corridor") {
             opt.taut_corridor = true;
+            continue;
+        }
+        if (a == "--tangent-paths") {
+            opt.tangent_paths = true;
             continue;
         }
         if (a == "--arc-fillets") {

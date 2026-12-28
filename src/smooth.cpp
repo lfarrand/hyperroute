@@ -11,6 +11,7 @@
 #include <cmath>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <set>
 #include <sstream>
@@ -1967,9 +1968,15 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
         }
     }
 
-    auto touches_any = [](const std::vector<Shape>& segs, const LayerShape& cs, double tol) -> bool {
-        for (const auto& s : segs)
-            if (dist_shape_shape(s, cs.shape) <= tol) return true;
+    auto touches_any = [&](const std::vector<Shape>& segs, const LayerShape& cs, bool replacement) -> bool {
+        // DSN polygons can extend beyond a rounded pad. Do not trade a real contact
+        // for an overlap that exists only on the exported corner (glasgow_revC).
+        const double inset = replacement && cs.shape.kind == Shape::Kind::Polygon
+                                 ? opt.clearance_margin_um : 0.0;
+        for (const auto& s : segs) {
+            const double reach = std::max(0.0, s.r - inset) + (replacement ? 0.0 : kZeroGap);
+            if (dist_segment_shape(s.a, s.b, cs.shape) <= reach) return true;
+        }
         return false;
     };
 
@@ -2055,7 +2062,7 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
                     new_segs.push_back(Shape::capsule(new_sub[k], new_sub[k + 1], hw));
                 for (const LayerShape& cs : own_contacts) {
                     if (cs.layer != -1 && cs.layer != layer) continue;
-                    if (touches_any(old_segs, cs, kZeroGap) && !touches_any(new_segs, cs, 0.0)) return false;
+                    if (touches_any(old_segs, cs, false) && !touches_any(new_segs, cs, true)) return false;
                 }
                 return true;
             };
@@ -2495,7 +2502,7 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
                             bool contacts_ok = true;
                             for (const LayerShape& cs : own_contacts) {
                                 if (cs.layer != -1 && cs.layer != w.layer) continue;
-                                if (touches_any(old_segs, cs, kZeroGap) && !touches_any(new_segs, cs, 0.0)) {
+                                if (touches_any(old_segs, cs, false) && !touches_any(new_segs, cs, true)) {
                                     contacts_ok = false;
                                     break;
                                 }
@@ -2607,8 +2614,14 @@ TautCorridorStats taut_corridor_shorten(const Board& board,
     return stats;
 }
 
+// Both reports use three decimal places. A sub-nanometre reduction can print as -0.000.
+static double report_value(double value) {
+    return std::abs(value) < 0.0005 ? 0.0 : value;
+}
+
 std::string taut_corridor_report_json(const TautCorridorStats& s) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << std::fixed << std::setprecision(3);
     const double delta_um = s.length_after_um - s.length_before_um;
     const double pct = s.length_before_um > 0.0 ? (-100.0 * delta_um / s.length_before_um) : 0.0;
@@ -2620,8 +2633,8 @@ std::string taut_corridor_report_json(const TautCorridorStats& s) {
       << ", \"wires_shortened\": " << s.wires_shortened
       << ", \"length_before_um\": " << s.length_before_um
       << ", \"length_after_um\": " << s.length_after_um
-      << ", \"length_delta_um\": " << delta_um
-      << ", \"length_reduction_pct\": " << pct
+      << ", \"length_delta_um\": " << report_value(delta_um)
+      << ", \"length_reduction_pct\": " << report_value(pct)
       << ", \"segments_before\": " << s.segments_before
       << ", \"segments_after\": " << s.segments_after
       << ", \"bends_before\": " << s.bends_before
@@ -2739,6 +2752,53 @@ bool compute_arc_radius_sweep(const KiCadArc& ka, double& radius_out, double& sw
     radius_out = rad;
     sweep_out = sw;
     return true;
+}
+
+// A signed radius selects the side of a directed tangent. The endpoints have radius zero.
+struct TangentDisk {
+    Vec2 center;
+    double radius;
+    double station;
+};
+
+struct TangentPath {
+    std::vector<RoutedWire> wires;
+    std::vector<RoutedArc> arcs;
+};
+
+std::optional<TangentPath> tangent_path(const RoutedWire& w, std::vector<TangentDisk> disks) {
+    const Vec2 start = w.pts.front(), end = w.pts.back(), axis = end - start;
+    if (disks.empty()) return std::nullopt;
+    std::sort(disks.begin(), disks.end(), [](const TangentDisk& a, const TangentDisk& b) {
+        return std::tie(a.station, a.center.x, a.center.y, a.radius) <
+               std::tie(b.station, b.center.x, b.center.y, b.radius);
+    });
+    disks.push_back({end, 0.0, dot(axis, axis)});
+    TangentPath path;
+    TangentDisk prev{start, 0.0, 0.0};
+    for (const auto& disk : disks) {
+        // For unit left normal n the two points of contact differ by a vector perpendicular to n.
+        const Vec2 delta = disk.center - prev.center;
+        const double d2 = dot(delta, delta), dr = prev.radius - disk.radius;
+        if (d2 <= dr * dr) return std::nullopt;
+        const Vec2 normal = (delta * dr + Vec2{-delta.y, delta.x} * std::sqrt(d2 - dr * dr)) * (1.0 / d2);
+        const Vec2 a = path.wires.empty() ? start : round_nm_pt(prev.center + normal * prev.radius);
+        const Vec2 z = disk.radius == 0.0 ? end : round_nm_pt(disk.center + normal * disk.radius);
+        if (dot(z - a, axis) <= 0.0) return std::nullopt;
+        if (!path.wires.empty()) {
+            const Vec2 t = path.wires.back().pts.back();
+            const Vec2 u = t - prev.center, v = a - prev.center;
+            // Reject a turn on the wrong side or a loop. The minor arc must advance along the axis.
+            if (cross(u, v) * prev.radius >= 0.0 || dot(a - t, axis) <= 0.0) return std::nullopt;
+            const Vec2 mid = round_nm_pt(prev.center + (u + v) * (std::abs(prev.radius) / norm(u + v)));
+            // Nanometre rounding can flatten or reverse a very shallow turn.
+            if (cross(mid - t, a - t) * std::copysign(1.0, prev.radius) >= -1e-9) return std::nullopt;
+            path.arcs.push_back({w.layer, w.width, t, mid, a});
+        }
+        path.wires.push_back({w.layer, w.width, {a, z}});
+        prev = disk;
+    }
+    return path;
 }
 
 }  // namespace
@@ -3190,34 +3250,31 @@ ArcFilletStats apply_arc_fillets(const Board& board,
         return true;
     };
 
-    // Exact integer winding-number check: no foreign obstacle may sit strictly inside the cut corner triangle.
-    auto corner_triangle_free = [&](int net, int layer, Vec2 t1, Vec2 corner, Vec2 t2) -> bool {
-        const std::vector<exact::Point> tri{
-            taut_to_exact(t1, exact_scale),
-            taut_to_exact(corner, exact_scale),
-            taut_to_exact(t2, exact_scale),
-        };
-        if (exact::orientation(tri[0], tri[1], tri[2]) == 0) return true;
+    // Compare the old path with the reverse of the new path by integer winding number.
+    auto swept_free = [&](int net, int layer, const std::vector<Vec2>& polygon) -> bool {
+        std::vector<exact::Point> outline;
         Box bb;
-        bb.add(t1);
-        bb.add(corner);
-        bb.add(t2);
+        for (const Vec2 p : polygon) {
+            outline.push_back(taut_to_exact(p, exact_scale));
+            bb.add(p);
+        }
+        if (outline.size() == 3 && exact::orientation(outline[0], outline[1], outline[2]) == 0) return true;
         const Box q = bb.inflated(1.0);
         bool free = true;
         auto check_sh = [&](const Shape& sh) {
             if (!free) return;
             switch (sh.kind) {
                 case Shape::Kind::Circle:
-                    if (taut_point_in_exact_poly(taut_to_exact(sh.a, exact_scale), tri)) free = false;
+                    if (taut_point_in_exact_poly(taut_to_exact(sh.a, exact_scale), outline)) free = false;
                     break;
                 case Shape::Kind::Capsule:
-                    if (taut_point_in_exact_poly(taut_to_exact(sh.a, exact_scale), tri) ||
-                        taut_point_in_exact_poly(taut_to_exact(sh.b, exact_scale), tri))
+                    if (taut_point_in_exact_poly(taut_to_exact(sh.a, exact_scale), outline) ||
+                        taut_point_in_exact_poly(taut_to_exact(sh.b, exact_scale), outline))
                         free = false;
                     break;
                 case Shape::Kind::Polygon:
                     for (const Vec2& vp : sh.pts) {
-                        if (taut_point_in_exact_poly(taut_to_exact(vp, exact_scale), tri)) {
+                        if (taut_point_in_exact_poly(taut_to_exact(vp, exact_scale), outline)) {
                             free = false;
                             break;
                         }
@@ -3243,15 +3300,124 @@ ArcFilletStats apply_arc_fillets(const Board& board,
             if (!spans_overlap(lsp, o.copper_span) && !(o.via && o.drill > 0.0 && spans_overlap(lsp, o.drill_span)))
                 return;
             if (o.is_arc) {
-                if (taut_point_in_exact_poly(taut_to_exact(o.arc.start_um, exact_scale), tri) ||
-                    taut_point_in_exact_poly(taut_to_exact(o.arc.mid_um, exact_scale), tri) ||
-                    taut_point_in_exact_poly(taut_to_exact(o.arc.end_um, exact_scale), tri))
+                if (taut_point_in_exact_poly(taut_to_exact(o.arc.start_um, exact_scale), outline) ||
+                    taut_point_in_exact_poly(taut_to_exact(o.arc.mid_um, exact_scale), outline) ||
+                    taut_point_in_exact_poly(taut_to_exact(o.arc.end_um, exact_scale), outline))
                     free = false;
             } else {
                 check_sh(o.shape);
             }
         });
         return free;
+    };
+
+    // Compare the complete span between fixed anchors with the straight and filleted alternatives.
+    struct TangentCounts {
+        int paths = 0;
+        int arcs = 0;
+    };
+    std::map<int, TangentCounts> tangent_counts;
+    auto try_tangents = [&](int net, const RoutedWire& w, const std::vector<LayerShape>& contacts,
+                            std::vector<RoutedWire>& wires, std::vector<RoutedArc>& arcs,
+                            std::size_t first_wire, std::size_t first_arc) {
+        const Vec2 start = w.pts.front(), end = w.pts.back(), axis = end - start;
+        Box bounds;
+        for (std::size_t i = 1; i < w.pts.size(); ++i) {
+            if (dot(w.pts[i] - w.pts[i - 1], axis) <= 0.0) return;
+            bounds.add(w.pts[i - 1]);
+        }
+        bounds.add(end);
+        // An interior contact is another anchor. Do not move it.
+        const double hw = w.width * 0.5;
+        for (const auto& cs : contacts) {
+            if (cs.layer >= 0 && cs.layer != w.layer) continue;
+            if (dist_point_shape(start, cs.shape) <= hw || dist_point_shape(end, cs.shape) <= hw) continue;
+            for (std::size_t i = 1; i < w.pts.size(); ++i)
+                if (dist_shape_shape(Shape::capsule(w.pts[i - 1], w.pts[i], hw), cs.shape) <= kZeroGap) return;
+        }
+
+        std::vector<TangentDisk> disks;
+        const double clearance = detail::net_clearance(b, net, opt);
+        sidx.query(bounds.inflated(reach), [&](int si) {
+            const auto& s = statics[static_cast<std::size_t>(si)];
+            if (s.kind != StaticItem::Kind::Pad || s.net == net || (s.layer >= 0 && s.layer != w.layer) ||
+                s.shape.kind != Shape::Kind::Circle || s.pad_hole) return;
+            const Vec2 center = s.shape.a;
+            const double station = dot(center - start, axis);
+            if (station <= 0.0 || station >= dot(axis, axis)) return;
+            // Reserve the sagitta plus the coordinate and width rounding allowance for the session.
+            const double radius = hw + s.shape.r + std::max(clearance, s.clearance) +
+                                  kArcChordErrorUm + 1.0 / upu + 0.002;
+            if (dist_point_segment(center, start, end) >= radius) return;
+            for (std::size_t i = 1; i < w.pts.size(); ++i) {
+                if (dot(w.pts[i] - start, axis) < station) continue;
+                const double side = cross(w.pts[i] - w.pts[i - 1], center - w.pts[i - 1]);
+                disks.push_back({center, side < 0.0 ? radius : -radius, station});
+                break;
+            }
+        });
+        auto path = tangent_path(w, std::move(disks));
+        if (!path) return;
+        auto lengths = [&](const auto& legs, const auto& turns, std::size_t l, std::size_t t) {
+            double native = 0.0, session = 0.0;
+            for (; l < legs.size(); ++l) {
+                const auto& pts = legs[l].pts;
+                native += taut_total_len(pts);
+                for (std::size_t i = 1; i < pts.size(); ++i)
+                    session += norm(taut_quantize(pts[i], upu) - taut_quantize(pts[i - 1], upu));
+            }
+            for (; t < turns.size(); ++t) {
+                KiCadArc arc;
+                arc.start_um = turns[t].start;
+                arc.mid_um = turns[t].mid;
+                arc.end_um = turns[t].end;
+                arc.width_um = w.width;
+                native += arc.length_um();
+                for (const auto& c : build_qchords(arc)) session += norm(c.b - c.a);
+            }
+            return std::pair{native, session};
+        };
+        const auto [old_native, old_session] = lengths(wires, arcs, first_wire, first_arc);
+        const auto [native, session] = lengths(path->wires, path->arcs, 0, 0);
+        double straight_session = 0.0;
+        for (std::size_t i = 1; i < w.pts.size(); ++i)
+            straight_session += norm(taut_quantize(w.pts[i], upu) - taut_quantize(w.pts[i - 1], upu));
+        if (!(native < std::min(old_native, taut_total_len(w.pts)) - 0.001 &&
+              session < std::min(old_session, straight_session) - 0.001)) return;
+
+        std::vector<Vec2> swept = w.pts;
+        for (std::size_t i = path->wires.size(); i-- > 0;) {
+            const auto& leg = path->wires[i].pts;
+            const double eff_w = std::max(w.width, quantize_um_scalar(w.width, upu));
+            if (dot(taut_quantize(leg[1], upu) - taut_quantize(leg[0], upu), axis) <= 0.0) return;
+            if (!seg_clear(net, w.layer, leg[0], leg[1], w.width) ||
+                !seg_clear(net, w.layer, taut_quantize(leg[0], upu), taut_quantize(leg[1], upu), eff_w)) return;
+            swept.push_back(leg[0]);
+            if (i == 0) break;
+            const auto& turn = path->arcs[i - 1];
+            KiCadArc arc;
+            arc.start_um = turn.start;
+            arc.mid_um = turn.mid;
+            arc.end_um = turn.end;
+            arc.width_um = w.width;
+            double radius = 0.0, sweep = 0.0;
+            if (!compute_arc_radius_sweep(arc, radius, sweep)) return;
+            const int count = arc_chord_count(radius, sweep, kArcChordErrorUm, 2);
+            if (arc_chord_error(radius, sweep, count) > kArcChordErrorUm) return;
+            const auto chords = build_qchords(arc);
+            for (const auto& chord : chords)
+                if (dot(chord.b - chord.a, axis) <= 0.0) return;
+            if (!arc_and_chords_clear(net, w.layer, arc, chords)) return;
+            for (auto it = chords.rbegin(); it != chords.rend(); ++it) swept.push_back(it->a);
+        }
+        if (!swept_free(net, w.layer, swept)) return;
+        auto& counts = tangent_counts[net];
+        ++counts.paths;
+        counts.arcs += static_cast<int>(path->arcs.size());
+        wires.resize(first_wire);
+        arcs.resize(first_arc);
+        wires.insert(wires.end(), path->wires.begin(), path->wires.end());
+        arcs.insert(arcs.end(), path->arcs.begin(), path->arcs.end());
     };
 
     const double min_straight = std::max(2.0, upu > 0.0 ? 2.0 / upu : 2.0);
@@ -3472,7 +3638,7 @@ ArcFilletStats apply_arc_fillets(const Board& board,
                         continue;
 
                     // Homotopy guard: no foreign obstacle strictly inside corner triangle (t1, B, t2).
-                    if (!corner_triangle_free(net, w.layer, t1, pt_b, t2)) continue;
+                    if (!swept_free(net, w.layer, {t1, pt_b, t2})) continue;
 
                     // Self-intersection guard against non-adjacent segments of this wire.
                     bool self_ok = true;
@@ -3488,26 +3654,32 @@ ArcFilletStats apply_arc_fillets(const Board& board,
 
                     // Same-net contact preservation: every pad, fixed copper, or via touching the old corner
                     // must still touch the replacement straight legs or arc (both exact and chorded).
-                    const Shape new_s1 = Shape::capsule(pt_a, t1, hw);
-                    const Shape new_s2 = Shape::capsule(t2, pt_c, hw);
+                    const double session_hw = quantize_um_scalar(w.width, upu) * 0.5;
                     bool contacts_ok = true;
                     for (const LayerShape& cs : own_contacts) {
                         if (cs.layer != -1 && cs.layer != w.layer) continue;
                         const bool old_hit = (dist_shape_shape(old_s1, cs.shape) <= kZeroGap) ||
                                              (dist_shape_shape(old_s2, cs.shape) <= kZeroGap);
                         if (!old_hit) continue;
-                        const bool exact_hit = (dist_shape_shape(new_s1, cs.shape) <= 0.0) ||
-                                               (dist_shape_shape(new_s2, cs.shape) <= 0.0) ||
-                                               (ka.distance_to_shape_um(cs.shape) <= hw);
+                        // Keep the same allowance for rounded pad corners as the taut pass.
+                        const double inset = cs.shape.kind == Shape::Kind::Polygon ? opt.clearance_margin_um : 0.0;
+                        const double contact = std::max(0.0, hw - inset);
+                        // KiCad 10 can miss an overlap between a pad corner and the
+                        // middle of a native arc (ulx3s). Keep a leg on the polygon.
+                        const bool exact_hit = dist_segment_shape(prev_seg_start, t1, cs.shape) <= contact ||
+                                               dist_segment_shape(t2, pt_c, cs.shape) <= contact ||
+                                               (cs.shape.kind != Shape::Kind::Polygon &&
+                                                ka.distance_to_shape_um(cs.shape) <= contact);
                         if (!exact_hit) {
                             contacts_ok = false;
                             break;
                         }
-                        bool chord_hit = (dist_shape_shape(new_s1, cs.shape) <= 0.0) ||
-                                         (dist_shape_shape(new_s2, cs.shape) <= 0.0);
+                        const double qcontact = std::max(0.0, session_hw - inset);
+                        bool chord_hit = dist_segment_shape(qp_prev, qt1, cs.shape) <= qcontact ||
+                                         dist_segment_shape(qt2, qp_next, cs.shape) <= qcontact;
                         for (const auto& qc : qchords) {
                             if (chord_hit) break;
-                            if (dist_shape_shape(qc, cs.shape) <= 0.0) chord_hit = true;
+                            if (dist_segment_shape(qc.a, qc.b, cs.shape) <= qcontact) chord_hit = true;
                         }
                         if (!chord_hit) {
                             contacts_ok = false;
@@ -3529,25 +3701,29 @@ ArcFilletStats apply_arc_fillets(const Board& board,
                 }
             }
 
+            const auto first_wire = replacement_wires.size(), first_arc = replacement_arcs.size();
             if (!wire_has_fillet) {
                 replacement_wires.push_back(w);
-                continue;
-            }
-
-            std::vector<Vec2> cur{w.pts[0]};
-            for (std::size_t k = 1; k + 1 < m; ++k) {
-                if (!fillets[k].active) {
-                    cur.push_back(w.pts[k]);
-                } else {
-                    if (norm(fillets[k].t1 - cur.back()) > 1e-6) cur.push_back(fillets[k].t1);
-                    if (cur.size() >= 2) replacement_wires.push_back({w.layer, w.width, std::move(cur)});
-                    replacement_arcs.push_back({w.layer, w.width, fillets[k].t1, fillets[k].mid, fillets[k].t2});
-                    ++net_arcs_added;
-                    cur = {fillets[k].t2};
+            } else {
+                std::vector<Vec2> cur{w.pts[0]};
+                for (std::size_t k = 1; k + 1 < m; ++k) {
+                    if (!fillets[k].active) {
+                        cur.push_back(w.pts[k]);
+                    } else {
+                        if (norm(fillets[k].t1 - cur.back()) > 1e-6) cur.push_back(fillets[k].t1);
+                        if (cur.size() >= 2) replacement_wires.push_back({w.layer, w.width, std::move(cur)});
+                        replacement_arcs.push_back({w.layer, w.width, fillets[k].t1, fillets[k].mid, fillets[k].t2});
+                        cur = {fillets[k].t2};
+                    }
                 }
+                if (norm(w.pts.back() - cur.back()) > 1e-6) cur.push_back(w.pts.back());
+                if (cur.size() >= 2) replacement_wires.push_back({w.layer, w.width, std::move(cur)});
             }
-            if (norm(w.pts.back() - cur.back()) > 1e-6) cur.push_back(w.pts.back());
-            if (cur.size() >= 2) replacement_wires.push_back({w.layer, w.width, std::move(cur)});
+            if (router_opt.tangent_paths && upu > 0.0 && nr.complete() && !nr.fanout &&
+                nr.arcs.empty() && std::none_of(anchor.begin() + 1, anchor.end() - 1, [](char a) { return a; })) {
+                try_tangents(net, w, own_contacts, replacement_wires, replacement_arcs, first_wire, first_arc);
+            }
+            net_arcs_added += static_cast<int>(replacement_arcs.size() - first_arc);
         }
 
         if (net_arcs_added == 0) {
@@ -3568,6 +3744,7 @@ ArcFilletStats apply_arc_fillets(const Board& board,
             RouteResult chorded_one;
             chorded_one.nets.resize(result.nets.size());
             chorded_one.nets[ni].vias = nr.vias;
+            for (auto& via : chorded_one.nets[ni].vias) via.pos = taut_quantize(via.pos, upu);
             for (const auto& w : nr.wires) {
                 RoutedWire qw;
                 qw.layer = w.layer;
@@ -3685,7 +3862,13 @@ ArcFilletStats apply_arc_fillets(const Board& board,
     stats.arcs_created = 0;
     stats.ses_chords_total = 0;
     stats.max_chord_error_um = 0.0;
+    int tangent_arcs = 0;
     for (const auto& [ni, _] : filleted_backups) {
+        const auto count = tangent_counts.find(static_cast<int>(ni));
+        if (count != tangent_counts.end()) {
+            stats.tangent_paths += count->second.paths;
+            tangent_arcs += count->second.arcs;
+        }
         for (const auto& a : result.nets[ni].arcs) {
             ++stats.arcs_created;
             KiCadArc ka;
@@ -3702,13 +3885,14 @@ ArcFilletStats apply_arc_fillets(const Board& board,
             }
         }
     }
-    stats.corners_filleted = stats.arcs_created;
+    stats.corners_filleted = stats.arcs_created - tangent_arcs;
     measure_length_vias(stats.length_after_um, stats.vias_after);
     return stats;
 }
 
 std::string arc_fillets_report_json(const ArcFilletStats& s) {
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o << std::fixed << std::setprecision(3);
     const double delta_um = s.length_after_um - s.length_before_um;
     o << "{\"nets_considered\": " << s.nets_considered
@@ -3720,12 +3904,13 @@ std::string arc_fillets_report_json(const ArcFilletStats& s) {
       << ", \"corners_considered\": " << s.corners_considered
       << ", \"corners_filleted\": " << s.corners_filleted
       << ", \"corners_rejected\": " << s.corners_rejected
+      << ", \"tangent_paths\": " << s.tangent_paths
       << ", \"arcs_created\": " << s.arcs_created
       << ", \"ses_chords_total\": " << s.ses_chords_total
       << ", \"max_chord_error_um\": " << s.max_chord_error_um
       << ", \"length_before_um\": " << s.length_before_um
       << ", \"length_after_um\": " << s.length_after_um
-      << ", \"length_delta_um\": " << delta_um
+      << ", \"length_delta_um\": " << report_value(delta_um)
       << ", \"vias_before\": " << s.vias_before
       << ", \"vias_after\": " << s.vias_after << "}";
     return o.str();

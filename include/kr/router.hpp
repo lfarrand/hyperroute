@@ -334,6 +334,7 @@ struct RouterOptions {
     int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     bool taut_corridor = false;       // plan item 242: opt-in rule-aware taut-path corridor shortening
+    bool tangent_paths = false;       // item 496: compare whole spans with the taut path and its fillets
     bool arc_fillets = false;         // plan item 243: opt-in checked tangent arc fillets on corners
     bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
     // Plan item 87 (Step C12): opt-in mid-negotiation solo-unroutable pruning with rip-up

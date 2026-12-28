@@ -2859,7 +2859,19 @@ For each eligible corner, HyperRoute tests a tangent circular arc at `1 nm` prec
 
 HyperRoute leaves matched lengths, differential pairs and nets with a protected intent unchanged (`--protect-nets`, Kelvin, sense-tap, quiet-zone, soft keep-away, bus-guided, locked copper and teardrop junctions).
 
-The JSON report writes an `arc_fillets` object with `nets_considered`, `nets_skipped_protected`, `nets_filleted`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `nets_rejected_ses`, `corners_considered`, `corners_filleted`, `corners_rejected`, `arcs_created`, `ses_chords_total`, `max_chord_error_um`, `length_before_um`, `length_after_um`, `length_delta_um`, `vias_before` and `vias_after`.
+The JSON report writes an `arc_fillets` object with `nets_considered`, `nets_skipped_protected`, `nets_filleted`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `nets_rejected_ses`, `corners_considered`, `corners_filleted`, `corners_rejected`, `tangent_paths`, `arcs_created`, `ses_chords_total`, `max_chord_error_um`, `length_before_um`, `length_after_um`, `length_delta_um`, `vias_before` and `vias_after`.
+
+### Route around round pads
+
+Use `--tangent-paths` for a final pass on connected nets. The option is off by default.
+It includes `--taut-corridor` and `--arc-fillets`.
+It tries straight tangents and circular arcs around round pads on one layer at a time.
+It keeps the pad and via positions, layer changes and the order of obstacles.
+A wire with an interior contact or a reversal along its axis keeps the result of the earlier passes.
+The router accepts a new path only if the native tracks and the session tracks both get shorter and pass the checks.
+The `arc_fillets.tangent_paths` field counts the paths that pass all checks.
+The `arcs_created` count includes obstacle arcs. The `corners_filleted` count excludes them.
+Run KiCad DRC on the output that you use.
 
 ### Editor limits on arc tracks
 

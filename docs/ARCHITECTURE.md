@@ -2730,6 +2730,20 @@ For each eligible corner, it tests tangent circular arcs at `1 nm` grid coordina
 If any check fails, the pass restores the net's copper byte for byte.
 The CLI writes native KiCad `(arc ...)` tracks to `--pcb-out` (checked by the spatial-bucketed `check_kicad_edit_clearance_preservation()` in `src/kicad_pcb.cpp`) and writes bounded chords to `.ses` via `write_ses()`.
 
+**Tangents around round pads** (`--tangent-paths`, item 496, off by default).
+The router runs the taut corridor pass and then the arc fillet pass.
+For a complete net, `tangent_path()` in `src/smooth.cpp` joins the fixed endpoints of a wire on one layer.
+The old path must advance along the axis between these points.
+The projection of each round pad onto this axis gives its order.
+The sign of the radius selects the side of the old path for the common tangent.
+The radius includes the pad, half the track width, the clearance and an allowance for chords and coordinate precision.
+An integer winding number check rejects a change of side at a foreign obstacle.
+Both output lengths must decrease against the straight path and its fillets.
+The arc fillet pass checks the exact arcs and the session chords and can restore the complete net.
+The taut and fillet passes keep the pad safety margin inside polygon contacts because a DSN polygon can extend beyond a rounded pad corner.
+For a polygon, a straight leg must still make contact. KiCad 10 can miss contact at the middle of a native arc.
+The session connectivity check uses the rounded via positions, track widths and chord endpoints.
+
 **Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
 lanes against the board and each other. On BGA arrays with a pitch of 500 µm or
 less on both axes, the lanes are guides. A pair of exits can guide the search

@@ -1,0 +1,206 @@
+{
+  "base": "29207c0798c335591ca9136202fd8aab0cc4009b",
+  "board": "pic_programmer",
+  "source": "Item 370, saved DSN session, 4 threads, pours removed",
+  "connections": 125,
+  "tool": "KiCad 10.0.9",
+  "rules": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "0.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0"
+  ],
+  "sha256": {
+    "pic_programmer.dsn": "09058f6fa6049a7f2c7303870eedf7620e6197b0082d8372826329266542e97a",
+    "pic_programmer.dsn.ses": "746c3a0728bfc4ea1449f234d93a6f7a6af421200754c1df6fac0e3790420b20",
+    "pic_programmer.kicad_pcb": "12c0ec32691638b1dd2286428222b42b84ddf75ed67a1d5bfe551213ba37a0a3",
+    "pic_programmer.kicad_pro": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3"
+  },
+  "arms": {
+    "242": {
+      "native": {
+        "length_mm": 1710.9033002464382,
+        "delta_mm": 1.7371115799019208,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0
+      },
+      "session": {
+        "length_mm": 1710.9033002464382,
+        "delta_mm": 1.742349946778404,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0
+      },
+      "report": {
+        "nets_considered": 34,
+        "nets_skipped_protected": 0,
+        "nets_shortened": 28,
+        "nets_rejected_verifier": 0,
+        "nets_rejected_connectivity": 0,
+        "wires_shortened": 150,
+        "length_before_um": 1781501.357,
+        "length_after_um": 1710903.3,
+        "length_delta_um": -70598.057,
+        "length_reduction_pct": 3.963,
+        "segments_before": 334,
+        "segments_after": 263,
+        "bends_before": 188,
+        "bends_after": 117,
+        "vias_before": 4,
+        "vias_after": 4
+      }
+    },
+    "243": {
+      "native": {
+        "length_mm": 1769.5705636164923,
+        "delta_mm": 60.404374949956036,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0
+      },
+      "session": {
+        "length_mm": 1769.5516540285555,
+        "delta_mm": 60.39070372889569,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0
+      },
+      "report": {
+        "nets_considered": 34,
+        "nets_skipped_protected": 0,
+        "nets_filleted": 28,
+        "nets_rejected_verifier": 0,
+        "nets_rejected_connectivity": 0,
+        "nets_rejected_ses": 0,
+        "corners_considered": 169,
+        "corners_filleted": 159,
+        "corners_rejected": 10,
+        "tangent_paths": 0,
+        "arcs_created": 159,
+        "ses_chords_total": 2643,
+        "max_chord_error_um": 0.491,
+        "length_before_um": 1781501.357,
+        "length_after_um": 1769570.601,
+        "length_delta_um": -11930.756,
+        "vias_before": 4,
+        "vias_after": 4
+      }
+    },
+    "242+243": {
+      "native": {
+        "length_mm": 1709.1661886665363,
+        "delta_mm": 0.0,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0
+      },
+      "session": {
+        "length_mm": 1709.1609502996598,
+        "delta_mm": 0.0,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0
+      },
+      "report": {
+        "nets_considered": 34,
+        "nets_skipped_protected": 0,
+        "nets_filleted": 17,
+        "nets_rejected_verifier": 0,
+        "nets_rejected_connectivity": 0,
+        "nets_rejected_ses": 0,
+        "corners_considered": 99,
+        "corners_filleted": 64,
+        "corners_rejected": 35,
+        "tangent_paths": 0,
+        "arcs_created": 64,
+        "ses_chords_total": 664,
+        "max_chord_error_um": 0.5,
+        "length_before_um": 1710903.3,
+        "length_after_um": 1709166.192,
+        "length_delta_um": -1737.109,
+        "vias_before": 4,
+        "vias_after": 4
+      }
+    },
+    "242+243+496": {
+      "native": {
+        "length_mm": 1709.1027876040912,
+        "delta_mm": -0.06340106244510935,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0,
+        "delta_by_changed_net_mm": {
+          "VCC": -0.01131841803585587,
+          "GND": -0.036236451999343444,
+          "Net-(R13-Pad1)": -0.004258059096818201,
+          "Net-(D11-K)": -0.011023994058831477,
+          "Net-(Q3-B)": -0.0004880864778087357,
+          "Net-(Q2-B)": -7.605277635747143e-05
+        }
+      },
+      "session": {
+        "length_mm": 1709.0972840964657,
+        "delta_mm": -0.06366620319408867,
+        "via_count": 4,
+        "opens": 0,
+        "new_drc": 0,
+        "delta_by_changed_net_mm": {
+          "VCC": -0.01130998228700264,
+          "GND": -0.03647458462035047,
+          "Net-(R13-Pad1)": -0.0042714320835663955,
+          "Net-(D11-K)": -0.011021587054399262,
+          "Net-(Q3-B)": -0.0005022034482919935,
+          "Net-(Q2-B)": -8.641370053474873e-05
+        }
+      },
+      "report": {
+        "nets_considered": 34,
+        "nets_skipped_protected": 0,
+        "nets_filleted": 18,
+        "nets_rejected_verifier": 0,
+        "nets_rejected_connectivity": 0,
+        "nets_rejected_ses": 0,
+        "corners_considered": 99,
+        "corners_filleted": 61,
+        "corners_rejected": 35,
+        "tangent_paths": 10,
+        "arcs_created": 71,
+        "ses_chords_total": 707,
+        "max_chord_error_um": 0.5,
+        "length_before_um": 1710903.3,
+        "length_after_um": 1709102.786,
+        "length_delta_um": -1800.514,
+        "vias_before": 4,
+        "vias_after": 4
+      }
+    }
+  },
+  "vias_by_net_and_position_nm": [
+    [
+      "/CLOCK-RB6",
+      189706300,
+      101123800
+    ],
+    [
+      "/CLOCK-RB6",
+      190023800,
+      111125000
+    ],
+    [
+      "/DATA-RB7",
+      186690000,
+      105251300
+    ],
+    [
+      "/VPP{slash}MCLR",
+      200342500,
+      50800000
+    ]
+  ],
+  "max_sagitta_um_3dp": 0.5
+}

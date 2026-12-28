@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <locale>
 #include <sstream>
 
 #include "fixtures.hpp"
@@ -1329,4 +1330,250 @@ TEST_CASE("apply_arc_fillets checks drilled pads, rule areas, neighbor arcs, and
 
     const auto chk = check_kicad_edit_clearance_preservation(pcb, edits, 150.0);
     CHECK(chk.ok);
+}
+
+TEST_CASE("tangent reports keep JSON decimals and do not write negative zero", "[smooth][tangent_paths]") {
+    struct Comma : std::numpunct<char> {
+        char do_decimal_point() const override { return ','; }
+        std::string do_grouping() const override { return "\3"; }
+    };
+    struct LocaleGuard {
+        std::locale saved = std::locale::global(std::locale(std::locale::classic(), new Comma));
+        ~LocaleGuard() { std::locale::global(saved); }
+    } guard;
+    ArcFilletStats arcs;
+    TautCorridorStats taut;
+    arcs.length_before_um = taut.length_before_um = 1234.5;
+    arcs.length_after_um = taut.length_after_um = 1234.4999;
+    for (const auto& report : {arc_fillets_report_json(arcs), taut_corridor_report_json(taut)}) {
+        CHECK(report.find("\"length_before_um\": 1234.500") != std::string::npos);
+        CHECK(report.find("\"length_delta_um\": 0.000") != std::string::npos);
+    }
+    taut.length_after_um = taut.length_before_um;
+    CHECK(taut_corridor_report_json(taut).find("\"length_reduction_pct\": 0.000") != std::string::npos);
+}
+
+TEST_CASE("complete tangents pass two offset pads in order",
+          "[smooth][tangent_paths]") {
+    BoardSpec s = spec();
+    s.comps.push_back({"TP1", "X", 5300, 4600});
+    s.comps.push_back({"TP1", "Y", 8700, 5400});
+    s.nets.push_back({"X", {"X-1"}});
+    s.nets.push_back({"Y", {"Y-1"}});
+    Fixture f(s);
+    auto& nr = f.r.nets[f.n];
+    nr.connections = nr.connections_routed = 1;
+    nr.wires.push_back(wire({{2000, 5000}, {4400, 6200}, {5650, 6200},
+                             {8350, 3800}, {9600, 3800}, {12000, 5000}}));
+    REQUIRE(verify_routes(f.b, f.r, opts()).empty());
+    RouterOptions o = opts();
+    o.tangent_paths = true;
+    SECTION("common internal tangent") {
+        RouteResult reference = f.r;
+        const auto fillet = apply_arc_fillets(f.b, reference, opts());
+        const auto stats = apply_arc_fillets(f.b, f.r, o);
+        REQUIRE(stats.tangent_paths == 1);
+        CHECK(stats.arcs_created == 2);
+        CHECK(stats.corners_filleted == 0);
+        CHECK(arc_fillets_report_json(stats).find("\"tangent_paths\": 1") != std::string::npos);
+        CHECK(stats.length_after_um < fillet.length_after_um);
+        REQUIRE(nr.arcs.size() == 2);
+        REQUIRE(nr.wires.size() == 3);
+        CHECK(nr.arcs[0].mid.y > 5700.0);
+        CHECK(nr.arcs[1].mid.y < 4300.0);
+        CHECK(nr.wires.front().pts.front().x == 2000.0);
+        CHECK(nr.wires.back().pts.back().x == 12000.0);
+        CHECK(norm(nr.arcs[0].end - nr.wires[1].pts.front()) == 0.0);
+        CHECK(norm(nr.arcs[1].start - nr.wires[1].pts.back()) == 0.0);
+        CHECK(stats.max_chord_error_um <= kArcChordErrorUm);
+        CHECK(verify_routes(f.b, f.r, o).empty());
+        CHECK(krtest::copper_connected(f.b, f.r, f.n));
+        CHECK(check_ses_clearance_preservation(f.b, f.r).ok);
+    }
+    SECTION("a via fixes the endpoint and the next layer") {
+        nr.wires.front().pts.back() = {10800, 5000};
+        nr.vias.push_back({0, {10800, 5000}});
+        nr.wires.push_back(wire({{10800, 5000}, {12000, 5000}}, 250, 1));
+        REQUIRE(verify_routes(f.b, f.r, o).empty());
+        REQUIRE(apply_arc_fillets(f.b, f.r, o).tangent_paths == 1);
+        REQUIRE(nr.vias.size() == 1);
+        CHECK(nr.vias.front().padstack == 0);
+        CHECK(norm(nr.vias.front().pos - Vec2{10800, 5000}) == 0.0);
+        REQUIRE(nr.wires.size() == 4);
+        CHECK(nr.wires[2].layer == 0);
+        CHECK(nr.wires[3].layer == 1);
+        CHECK(norm(nr.wires[2].pts.back() - nr.vias.front().pos) == 0.0);
+        CHECK(norm(nr.wires[3].pts.front() - nr.vias.front().pos) == 0.0);
+        CHECK(verify_routes(f.b, f.r, o).empty());
+        CHECK(krtest::copper_connected(f.b, f.r, f.n));
+    }
+    SECTION("a via that rounds away from the track must prevent the edit") {
+        // The track and via overlap by 0.02 um. The session rounds the via to 10825 um,
+        // where the two caps just touch. KiCad requires a positive overlap.
+        nr.wires.front().pts.back() = {10400, 5000};
+        nr.vias.push_back({0, {10824.98, 5000}});
+        nr.wires.push_back(wire({{10824.98, 5000}, {12000, 5000}}, 250, 1));
+        REQUIRE(verify_routes(f.b, f.r, o).empty());
+        REQUIRE(krtest::copper_connected(f.b, f.r, f.n));
+        const auto stats = apply_arc_fillets(f.b, f.r, o);
+        CHECK(stats.nets_rejected_connectivity == 1);
+        CHECK(stats.tangent_paths == 0);
+        CHECK(nr.arcs.empty());
+        CHECK(verify_routes(f.b, f.r, o).empty());
+        CHECK(krtest::copper_connected(f.b, f.r, f.n));
+    }
+    SECTION("protected net") {
+        o.protected_nets.push_back("N");
+        std::ostringstream before, after;
+        write_ses(before, f.b, f.r, "protected.ses", "protected.dsn");
+        CHECK(taut_corridor_shorten(f.b, f.r, o).nets_skipped_protected == 1);
+        CHECK(apply_arc_fillets(f.b, f.r, o).nets_skipped_protected == 1);
+        write_ses(after, f.b, f.r, "protected.ses", "protected.dsn");
+        CHECK(before.str() == after.str());
+        CHECK(nr.arcs.empty());
+        CHECK(verify_routes(f.b, f.r, o).empty());
+        CHECK(krtest::copper_connected(f.b, f.r, f.n));
+    }
+    SECTION("incomplete net") {
+        nr.connections_routed = 0;
+        CHECK(apply_arc_fillets(f.b, f.r, o).tangent_paths == 0);
+    }
+    SECTION("rejection restores the original wires") {
+        auto fail = [](const Board&, const RouteResult&, const RouterOptions&) {
+            return std::vector<Violation>(1);
+        };
+        const auto stats = apply_arc_fillets(f.b, f.r, o, {}, nullptr, fail);
+        CHECK(stats.tangent_paths == 0);
+        CHECK(stats.nets_rejected_verifier == 1);
+        CHECK(nr.arcs.empty());
+        REQUIRE(nr.wires.size() == 1);
+        CHECK(nr.wires[0].pts.size() == 6);
+    }
+}
+
+TEST_CASE("the taut pass keeps a contact inside a polygonal pad", "[smooth][tangent_paths][taut]") {
+    BoardSpec s = spec({"D-1"});
+    s.comps.push_back({"SMD1", "D", 7000, 5620});
+    Fixture f(s);
+    auto& nr = f.r.nets[f.n];
+    nr.connections = nr.connections_routed = 2;
+    // The straight shortcut overlaps the DSN polygon by just 5 um. The actual
+    // copper can end inside this approximation by the pad safety margin.
+    nr.wires.push_back(wire({{2000, 5000}, {7000, 5620}, {12000, 5000}}));
+    auto o = opts();
+    o.tangent_paths = true;
+    REQUIRE(verify_routes(f.b, f.r, o).empty());
+    taut_corridor_shorten(f.b, f.r, o);
+    REQUIRE(nr.wires.size() == 1);
+    CHECK(dist_to(nr.wires.front(), {7000, 5120}) <= 125.0 - o.clearance_margin_um);
+    CHECK(verify_routes(f.b, f.r, o).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+}
+
+TEST_CASE("a fillet keeps a straight leg on a polygonal pad", "[smooth][tangent_paths][arc_fillets]") {
+    BoardSpec s = spec({"D-1"});
+    s.comps.push_back({"SMD1", "D", 7000, 8002});
+    Fixture f(s);
+    auto& nr = f.r.nets[f.n];
+    nr.connections = nr.connections_routed = 2;
+    // The largest fillet leaves just 5 um of overlap. At 70% the arc overlaps
+    // by 40 um but neither straight leg touches the pad.
+    nr.wires.push_back(wire({{2000, 5000}, {7000, 7500}, {12000, 5000}}));
+    auto o = opts();
+    o.tangent_paths = true;
+    REQUIRE(verify_routes(f.b, f.r, o).empty());
+    REQUIRE(apply_arc_fillets(f.b, f.r, o).corners_filleted == 1);
+    REQUIRE(nr.arcs.size() == 1);
+    CHECK(nr.arcs.front().start.y >= 7502.0 - 125.0 + o.clearance_margin_um);
+    CHECK(verify_routes(f.b, f.r, o).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+}
+
+TEST_CASE("a shallow tangent must not reverse direction after nanometre rounding", "[smooth][tangent_paths]") {
+    BoardSpec s = spec();
+    s.comps.push_back({"TP1", "X", 3000, 3865.35});
+    s.nets.push_back({"X", {"X-1"}});
+    Fixture f(s);
+    auto& nr = f.r.nets[f.n];
+    nr.connections = nr.connections_routed = 1;
+    // The tangent should turn clockwise. Rounding gives y = 5000.952, 5000.952,
+    // 5000.953 um at the start, middle and end, which turns the other way.
+    nr.wires.push_back(wire({{2000, 5000}, {3000, 5400}, {12000, 5000}}, 250.0012));
+    auto o = opts();
+    o.tangent_paths = true;
+    REQUIRE(verify_routes(f.b, f.r, o).empty());
+    CHECK(apply_arc_fillets(f.b, f.r, o).tangent_paths == 0);
+    CHECK(verify_routes(f.b, f.r, o).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+}
+
+TEST_CASE("an exact arc clears a round pad but its session chords cut the boundary", "[smooth][tangent_paths]") {
+    BoardSpec s = spec();
+    s.comps.push_back({"TP1", "X", 7000, 5000});
+    s.nets.push_back({"X", {"X-1"}});
+    Fixture f(s);
+    // 800 um pad radius, 125 um half width and 200 um clearance. The arc has 0.1 um to spare.
+    f.r.nets[f.n].arcs.push_back({0, 250, {5874.9, 5000}, {7000, 6125.1}, {8125.1, 5000}});
+    RouterOptions o = opts();
+    o.clearance_margin_um = 0;
+    REQUIRE(verify_routes(f.b, f.r, o).empty());
+    CHECK_FALSE(check_ses_clearance_preservation(f.b, f.r).ok);
+}
+
+TEST_CASE("the tangent follows the old side through a narrow gap", "[smooth][tangent_paths]") {
+    BoardSpec s = spec();
+    s.comps.push_back({"TP1", "X", 7000, 5000});
+    s.comps.push_back({"TP1", "Y", 7000, 7280});
+    s.nets.push_back({"X", {"X-1"}});
+    s.nets.push_back({"Y", {"Y-1"}});
+    Fixture f(s);
+    // The two pad boundaries leave 10 um of space after the clearance and safety margins.
+    auto& nr = f.r.nets[f.n];
+    nr.connections = nr.connections_routed = 1;
+    nr.wires.push_back(wire({{2000, 5000}, {5900, 6140}, {8100, 6140}, {12000, 5000}}));
+    REQUIRE(verify_routes(f.b, f.r, opts()).empty());
+    auto o = opts();
+    o.tangent_paths = true;
+    const auto st = apply_arc_fillets(f.b, f.r, o);
+    REQUIRE(st.tangent_paths == 1);
+    REQUIRE(nr.arcs.size() == 1);
+    CHECK(nr.arcs.front().mid.y > 6135.0);
+    CHECK(nr.arcs.front().mid.y < 6145.0);
+    CHECK(verify_routes(f.b, f.r, o).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
+    CHECK(check_ses_clearance_preservation(f.b, f.r).ok);
+}
+
+TEST_CASE("keep the shorter polygon when the session allowance makes the arc longer", "[smooth][tangent_paths]") {
+    BoardSpec s = spec();
+    s.comps.push_back({"TP1", "X", 7000, 5000});
+    s.nets.push_back({"X", {"X-1"}});
+    Fixture f(s);
+    // The sides touch a circle 0.2 um outside the required radius. The extra length of
+    // 16 circumscribed sides is less than the cost of the chord allowance on a larger circle.
+    const double radius = 1135.2;
+    const double angle = std::asin(radius / 5000.0);
+    const double half_step = angle / 16.0;
+    const double outer = radius / std::cos(half_step);
+    std::vector<Vec2> pts{{2000, 5000}};
+    for (int i = 0; i < 16; ++i) {
+        const double a = (2 * i + 1) * half_step - angle;
+        pts.push_back({7000 + outer * std::sin(a), 5000 + outer * std::cos(a)});
+    }
+    pts.push_back({12000, 5000});
+    auto& nr = f.r.nets[f.n];
+    nr.connections = nr.connections_routed = 1;
+    nr.wires.push_back(wire(pts));
+    REQUIRE(verify_routes(f.b, f.r, opts()).empty());
+    RouteResult control = f.r;
+    apply_arc_fillets(f.b, control, opts());
+    auto o = opts();
+    o.tangent_paths = true;
+    CHECK(apply_arc_fillets(f.b, f.r, o).tangent_paths == 0);
+    std::ostringstream ref, actual;
+    write_ses(ref, f.b, control, "same.ses", "same.dsn");
+    write_ses(actual, f.b, f.r, "same.ses", "same.dsn");
+    CHECK(actual.str() == ref.str());
+    CHECK(verify_routes(f.b, f.r, o).empty());
+    CHECK(krtest::copper_connected(f.b, f.r, f.n));
 }

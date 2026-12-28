@@ -1012,7 +1012,7 @@ RouteResult GridRouter::run(long long test_budget) {
                 note(res, "detour retry improved " + b_.nets[ni].name);
         }
     }
-    if (opt_.taut_corridor && !out_of_time() && !live_stop_requested()) {
+    if ((opt_.taut_corridor || opt_.tangent_paths) && !out_of_time() && !live_stop_requested()) {
         phase("taut corridor");
         progress("taut corridor");
         RouterOptions taut_opt = raw_opt_;
@@ -1069,7 +1069,7 @@ RouteResult GridRouter::run(long long test_budget) {
         phase("widen kept");
         widen_kept_pass(res);
     }
-    if (opt_.arc_fillets && !out_of_time() && !live_stop_requested()) {
+    if ((opt_.arc_fillets || opt_.tangent_paths) && !out_of_time() && !live_stop_requested()) {
         phase("arc fillets");
         progress("arc fillets");
         RouterOptions fillet_opt = raw_opt_;
@@ -1089,7 +1089,12 @@ RouteResult GridRouter::run(long long test_budget) {
         res.fixed_via_removed = std::move(removed_vias);
         res.fixed_wire_kept_parts = std::move(kept_parts);
         res.arc_fillets_report_json = arc_fillets_report_json(fillet_stats);
-        if (fillet_stats.arcs_created > 0) {
+        if (fillet_stats.tangent_paths > 0) {
+            note(res, "tangent-paths accepted " + std::to_string(fillet_stats.tangent_paths) +
+                          (fillet_stats.tangent_paths == 1 ? " path" : " paths") +
+                          " (total arcs " + std::to_string(fillet_stats.arcs_created) +
+                          ", corner fillets " + std::to_string(fillet_stats.corners_filleted) + ")");
+        } else if (fillet_stats.arcs_created > 0) {
             note(res, "arc-fillets replaced " + std::to_string(fillet_stats.corners_filleted) +
                           " corners with " + std::to_string(fillet_stats.arcs_created) +
                           " arcs on " + std::to_string(fillet_stats.nets_filleted) + " nets");
