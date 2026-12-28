@@ -96,7 +96,26 @@ E choice(const Value& v, const char* key, std::initializer_list<E> values, const
     throw std::invalid_argument(std::string("invalid ") + key + " " + name);
 }
 
+// Use the protection check selector (REF.PIN) or the original version 1 object.
+// A string carries no bounds. Its min/max fields use the names in the report.
+PadRef voltage_selector(const Value& v) {
+    if (v.kind != Kind::String) return parse_pad_ref(v);
+    PadRef pad;
+    if (!split_protection_pin(identifier(v.str_val), pad.ref, pad.pin))
+        throw std::invalid_argument("expected REF.PIN");
+    return pad;
+}
+
 PadRef parse_voltage_pin(const Value& check, const char* key, MicrovoltBounds& bounds) {
+    const auto low = std::string(key) + "_min_uv";
+    const auto high = std::string(key) + "_max_uv";
+    const auto it = check.obj_val.find(key);
+    if (it != check.obj_val.end() && it->second.kind == Kind::String) {
+        bounds = {microvolts(check, low.c_str()), microvolts(check, high.c_str())};
+        return voltage_selector(it->second);
+    }
+    if (check.obj_val.contains(low) || check.obj_val.contains(high))
+        throw std::invalid_argument("use REF.PIN with " + low + " or " + high);
     const auto& v = get(check, key, Kind::Object);
     fields(v, {"ref", "pin", "min_uv", "max_uv"});
     bounds = {microvolts(v, "min_uv"), microvolts(v, "max_uv")};
@@ -107,7 +126,9 @@ PinVoltageLimit parse_voltage_limit(const Value& check, const char* key) {
     PinVoltageLimit limit;
     if (!check.obj_val.contains(key)) return limit;
     const auto& v = get(check, key, Kind::Object);
-    fields(v, {"uv", "source"});
+    fields(v, {"uv", "source", "not_applicable"});
+    if (v.obj_val.contains("not_applicable"))
+        limit.not_applicable = get(v, "not_applicable", Kind::Bool).bool_val;
     limit.uv = microvolts(v, "uv");
     if (v.obj_val.contains("source")) limit.source = name_of(v, "source");
     return limit;
@@ -119,7 +140,7 @@ PinDriveSpec parse_drive(const Value& v) {
     if (v.obj_val.contains("path"))
         drive.path = choice(v, "path", {DrivePath::DirectStrap, DrivePath::PullUp}, drive_path_name);
     if (v.obj_val.contains("source"))
-        drive.source = parse_pad_ref(get(v, "source", Kind::Object));
+        drive.source = voltage_selector(v.obj_val.at("source"));
     if (v.obj_val.contains("resistor")) drive.resistor = name_of(v, "resistor");
     if (v.obj_val.contains("state"))
         drive.state = choice(v, "state", {DriveState::Unknown, DriveState::Active, DriveState::Inactive},
@@ -143,14 +164,16 @@ std::vector<PinVoltageCheckSpec> parse_pin_voltage_states(const Value& states) {
         const auto& checks = get(states, name, Kind::Array).arr_val;
         if (checks.empty()) throw std::invalid_argument(std::string("no pin voltage checks in ") + name);
         for (const auto& check : checks) {
-            fields(check, {"input", "supply", "reference", "drive", "maximum", "above_supply"});
+            fields(check, {"input", "input_min_uv", "input_max_uv", "supply", "supply_min_uv",
+                           "supply_max_uv", "reference", "drive", "maximum", "above_supply"});
             PinVoltageCheckSpec spec;
             spec.state = state;
             spec.input = parse_voltage_pin(check, "input", spec.input_bounds);
-            if (check.obj_val.contains("supply"))
+            if (check.obj_val.contains("supply") || check.obj_val.contains("supply_min_uv") ||
+                check.obj_val.contains("supply_max_uv"))
                 spec.supply = parse_voltage_pin(check, "supply", spec.supply_bounds);
             if (check.obj_val.contains("reference"))
-                spec.reference = parse_pad_ref(get(check, "reference", Kind::Object));
+                spec.reference = voltage_selector(check.obj_val.at("reference"));
             if (check.obj_val.contains("drive"))
                 spec.drive = parse_drive(get(check, "drive", Kind::Object));
             spec.maximum = parse_voltage_limit(check, "maximum");
@@ -1207,6 +1230,17 @@ DcCaseReports simulate_dc_cases(
         if (!names.insert(name).second) throw std::invalid_argument("duplicate case " + name);
         json << "{\"name\":" << std::quoted(name) << ',';
         try {
+            // Only a pure pin case can skip the solver. Never discard partial DC data.
+            if (c.obj_val.size() == 2 && c.obj_val.contains("pin_voltage_states")) {
+                const auto checks = check_pin_voltages(
+                    board, parse_pin_voltage_states(get(c, "pin_voltage_states", Kind::Object)));
+                json << "\"ok\":true,\"passed\":" << (pin_voltages_passed(checks) ? "true" : "false")
+                     << ",\"pin_voltage_limits\":" << format_pin_voltage_json(checks) << '}';
+                if (html)
+                    page << "<section><h2>" << escape(name) << "</h2>" << render_pin_voltage_html(checks)
+                         << "</section>";
+                continue;
+            }
             auto copy = board;
             const auto parsed = set_terminals(
                 copy, c, name, opt.cell_size_um, root_via_wall_um, root_ambient_c, has_cache);

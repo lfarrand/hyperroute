@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Plan item 203. All boards in these tests are original synthetic boards.
+// Plan items 203 and 528. The SatNOGS check uses the public board in the complex corpus.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -679,6 +679,35 @@ std::string without_tracks(std::string text, const std::string& net) {
 }
 
 }  // namespace
+
+TEST_CASE("protection check: the SatNOGS COMMS eFuse separates the 3V3 rail", "[protection_audit][item528]") {
+    const auto path = fs::path(KR_SOURCE_DIR) / "bench/corpus/complex/satnogs-comms/satnogs-comms.kicad_pcb";
+    std::ifstream file(path);
+    REQUIRE(file);
+    std::string first;
+    std::getline(file, first);
+    if (first.starts_with("version https://git-lfs.github.com/spec/"))
+        SKIP("Fetch the SatNOGS COMMS board with Git LFS.");
+
+    // C502 and C517 are the capacitors on opposite sides of U501. JP502 is open.
+    const auto plan = parse_routing_plan_json(R"({
+        "schema_version":1,"stages":[{"stage":"route"}],
+        "protection_checks":[{"name":"3V3_D","source":"SatNOGS COMMS U501 Vin_5 and Vout_6",
+          "parts":[{"ref":"JP502","kind":"isolated","source":"SolderJumper_2_Open"}],
+          "states":[{"state":"on","exposed":["C502.2"],"protected":["C517.1"],
+            "required":[["C502.2","C517.1"]],
+            "switches":[{"ref":"U501","pairs":[["5","6"]],"source":"TPS259472A"}]}]}]})");
+    REQUIRE(plan.ok);
+    const auto reports = audit_protection_checks(read_kicad_pcb_file(path.string()), plan.plan.protection_checks);
+    REQUIRE(reports.size() == 1);
+    const auto& state = reports.front().states.at(0);
+    CHECK(state.status == kPass);
+    const auto& connection = state.connections.at(0);
+    CHECK(connection.status == kPass);
+    CHECK_THAT(format_protection_path(connection.path), ContainsSubstring("U501.5 > U501.6"));
+    CHECK(state.isolation.at(0).status == kPass);
+    CHECK(state.isolation.at(0).path.empty());
+}
 
 TEST_CASE("protection check: a routed USB-C board with a TPD6S300A", "[protection_audit]") {
     const auto plan = parse_routing_plan_json(usb_c_file("plan.json"));

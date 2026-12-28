@@ -63,6 +63,12 @@ const std::string kBoard = R"((kicad_pcb (version 20241229) (generator "hyperrou
     (pad "1" smd rect (at -1 0) (size 0.4 0.4) (layers "F.Cu") (net 3 "VLIVE"))
     (pad "2" smd rect (at 1 0) (size 0.4 0.4) (layers "F.Cu") (net 4 "EN"))
   )
+  (segment (start 2 5) (end 2 4) (width 0.2) (layer "F.Cu") (net 3))
+  (segment (start 2 4) (end 16 4) (width 0.2) (layer "F.Cu") (net 3))
+  (segment (start 16 4) (end 16 5) (width 0.2) (layer "F.Cu") (net 3))
+  (segment (start 9 4) (end 9 5) (width 0.2) (layer "F.Cu") (net 3))
+  (segment (start 11 5) (end 11 6) (width 0.2) (layer "F.Cu") (net 4))
+  (segment (start 11 6) (end 16 6) (width 0.2) (layer "F.Cu") (net 4))
   (segment (start 2 3) (end 16 3) (width 0.5) (layer "F.Cu") (net 1))
 )
 )";
@@ -335,6 +341,119 @@ TEST_CASE("pin voltage: input that contradicts the board is an error", "[pin_vol
                          MessageMatches(ContainsSubstring("ambiguous pad U1-3")));
 }
 
+TEST_CASE("pin voltage: both sides of a two-pad pull-up need copper", "[pin_voltage][item528]") {
+    auto board = test_board();
+    auto s = pull_up();
+    const auto pad = [&](const std::string& pin) -> CopperPad& {
+        auto it = std::find_if(board.pads.begin(), board.pads.end(),
+                               [&](const auto& p) { return p.ref == "R1" && p.pin == pin; });
+        REQUIRE(it != board.pads.end());
+        return *it;
+    };
+    SECTION("a two-pad connector is not a resistor") {
+        for (auto& p : board.pads)
+            if (p.ref == "R1") p.ref = "J2";
+        s.drive->resistor = "J2";
+        CHECK_THROWS_WITH(check_pin_voltages(board, {s}), ContainsSubstring("resistor J2 does not connect"));
+        return;
+    }
+    SECTION("a four-pad array still has pads on both nets") {
+        auto extra = pad("1");
+        extra.pin = "3";
+        extra.net = "GND";
+        board.pads.push_back(extra);
+        extra.pin = "4";
+        extra.net.clear();
+        board.pads.push_back(extra);
+    }
+    SECTION("duplicate or empty pad numbers are not a pair") {
+        pad("2").pin = "1";
+        CHECK_THROWS_AS(check_pin_voltages(board, {s}), std::invalid_argument);
+        pad("1").pin.clear();
+    }
+    SECTION("the resistor cannot be its own source") {
+        s.drive->source = PadRef{"R1", "1"};
+    }
+    SECTION("a pad with no fitted part gives no pull-up") {
+        pad("1").fitted = false;
+        const auto results = check_pin_voltages(board, {s});
+        CHECK(results.at(0).gaps == std::vector<PinVoltageGap>{PinVoltageGap::PartNotFitted});
+        return;
+    }
+    SECTION("opening either trace breaks the pull-up even if its net name stays the same") {
+        for (const std::string pin : {"1", "2"}) {
+            auto& terminal = pad(pin);
+            terminal.layer = 1;
+            CHECK_THROWS_WITH(check_pin_voltages(board, {s}), ContainsSubstring("no copper path"));
+            terminal.layer = 0;
+        }
+        CHECK(pin_voltages_passed(check_pin_voltages(board, {s})));
+        return;
+    }
+    CHECK_THROWS_WITH(check_pin_voltages(board, {s}), ContainsSubstring("resistor R1 does not connect"));
+}
+
+TEST_CASE("pin voltage: a strap needs a continuous path on its own net", "[pin_voltage][item528]") {
+    auto board = test_board();
+    const auto s = strap(3'000'000, 3'000'000);
+    const auto broken = [&] {
+        CHECK_THROWS_WITH(check_pin_voltages(board, {s}), ContainsSubstring("no copper path from J1-3 to U1-3"));
+    };
+    std::erase_if(board.tracks, [](const auto& t) { return t.net == "VLIVE"; });
+    broken();
+    board.tracks.push_back({"EN", 0, {2000, 5000}, {16000, 5000}, 200, "other"});
+    broken();
+    board.tracks.back().net = "VLIVE";
+    board.tracks.back().layer = 1;
+    broken();
+    for (const auto x : {2000.0, 16000.0}) {
+        CopperVia via;
+        via.net = "VLIVE";
+        via.pos_um = {x, 5000};
+        board.vias.push_back(via);
+    }
+    CHECK(pin_voltages_passed(check_pin_voltages(board, {s})));
+    board.vias.back().bot_layer = 0;
+    broken();
+    CopperPour fill;
+    fill.net = "VLIVE";
+    fill.outline_um = {{1000, 4500}, {17000, 4500}, {17000, 5500}, {1000, 5500}};
+    board.pours.push_back(fill);
+    CHECK(pin_voltages_passed(check_pin_voltages(board, {s})));
+    board.vias.clear();
+    board.pours.back().holes_um = {{{15000, 4600}, {16500, 4600}, {16500, 5400}, {15000, 5400}}};
+    broken();
+}
+
+TEST_CASE("pin voltage: apply only the published limit", "[pin_voltage][item528]") {
+    auto s = strap(2'999'999, 3'000'001);
+    s.maximum = {std::nullopt, "sheet A: relative limit only", true};
+    const auto relative = check(s);
+    CHECK(relative.verdict == PinVoltageVerdict::PossibleExcess);
+    CHECK_FALSE(relative.maximum_governs);
+    CHECK(relative.worst_margin_uv == -1);
+    CHECK(relative.best_margin_uv == 1);
+    s.maximum.source.clear();
+    check_gaps(s, {PinVoltageGap::LimitSourceMissing});
+    s.maximum.source = "table A";
+    s.above_supply = {std::nullopt, "table B", true};
+    check_gaps(s, {PinVoltageGap::LimitMissing});
+    s.maximum = {3'300'000, "table A"};
+    s.supply.reset();
+    s.supply_bounds = {};
+    const auto fixed = check(s);
+    CHECK(fixed.verdict == PinVoltageVerdict::Pass);
+    CHECK(fixed.maximum_governs);
+    CHECK(fixed.worst_margin_uv == 0);
+    CHECK(fixed.best_margin_uv == 0);
+    s.maximum.uv = 3'299'999;
+    CHECK(check(s).verdict == PinVoltageVerdict::DefiniteExcess);
+    s.above_supply.source = " ";
+    check_gaps(s, {PinVoltageGap::LimitSourceMissing});
+    s.above_supply.uv = 0;
+    rejects(s, "both uv and not_applicable");
+}
+
 TEST_CASE("pin voltage: the order of the checks does not change the reports", "[pin_voltage][item204]") {
     auto a = strap(2'000'000, 2'500'000);
     auto b = a;
@@ -553,6 +672,45 @@ std::vector<std::string> sequence(const Json& state) {
 
 }  // namespace
 
+TEST_CASE("pin voltage: a standalone case accepts both version 1 selectors", "[pin_voltage][dc-cases][item528]") {
+    const auto board = test_board();
+    const auto run = [&](const std::string& entry, const std::string& extra = "") {
+        return simulate_dc_cases(board, R"({"schema_version":1,"cases":[{"name":"Pins <A>",)" +
+            extra + R"("pin_voltage_states":{"normal":[)" + entry + "]}}]}", true);
+    };
+    const auto strings = R"({"input":"U1.3","input_min_uv":3300000,"input_max_uv":3300000,
+        "supply":"U1.1","supply_min_uv":3000000,"supply_max_uv":3300000,
+        "reference":"U1.2","drive":{"path":"direct_strap","source":"J1.3","state":"active"},
+        "maximum":{"uv":6000000,"source":"sheet <A>"},
+        "above_supply":{"uv":300000,"source":"sheet \"B\""}})";
+    const auto reports = run(strings);
+    CHECK(reports.json == run(json_check("3000000", "3300000")).json);
+    CHECK_THAT(reports.html, ContainsSubstring("Pins &lt;A&gt;"));
+    const auto root = report_json(reports.json);
+    const auto& result = root.obj_val.at("cases").arr_val.at(0).obj_val;
+    CHECK(result.at("passed").bool_val);
+    CHECK(result.at("pin_voltage_limits").obj_val.at("passed").bool_val);
+    CHECK_FALSE(result.contains("peak_current"));
+
+    const auto maximum_only = run(R"({"input":"U1.4","input_min_uv":3300000,"input_max_uv":3300000,
+        "reference":"U1.2","drive":{"path":"pull_up","source":"J1.3","resistor":"R1",
+        "state":"active","load":"included"},"maximum":{"uv":3300000,"source":"sheet"},
+        "above_supply":{"not_applicable":true,"source":"table <5>"}})");
+    CHECK_THAT(maximum_only.json, ContainsSubstring(R"("passed":true)"));
+    CHECK_THAT(maximum_only.json, ContainsSubstring(R"("above_supply":{"uv":null,"not_applicable":true)"));
+    CHECK_THAT(maximum_only.html, ContainsSubstring("not applicable (table &lt;5&gt;)"));
+    CHECK_THAT(run(R"({"input":"U1.3","maximum":{"not_applicable":true}})").json,
+               ContainsSubstring("pin_voltage.limit_source_missing"));
+    CHECK_THAT(run(json_check("0", "0")).json, ContainsSubstring(R"("passed":false)"));
+    CHECK_THROWS_WITH(run(R"({"input":"U1."})"), ContainsSubstring("expected REF.PIN"));
+    CHECK_THROWS_WITH(run(R"({"input":"U1.3","supply_min_uv":0})"), ContainsSubstring("use REF.PIN"));
+    CHECK_THROWS_WITH(run(R"({"input":{"ref":"U1","pin":"3"},"input_max_uv":1})"),
+                      ContainsSubstring("use REF.PIN"));
+    CHECK_THROWS_WITH(run(R"({"input":"U1.3","maximum":{"not_applicable":1}})"),
+                      ContainsSubstring("invalid not_applicable"));
+    CHECK_THROWS_WITH(run(strings, R"("net":"VLOCAL",)"), ContainsSubstring("missing or invalid reference"));
+}
+
 TEST_CASE("Supply order checks all 24 connections and removals", "[supply_order][item459][dc_cases]") {
     const auto report = explore(order_input());
     const auto& states = report.obj_val.at("states").arr_val;
@@ -756,6 +914,7 @@ std::string boot_board() {
         (variant (name "A") (dnp yes)) (variant (name "C") (field (name "Value") (value "1k"))))");
     board = change_text(board, "(attr smd dnp)", R"((attr smd dnp) (property "Value" "10k")
         (variant (name "B") (dnp no)))");
+    board = change_text(board, R"((segment (start 9 4) (end 9 5) (width 0.2) (layer "F.Cu") (net 3)))", "");
     const std::string rail = R"((net 3 "VLIVE"))";
     board.replace(board.find(rail, board.find("\"R2\"")), rail.size(), R"((net 2 "GND"))");
     board.replace(board.find(rail, board.find("\"R1\"")), rail.size(), R"((net 1 "VLOCAL"))");

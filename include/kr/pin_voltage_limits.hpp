@@ -23,7 +23,7 @@ inline constexpr std::int64_t kMaxPinMicrovolts = 1'000'000'000'000;
 
 inline constexpr const char* kPinVoltageAssumptions =
     "The voltage bounds, drive states, pull-up loads and limits are assumptions from the case. "
-    "They are not measurements. The check does not examine the copper path or predict damage.";
+    "The check requires copper continuity. It does not measure voltage or predict damage.";
 
 enum class PowerState { Startup, Normal, Shutdown };
 const char* power_state_name(PowerState state);
@@ -61,6 +61,7 @@ struct MicrovoltBounds {
 struct PinVoltageLimit {
     std::optional<std::int64_t> uv;
     std::string source;  // for example, a datasheet with its revision and table
+    bool not_applicable = false;  // Requires a source and no numeric value.
 };
 
 struct PinDriveSpec {
@@ -102,7 +103,7 @@ struct PinVoltageCheckResult {
 
 // Bind each pin to the board and compare the declared bounds. The result is in the order of
 // state, reference and pin for any input order. Throw std::invalid_argument for a pad that is not
-// on the board, a drive path that contradicts the nets, invalid bounds or a repeated check.
+// on the board, a drive path that contradicts the copper, invalid bounds or a repeated check.
 std::vector<PinVoltageCheckResult> check_pin_voltages(
     const ThermalDcBoard& board, const std::vector<PinVoltageCheckSpec>& specs);
 

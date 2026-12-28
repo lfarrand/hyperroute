@@ -92,6 +92,8 @@ struct CopperReach {
 
 void add_copper_link(CopperLinks& links, int a, int b, bool certain, int part);
 CopperGraph build_copper_graph(const KiCadPcb& pcb);
+// Rebuild physical contacts for an existing set of nodes (including DC copper).
+void find_copper_contacts(CopperGraph& graph);
 
 // Find the paths with the smallest number of possible links, then the smallest number of links.
 std::vector<CopperReach> search_copper_graph(
