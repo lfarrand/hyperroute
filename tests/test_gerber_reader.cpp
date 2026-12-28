@@ -970,6 +970,21 @@ TEST_CASE("gerber: physical connectivity and --inspect-gerber JSON export (item 
     }
 }
 
+TEST_CASE("gerber: inspection must account for every macro primitive", "[gerber][item446]") {
+    auto inspect = [](const std::string& block) {
+        InputBudget budget;
+        return parse_gerber_layer("%FSLAX46Y46*%%MOMM*%%AMCenter*21,1,2,1,0,0,0*" + block +
+                                  "*%%ADD10Center*%D10*X0Y0D03*M02*", "test.gtp", budget, false, true);
+    };
+    for (const auto* block : {"21,0,0.8,0.8,0,0", "21,2,0.8,0.8,0,0,0", "99,0,1", "bad,1", "$2=1"}) {
+        CAPTURE(block);
+        CHECK_THROWS_AS(inspect(block), std::invalid_argument);
+    }
+    const auto layer = inspect("21,0,0.8,0.8,0,0,0");
+    REQUIRE(layer.ops.size() == 1);
+    CHECK(layer.ops.front().shape.holes.size() == 1);
+}
+
 TEST_CASE("gerber reader: fuzz regressions and refusal codes (item 314)", "[gerber][fuzz]") {
     SECTION("malformed supplement JSON returns input.geometry refusal code instead of raw map::at") {
         CHECK_THROWS_WITH(parse_gerber_supplement(R"({"version":1,"terminals":[{}]})"),

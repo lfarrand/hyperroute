@@ -1,0 +1,22 @@
+{
+  "files": {
+    "StickHub/StickHub.kicad_pcb": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+    "StickHub/StickHub.kicad_sch": "f8a9731ce735b1b2668307a9bd77f9bfc0040cd7f1b9562b9d42ba1c7fea282f",
+    "TASK.md": "39f7382f7eb3f85e416c713b13b553564d326fa077adbf0d373852704896cc33",
+    "complex_hierarchy/ampli_ht.kicad_sch": "8ce45dff2b60f75a2cdf58bd914ff6f40b0b47988f3c11c848a215157b1daa86",
+    "complex_hierarchy/complex_hierarchy.kicad_pcb": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+    "complex_hierarchy/complex_hierarchy.kicad_sch": "d66c81c4011703ea15c3f1f9677f19c974b337b72ffbe6ae6d4288c593f3006f",
+    "pic_programmer/pic_programmer.kicad_pcb": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+    "pic_programmer/pic_programmer.kicad_sch": "e5464cb02c5a045d8faea8568ad21a68f89e803c07d0901a41114d30bce60618",
+    "pic_programmer/pic_sockets.kicad_sch": "60c291720cde6d5626fa95fc16aa545b5557388245b6f2568581ebcbfbb48543",
+    "tools/design_query_mcp.py": "df7584fa62bd5fea50e437887aaaf77f71708f22401866ae48e95c53f166e7da",
+    "tools/interface_diff.py": "445baaeee3bef09f106165f1cfaf94e52a7938552454fd3bd1463bfbac9ef3be",
+    "tools/kicad_noswig.py": "b8d949887950316c9025deacfdef3fd6ea0cb4ba81708312bed7171574f8cc5d",
+    "tools/kicad_roundtrip.py": "fa0434e0bd7114f6c93d5531bff2c5f97a2dbb616a9bdf009fec17a4b747d657",
+    "tools/review_anchors.py": "58aa45444082157ee552a7b7d0a8b42b62fce6364899295ff10c28bcd4ebaec0",
+    "tools/review_record.py": "4b8fe3bc1c19b92b00720fa645c0cfed44b2bd27e8f596709b972efa900088e7",
+    "tools/session_copper.py": "26376583bf484eae96a4e679fbacfcf4c93eb2a8a3b36c6683c0c9c65577d747",
+    "tools/visual_report.py": "485f863d1a82228ab5915c6a3f92d4d98f038258ca2fcaf47c73905b36b700d0"
+  },
+  "key_sha256": "3d969a345200c150e16615fa0453b436f8d8701803a2d706b67d13d5bfd92ccd"
+}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/spice_sim.hpp"
+#include "ibis.hpp"
 
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
@@ -89,6 +90,7 @@ std::vector<Words> cards(std::string_view text) {
 
 struct Element {
     std::string name;
+    std::string diode;
     char kind{};
     std::size_t a{}, b{}, p{}, q{}, branch{};
     double value{}, ac{}, white{};
@@ -100,14 +102,25 @@ struct Limit {
     double low, high;
 };
 
+struct Port {
+    std::string positive, negative;
+    double ohms{};
+};
+
 struct Circuit {
     std::map<std::string, std::size_t> nodes{{"0", 0}, {"gnd", 0}};
     std::map<std::string, std::size_t> devices;
     std::set<std::size_t> voltage_rows;
     std::vector<Element> parts;
+    std::vector<ibis::Buffer> buffers;
     std::vector<Limit> limits;
     Words probes;
     std::string mode, sweep, source;
+    std::vector<Port> ports;
+    std::map<std::string, std::pair<double, double>> diodes;
+    std::string transfer, roots, harmonic;
+    double amplitude{};
+    bool optional_analysis() const { return mode == "sp" || mode == "pz" || mode == "disto"; }
     double start{}, stop{}, step{};
     std::size_t size = 1;
     std::size_t node(const std::string& name) {
@@ -123,7 +136,7 @@ void add_element(Circuit& c, const Words& w) {
     e.kind = e.name.front();
     const bool source = e.kind == 'v' || e.kind == 'i';
     const bool controlled = e.kind == 'e' || e.kind == 'g';
-    require(source || controlled || e.kind == 'r' || e.kind == 'c' || e.kind == 'l' || e.kind == 'k',
+    require(source || controlled || e.kind == 'r' || e.kind == 'c' || e.kind == 'l' || e.kind == 'k' || e.kind == 'd',
             "Missing SPICE model for " + e.name);
     const std::string bad = "Invalid SPICE element: " + e.name;
     require(w.size() >= 4 && c.devices.emplace(e.name, c.parts.size()).second, bad);
@@ -135,7 +148,10 @@ void add_element(Circuit& c, const Words& w) {
         e.branch = c.size++;
         c.voltage_rows.insert(e.branch);
     }
-    if (source) {
+    if (e.kind == 'd') {
+        require(w.size() == 4, bad);
+        e.diode = w[3];
+    } else if (source) {
         std::set<std::string> seen;
         for (std::size_t i = 3; i < w.size();) {
             auto key = w[i++];
@@ -194,21 +210,73 @@ void analysis(Circuit& c, const Words& w) {
         c.step = number(w[1]);
         c.stop = number(w[2]);
         require(c.step > 0 && c.stop >= c.step, bad);
+    } else if (c.mode == "pz") {
+        require(c.ports.empty() && w.size() == 8 && (w[5] == "vol" || w[5] == "cur") &&
+                (w[6] == "pol" || w[6] == "zer" || w[6] == "pz") && w[7] == "rad/s", bad);
+        c.ports = {{w[1], w[2]}, {w[3], w[4]}};
+        c.transfer = w[5];
+        c.roots = w[6];
     } else {
         const bool noise = c.mode == "noise";
-        require((noise || c.mode == "ac") && w.size() == (noise ? 8u : 5u), bad);
+        if (c.mode == "sp") {
+            require(w.size() == 6 && w[5] == "hz", bad);
+        } else if (c.mode == "disto") {
+            require(w.size() == 9 && w[1] == "dec" && w[5] == "hz" &&
+                    (w[8] == "2" || w[8] == "3"), bad);
+            c.source = w[6];
+            c.amplitude = number(w[7]);
+            c.harmonic = w[8];
+            require(c.amplitude > 0, bad);
+        } else require((noise || c.mode == "ac") && w.size() == (noise ? 8u : 5u), bad);
         if (noise) {
             require(w[1] == "v", bad);
             c.probes.push_back(w[2]);
             c.source = w[3];
         }
-        c.sweep = w[w.size()-4];
-        c.step = number(w[w.size()-3]);
-        c.start = number(w[w.size()-2]);
-        c.stop = number(w.back());
+        const std::size_t base = noise ? 4 : 1;
+        c.sweep = w[base];
+        c.step = number(w[base+1]);
+        c.start = number(w[base+2]);
+        c.stop = number(w[base+3]);
         require((c.sweep == "dec" || c.sweep == "lin") && c.step == std::floor(c.step) &&
                 c.step >= (c.sweep == "lin" ? 2 : 1) && c.step <= max_points &&
                 c.start > 0 && c.stop > c.start, bad);
+        if (c.mode == "sp" && c.sweep == "lin") require(c.step >= 3, "Use at least three linear S samples");
+    }
+}
+
+void connect_buffers(Circuit& c, const SpiceOptions& options, const std::vector<Words>& bindings,
+                     const std::set<std::string>& ports) {
+    require(c.mode == "tran" && options.engine == "native" && !options.ibis.empty() && !ports.empty(),
+            "IBIS needs native .tran, a local IBIS file and PEX ports");
+    c.buffers = ibis::read(options.ibis, bindings, ports);
+    for (auto& b : c.buffers) {
+        const auto terminal = c.nodes.at(b.port);
+        auto passive = [&](char kind, double value, std::size_t a, std::size_t end) {
+            Element e;
+            e.kind = kind;
+            e.a = a;
+            e.b = end;
+            e.value = value;
+            if (kind == 'l') {
+                e.branch = c.size++;
+                c.voltage_rows.insert(e.branch);
+            }
+            c.parts.push_back(std::move(e));
+        };
+        b.die = terminal;
+        if (b.capacitance) passive('c', b.capacitance, terminal, 0);
+        if (b.resistance) {
+            b.die = c.size++;
+            passive('r', b.resistance, terminal, b.die);
+        }
+        if (b.inductance) {
+            const auto start = b.die;
+            b.die = c.size++;
+            passive('l', b.inductance, start, b.die);
+        }
+        if (b.die_cap) passive('c', b.die_cap, b.die, 0);
+        require(c.nodes.emplace("die:" + b.port, b.die).second, "Reserved IBIS node for " + b.port);
     }
 }
 
@@ -280,10 +348,23 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
         for (const auto& port : ports) require(used.contains(port), "Unknown schematic pin: " + port);
         for (const auto& net : split) require(!intact.contains(net), "Partial PEX net: " + net);
     }
+    std::vector<Words> bindings;
     bool ended = false;
     for (const auto& w : cards(deck)) {
         require(!ended, "Unexpected card after .end");
         if (w[0] == ".end") ended = true;
+        else if (w[0] == ".port") {
+            require(w.size() == 5 && c.ports.size() < 2 && w[1] == std::to_string(c.ports.size()+1),
+                    "Specify .port 1 and .port 2 in order with both nodes and impedance in ohms");
+            c.ports.push_back({w[2], w[3], number(w[4])});
+            require(c.ports.back().ohms > 0, "Specify a positive reference impedance");
+        } else if (w[0] == ".model") {
+            require(w.size() == 5 && w[2] == "d" && w[3].starts_with("is=") && w[4].starts_with("n="),
+                    "Expected .model name D(IS=value N=value)");
+            const double is = number(w[3].substr(3)), n = number(w[4].substr(2));
+            require(is > 0 && n > 0 && c.diodes.emplace(w[1], std::pair{is, n}).second,
+                    "Invalid or duplicate diode model: " + w[1]);
+        } else if (w[0] == ".ibis") bindings.push_back(w);
         else if (w[0] == ".probe") {
             require(w.size() >= 2, "Empty .probe");
             c.probes.insert(c.probes.end(), w.begin()+1, w.end());
@@ -293,17 +374,45 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
         } else if (w[0].starts_with('.')) analysis(c, w);
         else add_element(c, w);
     }
-    require(!c.mode.empty() && !c.probes.empty(), "Specify an analysis and a probe");
+    const auto valid_name = [](const std::string& name) {
+        return name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_./:+-") == std::string::npos;
+    };
+    if (c.optional_analysis()) {
+        require(options.engine == "ngspice", "This analysis requires --spice-engine ngspice");
+        require(c.limits.empty(), "This analysis does not accept .assert");
+    }
+    if (c.mode == "sp" || c.mode == "pz") {
+        require(c.ports.size() == 2 && c.probes.empty(), "Specify two ports without .probe");
+        for (const auto& p : c.ports) {
+            require(valid_name(p.positive) && valid_name(p.negative) && c.nodes.contains(p.positive) &&
+                    c.nodes.contains(p.negative) && c.nodes.at(p.positive) != c.nodes.at(p.negative),
+                    "Invalid SPICE port terminals");
+        }
+        if (c.mode == "sp") {
+            const auto& a = c.ports[0];
+            const auto& b = c.ports[1];
+            require(c.nodes.at(a.negative) == 0 && c.nodes.at(b.negative) == 0 &&
+                    c.nodes.at(a.positive) != c.nodes.at(b.positive), "Use distinct ground-referenced S ports");
+        }
+    } else {
+        require(c.ports.empty(), "Use .port only with .sp");
+        require(!c.mode.empty() && !c.probes.empty(), "Specify an analysis and a probe");
+    }
+    require(c.diodes.empty() || c.mode == "disto", "Use diode models only with .disto");
+    for (const auto& e : c.parts)
+        if (e.kind == 'd') require(c.mode == "disto" && c.diodes.contains(e.diode), "Missing SPICE model for " + e.name);
+    if (!bindings.empty() || !options.ibis.empty()) connect_buffers(c, options, bindings, ports);
     require(c.size <= 1025 || options.engine == "ngspice", "Native MNA exceeds 1024 unknowns");
     std::set<std::string> names;
     for (const auto& name : c.probes) {
         require(c.nodes.contains(name) && c.nodes.at(name) != 0 && names.insert(name).second &&
-                name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_./:+-") == std::string::npos,
+                valid_name(name),
                 "Unknown, duplicate or invalid probe: " + name);
     }
     if (!c.source.empty()) {
         require(c.devices.contains(c.source) && (c.source[0] == 'v' || c.source[0] == 'i'),
                 "Missing source: " + c.source);
+        if (c.mode == "disto") require(valid_name(c.source), "Invalid distortion source name");
         if (c.mode == "noise")
             require(c.probes.size() == 1 && c.parts[c.devices.at(c.source)].ac != 0,
                     "Noise needs one output and an AC source");
@@ -418,6 +527,53 @@ Vector excitation(const Circuit& c, double x, const Vector& previous, double dt)
     return b;
 }
 
+// Integrate the linear pulse as deviations from the operating point. For
+// G x + D x' = b i, a trapezoidal substep of length h gives
+// x1 = (G + 2D/h)^-1 (4D/h x0 + b (2i0 + di)) - x0.
+// Append i and its increment to the state. Squaring this map eight times
+// composes 256 substeps without 256 solves at every observation. Split at
+// each pulse corner so the source is linear throughout each composition.
+using RealRows = std::vector<std::vector<double>>;
+
+RealRows pulse_map(const Circuit& c, const Element& load, const Matrix& dynamic,
+                   const std::vector<std::size_t>& rows, double interval) {
+    const auto n = rows.size();
+    RealRows map(n+2, std::vector<double>(n+2));
+    constexpr int levels = 8;
+    const double scale = 2.0*(1 << levels)/interval;
+    auto a = stamp(c, scale);
+    // Ground must stay zero even when a large admittance dominates a pivot.
+    for (std::size_t r = 1; r < c.size; ++r) a[r][0] = 0;
+    const Factors factors(std::move(a));
+    for (std::size_t j = 0; j < n; ++j) {
+        Vector b(c.size);
+        for (std::size_t r = 1; r < c.size; ++r)
+            b[r] = 2*scale*dynamic[r][rows[j]].imag();
+        const auto col = factors.solve(std::move(b));
+        for (std::size_t r = 0; r < n; ++r) map[r][j] = col[rows[r]].real();
+        map[j][j] -= 1;
+    }
+    Vector rhs(c.size);
+    rhs[load.a] -= 1;
+    rhs[load.b] += 1;
+    rhs[0] = 0;
+    const auto drive = factors.solve(std::move(rhs));
+    for (std::size_t r = 0; r < n; ++r) {
+        map[r][n] = 2*drive[rows[r]].real();
+        map[r][n+1] = drive[rows[r]].real();
+    }
+    map[n][n] = map[n][n+1] = map[n+1][n+1] = 1;
+    for (int level = 0; level < levels; ++level) {
+        RealRows square(n+2, std::vector<double>(n+2));
+        for (std::size_t r = 0; r < n+2; ++r)
+            for (std::size_t k = 0; k < n+2; ++k)
+                for (std::size_t j = 0; j < n+2; ++j) square[r][j] += map[r][k]*map[k][j];
+        map.swap(square);
+    }
+    for (auto& row : map) row[n+1] /= (1 << levels);
+    return map;
+}
+
 // Solve A^T z = selector once per frequency. Each source contributes
 // its power density times the square of its transfer magnitude.
 double noise_density(const Circuit& c, const Vector& z) {
@@ -434,11 +590,15 @@ double noise_density(const Circuit& c, const Vector& z) {
 
 std::vector<double> grid(const Circuit& c) {
     if (c.mode == "op") return {0};
+    if (c.mode == "pz") return {1};  // One solution, with a column for each root.
     const bool log = c.sweep == "dec";
     const double span = c.stop-c.start;
     const double count = log ? std::log10(c.stop/c.start)*c.step :
                          c.sweep == "lin" ? c.step-1 : span/c.step;
     require(std::isfinite(count) && count < max_points, "SPICE sweep exceeds 100000 points");
+    if (log && c.optional_analysis())
+        require(count >= 1-1e-10 && std::abs(count-std::round(count)) < 1e-10,
+                "End the decade sweep on a sample");
     std::vector<double> axis;
     for (std::size_t i = 0; static_cast<double>(i) <= count+1e-10; ++i) {
         const double n = static_cast<double>(i);
@@ -451,9 +611,45 @@ std::vector<double> grid(const Circuit& c) {
 
 struct Stats {
     std::string version = "native-mna-1", solver = "dense-lu";
+    std::string status;
     std::size_t factors = 0;
     double worst = 0;
 };
+
+// Linearize each I/V curve at the last trial voltage. Check the actual
+// current at the solution before the ordinary MNA residual check below.
+Vector solve_buffers(const Circuit& c, const Matrix& a, Vector& b, const Vector& previous,
+                     double time, std::size_t sample, Stats& stats) {
+    Vector guess = previous.empty() ? Vector(c.size) : previous;
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        auto matrix = a;
+        auto rhs = b;
+        for (const auto& buffer : c.buffers) {
+            const auto k = buffer.die;
+            const double v = guess[k].real();
+            const auto current = buffer.evaluate(v, time, false);
+            matrix[k][k] += current.slope;
+            rhs[k] += v*current.slope - current.amps;
+        }
+        ++stats.factors;
+        auto trial = Factors(std::move(matrix)).solve(std::move(rhs));
+        bool converged = true;
+        for (const auto& buffer : c.buffers) {
+            const auto k = buffer.die;
+            const double v = trial[k].real();
+            if (std::abs(v-guess[k].real()) > 1e-9 + 1e-6*std::abs(v)) converged = false;
+        }
+        if (converged) {
+            for (const auto& buffer : c.buffers) {
+                const auto k = buffer.die;
+                b[k] -= buffer.evaluate(trial[k].real(), time, true).amps;
+            }
+            return trial;
+        }
+        guess = std::move(trial);
+    }
+    throw std::runtime_error("IBIS did not converge at sample " + std::to_string(sample));
+}
 
 void native(const Circuit& c, SpiceResult& result, Stats& stats) {
     Matrix a;
@@ -466,19 +662,21 @@ void native(const Circuit& c, SpiceResult& result, Stats& stats) {
         double dt = 0;
         if (i && c.mode == "tran")
             dt = x == c.stop && x < static_cast<double>(i)*c.step ? x-result.axis[i-1] : c.step;
-        if (!factors || noise || c.mode == "ac" || dt != last_dt) {
+        if (a.empty() || noise || c.mode == "ac" || dt != last_dt) {
             const Complex s = noise || c.mode == "ac" ? Complex(0, 2*pi*x) : Complex(dt ? 1/dt : 0);
             a = stamp(c, s);
             if (noise)
                 for (std::size_t r = 0; r < a.size(); ++r)
                     for (std::size_t j = 0; j < r; ++j) std::swap(a[r][j], a[j][r]);
-            factors.emplace(a);
-            ++stats.factors;
+            if (c.buffers.empty()) {
+                factors.emplace(a);
+                ++stats.factors;
+            }
             last_dt = dt;
         }
         Vector b = noise ? Vector(c.size) : excitation(c, x, previous, dt);
         if (noise) b[c.nodes.at(c.probes.front())] = 1;
-        previous = factors->solve(b);
+        previous = c.buffers.empty() ? factors->solve(b) : solve_buffers(c, a, b, previous, x, i, stats);
         for (std::size_t r = 0; r < c.size; ++r) {
             Complex delta = -b[r];
             double scale = std::abs(b[r]);
@@ -503,7 +701,7 @@ std::string ng_deck(const Circuit& c) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(17) << "* HyperRoute\n.option "
-        << (c.mode == "noise" ? "sparse" : "klu")
+        << (c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu")
         << " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
         << ".control\nversion\n.endc\n";
     auto node = [](std::size_t i) { return i ? "n" + std::to_string(i) : std::string("0"); };
@@ -511,6 +709,12 @@ std::string ng_deck(const Circuit& c) {
         return std::string(1, e.kind) + std::to_string(e.branch ? e.branch : c.devices.at(e.name));
     };
     std::map<std::size_t, double> coils;
+    std::map<std::string, std::size_t> models;
+    for (const auto& [name, params] : c.diodes) {
+        const auto index = models.size();
+        models.emplace(name, index);
+        out << ".model dm" << index << " d(is=" << params.first << " n=" << params.second << ")\n";
+    }
     for (const auto& e : c.parts) {
         if (e.kind == 'k') {
             out << id(e) << " l" << e.p << " l" << e.q << ' '
@@ -529,20 +733,33 @@ std::string ng_deck(const Circuit& c) {
         if (e.kind == 'e' || e.kind == 'g') out << node(e.p) << ' ' << node(e.q) << ' ';
         if (e.kind == 'v' || e.kind == 'i') {
             out << "dc " << e.value << " ac " << e.ac;
+            if (c.mode == "disto" && e.name == c.source) out << " distof1 " << c.amplitude << " 0";
             if (!e.pulse.empty()) {
                 out << " pulse(";
                 for (double v : e.pulse) out << v << ' ';
                 out << ')';
             }
-        } else out << e.value;
+        } else if (e.kind == 'd') out << "dm" << models.at(e.diode);
+        else out << e.value;
         out << '\n';
     }
-    if (c.mode != "noise") {
+    if (c.mode == "sp") {
+        for (std::size_t i = 0; i < c.ports.size(); ++i) {
+            const auto& p = c.ports[i];
+            out << "vp" << i+1 << ' ' << node(c.nodes.at(p.positive)) << " 0 dc 0 ac 1 portnum "
+                << i+1 << " z0 " << p.ohms << '\n';
+        }
+    } else if (c.mode != "noise" && c.mode != "pz") {
         out << ".save";
         for (const auto& name : c.probes) out << " v(" << node(c.nodes.at(name)) << ')';
         out << '\n';
     }
     out << '.' << c.mode;
+    if (c.mode == "pz") {
+        for (const auto& p : c.ports)
+            out << ' ' << node(c.nodes.at(p.positive)) << ' ' << node(c.nodes.at(p.negative));
+        out << ' ' << c.transfer << ' ' << c.roots;
+    }
     if (c.mode == "dc") out << ' ' << id(c.parts[c.devices.at(c.source)]) << ' ' << c.start << ' ' << c.stop << ' ' << c.step;
     if (c.mode == "tran") out << ' ' << c.step << ' ' << c.stop << " 0 " << c.step;
     if (c.mode == "noise") out << " v(" << node(c.nodes.at(c.probes.front())) << ") " << id(c.parts[c.devices.at(c.source)]);
@@ -608,34 +825,80 @@ bool launch(const fs::path& dir) {
 #endif
 }
 
-void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
-    Workspace temp;
-    std::ofstream input(temp.dir/"deck");
-    input << ng_deck(c);
-    input.close();
-    require(input.good(), "Cannot write the ngspice deck");
-    const bool ok = launch(temp.dir);
-    const auto log = read_file((temp.dir/"log").string());
-    const auto version = log.find("ngspice-");
-    const auto diagnostic = lower(log);
-    // KLU can write an invalid row and return success after a factor error.
-    require(ok && version != std::string::npos && diagnostic.find("error:") == std::string::npos &&
-            diagnostic.find("error (") == std::string::npos && diagnostic.find("fatal error") == std::string::npos &&
-            diagnostic.find("aborted") == std::string::npos && diagnostic.find("singular matrix") == std::string::npos &&
-            diagnostic.find("failed") == std::string::npos, log);
-    stats.version = log.substr(version, log.find_first_of(" \r\n", version)-version);
-    require(stats.version.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-_") == std::string::npos, log);
-    stats.solver = c.mode == "noise" ? "sparse" : "klu";
-    require(diagnostic.find("using " + stats.solver) != std::string::npos, log);
-    std::ifstream raw(temp.dir/"raw");
-    raw.imbue(std::locale::classic());
+// The first column of a pole-zero plot is a complex root, not a frequency.
+// Distortion produces two plots. Check both names and both frequency grids.
+void network_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const std::string& plot,
+                  const std::map<std::string, std::size_t>& columns, std::size_t rows) {
+    const bool pz = c.mode == "pz";
+    const std::string bad = "Invalid or incomplete ngspice plot: " + plot;
+    require(rows == result.axis.size() && (pz || (columns.contains("frequency") && columns.at("frequency") == 0)), bad);
+    Words keys;
+    if (pz) {
+        require(plot == "Pole-Zero Analysis", bad);
+        for (const std::string type : {"pole", "zero"}) {
+            if ((type == "pole" && c.roots == "zer") || (type == "zero" && c.roots == "pol")) continue;
+            for (std::size_t i = 1; ; ++i) {
+                const auto name = type + "(" + std::to_string(i) + ")";
+                const auto key = "v(" + name + ")";
+                if (!columns.contains(key)) break;
+                result.probes.push_back({name, {}, {}});
+                keys.push_back(key);
+            }
+        }
+        require(keys.size() == columns.size(), bad);
+    } else if (c.mode == "sp") {
+        require(plot == "SP Analysis", bad);
+        for (const std::string i : {"1", "2"}) {
+            for (const std::string j : {"1", "2"}) {
+                result.probes.push_back({"S" + i + j, {}, {}});
+                keys.push_back("v(S_" + i + "_" + j + ")");
+            }
+        }
+    } else {
+        for (const auto& name : c.probes) keys.push_back("v(n" + std::to_string(c.nodes.at(name)) + ")");
+    }
+    std::vector<SpiceProbe*> targets(columns.size());
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        require(columns.contains(keys[i]), "Missing ngspice vector: " + keys[i]);
+        targets[columns.at(keys[i])] = &result.probes.at(i);
+    }
+    const bool keep = c.mode != "disto" || plot.starts_with("DISTORTION - " + c.harmonic);
+    for (std::size_t i = 0; i < rows; ++i) {
+        std::size_t index{};
+        require((raw >> index) && index == i, bad);
+        for (std::size_t j = 0; j < targets.size(); ++j) {
+            std::string token;
+            require(static_cast<bool>(raw >> token), bad);
+            const auto comma = token.find(',');
+            if (!pz && !j) {
+                const double frequency = number(token.substr(0, comma));
+                require(frequency > 0 && std::abs(frequency/result.axis[i]-1) < 1e-8, bad);
+            } else if (targets[j]) {
+                // Unused Y and Z columns can be singular for a valid S matrix.
+                require(comma != std::string::npos, bad);
+                const Complex value(number(token.substr(0, comma)), number(token.substr(comma+1)));
+                require(std::isfinite(std::abs(value)), bad);
+                if (keep) targets[j]->samples.push_back(value);
+            }
+        }
+    }
+}
+
+void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const std::string& log,
+               int harmonic = 0) {
     std::size_t cols = 0, rows = 0;
+    std::string plot;
     for (std::string line; std::getline(raw, line);) {
+        if (line.ends_with('\r')) line.pop_back();
+        if (line.starts_with("Plotname: ")) plot = line.substr(10);
         if (line.starts_with("No. Variables:")) cols = std::stoul(line.substr(14));
         if (line.starts_with("No. Points:")) rows = std::stoul(line.substr(11));
         if (line.starts_with("Variables:")) break;
     }
-    require(cols && rows && rows <= 1000000 && cols <= c.size+3, "Invalid ngspice result size\n" + log);
+    if (harmonic) require(plot == (harmonic == 2 ? "DISTORTION - 2nd harmonic" : "DISTORTION - 3rd harmonic"),
+                          "Missing distortion harmonic " + std::to_string(harmonic));
+    const auto max_cols = c.optional_analysis() ? 2*c.size+24 : c.size+3;
+    require(cols && rows && rows <= 1000000 && cols <= max_cols, "Invalid ngspice result size\n" + log);
     std::map<std::string, std::size_t> columns;
     for (std::size_t i = 0; i < cols; ++i) {
         std::string line, name;
@@ -643,10 +906,12 @@ void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
         std::istringstream fields(line);
         std::size_t index{};
         require((fields >> index >> name) && index == i, log);
-        columns.emplace(name, i);
+        const bool fresh = columns.emplace(name, i).second;
+        require(fresh || !c.optional_analysis(), "Duplicate ngspice vector: " + name);
     }
     std::string label;
     require((raw >> label) && label == "Values:", log);
+    if (c.optional_analysis()) return network_plot(raw, c, result, plot, columns, rows);
     const double last = result.axis.back();
     result.axis.clear();
     Vector row(cols);
@@ -671,6 +936,71 @@ void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
     }
     require(c.sweep == "dec" || std::abs(result.axis.back()-last) <= 1e-8*std::max(1e-15, std::abs(c.stop-c.start)),
             "Incomplete ngspice sweep\n" + log);
+}
+
+void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
+    Workspace temp;
+    std::ofstream input(temp.dir/"deck");
+    input << ng_deck(c);
+    input.close();
+    require(input.good(), "Cannot write the ngspice deck");
+    const bool ok = launch(temp.dir);
+    const auto log = read_file((temp.dir/"log").string());
+    const auto version = log.find("ngspice-");
+    const auto diagnostic = lower(log);
+    // KLU can write an invalid row and return success after a factor error.
+    require(ok && version != std::string::npos && diagnostic.find("error:") == std::string::npos &&
+            diagnostic.find("error (") == std::string::npos && diagnostic.find("fatal error") == std::string::npos &&
+            diagnostic.find("aborted") == std::string::npos && diagnostic.find("singular matrix") == std::string::npos &&
+            diagnostic.find("failed") == std::string::npos, log);
+    const auto name = log.substr(version, log.find_first_of(" \r\n", version)-version);
+    require(name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-_") == std::string::npos, log);
+    stats.version = name;
+    if (c.optional_analysis())
+        require(diagnostic.find("warning") == std::string::npos && diagnostic.find("converg") == std::string::npos, log);
+    stats.solver = c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu";
+    require(diagnostic.find("using " + stats.solver) != std::string::npos, log);
+    std::ifstream raw(temp.dir/"raw");
+    raw.imbue(std::locale::classic());
+    if (c.mode == "disto") {
+        read_plot(raw, c, result, log, 2);
+        read_plot(raw, c, result, log, 3);
+    } else read_plot(raw, c, result, log);
+    if (c.optional_analysis()) {
+        raw >> std::ws;
+        require(raw.eof(), "Unexpected extra ngspice data");
+    }
+}
+
+// Exercise only the requested analysis on a separate, known circuit. The
+// presence of an ngspice executable does not imply support for all three.
+void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
+    if (!c.optional_analysis()) return run_ngspice(c, result, stats);
+    const char* check = c.mode == "sp" ?
+        "R1 a b 50\n.port 1 a 0 50\n.port 2 b 0 50\n.sp lin 3 1k 2k Hz" :
+        c.mode == "pz" ?
+        "R1 a b 1k\nR2 a 0 1meg\nC1 b 0 1u\n.pz a 0 b 0 vol pz rad/s" :
+        "V1 a 0 .6\nR1 a b 1k\nD1 b 0 dm\n.model dm d(is=1e-14 n=1)\n.probe b\n.disto dec 1 1k 10k Hz V1 10m 2";
+    SpiceOptions local;
+    local.engine = "ngspice";
+    const auto test = compile(check, local);
+    SpiceResult trial;
+    trial.axis = grid(test);
+    for (const auto& name : test.probes) trial.probes.push_back({name, {}, {}});
+    stats.status = "unavailable";
+    stats.version = "unknown";
+    stats.solver = "sparse";
+    try {
+        run_ngspice(test, trial, stats);
+        stats.status = "failed";
+        run_ngspice(c, result, stats);
+        stats.status = "converged";
+    } catch (const std::exception& e) {
+        result.passed = false;
+        result.axis.clear();
+        result.probes.clear();
+        result.diagnostic = "ngspice ." + c.mode + " " + stats.status + ". " + e.what();
+    }
 }
 
 void measure(const Circuit& c, const std::vector<double>& axis, SpiceProbe& probe) {
@@ -746,7 +1076,8 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     html.imbue(std::locale::classic());
     const bool native_engine = options.engine == "native";
     const bool ac = c.mode == "ac", noise = c.mode == "noise";
-    const std::string units = ac ? "Hz, V" : noise ? "Hz, V/sqrt(Hz)" : c.mode == "tran" ? "s, V" :
+    const std::string units = c.mode == "pz" ? "solution, rad/s" : c.mode == "sp" ? "Hz, ratio" :
+                              ac || c.mode == "disto" ? "Hz, V" : noise ? "Hz, V/sqrt(Hz)" : c.mode == "tran" ? "s, V" :
                               c.source.starts_with('i') ? "A, V" : "V, V";
     std::ostringstream metadata;
     metadata.imbue(std::locale::classic());
@@ -760,9 +1091,33 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     metadata << ",\"sheets\":[";
     for (std::size_t i = 0; i < options.sheet_hashes.size(); ++i)
         metadata << (i ? "," : "") << std::quoted(options.sheet_hashes[i]);
-    metadata << "]},\"convergence\":{\"accepted_points\":" << result.axis.size() << ",\"failures\":0";
+    metadata << "]}";
+    if (c.optional_analysis()) {
+        metadata << std::setprecision(17) << ",\"frequency_unit\":\"" << (c.mode == "pz" ? "rad/s" : "Hz") << '"';
+        if (c.mode == "disto") {
+            const auto& drive = c.parts[c.devices.at(c.source)];
+            metadata << ",\"excitation\":{\"source\":" << std::quoted(c.source) << ",\"amplitude\":" << c.amplitude
+                     << ",\"unit\":\"" << (drive.kind == 'v' ? "V" : "A") << "\",\"phase_deg\":0,\"dc\":"
+                     << drive.value << "},\"harmonic_order\":" << c.harmonic;
+        } else {
+            metadata << ",\"ports\":[";
+            for (std::size_t i = 0; i < c.ports.size(); ++i) {
+                const auto& p = c.ports[i];
+                metadata << (i ? "," : "") << "{\"order\":" << i+1 << ",\"positive\":" << std::quoted(p.positive)
+                         << ",\"negative\":" << std::quoted(p.negative);
+                if (c.mode == "sp") metadata << ",\"reference_ohms\":" << p.ohms;
+                metadata << '}';
+            }
+            metadata << ']';
+            if (c.mode == "pz") metadata << ",\"transfer\":" << std::quoted(c.transfer) << ",\"roots\":" << std::quoted(c.roots);
+        }
+        metadata << ",\"status\":" << std::quoted(stats.status);
+    }
+    metadata << ",\"convergence\":{\"accepted_points\":" << result.axis.size() << ",\"failures\":"
+             << (stats.status == "unavailable" ? "null" : stats.status == "failed" ? "1" : "0");
     if (native_engine) metadata << ",\"factorizations\":" << stats.factors << ",\"max_scaled_residual\":" << stats.worst;
     metadata << '}';
+    if (!c.buffers.empty()) metadata << ibis::metadata(options.ibis, c.buffers);
     json << std::setprecision(12) << "{\"schema_version\":1," << metadata.str() << ",\"units\":\""
          << units << "\",\"axis\":[";
     html << std::setprecision(12) << "<!doctype html><meta charset=\"utf-8\"><title>SPICE analysis</title>"
@@ -772,9 +1127,14 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     for (std::size_t i = 0; i < result.axis.size(); ++i) json << (i ? "," : "") << result.axis[i];
     json << "],\"probes\":[";
     for (auto& probe : result.probes) {
-        measure(c, result.axis, probe);
-        plot(html, probe, result.axis, ac || noise, false);
-        if (ac) plot(html, probe, result.axis, true, true);
+        if (!c.optional_analysis()) measure(c, result.axis, probe);
+        if (c.mode == "pz") {
+            const auto root = probe.samples.front();
+            html << "<p>" << probe.node << " = (" << root.real() << ", " << root.imag() << ") rad/s</p>";
+        } else {
+            plot(html, probe, result.axis, ac || noise || c.optional_analysis(), false);
+            if (ac || c.optional_analysis()) plot(html, probe, result.axis, true, true);
+        }
         if (&probe != &result.probes.front()) json << ',';
         json << "{\"node\":" << std::quoted(probe.node) << ",\"samples\":[";
         for (std::size_t i = 0; i < probe.samples.size(); ++i) {
@@ -811,6 +1171,99 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     result.html = html.str() + (result.passed ? "<strong>PASS</strong>\n" : "<strong>FAIL</strong>\n");
 }
 }  // namespace
+
+SpicePulse simulate_spice_pulse(std::string_view deck, double v_min, double v_max) {
+    const auto c = compile(deck, {});
+    require(c.mode == "tran" && c.probes.size() == 1 && c.size <= 128 && v_min < v_max,
+            "The pulse needs one transient probe, ordered limits and at most 127 unknowns.");
+    const Element* load = nullptr;
+    for (const auto& e : c.parts) {
+        if (e.pulse.empty()) continue;
+        require(!load && e.kind == 'i' && e.pulse[0] == 0 && e.pulse[2] == 0 && e.pulse[6] >= c.stop,
+                "Specify one current pulse from zero with no delay or repetition.");
+        load = &e;
+    }
+    require(load != nullptr, "Missing current pulse.");
+    const auto& p = load->pulse;
+    const double release = p[3]+p[5]+p[4];
+    require(release < c.stop && p[3] > 0 && p[4] > 0 && p[5] > 0, "Incomplete current pulse.");
+    const double tail = c.stop-release;
+    const auto probe = c.nodes.at(c.probes.front());
+    auto dc = stamp(c, 0);
+    for (std::size_t r = 1; r < c.size; ++r) dc[r][0] = 0;
+    const double initial = Factors(std::move(dc)).solve(excitation(c, 0, {}, 0))[probe].real();
+    // Only columns of D and the probe feed the next observation. The
+    // imaginary part of G + jD gives D without a subtraction of nearly equal stamps.
+    const auto dynamic = stamp(c, Complex(0, 1));
+    std::vector<std::size_t> rows{probe};
+    for (std::size_t j = 1; j < c.size; ++j)
+        if (j != probe && std::any_of(dynamic.begin(), dynamic.end(),
+            [j](const Vector& row) { return row[j].imag() != 0; })) rows.push_back(j);
+    const auto n = rows.size();
+    std::vector<double> previous;
+    double prior_low = initial, prior_high = initial, prior_return = 0;
+    bool prior_ok = false;
+    for (int level = 0; level <= 12; ++level) {
+        SpicePulse out{};
+        out.minimum = out.maximum = initial;
+        std::vector<double> values{initial}, state(n+2), next(n+2);
+        double returned = 0, midpoint = 0;
+        auto segment = [&](double duration, double from, double to, bool after) {
+            const double count = std::ceil(duration/c.step)*(1 << level);
+            const double points = count + static_cast<double>(values.size());
+            require(count >= 1 && points <= 3000000 && points*static_cast<double>(n*n) <= 2e9,
+                    "Pulse convergence not established within the sample or matrix work limit.");
+            const double dt = duration/count;
+            out.max_step_s = std::max(out.max_step_s, dt);
+            const auto map = pulse_map(c, *load, dynamic, rows, dt);
+            const double increment = (to-from)/count;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(count); ++i) {
+                for (std::size_t r = 0; r < n; ++r) {
+                    const auto& row = map[r];
+                    double sum = row[n]*(from+static_cast<double>(i)*increment) + row[n+1]*increment;
+                    for (std::size_t j = 0; j < n; ++j) sum += row[j]*state[j];
+                    next[r] = sum;
+                }
+                next.swap(state);
+                const double v = initial+state.front();
+                if (!std::isfinite(v)) throw std::runtime_error("Non-finite pulse response.");
+                out.minimum = std::min(out.minimum, v);
+                out.maximum = std::max(out.maximum, v);
+                if (after && (v < v_min || v > v_max)) returned = static_cast<double>(i+2)*dt;
+                if (level && values.size()%2 == 0) {
+                    const auto j = values.size()/2;
+                    out.error_v = std::max(out.error_v, std::abs(previous[j]-v));
+                    midpoint = std::max(midpoint, std::abs(values.back() - (v+values[values.size()-2])/2));
+                }
+                values.push_back(v);
+            }
+        };
+        segment(p[3], 0, p[1], false);
+        segment(p[5], p[1], p[1], false);
+        segment(p[4], p[1], 0, false);
+        if (values.back() < v_min || values.back() > v_max) returned = tail/(std::ceil(tail/c.step)*(1 << level));
+        segment(tail, 0, 0, true);
+        // Reject phase errors even when two grids happen to give similar peaks.
+        const double scale = std::max(initial-out.minimum, out.maximum-initial);
+        out.error_v = std::max({out.error_v, std::abs(prior_low-out.minimum), std::abs(prior_high-out.maximum)});
+        const bool ok = level && out.error_v <= 1e-9+0.0025*scale;
+        if (ok && prior_ok && midpoint <= 1e-9+0.005*scale) {
+            out.guard_s = std::max(release, tail/2);
+            if (std::max(returned, prior_return)+out.guard_s > tail)
+                out.reason = "The voltage did not stay within limits for the full confirmation interval.";
+            else if (std::abs(returned-prior_return) > 2*out.max_step_s)
+                out.reason = "The final return time differs between the two finest grids.";
+            else out.settling_s = returned;
+            return out;
+        }
+        prior_ok = ok;
+        prior_low = out.minimum;
+        prior_high = out.maximum;
+        prior_return = returned;
+        previous.swap(values);
+    }
+    throw std::runtime_error("Pulse convergence not established after 12 refinements.");
+}
 
 SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
     require(options.engine == "native" || options.engine == "ngspice", "Expected native or ngspice");

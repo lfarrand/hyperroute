@@ -1,0 +1,6 @@
+.ibis U1.1 Pair 1 Driver typ 1n 3n 10n
+.ibis U2.2 Pair 2 Receiver typ
+Rload U2.2 0 150
+.tran 2p 9n
+.probe U1.1 U2.2 die:U2.2
+.end

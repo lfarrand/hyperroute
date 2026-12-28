@@ -1,0 +1,3003 @@
+{
+  "date": "2026-12-26",
+  "base": "3fbd1cfd2fd2b0a3483b3704f2202c62dcefa51d",
+  "before_binary": "bf3b37852879dd3469d6d82dfcecca98886e6649075b5d529fe1dc2a6a2c6db7",
+  "after_binary": "40e9481783df27d409a935dbb31399bf5d8bbf1651b8b6f393b79e940095c9ef",
+  "source_sha256": "4a9d317be703cf776e4eb3bfff4b344b05647506bb4b01731e6c35eeb7ede4de",
+  "compiler": "g++-13 (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "flags": "-O3 -DNDEBUG -ffp-contract=off -Werror",
+  "machine": "Ryzen 9 9950X3D2, WSL2 Ubuntu 24.04, PC in use",
+  "pages": "ordinary",
+  "kicad": "10.0.9",
+  "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1",
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "dsn": "b5b9fb281a0d1e6b94203b2d8fb5c6b4fa306dbd5d6bb5d6b8e177340a718e97",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 20,
+        "router_routed": 20,
+        "expansions": 51955,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          31,
+          31
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "before-tidy4": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "after4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "after-tidy4": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "after-tidy1": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750"
+        }
+      },
+      "lanes": {
+        "connections": 20,
+        "router_routed": 20,
+        "expansions": 51955,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          31,
+          31
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "before-tidy4": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "after4": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "after-tidy4": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "after-tidy1": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750"
+        }
+      }
+    },
+    {
+      "board": "interf_u",
+      "dsn": "5af3931dbe8bb1ef116ecf130d0f0c32abe15107c40d211c4c44bc999799ed47",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 200,
+        "router_routed": 198,
+        "expansions": 32889047,
+        "open": [
+          2,
+          2,
+          2
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          254,
+          254
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "before-tidy4": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "after4": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "after-tidy4": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "after-tidy1": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0"
+        }
+      },
+      "lanes": {
+        "connections": 200,
+        "router_routed": 193,
+        "expansions": 78380614,
+        "open": [
+          7,
+          7,
+          7
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          182,
+          178
+        ],
+        "refused": [
+          0,
+          186
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "e97d4d0e79d6e7b91c3ffb02714aa6bad929569bc7b375ea1fe24deb521d512d",
+          "before-tidy4": "20c09009cf0c2b7dca8f902cc3d8c21340caaddbfeb95bd66c2eb57637c5a189",
+          "after4": "e97d4d0e79d6e7b91c3ffb02714aa6bad929569bc7b375ea1fe24deb521d512d",
+          "after-tidy4": "ab20d12f2f99fbbcd3e74e49aece6c5b2b5c31b42b8fccb2a665365d1675c0aa",
+          "after-tidy1": "ab20d12f2f99fbbcd3e74e49aece6c5b2b5c31b42b8fccb2a665365d1675c0aa"
+        }
+      }
+    },
+    {
+      "board": "pic_programmer",
+      "dsn": "67f12ef7810e901363f831f17666778faff0ecb97c9299cab44f5dd37e74ca54",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 125,
+        "router_routed": 125,
+        "expansions": 3247439,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          103,
+          103
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "before-tidy4": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "after4": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "after-tidy4": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "after-tidy1": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402"
+        }
+      },
+      "lanes": {
+        "connections": 125,
+        "router_routed": 125,
+        "expansions": 4752452,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          104,
+          104
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "3e6225c5cb2dbcf9c7361cbf23c83de5c61492388c91dcdd5ec3d85e97a2175d",
+          "before-tidy4": "83fa286496571278d0bdb91a62e6e429fa1365d6d1cb9a41cd1d83d3b65df4e8",
+          "after4": "3e6225c5cb2dbcf9c7361cbf23c83de5c61492388c91dcdd5ec3d85e97a2175d",
+          "after-tidy4": "83fa286496571278d0bdb91a62e6e429fa1365d6d1cb9a41cd1d83d3b65df4e8",
+          "after-tidy1": "83fa286496571278d0bdb91a62e6e429fa1365d6d1cb9a41cd1d83d3b65df4e8"
+        }
+      }
+    },
+    {
+      "board": "StickHub",
+      "dsn": "e70ad8fa62ce232dc29df4385bc8ac277998165e023498d6ee03dd930ca613cf",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 226,
+        "router_routed": 222,
+        "expansions": 8840897,
+        "open": [
+          4,
+          4,
+          4
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          81,
+          81
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "before-tidy4": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113",
+          "after4": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "after-tidy4": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113",
+          "after-tidy1": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113"
+        }
+      },
+      "lanes": {
+        "connections": 226,
+        "router_routed": 222,
+        "expansions": 8840897,
+        "open": [
+          4,
+          4,
+          4
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          81,
+          81
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "before-tidy4": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113",
+          "after4": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "after-tidy4": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113",
+          "after-tidy1": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113"
+        }
+      }
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "dsn": "494033a518df015ee93bf925b74ca80a467129fe4654219a77d8955b6a159d2c",
+      "rules": [],
+      "plain": {
+        "connections": 160,
+        "router_routed": 160,
+        "expansions": 4342918,
+        "open": [
+          40,
+          40,
+          40
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          159,
+          159
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "before-tidy4": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "after4": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "after-tidy4": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "after-tidy1": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f"
+        }
+      },
+      "lanes": {
+        "connections": 160,
+        "router_routed": 160,
+        "expansions": 3466798,
+        "open": [
+          40,
+          40,
+          40
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          158,
+          158
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "0fcffdcfd0549af51aa783192f510be25700e762d363825a89a1ef2569075b11",
+          "before-tidy4": "6f45632ea9df0aa023ca99d74b0d17ed14267562950e9a3fae56ae8b5bddf177",
+          "after4": "0fcffdcfd0549af51aa783192f510be25700e762d363825a89a1ef2569075b11",
+          "after-tidy4": "6f45632ea9df0aa023ca99d74b0d17ed14267562950e9a3fae56ae8b5bddf177",
+          "after-tidy1": "6f45632ea9df0aa023ca99d74b0d17ed14267562950e9a3fae56ae8b5bddf177"
+        }
+      }
+    },
+    {
+      "board": "complex_hierarchy",
+      "dsn": "193ecb0a5e36ef5e740bc94f79474f40f5603e890ae2c58339adc6defbf9c687",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 112,
+        "router_routed": 112,
+        "expansions": 1029658,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          150,
+          150
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "before-tidy4": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "after4": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "after-tidy4": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "after-tidy1": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185"
+        }
+      },
+      "lanes": {
+        "connections": 112,
+        "router_routed": 112,
+        "expansions": 982990,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          142,
+          142
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "641b61c6363c360737874aacc30f914ae740e2c1b70481e5f1800fabe3900ae7",
+          "before-tidy4": "071e104edcdbf87f7ce376e778c81611f1e0a94b940bc1862b298984ba39146f",
+          "after4": "641b61c6363c360737874aacc30f914ae740e2c1b70481e5f1800fabe3900ae7",
+          "after-tidy4": "071e104edcdbf87f7ce376e778c81611f1e0a94b940bc1862b298984ba39146f",
+          "after-tidy1": "071e104edcdbf87f7ce376e778c81611f1e0a94b940bc1862b298984ba39146f"
+        }
+      }
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "dsn": "2e0046c6c48266ed9711e57ab3724f42ac902b57ebed3b9648ef7e1ddc867465",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 534,
+        "router_routed": 534,
+        "expansions": 251654514,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          1,
+          1,
+          1
+        ],
+        "edits": [
+          362,
+          362
+        ],
+        "refused": [
+          0,
+          3
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "before-tidy4": "8eee4965694a7431a3fd9d566bd1283693d4f71526058cf9972ddfbdf9fe0788",
+          "after4": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "after-tidy4": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+          "after-tidy1": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc"
+        }
+      },
+      "lanes": {
+        "connections": 534,
+        "router_routed": 533,
+        "expansions": 268134817,
+        "open": [
+          1,
+          1,
+          1
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          2,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          241,
+          240
+        ],
+        "refused": [
+          0,
+          4
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "232e040e1e86d542babad8ccf3a5220e144b5a34e27222e3d583d2eabab9b35e",
+          "before-tidy4": "035099d59a238f7918a0a9d9fac36e18573b45563f2985397f06cc84e6f3e832",
+          "after4": "232e040e1e86d542babad8ccf3a5220e144b5a34e27222e3d583d2eabab9b35e",
+          "after-tidy4": "de181c246d578f7b40a0a3b7cc3663abb39845e569fee484202d65ccb299cf6b",
+          "after-tidy1": "de181c246d578f7b40a0a3b7cc3663abb39845e569fee484202d65ccb299cf6b"
+        }
+      }
+    },
+    {
+      "board": "video",
+      "dsn": "b0f1bf559feb1fe28a982007690a9dc7ab2c3b863df66cc5f7f73de25f823dad",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 1458,
+        "router_routed": 1434,
+        "expansions": 1003230893,
+        "open": [
+          24,
+          24,
+          24
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          933,
+          933
+        ],
+        "refused": [
+          2,
+          2
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "before-tidy4": "98f36ea0806e3dc2c32b62c073fb2c62ad1624837c2570674e137ffd0bc52c83",
+          "after4": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "after-tidy4": "98f36ea0806e3dc2c32b62c073fb2c62ad1624837c2570674e137ffd0bc52c83",
+          "after-tidy1": "98f36ea0806e3dc2c32b62c073fb2c62ad1624837c2570674e137ffd0bc52c83"
+        }
+      },
+      "lanes": {
+        "connections": 1458,
+        "router_routed": 1428,
+        "expansions": 1031106876,
+        "open": [
+          30,
+          30,
+          30
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          922,
+          922
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "c0f89d79f6e965c267e3e86c00d8b1abb82a2859adcba816253578e344530bc3",
+          "before-tidy4": "b617810fba82015ba31f378deb5e3f1d6046f49677871e000fbf70e7852ac476",
+          "after4": "c0f89d79f6e965c267e3e86c00d8b1abb82a2859adcba816253578e344530bc3",
+          "after-tidy4": "b617810fba82015ba31f378deb5e3f1d6046f49677871e000fbf70e7852ac476",
+          "after-tidy1": "b617810fba82015ba31f378deb5e3f1d6046f49677871e000fbf70e7852ac476"
+        }
+      }
+    },
+    {
+      "board": "cap_chain",
+      "dsn": "8369532e67488740fdc0dd7a8791b3d4116e2b0a2fad95d7ef89e929ad143ef1",
+      "rules": [],
+      "plain": {
+        "connections": 4,
+        "router_routed": 4,
+        "expansions": 3252,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          8,
+          8
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "before-tidy4": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "after4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "after-tidy4": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "after-tidy1": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970"
+        }
+      },
+      "lanes": {
+        "connections": 4,
+        "router_routed": 4,
+        "expansions": 3252,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          8,
+          8
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "before-tidy4": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "after4": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "after-tidy4": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "after-tidy1": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970"
+        }
+      }
+    },
+    {
+      "board": "esp_prog",
+      "dsn": "591d3c782b854998d66a62862827ffd5c6f837f1ae0fdcc4493438e99720c7f2",
+      "rules": [],
+      "plain": {
+        "connections": 46,
+        "router_routed": 45,
+        "expansions": 882569,
+        "open": [
+          1,
+          1,
+          1
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          38,
+          38
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "before-tidy4": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "after4": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "after-tidy4": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "after-tidy1": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14"
+        }
+      },
+      "lanes": {
+        "connections": 46,
+        "router_routed": 45,
+        "expansions": 1177677,
+        "open": [
+          1,
+          1,
+          1
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          34,
+          34
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7",
+          "before-tidy4": "445809dab31486fc7ce294b7736166efeec6ebad7379aec85832756b22fdc353",
+          "after4": "8ba5466ea1b2118c0fe43a24ec070d982c5e0b4cc15dce725b8936f434bfd8e7",
+          "after-tidy4": "445809dab31486fc7ce294b7736166efeec6ebad7379aec85832756b22fdc353",
+          "after-tidy1": "445809dab31486fc7ce294b7736166efeec6ebad7379aec85832756b22fdc353"
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "dsn": "81daae1e9dc36be599b0224560d4c366eff5f25605ffbedbb99a85a6b76bc295",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "plain": {
+        "connections": 139,
+        "router_routed": 115,
+        "expansions": 155665937,
+        "open": [
+          24,
+          24,
+          24
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          76,
+          76
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "before-tidy4": "a526bde18edc987ed5e06580b325d58d4bddf4ae0e51850bc0b00b1f063b3f17",
+          "after4": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "after-tidy4": "a526bde18edc987ed5e06580b325d58d4bddf4ae0e51850bc0b00b1f063b3f17",
+          "after-tidy1": "a526bde18edc987ed5e06580b325d58d4bddf4ae0e51850bc0b00b1f063b3f17"
+        }
+      },
+      "lanes": {
+        "connections": 139,
+        "router_routed": 118,
+        "expansions": 142339216,
+        "open": [
+          21,
+          21,
+          21
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          59,
+          59
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "e6613133d7c00faba3d70ef32dd2d47b3f73d036bc6640a2349cc563ec2b3785",
+          "before-tidy4": "8d598a94ba8d8a9dd1db322714b17e4092c110ba720e778ba829cb54b02b1f31",
+          "after4": "e6613133d7c00faba3d70ef32dd2d47b3f73d036bc6640a2349cc563ec2b3785",
+          "after-tidy4": "8d598a94ba8d8a9dd1db322714b17e4092c110ba720e778ba829cb54b02b1f31",
+          "after-tidy1": "8d598a94ba8d8a9dd1db322714b17e4092c110ba720e778ba829cb54b02b1f31"
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_human",
+      "dsn": "3a075c623979774b11490fa070dc4b8c28b0df57f844c8b5a9339250bb9d1dfd",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "plain": {
+        "connections": 139,
+        "router_routed": 118,
+        "expansions": 127439869,
+        "open": [
+          21,
+          21,
+          21
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          70,
+          70
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "before-tidy4": "68c07a63064ec1116f44bbfd0fc36fecb43ae3708ca684e196f3777b25fc62a8",
+          "after4": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "after-tidy4": "68c07a63064ec1116f44bbfd0fc36fecb43ae3708ca684e196f3777b25fc62a8",
+          "after-tidy1": "68c07a63064ec1116f44bbfd0fc36fecb43ae3708ca684e196f3777b25fc62a8"
+        }
+      },
+      "lanes": {
+        "connections": 139,
+        "router_routed": 117,
+        "expansions": 137958744,
+        "open": [
+          22,
+          22,
+          22
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          64,
+          64
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "9e094d802c8469a374fa39325e722711813d5be4c950faa1a3f7beb421085aeb",
+          "before-tidy4": "6685090d7d4ef1fe9d94b393a6834dc26fb4bc9252e1c99ae26888152cb9264c",
+          "after4": "9e094d802c8469a374fa39325e722711813d5be4c950faa1a3f7beb421085aeb",
+          "after-tidy4": "6685090d7d4ef1fe9d94b393a6834dc26fb4bc9252e1c99ae26888152cb9264c",
+          "after-tidy1": "6685090d7d4ef1fe9d94b393a6834dc26fb4bc9252e1c99ae26888152cb9264c"
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "dsn": "54772ba51da4ba630933d42edf9966dde0f3b049f4e017b5ebed7c79499ce3e6",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "plain": {
+        "connections": 139,
+        "router_routed": 115,
+        "expansions": 155665937,
+        "open": [
+          24,
+          24,
+          24
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          76,
+          76
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "before-tidy4": "63ac311540f4e0218842e4da0f75b7e88b33007f8db882d5a10e823c033d5cc5",
+          "after4": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "after-tidy4": "63ac311540f4e0218842e4da0f75b7e88b33007f8db882d5a10e823c033d5cc5",
+          "after-tidy1": "63ac311540f4e0218842e4da0f75b7e88b33007f8db882d5a10e823c033d5cc5"
+        }
+      },
+      "lanes": {
+        "connections": 139,
+        "router_routed": 118,
+        "expansions": 142339216,
+        "open": [
+          21,
+          21,
+          21
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          59,
+          59
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "6bb8f420fede7ab9c3b5580e03e624694f87b602842fb79c71cd87b5cb5aeb32",
+          "before-tidy4": "50377bb1f81ba5d17820e9e1930822e93498c096dab8a9c0920ece409d3d6aff",
+          "after4": "6bb8f420fede7ab9c3b5580e03e624694f87b602842fb79c71cd87b5cb5aeb32",
+          "after-tidy4": "50377bb1f81ba5d17820e9e1930822e93498c096dab8a9c0920ece409d3d6aff",
+          "after-tidy1": "50377bb1f81ba5d17820e9e1930822e93498c096dab8a9c0920ece409d3d6aff"
+        }
+      }
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "dsn": "aea4b5b64b5db84919109745ffa40e06aac9f29beb2f0f76bf272decdc9703c0",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "plain": {
+        "connections": 139,
+        "router_routed": 118,
+        "expansions": 117590150,
+        "open": [
+          21,
+          21,
+          21
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          74,
+          74
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "before-tidy4": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "after4": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "after-tidy4": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "after-tidy1": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2"
+        }
+      },
+      "lanes": {
+        "connections": 139,
+        "router_routed": 122,
+        "expansions": 153034771,
+        "open": [
+          17,
+          17,
+          17
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          61,
+          61
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "264c92f9256479e378aa4d7fb6663145d968f0d4f78b03b1e12bf80f99b6a38d",
+          "before-tidy4": "edf3d32ff40a8c2c69672dfab891edc4d4a5fa4a1b4dedc5d859222261966e5a",
+          "after4": "264c92f9256479e378aa4d7fb6663145d968f0d4f78b03b1e12bf80f99b6a38d",
+          "after-tidy4": "edf3d32ff40a8c2c69672dfab891edc4d4a5fa4a1b4dedc5d859222261966e5a",
+          "after-tidy1": "edf3d32ff40a8c2c69672dfab891edc4d4a5fa4a1b4dedc5d859222261966e5a"
+        }
+      }
+    },
+    {
+      "board": "flat_hierarchy",
+      "dsn": "f20a3c3c59ebaa681d8923f06c95e0be4adf918b8ff4006ab5c9f530b9ea35c9",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 127,
+        "router_routed": 127,
+        "expansions": 5283367,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          108,
+          108
+        ],
+        "refused": [
+          0,
+          3
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "before-tidy4": "aead0cb0b26c4cab35adde8b5f801f5fb548bc9e0e93b68f9e15104ba0b9ae4c",
+          "after4": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "after-tidy4": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+          "after-tidy1": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef"
+        }
+      },
+      "lanes": {
+        "connections": 127,
+        "router_routed": 127,
+        "expansions": 5148082,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          107,
+          107
+        ],
+        "refused": [
+          0,
+          3
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "a8281f0432f2882466e9bd26b80b7d7ecd7935300d62180e8256f510235fc00e",
+          "before-tidy4": "b869e68297f6a6bd1dc7ed0325e09d4019a05b6fe10105b8685eac3b8d7d4f52",
+          "after4": "a8281f0432f2882466e9bd26b80b7d7ecd7935300d62180e8256f510235fc00e",
+          "after-tidy4": "1bc1ce9c19bfc5feb57a1ee07cf97588de96114f51a6b9d5069e73cb2865aaec",
+          "after-tidy1": "1bc1ce9c19bfc5feb57a1ee07cf97588de96114f51a6b9d5069e73cb2865aaec"
+        }
+      }
+    },
+    {
+      "board": "glasgow_revC",
+      "dsn": "4009cd311b876dcf85ae401c574eecd094ed57382c5aaff37944071c739b98b8",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "plain": {
+        "connections": 879,
+        "router_routed": 807,
+        "expansions": 229017623,
+        "open": [
+          72,
+          72,
+          72
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          421,
+          421
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "before-tidy4": "8a3887f36e35a10346eab9a34d680d3e9a0e9f9d6a48cc6a531df54dafb69f9e",
+          "after4": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "after-tidy4": "8a3887f36e35a10346eab9a34d680d3e9a0e9f9d6a48cc6a531df54dafb69f9e",
+          "after-tidy1": "8a3887f36e35a10346eab9a34d680d3e9a0e9f9d6a48cc6a531df54dafb69f9e"
+        }
+      },
+      "lanes": {
+        "connections": 879,
+        "router_routed": 797,
+        "expansions": 212510057,
+        "open": [
+          79,
+          79,
+          79
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          418,
+          418
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "05095c170f4b5ff5dd7123c380297e5cba3906ed0e13f0cedca84f5060284020",
+          "before-tidy4": "adf18c7889efced496722e0d69497ba778b9561e1ed281ac635b27f6dedd18a7",
+          "after4": "05095c170f4b5ff5dd7123c380297e5cba3906ed0e13f0cedca84f5060284020",
+          "after-tidy4": "adf18c7889efced496722e0d69497ba778b9561e1ed281ac635b27f6dedd18a7",
+          "after-tidy1": "adf18c7889efced496722e0d69497ba778b9561e1ed281ac635b27f6dedd18a7"
+        }
+      }
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "dsn": "d2b194a9e57f28b8548e718dcd9b0e54b273ca4049ab6273f6f24938231fe6b7",
+      "rules": [],
+      "plain": {
+        "connections": 544,
+        "router_routed": 336,
+        "expansions": 2043978323,
+        "open": [
+          208,
+          208,
+          208
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          54,
+          54
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "before-tidy4": "cfd0a8b179517ea116832944b9b34487b59e5a25fae12fe816288e0b45bfd8ad",
+          "after4": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "after-tidy4": "cfd0a8b179517ea116832944b9b34487b59e5a25fae12fe816288e0b45bfd8ad",
+          "after-tidy1": "cfd0a8b179517ea116832944b9b34487b59e5a25fae12fe816288e0b45bfd8ad"
+        }
+      },
+      "lanes": {
+        "connections": 544,
+        "router_routed": 341,
+        "expansions": 2163743706,
+        "open": [
+          203,
+          203,
+          203
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          45,
+          45
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "f38cc16dbd8b7584eae456746a4afe437bfa40cfde9d9812a175e8bf7c1304a9",
+          "before-tidy4": "2204e2b11628a7f6a17ecf7e8761a6a9e6e18db4a057ee40f3bd63cdcb5acd42",
+          "after4": "f38cc16dbd8b7584eae456746a4afe437bfa40cfde9d9812a175e8bf7c1304a9",
+          "after-tidy4": "2204e2b11628a7f6a17ecf7e8761a6a9e6e18db4a057ee40f3bd63cdcb5acd42",
+          "after-tidy1": "2204e2b11628a7f6a17ecf7e8761a6a9e6e18db4a057ee40f3bd63cdcb5acd42"
+        }
+      }
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "dsn": "873ccbb4ab32018f783f961a8a64dc5ab2d6d903e487ce8179c0cedeae17d096",
+      "rules": [],
+      "plain": {
+        "connections": 54,
+        "router_routed": 54,
+        "expansions": 1547820,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          41,
+          41
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "before-tidy4": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "after4": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "after-tidy4": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "after-tidy1": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2"
+        }
+      },
+      "lanes": {
+        "connections": 54,
+        "router_routed": 54,
+        "expansions": 1246190,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          33,
+          33
+        ],
+        "refused": [
+          0,
+          4
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "1b71b38f5ab4eda90a6ffac2c9a7e3d2f02d7d7d5911e3db62c26fc750be5c0c",
+          "before-tidy4": "fb9b904f089bc3f490525152f6edc2dd02dd2f235d2e79759e438eba952be820",
+          "after4": "1b71b38f5ab4eda90a6ffac2c9a7e3d2f02d7d7d5911e3db62c26fc750be5c0c",
+          "after-tidy4": "a8bf10eaf30a7b5764d0921ac44dc95eaba8131446ff4b3fd1dd9b54e2638ddb",
+          "after-tidy1": "a8bf10eaf30a7b5764d0921ac44dc95eaba8131446ff4b3fd1dd9b54e2638ddb"
+        }
+      }
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "dsn": "0c5ff3e2a24ac9872bce21b0d007ee328f6ab9426d3259bead29166495d69c8b",
+      "rules": [],
+      "plain": {
+        "connections": 740,
+        "router_routed": 547,
+        "expansions": 220168196,
+        "open": [
+          193,
+          193,
+          193
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          127,
+          127
+        ],
+        "refused": [
+          7,
+          13
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "before-tidy4": "324df1e73142112bc41497f0ba93c0b4fc2ac9758054ecf3c8eb8efb790ed8c7",
+          "after4": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "after-tidy4": "7ac1d47f34c939ecfc8f500e0974a639ac73e4f555e5f69e930e161f5d1641f1",
+          "after-tidy1": "7ac1d47f34c939ecfc8f500e0974a639ac73e4f555e5f69e930e161f5d1641f1"
+        }
+      },
+      "lanes": {
+        "connections": 740,
+        "router_routed": 555,
+        "expansions": 240869381,
+        "open": [
+          185,
+          185,
+          185
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          135,
+          135
+        ],
+        "refused": [
+          7,
+          16
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "7e9173a14f708c272bc89f4c0517cbe78002dbb254bbba4037a2fc7566236d39",
+          "before-tidy4": "a5b3b69cb4809736e5e9e780408ee3aefb70a4b04766d580cb09db164e7c8d5e",
+          "after4": "7e9173a14f708c272bc89f4c0517cbe78002dbb254bbba4037a2fc7566236d39",
+          "after-tidy4": "82c6681cc67aaedfe6d3c983623cbb5f74bd73fd8a0771e918799cbc9b0f1aea",
+          "after-tidy1": "82c6681cc67aaedfe6d3c983623cbb5f74bd73fd8a0771e918799cbc9b0f1aea"
+        }
+      }
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "dsn": "33d5a73580e3bb724263ff7a280dcaa2dbab0571f3477da21d50839448b40235",
+      "rules": [],
+      "plain": {
+        "connections": 4,
+        "router_routed": 4,
+        "expansions": 1511886,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          4,
+          4
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "before-tidy4": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "after4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "after-tidy4": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "after-tidy1": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6"
+        }
+      },
+      "lanes": {
+        "connections": 4,
+        "router_routed": 4,
+        "expansions": 1511886,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          4,
+          4
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "before-tidy4": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "after4": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "after-tidy4": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "after-tidy1": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6"
+        }
+      }
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "dsn": "19940f009cc406eebf33a443c134bd5c6d2a0c378ab3b00017d211b88d479edf",
+      "rules": [],
+      "plain": {
+        "connections": 1,
+        "router_routed": 1,
+        "expansions": 4,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          0,
+          0
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 1,
+          "before-tidy4": 1,
+          "after4": 1,
+          "after-tidy4": 1,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "before-tidy4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "after4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "after-tidy4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "after-tidy1": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+        }
+      },
+      "lanes": {
+        "connections": 1,
+        "router_routed": 1,
+        "expansions": 4,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          0,
+          0
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 1,
+          "before-tidy4": 1,
+          "after4": 1,
+          "after-tidy4": 1,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "before-tidy4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "after4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "after-tidy4": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "after-tidy1": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+        }
+      }
+    },
+    {
+      "board": "qfn_interior_pads",
+      "dsn": "8a3dc913f054927cb9e1d96f185ab83c09e14b988ca4d0b35ea75aa8becb12df",
+      "rules": [],
+      "plain": {
+        "connections": 3,
+        "router_routed": 3,
+        "expansions": 38,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          4,
+          4
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 2,
+          "before-tidy4": 2,
+          "after4": 2,
+          "after-tidy4": 2,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "before-tidy4": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "after4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "after-tidy4": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "after-tidy1": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b"
+        }
+      },
+      "lanes": {
+        "connections": 3,
+        "router_routed": 3,
+        "expansions": 38,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          4,
+          4
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 2,
+          "before-tidy4": 2,
+          "after4": 2,
+          "after-tidy4": 2,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "before-tidy4": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "after4": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "after-tidy4": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "after-tidy1": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b"
+        }
+      }
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "dsn": "16ea9dfc37616db0b756bdbec9f749a3df1e87d2c40484abd1a2cde086ea4523",
+      "rules": [],
+      "plain": {
+        "connections": 0,
+        "router_routed": 0,
+        "expansions": 0,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          0,
+          0
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 1,
+          "before-tidy4": 1,
+          "after4": 1,
+          "after-tidy4": 1,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "before-tidy4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "after4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "after-tidy4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "after-tidy1": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+        }
+      },
+      "lanes": {
+        "connections": 0,
+        "router_routed": 0,
+        "expansions": 0,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          0,
+          0
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 1,
+          "before-tidy4": 1,
+          "after4": 1,
+          "after-tidy4": 1,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "before-tidy4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "after4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "after-tidy4": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "after-tidy1": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+        }
+      }
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "dsn": "89620e9d3768d59c75e5752c002553af104594cbe2ad4fcb64a0a4992bb4d5b6",
+      "rules": [],
+      "plain": {
+        "connections": 241,
+        "router_routed": 193,
+        "expansions": 98788999,
+        "open": [
+          48,
+          48,
+          48
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          53,
+          53
+        ],
+        "refused": [
+          0,
+          4
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "before-tidy4": "128e54e0a5200aa7e7d03286ce3265e6b8f67ebc2e1332d981654181b60469d2",
+          "after4": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "after-tidy4": "4094ab322a303e21d70190ad6caa905e6643c432272d2b0d51b26df4219967b6",
+          "after-tidy1": "4094ab322a303e21d70190ad6caa905e6643c432272d2b0d51b26df4219967b6"
+        }
+      },
+      "lanes": {
+        "connections": 241,
+        "router_routed": 193,
+        "expansions": 98788999,
+        "open": [
+          48,
+          48,
+          48
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          1,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          53,
+          53
+        ],
+        "refused": [
+          0,
+          4
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "before-tidy4": "128e54e0a5200aa7e7d03286ce3265e6b8f67ebc2e1332d981654181b60469d2",
+          "after4": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "after-tidy4": "4094ab322a303e21d70190ad6caa905e6643c432272d2b0d51b26df4219967b6",
+          "after-tidy1": "4094ab322a303e21d70190ad6caa905e6643c432272d2b0d51b26df4219967b6"
+        }
+      }
+    },
+    {
+      "board": "sonde_u",
+      "dsn": "b7fd860713e4f487d361d64405b838d5c05085fd85a9120ecbd4bd3b526a614a",
+      "rules": [],
+      "plain": {
+        "connections": 66,
+        "router_routed": 66,
+        "expansions": 1221785,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          75,
+          75
+        ],
+        "refused": [
+          1,
+          1
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "before-tidy4": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "after4": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "after-tidy4": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "after-tidy1": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a"
+        }
+      },
+      "lanes": {
+        "connections": 66,
+        "router_routed": 66,
+        "expansions": 1016470,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          60,
+          60
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "7a2846ffa541d2283f30009280874d40b065c9a31680803320151c5ccaa18005",
+          "before-tidy4": "6b533f2e62b192494ab7df7b2e62d28e12bf927bf3f7c998261cd805f98f0652",
+          "after4": "7a2846ffa541d2283f30009280874d40b065c9a31680803320151c5ccaa18005",
+          "after-tidy4": "6b533f2e62b192494ab7df7b2e62d28e12bf927bf3f7c998261cd805f98f0652",
+          "after-tidy1": "6b533f2e62b192494ab7df7b2e62d28e12bf927bf3f7c998261cd805f98f0652"
+        }
+      }
+    },
+    {
+      "board": "splitflap_driver",
+      "dsn": "0232c046e0cfc40d5565ec378b5d7f7661d7773fd697d652221952e636dc8447",
+      "rules": [],
+      "plain": {
+        "connections": 201,
+        "router_routed": 201,
+        "expansions": 9764432,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          111,
+          111
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "before-tidy4": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "after4": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "after-tidy4": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "after-tidy1": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1"
+        }
+      },
+      "lanes": {
+        "connections": 201,
+        "router_routed": 201,
+        "expansions": 31502740,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          108,
+          108
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "35ab999329dfe3a78f8a0fc8155d8603d9f002f6bf20a84696de228a0b7be539",
+          "before-tidy4": "cedddcc202df3eca260fd1b24be8100931dcfdca9a4f107ed71b90bbf5a0389e",
+          "after4": "35ab999329dfe3a78f8a0fc8155d8603d9f002f6bf20a84696de228a0b7be539",
+          "after-tidy4": "cedddcc202df3eca260fd1b24be8100931dcfdca9a4f107ed71b90bbf5a0389e",
+          "after-tidy1": "cedddcc202df3eca260fd1b24be8100931dcfdca9a4f107ed71b90bbf5a0389e"
+        }
+      }
+    },
+    {
+      "board": "tigard",
+      "dsn": "84ffc557dd399ce72fc9b44c4bf1b3bac09f05373d83adf26b5e182793498d7b",
+      "rules": [],
+      "plain": {
+        "connections": 311,
+        "router_routed": 311,
+        "expansions": 16395620,
+        "open": [
+          0,
+          0,
+          0
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          180,
+          180
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "before-tidy4": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "after4": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "after-tidy4": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "after-tidy1": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2"
+        }
+      },
+      "lanes": {
+        "connections": 311,
+        "router_routed": 308,
+        "expansions": 34653260,
+        "open": [
+          3,
+          3,
+          3
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          170,
+          170
+        ],
+        "refused": [
+          3,
+          3
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "994b59367662bc97412a5bd0a8a0612183ba55934a7b7969778fd47228d6b221",
+          "before-tidy4": "064d756ef92c1d7155748f115c1092e9bed5179399ac59d0e1cf6cf87ca9ed1a",
+          "after4": "994b59367662bc97412a5bd0a8a0612183ba55934a7b7969778fd47228d6b221",
+          "after-tidy4": "064d756ef92c1d7155748f115c1092e9bed5179399ac59d0e1cf6cf87ca9ed1a",
+          "after-tidy1": "064d756ef92c1d7155748f115c1092e9bed5179399ac59d0e1cf6cf87ca9ed1a"
+        }
+      }
+    },
+    {
+      "board": "ulx3s",
+      "dsn": "ac1894bc8ba994c60b2d01da723371a3799eccb3e41069a4651ed3681fbc681f",
+      "rules": [],
+      "plain": {
+        "connections": 831,
+        "router_routed": 693,
+        "expansions": 502891487,
+        "open": [
+          138,
+          138,
+          138
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          357,
+          357
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "before-tidy4": "2e8430a25a443f7da82b32802cef6900aa29e96f44ea26300af14e31cec8130b",
+          "after4": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "after-tidy4": "2e8430a25a443f7da82b32802cef6900aa29e96f44ea26300af14e31cec8130b",
+          "after-tidy1": "2e8430a25a443f7da82b32802cef6900aa29e96f44ea26300af14e31cec8130b"
+        }
+      },
+      "lanes": {
+        "connections": 831,
+        "router_routed": 702,
+        "expansions": 472572512,
+        "open": [
+          129,
+          129,
+          129
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          366,
+          366
+        ],
+        "refused": [
+          3,
+          3
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "9c3d53214a4d91870b29e47bc0f6baee2b22f395e90a277cb2afd7272a942ac2",
+          "before-tidy4": "009d9a63228501fa7bbbd58e8aafbec8bbbfc3eb2c346271e4075f7d73dd2912",
+          "after4": "9c3d53214a4d91870b29e47bc0f6baee2b22f395e90a277cb2afd7272a942ac2",
+          "after-tidy4": "009d9a63228501fa7bbbd58e8aafbec8bbbfc3eb2c346271e4075f7d73dd2912",
+          "after-tidy1": "009d9a63228501fa7bbbd58e8aafbec8bbbfc3eb2c346271e4075f7d73dd2912"
+        }
+      }
+    },
+    {
+      "board": "watchy",
+      "dsn": "8b045bbb96e7c7c37dfba656b423122abd2638be492efb319568eff34597856f",
+      "rules": [],
+      "plain": {
+        "connections": 192,
+        "router_routed": 178,
+        "expansions": 7190299,
+        "open": [
+          14,
+          14,
+          14
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          86,
+          86
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "before-tidy4": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "after4": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "after-tidy4": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "after-tidy1": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff"
+        }
+      },
+      "lanes": {
+        "connections": 192,
+        "router_routed": 178,
+        "expansions": 7190299,
+        "open": [
+          14,
+          14,
+          14
+        ],
+        "new_errors": [
+          0,
+          0,
+          0
+        ],
+        "track_dangling": [
+          0,
+          0,
+          0
+        ],
+        "via_dangling": [
+          0,
+          0,
+          0
+        ],
+        "edits": [
+          86,
+          86
+        ],
+        "refused": [
+          0,
+          0
+        ],
+        "workers": {
+          "before4": 4,
+          "before-tidy4": 4,
+          "after4": 4,
+          "after-tidy4": 4,
+          "after-tidy1": 1
+        },
+        "ses_sha256": {
+          "before4": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "before-tidy4": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "after4": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "after-tidy4": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "after-tidy1": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff"
+        }
+      }
+    }
+  ]
+}

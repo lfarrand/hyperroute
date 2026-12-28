@@ -1,0 +1,334 @@
+{
+ "schema": 1,
+ "synthetic": false,
+ "source": "https://github.com/mjbots/moteus/tree/5d9c6693123a68a71894b2b1acdaa12868313307",
+ "boards": [
+  {
+   "board": "moteus_c1",
+   "file": "hw/c1/moteus_c1.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "CAN",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "Current Sense",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "Gate",
+     "track_width_mm": 0.384,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.127,
+   "widest_track_mm": 0.384,
+   "pours": {
+    "zones": 51,
+    "nets": [
+     "+3V",
+     "/H Bridge A/OUTX",
+     "/H Bridge A/SPX_Q",
+     "/H Bridge B/OUTX",
+     "/H Bridge B/SPX_Q",
+     "/H Bridge C/OUTX",
+     "/H Bridge C/SPX_Q",
+     "GND",
+     "GNDPWR",
+     "V+"
+    ]
+   },
+   "keep_pours": true,
+   "power": {
+    "commit": "5d9c6693123a68a71894b2b1acdaa12868313307",
+    "license": "Apache-2.0",
+    "kicad_format": "20221018",
+    "custom_creepage_rules": false,
+    "ratings_source": "README.md#specifications",
+    "ratings": {
+     "input_v": [
+      10,
+      51
+     ],
+     "peak_w": 250,
+     "peak_at_v": 28,
+     "phase_uncooled_a": 5,
+     "phase_cooled_a": 14,
+     "phase_peak_a": 20
+    },
+    "original_drc": {
+     "kicad": "10.0.9",
+     "refill_zones": false,
+     "unconnected": 0,
+     "errors": {
+      "courtyards_overlap": 1,
+      "shorting_items": 10,
+      "solder_mask_bridge": 7
+     },
+     "warnings": {
+      "lib_footprint_issues": 37,
+      "silk_edge_clearance": 3
+     },
+     "excluded_errors": {},
+     "excluded_warnings": {}
+    },
+    "sha256": {
+     "hw/c1/moteus_c1.kicad_pcb": "55009c8c05b55c7ac7426857832b37bf56279c9bd3b4f886e3262a0a83804c27",
+     "hw/c1/moteus_c1.kicad_pro": "40d3e528c2a5c13836a4ba8d54548ae08aba098644a6109c91eda99925df0926",
+     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+   }
+  },
+  {
+   "board": "moteus_r5",
+   "file": "hw/r5/moteus_r5.kicad_pcb",
+   "layers": 4,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.127,
+     "patterns": 0
+    },
+    {
+     "name": "CAN",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    },
+    {
+     "name": "Current Sense",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    },
+    {
+     "name": "Gate",
+     "track_width_mm": 0.384,
+     "clearance_mm": 0.23,
+     "patterns": 0
+    },
+    {
+     "name": "HV",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.23,
+     "patterns": 10
+    },
+    {
+     "name": "HVlite",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.16,
+     "patterns": 1
+    },
+    {
+     "name": "Tight",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.0762,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.23,
+   "widest_track_mm": 0.384,
+   "pours": {
+    "zones": 82,
+    "nets": [
+     "+3V",
+     "+5V",
+     "/Gate Driver/GHA",
+     "/Gate Driver/GHB",
+     "/Gate Driver/GHC",
+     "/Gate Driver/GLA",
+     "/Gate Driver/GLB",
+     "/Gate Driver/GLC",
+     "/Gate Driver/VCP",
+     "/H Bridge A/OUTX",
+     "/H Bridge A/SPX_Q",
+     "/H Bridge B/OUTX",
+     "/H Bridge B/SPX_Q",
+     "/H Bridge C/OUTX",
+     "/H Bridge C/SPX_Q",
+     "/Power Input/LX",
+     "GND",
+     "V+"
+    ]
+   },
+   "keep_pours": true,
+   "power": {
+    "commit": "5d9c6693123a68a71894b2b1acdaa12868313307",
+    "license": "Apache-2.0",
+    "kicad_format": "20241229",
+    "custom_creepage_rules": false,
+    "ratings_source": "README.md#specifications",
+    "ratings": {
+     "input_v": [
+      10,
+      34
+     ],
+     "peak_w": 600,
+     "peak_at_v": 26,
+     "phase_uncooled_a": 15,
+     "phase_cooled_a": 42,
+     "phase_peak_a": 100
+    },
+    "original_drc": {
+     "kicad": "10.0.9",
+     "refill_zones": false,
+     "unconnected": 0,
+     "errors": {
+      "clearance": 1,
+      "courtyards_overlap": 2,
+      "hole_clearance": 1,
+      "shorting_items": 1
+     },
+     "warnings": {
+      "lib_footprint_issues": 35
+     },
+     "excluded_errors": {
+      "clearance": 8,
+      "courtyards_overlap": 49,
+      "shorting_items": 2
+     },
+     "excluded_warnings": {
+      "copper_sliver": 2
+     }
+    },
+    "sha256": {
+     "hw/r5/moteus_r5.kicad_pcb": "66dab5501bf213c892bc90f0f944e7c692735198a54c124bed4b7ff18994d728",
+     "hw/r5/moteus_r5.kicad_pro": "43de984c12ed1cb8f41ae6accc94467a37d1d8a3d13a0498198cac2b33aea172",
+     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+   }
+  },
+  {
+   "board": "moteus_x1",
+   "file": "hw/x1/moteus_x1.kicad_pcb",
+   "layers": 6,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    },
+    {
+     "name": "CAN",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    },
+    {
+     "name": "Current Sense",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    },
+    {
+     "name": "Gate",
+     "track_width_mm": 0.384,
+     "clearance_mm": 0.23,
+     "patterns": 0
+    },
+    {
+     "name": "HV",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.23,
+     "patterns": 9
+    },
+    {
+     "name": "RS422",
+     "track_width_mm": 0.1524,
+     "clearance_mm": 0.1524,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.23,
+   "widest_track_mm": 0.384,
+   "pours": {
+    "zones": 101,
+    "nets": [
+     "+12V",
+     "+3V",
+     "+5V",
+     "/Gate Driver/GHA",
+     "/Gate Driver/GHB",
+     "/Gate Driver/GHC",
+     "/Gate Driver/GLA",
+     "/Gate Driver/GLB",
+     "/Gate Driver/GLC",
+     "/H Bridge A/OUTX",
+     "/H Bridge A/SPX_Q",
+     "/H Bridge B/OUTX",
+     "/H Bridge B/SPX_Q",
+     "/H Bridge C/OUTX",
+     "/H Bridge C/SPX_Q",
+     "/Power Input/5V_IN",
+     "GND",
+     "GNDPWR",
+     "Net-(U5-VGLS)",
+     "V+"
+    ]
+   },
+   "keep_pours": true,
+   "power": {
+    "commit": "5d9c6693123a68a71894b2b1acdaa12868313307",
+    "license": "Apache-2.0",
+    "kicad_format": "20240108",
+    "custom_creepage_rules": false,
+    "ratings_source": "README.md#specifications",
+    "ratings": {
+     "input_v": [
+      10,
+      54
+     ],
+     "peak_w": 1000,
+     "peak_at_v": 36,
+     "phase_uncooled_a": 25,
+     "phase_cooled_a": 62,
+     "phase_peak_a": 120
+    },
+    "original_drc": {
+     "kicad": "10.0.9",
+     "refill_zones": false,
+     "unconnected": 0,
+     "errors": {
+      "courtyards_overlap": 1,
+      "hole_clearance": 1,
+      "shorting_items": 1
+     },
+     "warnings": {
+      "lib_footprint_issues": 40,
+      "mirrored_text_on_front_layer": 5
+     },
+     "excluded_errors": {
+      "clearance": 2,
+      "hole_clearance": 3
+     },
+     "excluded_warnings": {}
+    },
+    "sha256": {
+     "hw/x1/moteus_x1.kicad_pcb": "a8057496b5cce8b57f831cf9bfbefd62e4eaf840334eb2237f5800a77dfe6242",
+     "hw/x1/moteus_x1.kicad_pro": "0fad3a17c2a634e554db5050afaabc9f78049e5ab64da5e4c8ddcf354cb7a0b0",
+     "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    }
+   }
+  }
+ ]
+}

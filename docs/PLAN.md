@@ -1942,7 +1942,7 @@ item's work can be done on a cloud machine.
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | done 2026-12-20 |
 | 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_checks, test_board_audit, test_audit_report | | done 2026-12-22 |
 | 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | done 2026-12-20 |
-| 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | in progress |
+| 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | done 2026-12-26 |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | done 2026-12-21 |
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | in progress |
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | done 2026-12-20 |
@@ -2032,7 +2032,7 @@ item's work can be done on a cloud machine.
 | 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
 | 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 222, 231 | open |
 | 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | done 2026-12-25 |
-| 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | in progress |
+| 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | done 2026-12-26 |
 | 235 | Correct hole clearance and footprint clearance overrides on the DSN path | CI, VM | dsn_reader, obstacles, tests | 133 | done 2026-12-25 |
 | 236 | Remove the local blockers at the 13 pads that have a bare-board exit | VM, PC | router_repair, unrouted_explain | 127 | open |
 | 237 | Bridge power-pour islands and connect the pour nets | VM, PC | power_planes, power_stage_pours, pour_cost | 17, 365, 396 | open |
@@ -2053,7 +2053,7 @@ item's work can be done on a cloud machine.
 | 252 | Limit copper overlap at switching nodes and across isolation barriers | CI | copper_overlap, board_audit, audit_report, routing_plan, cli, tests |  | done 2026-12-25 |
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | done 2026-12-26 |
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | done 2026-12-25 |
-| 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | in progress |
+| 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | done 2026-12-26 |
 | 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | open |
 | 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | open |
@@ -2087,14 +2087,14 @@ item's work can be done on a cloud machine.
 | 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | done 2026-12-27 |
 | 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | in progress |
 | 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | done 2026-12-25 |
-| 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | in progress |
+| 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | done 2026-12-26 |
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps | 374 | open |
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps | 64 | in progress |
 | 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | open |
 | 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | done 2026-12-26 |
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | open |
-| 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | in progress |
+| 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | done 2026-12-26 |
 | 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | open |
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
 | 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
@@ -2115,9 +2115,9 @@ item's work can be done on a cloud machine.
 | 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | done 2026-12-25 |
 | 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
 | 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | in progress |
-| 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | in progress |
+| 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | done 2026-12-26 |
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | done 2026-12-25 |
-| 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | in progress |
+| 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | done 2026-12-27 |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | done 2026-12-25 |
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests | 109, 389 | in progress |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | done 2026-12-25 |
@@ -2133,7 +2133,7 @@ item's work can be done on a cloud machine.
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | done 2026-12-23 |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
 | 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | done 2026-12-25 |
-| 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | in progress |
+| 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | done 2026-12-27 |
 | 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | done 2026-12-26 |
 | 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | done 2026-12-25 |
 | 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | parallel_runs, board_audit, audit_report, routing_plan, tests | 71, 142 | done 2026-12-25 |
@@ -2193,8 +2193,8 @@ item's work can be done on a cloud machine.
 | 392 | Correct the narrow bridge check of the Gerber audit | CI | fab_profile_audit, tools/fab_output_check.py, tests | 373 | done 2026-12-25 |
 | 393 | Check that CI runs each Python test file and its live KiCad cases | CI | CMake, CI workflows, tests/python |  | done 2026-12-25 |
 | 394 | Read pad layers and curved copper correctly without SWIG | CI | tools/kicad_noswig.py, tests |  | done 2026-12-25 |
-| 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | in progress |
-| 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | in progress |
+| 395 | Do not let `--route-tidy` leave dangling tracks | CI, PC | router_cleanup, tests | 361 | done 2026-12-27 |
+| 396 | Distinguish estimated pour connections from verified connections | CI, PC | native_plan, routing_plan, CLI, tests | 365, 387 | done 2026-12-26 |
 | 397 | Check programming and recovery access for each fitted variant | CI | assembly_variant, tool_access_audit, board_audit, audit_report, tests | 199, 201, 264, 345 | open |
 | 398 | Show changes to design rules and affected nets in the review record | CI | tools/review_record.py, tools/review_record.schema.json, rule_coverage, tests | 277, 351, 374 | done 2026-12-25 |
 | 399 | Check plated slot width and overall length in the drill files | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 167, 190, 263, 373 | done 2026-12-25 |
@@ -2205,19 +2205,19 @@ item's work can be done on a cloud machine.
 | 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | spice_sim, cli, gui_options, tests | 400, 403 | done 2026-12-26 |
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 210, 403, 404 | open |
 | 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | done 2026-12-25 |
-| 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | in progress |
+| 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | done 2026-12-26 |
 | 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
-| 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | in progress |
+| 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | done 2026-12-26 |
 | 410 | Compare hardware-to-firmware interfaces across revisions and assembly variants | CI | tools/interface_diff.py, tools/review_record.py, tools/review_record.schema.json, tests | 198, 199, 277 | done 2026-12-26 |
 | 411 | Local browser Gerber and Excellon visual inspector with audit overlay | CI | gerber_reader, tools/fab_output_check.py, live_view, CLI, tests | 147, 167, 190 | done 2026-12-26 |
 | 412 | Stable semantic review anchors and stale-decision detection across revisions | CI | tools/review_anchors.py, tools/review_record.py, tools/review_record.schema.json, tests | 170, 277, 398 | done 2026-12-26 |
 | 413 | Interactive dimmed-overlay revision diff and local BOM and 3D cross-probing | CI, PC | tools/visual_report.py, live_view, live_scene, tests | 85, 321, 378 | done 2026-12-25 |
 | 414 | User-supplied fabrication limit files, unchecked-limit reporting and saved-vs-refilled zone DRC | CI | fab_profile_audit, fab_board_limits, tools/fab_output_check.py, tools/review_record.py, CLI, tests | 263, 277, 329, 373 | done 2026-12-25 |
 | 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | done 2026-12-26 |
-| 416 | Add the split PCB workspace and the layer panel | CI, PC | gui_app, gui_pcb, tests | 415 | in progress |
+| 416 | Add the split PCB workspace and the layer panel | CI, PC | gui_app, gui_pcb, tests | 415 | done 2026-12-26 |
 | 417 | Build and render the 3D scene on a dedicated thread | CI, PC | gui_main, gui_app, scene_export, tests | 378, 413, 415, 416 | open |
 | 418 | Search the open board as the user types | CI, PC | gui_app, kicad_pcb, finding_order, tests | 109, 382, 416 | open |
-| 419 | Show hierarchical schematics in a native vector view | CI, PC | gui_app, schematic_writer, tests | 400, 415 | in progress |
+| 419 | Show hierarchical schematics in a native vector view | CI, PC | gui_app, schematic_writer, tests | 400, 415 | done 2026-12-26 |
 | 420 | Edit schematic objects and locate electrical errors | CI, PC | gui_app, schematic_writer, gui_runner, tests | 400, 419, 529 | open |
 | 421 | Highlight nets, parts and pins across the schematic and PCB | CI, PC | gui_app, schematic_writer, live_scene, tests | 198, 413, 416, 419, 451 | open |
 | 422 | Synchronize the schematic and PCB from the desktop | CI, PC | gui_app, schematic_writer, tests | 198, 310, 400, 420, 421 | open |
@@ -2244,27 +2244,27 @@ item's work can be done on a cloud machine.
 | 443 | Edit library parts and check a STEP enclosure | CI, PC | gui_app, scene_export, schematic_writer, footprint_gen, package_3d, tests | 400, 401, 402, 417, 420, 427 | open |
 | 444 | Customize desktop themes and board colors | CI, PC | gui_app, gui_theme, gui_main, tests | 416 | open |
 | 445 | Resolve the copper ring on each layer | CI | kicad_pcb, zone_fill_check, copper_density, tests | 65, 66, 269, 325 | done 2026-12-26 |
-| 446 | Compare mask and paste apertures with the native pads | CI | kicad_pcb, gerber_reader, fab_profile_audit, tests | 65, 167, 190, 327, 353 | in progress |
-| 447 | Check which differential pairs KiCad recognizes | CI | kicad_pcb, diff_pair_inspector, tools, tests | 56, 187, 374 | in progress |
+| 446 | Compare mask and paste apertures with the native pads | CI | kicad_pcb, gerber_reader, fab_profile_audit, tests | 65, 167, 190, 327, 353 | done 2026-12-26 |
+| 447 | Check which differential pairs KiCad recognizes | CI | kicad_pcb, diff_pair_inspector, tools, tests | 56, 187, 374 | done 2026-12-26 |
 | 448 | Check that a second zone refill preserves copper | CI | tools/review_record.py, tools/kicad_roundtrip.py, tests | 198, 365, 414 | done 2026-12-26 |
-| 449 | Detect format upgrades and broken library links before save | CI | schematic_writer, kicad_pcb, tools, tests | 186, 198, 400, 415 | in progress |
+| 449 | Detect format upgrades and broken library links before save | CI | schematic_writer, kicad_pcb, tools, tests | 186, 198, 400, 415 | done 2026-12-26 |
 | 450 | Locate text collisions on sheets and assembly drawings | CI | schematic_writer, semantic_silkscreen, tools/visual_report.py, tests | 337, 400, 419, 451 | open |
-| 451 | Use a checked scene format for 2D design views | CI, PC | live_view, gui_app, tools, tests | 65, 400, 415 | in progress |
+| 451 | Use a checked scene format for 2D design views | CI, PC | live_view, gui_app, tools, tests | 65, 400, 415 | done 2026-12-26 |
 | 452 | Select objects under other objects in a dense view | CI, PC | gui_app, live_view, tests | 416, 439, 451 | open |
 | 453 | Reuse component models and sheet scenes across edits | CI, PC | scene_export, live_scene, gui_app, tests | 378, 417, 419, 451 | open |
 | 454 | Compare each sheet image with the KiCad plot | CI, PC | tools, gui_app, tests | 400, 419, 451 | open |
-| 455 | Check imported component models against their footprints | CI, PC | tools/model_check.py, tests | 197, 378, 401 | in progress |
+| 455 | Check imported component models against their footprints | CI, PC | tools/model_check.py, tests | 197, 378, 401 | done 2026-12-26 |
 | 456 | Check plug travel and cable bends inside a case | CI, PC | scene_export, tool_access_audit, placement_rules, tests | 103, 201, 345, 443, 455 | open |
 | 457 | Check cable connections between board variants | CI | assembly_variant, tools/cable_check.py, tests | 199, 204, 310 | done 2026-12-26 |
-| 458 | Draw cable assembly steps with a connection checklist | CI, PC | tools/cable_assembly.py, tools/cable_assembly.html, tests | 457 | in progress |
+| 458 | Draw cable assembly steps with a connection checklist | CI, PC | tools/cable_assembly.py, tools/cable_assembly.html, tests | 457 | done 2026-12-26 |
 | 459 | Check each permitted order of supply connection | CI | dc_cases, pin_voltage_limits, tests | 117, 203, 204 | done 2026-12-26 |
-| 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | in progress |
-| 461 | Verify the regulator feedback circuit against its data sheet | CI | current_infer, assembly_variant, part_data, tests | 44, 199, 310 | in progress |
+| 460 | Check boot strap levels at reset release | CI | pin_voltage_limits, assembly_variant, dc_cases, tests | 199, 204, 459 | done 2026-12-26 |
+| 461 | Verify the regulator feedback circuit against its data sheet | CI | current_infer, assembly_variant, part_data, tests | 44, 199, 310 | done 2026-12-26 |
 | 462 | Check load demand against minimum current limits | CI | current_infer, dc_cases, part_data, tests | 44, 117, 342 | done 2026-12-26 |
 | 463 | Calculate variant costs from supplier quantity breaks | CI | assembly_variant, tools, tests | 199, 286 | open |
-| 464 | Check row alignment and pitch within a placement group | CI | placement_rules, placement_io, placer, floorplan_check, floorplan_svg, board_audit, tests | 102, 336, 347 | in progress |
+| 464 | Check row alignment and pitch within a placement group | CI | placement_rules, placement_io, placer, floorplan_check, floorplan_svg, board_audit, tests | 102, 336, 347 | done 2026-12-26 |
 | 465 | Read large boards one record at a time for display | CI, PC | kicad_pcb, live_view, tests | 145, 355, 451 | open |
-| 466 | Check the installed KiCad Python API against plugin calls | CI, PC | kicad_plugin, tools, tests | 110, 136 | in progress |
+| 466 | Check the installed KiCad Python API against plugin calls | CI, PC | kicad_plugin, tools, tests | 110, 136 | done 2026-12-26 |
 | 467 | Place one footprint at a time from the schematic | CI, PC | gui_app, schematic_writer, placement_io, placer, tests | 42, 85, 352, 400, 416, 419, 421 | open |
 | 468 | Align pad centers and show the gap during a move | CI, PC | gui_app, placer, dru_rules, verify, tests | 332, 346, 374, 467 | open |
 | 469 | Insert a via and continue the active trace | CI, PC | gui_app, existing, verify, tests | 66, 119, 122, 423 | open |
@@ -2277,20 +2277,20 @@ item's work can be done on a cloud machine.
 | 476 | Inspect noise at the receiver on a selected trace | CI | PEX, desktop, tests | 338, 403, 404, 421, 429 | open |
 | 477 | Locate the copper that causes a load voltage loss | CI | thermal DC, desktop, tests | 45, 117, 118, 188, 306, 325, 415, 417, 429 | open |
 | 478 | Save probe and parameter sweeps with the schematic | CI | SPICE, desktop, tests | 400, 404, 419, 421, 513 | open |
-| 479 | Add optional network and distortion analyses to SPICE | CI | SPICE, reports, tests | 404 | in progress |
-| 480 | Use local IBIS models at the pins of extracted nets | CI | SPICE, model reader, tests | 400, 403, 404 | in progress |
+| 479 | Add optional network and distortion analyses to SPICE | CI | SPICE, reports, tests | 404 | done 2026-12-26 |
+| 480 | Use local IBIS models at the pins of extracted nets | CI | SPICE, model reader, tests | 400, 403, 404 | done 2026-12-26 |
 | 481 | Check circuit claims against a specific data sheet page | CI | part data, review record, tests | 157, 286, 388, 409, 412, 432, 437 | open |
 | 482 | Keep several board layouts for one schematic | CI | project files, desktop, tests | 198, 400, 415, 422 | open |
 | 483 | Merge independent edits to a board or schematic | CI | native files, visual report, tests | 198, 321, 400, 413, 415, 438, 449 | open |
 | 484 | Arrange schematic symbols without a net change | CI | schematic writer, desktop, tests | 310, 400, 420, 450 | open |
 | 485 | Import a local part archive into a project library | CI | library import, desktop, tests | 286, 400, 401, 443, 449, 455 | open |
 | 486 | Compare converted boards with original fabrication files | CI | Gerber reader, fabrication checks, tests | 167, 168, 272, 411, 446, 508 | open |
-| 487 | Build a panel with tabs or score lines | CI | panel geometry, fabrication checks, tests | 186, 268, 272, 334, 373 | in progress |
+| 487 | Build a panel with tabs or score lines | CI | panel geometry, fabrication checks, tests | 186, 268, 272, 334, 373 | done 2026-12-26 |
 | 488 | Export one checked fabrication package per assembly variant | CI | assembly variants, release manifest, tests | 199, 200, 270, 414, 421 | open |
-| 489 | Track manual assembly by board copy and part | CI | visual report, assembly variants, tests | 197, 199, 413 | in progress |
+| 489 | Track manual assembly by board copy and part | CI | visual report, assembly variants, tests | 197, 199, 413 | done 2026-12-26 |
 | 490 | Open a local assembly scene in Blender | CI, PC | scene export, desktop, tests | 286, 378, 413, 417, 455 | open |
-| 491 | Withhold route files when a required connection stays open | CI | CLI, route output, tests | 52, 186, 222, 387 | in progress |
-| 492 | Read EAGLE XML boards through the common input contract | CI | board input, import fixtures, tests | 164, 166, 168 | in progress |
+| 491 | Withhold route files when a required connection stays open | CI | CLI, route output, tests | 52, 186, 222, 387 | done 2026-12-26 |
+| 492 | Read EAGLE XML boards through the common input contract | CI | board input, import fixtures, tests | 164, 166, 168 | done 2026-12-26 |
 | 493 | Read EasyEDA Standard boards without an online service | CI | board input, import fixtures, tests | 164, 168, 286 | open |
 | 494 | Locate a board pad in the actual Gerber layers | CI | Gerber reader, desktop, tests | 147, 167, 411, 416, 421, 446, 451, 508 | open |
 | 495 | Compare Kelvin with the other routers under the same checks | CI, PC | benchmark tools, tests | 113, 238, 286 | open |
@@ -2298,10 +2298,10 @@ item's work can be done on a cloud machine.
 | 497 | Fit a serpentine in a trapezoid at any angle | CI, PC | length_match, diff_pair_tuner, verify | 59, 60, 69, 239, 244, 312, 315 | open |
 | 498 | Calculate the via price range for each route variant | CI, PC | router_portfolio, report | 78, 280 | open |
 | 499 | Use minimum and nominal values for clearance and width | CI, PC | dru_rules, routing_plan, smooth, clearance_metrics | 16, 67, 99, 139 | open |
-| 500 | Move selected tracks with a topology lock | CI, PC | topology_lock | 6, 139, 239, 242 | in progress |
+| 500 | Move selected tracks with a topology lock | CI, PC | topology_lock | 6, 139, 239, 242 | done 2026-12-26 |
 | 501 | Apply a verified pin or gate swap to the schematic | CI, PC | swap_contract, swap_change_record, schematic_writer | 198, 256, 259, 260, 310, 400 | open |
 | 502 | Show a complete draft with all conflicts in the preview | CI, PC | unrouted_explain, live_view, verify | 62, 63, 279, 387 | open |
-| 503 | Insert jumpers on a board with one copper layer | CI, PC | routing_plan, kicad_pcb, schematic_writer, verifier | 65, 67, 198, 310, 400 | in progress |
+| 503 | Insert jumpers on a board with one copper layer | CI, PC | routing_plan, kicad_pcb, schematic_writer, verifier | 65, 67, 198, 310, 400 | done 2026-12-26 |
 | 504 | Move a part automatically with its attached tracks after routing | CI, PC | placer, place_route_loop, route_tidy | 6, 42, 46, 49, 61, 500 | open |
 | 505 | Compare TopoR Lite on the PC with KiCad as the referee | PC, Lee | other_routers, bench, kicad_roundtrip | 50, 52, 238 | open |
 | 506 | Certify Gerber-to-schematic netlist isomorphism in exact integer nanometres | CI | gerber_reader, fab_profile_audit, tools/fab_output_check.py, tests | 107, 147, 167, 190, 310, 318, 392 | open |
@@ -2441,67 +2441,36 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 535 -->
     - **535** Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene.
     <!-- 144 -->
-    - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
     <!-- 234 -->
-    - **234** Repeat the pad-access audit on the large boards (in progress).
     <!-- 255 -->
-    - **255** Admit public power boards to the corpus with a full record (in progress).
     <!-- 289 -->
-    - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (in progress).
     <!-- 296 -->
-    - **296** Write a timing protocol for Apple hardware and start a `mac` record series (in progress).
     <!-- 317 -->
-    - **317** Add Linux aarch64 to the golden-session matrix (in progress).
     <!-- 319 -->
-    - **319** Count paths that a half-cell shift of the grid makes possible (in progress).
     <!-- 335 -->
-    - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 395 -->
-    - **395** Do not let `--route-tidy` leave dangling tracks (in progress).
     <!-- 396 -->
-    - **396** Distinguish estimated pour connections from verified connections (in progress).
     <!-- 407 -->
-    - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (in progress).
     <!-- 409 -->
-    - **409** Read-only local MCP server, bounded design queries and claim verification (in progress).
     <!-- 416 -->
-    - **416** Add the split PCB workspace and the layer panel (in progress).
     <!-- 419 -->
-    - **419** Show hierarchical schematics in a native vector view (in progress).
     <!-- 446 -->
-    - **446** Compare mask and paste apertures with the native pads (in progress).
     <!-- 447 -->
-    - **447** Check which differential pairs KiCad recognizes (in progress).
     <!-- 449 -->
-    - **449** Detect format upgrades and broken library links before save (in progress).
     <!-- 451 -->
-    - **451** Use a checked scene format for 2D design views (in progress).
     <!-- 455 -->
-    - **455** Check imported component models against their footprints (in progress).
     <!-- 458 -->
-    - **458** Draw cable assembly steps with a connection checklist (in progress).
     <!-- 460 -->
-    - **460** Check boot strap levels at reset release (in progress).
     <!-- 461 -->
-    - **461** Verify the regulator feedback circuit against its data sheet (in progress).
     <!-- 464 -->
-    - **464** Check row alignment and pitch within a placement group (in progress).
     <!-- 466 -->
-    - **466** Check the installed KiCad Python API against plugin calls (in progress).
     <!-- 479 -->
-    - **479** Add optional network and distortion analyses to SPICE (in progress).
     <!-- 480 -->
-    - **480** Use local IBIS models at the pins of extracted nets (in progress).
     <!-- 489 -->
-    - **489** Track manual assembly by board copy and part (in progress).
     <!-- 491 -->
-    - **491** Withhold route files when a required connection stays open (in progress).
     <!-- 492 -->
-    - **492** Read EAGLE XML boards through the common input contract (in progress).
     <!-- 500 -->
-    - **500** Move selected tracks with a topology lock (in progress).
     <!-- 503 -->
-    - **503** Insert jumpers on a board with one copper layer (in progress).
 
 2. **Wave 2.** Negotiation, geometry and desktop foundations.
     <!-- 94 -->
@@ -2625,7 +2594,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 469 -->
     - **469** Insert a via and continue the active trace (follows 423).
     <!-- 487 -->
-    - **487** Build a panel with tabs or score lines (in progress; follows 373).
     <!-- 554 -->
     - **554** Conserve charge in a ceramic capacitor during a load step (follows 407).
 
@@ -3545,72 +3513,38 @@ flowchart LR
     i568["568 Add open-hardware EM and switching-loop validation fixtures"]
   end
   %% Boards, editor, power, release and demos
-  subgraph later ["Boards, editor, power, release and demos"]
     %% 144
-    i144["144 Cross-machine route-identity matrix with a first-differing-stage report (in progress)"]
     %% 234
-    i234["234 Repeat the pad-access audit on the large boards (in progress)"]
     %% 255
-    i255["255 Admit public power boards to the corpus with a full record (in progress)"]
     %% 289
-    i289["289 Compare with Freerouting 2.6.0 on the PCBench boards under one referee (in progress)"]
     %% 296
-    i296["296 Write a timing protocol for Apple hardware and start a mac record series (in progress)"]
     %% 317
-    i317["317 Add Linux aarch64 to the golden-session matrix (in progress)"]
     %% 319
-    i319["319 Count paths that a half-cell shift of the grid makes possible (in progress)"]
     %% 335
-    i335["335 Give the inferred distances between regions a source and an option (in progress)"]
     %% 395
-    i395["395 Do not let --route-tidy leave dangling tracks (in progress)"]
     %% 396
-    i396["396 Distinguish estimated pour connections from verified connections (in progress)"]
     %% 407
-    i407["407 Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (in progress)"]
     %% 409
-    i409["409 Read-only local MCP server, bounded design queries and claim verification (in progress)"]
     %% 416
-    i416["416 Add the split PCB workspace and the layer panel (in progress)"]
     %% 419
-    i419["419 Show hierarchical schematics in a native vector view (in progress)"]
     %% 446
-    i446["446 Compare mask and paste apertures with the native pads (in progress)"]
     %% 447
-    i447["447 Check which differential pairs KiCad recognizes (in progress)"]
     %% 449
-    i449["449 Detect format upgrades and broken library links before save (in progress)"]
     %% 451
-    i451["451 Use a checked scene format for 2D design views (in progress)"]
     %% 455
-    i455["455 Check imported component models against their footprints (in progress)"]
     %% 458
-    i458["458 Draw cable assembly steps with a connection checklist (in progress)"]
     %% 460
-    i460["460 Check boot strap levels at reset release (in progress)"]
     %% 461
-    i461["461 Verify the regulator feedback circuit against its data sheet (in progress)"]
     %% 464
-    i464["464 Check row alignment and pitch within a placement group (in progress)"]
     %% 466
-    i466["466 Check the installed KiCad Python API against plugin calls (in progress)"]
     %% 479
-    i479["479 Add optional network and distortion analyses to SPICE (in progress)"]
     %% 480
-    i480["480 Use local IBIS models at the pins of extracted nets (in progress)"]
     %% 489
-    i489["489 Track manual assembly by board copy and part (in progress)"]
     %% 491
-    i491["491 Withhold route files when a required connection stays open (in progress)"]
     %% 492
-    i492["492 Read EAGLE XML boards through the common input contract (in progress)"]
     %% 500
-    i500["500 Move selected tracks with a topology lock (in progress)"]
     %% 503
-    i503["503 Insert jumpers on a board with one copper layer (in progress)"]
     %% 487
-    i487["487 Build a panel with tabs or score lines (in progress)"]
-  end
   %% 20 follows 7
   i7 --> i20
   %% 92 follows 7
@@ -3660,7 +3594,6 @@ flowchart LR
   %% 216 follows 206
   i206 --> i216
   %% 224 follows 144
-  i144 --> i224
   %% 225 follows 94
   i94 --> i225
   %% 225 follows 135
@@ -3688,7 +3621,6 @@ flowchart LR
   %% 237 follows 17
   i17 --> i237
   %% 237 follows 396
-  i396 --> i237
   %% 258 follows 257
   i257 --> i258
   %% 261 follows 260
@@ -3726,7 +3658,6 @@ flowchart LR
   %% 295 follows 92
   i92 --> i295
   %% 297 follows 296
-  i296 --> i297
   %% 298 follows 82
   i82 --> i298
   %% 316 follows 137
@@ -3752,45 +3683,33 @@ flowchart LR
   %% 397 follows 345
   i345 --> i397
   %% 417 follows 416
-  i416 --> i417
   %% 418 follows 416
-  i416 --> i418
   %% 420 follows 419
-  i419 --> i420
   %% 420 follows 529
   i529 --> i420
   %% 421 follows 416
-  i416 --> i421
   %% 421 follows 419
-  i419 --> i421
   %% 421 follows 451
-  i451 --> i421
   %% 422 follows 420
   i420 --> i422
   %% 422 follows 421
   i421 --> i422
   %% 423 follows 416
-  i416 --> i423
   %% 424 follows 416
-  i416 --> i424
   %% 424 follows 526
   i526 --> i424
   %% 425 follows 396
-  i396 --> i425
   %% 425 follows 424
   i424 --> i425
   %% 426 follows 416
-  i416 --> i426
   %% 426 follows 526
   i526 --> i426
   %% 427 follows 417
   i417 --> i427
   %% 428 follows 416
-  i416 --> i428
   %% 429 follows 367
   i367 --> i429
   %% 429 follows 416
-  i416 --> i429
   %% 431 follows 430
   i430 --> i431
   %% 432 follows 430
@@ -3824,7 +3743,6 @@ flowchart LR
   %% 438 follows 422
   i422 --> i438
   %% 439 follows 416
-  i416 --> i439
   %% 439 follows 421
   i421 --> i439
   %% 440 follows 263
@@ -3842,7 +3760,6 @@ flowchart LR
   %% 440 follows 519
   i519 --> i440
   %% 441 follows 409
-  i409 --> i441
   %% 441 follows 417
   i417 --> i441
   %% 441 follows 430
@@ -3858,39 +3775,26 @@ flowchart LR
   %% 443 follows 427
   i427 --> i443
   %% 444 follows 416
-  i416 --> i444
   %% 450 follows 419
-  i419 --> i450
   %% 450 follows 451
-  i451 --> i450
   %% 452 follows 416
-  i416 --> i452
   %% 452 follows 439
   i439 --> i452
   %% 452 follows 451
-  i451 --> i452
   %% 453 follows 417
   i417 --> i453
   %% 453 follows 419
-  i419 --> i453
   %% 453 follows 451
-  i451 --> i453
   %% 454 follows 419
-  i419 --> i454
   %% 454 follows 451
-  i451 --> i454
   %% 456 follows 345
   i345 --> i456
   %% 456 follows 443
   i443 --> i456
   %% 456 follows 455
-  i455 --> i456
   %% 465 follows 451
-  i451 --> i465
   %% 467 follows 416
-  i416 --> i467
   %% 467 follows 419
-  i419 --> i467
   %% 467 follows 421
   i421 --> i467
   %% 468 follows 467
@@ -3910,7 +3814,6 @@ flowchart LR
   %% 471 follows 425
   i425 --> i471
   %% 472 follows 409
-  i409 --> i472
   %% 472 follows 430
   i430 --> i472
   %% 472 follows 441
@@ -3940,13 +3843,11 @@ flowchart LR
   %% 477 follows 429
   i429 --> i477
   %% 478 follows 419
-  i419 --> i478
   %% 478 follows 421
   i421 --> i478
   %% 478 follows 513
   i513 --> i478
   %% 481 follows 409
-  i409 --> i481
   %% 481 follows 432
   i432 --> i481
   %% 481 follows 437
@@ -3958,7 +3859,6 @@ flowchart LR
   %% 483 follows 438
   i438 --> i483
   %% 483 follows 449
-  i449 --> i483
   %% 484 follows 420
   i420 --> i484
   %% 484 follows 450
@@ -3966,29 +3866,21 @@ flowchart LR
   %% 485 follows 443
   i443 --> i485
   %% 485 follows 449
-  i449 --> i485
   %% 485 follows 455
-  i455 --> i485
   %% 486 follows 446
-  i446 --> i486
   %% 486 follows 508
   i508 --> i486
   %% 487 follows 373
-  i373 --> i487
   %% 488 follows 421
   i421 --> i488
   %% 490 follows 417
   i417 --> i490
   %% 490 follows 455
-  i455 --> i490
   %% 494 follows 416
-  i416 --> i494
   %% 494 follows 421
   i421 --> i494
   %% 494 follows 446
-  i446 --> i494
   %% 494 follows 451
-  i451 --> i494
   %% 494 follows 508
   i508 --> i494
   %% 498 follows 280
@@ -3998,21 +3890,16 @@ flowchart LR
   %% 502 follows 279
   i279 --> i502
   %% 504 follows 500
-  i500 --> i504
   %% 507 follows 461
-  i461 --> i507
   %% 508 follows 446
-  i446 --> i508
   %% 511 follows 428
   i428 --> i511
   %% 512 follows 450
   i450 --> i512
   %% 513 follows 479
-  i479 --> i513
   %% 514 follows 377
   i377 --> i514
   %% 515 follows 407
-  i407 --> i515
   %% 515 follows 542
   i542 --> i515
   %% 515 follows 546
@@ -4022,7 +3909,6 @@ flowchart LR
   %% 516 follows 171
   i171 --> i516
   %% 516 follows 409
-  i409 --> i516
   %% 516 follows 483
   i483 --> i516
   %% 517 follows 402
@@ -4032,9 +3918,7 @@ flowchart LR
   %% 517 follows 453
   i453 --> i517
   %% 518 follows 416
-  i416 --> i518
   %% 519 follows 416
-  i416 --> i519
   %% 519 follows 518
   i518 --> i519
   %% 520 follows 92
@@ -4042,19 +3926,16 @@ flowchart LR
   %% 520 follows 518
   i518 --> i520
   %% 521 follows 416
-  i416 --> i521
   %% 521 follows 444
   i444 --> i521
   %% 521 follows 518
   i518 --> i521
   %% 522 follows 416
-  i416 --> i522
   %% 522 follows 417
   i417 --> i522
   %% 522 follows 418
   i418 --> i522
   %% 522 follows 419
-  i419 --> i522
   %% 522 follows 420
   i420 --> i522
   %% 522 follows 428
@@ -4066,7 +3947,6 @@ flowchart LR
   %% 522 follows 520
   i520 --> i522
   %% 523 follows 451
-  i451 --> i523
   %% 524 follows 519
   i519 --> i524
   %% 524 follows 520
@@ -4080,7 +3960,6 @@ flowchart LR
   %% 524 follows 535
   i535 --> i524
   %% 528 follows 460
-  i460 --> i528
   %% 538 follows 526
   i526 --> i538
   %% 539 follows 538
@@ -4090,7 +3969,6 @@ flowchart LR
   %% 541 follows 540
   i540 --> i541
   %% 542 follows 407
-  i407 --> i542
   %% 542 follows 540
   i540 --> i542
   %% 543 follows 540
@@ -4100,7 +3978,6 @@ flowchart LR
   %% 544 follows 540
   i540 --> i544
   %% 545 follows 416
-  i416 --> i545
   %% 545 follows 417
   i417 --> i545
   %% 545 follows 540
@@ -4108,7 +3985,6 @@ flowchart LR
   %% 546 follows 540
   i540 --> i546
   %% 548 follows 395
-  i395 --> i548
   %% 549 follows 94
   i94 --> i549
   %% 550 follows 345
@@ -4116,9 +3992,7 @@ flowchart LR
   %% 550 follows 509
   i509 --> i550
   %% 554 follows 407
-  i407 --> i554
   %% 555 follows 407
-  i407 --> i555
   %% 556 follows 555
   i555 --> i556
   %% 557 follows 321
@@ -12721,13 +12595,11 @@ Production code and routing defaults did not change.
 
 ### 144. Cross-machine route-identity matrix with a first-differing-stage report
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 **2026-12-26.** The push of `107efbb9b` to `main` after PR #325 passed
 [CI run 51197771449](https://github.com/lfarrand/hyperroute/actions/runs/51197771449) on 22 December.
-The six optional jobs (`bench/sweeps/2026-12-20_item144-route-identity/README.md`, updated in Merge Train 21)
+The [six optional jobs](../bench/sweeps/2026-12-20_item144-route-identity/README.md#main-push-on-22-december-2026)
 used salts 1 and 2 on Linux, Windows and macOS.
 `compare-routes` checked all 15 pairs on each of eight boards.
 The session hashes, copper and airline hashes at each stage, and stable diagnostics agreed for every pair.
@@ -15505,11 +15377,9 @@ The plan keeps the move for larger boards with sparse corridors.
 
 ### 234. Repeat the pad-access audit on the large boards
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The audit (`bench/sweeps/2026-12-25_item234-large-board-pad-access/README.md`, staged in Merge Train 21) records pad counts for replacement sessions under the rules of `large-boards/0002` and `large-boards/0003`.
+**Result.** The [audit](../bench/sweeps/2026-12-25_item234-large-board-pad-access/README.md) records pad counts for replacement sessions under the rules of `large-boards/0002` and `large-boards/0003`.
 The historical session files were unavailable. The audit could not identify which connections were open in those sessions.
 With the stricter limits of `large-boards/0002`, KiCad counted 6098 open connections.
 Of 6397 pads, one was `grid-only`, 1184 were `walled`, 13 needed a neck-down and 5199 were `other`.
@@ -16044,9 +15914,7 @@ Item 306 (`check_via_currents`) is 2.4x to 5.9x conservative across all four cou
 
 ### 255. Admit public power boards to the corpus with a full record
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 **Why.** The power results come from private boards and synthetic boards. No one outside can repeat them.
 The report lists public candidates and warns that an open repository is not a hardware licence.
@@ -16061,10 +15929,10 @@ The report lists public candidates and warns that an open repository is not a ha
 
 **Done when.** A minimum of three public power boards are admitted, or the record shows why fewer qualify. A first record is filed.
 
-**Result (2026-12-26).** The public corpus (`bench/corpus/power/README.md`, staged in Merge Train 21) contains the moteus c1, r5 and x1 boards.
+**Result (2026-12-26).** The [public corpus](../bench/corpus/power/README.md) contains the moteus c1, r5 and x1 boards.
 The manifest gives the revision, license, file hashes, KiCad format, layers, electrical limits and original DRC results.
 `tools/corpus.py` rejects incomplete records and changes to the approved inputs.
-The first record (`bench/history/power-boards/0001_2026-12-26_item-255-public-power-boards_8df7a18.json`, staged in Merge Train 21) uses the original copper as the reference.
+The [first record](../bench/history/power-boards/0001_2026-12-26_item-255-public-power-boards_8df7a18.json) uses the original copper as the reference.
 KiCad 10.0.9 counted 350 of 697 connections and no new DRC errors.
 Two runs gave identical session files. All three routes are incomplete.
 
@@ -16840,15 +16708,13 @@ The SVG gives the file path. `tools/check_findings.py` checks the pages and comp
 
 ### 289. Compare with Freerouting 2.6.0 on the PCBench boards under one referee
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Record (December 26, 2026).** KiCad 10.0.9 checked both routers on the same boards (`bench/sweeps/2026-12-26_item289-pcbench/README.md`, staged in Merge Train 21).
+**Record (December 26, 2026).** KiCad 10.0.9 checked both routers on the [same boards](../bench/sweeps/2026-12-26_item289-pcbench/README.md).
 HyperRoute passed 14 of 29 development boards and 848 of 1,182 PCBench entries.
 Freerouting 2.6.0 passed 10 and 614. A pass requires all eligible connections and no new DRC error.
 
-The table (`docs/OTHER_ROUTERS.md#pcbench-and-the-29-development-boards-item-289`, staged in Merge Train 21) gives the limits and timeouts.
+The [table](OTHER_ROUTERS.md#pcbench-and-the-29-development-boards-item-289) gives the limits and timeouts.
 The PC was in use. The adapter kept all failures and eight held-out entries in the totals.
 The Java check gives the necessary version and the installed version.
 
@@ -17014,22 +16880,20 @@ On a large board this start cost is longer than a small route.
 
 ### 296. Write a timing protocol for Apple hardware and start a `mac` record series
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**2026-12-26, after Merge Train 18.** The repeat on `7684f177` (`bench/sweeps/2026-12-26_item296-train18/README.md`, staged in Merge Train 21)
+**2026-12-26, after Merge Train 18.** The [repeat on `7684f177`](../bench/sweeps/2026-12-26_item296-train18/README.md)
 passed the spread limit on all ten boards over 5 s after a second full KRT block.
 All 324 measured Mac sessions matched the PC sessions in `pc/0038` and `krt-boards/0032` at the same commit.
 The net results and expansion counts matched on all 29 boards. KiCad found zero new DRC violations.
 
-**2026-12-26.** The Apple protocol (`docs/BENCHMARKS.md#apple-hardware-timing-protocol`, staged in Merge Train 21) uses
+**2026-12-26.** The [Apple protocol](BENCHMARKS.md#apple-hardware-timing-protocol) uses
 `tools/bench.py --check-env` and the macOS checks in `tools/ab_bench.py --idle`.
-The first six Mac records (`bench/history/mac/README.md`, staged in Merge Train 21) cover all 29 boards on the M5 Max at `3d8fec02`.
+The first six [Mac records](../bench/history/mac/README.md) cover all 29 boards on the M5 Max at `3d8fec02`.
 The full session hashes and expansion counts matched the PC results. KiCad found zero new DRC violations.
 The first KRT block exceeded 3% on four boards. A new warm-up and three complete KRT runs passed.
 The ten boards over 5 s had spreads from 0.34% to 2.39% in the recorded blocks.
-The sweep (`bench/sweeps/2026-12-25_item296-mac-m5max/README.md`, staged in Merge Train 21) includes both blocks
+The [sweep](../bench/sweeps/2026-12-25_item296-mac-m5max/README.md) includes both blocks
 and the Decision 48 comparison. Metal was slower on 18 boards. The other 11 results were not resolved.
 
 **Why.** The original timing rules covered the Windows PC. The release also ships macOS binaries.
@@ -17515,9 +17379,7 @@ Item 316 stays `in progress` until a GitHub Actions `release.yml` dry run confir
 
 ### 317. Add Linux aarch64 to the golden-session matrix
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 **Result (2026-12-26).** The `golden-aarch64` job passed on 5 consecutive pushes to `main`.
 Train 15 included commit `111d27b73`. The push to `main` used `dcdda265e` as its head.
@@ -17593,11 +17455,9 @@ Check all 29 boards with KiCad 10.0.9. Give each changed verdict and the pad evi
 
 ### 319. Count paths that a half-cell shift of the grid makes possible
 
-**Status:** in progress
+**Status:** done 2026-12-27
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result (27 December 2026).** The 29-board study (`bench/sweeps/2026-12-26_item319-grid-shifts/README.md`, staged in Merge Train 21)
+**Result (27 December 2026).** The [29-board study](../bench/sweeps/2026-12-26_item319-grid-shifts/README.md)
 checked all 794 open connections at four grid origins for bare and routed copper.
 On routed boards, 16 distinct open connections gained a verified path across five boards (`StickHub`: 1,
 `glasgow_revC`: 1, `haasoscope_pro_max_test`: 2, `orangecrab_ext_pll`: 2, `ulx3s`: 10; 32 shifted paths).
@@ -18079,11 +17939,9 @@ A rule with the distance only is too wide: 190 capacitors are inside the 10 mm o
 
 ### 335. Give the inferred distances between regions a source and an option
 
-**Status:** in progress
+**Status:** done 2026-12-27
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**27 December 2026.** We measured all 29 labeled boards (8 calibration and 21 verification) on `29207c079` with KiCad 10.0.9 after items 301 and 352 (complete record `bench/sweeps/2026-12-27_item335-region-gaps/README.md`, staged in Merge Train 21, PC in use, no speed claims).
+**27 December 2026.** We measured all 29 labeled boards (8 calibration and 21 verification) on `29207c079` with KiCad 10.0.9 after items 301 and 352 ([complete record](../bench/sweeps/2026-12-27_item335-region-gaps/README.md), PC in use, no speed claims).
 The run measured all 9 pairs on the original `orangecrab_ext_pll` board.
 The placer found 72 inferred pairs (27 calibration, 45 verification): 72 measured in `missing` mode and 70 in `all` mode.
 Only 9 pairs match a complete label at both ends (3 calibration, 6 verification): 0 `switching_analog`, 1 `linear_analog`, 6 `switching_clock` and 2 `digital_analog`.
@@ -19791,14 +19649,12 @@ Keep the arc and rectangular pad from item 389 as a separate test. Leave a gap, 
 
 ### 395. Do not let `--route-tidy` leave dangling tracks
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-27
 
 **Result.** Each tidy pass rejects an edit that adds an open track end.
 The check compares the number of open ends at each position on each layer.
 It uses the curve of each arc to check the overlap at the track end.
-On all 29 boards (`bench/sweeps/2026-12-26_item395-route-tidy/README.md`, staged in Merge Train 21), KiCad 10.0.9 found no new DRC errors and no open track ends in either mode.
+On [all 29 boards](../bench/sweeps/2026-12-26_item395-route-tidy/README.md), KiCad 10.0.9 found no new DRC errors and no open track ends in either mode.
 No net lost a connection. All sessions without `--route-tidy` stayed identical.
 With `--route-tidy`, one and four threads gave identical sessions with and without `--escape-lanes`.
 
@@ -19812,15 +19668,13 @@ With `--route-tidy`, one and four threads gave identical sessions with and witho
 
 ### 396. Distinguish estimated pour connections from verified connections
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 **Result (26 December 2026).** The direct route and the native plan count only copper and verified fill.
 A DSN alone gives an estimate. With a native board, KiCad 10.0.9 refills a copy of the final copper.
 Both jobs found the two open GND connections on `pic_programmer` and gave exit code 2.
 Both gave exit code 0 for the complete pour.
-The test record (`bench/sweeps/2026-12-26_item396-verified-pour-connections/README.md`, staged in Merge Train 21) gives the counts.
+The [test record](../bench/sweeps/2026-12-26_item396-verified-pour-connections/README.md) gives the counts.
 The comparison of `cd3f3cba` with `7684f177` gave identical session bytes, counts, expansions and exit codes on all 29 default routes.
 KiCad found no new DRC errors.
 
@@ -20095,12 +19949,10 @@ See [SPICE simulation](USER_GUIDE.md#spice-simulation) for the models, limits an
 
 ### 407. Analyse AC PDN plane-cavity resonance and step-load transient voltage droop
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The optional cavity audit (`docs/USER_GUIDE.md#check-a-plane-pair-and-a-load-step`, staged in Merge Train 21) uses the capacitor data from item 343 and the rail network from item 403.
-The reference checks (`bench/sweeps/2026-12-26_item407-pdn/README.md`, staged in Merge Train 21) cover four rectangle modes and five cutout modes.
+**Result.** The [optional cavity audit](USER_GUIDE.md#check-a-plane-pair-and-a-load-step) uses the capacitor data from item 343 and the rail network from item 403.
+The [reference checks](../bench/sweeps/2026-12-26_item407-pdn/README.md) cover four rectangle modes and five cutout modes.
 The maximum difference from Meep was 1.73%.
 Review found that neither time grid in the first pulse comparison gave a stable result. The 0.91% comparison is invalid.
 The pulse solver now checks the waveform and both extrema on finer grids. The default SPICE command still uses backward Euler.
@@ -20145,11 +19997,9 @@ Lee already tasked the 3D viewer agent directly with the bottom-to-top 3D layer,
 
 ### 409. Read-only local MCP server, bounded design queries and claim verification
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The three-project comparison (`bench/sweeps/2026-12-26_item409-agent-accuracy/README.md`, staged in Merge Train 21) met the kill criterion.
+**Result.** The [three-project comparison](../bench/sweeps/2026-12-26_item409-agent-accuracy/README.md) met the kill criterion.
 One agent read the raw files. The other used the stdio MCP server.
 Each agent gave 27 correct answers and zero false claims.
 Neither agent omitted an answer or gave an unknown answer.
@@ -20344,9 +20194,7 @@ The first desktop command edits a board property. Save As requires a new name.
 
 ### 416. Add the split PCB workspace and the layer panel
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 The local board view reserves the upper pane for item 417.
 The 2D canvas and the inspector use the same visible objects.
@@ -20408,11 +20256,9 @@ KiCad 10.0.9 found the same 17 violations before and after the edit.
 
 ### 419. Show hierarchical schematics in a native vector view
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-The viewer (`docs/USER_GUIDE.md#view-a-schematic`, staged in Merge Train 21) uses the full UUID path for each instance.
+The [viewer](USER_GUIDE.md#view-a-schematic) uses the full UUID path for each instance.
 The four channels of the KiCad multichannel demo share one file.
 All 290 visible symbol pin segments and 74 junction positions matched the KiCad 10.0.9 plots across the five sheets.
 At 96 and 144 DPI, pin 6 of unit 2 selected IC2 on CH1 and IC3 on CH2.
@@ -20911,14 +20757,12 @@ It also reverses the board records and compares the density report with one and 
 
 ### 446. Compare mask and paste apertures with the native pads
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result (2026-12-26).** The aperture check (`docs/USER_GUIDE.md#check-mask-and-paste-openings`, staged in Merge Train 21) compares two mask and two paste images.
+**Result (2026-12-26).** The [aperture check](USER_GUIDE.md#check-mask-and-paste-openings) compares two mask and two paste images.
 The native board and the KiCad 10.0.9 test plots agree at five and six decimals.
 All four plots of `ecc83-pp` also agree.
-The tests (`tests/python/test_aperture_check.py`, staged in Merge Train 21) locate an extra opening, a lost paste window, a lost via opening and a change in paste ratio.
+The [tests](../tests/python/test_aperture_check.py) locate an extra opening, a lost paste window, a lost via opening and a change in paste ratio.
 They also detect a reversed trapezoid at the same center.
 Unsupported data give an unknown result for the affected layer. The check does not change the board or routing.
 
@@ -20937,12 +20781,10 @@ Unsupported data give an unknown result for the affected layer. The check does n
 
 ### 447. Check which differential pairs KiCad recognizes
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 **Record.** `--list-diff-pairs` reports board properties and native name matches separately.
-The check (`docs/USER_GUIDE.md#check-differential-pair-names`, staged in Merge Train 21) uses private F.Cu tracks and the exact net names.
+[The check](USER_GUIDE.md#check-differential-pair-names) uses private F.Cu tracks and the exact net names.
 
 KiCad 10.0.9 reported the 0.30 mm gap below a 0.40 mm minimum for `+/-`, `_P/_N`, `_DP/_DN` and `P/N`.
 It gave no gap violation for `_p/_n`, `_POS/_NEG`, `_pos/_neg`, `DP/DM`, `_T/_C` or `_t/_c`.
@@ -20986,9 +20828,7 @@ The review shows the first difference or the cause of an incomplete check.
 
 ### 449. Detect format upgrades and broken library links before save
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 `tools/project_save_check.py` compares a project with an optional copy and checks each file after a private KiCad save.
 The check requires local project libraries. It does not publish files.
@@ -21029,11 +20869,9 @@ An alias change after reload stopped the save even with approval.
 
 ### 451. Use a checked scene format for 2D design views
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-The HR2D format (`docs/SCENE_2D.md`, staged in Merge Train 21) keeps object identities, sheet paths and layer ranges for one source revision.
+The [HR2D format](SCENE_2D.md) keeps object identities, sheet paths and layer ranges for one source revision.
 The C++ and browser readers check the same board and sheet packets before display.
 The native model supplies all geometry for edits and clearance checks.
 
@@ -21104,9 +20942,7 @@ The native model supplies all geometry for edits and clearance checks.
 
 ### 455. Check imported component models against their footprints
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 `tools/model_check.py` checks mapped OBJ faces against surface pads and round drills.
 It gives board coordinates and two views of each error. Without a terminal map, the result is unknown.
@@ -21164,11 +21000,9 @@ The [user guide](USER_GUIDE.md#check-a-cable-between-assemblies) gives the manif
 
 ### 458. Draw cable assembly steps with a connection checklist
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-`tools/cable_assembly.py` checks the manifest and draws one offline checklist (`docs/USER_GUIDE.md#assemble-a-cable-in-steps`, staged in Merge Train 21).
+`tools/cable_assembly.py` checks the manifest and draws one [offline checklist](USER_GUIDE.md#assemble-a-cable-in-steps).
 The diagram shows a joint only when the branch appears. The tool identifies missing paths after at most three passes.
 Each row links to both pins. A change to the checked data for either pin clears the wire mark.
 
@@ -21210,11 +21044,9 @@ The tests also cover latch history, protection paths and incomplete searches.
 
 ### 460. Check boot strap levels at reset release
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** Each `--supply-order` profile can specify boot straps (`docs/USER_GUIDE.md#check-boot-straps-at-reset-release`, staged in Merge Train 21) for the base assembly and named variants.
+**Result.** Each `--supply-order` profile can specify [boot straps](USER_GUIDE.md#check-boot-straps-at-reset-release) for the base assembly and named variants.
 The synthetic board gives a high level with one pull-up. A missing pull leaves the pin open.
 Equal opposite pulls give an indeterminate level at 1.65 V. A late supply or a driver change at either sample boundary prevents a pass.
 
@@ -21233,11 +21065,9 @@ Equal opposite pulls give an indeterminate level at 1.65 V. A late supply or a d
 
 ### 461. Verify the regulator feedback circuit against its data sheet
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The feedback check (`docs/USER_GUIDE.md#check-regulator-feedback`, staged in Merge Train 21) uses the fitted part numbers and pad nets.
+**Result.** The [feedback check](USER_GUIDE.md#check-regulator-feedback) uses the fitted part numbers and pad nets.
 It checks direct sense connections, zero-ohm links and two-resistor dividers.
 The test divider gives 2,928,812 to 3,074,849 µV. The check rejects either limit one microvolt inside that interval.
 The report identifies the affected pins and the sources. The check does not change the route.
@@ -21298,11 +21128,9 @@ The check does not change route widths.
 
 ### 464. Check row alignment and pitch within a placement group
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** Row guides (`docs/USER_GUIDE.md#check-a-row-of-parts`, staged in Merge Train 21) use the declared origin, axis, body datum, pitch and tolerance.
+**Result.** [Row guides](USER_GUIDE.md#check-a-row-of-parts) use the declared origin, axis, body datum, pitch and tolerance.
 The floorplan SVG shows each slot and named vacancy. The check reports signed deviations for each part. It includes locked parts.
 The check uses the projected extrema of the original arcs and cubic curves.
 The guides have no effect on placement, routing or the result of a hard rule.
@@ -21339,11 +21167,9 @@ The guides have no effect on placement, routing or the result of a hard rule.
 
 ### 466. Check the installed KiCad Python API against plugin calls
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-The API check (`tools/check_kipy.py`, staged in Merge Train 21) covers all six IPC actions. It includes native zone changes in **Routing settings**.
+The [API check](../tools/check_kipy.py) covers all six IPC actions. It includes native zone changes in **Routing settings**.
 The Windows plugin environment for KiCad 10.0.9 uses `kicad-python` 0.8.0. The Linux tests also checked 0.9.3.
 Both versions matched the calls.
 
@@ -21593,13 +21419,11 @@ The [Kelvin research notes](research/kelvin-2026-12-26/NOTES.md) identify the so
 
 ### 479. Add optional network and distortion analyses to SPICE
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 **Result.** The local ngspice engine checks each optional analysis separately.
 The two-port test gave S11 = 1/3 and S21 = 2/3 within 0.001.
-The RC pole and both diode harmonics agreed with independent decks (`bench/sweeps/2026-12-26_item479-ngspice/README.md`, staged in Merge Train 21) within 1%.
+The RC pole and both diode harmonics agreed with [independent decks](../bench/sweeps/2026-12-26_item479-ngspice/README.md) within 1%.
 The port reversal test changed S11 from −0.2 to +0.2.
 An unavailable analysis or a solver failure gives exit code 4 and no samples.
 
@@ -21618,12 +21442,10 @@ An unavailable analysis or a solver failure gives exit code 4 and no samples.
 
 ### 480. Use local IBIS models at the pins of extracted nets
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The native transient solver accepts local IBIS buffers (`docs/USER_GUIDE.md#local-ibis-buffers`, staged in Merge Train 21) at PEX ports.
-The reference cases (`bench/sweeps/2026-12-26_item480-ibis/README.md`, staged in Merge Train 21) use two corners and both pulse edges.
+**Result.** The native transient solver accepts [local IBIS buffers](USER_GUIDE.md#local-ibis-buffers) at PEX ports.
+The [reference cases](../bench/sweeps/2026-12-26_item480-ibis/README.md) use two corners and both pulse edges.
 At 4, 2 and 1 ps, the maximum receiver level error was 0.0182% of the supply.
 The maximum delay error was 0.367231% against ngspice 42.
 The comparison covers the I/V tables and linear ramp approximation in these cases.
@@ -21745,11 +21567,9 @@ The comparison covers the I/V tables and linear ramp approximation in these case
 
 ### 487. Build a panel with tabs or score lines
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The panel tool (`docs/USER_GUIDE.md#build-a-panel`, staged in Merge Train 21) makes one row of rectangular boards with the same height.
+**Result.** [The panel tool](USER_GUIDE.md#build-a-panel) makes one row of rectangular boards with the same height.
 The shop specifies the dimensions for rails, fiducials, holes, gaps and cuts.
 Each copy gets separate nets, references and UUIDs. The tool reverses the changes and compares the circuit with the source.
 
@@ -21789,11 +21609,9 @@ An incompatible stack, a blocked cut or an unsupported shape stops export.
 
 ### 489. Track manual assembly by board copy and part
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The checklist (`docs/USER_GUIDE.md#manual-assembly`, staged in Merge Train 21) uses the assembly audit and the board geometry.
+**Result.** [The checklist](USER_GUIDE.md#manual-assembly) uses the assembly audit and the board geometry.
 Each copy has a separate local record for each variant. The total excludes DNP parts.
 The offline browser test restored two different counts after a reload.
 After a 90° turn of the back connector, only the connector lost its mark.
@@ -21830,9 +21648,7 @@ After a 90° turn of the back connector, only the connector lost its mark.
 
 ### 491. Withhold route files when a required connection stays open
 
-**Status:** in progress
-
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
+**Status:** done 2026-12-26
 
 The CLI option `--require-complete` records the required pads before routing.
 It checks the session copper and the optional native board before it saves either file.
@@ -21854,11 +21670,9 @@ The default still permits partial routes.
 
 ### 492. Read EAGLE XML boards through the common input contract
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-The EAGLE reader (`docs/CROSS_FORMAT.md#eagle-xml-boards`, staged in Merge Train 21) checks the XML root and uses the common input checks.
+The [EAGLE reader](CROSS_FORMAT.md#eagle-xml-boards) checks the XML root and uses the common input checks.
 The independent four-layer board has a mirrored part, a blind via and a polygon.
 The report identifies the missing drill pair rules and polygon fill. These losses prevent routing.
 The tests also check a complete connection and the original Allegro manifest.
@@ -22029,16 +21843,14 @@ The report gives the location, length, actual value and rule for each shortfall.
 
 ### 500. Move selected tracks with a topology lock
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The C++ operation (`docs/USER_GUIDE.md#move-one-bend-with-a-topology-lock`, staged in Merge Train 21) moves one bend between two fixed ends.
+**Result.** The [C++ operation](USER_GUIDE.md#move-one-bend-with-a-topology-lock) moves one bend between two fixed ends.
 The caller selects both segments and supplies the target, clearance floor and external protection.
 The router defaults stay the same.
 
-On the fixture (`tests/test_topology_lock.cpp`, staged in Merge Train 21), the minimum clearance beside the fixed via increased from 0.500 mm to 2.500 mm.
-The import test (`tests/python/test_topology_lock.py`, staged in Merge Train 21) used KiCad 10.0.9.
+On the [fixture](../tests/test_topology_lock.cpp), the minimum clearance beside the fixed via increased from 0.500 mm to 2.500 mm.
+The [import test](../tests/python/test_topology_lock.py) used KiCad 10.0.9.
 The topology and via lock stayed the same. Both boards had zero opens and the same four footprint library warnings.
 Each refusal returned the original bytes. The operation refuses internal branches and unsupported geometry.
 
@@ -22110,11 +21922,9 @@ The legal result stays identical with the preview on or off.
 
 ### 503. Insert jumpers on a board with one copper layer
 
-**Status:** in progress
+**Status:** done 2026-12-26
 
-**Merge status on `main`:** Code and sweep records are staged in Merge Train 21 and wait for merge to `main`.
-
-**Result.** The optional tool (`docs/USER_GUIDE.md#route-one-copper-side`, staged in Merge Train 21) uses surface pads, one schematic sheet and specified sites.
+**Result.** [The optional tool](USER_GUIDE.md#route-one-copper-side) uses surface pads, one schematic sheet and specified sites.
 On F.Cu and B.Cu, the plain fixture needs no jumper. The crossover needs JP1 from (8, 10) to (12, 10) mm.
 
 KiCad 10.0.9 found no DRC violations or schematic differences. The parts list includes JP1.

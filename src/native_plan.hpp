@@ -37,8 +37,12 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
 std::set<std::pair<std::string, std::string>> pours_with_rule_areas(const KiCadPcb& pcb);
 void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
                         std::set<std::string>& keep, std::string& text, PlanStageOutcome& out);
+// Check a copy without repair or changes to the output board.
+detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
+                                         const std::string& command, const std::string& text,
+                                         const std::function<bool()>& cancel);
 void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
                           const std::string& kicad_cli_command, const std::set<std::string>& keep,
-                          std::string& text, PlanStageOutcome& out);
+                          std::string& text, PlanStageOutcome& out, bool allow_repair = true);
 
 }  // namespace kr

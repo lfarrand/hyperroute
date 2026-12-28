@@ -277,6 +277,23 @@ jobs:
             self.assertIn(path, suites)
             self.assertIn(path, ctest)
 
+    def test_quality_clang_tidy_configures_gui_and_prepares_compile_db(self):
+        quality = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
+        job = quality.split("\n  clang-tidy:\n", 1)[1].split("\n  hardened:\n", 1)[0]
+        self.assertIn("libglfw3-dev", job)
+        self.assertIn("libgl-dev", job)
+        self.assertIn("-DKR_BUILD_GUI=ON", job)
+        self.assertIn("python3 tools/clang_tidy_db.py", job)
+        self.assertIn("clang-tidy-18 -p build/clang-tidy", job)
+        self.assertNotIn("-checks=-*", job)
+        self.assertIn("'src/*.hpp'", job)
+        self.assertIn("'tests/*.hpp'", job)
+        tests_cmake = (ROOT / "tests/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn(
+            "target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})",
+            tests_cmake,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

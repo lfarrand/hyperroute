@@ -5893,7 +5893,7 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         }
     } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
                input.insulation_unknown > 0 || input.copper_overlap_unknown > 0 || input.gap_rules_unknown > 0 ||
-               input.unread_custom_rules > 0 || input.fab_profile_condition_mismatch) {
+               input.unread_custom_rules > 0 || input.fab_profile_condition_mismatch || !input.fab_unverified_limits.empty()) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
@@ -5901,6 +5901,7 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
                       std::to_string(input.connections_not_attempted) + " not attempted)";
         if (effective_unrouted == 0 && input.connections_not_attempted <= 0) {
             if (input.fab_profile_condition_mismatch) out.summary = "Selected fabrication profile does not match the board";
+            else if (!input.fab_unverified_limits.empty()) out.summary = "Selected fabrication profile has unconfirmed limits for this board";
             else if (input.insulation_unknown > 0) out.summary = "Insulation requirements have unknown results";
             else if (input.copper_overlap_unknown > 0) out.summary = "Copper overlap capacitance checks have unknown results";
             else if (input.unread_custom_rules > 0) out.summary = "Custom rules could not be read";
@@ -5939,6 +5940,9 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
 
     if (input.fab_profile_condition_mismatch)
         out.reasons.push_back("fab_profile_condition_mismatch");
+    for (const auto& limit : input.fab_unverified_limits) {
+        out.reasons.push_back("fab_unverified_limit=" + limit);
+    }
     if (input.fab_limits_failed > 0)
         out.reasons.push_back("fab_limits_failed=" + std::to_string(input.fab_limits_failed));
     if (input.insulation_failed > 0)
@@ -6199,8 +6203,7 @@ std::string format_placement_rules_json(const PlacementRulesAudit& audit) {
 
 PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
     PlacementAudit result;
-    if (intent.hot_loops.empty() && intent.chains.empty() && intent.blocks.empty() &&
-        intent.crystal_min_edge_mm.empty() && intent.radio_max_edge_mm.empty()) return result;
+    if (intent.empty()) return result;
 
     Footprints parts;
     for (const auto& fp : pcb.footprints) {
@@ -6296,6 +6299,15 @@ PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent
             row.reason = "Invalid geometry";
         }
         if (row.status == "skipped") row.measured.reset();
+    }
+    for (const auto& d : measure_placement_rows(pcb, intent.rows)) {
+        const auto& guide = intent.rows[d.row];
+        const auto& ref = guide.slots[d.slot].reference;
+        const auto status = !d.measured_mm ? "skipped" : d.within(guide.tolerance_mm) ? "pass" : "fail";
+        const auto tolerance = std::isfinite(guide.tolerance_mm) && guide.tolerance_mm >= 0
+                                   ? std::optional<double>{guide.tolerance_mm} : std::nullopt;
+        result.push_back({d.check, guide.name + "/" + ref, "mm", "abs <=", d.measured_mm,
+                          tolerance, status, d.problem});
     }
     return result;
 }
@@ -6422,6 +6434,11 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     if (options.panel_profile) report.panel = audit_panel(pcb, *options.panel_profile);
     if (options.assembly_variant)
         report.assembly_variant = audit_assembly_variant(pcb, *options.assembly_variant);
+    if (options.regulator_feedback_json) {
+        if (!report.assembly_variant) throw std::invalid_argument("Regulator feedback requires an assembly list");
+        report.regulator_feedback = audit_regulator_feedback(pcb, *report.assembly_variant,
+                                                              *options.regulator_feedback_json);
+    }
     if (options.pick_and_place) {
         if (!report.assembly_variant)
             throw std::invalid_argument("Position check requires an assembly list");
@@ -6442,6 +6459,15 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.fab_profile = audit_board_fab_profile(
         pcb, options.fab_profile ? *options.fab_profile
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
+    auto& fab = report.fab_profile;
+    if (!options.fab_profile || options.post_route) fab.unverified_board_limits.clear();
+    for (const auto& limit : fab.unverified_board_limits) {
+        const auto source = std::find_if(fab.profile.sources.begin(), fab.profile.sources.end(),
+                                         [&](const FabLimitSource& s) { return s.limit == limit; });
+        std::string reason = "The supplier does not confirm the profile limit for this board.";
+        if (source != fab.profile.sources.end()) reason += " " + source->conditions;
+        fab.limits_not_checked.push_back({limit, false, 0, std::move(reason)});
+    }
     report.zone_signature = compute_board_zone_signature(pcb);
     report.zone_fill_check = check_zone_fills(pcb);
     report.copper_density = audit_copper_density(pcb, options.density_profile, options.density_fills_stale,
@@ -6503,8 +6529,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
         report.passive_ratings = audit_passive_ratings(pcb, pr_opt);
     }
-    if (options.pdn_impedance) {
-        PdnImpedanceOptions pdn_opt = *options.pdn_impedance;
+    if (options.pdn_impedance || options.pdn_cavity) {
+        PdnImpedanceOptions pdn_opt = options.pdn_impedance.value_or(PdnImpedanceOptions{});
         if (pdn_opt.part_cache == nullptr && options.vmin_part_cache != nullptr) {
             pdn_opt.part_cache = options.vmin_part_cache;
         }
@@ -6512,6 +6538,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
             pdn_opt.assembly_variant = &(*report.assembly_variant);
         }
         report.pdn_impedance = audit_pdn_impedance(pcb, pdn_opt);
+        if (options.pdn_cavity) {
+            report.pdn_cavity = audit_pdn_cavity(pcb, *options.pdn_cavity, pdn_opt, *report.pdn_impedance);
+        }
     }
     if (!options.sense_taps.empty() || !options.decoupling_loops.empty()) {
         report.sense_tap_audit = audit_sense_taps_kicad(pcb, options.sense_taps, options.decoupling_loops);
@@ -6537,6 +6566,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         if (options.fab_profile) {
             input.fab_profile_condition_mismatch = report.fab_profile.condition_mismatch();
             input.fab_limits_failed += report.fab_profile.board_limit_failures();
+            input.fab_unverified_limits = report.fab_profile.unverified_board_limits;
+            for (const auto& limit : input.fab_unverified_limits) input.checks_not_run.push_back("fab_profile." + limit);
         }
         input.copper_overlap_failed = report.copper_overlap.count(CopperOverlapStatus::Fail);
         input.copper_overlap_unknown = report.copper_overlap.count(CopperOverlapStatus::Unknown);
@@ -7197,6 +7228,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"parallel_runs\": " << format_parallel_runs_json(report.parallel_runs) << ",\n";
     if (report.pick_and_place)
         o << "  \"pick_and_place\": " << format_pick_and_place_json(*report.pick_and_place) << ",\n";
+    if (report.regulator_feedback)
+        o << "  \"regulator_feedback\": " << format_regulator_feedback_json(*report.regulator_feedback) << ",\n";
     if (report.tool_access)
         o << "  \"tool_access\": " << format_tool_access_json(*report.tool_access) << ",\n";
     if (report.assembly_variant)
@@ -7237,6 +7270,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
     if (report.passive_ratings)
         o << "  \"passive_ratings\": " << format_passive_ratings_json(*report.passive_ratings) << ",\n";
+    if (report.pdn_cavity)
+        o << "  \"pdn_cavity\": " << format_pdn_cavity_json(*report.pdn_cavity) << ",\n";
     if (report.pdn_impedance)
         o << "  \"pdn_impedance\": " << format_pdn_impedance_json(*report.pdn_impedance) << ",\n";
     if (!report.sense_tap_audit.empty())

@@ -30,6 +30,9 @@ and record made from it then says so. Leave it out for real boards.
 For bench/corpus/large, both commands also check large-sources.json, the licences and
 the SHA-256 of each input. The same checks apply to a copy that has large-sources.json.
 
+For bench/corpus/power, keep the full record of each public board in corpus.json.
+Both commands check the approved records and the SHA-256 of each input.
+
 `show` prints the manifest as a table.
 `check-large-classes` uses KiCad 10.0.9 to check the six large boards on temporary copies.
 `check-large-rules` also checks the rule scope, through drills, pads and rings.
@@ -206,6 +209,48 @@ def check_large_sources(root, files):
             item = project / name
             if item.is_symlink() or not item.is_file() or _sha256(item) != expected[name]:
                 raise ValueError(f"{item}: missing file or incorrect SHA-256")
+
+
+# Item 255. Each digest covers one complete board entry in corpus.json.
+# Check the public revision, license, ratings and original DRC before you add a digest.
+_POWER_SOURCE = "https://github.com/mjbots/moteus/tree/5d9c6693123a68a71894b2b1acdaa12868313307"
+_POWER_RECORDS = {
+    "hw/c1/moteus_c1.kicad_pcb": "8a7c3ba19995f7ce51c09a2254380121051f5bb4d4dd84ee991af2145116f3df",
+    "hw/r5/moteus_r5.kicad_pcb": "28b92f313a1483595044de188d224e43e72f9ad3c41f2fabfe3bb1745035c521",
+    "hw/x1/moteus_x1.kicad_pcb": "b6bbde72eeb9e0c5b009e7faea60e8bc56878221359abe97d9bc6318b7794ffd",
+}
+
+
+def _check_power_records(manifest):
+    boards = manifest["boards"]
+    if (manifest.get("source") != _POWER_SOURCE or manifest["synthetic"]
+            or sorted(b["file"] for b in boards) != sorted(_POWER_RECORDS)):
+        raise ValueError("The power corpus must list the approved source and all three public boards")
+    for board in boards:
+        data = json.dumps(board, sort_keys=True).encode("utf-8")
+        if hashlib.sha256(data).hexdigest() != _POWER_RECORDS[board["file"]]:
+            raise ValueError(f"{board['file']}: incomplete or changed power record")
+
+
+def _power_inputs(root, files, old):
+    folder = Path(root).resolve()
+    if (folder != Path(HERE).resolve().parent / "bench/corpus/power"
+            and not set(files).intersection(_POWER_RECORDS) and old.get("source") != _POWER_SOURCE):
+        return old
+    manifest = old or load(folder)
+    if not manifest or files != sorted(_POWER_RECORDS):
+        raise ValueError("The power corpus needs its manifest and all approved boards")
+    _check_power_records(manifest)
+    for board in manifest["boards"]:
+        # The approved entry fixes the paths and hashes. No project has a custom rule file.
+        rules = (folder / board["file"]).with_suffix(".kicad_dru")
+        if rules.exists() or rules.is_symlink():
+            raise ValueError(f"{rules}: unexpected power board rules")
+        for rel, digest in board["power"]["sha256"].items():
+            path = folder / rel
+            if path.resolve() != path or not path.is_file() or _sha256(path) != digest:
+                raise ValueError(f"{rel}: missing file or incorrect SHA-256")
+    return manifest
 
 
 def _dsn_board(text):
@@ -439,9 +484,9 @@ def check_large_classes(check_rules=False, root=None):
 def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=None):
     """The manifest of the folder root. synthetic, source and keep_pours (board names) default
     to what `old` (an earlier manifest) had; notes is {board: text}."""
-    old = old or {}
-    old_boards = {b.get("board"): b for b in old.get("boards", [])}
     files = find_boards(root)
+    old = _power_inputs(root, files, old or {})
+    old_boards = {b.get("board"): b for b in old.get("boards", [])}
     check_large_sources(root, files)
     boards = [scan_board(root, rel) for rel in files]
     names = [b["board"] for b in boards]
@@ -454,11 +499,13 @@ def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=No
     for b in boards:
         before = old_boards.get(b["board"], {})
         b["keep_pours"] = b["board"] in keep_pours if keep_pours is not None else bool(before.get("keep_pours"))
+        if "power" in before:
+            b["power"] = before["power"]
         note = (notes or {}).get(b["board"], before.get("note"))
         if note:
             b["note"] = note
-    return {"schema": SCHEMA, "synthetic": bool(old.get("synthetic")) if synthetic is None else bool(synthetic),
-            "source": old.get("source", "") if source is None else source, "boards": boards}
+    return check({"schema": SCHEMA, "synthetic": bool(old.get("synthetic")) if synthetic is None else bool(synthetic),
+                  "source": old.get("source", "") if source is None else source, "boards": boards})
 
 
 def inside_folder(rel):
@@ -486,6 +533,9 @@ def check(manifest):
         if b["board"] in seen:
             raise ValueError("the board %s is listed twice" % b["board"])
         seen.add(b["board"])
+    if manifest.get("source") == _POWER_SOURCE or any(
+            "power" in b or b["file"] in _POWER_RECORDS for b in manifest["boards"]):
+        _check_power_records(manifest)
     return manifest
 
 

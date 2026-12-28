@@ -157,6 +157,7 @@ const char* feature_text(RuleFeature feature) {
         case RuleFeature::None: return "";
         case RuleFeature::DiffPairStage: return "the differential pair stage of a plan";
         case RuleFeature::Teardrops: return "--add-teardrops";
+        case RuleFeature::SurfaceRouting: return "--route-surface";
         case RuleFeature::Channels: return "a channel without coupled_gap_um in the plan";
     }
     return "";
@@ -395,7 +396,11 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
         out.reason = "KiCad 10 has no such rule type";
         return out;
     }
-    const RuleStageCell& cell = row->cell(stage);
+    // Only the direct two-net job verifies the full contract against every custom
+    // minimum. Keep the ordinary stage table and its diagnostics unchanged.
+    constexpr Cell surface{"", "", "", "", RuleFeature::SurfaceRouting, "min"};
+    const RuleStageCell& cell = row->type == "creepage" && stage != RuleStage::Placement &&
+                                job.has(RuleFeature::SurfaceRouting) ? surface : row->cell(stage);
     const bool feature_on = cell.feature != RuleFeature::None && job.has(cell.feature);
     if (cell.applied.empty() && cell.feature_applied.empty()) {
         out.reason = "it does not use this type";

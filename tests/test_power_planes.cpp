@@ -1198,9 +1198,18 @@ TEST_CASE("power_planes: W3 edge cases (high-current auto-plane promotion, pcb-i
             "--threads", "1",
         }, o, e);
         INFO(e.str());
-        CHECK(rc == kExitOk);
         std::ifstream rf(rep_path);
         std::string rjson((std::istreambuf_iterator<char>(rf)), {});
+        const bool checked = rjson.find("\"refill_checked\": true") != std::string::npos;
+        if (checked) {
+            CHECK(rc == kExitOk);
+            CHECK_THAT(rjson, ContainsSubstring("\"connections_routed\": 2,"));
+        } else {
+            CHECK(rc == kExitPartial);
+            CHECK_THAT(e.str(), ContainsSubstring("Cannot verify the pour connections."));
+            CHECK_THAT(rjson, ContainsSubstring("\"refill_checked\": false"));
+            CHECK_THAT(rjson, ContainsSubstring("\"connections_routed\": 1,"));
+        }
         CHECK_THAT(rjson, ContainsSubstring("\"from\": \"S1-1\""));
         CHECK_THAT(rjson, ContainsSubstring("\"to\": \"S2-1\""));
         CHECK_THAT(rjson, ContainsSubstring("\"default_temp_rise_c\": 15.000"));

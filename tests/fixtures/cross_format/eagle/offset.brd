@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CC0-1.0. Independent four-layer EAGLE XML fixture. -->
+<eagle version="9.6.2">
+<drawing>
+<layers>
+<layer number="1" name="Top" color="4" fill="1" active="yes"/>
+<layer number="2" name="Route2" color="1" fill="3" active="yes"/>
+<layer number="3" name="Route3" color="2" fill="3" active="no"/>
+<layer number="15" name="Route15" color="6" fill="3" active="yes"/>
+<layer number="16" name="Bottom" color="1" fill="1" active="yes"/>
+<layer number="20" name="Dimension" color="15" fill="1"/>
+</layers>
+<board>
+<plain>
+<wire x1="0" y1="0" x2="20" y2="0" width="0" layer="20"/>
+<wire x1="20" y1="12" x2="20" y2="0" width="0" layer="20"/>
+<wire x1="0" y1="12" x2="0" y2="0" width="0" layer="20"/>
+<wire x1="20" y1="12" x2="0" y2="12" width="0" layer="20"/>
+</plain>
+<libraries>
+<library name="Local">
+<packages>
+<package name="OFFSET">
+<smd name="A" x="2" y="1" dx="1.2" dy="0.6" layer="1" rot="R90"/>
+<pad name="B" x="0" y="-1" drill="0.4" diameter="1" shape="round"/>
+</package>
+</packages>
+</library>
+</libraries>
+<classes>
+<class number="0" name="default" width="0" drill="0"/>
+</classes>
+<designrules name="Local">
+<param name="layerSetup" value="(1*2+15*16)"/>
+<param name="msWidth" value="8mil"/>
+<param name="mdWireWire" value="6mil"/>
+<param name="mdWirePad" value="0.18mm"/>
+<param name="mdSmdWire" value="0.2mm"/>
+<param name="mdWireVia" value="7mil"/>
+<param name="mdCopperDimension" value="0.5mm"/>
+</designrules>
+<elements>
+<element name="U1" library="Local" package="OFFSET" value="SAMPLE" x="5" y="5" rot="MR90"/>
+<element name="U2" library="Local" package="OFFSET" value="SAMPLE" x="13" y="5"/>
+</elements>
+<signals>
+<signal name="DATA">
+<contactref element="U1" pad="B"/>
+<contactref element="U2" pad="B"/>
+<wire x1="13" y1="4" x2="15" y2="4" width="0.254" layer="1"/>
+<via x="15" y="4" extent="1-2" drill="0.2" diameter="0.5"/>
+</signal>
+<signal name="GND">
+<contactref element="U1" pad="A"/>
+<contactref element="U2" pad="A"/>
+<polygon width="0.2" layer="16" isolate="0.25">
+<vertex x="1" y="1"/>
+<vertex x="19" y="1"/>
+<vertex x="19" y="11"/>
+<vertex x="1" y="11"/>
+</polygon>
+</signal>
+</signals>
+</board>
+</drawing>
+</eagle>

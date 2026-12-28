@@ -1116,7 +1116,7 @@ def _is_different_nets_condition(cond):
     )
 
 
-def custom_rule_floors(dru_path):
+def custom_rule_floors(dru_path, *, surface_board=None):
     """Router options for the KiCad custom rules (.kicad_dru) the DSN can't carry, and notes on
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
@@ -1126,12 +1126,17 @@ def custom_rule_floors(dru_path):
         options (largest wins).
     A rule restricted to some layers is applied on all of them (stricter, never looser).
     Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
+    required = [] if surface_board is None else ["--route-surface", "--pcb-in", surface_board]
     try:
         with open(dru_path, encoding="utf-8") as f:
             tree = sexpr_parse(f.read())
-    except OSError:
-        return [], []
+    except OSError as e:
+        if surface_board is not None and not isinstance(e, FileNotFoundError):
+            raise
+        return required, []
     except (ValueError, IndexError) as e:
+        if surface_board is not None:
+            raise
         return [], ["%s: can't read the custom rules (%s); none applied" % (os.path.basename(dru_path), e)]
     floors = {}   # (option, name) -> um
     board = {}    # option -> um
@@ -1149,6 +1154,10 @@ def custom_rule_floors(dru_path):
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
             if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
+                if surface_board is not None:
+                    # The executable reads this same rule file and checks every minimum.
+                    notes.append("rule '%s': the router checks the surface path" % name)
+                    continue
                 # A straight-line floor on every layer can exclude valid paths around slots.
                 # KiCad must still measure the actual surface path after session import.
                 notes.append("rule '%s': creepage uses a clearance floor. KiCad still checks creepage" % name)
@@ -1181,7 +1190,7 @@ def custom_rule_floors(dru_path):
             for tk, tn in targets:
                 opt = "--%s-%s-um" % (tk, "width" if kind == "track_width" else "clearance")
                 floors[(opt, tn)] = max(floors.get((opt, tn), 0.0), value)
-    args = []
+    args = required
     for opt in sorted(board):
         args += [opt, str(board[opt])]
     for (opt, tn) in sorted(floors):
@@ -1211,11 +1220,15 @@ def merge_board_options(args):
     return out
 
 
-def project_rules(board_path, notes=None):
+def project_rules(board_path, notes=None, *, surface_board=None):
     """Router options implied by the KiCad project's board design rules and custom rules.
     Custom rules that can't be translated are appended to `notes` (a list) when given."""
     stem = os.path.splitext(board_path)[0]
-    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru")
+    if surface_board is not None:
+        if not same_project_rules(board_path, surface_board):
+            raise ValueError("The surface check requires the same project and rule files.")
+        stem = os.path.splitext(surface_board)[0]
+    dru_args, dru_notes = custom_rule_floors(stem + ".kicad_dru", surface_board=surface_board)
     if notes is not None:
         notes.extend(dru_notes)
     args = _pro_rules(stem + ".kicad_pro")
@@ -2556,6 +2569,7 @@ KICAD_DEMO_ROOTS = (
     "/usr/share/kicad/demos",
     "/usr/local/share/kicad/demos",
     "C:/Program Files/KiCad/10.0/share/kicad/demos",
+    "/Library/Application Support/kicad/demos",
     "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos",
 )
 
@@ -2862,6 +2876,16 @@ def _infer_external_backend(kind, cmd):
     return "cpu"
 
 
+def diagnose_java_error(stderr):
+    """Give the Java versions for a jar that the user supplied directly."""
+    match = re.search(r"class file version (\d+)\.\d+.*?up to (\d+)\.\d+", stderr or "", re.DOTALL)
+    if match:
+        required, installed = (int(value) - 44 for value in match.groups())
+        if required > installed > 0:
+            return f"The jar requires Java {required}. The selected runtime is Java {installed}."
+    return None
+
+
 def _infer_external_shims(cmd):
     """Detect known wrapper shims from an external router command."""
     shims = []
@@ -3157,7 +3181,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     for stale in (ses, report, routed, gaps, run_file, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
-    rule_options = project_rules(board_path)
+    if "--route-surface" in router_args:
+        if router_kind(router) != "hyperroute" or "--pcb-in" in router_args:
+            raise ValueError("Use --route-surface with HyperRoute. The harness supplies --pcb-in.")
+        rule_options = project_rules(board_path, surface_board=stripped)
+    else:
+        rule_options = project_rules(board_path)
     kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
     output = routed if kind == "template-pcb" else ses
@@ -3219,6 +3248,10 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             )
         else:
             result["error"] = f"router exited with {code}"
+            if code > 0 and "-jar" in cmd:
+                java_error = diagnose_java_error(err)
+                if java_error:
+                    result["error"] += f": {java_error}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
         return result

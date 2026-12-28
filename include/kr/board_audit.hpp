@@ -30,6 +30,7 @@
 #include "kr/open_pin_audit.hpp"
 #include "kr/panel.hpp"
 #include "kr/tool_access_audit.hpp"
+#include "kr/regulator_feedback.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/pick_and_place_audit.hpp"
 #include "kr/passive_entry_audit.hpp"
@@ -53,6 +54,7 @@
 #include "kr/net_bounds.hpp"
 #include "kr/passive_ratings.hpp"
 #include "kr/pdn_impedance.hpp"
+#include "kr/pdn_cavity.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
@@ -635,6 +637,7 @@ struct BoardVerdictInput {
     int gap_rules_unknown = 0;   // Gap rules of the board without a result.
     int unread_custom_rules = 0;  // Custom rules refused by the audit's rule reader (plan item 383).
     bool fab_profile_condition_mismatch = false;  // A selected limit cannot apply to this board.
+    std::vector<std::string> fab_unverified_limits;  // Applicable checks without a confirmed service limit.
 };
 
 struct BoardVerdictReport {
@@ -725,9 +728,11 @@ struct BoardAuditOptions {
     std::optional<AssemblyVariantOptions> assembly_variant;
     std::optional<PickAndPlaceOptions> pick_and_place;
     std::optional<std::string> tool_access_json;
+    std::optional<std::string> regulator_feedback_json;
     const PartDataCache* vmin_part_cache = nullptr;
     std::optional<PassiveRatingOptions> passive_ratings;
     std::optional<PdnImpedanceOptions> pdn_impedance;
+    std::optional<PdnCavityRequest> pdn_cavity;
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
@@ -739,6 +744,7 @@ struct BoardAuditOptions {
     PassiveEntryProfile passive_entry{};
     ViaStubOptions via_stubs{};
     EmcAuditOptions emc{};
+    bool post_route = false;  // Preserve the router's verdict policy for its optional report.
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -788,9 +794,11 @@ struct BoardAuditReport {
     std::optional<AssemblyVariantReport> assembly_variant;
     std::optional<PickAndPlaceReport> pick_and_place;
     std::optional<ToolAccessReport> tool_access;
+    std::optional<FeedbackReport> regulator_feedback;
     std::vector<VminCaseSignoffResult> vmin_signoff;
     std::optional<PassiveRatingReport> passive_ratings;
     std::optional<PdnImpedanceReport> pdn_impedance;
+    std::optional<PdnCavityReport> pdn_cavity;
     SenseTapBoardAuditReport sense_tap_audit;
     std::optional<RuleCoverageReport> rule_coverage{};
     std::optional<PanelAuditReport> panel;

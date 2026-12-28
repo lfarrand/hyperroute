@@ -635,82 +635,34 @@ class SyntheticUnitTests(unittest.TestCase):
             self.assertNotIn("<script>", esc)
             self.assertNotIn("\x07", esc)
 
-    def test_mcp_stdio_protocol_ndjson_and_content_length_and_zero_network(self):
-        with tempfile.TemporaryDirectory() as td:
-            _write_synthetic_project(td)
-            proj = dq.DesignProject(td, run_hidden_fn=_fake_netlist_runner())
-            server = dq.StdioMcpServer(proj)
+    def test_cli_rejects_both_server_commands(self):
+        for cmd in ("serve-mcp", "serve"):
+            with self.subTest(cmd=cmd), redirect_stderr(io.StringIO()) as err, \
+                    mock.patch.object(dq, "DesignProject") as project:
+                self.assertEqual(dq.main(["--project", ".", cmd]), 64)
+                self.assertIn(cmd, err.getvalue())
+                project.assert_not_called()
 
-            def _block_network(*_args, **_kwargs):
-                raise AssertionError("Network access is strictly forbidden")
-
-            # Block all socket creation while running every MCP and CLI operation
-            with mock.patch.object(socket, "socket", side_effect=_block_network), \
-                 mock.patch.object(socket, "create_connection", side_effect=_block_network), \
-                 mock.patch.object(socket, "getaddrinfo", side_effect=_block_network):
-                requests = [
-                    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
-                    {"jsonrpc": "2.0", "method": "notifications/initialized"},
-                    {"jsonrpc": "2.0", "id": 2, "method": "ping"},
-                    {"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
-                    {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "read_schematic", "arguments": {"ref": "U1"}}},
-                    {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "read_pcb", "arguments": {"net": "CLK"}}},
-                    {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "query_design", "arguments": {"path": ["kicad_pcb", "zone"], "depth": 1}}},
-                    {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "get_checks", "arguments": {}}},
-                    {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "verify_claims", "arguments": {"claims": [{"type": "pcb_via", "net": "CLK", "layer": "B.Cu"}]}}},
-                    {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "board_summary_md", "arguments": {}}},
-                    {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "read_pcb", "arguments": {"bogus": 1}}},
-                    {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "no_such_tool", "arguments": {}}},
-                    {"jsonrpc": "2.0", "id": 12, "method": "unknown/method"},
-                ]
-                in_buf = io.BytesIO(b"".join((json.dumps(r) + "\n").encode("utf-8") for r in requests) + b"{bad json\n")
-                out_buf = io.BytesIO()
-                server.serve(in_buf, out_buf)
-
-            lines = [json.loads(line) for line in out_buf.getvalue().decode("utf-8").splitlines() if line.strip()]
-            # 12 requests with ids + 1 parse error = 13 responses (notification produces none)
-            self.assertEqual(len(lines), 13)
-            by_id = {m["id"]: m for m in lines if m.get("id") is not None}
-            self.assertEqual(by_id[1]["result"]["serverInfo"]["name"], dq.MCP_SERVER_NAME)
-            self.assertEqual(by_id[2]["result"], {})
-            tool_names = [t["name"] for t in by_id[3]["result"]["tools"]]
-            self.assertEqual(tool_names, [
-                "read_schematic", "read_pcb", "query_design", "get_checks", "verify_claims", "board_summary_md",
-            ])
-            self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in by_id[3]["result"]["tools"]))
-            self.assertEqual(by_id[4]["result"]["structuredContent"]["status"], "ok")
-            self.assertEqual(by_id[5]["result"]["structuredContent"]["net"], "/SubA/CLK")
-            self.assertEqual(by_id[6]["result"]["structuredContent"]["matched_total"], 2)
-            self.assertEqual(by_id[7]["result"]["structuredContent"]["verdict"], "not_run")
-            self.assertEqual(by_id[8]["result"]["structuredContent"]["summary"]["refuted"], 1)
-            self.assertIn("# Board summary:", by_id[9]["result"]["structuredContent"]["markdown"])
-            self.assertTrue(by_id[10]["result"]["isError"])
-            self.assertEqual(by_id[11]["error"]["code"], -32602)
-            self.assertEqual(by_id[12]["error"]["code"], -32601)
-            self.assertEqual(lines[-1]["error"]["code"], -32700)
-
-            # Content-Length framing support
-            body = json.dumps({"jsonrpc": "2.0", "id": 99, "method": "ping"}).encode("utf-8")
-            cl_in = io.BytesIO(f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body)
-            cl_out = io.BytesIO()
-            server.serve(cl_in, cl_out)
-            raw_out = cl_out.getvalue()
-            self.assertTrue(raw_out.startswith(b"Content-Length: "))
-            self.assertIn(b'"id":99', raw_out)
-
-    def test_cli_entry_points_and_strict_exit_codes(self):
+    @mock.patch.object(socket, "socket", side_effect=AssertionError("Unexpected socket"))
+    @mock.patch.object(socket, "create_connection", side_effect=AssertionError("Unexpected connection"))
+    @mock.patch.object(socket, "getaddrinfo", side_effect=AssertionError("Unexpected DNS lookup"))
+    def test_cli_entry_points_and_strict_exit_codes(self, *_network):
         with tempfile.TemporaryDirectory() as td:
             _write_synthetic_project(td)
             claims_file = os.path.join(td, "claims.json")
             with open(claims_file, "w", encoding="utf-8") as f:
                 json.dump([{"type": "part", "ref": "U1"}, {"type": "part", "ref": "NOPE"}], f)
 
-            # Verify CLI read_pcb, query_design, get_checks, verify_claims (--strict -> 2), board_summary_md --raw
             def _run_cli(argv):
                 out, err = io.StringIO(), io.StringIO()
                 with redirect_stdout(out), redirect_stderr(err):
                     rc = dq.main(argv)
                 return rc, out.getvalue(), err.getvalue()
+
+            with mock.patch.object(dq.kr, "run_hidden", _fake_netlist_runner()):
+                rc, out, _ = _run_cli(["--project", td, "read_schematic", "--ref", "U1"])
+                self.assertEqual(rc, 0)
+                self.assertEqual(json.loads(out)["component"]["ref"], "U1")
 
             rc, out, _ = _run_cli(["--project", td, "read_pcb"])
             self.assertEqual(rc, 0)
@@ -744,7 +696,12 @@ class SyntheticUnitTests(unittest.TestCase):
             rc, _, _ = _run_cli(["--project", os.path.join(td, "does_not_exist"), "read_pcb"])
             self.assertEqual(rc, 1)
 
-            # @FILE claims, {"claims": [...]} wrapper, JSON array --path, and read_schematic CLI
+            unknown = [{"type": "finding_id", "finding_id": "clearance"}]
+            rc, out, _ = _run_cli(["--project", td, "verify_claims", "--claims", json.dumps(unknown), "--strict"])
+            self.assertEqual(rc, 2)
+            self.assertEqual(json.loads(out)["summary"]["unknown"], 1)
+
+            # @FILE claims, {"claims": [...]} wrapper and JSON array --path
             wrapped = os.path.join(td, "wrapped.json")
             with open(wrapped, "w", encoding="utf-8") as f:
                 json.dump({"claims": [{"type": "part", "ref": "U1"}]}, f)
@@ -846,7 +803,7 @@ class SyntheticUnitTests(unittest.TestCase):
             self.assertIn("No explicit `(stackup ...)` table", md)
             self.assertTrue(proj.read_pcb(ref="NT1")["footprints"][0]["dnp"])
 
-    def test_detailed_checks_claims_cursors_and_mcp_error_paths(self):
+    def test_detailed_checks_claims_and_cursors(self):
         with tempfile.TemporaryDirectory() as td:
             _write_synthetic_project(td, stale_zone=True)
             # Standalone ERC with excluded item, error, warning, and ignored checks
@@ -950,25 +907,14 @@ class SyntheticUnitTests(unittest.TestCase):
             self.assertGreater(res["summary"]["refuted"], 0)
             self.assertGreater(res["summary"]["unknown"], 0)
 
-            # Malformed cursors and MCP protocol errors
+            # Malformed cursors
             for bad_cur in ("", "!!!not_base64!!!", dq.DesignProject._encode_cursor({"v": 99})):
                 with self.assertRaises(dq.DesignQueryError):
                     proj.query_design(path=["kicad_pcb"], cursor=bad_cur)
 
-            srv = dq.StdioMcpServer(proj)
-            self.assertEqual(srv.handle_message("bad")["error"]["code"], -32600)
-            self.assertEqual(srv.handle_message({"jsonrpc": "2.0", "id": 1})["error"]["code"], -32600)
-            self.assertEqual(srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "ping", "params": []})["error"]["code"], -32602)
-            self.assertIsNone(srv.handle_message({"jsonrpc": "2.0", "method": "unknown_notify"}))
-            # Bad Content-Length header (non-integer or negative) handled cleanly
-            for hdr in (b"Content-Length: nope\r\n\r\n", b"Content-Length: -5\r\n\r\n"):
-                out_cl = io.BytesIO()
-                srv.serve(io.BytesIO(hdr), out_cl)
-                self.assertIn(b"-32700", out_cl.getvalue())
-
 
 class LiveKiCadDemoTests(unittest.TestCase):
-    """Live KiCad 10.0.9 CLI and stdio MCP checks on pic_programmer and StickHub."""
+    """Live KiCad 10.0.9 CLI checks on pic_programmer and StickHub."""
 
     def _require_live_demos(self):
         require = os.environ.get("KR_REQUIRE_LIVE") == "1"
@@ -993,21 +939,16 @@ class LiveKiCadDemoTests(unittest.TestCase):
                 self.skipTest(msg)
         return pic, stick
 
-    def _run_mcp_session(self, board_path, messages):
-        payload = "".join(json.dumps(m) + "\n" for m in messages).encode("utf-8")
-        proc = subprocess.run(
-            [sys.executable, SCRIPT_PATH, "--project", board_path, "serve-mcp"],
-            input=payload,
-            capture_output=True,
-            timeout=90,
-            check=True,
-        )
-        return [json.loads(line) for line in proc.stdout.decode("utf-8").splitlines() if line.strip()]
+    def _cli_twice(self, board, *args):
+        cmd = [sys.executable, SCRIPT_PATH, "--project", board, *args]
+        first = subprocess.check_output(cmd, timeout=90)
+        self.assertEqual(first, subprocess.check_output(cmd, timeout=90), args)
+        return json.loads(first)
 
-    def test_live_pic_programmer_and_stickhub_cli_and_mcp(self):
+    def test_live_pic_programmer_and_stickhub_cli(self):
         pic_src, stick_src = self._require_live_demos()
 
-        with tempfile.TemporaryDirectory(prefix="hr_mcp_live_") as td:
+        with tempfile.TemporaryDirectory(prefix="hr_query_live_") as td:
             pic_dir = os.path.join(td, "pic_programmer")
             stick_dir = os.path.join(td, "stickhub")
             shutil.copytree(os.path.dirname(pic_src), pic_dir)
@@ -1019,31 +960,18 @@ class LiveKiCadDemoTests(unittest.TestCase):
             pic_pcb = os.path.join(pic_dir, "pic_programmer.kicad_pcb")
             stick_pcb = os.path.join(stick_dir, "StickHub.kicad_pcb")
 
-            # 1. CLI determinism and all 6 operations on pic_programmer (hierarchical schematic!)
+            # Check all six CLI operations twice on each project.
             for cmd in (
                 ["read_schematic"],
-                ["read_schematic", "--net", "CLOCK-RB6"],
                 ["read_pcb"],
                 ["read_pcb", "--ref", "U1"],
                 ["query_design", "--path", "kicad_pcb", "footprint", "--depth", "1", "--limit", "5"],
                 ["get_checks"],
                 ["board_summary_md"],
             ):
-                p1 = subprocess.run(
-                    [sys.executable, SCRIPT_PATH, "--project", pic_pcb, *cmd],
-                    capture_output=True, text=True, timeout=90, check=True,
-                )
-                p2 = subprocess.run(
-                    [sys.executable, SCRIPT_PATH, "--project", pic_pcb, *cmd],
-                    capture_output=True, text=True, timeout=90, check=True,
-                )
-                self.assertEqual(p1.stdout, p2.stdout, f"Non-deterministic CLI output for {cmd}")
+                self._cli_twice(pic_pcb, *cmd)
 
-            # Verify hierarchical leaf net resolution on live pic_programmer
-            sch_net = json.loads(subprocess.check_output(
-                [sys.executable, SCRIPT_PATH, "--project", pic_pcb, "read_schematic", "--net", "CLOCK-RB6"],
-                text=True, timeout=90,
-            ))
+            sch_net = self._cli_twice(pic_pcb, "read_schematic", "--net", "CLOCK-RB6")
             self.assertEqual(sch_net["status"], "ok")
             self.assertEqual(sch_net["net"], "/CLOCK-RB6")
             self.assertEqual(sch_net["resolution"], "unambiguous_leaf")
@@ -1057,10 +985,7 @@ class LiveKiCadDemoTests(unittest.TestCase):
                 {"claim_id": "bad_layer", "type": "pcb_layer", "layer": "In1.Cu"},
                 {"claim_id": "unk_find", "type": "finding_id", "finding_id": "clearance"},
             ]
-            pic_vc = json.loads(subprocess.check_output(
-                [sys.executable, SCRIPT_PATH, "--project", pic_pcb, "verify_claims", "--claims", json.dumps(pic_claims)],
-                text=True, timeout=90,
-            ))
+            pic_vc = self._cli_twice(pic_pcb, "verify_claims", "--claims", json.dumps(pic_claims))
             pic_by = {r["claim_id"]: r["status"] for r in pic_vc["results"]}
             self.assertEqual(pic_by["ok_sch"], "confirmed")
             self.assertEqual(pic_by["bad_pin"], "refuted")
@@ -1068,42 +993,30 @@ class LiveKiCadDemoTests(unittest.TestCase):
             self.assertEqual(pic_by["bad_layer"], "refuted")
             self.assertEqual(pic_by["unk_find"], "unknown")
 
-            # 2. Stdio JSON-RPC 2.0 MCP session on StickHub covering all 6 tools
-            mcp_msgs = [
-                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
-                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "read_schematic", "arguments": {}}},
-                {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "read_pcb", "arguments": {}}},
-                {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "query_design", "arguments": {"path": ["kicad_pcb", "zone"], "depth": 1, "limit": 5}}},
-                {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "get_checks", "arguments": {}}},
-                {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "verify_claims", "arguments": {"claims": [
-                    {"claim_id": "gnd_pour", "type": "pcb_pour", "net": "GND"},
-                    {"claim_id": "fake_part", "type": "part", "ref": "U9999"},
-                    {"claim_id": "unk_find", "type": "finding_id", "finding_id": "clearance"},
-                ]}}},
-                {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "board_summary_md", "arguments": {}}},
-            ]
-            run1 = self._run_mcp_session(stick_pcb, mcp_msgs)
-            run2 = self._run_mcp_session(stick_pcb, mcp_msgs)
-            self.assertEqual(run1, run2, "MCP stdio output must be byte-identical across runs")
-
-            by_id = {m["id"]: m["result"] for m in run1}
-            self.assertEqual(by_id[3]["structuredContent"]["status"], "ok")
-            self.assertGreater(by_id[3]["structuredContent"]["component_count"], 5)
-            pcb_ov = by_id[4]["structuredContent"]
+            sch = self._cli_twice(stick_pcb, "read_schematic")
+            self.assertEqual(sch["status"], "ok")
+            self.assertGreater(sch["component_count"], 5)
+            pcb_ov = self._cli_twice(stick_pcb, "read_pcb")
             self.assertEqual(pcb_ov["status"], "ok")
             self.assertTrue(pcb_ov["outline"]["complete"])
             self.assertGreater(pcb_ov["outline"]["width_mm"], 10.0)
             self.assertGreater(pcb_ov["counts"]["copper_zones"], 0)
-            self.assertGreater(by_id[5]["structuredContent"]["matched_total"], 0)
-            self.assertFalse(by_id[6]["structuredContent"]["ran"])
-            vc_by = {r["claim_id"]: r["status"] for r in by_id[7]["structuredContent"]["results"]}
+            zones = self._cli_twice(stick_pcb, "query_design", "--path", "kicad_pcb", "zone",
+                                    "--depth", "1", "--limit", "5")
+            self.assertGreater(zones["matched_total"], 0)
+            self.assertFalse(self._cli_twice(stick_pcb, "get_checks")["ran"])
+            claims = [
+                {"claim_id": "gnd_pour", "type": "pcb_pour", "net": "GND"},
+                {"claim_id": "fake_part", "type": "part", "ref": "U9999"},
+                {"claim_id": "unk_find", "type": "finding_id", "finding_id": "clearance"},
+            ]
+            vc = self._cli_twice(stick_pcb, "verify_claims", "--claims", json.dumps(claims))
+            vc_by = {r["claim_id"]: r["status"] for r in vc["results"]}
             self.assertEqual(vc_by["gnd_pour"], "confirmed")
             self.assertEqual(vc_by["fake_part"], "refuted")
             self.assertEqual(vc_by["unk_find"], "unknown")
-            self.assertIn("# Board summary: StickHub", by_id[8]["structuredContent"]["markdown"])
+            self.assertIn("# Board summary: StickHub", self._cli_twice(stick_pcb, "board_summary_md")["markdown"])
 
-            # 3. Verify strict byte-for-byte immutability of both project folders!
             self.assertEqual(_snapshot_tree(pic_dir), pic_before)
             self.assertEqual(_snapshot_tree(stick_dir), stick_before)
 

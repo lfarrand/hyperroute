@@ -4,6 +4,31 @@
 This page records what was built and why. Where a "Next" list below disagrees with the plan, the
 plan is right: speed and incremental routing now come before the remaining completion work.
 
+## Topology lock (item 500, 26 December 2026)
+
+The [native board API](USER_GUIDE.md#move-one-bend-with-a-topology-lock) can move one bend to increase clearance.
+It keeps the path on the same side of each obstacle. KiCad locks stay rigid.
+
+## Mask and paste openings (item 446, 26 December 2026)
+
+The [aperture check](USER_GUIDE.md#check-mask-and-paste-openings) compares each face of the board with the actual KiCad plots.
+It can find a change in shape when the pad center stays in the same position.
+
+## Differential pair names (item 447, 26 December 2026)
+
+The [pair check](USER_GUIDE.md#check-differential-pair-names) reports differences between HyperRoute and KiCad.
+KiCad can omit the gap check for a pair that HyperRoute accepts. The check preserves the original names and pair intent.
+
+## Schematic viewer (item 419, 26 December 2026)
+
+The [desktop viewer](USER_GUIDE.md#view-a-schematic) shows each use of a child sheet in the tree.
+The full sheet path identifies the instance. The viewer keeps a separate view for each path.
+
+## Local PCB workspace (items 415 and 416, 26 December 2026)
+
+The [desktop workspace](USER_GUIDE.md#edit-a-local-board) shows the board and its layers beside the document tools.
+The inspector and the board property controls use the same undo history. Item 417 will supply the upper 3D view.
+
 ## Copper density and layer symmetry (item 269, 25 December 2026)
 
 The [board audit](USER_GUIDE.md#review-copper-density-and-layer-symmetry) shows each copper layer after a zone refill.
@@ -27,6 +52,9 @@ and checks that still need KiCad.
 Item 349 added pin groups and bus counts to the input floorplan.
 The report keeps the groups that do not fit in the picture.
 The placer does not use the angles or crossings to move parts.
+
+Item 464 added [row guides](USER_GUIDE.md#check-a-row-of-parts) to the floorplan.
+The check measures the body of each part against its slot. A named vacancy keeps its pitch.
 
 ## Connector placement
 

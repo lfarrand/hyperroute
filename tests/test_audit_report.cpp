@@ -2058,6 +2058,19 @@ TEST_CASE("audit_report: a readable rule adds no refusal fields", "[audit_report
     CHECK(render_unified_audit_html(audit) == render_unified_audit_html(baseline));
 }
 
+TEST_CASE("audit_report: plated clearance distinguishes pads without UUIDs", "[audit_report][dru_rules]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20240108) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 0 "") (net 1 "SIG") (net 2 "OTHER")
+        (footprint "Test:Row" (layer "F.Cu") (at 5 5) (property "Reference" "U1")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "OTHER"))
+            (pad "2" thru_hole circle (at 0 5) (size 1 1) (drill 0.4) (layers "*.Cu") (net 2 "OTHER")))
+        (segment (start 5.85 3) (end 5.85 12) (width 0.2) (layer "F.Cu") (net 1))))");
+    UnifiedAuditOptions opt;
+    opt.raw_dru_text = R"dru((version 2)
+        (rule "Plated" (constraint clearance (min 0.5mm)) (condition "A.isPlated() && B.Type == 'track'")))dru";
+    CHECK(run_unified_board_audit(pcb, nullptr, opt).drc_violations == 1);
+}
+
 TEST_CASE("audit_report: an unread rule gives violations only where the part that was read is true",
           "[audit_report][unread_rules]") {
     // The tracks are 1.75 mm apart, so the rule fails if its condition is true.

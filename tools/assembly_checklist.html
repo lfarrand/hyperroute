@@ -1,0 +1,234 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Lee Farrand -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Manual assembly</title>
+<style>
+* { box-sizing:border-box }
+body { margin:auto; max-width:1440px; padding:clamp(12px,3vw,40px); font:16px/1.45 system-ui; color:#172e39 }
+header, nav, footer { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+h1 { font-size:1.5rem; margin:0 auto 0 0; overflow-wrap:anywhere }
+button, select { font:inherit; color:inherit; background:white; border:1px solid #93abb4; padding:7px 14px; border-radius:5px; cursor:pointer }
+button:disabled { color:#61757e; background:#edf2f4; cursor:default }
+button[aria-pressed=true] { background:#174959; color:white }
+button:enabled:hover, select:hover { border-color:#174959; box-shadow:inset 0 0 0 1px #174959 }
+main { display:grid; grid-template-columns:minmax(0,1fr) minmax(310px,35%); gap:24px; margin:18px 0 }
+nav { margin-bottom:12px }
+#sideNote { color:#49626b }
+svg { display:block; width:100%; aspect-ratio:900/560; background:#edf4f5; border-radius:6px }
+#footprints > g { color:#327078; cursor:pointer }
+#footprints > g > rect:first-child { fill:#32707812; stroke:#327078; stroke-width:1 }
+#footprints > g.active > rect:first-child { fill:#ffdf91; stroke:#9b4700; stroke-width:3 }
+.other-layer { fill-opacity:0.15; stroke:currentColor; stroke-dasharray:3 2 }
+.pin { display:none; fill:#a12448; stroke:white; stroke-width:1.4; pointer-events:none }
+.active .pin { display:block }
+#selected { margin:10px 0; overflow-wrap:anywhere }
+#count { font-weight:650 }
+progress { display:block; width:100%; margin:8px 0 12px; accent-color:#176c61 }
+#list { max-height:58vh; overflow:auto }
+.row { display:flex; align-items:center; border-top:1px solid #d5e0e4; gap:8px; padding:4px }
+.row.active { background:#fff1ce; box-shadow:inset 4px 0 #9b4700 }
+.row button { background:transparent; border-color:transparent; text-align:left; flex:1; padding:6px; overflow-wrap:anywhere }
+.row small { float:right; margin-left:10px }
+input[type=checkbox] { accent-color:#176c61; width:22px; height:22px; margin:8px }
+#notice { overflow-wrap:anywhere }
+@media(max-width:800px) { main { grid-template-columns:100%; gap:8px } #list { max-height:36vh } }
+</style>
+<header>
+  <h1 id="heading">Manual assembly</h1>
+  <label>Board copy <select id="copy" autocomplete="off"><option value="">Select a copy</option></select></label>
+</header>
+<main>
+  <section>
+    <nav aria-label="Board side">
+      <button id="Front">Front</button><button id="Back">Back</button>
+      <button id="zoom" aria-pressed="false">Zoom to part</button>
+      <span id="sideNote"></span>
+    </nav>
+    <svg id="view" viewBox="0 0 900 560" aria-label="Footprints">
+      <g id="board"><!--outline--><g id="footprints"><!--footprints--></g></g>
+    </svg>
+    <p id="selected" aria-live="polite"></p>
+  </section>
+  <section>
+    <div id="count" aria-live="polite"></div>
+    <progress id="progress" aria-label="Parts installed"></progress>
+    <div id="list"></div>
+  </section>
+</main>
+<footer>
+  <button id="save" disabled>Save JSON</button><button id="load" disabled>Restore JSON</button>
+  <input id="file" type="file" accept=".json" hidden>
+  <span id="notice" role="status">Select the ID on the physical board.</span>
+</footer>
+<noscript>Enable JavaScript to use the checklist.</noscript>
+<script>
+"use strict";
+const data = /*assembly*/;
+const byId = id => document.getElementById(id);
+const copy = byId("copy");
+const parts = data.parts;
+byId("heading").textContent = data.design + " / " + (data.variant ? "Variant " + data.variant : "Base assembly");
+for (const id of data.copies) copy.add(new Option(id, id));
+copy.value = "";
+
+const zoom = byId("zoom");
+let selected;
+function frame() {
+  const view = byId("view");
+  zoom.disabled = !selected;
+  if (!selected || zoom.getAttribute("aria-pressed") === "false") {
+    view.setAttribute("viewBox", "0 0 900 560");
+    return;
+  }
+  const box = selected.shape.getBBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const cx = selected.side === "Back" ? 900 - x : x;
+  const size = Math.max(80, box.width * 2, box.height * 2);
+  view.setAttribute("viewBox", [cx - size / 2, y - size / 2, size, size].join(" "));
+}
+zoom.onclick = () => {
+  zoom.setAttribute("aria-pressed", zoom.getAttribute("aria-pressed") === "false");
+  frame();
+};
+
+function show(side, part = parts.find(p => p.side === side)) {
+  selected = part;
+  for (const name of ["Front", "Back"]) byId(name).setAttribute("aria-pressed", name === side);
+  byId("board").setAttribute("transform", side === "Back" ? "translate(900 0) scale(-1 1)" : "");
+  byId("sideNote").textContent = side === "Back" ? "View from the back" : "View from the front";
+  for (const p of parts) {
+    p.shape.style.display = p.side === side ? "" : "none";
+    p.shape.classList.toggle("active", p === part);
+    p.row.classList.toggle("active", p === part);
+  }
+  if (part) byId("footprints").append(part.shape);
+  frame();
+  byId("selected").textContent = part
+    ? [part.reference, part.value, part.package, part.mpn, part.side, part.angle + "°",
+       part.pin ? "Red dot at pad " + part.pin : "No pad 1 or A1",
+       part.shape.querySelector(".other-layer") ? "Dashed pads have no copper on this side" : ""].filter(Boolean).join(" · ")
+    : "No parts to install on this side.";
+}
+
+// Keep unsaved marks in this tab if the browser does not permit file storage.
+const unsaved = new Map();
+let key = "", marks = new Set();
+const valid = new Set(parts.map(p => p.mark));
+function resume(text, scope) {
+  const record = JSON.parse(text);
+  if (record?.key !== scope || !Array.isArray(record.marks) ||
+      record.marks.some(m => typeof m !== "string" || !/^[a-f0-9]{64}$/.test(m))) {
+    throw Error("Check the file, design, variant and board copy.");
+  }
+  return new Set(record.marks.filter(m => valid.has(m)));
+}
+
+function refresh() {
+  for (const p of parts) {
+    p.box.disabled = !key;
+    p.box.checked = marks.has(p.mark);
+  }
+  byId("progress").max = parts.length || 1;
+  byId("progress").value = marks.size;
+  byId("count").textContent = marks.size + " of " + parts.length + " installed · " + data.omitted + " omitted";
+  byId("save").disabled = byId("load").disabled = !key;
+}
+
+function snapshot() {
+  return JSON.stringify({key, marks: [...marks]});
+}
+
+function save(message) {
+  refresh();
+  try {
+    localStorage.setItem(key, snapshot());
+    unsaved.delete(key);
+    byId("notice").textContent = message;
+  } catch (error) {
+    unsaved.set(key, marks);
+    byId("notice").textContent = "Browser save failed. Use Save JSON. " + error.message;
+  }
+}
+
+function openCopy() {
+  // Clear the previous board even if the browser refuses storage or the record is bad.
+  key = copy.value ? JSON.stringify(["HyperRoute assembly 1", data.design, data.variant, copy.value]) : "";
+  marks = unsaved.get(key) || new Set();
+  refresh();
+  byId("notice").textContent = "Select the ID on the physical board.";
+  if (!key) return;
+  if (unsaved.has(key)) {
+    byId("notice").textContent = "This tab has unsaved marks. Use Save JSON.";
+    return;
+  }
+  try {
+    const text = localStorage.getItem(key);
+    if (text !== null) {
+      marks = resume(text, key);
+      save("Progress for " + copy.value + " is open. Check all unmarked parts.");
+    } else {
+      byId("notice").textContent = "Use Save JSON for a backup of " + copy.value + ".";
+    }
+  } catch (error) {
+    byId("notice").textContent = "Cannot read browser data. Use a JSON backup. " + error.message;
+  }
+}
+
+for (const p of parts) {
+  p.shape = byId(p.id);
+  p.row = document.createElement("div");
+  p.row.className = "row";
+  p.box = document.createElement("input");
+  p.box.type = "checkbox";
+  p.box.setAttribute("aria-label", "Installed " + p.reference);
+  p.box.onchange = () => {
+    show(p.side, p);
+    if (p.box.checked) marks.add(p.mark);
+    else marks.delete(p.mark);
+    save("Progress for " + copy.value + " is in this browser.");
+  };
+  const button = document.createElement("button");
+  const side = document.createElement("small");
+  side.textContent = p.side;
+  button.append(side, p.reference + "  " + p.value);
+  button.onclick = () => show(p.side, p);
+  p.shape.onclick = () => {
+    show(p.side, p);
+    button.scrollIntoView({block:"nearest"});
+  };
+  p.row.append(p.box, button);
+  byId("list").append(p.row);
+}
+copy.onchange = openCopy;
+for (const name of ["Front", "Back"]) byId(name).onclick = () => show(name);
+byId("save").onclick = () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([snapshot()], {type:"application/json"}));
+  link.download = data.design + "-" + copy.value + ".json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+byId("load").onclick = () => byId("file").click();
+byId("file").onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  const scope = key;
+  try {
+    const restored = resume(await file.text(), scope);
+    if (key !== scope) return;
+    if (marks.size && !confirm("Replace progress for " + copy.value + " with this backup?")) return;
+    marks = restored;
+    save("Backup open. Check all unmarked parts.");
+  } catch (error) {
+    byId("notice").textContent = "Cannot restore progress. " + error.message;
+  }
+};
+show(parts[0]?.side || "Front");
+openCopy();
+</script>
+</html>

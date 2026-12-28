@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "gui_app.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+namespace {
+
+// Exercise the real child windows and input queue with the built-in font, without a display.
+struct Workspace {
+    ImGuiContext* context = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    kr::GuiApp app;
+
+    Workspace() {
+        io.IniFilename = nullptr;
+        io.DisplaySize = {1440, 920};
+        io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+        app.initialize({}, {}, false);
+        app.set_app_mode(kr::GuiAppMode::AllOptions);
+    }
+    ~Workspace() { ImGui::DestroyContext(context); }
+
+    void frame() {
+        app.sync_theme();
+        ImGui::NewFrame();
+        app.render_frame();
+        ImGui::Render();
+    }
+    void click(float x, float y) {
+        io.AddMousePosEvent(x, y);
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        io.AddMouseButtonEvent(0, false);
+        frame();
+        frame();
+    }
+    void wheel(float x, float y, float amount) {
+        io.AddMousePosEvent(x, y);
+        frame();
+        io.AddMouseWheelEvent(0, amount);
+        frame();
+        frame();
+    }
+};
+
+TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {
+    app.set_theme_mode(GENERATE(kr::GuiThemeMode::Dark, kr::GuiThemeMode::Light));
+    frame();
+    click(60, 96);  // Local board
+    const auto& view = app.pcb();
+    wheel(1300, 150, -1);
+    CHECK(view.layers().empty());
+    click(60, 120);  // Board path
+    io.AddInputCharactersUTF8("native-front.kicad_pcb");
+    frame();
+    click(96, 148);  // Open
+    REQUIRE(view.layers().size() == 3);
+    const auto scale = view.camera().scale;
+    // The top left of the canvas is (262, 245) with this viewport and font.
+    const auto pad = view.camera().screen({10500, 9000});
+    click(262 + static_cast<float>(pad.x), 245 + static_cast<float>(pad.y));
+    REQUIRE(view.selected());
+    CHECK(view.selected()->kind == kr::GuiPcbKind::Pad);
+    CHECK(view.selected()->index == 1);
+    wheel(1300, 150, -1);  // Layer rows
+    CHECK(view.active() == 1);
+    CHECK(view.camera().scale == scale);
+    wheel(1300, 70, -1);  // Layer header
+    CHECK(view.active() == 2);
+    wheel(700, 100, 1);   // Reserved 3D pane
+    wheel(1300, 500, 1);  // Inspector
+    wheel(100, 500, 1);   // Tools
+    CHECK(view.active() == 2);
+    CHECK(view.camera().scale == scale);
+    wheel(700, 450, 1);   // 2D
+    CHECK(view.active() == 2);
+    CHECK(view.camera().scale > scale);
+    click(1166, 108);     // Front copper check box
+    CHECK_FALSE(view.visible(0));
+    CHECK_FALSE(view.selected());
+    CHECK(view.active() == 2);
+}
+
+TEST_CASE_METHOD(Workspace, "The PCB inspector cancels on hide and shares Undo and Redo", "[gui_workspace][item416]") {
+    frame();
+    click(60, 96);
+    click(60, 120);
+    io.AddInputCharactersUTF8("position.kicad_pcb");
+    frame();
+    click(96, 148);
+    const auto& view = app.pcb();
+    REQUIRE(view.board().footprints.size() == 2);
+    const auto preview = [&] {
+        const auto pad = view.camera().screen({15345.67, 9115});
+        click(262 + static_cast<float>(pad.x), 245 + static_cast<float>(pad.y));
+        REQUIRE(view.selected());
+        REQUIRE(view.selected()->kind == kr::GuiPcbKind::Pad);
+        click(1350, 500);
+        io.AddInputCharactersUTF8("A");
+        frame();
+        click(1200, 521);
+        REQUIRE(view.value_pending());
+        CHECK(view.board().footprints.front().value == "10k");
+    };
+    preview();
+    click(1174, 115);
+    CHECK_FALSE(view.value_pending());
+    CHECK_FALSE(view.selected());
+    click(1174, 115);
+    preview();
+    click(1185, 517);  // Accept
+    REQUIRE_FALSE(view.value_pending());
+    REQUIRE(view.board().footprints.front().value == "10kA");
+    click(30, 218);  // Undo
+    CHECK(view.board().footprints.front().value == "10k");
+    click(80, 218);  // Redo
+    CHECK(view.board().footprints.front().value == "10kA");
+    click(60, 270);  // Discard edits and reload
+    CHECK_FALSE(view.selected());
+    CHECK(view.board().footprints.front().value == "10k");
+}
+
+}  // namespace

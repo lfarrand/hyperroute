@@ -26,7 +26,7 @@ constexpr std::size_t kRuleStageCount = 3;
 const char* rule_stage_name(RuleStage stage);
 
 // A part of a stage that runs only when the user asks for it.
-enum class RuleFeature { None, DiffPairStage, Teardrops, Channels };
+enum class RuleFeature { None, DiffPairStage, Teardrops, Channels, SurfaceRouting };
 
 // What one stage does with one rule type. Lists use spaces between the words. An empty cell
 // means that the stage does not use the type.

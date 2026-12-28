@@ -1,0 +1,53 @@
+Note: No compatibility mode selected!
+
+
+Circuit: * hyperroute pdn step
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+p1                                         3.3
+p3                                         3.3
+p4                                         3.3
+p5                                         3.3
+p6                                         3.3
+p7                                         3.3
+p8                                         3.3
+p9                                         3.3
+p10                                        3.3
+p11                                        3.3
+p12                                        3.3
+p13                                        3.3
+p14                                        3.3
+p15                                        3.3
+p16                                        3.3
+p17                                        3.3
+p2                                         3.3
+rsrc                                       3.3
+lsrc                                       3.3
+r1                                         3.3
+l1                                         3.3
+lx1#branch                                   0
+lxsrc#branch                       1.93268e-12
+l8#branch                          1.93268e-12
+l7#branch                          1.93268e-12
+l6#branch                          1.93268e-12
+l5#branch                          1.98952e-12
+l4#branch                          1.98952e-12
+l3#branch                          1.93268e-12
+l2#branch                          1.93268e-12
+l1#branch                                    0
+vsrc#branch                        1.93268e-12
+
+ Reference value :  2.58697e-07
+No. of Data Rows : 74018
+
+  Measurements for Transient Analysis
+
+low                 =  2.808016e+00 at=  6.011740e-10
+high                =  3.837265e+00 at=  6.431250e-08

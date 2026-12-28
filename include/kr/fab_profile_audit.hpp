@@ -343,8 +343,12 @@ struct FabProfileAuditReport {
     bool copper_mismatch = false;
     bool drill_mismatch = false;
     bool copper_assumed = true;  // no complete stackup in a board or a Gerber package
+    // Native comparisons for which the reference value cannot verify the selected service.
+    std::vector<std::string> unverified_board_limits;
     bool condition_mismatch() const { return layer_mismatch || copper_mismatch || drill_mismatch; }
-    bool hard_limits_passed() const { return !condition_mismatch() && hard_limit_findings.empty(); }
+    bool hard_limits_passed() const {
+        return !condition_mismatch() && unverified_board_limits.empty() && hard_limit_findings.empty();
+    }
     // Confirmed hard-limit findings that change the verdict with --fab-profile (plan item 373).
     int board_limit_failures() const;
     // Limits that the audit did not compare with any object.

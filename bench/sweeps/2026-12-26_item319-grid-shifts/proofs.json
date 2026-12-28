@@ -1,0 +1,775 @@
+{
+  "cli": "10.0.9",
+  "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1",
+  "proofs": [
+    {
+      "board": "StickHub",
+      "edge": 4,
+      "net": "+1V8",
+      "ends": "Pad 25 [+1V8] of U1 on B.Cu <-> Pad 28 [+1V8] of U1 on B.Cu",
+      "mode": "routed",
+      "source_sha256": "728427c6f84cf380840d38ed51c3bd9d9df64c1f133c25136489c64d0367e30d",
+      "shifts": {
+        "x": {
+          "segments": 31,
+          "vias": 0,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 4,
+          "opens_after": 2,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 94,
+          "violations_after": 94,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 31,
+          "vias": 0,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 4,
+          "opens_after": 2,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 94,
+          "violations_after": 94,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "glasgow_revC",
+      "edge": 8,
+      "net": "/IO_Banks/U4",
+      "ends": "Pad 1 [/IO_Banks/U4] of R22 on F.Cu <-> Pad D9 [/IO_Banks/U4] of U30 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "9ec549229f62b3a743aabb6b5f669f327e2e49c8940c14837004c793d673c0ac",
+      "shifts": {
+        "y": {
+          "segments": 300,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 72,
+          "opens_after": 71,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 335,
+          "violations_after": 335,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": 43,
+      "net": "/fpga_adc/lvds_rx4_7_N",
+      "ends": "Pad G14 [/fpga_adc/lvds_rx4_7_N] of IC1 on F.Cu <-> Pad J4 [/fpga_adc/lvds_rx4_7_N] of U3 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "131b440bbf15605837438134766caf101ba6414ca314f564ba60f0e7b47732cf",
+      "shifts": {
+        "x": {
+          "segments": 508,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 208,
+          "opens_after": 207,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 8,
+          "violations_after": 8,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "edge": 55,
+      "net": "/fpga_adc/lvds_rx1_12_P",
+      "ends": "Pad L11 [/fpga_adc/lvds_rx1_12_P] of IC1 on F.Cu <-> Pad G22 [/fpga_adc/lvds_rx1_12_P] of U3 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "131b440bbf15605837438134766caf101ba6414ca314f564ba60f0e7b47732cf",
+      "shifts": {
+        "y": {
+          "segments": 529,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 208,
+          "opens_after": 207,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 8,
+          "violations_after": 8,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 530,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 208,
+          "opens_after": 207,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 8,
+          "violations_after": 8,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": 14,
+      "net": "/sheetHyperRAM/RAM_VDD",
+      "ends": "Pad K8 [/sheetHyperRAM/RAM_VDD] of U4 on F.Cu <-> Pad G7 [/sheetHyperRAM/RAM_VDD] of U4 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "79c39e5bebf2b72d42f273056fbda58a4f4464c96f7b7a4fce9fbf2d3603f211",
+      "shifts": {
+        "x": {
+          "segments": 36,
+          "vias": 1,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 193,
+          "opens_after": 192,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 363,
+          "violations_after": 363,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": 130,
+      "net": "P2.5V",
+      "ends": "Pad 1 [P2.5V] of C49 on B.Cu <-> Pad 1 [P2.5V] of C55 on B.Cu",
+      "mode": "bare",
+      "source_sha256": "b90d6e6a854c5d0e5a91a664048b92e0bea19116668650f6aa630d7ab9479ad8",
+      "shifts": {
+        "x": {
+          "segments": 25,
+          "vias": 0,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": null,
+          "opens_after": null,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 363,
+          "violations_after": 363,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 25,
+          "vias": 0,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": null,
+          "opens_after": null,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 363,
+          "violations_after": 363,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "edge": 183,
+      "net": "SPI_CONFIG_SCK",
+      "ends": "Pad 6 [SPI_CONFIG_SCK] of U6 on F.Cu <-> Pad 1 [SPI_CONFIG_SCK] of R31 on B.Cu",
+      "mode": "routed",
+      "source_sha256": "79c39e5bebf2b72d42f273056fbda58a4f4464c96f7b7a4fce9fbf2d3603f211",
+      "shifts": {
+        "y": {
+          "segments": 5,
+          "vias": 1,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 193,
+          "opens_after": 192,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 363,
+          "violations_after": 363,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 5,
+          "vias": 1,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 193,
+          "opens_after": 192,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 363,
+          "violations_after": 363,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 13,
+      "net": "FPDI_D0-",
+      "ends": "Pad B16 [FPDI_D0-] of U1 on F.Cu <-> Pad 1 [FPDI_D0-] of C43 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "xy": {
+          "segments": 46,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 15,
+      "net": "LED1",
+      "ends": "Pad 1 [LED1] of R42 on F.Cu <-> Pad C2 [LED1] of U1 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "xy": {
+          "segments": 137,
+          "vias": 3,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 36,
+      "net": "GN21",
+      "ends": "Pad D17 [GN21] of U1 on F.Cu <-> PTH pad 23 [GN21] of J2",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 441,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 442,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 442,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 46,
+      "net": "FPDI_SCL",
+      "ends": "Track [FPDI_SCL] on In1.Cu, length 0.3000 mm <-> Pad E12 [FPDI_SCL] of U1 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 120,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 119,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 119,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 49,
+      "net": "USB_FPGA_D-",
+      "ends": "Pad E15 [USB_FPGA_D-] of U1 on F.Cu <-> Pad F16 [USB_FPGA_D-] of U1 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 6,
+          "vias": 0,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 6,
+          "vias": 0,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 70,
+      "net": "SD_CLK",
+      "ends": "Pad H2 [SD_CLK] of U1 on F.Cu <-> Pad 13 [SD_CLK] of U9 on B.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 226,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 227,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 227,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 77,
+      "net": "SD_D0",
+      "ends": "Pad 24 [SD_D0] of U9 on B.Cu <-> Pad J3 [SD_D0] of U1 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 98,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 91,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 98,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 126,
+      "net": "SDRAM_nCAS",
+      "ends": "Pad T19 [SDRAM_nCAS] of U1 on F.Cu <-> Pad 17 [SDRAM_nCAS] of U2 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 237,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 243,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 273,
+          "vias": 2,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 133,
+      "net": "/flash/FPGA_INITN",
+      "ends": "Pad 2 [/flash/FPGA_INITN] of R33 on B.Cu <-> Pad V3 [/flash/FPGA_INITN] of U1 on F.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 47,
+          "vias": 1,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    },
+    {
+      "board": "ulx3s",
+      "edge": 134,
+      "net": "JTAG_TDO",
+      "ends": "Pad V4 [JTAG_TDO] of U1 on F.Cu <-> Pad 6 [JTAG_TDO] of U6 on B.Cu",
+      "mode": "routed",
+      "source_sha256": "b288b1f597987bb68bd1eaad5748351d03f308361fd4b8ba5b8453b658a1b89c",
+      "shifts": {
+        "x": {
+          "segments": 162,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "y": {
+          "segments": 161,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        },
+        "xy": {
+          "segments": 162,
+          "vias": 4,
+          "connected_before": false,
+          "connected_after": true,
+          "opens_before": 138,
+          "opens_after": 137,
+          "exact": {
+            "margin": [],
+            "rule": [],
+            "copper": []
+          },
+          "violations_before": 683,
+          "violations_after": 683,
+          "new_violations": [],
+          "accepted": true
+        }
+      },
+      "accepted": true
+    }
+  ],
+  "verified_connections": {
+    "bare": 1,
+    "routed": 16
+  }
+}

@@ -272,6 +272,25 @@ class _Pcbnew:
 
 
 class OfflineGraphicKeepouts(unittest.TestCase):
+    def test_noswig_jumper_mask_line_uses_board_expansion(self):
+        # Item 384. Both pads touch the line, so neither net can enter the opening.
+        for side in ("F", "B"):
+            for expansion, allowed in [(0.05, False), (0, False), (0.05, True)]:
+                with self.subTest(side=side, expansion=expansion, allowed=allowed):
+                    body = _nc_jumper_fp("RP1", 100, 98, side, (1, "A"), (2, "B"), allow_smb=allowed)
+                    board = _board_shell(["", "A", "B"], body, pad_mask=expansion)
+                    # Isolate the line from the change to via defaults in item 327.
+                    board = board.replace("(setup", "(setup (tenting (front yes) (back yes))")
+                    dsn = kr._noswig().export_dsn_text(board, "jumper.dsn")
+                    self.assertIn(f'"kr_graphic|copper|RP1|{side}.Cu"', dsn)
+                    masks = [line for line in dsn.splitlines() if "kr_graphic|mask|" in line]
+                    if allowed:
+                        self.assertEqual(masks, [])
+                    else:
+                        line, = masks
+                        self.assertIn(f'"kr_graphic|mask|RP1|{side}.Mask" (polygon {side}.Cu ', line)
+                        self.assertIn(f'(rule (clearance {expansion * 1000:g}))', line)
+
     def test_keepout_line_formatting_and_label_cleaning(self):
         self.assertEqual(kr._clean_label_part('R|1\n"A"'), "R_1_A_")
         pts = [(0, 0), (1000000, 0), (1000000, 500000)]
@@ -539,6 +558,44 @@ class NativeGraphicExport(unittest.TestCase):
             with open(target, encoding="utf-8") as f:
                 texts.append(f.read())
         return texts
+
+    def test_back_mask_line_expansion_and_bridge_permissions(self):
+        # After the -90 degree rotation the end cap reaches y = 100.2 mm.
+        # The edge of the foreign track is 25 or 75 um beyond the cap.
+        footprint = """(footprint "Synthetic:Mask" (layer "B.Cu") (at 100 98 -90)
+            (property "Reference" "J1" (at 0 -2) (layer "B.SilkS") (hide yes))
+            (attr smd {permission})
+            (fp_line (start 0 0) (end 2 0) (stroke (width 0.4) (type solid)) (layer "B.Mask"))
+            (pad "1" smd rect (at 0 0) (size 0.6 0.6) (layers "B.Cu") (net 1 "A")))"""
+        track_a = '(segment (start 99 99) (end 101 99) (width 0.2) (layer "B.Cu") (net 1))'
+        for y, board, local, extra, bridge in [
+            (100.325, "no", False, "", True),
+            (100.375, "no", False, "", False),
+            (100.325, "yes", False, "", False),
+            (100.325, "yes", False, track_a, True),
+            (100.325, "no", True, track_a, False),
+        ]:
+            with self.subTest(y=y, board=board, local=local, extra=extra), tempfile.TemporaryDirectory() as td:
+                body = footprint.format(permission="allow_soldermask_bridges" if local else "")
+                body += f'\n(segment (start 99 {y}) (end 101 {y}) (width 0.2) (layer "B.Cu") (net 2))'
+                src = os.path.join(td, "mask.kicad_pcb")
+                with open(src, "w", encoding="utf-8") as f:
+                    f.write(_board_shell(["", "A", "B"], body + "\n" + extra, allow_smb=board))
+                self.assertEqual(kr.drc(src)["violation_types"], {"solder_mask_bridge": 1} if bridge else {})
+                # prepare strips the tracks. Only the pad of net A remains at the opening.
+                for no_swig in (False, True):
+                    _, path = kr.prepare(src, os.path.join(td, str(no_swig)), reader=kr.BoardReader(no_swig))
+                    with open(path, encoding="utf-8") as f:
+                        masks = [line for line in f if "kr_graphic|mask|" in line]
+                    if local:
+                        self.assertEqual(masks, [])
+                    else:
+                        line, = masks
+                        self.assertIn('"kr_graphic|mask|J1|B.Mask|net=41" (polygon B.Cu ', line)
+                        self.assertIn("(rule (clearance 50))", line)
+                        coords = line.split("(polygon B.Cu 0 ", 1)[1].split(")", 1)[0].split()
+                        ys = [-float(v) for v in coords[1::2]]  # DSN uses um and positive Y up.
+                        self.assertEqual((min(ys), max(ys)), (97800, 100200))
 
     def test_adjacent_foreign_aperture_web_on_both_faces_and_exports(self):
         for side in ["F", "B"]:

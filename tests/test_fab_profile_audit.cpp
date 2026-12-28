@@ -906,7 +906,7 @@ TEST_CASE("fab_profile_audit: --inspect-gerber uses the profile that the user na
     };
     const auto check = [](const std::string& json, const std::string& id, const std::string& track_um) {
         CHECK_THAT(json, ContainsSubstring("\"profile\":{\"id\":\"" + id + "\""));
-        CHECK_THAT(json, ContainsSubstring("\"version\":\"2026-12-25.1\""));
+        CHECK_THAT(json, ContainsSubstring("\"version\":\"2026-12-26.1\""));
         CHECK_THAT(limits_json(json), ContainsSubstring("\"min_track_width\":" + track_um + ","));
         const auto eroded = json.find("\"eroded_connectivity\":{");
         REQUIRE(eroded != std::string::npos);
@@ -965,7 +965,7 @@ TEST_CASE("fab_profile_audit: each shipped limit lists dated evidence and its sc
         INFO(id);
         const auto p = kr::lookup_fab_capability_profile(id);
         REQUIRE(p);
-        CHECK(p->version == "2026-12-25.1");
+        CHECK(p->version == "2026-12-26.1");
         CHECK_FALSE(p->layer_scope.empty());
         kr::FabProfileAuditReport report;
         report.profile = *p;
@@ -976,7 +976,13 @@ TEST_CASE("fab_profile_audit: each shipped limit lists dated evidence and its sc
             CAPTURE(s.limit);
             CHECK(names.insert(s.limit).second);
             CHECK(s.page.starts_with("https://"));
-            CHECK(s.read_on == "2026-12-25");
+            const bool osh = id.starts_with("oshpark");
+            const bool price = s.limit.starts_with("small_via_");
+            const bool hdi = id == "jlcpcb_8l_hdi" && (s.limit == "min_track_width" || s.limit == "min_copper_spacing");
+            const bool inherited = osh && (s.limit == "min_pth_annular_ring" || s.limit.starts_with("pth_to_") ||
+                s.limit == "npth_to_copper" || s.limit == "via_to_via" || s.limit == "via_to_copper");
+            const bool reviewed = price || hdi || inherited || (osh && s.limit == "min_via_pad");
+            CHECK(s.read_on == (reviewed ? "2026-12-26" : "2026-12-25"));
             CHECK_FALSE(s.conditions.empty());
             CHECK_THAT(json, ContainsSubstring("\"" + s.limit + "\":{\"page\":\"" + s.page + "\""));
             if (s.limit != "via_protection" && s.limit != "min_plated_slot_length_ratio") {
@@ -985,9 +991,28 @@ TEST_CASE("fab_profile_audit: each shipped limit lists dated evidence and its sc
             if (s.limit == "min_plated_slot_length_ratio") {
                 CHECK_THAT(json, ContainsSubstring("\"limits_ratio\":{\"min_plated_slot_length_ratio\":"));
             }
-            if (id.starts_with("oshpark") && (s.limit == "min_pth_annular_ring" || s.limit == "pth_to_hole"))
-                CHECK_FALSE(s.confirmed);
-            if (id == "jlcpcb_8l_hdi" && s.limit == "min_track_width") CHECK_FALSE(s.confirmed);
+            if (price || hdi || inherited) CHECK_FALSE(s.confirmed);
+            if (hdi || inherited) CHECK_FALSE(p->limit_confirmed(s.limit));
+            if (price || inherited) CHECK_THAT(s.conditions, ContainsSubstring("74abc2bc8"));
+            if (price) CHECK_THAT(s.conditions, ContainsSubstring("Price estimate only"));
+            if (hdi) {
+                CHECK_THAT(s.conditions, ContainsSubstring("5b77f97ae") && ContainsSubstring("76.2 um"));
+            }
+            if (osh && (price || inherited)) {
+                CHECK(s.page.starts_with("https://docs.oshpark.com/"));
+                CHECK_THAT(s.conditions, ContainsSubstring(id == "oshpark_4l" ? "2026-standard-multilayer"
+                                                                              : "2026-standard-2layer"));
+            }
+            if (osh && s.limit == "min_via_pad") {
+                CHECK(s.confirmed);
+                CHECK(s.page.ends_with("/kicad-design-rules/"));
+                CHECK_THAT(s.conditions, ContainsSubstring(id == "oshpark_4l" ? "18 mil" : "20 mil"));
+            }
+            if (osh && (s.limit == "pth_to_hole" || s.limit == "via_to_via"))
+                CHECK_THAT(s.conditions, ContainsSubstring("recommends 127 um"));
+            if (id == "oshpark_4l" && (s.limit == "pth_to_copper_inner" || s.limit == "via_to_copper")) {
+                CHECK_THAT(s.conditions, ContainsSubstring("254 um from plated drills to inner copper"));
+            }
             if (!id.starts_with("oshpark") && id != "2026-standard-2layer" && id != "jlcpcb_2l_standard" &&
                 id != "jlcpcb_2l_2oz" && s.limit == "min_plated_slot_width") {
                 CHECK_FALSE(s.confirmed);
@@ -995,6 +1020,24 @@ TEST_CASE("fab_profile_audit: each shipped limit lists dated evidence and its sc
         }
         CHECK(names.contains("via_protection"));
         CHECK(names.size() == (id.starts_with("oshpark") ? 17 : 20));
+    }
+}
+
+TEST_CASE("fab_profile_audit: OSH Park minimum vias meet physical limits independently of price estimates",
+          "[fab_profile_audit][item263]") {
+    for (const int layers : {2, 4}) {
+        CAPTURE(layers);
+        const auto profile = kr::lookup_fab_capability_profile(layers == 2 ? "oshpark_2l" : "oshpark_4l");
+        REQUIRE(profile);
+        auto text = empty_board_text(layers);
+        const std::string pad = layers == 2 ? "0.508" : "0.4572";
+        text.insert(text.size() - 1, " (via (at 5 5) (size " + pad +
+                    ") (drill 0.254) (layers \"F.Cu\" \"B.Cu\") (net \"A\"))");
+        const auto report = kr::audit_board_fab_profile(kr::read_kicad_pcb(text), *profile);
+        CHECK(report.hard_limit_findings.empty());
+        const auto& prices = report.surcharge_findings;
+        REQUIRE(prices.size() == (layers == 2 ? 1u : 0u));
+        if (layers == 2) CHECK(prices.front().code == "small_via_surcharge");
     }
 }
 

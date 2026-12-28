@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <cmath>
@@ -14,6 +15,11 @@
 
 #include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/ses_writer.hpp"
+#include "fixtures.hpp"
+#include "route_checks.hpp"
+#include "router_surface.hpp"
 #include "kr/insulation.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -1401,4 +1407,251 @@ TEST_CASE("Insulation surface: review handback regressions (intermediate copper,
         CHECK_THAT(html, ContainsSubstring(R"(<polyline class="hr-w-path" data-rule-id="insulation.creepage-low")"));
         CHECK_THAT(html, ContainsSubstring("11.0000,8.0000 19.0000,8.0000"));
     }
+}
+
+namespace {
+const std::string barrier = R"((gr_rect (start 5 -4.5) (end 15 -3.5)
+    (stroke (width 0.1) (type solid)) (layer "Edge.Cuts")))";
+const std::string surface_values = R"("min_clearance_mm":0.5,"min_creepage_mm":5.5,"min_slot_width_mm":0.8)";
+const std::string surface_rule = R"((version 1)
+    (rule "HV" (condition "A.NetName == 'HV1'") (constraint creepage (min 5.5mm))))";
+
+std::string surface_pcb(const std::string& slot) {
+    return R"((kicad_pcb (version 20241229) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+      (net 0 "") (net 1 "HV1") (net 2 "LV")
+      (gr_rect (start 0 -10) (end 20 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+      (footprint "Test:Pad" (layer "F.Cu") (at 3 -2) (property "Reference" "J1")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "HV1")))
+      (footprint "Test:Pad" (layer "F.Cu") (at 10 -6) (property "Reference" "J2")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 2 "LV")))
+      (footprint "Test:Pad" (layer "F.Cu") (at 17 -2) (property "Reference" "J3")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "HV1")))
+    )" + slot + ")";
+}
+
+std::string surface_dsn(bool slot) {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "J1", 3000, 2000}, {"SMD1", "J2", 10000, 6000}, {"SMD1", "J3", 17000, 2000}};
+    s.nets = {{"HV1", {"J1-1", "J3-1"}}, {"LV", {"J2-1"}}};
+    if (slot) s.extra_structure = R"((keepout "" (polygon signal 0 5000 3500 15000 3500 15000 4500 5000 4500 5000 3500)))";
+    s.with_via = false;
+    return krtest::make_dsn(s);
+}
+
+std::string surface_session(const Board& b, const RouteResult& result) {
+    std::ostringstream out;
+    write_ses(out, b, result, "out.ses", "test.dsn");
+    return out.str();
+}
+}  // namespace
+
+TEST_CASE("The surface check accepts a front track only with a qualifying slot", "[item249][insulation]") {
+    const bool slot = GENERATE(false, true);
+    auto b = read_dsn(surface_dsn(slot));
+    const auto pcb = read_kicad_pcb(surface_pcb(slot ? barrier : ""));
+    const auto contract = parse_insulation_json(spec(record(fields + surface_values)));
+    RouterOptions opt;
+    opt.threads = 1;
+    const auto ordinary = route_board(b, opt);
+    REQUIRE(ordinary.connections_routed == 1);
+    auto radius = b;
+    radius.nets[0].clearance = 5500;
+    CHECK(route_board(radius, opt).connections_routed == 0);
+    detail::SurfaceRouting check(b, pcb, contract, {}, surface_rule, opt);
+    const auto result = route_board(b, opt);
+    CHECK(check.queries > 0);
+    CHECK((check.rejections == 0) == slot);
+    CHECK(result.connections_routed == (slot ? 1 : 0));
+    CHECK(krtest::copper_connected(b, result, 0) == slot);
+    CHECK(verify_routes(b, result, opt).empty());
+    if (!slot) {
+        CHECK(result.nets[0].wires.empty());
+        CHECK_THROWS_WITH(check.check_output(b, opt, result, surface_session(b, ordinary), pcb),
+                          ContainsSubstring("final copper"));
+    }
+    RouterOptions off;
+    off.threads = 4;
+    CHECK(surface_session(b, ordinary) == surface_session(b, route_board(b, off)));
+}
+
+TEST_CASE("Surface routing refuses incomplete records and unsafe copper", "[item249][insulation]") {
+    auto b = read_dsn(surface_dsn(true));
+    const auto pcb = read_kicad_pcb(surface_pcb(barrier));
+    const auto contract = parse_insulation_json(spec(record(fields + surface_values)));
+    RouterOptions opt;
+    CHECK_THROWS_WITH(detail::SurfaceRouting(b, pcb, parse_insulation_json(spec(record(fields + distances))), {}, "", opt),
+                      ContainsSubstring("minimum slot width"));
+    CHECK_THROWS_WITH(detail::SurfaceRouting(b, pcb, parse_insulation_json(spec(record(surface_values))), {}, "", opt),
+                      ContainsSubstring("audit"));
+    for (const std::string rule : {R"((rule "long" (constraint creepage (min 6mm))))",
+                                   R"((rule "bad" (constraint creepage (min x))))",
+                                   R"((rule "gap" (constraint clearance (max 2mm))))",
+                                   R"((rule "other" (constraint hole_clearance (min 1mm))))"}) {
+        CAPTURE(rule);
+        CHECK_THROWS_AS(detail::SurfaceRouting(b, pcb, contract, {}, rule, opt), std::invalid_argument);
+    }
+    CHECK_THROWS_WITH(detail::SurfaceRouting(b, read_kicad_pcb(surface_pcb(barrier + barrier)), contract, {}, "", opt),
+                      ContainsSubstring("surface"));
+    CHECK_THROWS_WITH(detail::SurfaceRouting(read_dsn(surface_dsn(false)), pcb, contract, {}, surface_rule, opt),
+                      ContainsSubstring("openings differ"));
+    auto narrow = contract;
+    narrow.pairs[0].record.min_slot_width_mm = 1.1;
+    RouterOptions narrow_opt;
+    detail::SurfaceRouting bridged(b, pcb, narrow, {}, surface_rule, narrow_opt);
+    CHECK(route_board(b, narrow_opt).connections_routed == 0);
+    CHECK(bridged.rejections > 0);
+    auto mismatch = b;
+    mismatch.pads[0].pin = "2";
+    CHECK_THROWS_WITH(detail::SurfaceRouting(mismatch, pcb, contract, {}, "", opt), ContainsSubstring("DSN pad"));
+    opt.min_clearance_um = 1000;
+    detail::SurfaceRouting check(b, pcb, contract, {},
+        surface_rule + R"((rule "air" (constraint clearance (min 2mm))))", opt);
+    CHECK(opt.min_clearance_um == 2000);
+    NetRoute path, other;
+    path.wires.push_back({0, 250, {{3000, 2000}, {17000, 2000}}});
+    REQUIRE(check.accepts(0, path, other));
+    other.wires.push_back({0, 250, {{3000, 5000}, {3500, 5000}}});
+    CHECK_FALSE(check.accepts(0, path, other));
+    other.wires.clear();
+    path.wires[0].pts.push_back({3000, 6000});
+    CHECK_FALSE(check.accepts(0, path, other));
+    path.wires[0].pts = {{3000, 3400}, {17000, 3400}};
+    CHECK_FALSE(check.accepts(0, path, other));
+    path.wires[0].layer = 1;
+    CHECK_FALSE(check.accepts(0, path, other));
+    CHECK(check.rejections == 4);
+    CHECK(check.queries == 5);
+}
+
+TEST_CASE("Surface routing checks the rule files before it writes a session", "[item249][insulation][cli]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "kr_insulation_item249";
+    fs::create_directories(dir);
+    const auto at = [&](const char* name) { return (dir / name).string(); };
+    std::ofstream(at("input.dsn")) << surface_dsn(false);
+    std::ofstream(at("input.kicad_pro")) << "{}";
+    std::ofstream(at("input.kicad_dru")) << surface_rule;
+    std::ofstream(at("board.kicad_pcb")) << surface_pcb("");
+    std::ofstream(at("board.kicad_pro")) << "{}";
+    std::ofstream(at("pair.json")) << spec(record(fields + surface_values));
+    std::ofstream(at("out.ses")) << "previous";
+    const auto read = [&](const char* name) {
+        std::ifstream input(at(name));
+        return std::string(std::istreambuf_iterator<char>(input), {});
+    };
+    std::ostringstream out, err;
+    std::vector<std::string> args{"--route-surface", "--input", at("input.dsn"), "--output", at("out.ses"),
+                                  "--pcb-in", at("board.kicad_pcb"), "--report", at("route.json")};
+    CHECK(run_cli(args, out, err) == kExitUsage);
+    args.insert(args.end(), {"--insulation-domains", at("pair.json")});
+    std::ofstream(at("board.kicad_dru")) << "(version 1)";
+    CHECK(run_cli(args, out, err) == kExitError);
+    CHECK_THAT(err.str(), ContainsSubstring("custom rules differ"));
+    CHECK(read("out.ses") == "previous");
+    std::ofstream(at("board.kicad_dru")) << surface_rule;
+    args.push_back("--checkpoint");
+    CHECK(run_cli(args, out, err) == kExitUsage);
+    CHECK(read("out.ses") == "previous");
+    args.pop_back();
+    args.push_back("--stop-on-ignored-rule");
+    const int code = run_cli(args, out, err);
+    INFO(err.str());
+    CHECK(code == kExitPartial);
+    const auto report = read("route.json");
+    CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 0"));
+    CHECK_THAT(report, ContainsSubstring("\"surface_queries\": 1"));
+    CHECK_THAT(report, ContainsSubstring("\"surface_rejections\": 1"));
+    CHECK(read("out.ses").find("(wire ") == std::string::npos);
+    fs::remove_all(dir);
+}
+
+TEST_CASE("Surface routing enforces project width on candidate and final copper", "[item249][insulation]") {
+    const auto b = read_dsn(surface_dsn(true));
+    const auto pcb = read_kicad_pcb(surface_pcb(barrier));
+    const auto contract = parse_insulation_json(spec(record(fields + surface_values)));
+    KiCadDesignRules rules;
+    rules.board_rules.min_track_width_um = 250;
+    RouterOptions opt;
+    detail::SurfaceRouting check(b, pcb, contract, rules, surface_rule, opt);
+    const auto result = route_board(b, opt);
+    REQUIRE(result.connections_routed == 1);
+    REQUIRE(krtest::copper_connected(b, result, 0));
+    REQUIRE(verify_routes(b, result, opt).empty());
+    rules.board_rules.min_clearance_um = 3400;
+    RouterOptions strong_opt;
+    detail::SurfaceRouting strong(b, pcb, contract, rules, surface_rule, strong_opt);
+    CHECK(strong_opt.min_clearance_um == 3400);
+    // The lower edge of the track is at 2600 um. The opposite pad starts at 5500 um.
+    NetRoute close;
+    close.wires.push_back({0, 250, {{3000, 2475}, {17000, 2475}}});
+    REQUIRE(check.accepts(0, close, {}));
+    CHECK_FALSE(strong.accepts(0, close, {}));
+
+    auto thin = result;
+    REQUIRE_FALSE(thin.nets[0].wires.empty());
+    thin.nets[0].wires[0].width = 200;
+    CHECK_FALSE(check.accepts(0, thin.nets[0], thin.nets[1]));
+    CHECK_FALSE(check.accepts(1, thin.nets[1], thin.nets[0]));
+    CHECK_THROWS_WITH(check.check_output(b, opt, result, surface_session(b, thin), pcb),
+                      ContainsSubstring("final copper"));
+    auto written = pcb;
+    auto& track = written.segments.emplace_back();
+    track.layer = "F.Cu";
+    track.net_name = "HV1";
+    track.width_um = 200;
+    CHECK_THROWS_WITH(check.check_output(b, opt, result, surface_session(b, result), written),
+                      ContainsSubstring("min_track_width"));
+}
+
+TEST_CASE("Direct surface routes require matching project files and legal track widths", "[item249][insulation][cli]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "kr_insulation_item249_project";
+    fs::create_directories(dir);
+    const auto at = [&](const char* name) { return (dir / name).string(); };
+    std::ofstream(at("input.dsn")) << surface_dsn(true);
+    std::ofstream(at("board.kicad_pcb")) << surface_pcb(barrier);
+    std::ofstream(at("pair.json")) << spec(record(fields + surface_values));
+    const auto project = [](const std::string& width, const std::string& air) {
+        return R"({"board":{"design_settings":{"rules":{"min_track_width":)" + width +
+               R"(,"min_clearance":)" + air + "}}}}";
+    };
+    const auto run = [&](bool active, int expected, const std::string& reason) {
+        fs::remove(at("out.ses"));
+        fs::remove(at("out.kicad_pcb"));
+        std::vector<std::string> args{"--input", at("input.dsn"), "--output", at("out.ses"),
+                                      "--pcb-in", at("board.kicad_pcb"), "--pcb-out", at("out.kicad_pcb")};
+        if (active) args.insert(args.end(), {"--route-surface", "--insulation-domains", at("pair.json")});
+        std::ostringstream out, err;
+        const int code = run_cli(args, out, err);
+        INFO(err.str());
+        REQUIRE(code == expected);
+        if (!reason.empty()) CHECK_THAT(err.str(), ContainsSubstring(reason));
+        CHECK(fs::exists(at("out.ses")) == (expected == kExitOk));
+        CHECK(fs::exists(at("out.kicad_pcb")) == (expected == kExitOk));
+    };
+    const auto limit = project("0.25", "0.1");
+    std::ofstream(at("board.kicad_pro")) << limit;
+    fs::remove(at("input.kicad_pro"));
+    run(true, kExitError, "input.kicad_pro");
+    std::ofstream(at("input.kicad_pro")) << project("0.25", "3.4");
+    run(true, kExitError, "project files differ");
+    for (const auto& width : {"0.3", R"("0.3")"}) {
+        const auto invalid = project(width, "0.1");
+        std::ofstream(at("board.kicad_pro")) << invalid;
+        std::ofstream(at("input.kicad_pro")) << invalid;
+        run(true, kExitError, "min_track_width");
+    }
+    for (const auto& invalid : {R"({"net_settings":{"classes":[{"name":"Default","clearance":"3.4"}]}})",
+                                R"({"board":{"design_settings":{"rules":{"min_groove_width":1.1}}}})"}) {
+        std::ofstream(at("board.kicad_pro")) << invalid;
+        std::ofstream(at("input.kicad_pro")) << invalid;
+        run(true, kExitError, "Cannot enforce project minimum");
+    }
+    std::ofstream(at("input.kicad_pro")) << limit;
+    std::ofstream(at("board.kicad_pro")) << limit;
+    run(true, kExitOk, "");
+    std::ofstream(at("input.kicad_pro")) << project("0.3", "3.4");
+    run(false, kExitOk, "");
+    fs::remove_all(dir);
 }

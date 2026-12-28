@@ -1075,3 +1075,144 @@ TEST_CASE("route_tidy CLI --route-tidy flag runs end-to-end and emits route_tidy
     REQUIRE(!ec);
     REQUIRE(!fs::exists(tmp));
 }
+
+TEST_CASE("route_tidy keeps branch ends in contact in each pass", "[route_tidy][item395]") {
+    const auto junction = GENERATE("middle", "side", "end");
+    CAPTURE(junction);
+    const bool middle = std::string(junction) == "middle";
+    const bool side = std::string(junction) == "side";
+    kr::Board b = make_tidy_board();
+    const int net = add_net(b, "BRANCH");
+    kr::RouteTidyOptions options;
+    options.run_straight_pad_entry = false;
+    kr::Vec2 start, finish, branch;
+    std::vector<kr::RoutedWire> wires;
+    std::vector<kr::RoutedVia> vias;
+
+    SECTION("straight pad entry") {
+        options.run_straight_pad_entry = true;
+        start = {2000, 3000};
+        finish = {10000, 5000};
+        add_rect_pad(b, net, "U2", "1", finish, 1600, 600);
+        wires.push_back({0, 200, {start, {7500, 3000}, {9250, 4750}}});
+        // Only the edges of the branch and the pad touch at x = 9200.
+        branch = middle ? kr::Vec2{8500, 4000} : side ? kr::Vec2{8500, 4150} : kr::Vec2{9100, 4750};
+    }
+    SECTION("jog removal") {
+        options.run_jog_removal = true;
+        start = {2000, 5000};
+        finish = {9000, 5000};
+        add_round_pad(b, net, "U2", "1", finish, 0, 300);
+        wires.push_back({0, 200, {start, {7000, 5000}, {7000, 5250}, {9000, 5250}}});
+        branch = middle ? kr::Vec2{8000, 5250} : side ? kr::Vec2{8000, 5400} : kr::Vec2{9000, 5400};
+    }
+    SECTION("via pair removal") {
+        options.run_via_pair_removal = true;
+        start = {2000, 5000};
+        finish = {10000, 5000};
+        add_round_pad(b, net, "U2", "1", finish, 0);
+        wires.push_back({0, 200, {start, {4000, 5000}}});
+        wires.push_back({1, 200, {{4000, 5000}, {8000, 5000}}});
+        wires.push_back({0, 200, {{8000, 5000}, finish}});
+        vias = {{0, {4000, 5000}}, {0, {8000, 5000}}};
+        branch = middle ? kr::Vec2{6000, 5000} : side ? kr::Vec2{6000, 5150} : kr::Vec2{4000, 5220};
+    }
+
+    // A second path keeps all pads connected even if the branch loses contact.
+    const kr::Vec2 third{branch.x, 9000};
+    add_round_pad(b, net, "U1", "1", start);
+    add_round_pad(b, net, "U3", "1", third);
+    const int layer = options.run_via_pair_removal ? 1 : 0;
+    wires.push_back({layer, 200, {third, branch}});
+    wires.push_back({1 - layer, 200, {start, {start.x, third.y}, third}});
+    kr::RouteResult r = init_result(b);
+    r.nets[0].wires = wires;
+    r.nets[0].vias = vias;
+    const auto opt = default_opt();
+    auto check_route = [&] {
+        REQUIRE(kr::verify_routes(b, r, opt).empty());
+        REQUIRE(krtest::copper_connected(b, r, net));
+        REQUIRE(krtest::dangling_track_ends(b, r, net).empty());
+    };
+    check_route();
+    const auto report = kr::run_route_tidy(b, r, opt, options);
+    check_route();
+    for (const auto& pass : report.passes) {
+        if (pass.enabled) CHECK(pass.candidates_tried > 0);
+    }
+}
+
+TEST_CASE("route_tidy compares individual open ends on a partial route", "[route_tidy][item395]") {
+    kr::Board b = make_tidy_board();
+    const int net = add_net(b, "PARTIAL");
+    add_round_pad(b, net, "U1", "1", {2000, 5000}, 0);
+    add_round_pad(b, net, "U2", "1", {8000, 5000}, 0);
+    auto before = init_result(b);
+    before.nets[0].wires.push_back({0, 200, {{2000, 5000}, {8000, 5000}}});
+    // The short track overlaps the long track at both ends. Only one end counts.
+    const bool reverse = GENERATE(false, true);
+    const kr::Vec2 a{4000, 5000}, z{4100, 5000};
+    before.nets[0].wires.push_back({0, 200, {reverse ? z : a, reverse ? a : z}});
+    auto after = before;
+    after.nets[0].wires.back().pts = {{5000, 5000}, {5000, 6000}};
+    for (const auto* route : {&before, &after}) {
+        REQUIRE(kr::verify_routes(b, *route, default_opt()).empty());
+        REQUIRE(krtest::copper_connected(b, *route, net));
+        REQUIRE(krtest::dangling_track_ends(b, *route, net).size() == 1);
+    }
+    CHECK(kr::route_tidy_connectivity_preserved(b, before, before, net));
+    CHECK_FALSE(kr::route_tidy_connectivity_preserved(b, before, after, net));
+}
+
+TEST_CASE("route_tidy checks track ends on the curve of an arc", "[route_tidy][item395][arc_fillets]") {
+    auto b = make_tidy_board();
+    const int net = add_net(b, "ARC");
+    add_round_pad(b, net, "U1", "1", {4000, 5000});
+    add_round_pad(b, net, "U2", "1", {8000, 5000});
+    add_round_pad(b, net, "U3", "1", {6000, 9000});
+
+    // The path on B.Cu keeps all pads connected if an end on F.Cu loses contact.
+    auto before = init_result(b);
+    before.nets[0].wires.push_back({1, 200, {{4000, 5000}, {4000, 9000}, {6000, 9000}, {8000, 9000}, {8000, 5000}}});
+    auto after = before;
+    auto& route = after.nets[0];
+    route.arcs.push_back({0, 200, {4000, 5000}, {6000, 7000}, {8000, 5000}});
+    route.wires.push_back({0, 200, {{6000, 9000}, {6000, 7000}}});
+    bool legal = true;
+    SECTION("the branch overlaps the curve by one micrometer") {
+        route.wires.back().pts.back().y = 7199;
+    }
+    SECTION("the edges touch without overlap") {
+        route.wires.back().pts.back().y = 7200;
+        legal = false;
+    }
+    SECTION("the branch crosses the arc but ends on its chord") {
+        route.wires.back().pts.back().y = 5000;
+        legal = false;
+    }
+    SECTION("the branch ends above the arc on a different layer") {
+        route.wires.back().layer = 1;
+        legal = false;
+    }
+    SECTION("the arc ends on two straight tracks") {
+        route.arcs[0] = {0, 200, {5000, 5000}, {6000, 6000}, {7000, 5000}};
+        route.wires.back().pts.back().y = 6000;
+        route.wires.push_back({0, 200, {{4000, 5000}, {5000, 5000}}});
+        route.wires.push_back({0, 200, {{7000, 5000}, {8000, 5000}}});
+    }
+    SECTION("only the end of the arc is open") {
+        route.wires.pop_back();
+        route.arcs[0].end = {7400, 5000};
+        legal = false;
+    }
+    SECTION("two arcs meet at the branch") {
+        route.arcs[0] = {0, 200, {4000, 5000}, {4400, 6200}, {6000, 7000}};
+        route.arcs.push_back({0, 200, {6000, 7000}, {7600, 6200}, {8000, 5000}});
+    }
+
+    for (const auto* state : {&before, &after}) {
+        REQUIRE(kr::verify_routes(b, *state, default_opt()).empty());
+        REQUIRE(krtest::copper_connected(b, *state, net));
+    }
+    CHECK(kr::route_tidy_connectivity_preserved(b, before, after, net) == legal);
+}

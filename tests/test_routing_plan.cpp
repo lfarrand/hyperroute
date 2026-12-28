@@ -3846,15 +3846,19 @@ TEST_CASE("One native job routes pairs, a plane net and other nets around kept c
         CHECK(stage.ok);
         CHECK_FALSE(stage.rolled_back);
     }
-    CHECK(report.verdict == PlanVerdict::CompleteClean);
+    // Only the DSN has the plane. The PCB has no zone to verify.
+    CHECK(report.verdict == PlanVerdict::Incomplete);
     CHECK(report.final_metrics.drc_violations == 0);
     CHECK(report.final_metrics.connections == 6);
-    CHECK(report.final_metrics.connections_routed == 6);
+    CHECK(report.final_metrics.connections_routed == 4);
     CHECK(report.result.connections == 6);
-    CHECK(report.result.connections_routed == 6);
+    CHECK(report.result.connections_routed == 4);
     CHECK(report.result.nets_skipped == 2);
     CHECK(report.result.nets_to_route == 5);
-    CHECK(report.result.nets_complete == 5);
+    CHECK(report.result.nets_complete == 4);
+    REQUIRE(report.result.pour_connections.size() == 1);
+    CHECK(report.result.pour_connections.front().estimated == 2);
+    CHECK(report.result.pour_connections.front().verified == 0);
 
     // The kept copper has the same bytes, in the same place.
     CHECK(report.native_pcb_text.find(kKept) == b.pcb.find(kKept));
@@ -3928,8 +3932,7 @@ TEST_CASE("A native job names a pour that a rule area cuts", "[plan_contract][it
         return out;
     };
     const std::vector<std::string> expected = {
-        "A rule area without copper fill covers a part of the pour of net GND on In1.Cu. The connection count does not include this. "
-        "Fill the zones and check the net in KiCad."};
+        "A rule area without copper fill covers a part of the pour of net GND on In1.Cu. The outline estimate ignores this area."};
     CHECK(notes(pour + area("\"In1.Cu\"", "not_allowed", 11)) == expected);
     CHECK(notes(area("\"*.Cu\"", "not_allowed", 11) + area("\"In1.Cu\"", "not_allowed", 18) + pour) == expected);
     CHECK(notes(pour + "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"H1\" (at 0 0) (layer \"F.SilkS\"))\n" +
@@ -4264,7 +4267,10 @@ TEST_CASE("A native job names the open skipped nets", "[plan_contract][item364]"
         return out;
     };
     const auto report = run_job(job_board(kKept), {kPairStage, kRouteStage}, {"X", "GND", "X"});
-    CHECK(report.verdict == PlanVerdict::CompleteClean);
+    // The PCB has no fill for GND. Only X can stay open.
+    CHECK(report.verdict == PlanVerdict::Incomplete);
+    CHECK(report.final_metrics.unrouted_connections == 2);
+    CHECK_FALSE(report.result.nets.at(4).complete());
     CHECK(notes(report) == std::vector<std::string>{"Skipped net X has 1 open connection. The connection counts do not include it."});
     const auto closed = job_board(kKept + "(segment (start 5 18.5) (end 25 18.5) (width 0.2) (layer \"F.Cu\") (net 6))\n");
     CHECK(notes(run_job(closed, {kPairStage, kRouteStage}, {"X", "GND"})).empty());
@@ -4324,6 +4330,63 @@ TEST_CASE("A plan without native stages names an open skipped net", "[plan_contr
     }
 }
 
+TEST_CASE("Only the copper of the final refill can verify a skipped pour", "[routing_plan][item396]") {
+    BoardSpec spec;
+    spec.comps = {{"TP1", "G1", 2000, 7000}, {"TP1", "G2", 10000, 7000}, {"TP1", "G3", 18000, 7000}};
+    spec.nets = {{"G", {"G1-1", "G2-1", "G3-1"}}};
+    spec.extra_structure = "    (plane G (polygon B.Cu 0  500 5000 19000 5000 19000 9500 500 9500))\n";
+    auto board = read_dsn(make_dsn(spec));
+    RouterOptions options;
+    options.skip_nets = {"G", "G"};
+    RouteResult result;
+    result.nets.resize(1);
+    detail::PourCheck check;
+    const auto polygon = [](int left, int right) {
+        const auto x = std::to_string(left);
+        const auto y = std::to_string(right);
+        return "(filled_polygon (layer \"B.Cu\") (pts (xy " + x + " -5) (xy " + y + " -5) (xy " +
+               y + " -9) (xy " + x + " -9)))";
+    };
+    int expected = 2;
+    int estimate = 2;
+    auto fill = polygon(1, 19);
+    SECTION("Two pads have a connection") {
+        fill = polygon(1, 12);
+        expected = 1;
+    }
+    SECTION("A cutout divides the fill") {
+        fill = polygon(1, 12) + polygon(14, 19);
+        expected = 1;
+    }
+    SECTION("The estimate misses a connection") {
+        board.planes[0].outline[1].x = board.planes[0].outline[2].x = 12000;
+        estimate = 1;
+    }
+    SECTION("The refill has no copper") {
+        fill.clear();
+        expected = 0;
+    }
+    SECTION("KiCad reports two opens") {
+        check.opens["G"] = 2;
+        expected = 0;
+    }
+    SECTION("The complete fill connects all three pads") {}
+    check.pcb_text = "(kicad_pcb (version 20260206) (generator \"pcbnew\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))"
+                     "(zone (net \"G\") (layer \"B.Cu\") (polygon (pts (xy 1 -5) (xy 19 -5) (xy 19 -9) (xy 1 -9)))" + fill + "))";
+    detail::count_skipped_nets(board, options, result, &check);
+    REQUIRE(result.pour_connections.size() == 1);
+    CHECK(result.pour_connections[0].estimated == estimate);
+    CHECK(result.pour_connections[0].verified == expected);
+    CHECK(result.connections_existing == expected);
+    CHECK(result.connections_routed == expected);
+    CHECK(result.nets_complete == (expected == 2));
+    // A later edit invalidates the check. Retain the estimate only.
+    detail::count_skipped_nets(board, options, result);
+    CHECK(result.connections_routed == 0);
+    CHECK(result.nets_complete == 0);
+    CHECK_FALSE(result.pour_connections[0].refill_checked);
+}
+
 TEST_CASE("A skipped net with a pour in two parts is incomplete", "[plan_contract][item364]") {
     auto b = job_board(kKept);
     SECTION("two outlines") {
@@ -4337,7 +4400,9 @@ TEST_CASE("A skipped net with a pour in two parts is incomplete", "[plan_contrac
     REQUIRE(report.validation_errors.empty());
     CHECK(report.verdict == PlanVerdict::Incomplete);
     CHECK(report.final_metrics.connections == 6);
-    CHECK(report.final_metrics.connections_routed == 5);
+    CHECK(report.final_metrics.connections_routed == 4);
+    REQUIRE(report.result.pour_connections.size() == 1);
+    CHECK(report.result.pour_connections.front().estimated == 1);
     CHECK_FALSE(report.result.nets.at(4).complete());
 }
 
@@ -6311,7 +6376,8 @@ TEST_CASE("RouteStageParams inherits CLI wide_batch and max_iterations unless ex
     const PlanExecutionReport rep = RoutingPlanRunner(ropt).run(b, parsed_imp.plan);
     REQUIRE(rep.stages.size() == 1);
     CHECK(rep.stages[0].ok);
-    CHECK(rep.final_metrics.unrouted_connections == 0);
+    CHECK(rep.final_metrics.unrouted_connections == 1);
+    CHECK(rep.verdict == PlanVerdict::Incomplete);
     CHECK(rep.final_metrics.drc_violations == 0);
 }
 

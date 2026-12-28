@@ -2,7 +2,10 @@
 
 **License:** `CC0-1.0` (clean-room authored for HyperRoute Plan Item 168).
 
-This folder holds one small 4-layer circuit board (`hr_crossfmt_4l`, 24.0 mm by 16.0 mm) in all five input formats that HyperRoute reads without an external editor:
+The separate [EAGLE board](eagle/offset.brd) and [manifest](eagle/expected_truth.json) for item 492 use the same license.
+They cover a mirrored part, a blind via, a polygon and dimensions in millimeters and mils.
+
+Item 168 uses one small 4-layer circuit board (`hr_crossfmt_4l`, 24.0 mm by 16.0 mm) in five formats.
 
 1. `kicad/` - Native KiCad `.kicad_pcb`, `.kicad_pro`, and `.kicad_dru`.
 2. `dsn/` - Specctra `.dsn`.

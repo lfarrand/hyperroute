@@ -3,6 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Unit tests for tools/gridless_window_replay.py (Step R2)."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -399,6 +400,7 @@ def _write_synthetic_dsn(
     (string_quote ")
     (space_in_quoted_tokens on)
     (host_cad "KiCad")
+    (host_version "10.0.9")
   )
   (resolution um 10)
   (unit um)
@@ -462,6 +464,414 @@ class Item240FreeAngleTests(unittest.TestCase):
         if not exe or not os.path.exists(exe):
             self.skipTest("KR_VERIFY_FIXTURE not set")
         return Path(exe)
+
+    def test_item319_channel_offsets_access_limits_and_copper(self):
+        verifier = self._verifier()
+        with tempfile.TemporaryDirectory() as td:
+            dsn = Path(td) / "channel.dsn"
+            ses = Path(td) / "channel.ses"
+            _write_blocking_ses(ses)
+            a, b = (4000, 10050), (12000, 10050)
+            conn = {"id": "slot", "dsn_net": "SIG", "anchor_a": a, "anchor_b": b,
+                    "pads_a": [("J1", "1", *a)], "pads_b": [("J2", "1", *b)]}
+
+            def search(**kwargs):
+                arms, = r2.shift_searches(verifier, dsn, [], [conn], (100, 0, 0), **kwargs)
+                for arm in arms.values():
+                    self.assertEqual(arm["ops"]["offgrid45_expansions"], 0)
+                    self.assertEqual(arm["ops"]["free_angle_expansions"], 0)
+                return r2.shift_comparison(arms)
+
+            def wall(x0, x1, lo, hi):
+                return [(x0, lo), (x1, lo), (x1, hi), (x0, hi)]
+
+            def board(walls):
+                _write_synthetic_dsn(dsn, pad_a=a, pad_b=b, keepout_polys=walls)
+
+            # Radius 100 + clearance 150 + margin 10 leaves y = 10040..10060.
+            board([wall(6000, 10000, 0, 9780), wall(6000, 10000, 10320, 20000)])
+            narrow = search(session=None, threads=1)
+            self.assertEqual(narrow, search(session=None, threads=4))
+            self.assertEqual(narrow["candidate_shifts"], ["y", "xy"])
+            self.assertEqual(r2.shift_summary([narrow])["candidates"], 1)
+            for name, grid in narrow["grids"].items():
+                self.assertTrue(grid["comparable"])
+                self.assertGreater(grid["expansions"], 0)
+                if name in ("y", "xy"):
+                    self.assertEqual(grid["status"], "verified_grid")
+                    points = [p for wire in grid["wires"] for p in wire[2:] if 6000 <= p[0] <= 10000]
+                    self.assertTrue(points)
+                    self.assertEqual({y for x, y in points}, {10050})
+                else:
+                    self.assertEqual(grid["status"], "exhausted")
+                    self.assertFalse(grid["wires"])
+            limited = search(session=None, threads=1, limit=1)
+            self.assertEqual(limited["candidate_shifts"], [])
+            for grid in limited["grids"].values():
+                self.assertEqual((grid["status"], grid["expansions"]), ("work_limit", 1))
+            # The shifted path can finish before the original search exhausts its queue.
+            cap = narrow["grids"]["y"]["expansions"]
+            partial = search(session=None, threads=1, limit=cap)
+            self.assertEqual(partial["grids"]["original"]["status"], "work_limit")
+            self.assertEqual(partial["grids"]["y"]["status"], "verified_grid")
+            self.assertEqual(partial["candidate_shifts"], [])
+
+            for walls, session, status in (
+                ([wall(6000, 10000, 0, 20000)], None, "exhausted"),
+                ([], None, "verified_grid"),
+                ([], ses, "exhausted"),
+            ):
+                board(walls)
+                result = search(session=session, threads=1)
+                self.assertEqual(result["candidate_shifts"], [])
+                self.assertEqual({g["status"] for g in result["grids"].values()}, {status})
+
+            # A narrow channel through the pads gives access only on the two shifted rows.
+            board([wall(0, 20000, 0, 9780), wall(0, 20000, 10320, 20000)])
+            inaccessible = search(session=None, threads=1)
+            self.assertEqual(inaccessible["grids"]["original"]["status"], "no_access")
+            self.assertEqual(inaccessible["grids"]["y"]["status"], "verified_grid")
+            self.assertFalse(inaccessible["grids"]["y"]["comparable"])
+            self.assertEqual(inaccessible["candidate_shifts"], [])
+
+    def test_item319_record_counts_only_the_proven_pair_once(self):
+        sweeps = ROOT / "bench" / "sweeps"
+        study = sweeps / "2026-12-26_item319-grid-shifts"
+        screen = json.loads((study / "screen.json").read_text(encoding="utf-8"))
+        proofs = json.loads((study / "proofs.json").read_text(encoding="utf-8"))
+        ledger = json.loads((sweeps / "2026-12-25_item240-free-angle-open/results.json").read_text(encoding="utf-8"))
+        reference = {b["board"]: b for b in ledger["boards"]}
+        self.assertEqual(screen["missing_session_sha256"], {})
+        self.assertEqual(len(screen["boards"]), 29)
+        hashes = {}
+        candidates = []
+        bare_window_deltas = []
+        anchor_resolutions = []
+        for board in screen["boards"]:
+            name = board["board"]
+            self.assertNotIn(name, hashes)
+            hashes[name] = board["session_sha256"]
+            self.assertEqual(board["unmatched_edges"], [])
+            self.assertEqual(len(board["connections"]), reference[name]["open"])
+            for mode in ("bare", "routed"):
+                rows = [c[mode] for c in board["connections"]]
+                self.assertEqual(board["summary"][mode], r2.shift_summary(rows))
+                for c, ref in zip(board["connections"], reference[name]["connections"]):
+                    self.assertEqual(c["edge"], ref["edge"])
+                    if mode == "routed":
+                        self.assertEqual(c[mode]["window"], ref[mode]["window"])
+                    elif c[mode]["window"] != ref[mode]["window"]:
+                        self.assertEqual(c["bare_item240_window"], ref[mode]["window"])
+                        bare_window_deltas.append((name, c["edge"]))
+                    grids = c[mode]["grids"]
+                    self.assertEqual(set(grids), set(r2.SHIFT_AXES))
+                    self.assertEqual(grids["original"]["status"] == "verified_grid", ref[mode]["has_grid_path"])
+                    for shift in c[mode]["candidate_shifts"]:
+                        self.assertEqual(grids["original"]["status"], "exhausted")
+                        self.assertTrue(all(grids["original"]["access"]) and all(grids[shift]["access"]))
+                        self.assertEqual(grids[shift]["status"], "verified_grid")
+                        self.assertTrue(grids[shift]["wires"])
+                        candidates.append((name, c["edge"], mode, shift))
+            for c in board["connections"]:
+                if "anchor_resolution" in c:
+                    anchor_resolutions.append((name, c["edge"]))
+        self.assertEqual(hashes, ledger["session_sha256"])
+        self.assertEqual(len(bare_window_deltas), 6)
+        self.assertEqual(len(anchor_resolutions), 6)
+        self.assertEqual(proofs["cli"], "10.0.9")
+        self.assertEqual(proofs["verified_connections"], {"bare": 1, "routed": 16})
+        proven_shifts = []
+        for entry in proofs["proofs"]:
+            self.assertTrue(entry["accepted"])
+            for shift, result in entry["shifts"].items():
+                self.assertTrue(result["accepted"])
+                self.assertFalse(result["connected_before"])
+                self.assertTrue(result["connected_after"])
+                self.assertEqual(result["new_violations"], [])
+                self.assertEqual(result["exact"], {"margin": [], "rule": [], "copper": []})
+                proven_shifts.append((entry["board"], entry["edge"], entry["mode"], shift))
+        self.assertEqual(sorted(candidates), sorted(proven_shifts))
+
+    def test_item319_dsn_duplicate_suffixes_and_incident_anchor_matching(self):
+        verifier = self._verifier()
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            dsn_path = td_path / "dup.dsn"
+            dsn_path.write_text(
+                """(pcb dup.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.9")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer B.Cu (type signal) (property (index 1)))
+    (boundary (path pcb 0 0 0 20000 0 20000 20000 0 20000 0 0))
+    (via "Via[0-1]_600:300_um")
+    (rule (width 200) (clearance 150) (clearance 150 (type default_smd)) (clearance 150 (type smd_smd)))
+  )
+  (placement
+    (component "SW"
+      (place J1 4000 10000 front 0)
+    )
+    (component "TP"
+      (place TP4 12000 10000 front 0)
+      (place TP4_1 14000 10000 front 0)
+    )
+  )
+  (library
+    (image "SW"
+      (pin "Pad" 1 0 0)
+      (pin "Pad" 1@1 0 2000)
+    )
+    (image "TP"
+      (pin "Pad" 1 0 0)
+    )
+    (padstack "Pad"
+      (shape (circle F.Cu 400))
+      (attach off)
+    )
+    (padstack "Via[0-1]_600:300_um"
+      (shape (circle F.Cu 600))
+      (shape (circle B.Cu 600))
+      (attach off)
+    )
+  )
+  (network
+    (net SIG (pins J1-1 J1-1@1 TP4-1 TP4_1-1))
+    (class kicad_default "" SIG
+      (circuit (use_via "Via[0-1]_600:300_um"))
+      (rule (width 200) (clearance 150))
+    )
+  )
+  (wiring)
+)
+""",
+                encoding="utf-8",
+            )
+            # Both duplicate pin J1-1@1 and duplicate reference TP4_1-1 match within 2.0 um.
+            conn_ok = [
+                {
+                    "id": "dup_ok",
+                    "dsn_net": "SIG",
+                    "anchor_a": (4000.0, 12000.0),
+                    "anchor_b": (14000.0, 10000.0),
+                    "pads_a": [("J1", "1", 4000.0, 10000.0), ("J1", "1", 4000.0, 12000.0)],
+                    "pads_b": [("TP4", "1", 12000.0, 10000.0), ("TP4", "1", 14000.0, 10000.0)],
+                }
+            ]
+            rows = r2.run_free_angle_fixture(
+                verifier, dsn_path, [], conn_ok, grid_um=200.0, extra_args=["--grid-only", "1"]
+            )
+            self.assertEqual(rows[0]["note"], "verified_grid")
+
+            # A pad shifted 50 um away must still fail in --grid-only 1 mode.
+            conn_far = [
+                {
+                    "id": "dup_far",
+                    "dsn_net": "SIG",
+                    "anchor_a": (4000.0, 12050.0),
+                    "anchor_b": (14000.0, 10000.0),
+                    "pads_a": [("J1", "1", 4000.0, 12050.0)],
+                    "pads_b": [("TP4", "1", 14000.0, 10000.0)],
+                }
+            ]
+            with self.assertRaisesRegex(RuntimeError, "cannot match pad J1-1"):
+                r2.run_free_angle_fixture(
+                    verifier, dsn_path, [], conn_far, grid_um=200.0, extra_args=["--grid-only", "1"]
+                )
+
+            # Vertex-incident DRC representative resolution on routed copper.
+            routed_pcb = {
+                "tracks": [
+                    {"net": "SIG", "kind": "segment", "layer": "In1.Cu",
+                     "start_nm": [10_000_000, 5_000_000], "end_nm": [11_000_000, 5_000_000]},
+                    {"net": "SIG", "kind": "segment", "layer": "In1.Cu",
+                     "start_nm": [11_000_000, 5_000_000], "end_nm": [11_000_000, 7_000_000]},
+                    {"net": "SIG", "kind": "segment", "layer": "In1.Cu",
+                     "start_nm": [30_000_000, 5_000_000], "end_nm": [30_000_000, 7_000_000]},
+                ],
+                "vias": [
+                    {"net": "SIG", "layers": ["F.Cu", "B.Cu"], "pos_nm": [11_000_000, 5_000_000]},
+                ],
+                "pads": [
+                    {"net": "SIG", "ref": "J1", "number": "1", "pos_nm": [4_000_000, -10_000_000]},
+                    {"net": "SIG", "ref": "J1", "number": "1", "pos_nm": [4_000_000, -12_000_000]},
+                    {"net": "SIG", "ref": "TP4", "number": "1", "pos_nm": [12_000_000, -10_000_000]},
+                ],
+                "outers": [],
+            }
+            src_conn = {
+                "edge": 1, "net": "SIG", "dsn_net": "SIG",
+                "ends": "Pad 1 [SIG] of J1 on F.Cu <-> Track [SIG] on In1.Cu, length 1.0000 mm",
+                "anchor_a": (4000.0, 10000.0), "anchor_b": (10000.0, -5000.0),
+                "pads_a": [("J1", "1", 4000.0, 10000.0)], "pads_b": [("TP4", "1", 12000.0, 10000.0)],
+                "cu_a": [], "cu_b": [],
+            }
+            ref_conn = {
+                "edge": 1, "net": "SIG", "dsn_net": "SIG",
+                "ends": "Pad 1 [SIG] of J1 on F.Cu <-> Track [SIG] on In1.Cu, length 2.0000 mm",
+                "bare": {"id": "edge_1"},
+            }
+            matched, missing = r2.match_shift_edges([src_conn], [ref_conn], routed_pcb=routed_pcb)
+            self.assertEqual(missing, [])
+            self.assertEqual(matched[0][0]["anchor_b"], (11000.0, -5000.0))
+            self.assertEqual(matched[0][0]["anchor_resolution"]["side"], "b")
+
+            # Via-to-track incident resolution at the same shared vertex.
+            via_conn = dict(src_conn, ends="Pad 1 [SIG] of J1 on F.Cu <-> Via [SIG] on F.Cu - B.Cu",
+                            anchor_b=(11000.0, -5000.0))
+            matched_v, missing_v = r2.match_shift_edges([via_conn], [ref_conn], routed_pcb=routed_pcb)
+            self.assertEqual(missing_v, [])
+            self.assertEqual(matched_v[0][0]["anchor_b"], (11000.0, -5000.0))
+
+            # Non-incident segment far away must not match.
+            far_ref = dict(ref_conn, ends="Pad 1 [SIG] of J1 on F.Cu <-> Track [SIG] on In1.Cu, length 9.0000 mm")
+            _, missing_far = r2.match_shift_edges([src_conn], [far_ref], routed_pcb=routed_pcb)
+            self.assertEqual(missing_far, [1])
+
+            # Ambiguous incident segments (two 2.0000 mm segments meeting at the vertex) must not match.
+            routed_amb = dict(routed_pcb, tracks=list(routed_pcb["tracks"]) + [
+                {"net": "SIG", "kind": "segment", "layer": "In1.Cu",
+                 "start_nm": [11_000_000, 5_000_000], "end_nm": [13_000_000, 5_000_000]},
+            ])
+            _, missing_amb = r2.match_shift_edges([src_conn], [ref_conn], routed_pcb=routed_amb)
+            self.assertEqual(missing_amb, [1])
+
+            # Cross-layer XY-only contact (In1.Cu vs B.Cu) without via or TH pad must not match.
+            cross_tracks = [dict(t) for t in routed_pcb["tracks"]]
+            cross_tracks[1]["layer"] = "B.Cu"
+            cross_ref = dict(ref_conn, ends="Pad 1 [SIG] of J1 on F.Cu <-> Track [SIG] on B.Cu, length 2.0000 mm")
+            routed_no_via = dict(routed_pcb, tracks=cross_tracks, vias=[])
+            matched_nv, missing_nv = r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_no_via)
+            self.assertEqual((len(matched_nv), missing_nv), (0, [1]))
+
+            # Wrong-net via or blind via not reaching B.Cu must not connect In1.Cu to B.Cu.
+            routed_bad_vias = dict(
+                routed_no_via,
+                copper_canonical=["F.Cu", "In1.Cu", "B.Cu"],
+                vias=[
+                    {"net": "OTHER", "layers": ["F.Cu", "B.Cu"], "pos_nm": [11_000_000, 5_000_000]},
+                    {"net": "SIG", "layers": ["F.Cu", "In1.Cu"], "pos_nm": [11_000_000, 5_000_000]},
+                ],
+            )
+            matched_bv, missing_bv = r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_bad_vias)
+            self.assertEqual((len(matched_bv), missing_bv), (0, [1]))
+
+            # Blind via without copper_canonical also fails to connect In1.Cu to B.Cu.
+            routed_blind_bare = dict(
+                routed_no_via,
+                vias=[{"net": "SIG", "layers": ["F.Cu", "In1.Cu"], "pos_nm": [11_000_000, 5_000_000]}],
+            )
+            self.assertEqual(r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_blind_bare)[1], [1])
+
+            # Same-net through via at the shared vertex connects In1.Cu and B.Cu.
+            routed_with_via = dict(routed_no_via, vias=routed_pcb["vias"])
+            matched_wv, missing_wv = r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_with_via)
+            self.assertEqual((len(matched_wv), missing_wv), (1, []))
+            routed_with_stack = dict(routed_with_via, copper_canonical=["F.Cu", "In1.Cu", "B.Cu"])
+            self.assertEqual(r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_with_stack)[1], [])
+
+            # Only plated thru_hole pads bridge layers; np_thru_hole, smd, connect, untyped, or wrong-net do not.
+            import kicad_noswig as ns
+            for pad_kind, expected_missing in (
+                ("thru_hole", []),
+                ("np_thru_hole", [1]),
+                ("smd", [1]),
+                ("connect", [1]),
+            ):
+                hole = "(drill 0.4)" if "thru" in pad_kind else ""
+                pcb_txt = f"""(kicad_pcb (version 20260206) (generator "pcbnew")
+  (general (thickness 1.6))
+  (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal))
+  (net "SIG")
+  (footprint "J4" (layer "F.Cu") (at 11 5)
+    (property "Reference" "J4" (at 0 0) (layer "F.SilkS"))
+    (pad "1" {pad_kind} circle (at 0 0) (size 1 1) {hole} (layers "*.Cu") (net "SIG"))))"""
+                parsed = ns.parse_board(pcb_txt)
+                routed_pad_kind = dict(routed_no_via, pads=parsed["pads"])
+                self.assertEqual(
+                    r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_pad_kind)[1],
+                    expected_missing,
+                    pad_kind,
+                )
+            routed_bad_pads = dict(
+                routed_no_via,
+                pads=list(routed_no_via["pads"]) + [
+                    {"net": "OTHER", "type": "thru_hole", "ref": "J2", "number": "1",
+                     "pos_nm": [11_000_000, 5_000_000], "cu_layers": ["F.Cu", "In1.Cu", "B.Cu"]},
+                    {"net": "SIG", "ref": "J3", "number": "1",
+                     "pos_nm": [11_000_000, 5_000_000], "cu_layers": ["F.Cu", "In1.Cu", "B.Cu"]},
+                    {"net": "SIG", "type": "thru_hole", "ref": "J5", "number": "1",
+                     "pos_nm": [11_000_000, 5_000_000], "cu_layers": ["F.Cu"]},
+                ],
+            )
+            self.assertEqual(r2.match_shift_edges([src_conn], [cross_ref], routed_pcb=routed_bad_pads)[1], [1])
+
+            # Bare-window duplicate-pin verification checks ALL FOUR coordinates of BOTH windows.
+            dup_conn = {
+                "net": "SIG",
+                "pads_a": [("J1", "1", 4000.0, 12000.0)],
+                "pads_b": [("TP4", "1", 12000.0, 10000.0)],
+            }
+            self.assertTrue(r2._item240_duplicate_pin_bare_window_ok(
+                routed_pcb, dup_conn, [0.0, 6000.0, 16000.0, 16000.0], [0.0, 6000.0, 16000.0, 14000.0]
+            ))
+            # Clamped outline case matches exact outer-bbox clamp + 1000 um.
+            routed_clamped = dict(routed_pcb, outers=[[(1_000_000, -14_000_000), (14_000_000, -14_000_000),
+                                                       (14_000_000, -7_000_000), (1_000_000, -7_000_000)]])
+            self.assertTrue(r2._item240_duplicate_pin_bare_window_ok(
+                routed_clamped, dup_conn, [0.0, 6000.0, 15000.0, 15000.0], [0.0, 6000.0, 15000.0, 14000.0]
+            ))
+            for bad_new in (
+                [100.0, 6000.0, 16000.0, 16000.0],
+                [0.0, 0.0, 1.0, 1.0],
+                [],
+                [0.0, 6000.0, 16000.0],
+                [float("nan"), 6000.0, 16000.0, 16000.0],
+                [float("inf"), 6000.0, 16000.0, 16000.0],
+                [True, 6000.0, 16000.0, 16000.0],
+                [16000.0, 6000.0, 0.0, 16000.0],
+                [0.0, 6000.0, 16000.0, 14000.0],
+            ):
+                self.assertFalse(r2._item240_duplicate_pin_bare_window_ok(
+                    routed_pcb, dup_conn, bad_new, [0.0, 6000.0, 16000.0, 14000.0]
+                ))
+            self.assertFalse(r2._item240_duplicate_pin_bare_window_ok(
+                routed_pcb, dup_conn, [0.0, 6000.0, 16000.0, 16000.0], [10.0, 6000.0, 16000.0, 14000.0]
+            ))
+            # Non-collapsed pad pair returns False even if windows differ.
+            non_dup_conn = {
+                "net": "SIG",
+                "pads_a": [("J1", "1", 4000.0, 10000.0)],
+                "pads_b": [("TP4", "1", 12000.0, 10000.0)],
+            }
+            self.assertFalse(r2._item240_duplicate_pin_bare_window_ok(
+                routed_pcb, non_dup_conn, [0.0, 6000.0, 16000.0, 16000.0], [0.0, 6000.0, 16000.0, 14000.0]
+            ))
+
+            # Shift window mismatch or invalid window in shift_comparison must raise ValueError.
+            base_arm = {
+                "window": [0.0, 6000.0, 16000.0, 16000.0],
+                "note": "exhausted",
+                "verified": False,
+                "has_grid_path": False,
+                "access": [1, 1],
+                "ops": {"grid_expansions": 5},
+                "wires": [],
+                "via_sites": [],
+            }
+            bad_shift_arms = {k: dict(base_arm) for k in r2.SHIFT_AXES}
+            bad_shift_arms["x"] = dict(base_arm, window=[100.0, 6000.0, 16000.0, 16000.0])
+            with self.assertRaisesRegex(ValueError, "shift window mismatch"):
+                r2.shift_comparison(bad_shift_arms)
+            invalid_win_arms = {k: dict(base_arm, window=[]) for k in r2.SHIFT_AXES}
+            with self.assertRaisesRegex(ValueError, "invalid shift window"):
+                r2.shift_comparison(invalid_win_arms)
 
     def test_item240_fixture_grid_offgrid45_free_angle_only_and_no_path(self):
         verifier = self._verifier()
@@ -706,6 +1116,34 @@ class Item240FreeAngleTests(unittest.TestCase):
             self.assertEqual(payload["summary"]["bare"]["grid_path"], 1)
             self.assertEqual(payload["summary"]["routed"]["no_path"], 1)
             self.assertIn("open_board", out_md.read_text(encoding="utf-8"))
+
+            # Item 319 compares both modes with the exact windows from this replay.
+            ref = next(b for b in payload["boards"] if b["board"] == "open_board")
+            drc["kicad_version"] = "10.0.9"
+            drc["unconnected_items"][0]["items"].reverse()
+            (run_dir / "open_board.routed.drc.json").write_text(json.dumps(drc), encoding="utf-8")
+            meta = {"grid_um": 200.0, "expansions": 7}
+            (run_dir / "open_board.route.json").write_text(json.dumps(meta), encoding="utf-8")
+            sha = hashlib.sha256((run_dir / "open_board.ses").read_bytes()).hexdigest()
+            board = r2.shift_board(run_dir, ref, sha, 7, verifier, 4)
+            self.assertEqual(board["unmatched_edges"], [])
+            self.assertEqual(board["summary"]["bare"]["x"]["status"], {"verified_grid": 1})
+            self.assertEqual(board["summary"]["routed"]["xy"]["status"], {"exhausted": 1})
+            with self.assertRaisesRegex(ValueError, "session or expansion"):
+                r2.shift_board(run_dir, ref, sha, 8, verifier, 1)
+            with self.assertRaisesRegex(ValueError, "session or expansion"):
+                r2.shift_board(run_dir, ref, "wrong", 7, verifier, 1)
+            ref["connections"][0]["bare"]["window"][0] += 1
+            with self.assertRaisesRegex(ValueError, "window differs"):
+                r2.shift_board(run_dir, ref, sha, 7, verifier, 1)
+            ref["connections"][0]["ends"] = "other pins"
+            self.assertEqual(r2.shift_board(run_dir, ref, sha, 7, verifier, 1)["unmatched_edges"], [1])
+            drc["kicad_version"] = "10.0.8"
+            (run_dir / "open_board.routed.drc.json").write_text(json.dumps(drc), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "KiCad 10.0.9"):
+                r2.shift_board(run_dir, ref, sha, 7, verifier, 1)
+            with self.assertRaisesRegex(ValueError, "unknown board"):
+                r2.shift_ledger([run_dir], verifier, 1)
 
 
 if __name__ == "__main__":

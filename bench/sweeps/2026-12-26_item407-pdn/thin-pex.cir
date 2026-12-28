@@ -1,0 +1,10 @@
+* HyperRoute Post-Layout Parasitic Extraction (PEX)
+* Subcircuit: rail
+* f_max_mhz: 1500 | segments_per_lambda: 20 | skin_effect: on | coupling: on | reduction: off
+* Ports: 3 | Elements: R=1 L=1 K=0 C=2 CC=0
+.subckt rail C1.1 U1.1 U2.1
+R1 U1.1 nm_1 6.342259e-03
+L1 nm_1 C1.1 1.067119e-10
+C1 C1.1 0 7.846999e-13
+C2 U1.1 0 7.846999e-13
+.ends rail

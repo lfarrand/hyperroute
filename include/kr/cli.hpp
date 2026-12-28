@@ -10,8 +10,8 @@ namespace kr {
 // Exit codes
 constexpr int kExitOk = 0;         // every connection routed / audit complete-clean
 constexpr int kExitError = 1;      // failure, --report lists completed outputs
-constexpr int kExitPartial = 2;    // outputs written, some connections unrouted or pin not found
-constexpr int kExitDrcFailed = 3;  // outputs written, audit / DRC check failed
+constexpr int kExitPartial = 2;    // incomplete route or check. --require-complete withholds route files.
+constexpr int kExitDrcFailed = 3;  // audit / DRC failure. --require-complete withholds route files.
 constexpr int kExitSimulationFailed = 4;  // DC case input or solver failure
 constexpr int kExitUsage = 64;     // bad command line
 

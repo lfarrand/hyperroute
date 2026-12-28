@@ -2,12 +2,14 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_document.hpp"
 
+#include "file_set.hpp"
 #include "kr/board_input.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 #include <utility>
 
@@ -177,16 +179,32 @@ void write_exclusive(Target& file) {
     if (error) throw fs::filesystem_error("Cannot write the file", file.path, error);
 }
 
-// Prepare all files on the same volume. Keep the originals until the last replacement succeeds.
-void publish(const fs::path& board, const GuiDesign* before, const GuiDesign& after,
-             GuiDocument::LinkFile& link_file) {
-    auto files = targets(board, before, after);
-    auto scratch = board;
-    scratch += ".save";
-    if (!fs::create_directory(scratch)) throw std::runtime_error("Check the save directory " + scratch.string());
+// Stage each replacement on its destination volume. Keep all originals until
+// the last replacement and cancellation check succeed.
+void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const std::function<bool()>& cancel = {}) {
+    std::map<fs::path, fs::path> directories;
+    const auto check_cancel = [&] {
+        if (cancel && cancel()) throw std::runtime_error("File publication stopped.");
+    };
+    const auto clean = [&] {
+        for (const auto& [parent, scratch] : directories) {
+            if (!scratch.empty()) fs::remove_all(scratch);
+        }
+    };
     try {
         for (auto& file : files) {
+            check_cancel();
             file.check();
+            auto& scratch = directories[file.path.parent_path()];
+            if (scratch.empty()) {
+                auto path = file.path;
+                path += ".save";
+                if (!fs::create_directory(path)) throw std::runtime_error("Check the save directory " + path.string());
+                scratch = std::move(path);
+#ifndef _WIN32
+                fs::permissions(scratch, fs::perms::owner_all);
+#endif
+            }
             if (!file.changed()) continue;
             file.replacement = scratch / file.path.filename();
             file.backup = file.replacement;
@@ -199,6 +217,7 @@ void publish(const fs::path& board, const GuiDesign* before, const GuiDesign& af
             }
         }
         for (auto& file : files) {
+            check_cancel();
             file.check();
             if (!file.changed()) continue;
             if (file.before) {
@@ -221,6 +240,7 @@ void publish(const fs::path& board, const GuiDesign* before, const GuiDesign& af
             }
             file.published = true;
         }
+        check_cancel();
     } catch (const std::exception& error) {
         std::string failures;
         for (auto it = files.rbegin(); it != files.rend(); ++it) {
@@ -231,16 +251,34 @@ void publish(const fs::path& board, const GuiDesign* before, const GuiDesign& af
             if (ec) failures += " " + it->path.string() + " " + ec.message();
         }
         if (!failures.empty()) {
-            throw std::runtime_error(std::string(error.what()) + " Restore failed." + failures +
-                                     " Check " + scratch.string());
+            for (const auto& [parent, scratch] : directories) failures += " Check " + scratch.string();
+            throw std::runtime_error(std::string(error.what()) + " Restore failed." + failures);
         }
-        fs::remove_all(scratch);
+        clean();
         throw;
     }
-    fs::remove_all(scratch);
+    // The files are committed. A cleanup problem must not turn a successful
+    // publication into a refusal after the backups are gone.
+    for (const auto& [parent, scratch] : directories) {
+        std::error_code ec;
+        fs::remove_all(scratch, ec);
+        if (ec) std::cerr << "warning: Cannot remove " << scratch << ": " << ec.message() << '\n';
+    }
 }
 
 }  // namespace
+
+detail::FileUpdate::FileUpdate(const fs::path& destination)
+    : path(fs::absolute(destination)), original(read_file(path)) {}
+
+void detail::publish_files(std::span<const FileUpdate> files, const std::function<bool()>& cancel) {
+    std::vector<Target> updates;
+    for (const auto& file : files) {
+        if (!file.candidate) throw std::logic_error("The output has no candidate.");
+        updates.push_back({file.path, file.original ? &*file.original : nullptr, file.candidate, {}, {}});
+    }
+    publish(updates, fs::create_hard_link, cancel);
+}
 
 void GuiDocument::open(const fs::path& board) {
     auto path = board_path(board);
@@ -319,14 +357,16 @@ void GuiDocument::redo() {
 void GuiDocument::save() {
     check_source();
     if (!dirty()) return;
-    publish(path_, saved_.get(), *history_[cursor_], link_file_);
+    auto files = targets(path_, saved_.get(), *history_[cursor_]);
+    publish(files, link_file_);
     saved_ = history_[cursor_];
 }
 
 void GuiDocument::save_as(const fs::path& board) {
     check_source();
     auto path = board_path(board);
-    publish(path, nullptr, *history_[cursor_], link_file_);
+    auto files = targets(path, nullptr, *history_[cursor_]);
+    publish(files, link_file_);
     path_ = std::move(path);
     saved_ = history_[cursor_];
     cancel();

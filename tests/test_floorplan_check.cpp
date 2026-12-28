@@ -12,6 +12,7 @@
 #include <set>
 #include <sstream>
 
+#include "kr/board_audit.hpp"
 #include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/floorplan_check.hpp"
@@ -128,7 +129,214 @@ const std::string kUsbBoard =
 const std::string kImpossible =
     R"({"schema_version": 1, "part_rules": [{"ref": "C1", "attach_to_pin": "J1.A4", "max_distance_mm": 0.01}]})";
 
+const std::string kRow = R"("intent":{"rows":[{
+    "name":"bias & gain","origin_mm":[10,10],"axis_deg":90,"datum":"min_edge",
+    "pitch_mm":3,"tolerance_mm":0.1,
+    "slots":[{"ref":"R1"},{"vacant":"spare <2>"},{"ref":"R3"},{"ref":"R4"}]
+}]})";
+
+std::string row_board(bool reverse = false) {
+    std::vector<TestPart> parts{{"R1", 9, 10}, {"R3", 10.25, 17.25, 90, true, true},
+                                {"R4", 9.5, 18.9}, {"R5", 29, 15}};
+    if (reverse) std::reverse(parts.begin(), parts.end());
+    auto text = board_text(parts);
+    const auto body = [&](const std::string& ref, const std::string& drawing) {
+        text.insert(text.find("(fp_rect", text.find("\"" + ref + "\"")), drawing);
+    };
+    body("R1", R"((fp_rect (start -1 -0.5) (end 1 0.5) (layer "F.Fab")))");
+    body("R3", R"((fp_rect (start 0 -2) (end 2 1) (layer "B.Fab"))
+                  (fp_rect (start -5 -5) (end 5 5) (layer "F.Fab")))");
+    body("R4", R"((fp_circle (center 0 0) (end 0.5 0) (layer "F.Fab")))");
+    return text;
+}
+
 }  // namespace
+
+TEST_CASE("A declared row checks signed body deviations in slot order", "[floorplan_check][item464]") {
+    const auto pcb = read_kicad_pcb(row_board());
+    CHECK(check_floorplan_rules(pcb, {}).rules.empty());
+    const auto spec = floorplan(kRow);
+    const auto report = check_floorplan_rules(pcb, spec);
+    CHECK(report.ok());
+    REQUIRE(report.rules.size() == 6);
+    CHECK(report.to_json() == check_floorplan_rules(read_kicad_pcb(row_board(true)), spec).to_json());
+    CHECK(report.count(State::NotMet) == 2);
+    for (const auto& r : report.rules) {
+        CHECK_FALSE(r.hard);
+        CHECK(r.comparison == "abs <=");
+        CHECK(r.limit == 0.1);
+        REQUIRE(r.measured);
+    }
+    // At 90 degrees the axis points down and its positive normal points left.
+    // R3 spans X = 8.25..11.25 and Y = 15.25..17.25 after the back footprint rotation.
+    CHECK(report.rules[0].measured == 0);
+    CHECK(report.rules[1].measured == 0);
+    const auto& outlier = row(report, "intent.rows[0].slots[2]", "row_offset");
+    CHECK(outlier.subject == "bias & gain/R3");
+    CHECK(outlier.measured == -1.25);
+    CHECK(outlier.state == State::NotMet);
+    CHECK(outlier.parts == std::vector<std::string>{"R3"});
+    CHECK(row(report, "intent.rows[0].slots[2]", "row_pitch_error").measured == 0.25);
+    CHECK(report.rules[4].measured == 0);
+    CHECK(*report.rules[5].measured == Approx(-0.1));
+    CHECK(report.rules[5].state == State::Met);
+    for (const auto& [datum, offset] : std::map<std::string, double>{{"center", 0.25}, {"max_edge", 1.75}}) {
+        const auto other = check_floorplan_rules(pcb, floorplan(replaced(kRow, "min_edge", datum)));
+        CHECK(row(other, "intent.rows[0].slots[2]", "row_offset").measured == offset);
+    }
+    const auto audit = audit_placement_intent(pcb, spec.intent);
+    REQUIRE(audit.size() == 6);
+    CHECK(audit[2].status == "fail");
+    CHECK(audit[2].measured == -1.25);
+    CHECK(audit[5].status == "pass");
+    FloorplanSpec copy;
+    REQUIRE(parse_floorplan_json(format_floorplan_json(spec), copy));
+    CHECK(check_floorplan_rules(pcb, copy).to_json() == report.to_json());
+    CHECK(copy.intent.rows.at(0).slots.at(1).vacancy == "spare <2>");
+    const auto alias = floorplan(replaced(kRow, "R3", "00000000-0000-0000-0000-000000000000"));
+    const auto conflict = check_floorplan_rules(pcb, alias);
+    CHECK(conflict.count(State::NotChecked) == 4);
+    CHECK_THAT(conflict.rules.at(0).reason, ContainsSubstring("same part"));
+    CHECK(conflict.rules.at(2).reason == conflict.rules.at(0).reason);
+    CHECK(conflict.rules.at(5).measured == report.rules[5].measured);
+}
+
+TEST_CASE("Oblique row edges use the actual fabrication strokes", "[floorplan_check][item464]") {
+    const auto text = replaced(board_text({{"R1", 10, 10, -45}}), "(fp_rect",
+        R"((fp_line (start -2 -1) (end 2 -1) (layer "F.Fab"))
+           (fp_line (start -2 1) (end 2 1) (layer "F.Fab")) (fp_rect)");
+    const auto spec = floorplan(replaced(kRow, "90", "45"));
+    const auto report = check_floorplan_rules(read_kicad_pcb(text), spec);
+    REQUIRE(report.rules.size() == 6);
+    REQUIRE(report.rules[0].measured);
+    CHECK(*report.rules[0].measured == Approx(-1));
+    REQUIRE(report.rules[1].measured);
+    CHECK(*report.rules[1].measured == Approx(0).margin(1e-10));
+    CHECK(report.count(State::NotChecked) == 4);
+    CHECK(report.ok());
+    const auto missing = check({{"R1", 10, 10}, {"R1", 9, 10}, {"R4", 9, 19}}, kRow);
+    CHECK(missing.count(State::NotChecked) == 6);
+    CHECK_THAT(missing.rules.at(0).reason, ContainsSubstring("More than one"));
+    CHECK_THAT(missing.rules.at(4).reason, ContainsSubstring("fabrication outline"));
+}
+
+TEST_CASE("Row deviations use the projected extrema of the original fabrication drawings",
+          "[floorplan_check][item464]") {
+    const auto measure = [](const std::string& drawing, double y, double angle, double tolerance,
+                            double offset, double pitch_error, bool back = false) {
+        const auto text = replaced(board_text({{"R1", 10, y, 0, back}}), "(fp_rect",
+                                   (back ? replaced(drawing, "F.Fab", "B.Fab") : drawing) + " (fp_rect");
+        const auto pcb = read_kicad_pcb(text);
+        auto spec = floorplan(kRow);
+        auto& guide = spec.intent.rows.front();
+        guide.slots.resize(1);
+        guide.axis_deg = angle;
+        guide.tolerance_mm = tolerance;
+        const auto report = check_floorplan_rules(pcb, spec);
+        INFO(report.to_json());
+        REQUIRE(report.rules.size() == 2);
+        CHECK(report.ok());
+        const auto audit = audit_placement_intent(pcb, spec.intent);
+        REQUIRE(audit.size() == 2);
+        for (std::size_t i = 0; i < 2; ++i) {
+            const double expected = i == 0 ? offset : pitch_error;
+            REQUIRE(report.rules[i].measured);
+            CHECK(*report.rules[i].measured == Approx(expected).margin(1e-10));
+            const bool met = std::abs(expected) <= tolerance;
+            CHECK(report.rules[i].state == (met ? State::Met : State::NotMet));
+            CHECK(audit[i].measured == report.rules[i].measured);
+            CHECK(audit[i].status == (met ? "pass" : "fail"));
+        }
+    };
+    const std::string curve = R"((fp_rect (start -1 -1) (end 1 1) (layer "F.Fab"))
+        (fp_curve (pts (xy -1 -1) (xy -1 -3) (xy 1 -3) (xy 1 -1)) (layer "F.Fab")))";
+    const std::string arc = R"((fp_line (start -1.1 0) (end 1.1 0) (layer "F.Fab"))
+        (fp_arc (start -1.1 0) (mid 0 -1.1) (end 1.1 0) (layer "F.Fab")))";
+    // At t = 1/2 the curve reaches -2.5 mm. The semicircle reaches exactly -1.1 mm.
+    measure(curve, 11, 0, 0.1, -1.5, 0);
+    measure(arc, 11.1, 0, 0.0001, 0, 0);
+    // At 45 degrees the cubic minima occur at 1 - 1/sqrt(2) and 1/sqrt(2).
+    // Each maximum is a corner of the rectangle. Only half the circle is present.
+    measure(curve, 10, 45, 0.1, -2, (std::sqrt(2.0) - 2) / 2, true);
+    measure(arc, 10, 45, 0.0001, -1.1, 0.55 * (1 / std::sqrt(2.0) - 1));
+    measure(R"((fp_arc (start 0 0) (end -1.1 0) (angle 180) (layer "F.Fab")))", 11.1, 0, 0.0001, 0, 0);
+    // The major arc passes through the left and bottom extrema, but excludes the upper right quadrant.
+    measure(R"((fp_arc (start 1 0) (mid -1 0) (end 0 -1) (layer "F.Fab")))", 10, 45, 0, -1 / std::sqrt(2.0), 0);
+    const auto broken = replaced(board_text({{"R1", 10, 11}}), "(fp_rect",
+                                 replaced(curve, "(xy -1 -3)", "(xy -1 bad)") + " (fp_rect");
+    const auto report = check_floorplan_rules(read_kicad_pcb(broken), floorplan(kRow));
+    CHECK(report.ok());
+    CHECK(report.rules.at(0).state == State::NotChecked);
+    CHECK_THAT(report.rules.at(0).reason, ContainsSubstring("Invalid fabrication outline"));
+}
+
+TEST_CASE("A row needs explicit coordinates, dimensions, datum and slots", "[floorplan_check][item464]") {
+    for (const auto& [from, to] : std::vector<std::pair<std::string, std::string>>{
+             {"[10,10]", "[10]"}, {"90", "null"}, {"min_edge", "top"}, {"\"pitch_mm\":3", "\"pitch_mm\":0"},
+             {"0.1", "-0.1"}, {"\"slots\"", "\"names\""},
+             {R"([{"ref":"R1"},{"vacant":"spare <2>"},{"ref":"R3"},{"ref":"R4"}])", "false"},
+             {"[10,10]", "[1e308,10]"}, {"\"ref\":\"R1\"", "\"vacant\":\"spare <2>\""},
+             {"\"ref\":\"R1\"", "\"ref\":\"R1\",\"vacant\":\"x\""}, {"R3", "R1"}, {"spare <2>", ""},
+             {"\"ref\"", "\"vacant\""}, {"\"ref\":\"R1\"", "\"ref\":null"}}) {
+        FloorplanSpec spec;
+        std::string error;
+        INFO(from << " -> " << to);
+        CHECK_FALSE(parse_floorplan_json("{\"schema_version\":1," + replaced(kRow, from, to) + "}", spec, &error));
+        CHECK_THAT(error, ContainsSubstring("intent"));
+    }
+    auto invalid = floorplan(kRow);
+    invalid.intent.rows.push_back(invalid.intent.rows.front());
+    CHECK_FALSE(validate_floorplan(invalid));
+    invalid.intent.rows.pop_back();
+    invalid.intent.rows[0].slots[0].vacancy = "also vacant";
+    CHECK_FALSE(validate_floorplan(invalid));
+    const auto skipped = audit_placement_intent(read_kicad_pcb(row_board()), invalid.intent);
+    CHECK(skipped.at(0).status == "skipped");
+    CHECK_FALSE(skipped.at(0).measured);
+}
+
+TEST_CASE("Row guides leave hard rules, positions and locks intact", "[cli][floorplan_check][item464]") {
+    TempDir d;
+    const auto input = d.file("row.kicad_pcb", row_board());
+    const auto rules = d.file("row.json", "{\"schema_version\":1," + kRow + "}");
+    const auto checked = cli({"--pcb-in", input, "--check-floorplan", rules, "--report", d.at("row-check.json")});
+    INFO(checked.err);
+    REQUIRE(checked.code == kExitOk);
+    CHECK_THAT(slurp(d.at("row-check.json")), ContainsSubstring("\"measured\": -1.250000"));
+    const auto preview = cli({"--pcb-in", input, "--floorplan", rules, "--floorplan-svg", d.at("row.svg"),
+                              "--floorplan-out", d.at("export.json")});
+    INFO(preview.err);
+    REQUIRE(preview.code == kExitOk);
+    const auto svg = slurp(d.at("row.svg"));
+    CHECK_THAT(svg, ContainsSubstring("bias &amp; gain (min_edge)"));
+    CHECK_THAT(svg, ContainsSubstring("cx=\"10000\" cy=\"13000\" r=\"160\" fill=\"white\""));
+    CHECK_THAT(svg, ContainsSubstring("vacant: spare &lt;2&gt;"));
+    FloorplanSpec exported;
+    REQUIRE(parse_floorplan_json(slurp(d.at("export.json")), exported));
+    CHECK(exported.intent.rows.at(0).slots.at(1).vacancy == "spare <2>");
+    CHECK(slurp(input) == row_board());
+    const auto hard = check_floorplan_rules(read_kicad_pcb(row_board()),
+        floorplan(R"("part_rules":[{"ref":"R3","fixed_point_mm":[5,-5]}],)" + kRow));
+    CHECK(hard.hard_rule_broken());
+    const auto plain = d.file("plain.json", R"({"schema_version":1})");
+    REQUIRE(cli({"--pcb-in", input, "--floorplan", plain, "--floorplan-svg", d.at("plain.svg")}).code == kExitOk);
+    CHECK(slurp(d.at("plain.svg")).find("row-guide") == std::string::npos);
+    const auto place = [&](const std::string& file, const std::string& output) {
+        const auto placed = cli({"--pcb-in", input, "--place", "all", "--place-only", "--floorplan", file,
+                                 "--pcb-out", d.at(output)});
+        INFO(placed.err);
+        REQUIRE(placed.code == kExitOk);
+        return slurp(d.at(output));
+    };
+    const auto guided = place(rules, "guided.kicad_pcb");
+    CHECK(guided == place(plain, "plain.kicad_pcb"));
+    const auto board = extract_placement_board(read_kicad_pcb(guided));
+    const auto* locked = board.find_part("R3");
+    REQUIRE(locked);
+    CHECK(locked->locked);
+    CHECK(locked->x_um == 10250);
+    CHECK(locked->y_um == 17250);
+}
 
 TEST_CASE("Each rule type has a met and a not met fixture on each kind of part", "[floorplan_check]") {
     struct Case {

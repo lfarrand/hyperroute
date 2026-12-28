@@ -338,6 +338,8 @@ struct NetConnectivitySig {
     std::vector<int> pad_root;
     std::vector<int> plane_root;
     std::vector<bool> plane_touched;
+    // A slide can move the opposite end of the same track. Count open ends at each position.
+    std::multiset<std::pair<int, PtKey>> open_ends;
 };
 
 Shape make_plane_poly(const Plane& pl) {
@@ -361,17 +363,29 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
         Box bbox{};
         int pad = -1;
         bool is_arc = false;
+        bool track = false;
+        bool at_start = false;
+        bool at_end = false;
+
+        Vec2 start() const { return is_arc ? arc.start_um : shape.a; }
+        Vec2 end() const { return is_arc ? arc.end_um : shape.b; }
+        double radius() const { return is_arc ? arc.width_um * 0.5 : shape.r; }
+        bool overlaps_cap(Vec2 p, double r) const {
+            if (is_arc) return arc.distance_um(p) < r + radius() - kZeroGap;
+            return dist_point_shape(p, shape) < r - kZeroGap;
+        }
     };
     auto make_layer_span = [](int lyr) -> LayerSpan {
         return lyr < 0 ? LayerSpan{-1, -1} : LayerSpan{lyr, lyr};
     };
     std::vector<Item> items;
-    auto push_shape = [&](LayerSpan sp, Shape sh, int pad) {
+    auto push_shape = [&](LayerSpan sp, Shape sh, int pad, bool track = false) {
         Item it;
         it.span = sp;
         it.bbox = sh.bbox();
         it.shape = std::move(sh);
         it.pad = pad;
+        it.track = track;
         items.push_back(std::move(it));
     };
     const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
@@ -384,13 +398,14 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
     }
     for (const auto& w : nr.wires) {
         for (std::size_t idx = 0; idx + 1 < w.pts.size(); ++idx) {
-            push_shape(make_layer_span(w.layer), Shape::capsule(w.pts[idx], w.pts[idx + 1], w.width * 0.5), -1);
+            push_shape(make_layer_span(w.layer), Shape::capsule(w.pts[idx], w.pts[idx + 1], w.width * 0.5), -1, true);
         }
     }
     for (const auto& a : nr.arcs) {
         Item it;
         it.span = make_layer_span(a.layer);
         it.is_arc = true;
+        it.track = true;
         it.arc.start_um = a.start;
         it.arc.mid_um = a.mid;
         it.arc.end_um = a.end;
@@ -410,7 +425,8 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
             if (fw.net != net_idx || fw.pts.empty()) return;
             for (std::size_t idx = 0; idx == 0 || idx + 1 < fw.pts.size(); ++idx) {
                 const Vec2 pt_end = fw.pts.size() > 1 ? fw.pts[idx + 1] : fw.pts[idx];
-                push_shape(make_layer_span(fw.layer), Shape::capsule(fw.pts[idx], pt_end, fw.width * 0.5), -1);
+                push_shape(make_layer_span(fw.layer), Shape::capsule(fw.pts[idx], pt_end, fw.width * 0.5),
+                           -1, fw.pts.size() > 1);
             }
         };
         for (std::size_t fi = 0; fi < board.fixed_wires.size(); ++fi) {
@@ -462,6 +478,21 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
             unite(static_cast<int>(idx), first_pad_item[static_cast<std::size_t>(p)]);
         }
     }
+    // KiCad needs an overlap at each end. Use the actual curve for an arc.
+    // If a track overlaps both ends, count only the nearer end. For equal distances, count the second end.
+    auto check_ends = [](Item& t, const Item& other) {
+        if (!t.track || (t.at_start && t.at_end)) return;
+        const bool start = other.overlaps_cap(t.start(), t.radius());
+        const bool end = other.overlaps_cap(t.end(), t.radius());
+        if (start && end && other.track) {
+            auto nearest = [&](Vec2 p) { return std::min(norm(p - other.start()), norm(p - other.end())); };
+            if (nearest(t.start()) < nearest(t.end()) - kZeroGap) t.at_start = true;
+            else t.at_end = true;
+        } else {
+            t.at_start |= start;
+            t.at_end |= end;
+        }
+    };
     for (std::size_t i = 0; i < items.size(); ++i) {
         const Box bi = items[i].bbox.inflated(1e-5);
         for (std::size_t j = i + 1; j < items.size(); ++j) {
@@ -482,12 +513,21 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
                 connected = shapes_connect(items[i].shape, items[j].shape);
             }
             if (connected) {
+                if (j < first_plane) {
+                    check_ends(items[i], items[j]);
+                    check_ends(items[j], items[i]);
+                }
                 unite(static_cast<int>(i), static_cast<int>(j));
                 if (i < first_plane && j >= first_plane) sig.plane_touched[j - first_plane] = true;
             }
         }
     }
 
+    for (const auto& t : items) {
+        if (!t.track) continue;
+        if (!t.at_start) sig.open_ends.emplace(t.span.from, pt_key(t.start()));
+        if (!t.at_end) sig.open_ends.emplace(t.span.from, pt_key(t.end()));
+    }
     sig.pad_root.assign(net.pads.size(), -1);
     for (std::size_t pi = 0; pi < net.pads.size(); ++pi) {
         if (first_pad_item[pi] >= 0) sig.pad_root[pi] = find_root(first_pad_item[pi]);
@@ -500,6 +540,9 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
 }
 
 bool connectivity_sig_preserved(const NetConnectivitySig& before, const NetConnectivitySig& after) {
+    // A partial route can already have open ends. Reject each new open end.
+    if (!std::includes(before.open_ends.begin(), before.open_ends.end(),
+                       after.open_ends.begin(), after.open_ends.end())) return false;
     if (before.pad_root.size() != after.pad_root.size()) return false;
     if (before.plane_touched.size() != after.plane_touched.size()) return false;
     for (std::size_t i = 0; i < before.pad_root.size(); ++i) {

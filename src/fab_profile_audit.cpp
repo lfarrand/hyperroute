@@ -106,7 +106,8 @@ struct FabLimits {
 //   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended).
 //                         The page gives no ring limit for 1 layer, and it gives a minimum drill of 0.3 mm there
 //   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm. The page
-//                         on extra charges (updated 2026-11-10) differs: it says that each hole below 0.3 mm costs more
+//                         on extra charges (updated 2026-11-10) calls holes of 0.3 mm or more standard. It gives no
+//                         drill and pad price table. The ranges in check_small_via_surcharge are estimates.
 //   via ring              "Via diameter should be 0.1mm (0.15mm preferred) larger than Via hole size", thus 0.05 mm
 //   copper to edge        0.2 mm to a routed edge and 0.4 mm to a V-cut edge
 //
@@ -3166,6 +3167,8 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
     }
 
     // Hole-to-copper clearances: pth_to_copper_outer, pth_to_copper_inner, npth_to_copper, via_to_copper.
+    bool need_inner_via = !profile.is_user_supplied() && profile.id == "oshpark_4l" &&
+                          !profile.limit_confirmed("via_to_copper");
     for (const auto& bh : holes) {
         const Box hbox = bh.hole.bbox();
         for (const auto& ln : bh.span_layers) {
@@ -3192,6 +3195,11 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 if (bh.kind == FabHoleClass::Pth && elem.fp_idx == bh.fp_idx && elem.pad_idx == bh.pad_idx) continue;
                 if (bh.kind == FabHoleClass::Via && elem.via_idx == bh.via_idx) continue;
                 if (bh.kind != FabHoleClass::Npth && !bh.net_name.empty() && elem.net_name == bh.net_name) continue;
+                // A gap outside the inherited search radius can still miss the inner-layer requirement.
+                if (need_inner_via && is_inner && bh.kind == FabHoleClass::Via) {
+                    report.unverified_board_limits.emplace_back("via_to_copper");
+                    need_inner_via = false;
+                }
                 if (!boxes_within(hbox, elem.bbox, limit)) continue;
                 const double gap = elem.arc ? detail::arc_shape_gap(*elem.arc, bh.hole) : dist_shape_shape(bh.hole, elem.shape);
                 if (gap < limit - kGeomEpsUm) close.push_back({gap, &elem.label});

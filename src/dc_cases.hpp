@@ -29,7 +29,8 @@ struct DcCaseReports {
 
 // Check the initial state and each state that the permitted events can reach.
 DcCaseReports check_supply_order(const KiCadPcb& pcb, std::string_view input, bool html,
-                                 const std::vector<ProtectionCheckSpec>& protection);
+                                 const std::vector<ProtectionCheckSpec>& protection,
+                                 const std::string& project_path = {});
 
 // Run each case on a copy. Throw on invalid input, stale zone fills, or a failed solve before writing a report.
 // Optional `part_vmin_by_ref` provides fallback per-reference minimum supply voltages (V)

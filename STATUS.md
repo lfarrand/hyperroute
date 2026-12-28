@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 568.
 
-- Done: 322.
+- Done: 354.
 
-- Not done: 246.
+- Not done: 214.
 
-- In progress: 68.
+- In progress: 36.
 
 - Open: 177.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**28 December 2026. Merge Train 21.** Merge Train 21 lands 32 completed items (144, 234, 255, 289, 296, 317, 319, 335, 395, 396, 407, 409, 416, 419, 446, 447, 449, 451, 455, 458, 460, 461, 464, 466, 479, 480, 487, 489, 491, 492, 500, 503), bringing the 568-item plan to 354 done, 36 in progress, 177 open, and 1 blocked. Linux release CTest (2,841/2,841), 13 live KiCad 10.0.9 suites, all 29 benchmark boards (pc/0038 and krt-boards/0032), and Windows MSVC /W4 /WX with -DKR_BUILD_GUI=ON (kr_gui_tests and kr_tests) passed.
 
 **27 December 2026.** Parallel CLI `ultra` deep research ([REPORT.md](docs/research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/REPORT.md), run `trun_a9856c0370424028b6d36a109605ad82`) and [primary-source checks](docs/research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md) on Near Field Notes Note 91 (`circuit-vs-field-sim`), companion notes (`gate-ringing`, `ground-cut`), `PCBUnit`, `Heaviside` and open-source 3D field solvers add **Phase BQ** (Wave 16, items **558 to 568**, renumbered from provisional 506-516 of PR #475 to reconcile with Phase BJ-BP items 506-557) covering a solver-neutral 3D EM cutout/stackup/port contract, mesh/passivity convergence gates, file-isolated `Palace`/`openEMS`/`PyPEEC` backends, passive multiport field-to-SPICE macromodels, coupled switching-stress sweeps with assumption sensitivity bands, deterministic simulation-regime triage, a part-by-physics verification matrix with safe bench plans, high-speed pad reference-plane cutout audits, and open-hardware EM/switching validation fixtures.
 
@@ -1919,67 +1921,36 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 535 -->
     - **535** Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene.
     <!-- 144 -->
-    - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
     <!-- 234 -->
-    - **234** Repeat the pad-access audit on the large boards (in progress).
     <!-- 255 -->
-    - **255** Admit public power boards to the corpus with a full record (in progress).
     <!-- 289 -->
-    - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (in progress).
     <!-- 296 -->
-    - **296** Write a timing protocol for Apple hardware and start a `mac` record series (in progress).
     <!-- 317 -->
-    - **317** Add Linux aarch64 to the golden-session matrix (in progress).
     <!-- 319 -->
-    - **319** Count paths that a half-cell shift of the grid makes possible (in progress).
     <!-- 335 -->
-    - **335** Give the inferred distances between regions a source and an option (in progress).
     <!-- 395 -->
-    - **395** Do not let `--route-tidy` leave dangling tracks (in progress).
     <!-- 396 -->
-    - **396** Distinguish estimated pour connections from verified connections (in progress).
     <!-- 407 -->
-    - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (in progress).
     <!-- 409 -->
-    - **409** Read-only local MCP server, bounded design queries and claim verification (in progress).
     <!-- 416 -->
-    - **416** Add the split PCB workspace and the layer panel (in progress).
     <!-- 419 -->
-    - **419** Show hierarchical schematics in a native vector view (in progress).
     <!-- 446 -->
-    - **446** Compare mask and paste apertures with the native pads (in progress).
     <!-- 447 -->
-    - **447** Check which differential pairs KiCad recognizes (in progress).
     <!-- 449 -->
-    - **449** Detect format upgrades and broken library links before save (in progress).
     <!-- 451 -->
-    - **451** Use a checked scene format for 2D design views (in progress).
     <!-- 455 -->
-    - **455** Check imported component models against their footprints (in progress).
     <!-- 458 -->
-    - **458** Draw cable assembly steps with a connection checklist (in progress).
     <!-- 460 -->
-    - **460** Check boot strap levels at reset release (in progress).
     <!-- 461 -->
-    - **461** Verify the regulator feedback circuit against its data sheet (in progress).
     <!-- 464 -->
-    - **464** Check row alignment and pitch within a placement group (in progress).
     <!-- 466 -->
-    - **466** Check the installed KiCad Python API against plugin calls (in progress).
     <!-- 479 -->
-    - **479** Add optional network and distortion analyses to SPICE (in progress).
     <!-- 480 -->
-    - **480** Use local IBIS models at the pins of extracted nets (in progress).
     <!-- 489 -->
-    - **489** Track manual assembly by board copy and part (in progress).
     <!-- 491 -->
-    - **491** Withhold route files when a required connection stays open (in progress).
     <!-- 492 -->
-    - **492** Read EAGLE XML boards through the common input contract (in progress).
     <!-- 500 -->
-    - **500** Move selected tracks with a topology lock (in progress).
     <!-- 503 -->
-    - **503** Insert jumpers on a board with one copper layer (in progress).
 
 2. **Wave 2.** Negotiation, geometry and desktop foundations.
     <!-- 94 -->
@@ -2103,7 +2074,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 469 -->
     - **469** Insert a via and continue the active trace (follows 423).
     <!-- 487 -->
-    - **487** Build a panel with tabs or score lines (in progress; follows 373).
     <!-- 554 -->
     - **554** Conserve charge in a ceramic capacitor during a load step (follows 407).
 

@@ -1,0 +1,38 @@
+admitted 2026-12-27T08:06:12+00:00
+source-2a3c9b2c.sha256: OK
+build/hyperroute: OK
+bench/sweeps/2026-12-26_item300-net-weights/protocol.json: OK
+KiCad 10.0.9. All eight boards and projects match.
+calibration 2026-12-27T08:06:13+00:00
+complex_hierarchy/complex_hierarchy inferred
+complex_hierarchy/complex_hierarchy equal
+complex_hierarchy/complex_hierarchy half:power_rail
+complex_hierarchy/complex_hierarchy double:power_rail
+complex_hierarchy/complex_hierarchy half:ground_rail
+complex_hierarchy/complex_hierarchy double:ground_rail
+complex_hierarchy/complex_hierarchy half:switching_node
+complex_hierarchy/complex_hierarchy double:switching_node
+complex_hierarchy/complex_hierarchy half:clock_or_high_speed
+complex_hierarchy/complex_hierarchy double:clock_or_high_speed
+complex_hierarchy/complex_hierarchy half:analog_or_rf
+complex_hierarchy/complex_hierarchy double:analog_or_rf
+complex_hierarchy/complex_hierarchy half:control_or_enable
+complex_hierarchy/complex_hierarchy double:control_or_enable
+complex_hierarchy/complex_hierarchy half:digital_signal
+complex_hierarchy/complex_hierarchy double:digital_signal
+interf_u/interf_u inferred
+Traceback (most recent call last):
+  File "tools/net_weight_sweep.py", line 326, in <module>
+    main()
+  File "tools/net_weight_sweep.py", line 312, in main
+    result = stage(args.out, args.router.resolve(), args.demos)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/net_weight_sweep.py", line 262, in stage
+    placed, placement = place(router, arm, trial)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/net_weight_sweep.py", line 156, in place
+    require((fixed_only or (run["exit_code"] == 0 and findings == []))
+  File "tools/net_weight_sweep.py", line 24, in require
+    raise ValueError(message)
+ValueError: inferred placement failed. place-only input: ok=false, placed=23/23, unplaced=0, weights=inferred, seed=1, reason=pad '1' of 'BUS1' lies outside board outline
+exit 1 at 2026-12-27T08:24:32+00:00

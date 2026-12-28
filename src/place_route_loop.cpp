@@ -3534,6 +3534,8 @@ FloorplanExportResult build_editable_floorplan(
     std::sort(out.intent.radio_max_edge_mm.begin(), out.intent.radio_max_edge_mm.end());
     std::sort(out.intent.blocks.begin(), out.intent.blocks.end(),
               [](const BlockIntent& a, const BlockIntent& b) { return a.name < b.name; });
+    std::sort(out.intent.rows.begin(), out.intent.rows.end(),
+              [](const RowIntent& a, const RowIntent& b) { return a.name < b.name; });
 
     std::string err;
     if (!validate_floorplan(out, &err)) {
@@ -3661,6 +3663,15 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         res.region_count = static_cast<int>(data.regions->regions.size());
         res.region_other_parts = data.regions->other_parts;
         base_floorplan = merge_region_rules_into_floorplan(effective_floorplan, *data.regions, init_ids, &initial_placement);
+        if (const auto& trial = options.net_weight_trial) {
+            for (auto& net : data.regions->placement_rules.net_weights) {
+                if (trial->mode == NetWeightTrial::Mode::Equal) {
+                    net.weight = 1.0;
+                } else if (net.role == trial->role) {
+                    net.weight *= trial->mode == NetWeightTrial::Mode::Half ? 0.5 : 2.0;
+                }
+            }
+        }
     }
 
     PlacerBoard initial_placer_board = build_placer_board_from_placement(

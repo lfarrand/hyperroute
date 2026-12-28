@@ -1,0 +1,6 @@
+near-35520.cir 0.709251307645 0.692737204361 6.51019061838e-13 0.000312136734257 -1 The voltage did not stay within limits for the full confirmation interval.
+near-53280.cir 0.709258984715 0.692813890846 4.34027777778e-13 0.00030970733714 -1 The voltage did not stay within limits for the full confirmation interval.
+near-71040.cir 0.709255757337 0.692781904486 6.51030364056e-13 0.000312164546511 -1 The voltage did not stay within limits for the full confirmation interval.
+near-88800.cir 0.709232413522 0.692810386088 2.60416666667e-13 5.0015610213e-05 -1 The voltage did not stay within limits for the full confirmation interval.
+near-96200.cir 0.709258372461 0.692815881165 2.40384615385e-13 9.57425287278e-05 -1 The voltage did not stay within limits for the full confirmation interval.
+extend.cir 0.70923043145 0.692781904486 6.51041666667e-13 0.000378897868516 -1 The voltage did not stay within limits for the full confirmation interval.

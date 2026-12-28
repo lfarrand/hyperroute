@@ -810,6 +810,9 @@ NetRoute build_route_from_path(const ExactWindowOracle& oracle, int net, double 
 struct GridOutcome {
     bool found = false;
     bool exhausted = false;
+    bool via_pruned = false;
+    int terminals_a = 0;
+    int terminals_b = 0;
     std::vector<PathNode> path;
     std::vector<Vec2> stuck_points;
 };
@@ -827,9 +830,10 @@ GridOutcome run_grid_search(
     Vec2 grid_phase,
     int max_expansions,
     bool octilinear_stubs,
-    WindowSearchOps& ops) {
+    WindowSearchOps& ops,
+    bool grid_only = false) {
     GridOutcome out;
-    if (grid_um <= 0.0 || anchors_a.empty() || anchors_b.empty()) return out;
+    if (grid_um <= 0.0 || (!grid_only && (anchors_a.empty() || anchors_b.empty()))) return out;
 
     const double ox = grid_phase.x + std::floor((window.x0 - grid_phase.x) / grid_um) * grid_um;
     const double oy = grid_phase.y + std::floor((window.y0 - grid_phase.y) / grid_um) * grid_um;
@@ -851,14 +855,17 @@ GridOutcome run_grid_search(
 
     // Direct 1-segment check between adjacent terminals on the same layer (e.g., stub-length).
     for (const auto& ta : anchors_a) {
+        if (out.found) break;
         for (const auto& tb : anchors_b) {
             if (ta.layer != tb.layer) continue;
+            if (grid_only && (!window.contains(ta.pos) || !window.contains(tb.pos))) continue;
             const double d = norm(ta.pos - tb.pos);
             if (d <= 2.0 * grid_um + 1.0 && is_octilinear_nm(to_nm(ta.pos), to_nm(tb.pos)) &&
                 oracle.segment_clear(net, ta.layer, ta.pos, tb.pos, width, ops)) {
                 out.found = true;
                 out.path = {{ta.layer, ta.pos}, {tb.layer, tb.pos}};
-                return out;
+                if (!grid_only) return out;
+                break;  // Even a direct path needs an access count on each grid.
             }
         }
     }
@@ -892,6 +899,7 @@ GridOutcome run_grid_search(
                 for (int gy = gy0; gy <= gy1; ++gy) {
                     for (int gx = gx0; gx <= gx1; ++gx) {
                         const Vec2 gp = gpos(gx, gy);
+                        if (grid_only && !window.contains(gp)) continue;
                         bool inside = false;
                         for (const auto& c : pad.copper) {
                             if ((c.layer == -1 || c.layer == l) && point_in_shape(gp, c.shape)) {
@@ -908,6 +916,7 @@ GridOutcome run_grid_search(
         }
         const int reach = 2;
         for (const auto& a : anchors) {
+            if (grid_only && !window.contains(a.pos)) continue;
             const int cx = static_cast<int>(std::llround((a.pos.x - ox) / grid_um));
             const int cy = static_cast<int>(std::llround((a.pos.y - oy) / grid_um));
             for (int dy = -reach; dy <= reach; ++dy) {
@@ -917,6 +926,7 @@ GridOutcome run_grid_search(
                     const int gx = cx + dx;
                     if (gx < 0 || gx >= nx) continue;
                     const Vec2 gp = gpos(gx, gy);
+                    if (grid_only && !window.contains(gp)) continue;
                     const double d = norm(gp - a.pos);
                     if (d > 2.0 * grid_um + 1e-3) continue;
                     if (octilinear_stubs_only && !is_octilinear_nm(to_nm(a.pos), to_nm(gp))) continue;
@@ -934,6 +944,9 @@ GridOutcome run_grid_search(
 
     const auto terms_a = collect_terms(pad_indices_a, anchors_a, octilinear_stubs);
     const auto terms_b = collect_terms(pad_indices_b, anchors_b, octilinear_stubs);
+    out.terminals_a = static_cast<int>(terms_a.size());
+    out.terminals_b = static_cast<int>(terms_b.size());
+    if (out.found) return out;
     if (terms_a.empty() || terms_b.empty()) {
         out.exhausted = true;
         return out;
@@ -1005,6 +1018,7 @@ GridOutcome run_grid_search(
     seed_side(0, terms_a, bb_b);
     seed_side(1, terms_b, bb_a);
 
+    std::array<bool, 2> pruned{};
     auto via_spacing_ok = [&](int side, std::int64_t node, Vec2 pos) -> bool {
         if (min_via_sp <= 0.0) return true;
         std::int64_t cur = node;
@@ -1015,7 +1029,10 @@ GridOutcome run_grid_search(
             int cl = 0, cx = 0, cy = 0;
             decode(cur, cl, cx, cy);
             if (prev_l >= 0 && cl != prev_l) {
-                if (norm(gpos(cx, cy) - pos) + 1e-6 < min_via_sp) return false;
+                if (norm(gpos(cx, cy) - pos) + 1e-6 < min_via_sp) {
+                    pruned[static_cast<std::size_t>(side)] = true;
+                    return false;
+                }
             }
             prev_l = cl;
             auto it = st[static_cast<std::size_t>(side)].find(cur);
@@ -1078,6 +1095,7 @@ GridOutcome run_grid_search(
             const double ng = gn + kStepLen[d] * grid_um;
             if (nit != S.end() && ng >= nit->second.g - 1e-9) continue;
             const Vec2 np = gpos(ngx, ngy);
+            if (grid_only && !window.contains(np)) continue;
             if (!oracle.segment_clear(net, l, p, np, width, ops)) continue;
             S[nid] = {ng, cur_item.id, false};
             pq[static_cast<std::size_t>(side)].push({ng + kHWeight * h_to_box(np, goal_bb), nid});
@@ -1124,6 +1142,10 @@ GridOutcome run_grid_search(
 
     if (meet < 0) {
         out.exhausted = (pq[0].empty() || pq[1].empty());
+        // A single parent per node loses alternative via histories. Only an
+        // unpruned, empty frontier proves disconnection in the window.
+        out.via_pruned = out.exhausted && !(pq[0].empty() && !pruned[0]) &&
+                         !(pq[1].empty() && !pruned[1]);
         for (int s = 0; s < 2; ++s) {
             if (closest[static_cast<std::size_t>(s)].first < 1e299) {
                 out.stuck_points.push_back(closest[static_cast<std::size_t>(s)].second);
@@ -1752,7 +1774,7 @@ WindowSearchResult solve_one(const ExactWindowOracle& oracle,
 
     const auto anchors_a_core = collect_side_anchors(oracle, conn.group_a_pads, conn.group_a_copper, res.window, false);
     const auto anchors_b_core = collect_side_anchors(oracle, conn.group_b_pads, conn.group_b_copper, res.window, false);
-    if (anchors_a_core.empty() || anchors_b_core.empty()) {
+    if (!opt.grid_only && (anchors_a_core.empty() || anchors_b_core.empty())) {
         res.note = "no_usable_terminals";
         return res;
     }
@@ -1762,6 +1784,16 @@ WindowSearchResult solve_one(const ExactWindowOracle& oracle,
         double len = 0.0;
         bool non45 = false;
         NetRoute nr = build_route_from_path(oracle, conn.net, width, path, vias, segs, len, non45);
+        if (opt.grid_only) {
+            // The two frontiers can each have a legal via too close to one
+            // from the other frontier. Check the entire reconstructed path.
+            const double spacing = oracle.via_spacing_um(conn.net);
+            for (std::size_t i = 0; i < nr.vias.size(); ++i) {
+                for (std::size_t j = 0; j < i; ++j) {
+                    if (norm(nr.vias[i].pos - nr.vias[j].pos) + 1e-6 < spacing) return false;
+                }
+            }
+        }
         if (!oracle.verify_route(conn.net, nr, res.ops)) return false;
         res.path_class = cls;
         res.verified = true;
@@ -1778,11 +1810,24 @@ WindowSearchResult solve_one(const ExactWindowOracle& oracle,
     const GridOutcome grid_out = run_grid_search(
         oracle, conn.net, width, res.window, conn.group_a_pads, conn.group_b_pads,
         anchors_a_core, anchors_b_core, opt.grid_um, opt.grid_phase,
-        opt.max_grid_expansions, false, res.ops);
+        opt.max_grid_expansions, false, res.ops, opt.grid_only);
+    res.terminals_a = grid_out.terminals_a;
+    res.terminals_b = grid_out.terminals_b;
+    if (opt.grid_only && (!res.terminals_a || !res.terminals_b)) {
+        res.note = "no_access";
+        return res;
+    }
     if (grid_out.found && commit_path(WindowPathClass::GridPath, grid_out.path, "verified_grid")) {
         res.has_grid_path = true;
+        if (opt.grid_only) return res;
         res.has_offgrid45_path = true;
         res.has_free_angle_path = true;
+        return res;
+    }
+    if (opt.grid_only) {
+        if (grid_out.found) res.note = "rejected";
+        else if (!grid_out.exhausted) res.note = "work_limit";
+        else res.note = grid_out.via_pruned ? "via_pruned" : "exhausted";
         return res;
     }
 
@@ -1869,7 +1914,7 @@ WindowSearchResult analyze_free_angle_window(
     return all.empty() ? WindowSearchResult{} : std::move(all.front());
 }
 
-std::string window_search_result_to_json(const WindowSearchResult& r) {
+std::string window_search_result_to_json(const WindowSearchResult& r, bool grid_only) {
     std::ostringstream os;
     os << std::fixed << std::setprecision(3);
     os << '{'
@@ -1896,8 +1941,28 @@ std::string window_search_result_to_json(const WindowSearchResult& r) {
        << ",\"waypoints_built\":" << r.ops.waypoints_built
        << ",\"total_operations\":" << r.ops.total_operations()
        << '}'
-       << ",\"note\":" << json_escape(r.note)
-       << '}';
+       << ",\"note\":" << json_escape(r.note);
+    if (grid_only) {
+        os << ",\"access\":[" << r.terminals_a << ',' << r.terminals_b << ']'
+           << ",\"wires\":[" << std::setprecision(6);
+        bool first = true;
+        for (const auto& wire : r.route.wires) {
+            if (!first) os << ',';
+            first = false;
+            os << '[' << wire.layer << ',' << wire.width;
+            for (const auto& p : wire.pts) os << ",[" << p.x << ',' << p.y << ']';
+            os << ']';
+        }
+        os << "],\"via_sites\":[";
+        first = true;
+        for (const auto& via : r.route.vias) {
+            if (!first) os << ',';
+            first = false;
+            os << '[' << via.padstack << ',' << via.pos.x << ',' << via.pos.y << ']';
+        }
+        os << ']';
+    }
+    os << '}';
     return os.str();
 }
 

@@ -170,6 +170,16 @@ TEST_CASE("GUI state mutations, presets, filtering, and fuzzy search", "[gui_mod
     CHECK(!st.apply_preset("unknown_preset_name"));
 }
 
+TEST_CASE("The aperture check needs a plot folder and a board", "[gui_model][gerber]") {
+    kr::GuiOptionState st;
+    st.set_string("check_apertures", "part.kicad_pcb");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    st.set_string("inspect_gerber", "plots");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    st.set_string("inspect_gerber_html", "plot.html");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+}
+
 TEST_CASE("The Gerber overlay needs a plot and a local page", "[gui_model][gerber]") {
     kr::GuiOptionState st;
     st.set_string("gerber_audit", "audit.json");
@@ -252,6 +262,15 @@ TEST_CASE("GUI validation catches bounds, format, required inputs, and conflicts
     st5.set_string("pcb_in", "board.kicad_pcb");
     st5.set_string("pcb_out", "board.kicad_pcb");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st5)));
+
+    kr::GuiOptionState pairs;
+    std::vector<std::string> pair_errors;
+    const std::vector<std::string> pair_args{"--list-diff-pairs", "--", "-board.kicad_pcb"};
+    REQUIRE(kr::gui_parse_cli_args(pair_args, pairs, pair_errors));
+    CHECK(kr::gui_build_cli_args(pairs) == pair_args);
+    CHECK(!kr::gui_has_validation_errors(kr::gui_validate_state(pairs)));
+    pairs.set_bool("verbose", true);
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(pairs)));
 
     kr::GuiOptionState st6;
     st6.set_string("board_facts", "board.kicad_pcb");

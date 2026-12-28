@@ -2141,10 +2141,11 @@ struct DruRuleEngine::Impl {
                         if (it != pad_meta_by_uuid.end()) return it->second.plated ? Tri::True : Tri::False;
                     }
                     switch (t) {
-                        case DruItemType::NPTH: return Tri::False;
                         case DruItemType::PTH:
-                        case DruItemType::Via:
-                        case DruItemType::Pad: return Tri::True;
+                        case DruItemType::Via: return Tri::True;
+                        // As in PadTypeMatch, Pad without a UUID denotes an SMD pad.
+                        case DruItemType::Pad:
+                        case DruItemType::NPTH:
                         case DruItemType::Track:
                         case DruItemType::Zone:
                         case DruItemType::BoardEdge: return Tri::False;
@@ -3751,7 +3752,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                         PadDruMeta meta;
                         const std::string raw_ptype = padn->atom_at(2);
                         meta.pad_type = kicad_pad_type_display(raw_ptype);
-                        meta.plated = (to_lower_ascii(raw_ptype) != "np_thru_hole");
+                        meta.plated = (to_lower_ascii(raw_ptype) == "thru_hole");
                         const auto* prop = padn->find("property");
                         meta.fab_property = (prop && prop->size() >= 2 && !prop->items[1].is_list)
                                                 ? kicad_fab_property_display(prop->items[1].atom)

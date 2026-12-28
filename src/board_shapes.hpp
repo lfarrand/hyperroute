@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -54,7 +55,7 @@ private:
 // KiCad coordinates have nanometer resolution.
 inline std::pair<double, double> outline_key(Vec2 v) { return {std::round(v.x * 1000), std::round(v.y * 1000)}; }
 
-// One shape on Edge.Cuts, with exact lines and arcs in the board frame.
+// One drawing, with exact lines and arcs in the caller's coordinate frame.
 struct OutlineShape {
     enum class Kind {
         NotEdge,      // another layer, or an item that KiCad does not use as a board edge
@@ -71,10 +72,11 @@ struct OutlineShape {
     double radius_um = 0.0;
     Box box;  // of the control points or the polygon points, empty if they are not known
 };
-// `world` changes the coordinates of the drawing (board or footprint) to the board frame.
-OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2(Vec2)>& world);
+// The board outline uses Edge.Cuts. The row check selects the fabrication layer.
+OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2(Vec2)>& world,
+                                std::string_view drawing_layer = "Edge.Cuts");
 
-// An arc of an old file, with a center and an angle. Only the placer can read it.
+// An arc of an old file, with a center and an angle. The placer and the row check can read it.
 bool is_old_arc(const KiCadSExpr& node);
 
 // Points on a Bezier curve. The largest distance from a chord to the curve is error_um, which is at

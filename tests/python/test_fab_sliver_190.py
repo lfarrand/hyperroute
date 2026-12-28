@@ -274,7 +274,7 @@ class TestItem190SelfTestAndSliver(unittest.TestCase):
             fa = rep["fab_profile_audit"]
             self.assertFalse(fa["profile"]["is_live_price_quote"])
             profile = fa["profile"]
-            self.assertEqual(profile["version"], "2026-12-25.1")
+            self.assertEqual(profile["version"], "2026-12-26.1")
             self.assertTrue(profile["copper_assumed"])
             self.assertEqual(
                 set(profile["sources"]),

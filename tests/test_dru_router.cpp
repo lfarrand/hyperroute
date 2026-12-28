@@ -144,6 +144,42 @@ double min_copper_distance_between_nets(const kr::RouteResult& r, int na, int nb
 
 }  // namespace
 
+TEST_CASE("Plated-hole clearance leaves a legal SMD terminal at 500 um pitch", "[dru_router][incremental]") {
+    // A centred 200 um track has 250 um to either neighbour. The 200 um SMD
+    // clearance fits with the safety margin. The 250 um plated-hole rule would not.
+    const auto pcb = kr::read_kicad_pcb(R"((kicad_pcb (version 20241229) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 0 "") (net 1 "SIG") (net 2 "OTHER")))");
+    kr::DruEngineConfig config;
+    config.raw_dru_text = R"DRU((version 2)
+        (rule "Hole to track" (constraint clearance (min 0.25mm))
+            (condition "(A.Pad_Type == 'NPTH, mechanical' || A.isPlated()) && B.Type == 'track'")))DRU";
+    const auto engine = kr::DruRuleEngine::compile(pcb, {}, config);
+    REQUIRE(engine.ok());
+    auto board = make_rect_board(2, 10, 10);
+    const int sig = add_net(board, "SIG");
+    const int other = add_net(board, "OTHER");
+    for (int pin = 1; pin <= 3; ++pin) {
+        const double x = 4000 + 500 * pin;
+        const int idx = add_pad(board, pin == 2 ? sig : other, "U1", std::to_string(pin), {x, 5000}, 0);
+        board.pads[idx].copper.front().shape = kr::Shape::rect(x - 150, 4275, x + 150, 5725);
+    }
+    add_pad(board, sig, "J1", "1", {5000, 8500}, 0);
+    board.fixed_wires.push_back({sig, 0, 200, {{5000, 5000}, {5000, 8500}}});
+    kr::RouterOptions opt;
+    opt.dru_engine = &engine;
+    opt.grid_um = 250;
+    opt.only_nets = opt.reroute_nets = {"SIG"};
+    opt.threads = 1;
+    const auto result = kr::route_board(board, opt);
+    REQUIRE(result.connections == 1);
+    CHECK(result.connections_routed == 1);
+    CHECK(krtest::copper_connected(board, result, sig));
+    CHECK(kr::verify_routes(board, result, opt).empty());
+    opt.threads = 4;
+    CHECK(render_ses(board, result) == render_ses(board, kr::route_board(board, opt)));
+}
+
 TEST_CASE("Pour cover counts the union inside the board and subtracts only local windows", "[pour_cost]") {
     auto b = make_rect_board(4, 10, 10);
     const auto full = b.boundaries.front();

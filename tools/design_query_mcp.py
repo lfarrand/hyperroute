@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Read-only local KiCad design query CLI and stdio JSON-RPC 2.0 MCP server (plan item 409).
+"""Read-only local KiCad design query CLI (plan item 409).
 
 Reads a local KiCad project folder (.kicad_pcb, companion .kicad_sch, .kicad_pro, .kicad_dru,
 and optional audit, review, DRC, or ERC JSON files) with zero network sockets and zero writes
@@ -23,7 +23,6 @@ Usage:
   python3 tools/design_query_mcp.py --project DIR get_checks [--audit-json FILE]
   python3 tools/design_query_mcp.py --project DIR verify_claims --claims CLAIMS.json
   python3 tools/design_query_mcp.py --project DIR board_summary_md [--raw]
-  python3 tools/design_query_mcp.py --project DIR serve-mcp
 """
 import argparse
 import base64
@@ -47,9 +46,6 @@ import review_record as rr  # noqa: E402
 
 SCHEMA_NAME = "hyperroute-design-query"
 SCHEMA_VERSION = 1
-MCP_PROTOCOL_VERSION = "2025-11-25"
-MCP_SERVER_NAME = "hyperroute-design-query"
-MCP_SERVER_SCHEMA_REV = "1"
 
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 500
@@ -2944,372 +2940,6 @@ class DesignProject:
 
 
 # ---------------------------------------------------------------------------
-# Stdio JSON-RPC 2.0 MCP server (zero network sockets)
-# ---------------------------------------------------------------------------
-
-MCP_TOOL_DEFINITIONS = [
-    {
-        "name": "read_schematic",
-        "description": (
-            "Read live KiCad schematic connectivity exported by kicad-cli. "
-            "Returns a bounded overview, one component's pins and peers (ref), or one net's pins (net)."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "ref": {"type": "string", "description": "Optional component reference designator."},
-                "net": {"type": "string", "description": "Optional net name or unambiguous hierarchical leaf."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
-                "offset": {"type": "integer", "minimum": 0},
-            },
-        },
-        "annotations": {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "read_pcb",
-        "description": (
-            "Read exact KiCad board dimensions, copper layers, and focused ref or net copper summaries "
-            "including pads, vias, tracks, arcs, routed length, and zone fills with stale-fill warnings."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "ref": {"type": "string", "description": "Optional footprint reference designator."},
-                "net": {"type": "string", "description": "Optional net name or unambiguous hierarchical leaf."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
-                "offset": {"type": "integer", "minimum": 0},
-            },
-        },
-        "annotations": {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "query_design",
-        "description": (
-            "Select S-expression nodes by root path (for example ['kicad_pcb', 'zone']) "
-            "with depth 0..5 and a deterministic opaque pagination cursor."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["path"],
-            "properties": {
-                "path": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "minItems": 1,
-                },
-                "file": {"type": "string", "description": "Target file: pcb, schematic, dru, or relative project path."},
-                "depth": {"type": "integer", "minimum": 0, "maximum": MAX_QUERY_DEPTH},
-                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_QUERY_LIMIT},
-                "cursor": {"type": "string", "description": "Opaque cursor returned by a previous call."},
-            },
-        },
-        "annotations": {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "get_checks",
-        "description": (
-            "Read stored audit, review, DRC, or ERC JSON with explicit ran, drc_ran, erc_ran, "
-            "checks_off, and unchecked_limits. Never reports an unrun or failed stage as a pass."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "audit_file": {"type": "string"},
-                "review_file": {"type": "string"},
-                "drc_file": {"type": "string"},
-                "erc_file": {"type": "string"},
-                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
-            },
-        },
-        "annotations": {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "verify_claims",
-        "description": (
-            "Verify a bounded list of asserted parts, nets, schematic pin-to-net connections, "
-            "PCB copper facts (pad, via, layer, pour), and finding IDs as confirmed, refuted, or unknown."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["claims"],
-            "properties": {
-                "claims": {
-                    "type": "array",
-                    "maxItems": MAX_CLAIMS,
-                    "items": {"type": "object"},
-                },
-                "audit_file": {"type": "string"},
-                "review_file": {"type": "string"},
-                "drc_file": {"type": "string"},
-                "erc_file": {"type": "string"},
-            },
-        },
-        "annotations": {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "board_summary_md",
-        "description": (
-            "Emit a deterministic Markdown summary of the board with exact outline dimensions, "
-            "stackup, layer count, footprint count, and input file SHA-256 hashes."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "max_nets": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
-                "max_footprints": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
-            },
-        },
-        "annotations": {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-]
-
-
-class StdioMcpServer:
-    """Deterministic single-threaded JSON-RPC 2.0 MCP server over stdin and stdout."""
-
-    def __init__(self, project):
-        self.project = project
-        self._tool_dispatch = {
-            "read_schematic": self._call_read_schematic,
-            "read_pcb": self._call_read_pcb,
-            "query_design": self._call_query_design,
-            "get_checks": self._call_get_checks,
-            "verify_claims": self._call_verify_claims,
-            "board_summary_md": self._call_board_summary_md,
-        }
-
-    def _call_read_schematic(self, args):
-        self._reject_unknown(args, {"ref", "net", "limit", "offset"})
-        return self.project.read_schematic(
-            ref=args.get("ref"),
-            net=args.get("net"),
-            limit=args.get("limit", DEFAULT_LIMIT),
-            offset=args.get("offset", 0),
-        )
-
-    def _call_read_pcb(self, args):
-        self._reject_unknown(args, {"ref", "net", "limit", "offset"})
-        return self.project.read_pcb(
-            ref=args.get("ref"),
-            net=args.get("net"),
-            limit=args.get("limit", DEFAULT_LIMIT),
-            offset=args.get("offset", 0),
-        )
-
-    def _call_query_design(self, args):
-        self._reject_unknown(args, {"path", "file", "depth", "limit", "cursor"})
-        return self.project.query_design(
-            path=args.get("path"),
-            file=args.get("file", "pcb"),
-            depth=args.get("depth", 2),
-            limit=args.get("limit", DEFAULT_QUERY_LIMIT),
-            cursor=args.get("cursor"),
-        )
-
-    def _call_get_checks(self, args):
-        self._reject_unknown(args, {"audit_file", "review_file", "drc_file", "erc_file", "limit"})
-        return self.project.get_checks(
-            audit_file=args.get("audit_file"),
-            review_file=args.get("review_file"),
-            drc_file=args.get("drc_file"),
-            erc_file=args.get("erc_file"),
-            limit=args.get("limit", DEFAULT_LIMIT),
-        )
-
-    def _call_verify_claims(self, args):
-        self._reject_unknown(args, {"claims", "audit_file", "review_file", "drc_file", "erc_file"})
-        return self.project.verify_claims(
-            claims=args.get("claims"),
-            audit_file=args.get("audit_file"),
-            review_file=args.get("review_file"),
-            drc_file=args.get("drc_file"),
-            erc_file=args.get("erc_file"),
-        )
-
-    def _call_board_summary_md(self, args):
-        self._reject_unknown(args, {"max_nets", "max_footprints"})
-        return self.project.board_summary_md(
-            max_nets=args.get("max_nets", 20),
-            max_footprints=args.get("max_footprints", 20),
-        )
-
-    @staticmethod
-    def _reject_unknown(args, allowed):
-        if not isinstance(args, dict):
-            raise DesignQueryError("invalid_argument", "Tool arguments must be a JSON object.")
-        extra = sorted(set(args) - allowed)
-        if extra:
-            raise DesignQueryError("invalid_argument", "Unknown argument(s): " + ", ".join(extra))
-
-    @staticmethod
-    def _error_response(req_id, code, message, data=None):
-        err = {"code": code, "message": message}
-        if data is not None:
-            err["data"] = data
-        return {"jsonrpc": "2.0", "id": req_id, "error": err}
-
-    def handle_message(self, msg):
-        """Process one decoded JSON-RPC 2.0 message; return response dict or None for notifications."""
-        if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
-            return self._error_response(None, -32600, "Invalid Request: expected JSON-RPC 2.0 object.")
-        has_id = "id" in msg
-        req_id = msg.get("id")
-        method = msg.get("method")
-        if not isinstance(method, str) or not method:
-            if not has_id:
-                return None
-            return self._error_response(req_id, -32600, "Invalid Request: missing method string.")
-
-        params = msg.get("params")
-        if params is None:
-            params = {}
-        elif not isinstance(params, dict):
-            if not has_id:
-                return None
-            return self._error_response(req_id, -32602, "Invalid params: expected JSON object.")
-
-        if method.startswith("notifications/"):
-            return None
-
-        if method == "initialize":
-            client_proto = params.get("protocolVersion")
-            proto = str(client_proto) if isinstance(client_proto, str) and client_proto else MCP_PROTOCOL_VERSION
-            result = {
-                "protocolVersion": proto,
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": MCP_SERVER_NAME, "version": MCP_SERVER_SCHEMA_REV},
-            }
-            return {"jsonrpc": "2.0", "id": req_id, "result": result} if has_id else None
-
-        if method == "ping":
-            return {"jsonrpc": "2.0", "id": req_id, "result": {}} if has_id else None
-
-        if method == "tools/list":
-            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOL_DEFINITIONS}} if has_id else None
-
-        if method == "tools/call":
-            if not has_id:
-                return None
-            name = params.get("name")
-            arguments = params.get("arguments")
-            if arguments is None:
-                arguments = {}
-            if not isinstance(name, str) or name not in self._tool_dispatch:
-                return self._error_response(req_id, -32602, f"Unknown tool: {_sanitize_text(name)}")
-            try:
-                payload = self._tool_dispatch[name](arguments)
-                is_error = False
-            except DesignQueryError as exc:
-                payload = self.project._wrap({
-                    "operation": name,
-                    "status": "error",
-                    "error_code": exc.code,
-                    "message": exc.message,
-                })
-                is_error = True
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "content": [{"type": "text", "text": canonical_json(payload)}],
-                    "structuredContent": payload,
-                    "isError": is_error,
-                },
-            }
-
-        if not has_id:
-            return None
-        return self._error_response(req_id, -32601, f"Method not found: {_sanitize_text(method)}")
-
-    def serve(self, instream=None, outstream=None):
-        """Serve JSON-RPC 2.0 messages until EOF (supports NDJSON and Content-Length framing)."""
-        inp = instream if instream is not None else sys.stdin.buffer
-        out = outstream if outstream is not None else sys.stdout.buffer
-
-        while True:
-            line = inp.readline()
-            if not line:
-                break
-            if not line.strip():
-                continue
-            framed = False
-            if line.lower().startswith(b"content-length:"):
-                framed = True
-                try:
-                    length = int(line.split(b":", 1)[1].strip())
-                    if length < 0 or length > 16 * 1024 * 1024:
-                        raise ValueError("out of range")
-                except ValueError:
-                    resp = self._error_response(None, -32700, "Parse error: invalid Content-Length header.")
-                    self._write_message(out, resp, framed=True)
-                    continue
-                while True:
-                    hdr = inp.readline()
-                    if not hdr or hdr in (b"\r\n", b"\n"):
-                        break
-                raw = inp.read(length)
-            else:
-                raw = line
-
-            try:
-                msg = json.loads(raw.decode("utf-8"))
-            except Exception:
-                resp = self._error_response(None, -32700, "Parse error: invalid JSON payload.")
-                self._write_message(out, resp, framed=framed)
-                continue
-
-            resp = self.handle_message(msg)
-            if resp is not None:
-                self._write_message(out, resp, framed=framed)
-
-    @staticmethod
-    def _write_message(out, resp, *, framed=False):
-        body = canonical_json(resp).encode("utf-8")
-        if framed:
-            header = f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
-            out.write(header + body)
-        else:
-            out.write(body + b"\n")
-        out.flush()
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -3356,7 +2986,7 @@ def _build_parser():
     shared.add_argument("--kicad-cli", default=argparse.SUPPRESS, help="Path to kicad-cli executable")
 
     parser = argparse.ArgumentParser(
-        description="Read-only local KiCad design query CLI and stdio JSON-RPC 2.0 MCP server.",
+        description="Read-only local KiCad design query CLI.",
         parents=[shared],
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -3392,7 +3022,6 @@ def _build_parser():
     p_md.add_argument("--max-footprints", type=int, default=20, help="Maximum footprints in summary metadata")
     p_md.add_argument("--raw", action="store_true", help="Write raw Markdown text instead of JSON wrapper")
 
-    sub.add_parser("serve-mcp", aliases=["serve"], parents=[shared], help="Run stdio JSON-RPC 2.0 MCP server")
     return parser
 
 
@@ -3418,10 +3047,6 @@ def main(argv=None):
             erc_json=getattr(args, "erc_json", None),
             kicad_cli=getattr(args, "kicad_cli", "kicad-cli"),
         )
-
-        if args.command in ("serve-mcp", "serve"):
-            StdioMcpServer(project).serve()
-            return 0
 
         if args.command == "read_schematic":
             result = project.read_schematic(ref=args.ref, net=args.net, limit=args.limit, offset=args.offset)

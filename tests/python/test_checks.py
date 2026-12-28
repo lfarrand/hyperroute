@@ -2,8 +2,10 @@
 # Copyright (C) 2026 Lee Farrand
 """Offline checks for options, finding codes, home paths, versions and release archives."""
 import io
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,7 @@ import check_local_paths as local  # noqa: E402
 import check_options as co  # noqa: E402
 import check_release_zip as cz  # noqa: E402
 import check_version as cv  # noqa: E402
+import clang_tidy_db as ctdb  # noqa: E402
 
 CLI = r'''
 const char* kUsage = "hyperroute " KR_VERSION R"( - test
@@ -1454,6 +1457,336 @@ class BuildCommit(unittest.TestCase):
         self.assertTrue(lines[1].startswith("commit: "), lines[1])
         commit = lines[1].split("commit: ", 1)[1].strip()
         self.assertRegex(commit, r"^[A-Za-z0-9._+-]+$")
+
+
+class ClangTidyDatabase(unittest.TestCase):
+    def _make_tree(self, root):
+        for rel, body in (
+            ("include/kr/router.hpp", "#pragma once\n"),
+            ("include/kr/region_infer.hpp", "#pragma once\n"),
+            ("src/router.cpp", '#include "kr/router.hpp"\n'),
+            ("src/router_internal.hpp", '#include "kr/router.hpp"\n'),
+            ("src/exact_copper_simd_avx2.cpp", "void avx2() {}\n"),
+            ("src/gui_app.cpp", '#include "gui_app.hpp"\n'),
+            ("src/gui_app.hpp", '#include "imgui.h"\n'),
+            ("src/gui_helper.hpp", "#pragma once\n"),
+            ("src/imgui_only.hpp", '#include "imgui.h"\n'),
+            ("tests/scene_cli_fixture.cpp", "int main() { return 0; }\n"),
+            ("tests/test_region_infer.cpp", '#include "motor_trial.hpp"\n'),
+            ("tests/verify_fixture.cpp", '#include "kr/router.hpp"\n'),
+            ("tests/motor_trial.hpp", '#include "kr/region_infer.hpp"\n'),
+            ("tests/pin_copper_audit.cpp", '#include "kr/router.hpp"\n'),
+            ("third_party/imgui/imgui.h", "#pragma once\n"),
+            ("build/generated/kr/version.hpp", "#pragma once\n"),
+        ):
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
+
+    def _sample_db(self, root, include_gui=True, include_kr_tests=True):
+        b = (root / "build").as_posix()
+        r = root.as_posix()
+        entries = [
+            {
+                "directory": b,
+                "command": shlex.join([
+                    "clang++-18",
+                    f"-I{r}/include",
+                    f"-I{r}/build/generated",
+                    f"-I{r}/src",
+                    "-mavx2",
+                    "-std=c++20",
+                    "-MD",
+                    "-MF",
+                    "avx2.d",
+                    "-o",
+                    "avx2.o",
+                    "-c",
+                    f"{r}/src/exact_copper_simd_avx2.cpp",
+                ]),
+                "file": f"{r}/src/exact_copper_simd_avx2.cpp",
+            },
+            {
+                "directory": b,
+                "command": shlex.join([
+                    "clang++-18",
+                    f"-I{r}/include",
+                    f"-I{r}/build/generated",
+                    f"-I{r}/src",
+                    "-std=c++20",
+                    "-ffp-contract=off",
+                    "-o",
+                    "router.o",
+                    "-c",
+                    f"{r}/src/router.cpp",
+                ]),
+                "file": f"{r}/src/router.cpp",
+            },
+            {
+                "directory": f"{b}/tests",
+                "command": shlex.join([
+                    "clang++-18",
+                    "-DKR_SCENE_DECOY",
+                    "-O3",
+                    "-std=c++20",
+                    "-o",
+                    "decoy.o",
+                    "-c",
+                    f"{r}/tests/scene_cli_fixture.cpp",
+                ]),
+                "file": f"{r}/tests/scene_cli_fixture.cpp",
+            },
+            {
+                "directory": f"{b}/tests",
+                "command": shlex.join([
+                    "clang++-18",
+                    "-I",
+                    f"{r}/src",
+                    "-I",
+                    f"{r}/include",
+                    "-I",
+                    f"{r}/build/generated",
+                    "-std=c++20",
+                    "-o",
+                    "verify.o",
+                    "-c",
+                    f"{r}/tests/verify_fixture.cpp",
+                ]),
+                "file": f"{r}/tests/verify_fixture.cpp",
+            },
+        ]
+        if include_kr_tests:
+            entries.append({
+                "directory": f"{b}/tests",
+                "arguments": [
+                    "clang++-18",
+                    f'-DKR_SOURCE_DIR="{r}"',
+                    f"-I{r}/src",
+                    f"-I{r}/include",
+                    f"-I{r}/build/generated",
+                    f"-isystem{r}/build/_deps/catch2",
+                    "-std=c++20",
+                    "-ffp-contract=off",
+                    "-o", "test_region_infer.o",
+                    "-c", f"{r}/tests/test_region_infer.cpp",
+                ],
+                "file": f"{r}/tests/test_region_infer.cpp",
+            })
+        if include_gui:
+            entries.append({
+                "directory": b,
+                "command": shlex.join([
+                    "clang++-18",
+                    f"-I{r}/src",
+                    f"-I{r}/include",
+                    f"-I{r}/build/generated",
+                    "-isystem",
+                    f"{r}/third_party/imgui",
+                    "-isystem",
+                    f"{r}/third_party/imgui/backends",
+                    "-std=c++20",
+                    "-o",
+                    "gui_app.o",
+                    "-c",
+                    f"{r}/src/gui_app.cpp",
+                ]),
+                "file": f"{r}/src/gui_app.cpp",
+            })
+        return entries
+
+    def test_maps_gui_headers_test_headers_and_standalone_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            self._make_tree(root)
+            entries = self._sample_db(root)
+            entries.append({
+                "directory": (root / "build").as_posix(),
+                "command": "clang++-18 -c /outside/other.cpp",
+                "file": "/outside/other.cpp",
+            })
+            files = [
+                "src/gui_app.hpp",
+                "src/gui_app.cpp",
+                "src/gui_helper.hpp",
+                "src/imgui_only.hpp",
+                "src/router_internal.hpp",
+                "include/kr/router.hpp",
+                "include/kr/region_infer.hpp",
+                "tests/motor_trial.hpp",
+                "tests/pin_copper_audit.cpp",
+                "tests/scene_cli_fixture.cpp",
+                "tests/motor_trial.hpp",  # duplicate ignored
+            ]
+            out = ctdb.build_database(entries, root, files)
+            by_file = {Path(e["file"]).resolve(): e for e in out}
+            self.assertEqual(len(out), 10)
+
+            # GUI header gets sibling gui_app.cpp flags including third_party/imgui and header mode.
+            gui_hdr = by_file[(root / "src/gui_app.hpp").resolve()]
+            gui_incs = ctdb.include_dirs(ctdb.entry_args(gui_hdr), gui_hdr["directory"])
+            self.assertIn((root / "third_party/imgui").resolve(), gui_incs)
+            self.assertIn("-x", gui_hdr["arguments"])
+            self.assertIn("c++-header", gui_hdr["arguments"])
+
+            # Standalone GUI headers without a matching .cpp also use the GUI template.
+            for name in ("src/gui_helper.hpp", "src/imgui_only.hpp"):
+                entry = by_file[(root / name).resolve()]
+                incs = ctdb.include_dirs(ctdb.entry_args(entry), entry["directory"])
+                self.assertIn((root / "third_party/imgui").resolve(), incs, name)
+
+            # Test header uses kr_tests (never scene_cli_fixture.cpp), gets tests/ and Catch2 includes.
+            motor = by_file[(root / "tests/motor_trial.hpp").resolve()]
+            motor_args = ctdb.entry_args(motor)
+            motor_incs = ctdb.include_dirs(motor_args, motor["directory"])
+            self.assertNotIn("-DKR_SCENE_DECOY", motor_args)
+            self.assertIn((root / "include").resolve(), motor_incs)
+            self.assertIn((root / "src").resolve(), motor_incs)
+            self.assertIn((root / "tests").resolve(), motor_incs)
+            self.assertIn((root / "build/_deps/catch2").resolve(), motor_incs)
+            self.assertIn("-x", motor_args)
+
+            # Standalone test .cpp gets kr_tests flags without -x c++-header.
+            audit = by_file[(root / "tests/pin_copper_audit.cpp").resolve()]
+            self.assertNotIn("-x", ctdb.entry_args(audit))
+            self.assertIn((root / "tests").resolve(), ctdb.include_dirs(ctdb.entry_args(audit), audit["directory"]))
+
+            # Core headers skip SIMD-only TUs.
+            for name in ("src/router_internal.hpp", "include/kr/router.hpp", "include/kr/region_infer.hpp"):
+                args = ctdb.entry_args(by_file[(root / name).resolve()])
+                self.assertNotIn("-mavx2", args, name)
+
+    def test_falls_back_to_verify_fixture_when_kr_tests_absent_and_handles_relative_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            self._make_tree(root)
+            entries = self._sample_db(root, include_kr_tests=False)
+            entries.append({
+                "directory": (root / "build").as_posix(),
+                "arguments": ["clang++-18", "/I../include", "/I", "../src", "-x", "c++", "-c",
+                              "-oout.o", "../src/router.cpp"],
+                "file": "../src/router.cpp",
+            })
+            out = ctdb.build_database(entries, root, ["tests/motor_trial.hpp"])
+            args = ctdb.entry_args(out[0])
+            incs = ctdb.include_dirs(args, out[0]["directory"])
+            self.assertIn((root / "include").resolve(), incs)
+            self.assertIn((root / "tests").resolve(), incs)
+            # Standalone -c and attached -o are stripped cleanly when cloning.
+            cloned = ctdb.clone_entry(entries[-1], (root / "src/router_internal.hpp").resolve())
+            self.assertNotIn("-oout.o", cloned["arguments"])
+            self.assertEqual(cloned["arguments"].count("-x"), 1)
+            self.assertEqual(cloned["arguments"][-2:], ["-c", str((root / "src/router_internal.hpp").resolve())])
+
+    def test_errors_loudly_on_missing_templates_missing_files_or_bad_db(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            self._make_tree(root)
+            db_path = root / "build/compile_commands.json"
+            out_path = root / "build/clang-tidy/compile_commands.json"
+            db_path.write_text(json.dumps(self._sample_db(root, include_gui=False)), encoding="utf-8")
+
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(ctdb.main(["--root", str(root), "--db", str(db_path),
+                                            "--out", str(out_path), "src/gui_app.hpp"]), 1)
+            self.assertIn("-DKR_BUILD_GUI=ON", err.getvalue())
+
+            with self.assertRaises(FileNotFoundError):
+                ctdb.build_database(self._sample_db(root), root, ["src/does_not_exist.hpp"])
+            other = tempfile.NamedTemporaryFile(delete=False)
+            other.close()
+            self.addCleanup(os.unlink, other.name)
+            with self.assertRaisesRegex(ValueError, "outside repository root"):
+                ctdb.build_database(self._sample_db(root), root, [other.name])
+            with self.assertRaisesRegex(ValueError, "no kr_tests entry"):
+                ctdb.build_database([], root, ["tests/motor_trial.hpp"])
+            with self.assertRaisesRegex(ValueError, "no kr_core entry"):
+                ctdb.build_database([], root, ["src/router_internal.hpp"])
+
+            # Non-array JSON fails cleanly via main().
+            db_path.write_text("{}", encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stderr(err):
+                self.assertEqual(ctdb.main(["--root", str(root), "--db", str(db_path),
+                                            "--out", str(out_path), "src/router.cpp"]), 1)
+            self.assertIn("JSON array", err.getvalue())
+
+            # Happy path via main() writes valid JSON output.
+            db_path.write_text(json.dumps(self._sample_db(root)), encoding="utf-8")
+            self.assertEqual(ctdb.main(["--root", str(root), "--db", str(db_path),
+                                        "--out", str(out_path), "src/gui_app.hpp", "tests/motor_trial.hpp"]), 0)
+            written = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(written), 2)
+
+    def test_handles_spaces_in_root_build_and_file_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = (Path(d) / "repo with space").resolve()
+            self._make_tree(root)
+            spaced_hdr = root / "tests" / "motor trial.hpp"
+            spaced_hdr.write_text('#include "kr/region_infer.hpp"\n', encoding="utf-8")
+            build_dir = root / "build dir"
+            build_dir.mkdir(parents=True, exist_ok=True)
+            r = root.as_posix()
+            b = build_dir.as_posix()
+            # Exercise CMake-style double-quoted command strings and argument lists with spaces.
+            entries = [
+                {
+                    "directory": b,
+                    "command": (f'clang++-18 -I"{r}/include" -I"{r}/build/generated" -I"{r}/src" '
+                                f'-std=c++20 -o router.o -c "{r}/src/router.cpp"'),
+                    "file": f"{r}/src/router.cpp",
+                },
+                {
+                    "directory": b,
+                    "command": (f'clang++-18 -I"{r}/src" -I"{r}/include" -I"{r}/build/generated" '
+                                f'-isystem "{r}/third_party/imgui" -isystem "{r}/third_party/imgui/backends" '
+                                f'-std=c++20 -o gui_app.o -c "{r}/src/gui_app.cpp"'),
+                    "file": f"{r}/src/gui_app.cpp",
+                },
+                {
+                    "directory": f"{b}/tests",
+                    "command": f'clang++-18 -DKR_SCENE_DECOY -std=c++20 -o decoy.o -c "{r}/tests/scene_cli_fixture.cpp"',
+                    "file": f"{r}/tests/scene_cli_fixture.cpp",
+                },
+                {
+                    "directory": f"{b}/tests",
+                    "command": (f'clang++-18 -I "{r}/src" -I "{r}/include" -I "{r}/build/generated" '
+                                f'-std=c++20 -o verify.o -c "{r}/tests/verify_fixture.cpp"'),
+                    "file": f"{r}/tests/verify_fixture.cpp",
+                },
+            ]
+            db_path = build_dir / "compile_commands.json"
+            out_path = build_dir / "clang tidy" / "compile_commands.json"
+            db_path.write_text(json.dumps(entries), encoding="utf-8")
+
+            rc = ctdb.main([
+                "--root", str(root),
+                "--db", str(db_path),
+                "--out", str(out_path),
+                "src/gui_app.hpp",
+                "src/gui_helper.hpp",
+                "tests/motor_trial.hpp",
+                "tests/motor trial.hpp",
+            ])
+            self.assertEqual(rc, 0)
+            written = json.loads(out_path.read_text(encoding="utf-8"))
+            by_file = {Path(e["file"]).resolve(): e for e in written}
+            self.assertEqual(len(written), 4)
+
+            for rel in ("src/gui_app.hpp", "src/gui_helper.hpp"):
+                entry = by_file[(root / rel).resolve()]
+                incs = ctdb.include_dirs(ctdb.entry_args(entry), entry["directory"])
+                self.assertIn((root / "third_party/imgui").resolve(), incs, rel)
+                self.assertEqual(entry["arguments"][-2:], ["-c", str((root / rel).resolve())])
+
+            for rel in ("tests/motor_trial.hpp", "tests/motor trial.hpp"):
+                entry = by_file[(root / rel).resolve()]
+                args = ctdb.entry_args(entry)
+                incs = ctdb.include_dirs(args, entry["directory"])
+                self.assertNotIn("-DKR_SCENE_DECOY", args)
+                self.assertIn((root / "include").resolve(), incs, rel)
+                self.assertIn((root / "tests").resolve(), incs, rel)
+                self.assertEqual(args[-2:], ["-c", str((root / rel).resolve())])
 
 
 if __name__ == "__main__":

@@ -2102,6 +2102,27 @@ class CustomRules(unittest.TestCase):
         self.assertIn("'area': creepage is not applied", notes[1])
         self.assertIn("'mixed': clearance for condition", notes[2])
 
+    def test_only_the_surface_proxy_leaves_the_radius(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "original.kicad_pcb")
+            copy = os.path.join(d, "stripped.kicad_pcb")
+            rules = """(rule "HV" (condition "A.NetName == 'HV'")
+                (constraint clearance (min 2mm)) (constraint creepage (min 5.5mm)))"""
+            with open(os.path.splitext(src)[0] + ".kicad_dru", "w") as f:
+                f.write(rules)
+            with self.assertRaisesRegex(ValueError, "same project"):
+                kr.project_rules(src, surface_board=copy)
+            kr.copy_project_rules(src, copy)
+            self.assertEqual(kr.project_rules(src), ["--net-clearance-um", "HV=5500.0"])
+            self.assertEqual(kr.project_rules(src, surface_board=copy),
+                             ["--route-surface", "--pcb-in", copy, "--net-clearance-um", "HV=2000.0"])
+            with open(os.path.splitext(copy)[0] + ".kicad_dru", "w") as f:
+                f.write("(")
+            with self.assertRaises((ValueError, IndexError)):
+                kr.project_rules(copy, surface_board=copy)
+            self.assertEqual(kr.project_rules("missing.kicad_pcb", surface_board="missing.kicad_pcb"),
+                             ["--route-surface", "--pcb-in", "missing.kicad_pcb"])
+
     def test_plated_holes_to_tracks_use_board_minima(self):
         args, notes = self.floors("""
 (rule "holes" (condition "(A.Pad_Type == 'NPTH, mechanical' || A.isPlated()) && B.Type == 'track'")
@@ -3686,6 +3707,98 @@ class OtherRouters(unittest.TestCase):
         self.assertIsNone(orr.java_version("/no/such/java"))
         self.assertTrue(orr.find_java())
 
+    def _write_java25_jar(self, path):
+        import zipfile
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr("META-INF/MANIFEST.MF", b"Main-Class: app.Main\r\n")
+            jar.writestr("app/Main.class", bytes.fromhex("CAFEBABE 0000 0045"))
+            jar.writestr("app/Optional.class", bytes.fromhex("CAFEBABE 0000 0046"))
+
+    def test_jar_checks_only_the_entry_point(self):
+        with tempfile.TemporaryDirectory() as d:
+            jar = os.path.join(d, "freerouting-2.6.0.jar")
+            self.assertIsNone(orr.jar_required_java(jar))
+            self._write_java25_jar(jar)
+            self.assertEqual(orr.jar_required_java(jar), 25)
+            with mock.patch.object(orr, "java_version", return_value=None):
+                self.assertIn("requires Java 25", orr.java_version_error("java", jar))
+            with mock.patch.object(orr, "java_version", return_value=25):
+                self.assertIsNone(orr.java_version_error("java", jar))
+
+    def test_update_one_rejects_too_old_java_for_freerouting_jar(self):
+        with tempfile.TemporaryDirectory() as d:
+            def fetch(_url, dest):
+                self._write_java25_jar(dest)
+
+            with mock.patch.object(orr, "find_java", return_value="/jdk21/bin/java"), \
+                    mock.patch.object(orr, "java_version", return_value=21):
+                _, manifest = orr.update(d, only={"freerouting"}, runner=FakeGit(["v2.6.0"]), fetch=fetch)
+            self.assertEqual(manifest["routers"], [])
+            self.assertIn("freerouting", manifest["failed"])
+            self.assertIn("Java 25", manifest["failed"]["freerouting"])
+            self.assertIn("Java 21", manifest["failed"]["freerouting"])
+
+    def test_diagnose_java_error_from_stderr_and_jar(self):
+        stderr = (
+            "Error: LinkageError occurred while loading main class app.freerouting.Freerouting\n"
+            "\tjava.lang.UnsupportedClassVersionError: app/freerouting/Freerouting has been compiled by a more "
+            "recent version of the Java Runtime (class file version 69.0), this version of the Java Runtime "
+            "only recognizes class file versions up to 65.0\n"
+        )
+        self.assertIs(orr.diagnose_java_error, kr.diagnose_java_error)
+        self.assertIsNone(kr.diagnose_java_error(None))
+        self.assertIsNone(kr.diagnose_java_error("plain error"))
+        self.assertIsNone(kr.diagnose_java_error("class file version 65.0 up to 65.0"))
+        self.assertEqual(
+            kr.diagnose_java_error(stderr),
+            "The jar requires Java 25. The selected runtime is Java 21.",
+        )
+        with tempfile.TemporaryDirectory() as d:
+            jar25 = os.path.join(d, "freerouting-2.6.0.jar")
+            self._write_java25_jar(jar25)
+            pcb = os.path.join(d, "b.kicad_pcb")
+            dsn = os.path.join(d, "b.dsn")
+            Path(pcb).write_text("(kicad_pcb)", encoding="utf-8")
+            Path(dsn).write_text("(pcb b)", encoding="utf-8")
+            out = Path(d) / "out"
+            out.mkdir()
+
+            def run_failure(code, outcome=None, router=jar25):
+                def launch(cmd, timeout):
+                    if outcome:
+                        report = {"backend": "jvm", "stages": [], **outcome}
+                        (out / "b.route.json").write_text(json.dumps(report), encoding="utf-8")
+                    return code, "", stderr
+
+                with mock.patch.dict(sys.modules, {"other_routers": None}), \
+                        mock.patch.object(kr, "prepare", return_value=(pcb, dsn)), \
+                        mock.patch.object(kr, "run_tree", side_effect=launch), \
+                        mock.patch.object(kr, "drc", return_value={"violations": 0, "signatures": []}):
+                    return kr.run(pcb, str(out), router, [])
+
+            res = run_failure(1)
+            self.assertIn("router exited with 1", res["error"])
+            self.assertIn("Java 25", res["error"])
+            self.assertIn("Java 21", res["error"])
+            self.assertEqual(res["provenance"]["backend"], "jvm")
+            self.assertEqual(res["provenance"]["failed_stage"], "route")
+            self.assertEqual(res["provenance"]["binary_sha256"], kr.file_sha256(jar25))
+            self.assertIn(kr.canonical_dsn_sha256(dsn), res["inputs"].values())
+            self.assertEqual(run_failure(1, router="hyperroute")["error"], "router exited with 1")
+            self.assertEqual(run_failure(0)["error"], "router exited with 0")
+            self.assertEqual(run_failure(None)["error"], "timeout")
+            for outcome, expected in [
+                ({"outcome": "time_limit"}, "timeout"),
+                ({"outcome": "build_failure"}, "build_failure"),
+                ({"outcome": "crash", "signal": 11}, "crash (signal 11)"),
+                ({"outcome": "crash", "exit_code": 101}, "crash (exit 101)"),
+            ]:
+                with self.subTest(outcome=outcome):
+                    row = run_failure(1, outcome)
+                    self.assertEqual(row["error"], expected)
+                    self.assertEqual(row["provenance"]["outcome"], outcome["outcome"])
+                    self.assertEqual(row["timed_out"], outcome["outcome"] == "time_limit")
+
     def test_main_rejects_unknown_router(self):
         with self.assertRaises(SystemExit):
             orr.main(["update", "/tmp/x", "--only", "nope"])
@@ -4099,6 +4212,15 @@ class History(unittest.TestCase):
         gg = bh.phase_groups([{"phase": "global route", "seconds": 0.4, "expansions": 40},
                               {"phase": "global replan", "seconds": 0.1, "expansions": 10}])
         self.assertEqual(gg["negotiation"], {"seconds": 0.5, "expansions": 50})
+
+    def test_parallel_share_counts_only_negotiation(self):
+        later = [{"phase": name, "expansions": 30, "parallel_expansions": 25}
+                 for name in ("repair", "second chance", "cleanup", "layer-change reroute")]
+        self.assertIsNone(bh.phase_groups(later)["parallel"])
+        negotiation = [{"phase": "negotiate 1", "expansions": 80, "parallel_expansions": 50},
+                       {"phase": "global replan", "expansions": 20, "parallel_expansions": 10}]
+        self.assertAlmostEqual(bh.phase_groups(negotiation + later)["parallel"], 0.6)
+        self.assertEqual(bh.phase_groups([{"phase": "negotiate 1", "expansions": 10}] + later)["parallel"], 0)
 
     def test_schema_1_and_2_records_render_together(self):
         with tempfile.TemporaryDirectory() as d:
@@ -6942,6 +7064,696 @@ class CopperAuditHistory(unittest.TestCase):
                     self.assertIn("POUR_ONLY_STRIP", f.read())
                 with open(d2, encoding="utf-8") as f:
                     self.assertNotIn("POUR_ONLY_STRIP", f.read())
+
+
+class CheckEnvTests(unittest.TestCase):
+    def test_macos_demo_paths_can_be_used_for_record_and_repeat(self):
+        root = "/Library/Application Support/kicad/demos"
+        with mock.patch.object(os.path, "isdir", side_effect=lambda path: path == root), \
+                mock.patch.object(os.path, "exists", return_value=True):
+            self.assertEqual(kr.find_demo_root(), root)
+            self.assertEqual(bench.demo_boards(), [os.path.join(root, name + ".kicad_pcb")
+                                                   for name in bench.DEMOS])
+
+    def test_macos_env_parses_perflevels_power_thermal_and_warnings(self):
+        sysctls = {
+            "hw.model": "Mac17,6",
+            "kern.osproductversion": "27.3",
+            "kern.osversion": "26C62",
+            "machdep.cpu.brand_string": "Apple M5 Max",
+            "hw.physicalcpu": "18",
+            "hw.logicalcpu": "18",
+            "hw.activecpu": "18",
+            "hw.memsize": str(128 * 1024 ** 3),
+            "hw.nperflevels": "2",
+            "hw.perflevel0.name": "Super",
+            "hw.perflevel0.physicalcpu": "6",
+            "hw.perflevel0.logicalcpu": "6",
+            "hw.perflevel1.name": "Performance",
+            "hw.perflevel1.physicalcpu": "12",
+            "hw.perflevel1.logicalcpu": "12",
+        }
+
+        def fake_cmd(cmd, timeout=15):
+            if cmd[:2] == ["sysctl", "-n"]:
+                return sysctls.get(cmd[2])
+            if cmd == ["pmset", "-g", "batt"]:
+                return "Now drawing from 'AC Power'\n -InternalBattery-0\t80%; AC attached; not charging"
+            if cmd == ["pmset", "-g"]:
+                return " sleep 0 (sleep prevented by caffeinate, apsd)\n powermode 0\n"
+            if cmd == ["pmset", "-g", "therm"]:
+                return ("Note: No thermal warning level has been recorded\n"
+                        "Note: No performance warning level has been recorded\n")
+            if cmd == ["kicad-cli", "version"]:
+                return "10.0.9"
+            if cmd == ["ps", "-eo", "comm="]:
+                return "/bin/zsh\n/usr/sbin/syslogd\n"
+            return None
+
+        with mock.patch.object(bench.platform, "system", return_value="Darwin"), \
+                mock.patch.object(bench.platform, "machine", return_value="arm64"), \
+                mock.patch.object(bench, "_probe_cmd", side_effect=fake_cmd), \
+                mock.patch.object(bench, "_pcbnew", return_value=None), \
+                mock.patch.object(bench, "_macos_thermal_state", return_value=(0, "nominal")):
+            env = bench.collect_env()
+        self.assertEqual(env["model"], "Mac17,6")
+        self.assertEqual(env["os_version"], "macOS 27.3 (26C62)")
+        self.assertEqual(env["cpu"]["brand"], "Apple M5 Max")
+        self.assertEqual(env["cpu"]["active_cpus"], 18)
+        self.assertEqual(env["cpu"]["performance_cpus"], 18)
+        self.assertEqual(env["cpu"]["efficiency_cpus"], 0)
+        self.assertEqual(len(env["cpu"]["perflevels"]), 2)
+        self.assertEqual(env["power"]["source"], "ac")
+        self.assertEqual(env["power"]["battery_percent"], 80)
+        self.assertEqual(env["power"]["power_mode"], "automatic")
+        self.assertFalse(env["power"]["low_power_mode"])
+        self.assertEqual(env["power"]["sleep_prevented_by"], ["caffeinate", "apsd"])
+        self.assertEqual(env["thermal"]["state"], "nominal")
+        self.assertFalse(env["thermal"]["throttled"])
+        self.assertEqual(env["kicad"]["cli_version"], "10.0.9")
+        text = bench.format_env(env)
+        self.assertIn("Apple M5 Max", text)
+        self.assertIn("levels=[Super=6, Performance=12]", text)
+        self.assertIn("source=ac", text)
+        self.assertIn("throttled=no", text)
+
+    def test_macos_env_detects_efficiency_cores_battery_low_power_and_throttling(self):
+        sysctls = {
+            "hw.model": "Mac16,11",
+            "kern.osproductversion": "15.4",
+            "kern.osversion": "24E248",
+            "machdep.cpu.brand_string": "Apple M4 Pro",
+            "hw.physicalcpu": "14",
+            "hw.logicalcpu": "14",
+            "hw.activecpu": "14",
+            "hw.nperflevels": "2",
+            "hw.perflevel0.name": "Performance",
+            "hw.perflevel0.physicalcpu": "10",
+            "hw.perflevel0.logicalcpu": "10",
+            "hw.perflevel1.name": "Efficiency",
+            "hw.perflevel1.physicalcpu": "4",
+            "hw.perflevel1.logicalcpu": "4",
+        }
+
+        def fake_cmd(cmd, timeout=15):
+            if cmd[:2] == ["sysctl", "-n"]:
+                return sysctls.get(cmd[2])
+            if cmd == ["pmset", "-g", "batt"]:
+                return "Now drawing from 'Battery Power'\n -InternalBattery-0\t42%; discharging"
+            if cmd == ["pmset", "-g"]:
+                return " powermode 1\n lowpowermode 1\n"
+            if cmd == ["pmset", "-g", "therm"]:
+                return "CPU_Speed_Limit = 75\nCPU_Available_CPUs = 12\nCPU_Scheduler_Limit = 80\n"
+            if cmd == ["kicad-cli", "version"]:
+                return "10.0.9"
+            if cmd == ["ps", "-eo", "comm="]:
+                return "/bin/zsh\n/usr/sbin/syslogd\n"
+            return None
+
+        with mock.patch.object(bench.platform, "system", return_value="Darwin"), \
+                mock.patch.object(bench.platform, "machine", return_value="arm64"), \
+                mock.patch.object(bench, "_probe_cmd", side_effect=fake_cmd), \
+                mock.patch.object(bench, "_pcbnew", return_value=None), \
+                mock.patch.object(bench, "_macos_thermal_state", return_value=(2, "serious")):
+            env = bench.collect_env()
+        self.assertEqual(env["cpu"]["performance_cpus"], 10)
+        self.assertEqual(env["cpu"]["efficiency_cpus"], 4)
+        self.assertEqual(env["power"]["source"], "battery")
+        self.assertEqual(env["power"]["power_mode"], "low_power")
+        self.assertTrue(env["power"]["low_power_mode"])
+        self.assertTrue(env["thermal"]["throttled"])
+        self.assertEqual(env["thermal"]["cpu_speed_limit"], 75)
+        self.assertEqual(env["thermal"]["cpu_available_cpus"], 12)
+        self.assertEqual(env["thermal"]["cpu_scheduler_limit"], 80)
+        warnings = "\n".join(env["warnings"])
+        self.assertIn("battery power", warnings)
+        self.assertIn("Low Power Mode", warnings)
+        self.assertIn("Thermal limit", warnings)
+        text = bench.format_env(env)
+        self.assertIn("cpu_speed_limit=75", text)
+        self.assertIn("Warning:", text)
+
+    def test_linux_env_reads_cpuinfo_power_and_thermal(self):
+        with tempfile.TemporaryDirectory() as d:
+            ps = os.path.join(d, "ps")
+            os.makedirs(os.path.join(ps, "AC"))
+            os.makedirs(os.path.join(ps, "BAT0"))
+            with open(os.path.join(ps, "AC", "type"), "w", encoding="utf-8") as f:
+                f.write("Mains\n")
+            with open(os.path.join(ps, "AC", "online"), "w", encoding="utf-8") as f:
+                f.write("1\n")
+            with open(os.path.join(ps, "BAT0", "type"), "w", encoding="utf-8") as f:
+                f.write("Battery\n")
+            with open(os.path.join(ps, "BAT0", "capacity"), "w", encoding="utf-8") as f:
+                f.write("95\n")
+            tz = os.path.join(d, "tz")
+            os.makedirs(os.path.join(tz, "thermal_zone0"))
+            with open(os.path.join(tz, "thermal_zone0", "temp"), "w", encoding="utf-8") as f:
+                f.write("48500\n")
+            cpuinfo = os.path.join(d, "cpuinfo")
+            with open(cpuinfo, "w", encoding="utf-8") as f:
+                f.write("model name\t: AMD Ryzen 9 9950X3D2\n")
+            meminfo = os.path.join(d, "meminfo")
+            with open(meminfo, "w", encoding="utf-8") as f:
+                f.write("MemTotal:       131072000 kB\n")
+            gov = os.path.join(d, "gov")
+            with open(gov, "w", encoding="utf-8") as f:
+                f.write("performance\n")
+
+            real_open = open
+            real_isdir = os.path.isdir
+            real_listdir = os.listdir
+
+            def fake_open(path, *a, **kw):
+                mapping = {
+                    "/proc/cpuinfo": cpuinfo,
+                    "/proc/meminfo": meminfo,
+                    "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor": gov,
+                }
+                if path in mapping:
+                    return real_open(mapping[path], *a, **kw)
+                if isinstance(path, str) and path.startswith("/sys/class/power_supply"):
+                    return real_open(path.replace("/sys/class/power_supply", ps, 1), *a, **kw)
+                if isinstance(path, str) and path.startswith("/sys/class/thermal"):
+                    return real_open(path.replace("/sys/class/thermal", tz, 1), *a, **kw)
+                return real_open(path, *a, **kw)
+
+            def fake_isdir(path):
+                if path == "/sys/class/power_supply":
+                    return True
+                if path == "/sys/class/thermal":
+                    return True
+                return real_isdir(path)
+
+            def fake_listdir(path):
+                if path == "/sys/class/power_supply":
+                    return real_listdir(ps)
+                if path == "/sys/class/thermal":
+                    return real_listdir(tz)
+                return real_listdir(path)
+
+            with mock.patch.object(bench.platform, "system", return_value="Linux"), \
+                    mock.patch.object(bench.platform, "machine", return_value="x86_64"), \
+                    mock.patch.object(bench.os, "name", "posix"), \
+                    mock.patch.object(bench, "_probe_cmd", side_effect=lambda cmd, timeout=15: "10.0.9" if cmd[0] == "kicad-cli" else "/usr/bin/clang\n"), \
+                    mock.patch.object(bench, "_pcbnew", return_value=None), \
+                    mock.patch("builtins.open", side_effect=fake_open), \
+                    mock.patch.object(bench.os.path, "isdir", side_effect=fake_isdir), \
+                    mock.patch.object(bench.os, "listdir", side_effect=fake_listdir):
+                env = bench.collect_env()
+            self.assertFalse(env["slot"]["exclusive"])
+            self.assertEqual(env["slot"]["competing_processes"], ["clang"])
+            self.assertTrue(any("Competing processes" in w for w in env["warnings"]))
+            self.assertEqual(env["cpu"]["brand"], "AMD Ryzen 9 9950X3D2")
+            self.assertEqual(env["memory_bytes"], 131072000 * 1024)
+            self.assertEqual(env["power"]["source"], "ac")
+            self.assertEqual(env["power"]["battery_percent"], 95)
+            self.assertEqual(env["power"]["power_mode"], "performance")
+            self.assertEqual(env["thermal"]["notes"], ["max_zone_c=48.5"])
+
+    def test_windows_env_reads_registry_and_power_status(self):
+        class Key:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        class Winreg:
+            HKEY_LOCAL_MACHINE = "HKLM"
+
+            @staticmethod
+            def OpenKey(root, path):
+                return Key()
+
+            @staticmethod
+            def QueryValueEx(key, value):
+                return "AMD Ryzen 9 9950X3D2", 1
+
+        class FakeKernel:
+            @staticmethod
+            def GetSystemPowerStatus(ptr):
+                arr = bench.ctypes.cast(ptr, bench.ctypes.POINTER(bench.ctypes.c_ubyte))
+                arr[0] = 1
+                arr[2] = 100
+                return 1
+
+        with mock.patch.object(bench.platform, "system", return_value="Windows"), \
+                mock.patch.object(bench.platform, "machine", return_value="AMD64"), \
+                mock.patch.object(bench.os, "name", "nt"), \
+                mock.patch.dict(sys.modules, {"winreg": Winreg}), \
+                mock.patch.object(bench.ctypes, "WinDLL", create=True, return_value=FakeKernel()), \
+                mock.patch.object(bench, "_pcbnew", return_value=None), \
+                mock.patch.object(bench, "_probe_cmd", side_effect=["10.0.9", '"explorer.exe","1"\n"cl.exe","2"', "High performance"]):
+            env = bench.collect_env()
+        self.assertEqual(env["slot"]["competing_processes"], ["cl.exe"])
+        self.assertEqual(env["cpu"]["brand"], "AMD Ryzen 9 9950X3D2")
+        self.assertEqual(env["power"]["source"], "ac")
+        self.assertEqual(env["power"]["battery_percent"], 100)
+        self.assertEqual(env["power"]["power_mode"], "High performance")
+
+    def test_cli_check_env_writes_json_and_prints_report(self):
+        sample = {
+            "platform": "Darwin", "machine": "arm64", "os_version": "macOS 27.3", "model": "Mac17,6",
+            "cpu": {"brand": "Apple M5 Max", "logical_cpus": 18, "physical_cpus": 18, "active_cpus": 18,
+                    "perflevels": [{"level": 0, "name": "Super", "physical_cpus": 6, "logical_cpus": 6}],
+                    "performance_cpus": 6, "efficiency_cpus": 0},
+            "memory_bytes": 128 * 1024 ** 3,
+            "power": {"source": "ac", "battery_percent": 80, "power_mode": "automatic",
+                      "power_mode_raw": 0, "low_power_mode": False, "sleep_prevented_by": []},
+            "thermal": {"state": "nominal", "state_code": 0, "cpu_speed_limit": None,
+                        "cpu_available_cpus": None, "cpu_scheduler_limit": None,
+                        "throttled": False, "notes": []},
+            "kicad": {"cli_version": "10.0.9", "python_has_pcbnew": True, "pcbnew_version": "10.0.9"},
+            "warnings": [],
+        }
+        with tempfile.TemporaryDirectory() as d:
+            out_json = os.path.join(d, "env.json")
+            buf = io.StringIO()
+            with mock.patch.object(bench, "collect_env", return_value=sample), \
+                    mock.patch.object(sys, "argv", ["bench.py", "--check-env", "--json", out_json]), \
+                    contextlib.redirect_stdout(buf):
+                rc = bench.main()
+            self.assertEqual(rc, 0)
+            self.assertIn("Host: Darwin arm64", buf.getvalue())
+            self.assertIn("pcbnew_version=10.0.9", buf.getvalue())
+            with open(out_json, encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["cpu"]["brand"], "Apple M5 Max")
+
+    def test_mac_series_renders_dedicated_note_and_darwin_machine_description(self):
+        with mock.patch.object(bh.os, "name", "posix"), \
+                mock.patch.object(bh.sys, "platform", "darwin"), \
+                mock.patch.object(bh, "run_hidden", return_value=mock.Mock(stdout="Apple M5 Max\n")):
+            self.assertTrue(bh.machine_description().endswith(", Apple M5 Max"))
+        sample_run = {
+            "schema": 2, "label": "Mac M5 Max demos run 1", "commit": "abcdef123456",
+            "date": "2026-12-25", "machine": "MacBook Pro (Mac17,6), Apple M5 Max",
+            "kicad": "10.0.9", "settings": "18 threads", "notes": "", "versions": {},
+            "series": "mac", "synthetic": False,
+            "routers": {"hyperroute": [{"board": "ecc83-pp", "routed": 20, "connections": 20,
+                                        "measure": "kicad", "seconds": 0.02, "new_violations": 0}]},
+        }
+        text = "\n".join(bh.series_section("mac", [sample_run]))
+        self.assertIn("## Series `mac`", text)
+        self.assertIn("Apple timing protocol", text)
+        self.assertIn("Never compare seconds here with PC or cloud records", text)
+
+    def test_ab_bench_macos_slot_and_timing_guard(self):
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_command_text", side_effect=[
+                    "/bin/zsh\n/usr/sbin/syslogd\n",
+                    "/Library/Developer/CommandLineTools/usr/bin/clang\n",
+                    "",
+                ]):
+            ab_bench._check_slot(["/tmp/hyperroute"])
+            with self.assertRaisesRegex(ValueError, "Other processes use the Mac"):
+                ab_bench._check_slot(["/tmp/hyperroute"])
+            with self.assertRaisesRegex(ValueError, "Cannot verify"):
+                ab_bench._check_slot([])
+
+        ok_env = {
+            "cpu": {"physical_cpus": 18},
+            "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+            "thermal": {
+                "state": "nominal",
+                "state_code": 0,
+                "cpu_speed_limit": None,
+                "cpu_available_cpus": None,
+                "cpu_scheduler_limit": None,
+                "throttled": False,
+                "notes": ["Note: No thermal warning level has been recorded"],
+            },
+        }
+        batt_env = dict(ok_env, power={"source": "battery", "power_mode": "automatic", "low_power_mode": False})
+        low_env = dict(ok_env, power={"source": "ac", "power_mode": "low_power", "low_power_mode": True})
+        hot_env = dict(ok_env, thermal={"state": "serious", "state_code": 2, "cpu_speed_limit": 75,
+                                        "throttled": True, "notes": ["CPU_Speed_Limit = 75"]})
+        with mock.patch.object(bench, "collect_env", return_value=ok_env):
+            st = ab_bench._macos_timing_state()
+            self.assertEqual(st["source"], "ac")
+            self.assertEqual(st["power_mode"], "automatic")
+            self.assertFalse(st["low_power_mode"])
+            self.assertEqual(st["thermal_state"], "nominal")
+        for bad, pat in ((batt_env, "AC power"), (low_env, "Low Power Mode"), (hot_env, "Thermal throttling")):
+            with mock.patch.object(bench, "collect_env", return_value=bad):
+                with self.assertRaisesRegex(ValueError, pat):
+                    ab_bench._macos_timing_state()
+
+        fake_proc = mock.Mock()
+        fake_proc.poll.return_value = None
+        proto = {}
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_macos_timing_state", side_effect=[
+                    {"source": "ac", "power_mode": "automatic", "low_power_mode": False, "thermal_state": "nominal"},
+                    {"source": "ac", "power_mode": "automatic", "low_power_mode": False, "thermal_state": "fair"},
+                ]), \
+                mock.patch.object(ab_bench.shutil, "which", return_value="/usr/bin/caffeinate"), \
+                mock.patch.object(ab_bench.subprocess, "Popen", return_value=fake_proc) as popen, \
+                mock.patch.object(ab_bench, "_clocks", return_value=(10.0, 10.0)):
+            with ab_bench._timing_guard(proto):
+                pass
+        self.assertTrue(popen.called)
+        self.assertEqual(popen.call_args[0][0][:3], ["/usr/bin/caffeinate", "-dims", "-w"])
+        self.assertTrue(fake_proc.terminate.called)
+        self.assertEqual(proto["drift_s"], 0.0)
+        self.assertEqual(proto["after"]["thermal_state"], "fair")
+
+    def test_ab_bench_macos_rejects_unverifiable_power_thermal_and_sleep_guard(self):
+        # Verify valid macOS conditions through bench.collect_env() and ab_bench._timing_guard().
+        def make_probe(batt="Now drawing from 'AC Power'",
+                       settings=" sleep 0 (sleep prevented by caffeinate)\n powermode 0\n",
+                       therm="Note: No thermal warning level has been recorded\n",
+                       phys="18"):
+            def probe(cmd, *args, **kwargs):
+                if cmd == ["sysctl", "-n", "hw.physicalcpu"]:
+                    return phys
+                if cmd == ["pmset", "-g", "batt"]:
+                    return batt
+                if cmd == ["pmset", "-g"]:
+                    return settings
+                if cmd == ["pmset", "-g", "therm"]:
+                    return therm
+                if cmd == ["kicad-cli", "version"]:
+                    return "10.0.9"
+                return None
+            return probe
+
+        def run_macos_state(probe, thermal=(0, "nominal")):
+            with mock.patch.object(bench.platform, "system", return_value="Darwin"), \
+                    mock.patch.object(bench, "_probe_cmd", side_effect=probe), \
+                    mock.patch.object(bench, "_pcbnew", return_value=None), \
+                    mock.patch.object(bench, "_macos_thermal_state", return_value=thermal):
+                return ab_bench._macos_timing_state()
+
+        # Valid automatic mode with documented no-warning notes passes.
+        st_auto = run_macos_state(
+            make_probe(
+                therm=(
+                    "Note: No thermal warning level has been recorded\n"
+                    "\n"
+                    "Note: No performance warning level has been recorded\n"
+                    "Note: No CPU power status has been recorded\n"
+                ),
+            ),
+            thermal=(0, "nominal"),
+        )
+        self.assertEqual(st_auto["power_mode"], "automatic")
+        self.assertFalse(st_auto["low_power_mode"])
+        self.assertEqual(st_auto["thermal_state"], "nominal")
+        # Valid high-power mode with notify header and numeric limits passes.
+        st_fair = run_macos_state(
+            make_probe(
+                settings=" sleep 0\n powermode 2\n",
+                therm=(
+                    "2026-12-26 12:00:00 +0000 CPU Power notify\n"
+                    "\tCPU_Speed_Limit = 100\n"
+                    "\tCPU_Available_CPUs = 18\n"
+                    "\tCPU_Scheduler_Limit = 100\n"
+                ),
+            ),
+            thermal=(1, "fair"),
+        )
+        self.assertEqual(st_fair["power_mode"], "high_power")
+        self.assertEqual(st_fair["thermal_state"], "fair")
+        self.assertEqual(st_fair["cpu_speed_limit"], 100)
+
+        # Missing or unverifiable probe data must fail cleanly.
+        probe_cases = [
+            ("missing pmset -g batt", make_probe(batt=None), (0, "nominal"), "AC power"),
+            ("battery power", make_probe(batt="Now drawing from 'Battery Power'"), (0, "nominal"), "AC power"),
+            ("missing pmset -g", make_probe(settings=None), (0, "nominal"), "Low Power Mode"),
+            ("unreadable pmset -g", make_probe(settings=" sleep 10\n"), (0, "nominal"), "Low Power Mode"),
+            ("lowpowermode only without powermode", make_probe(settings=" lowpowermode 0\n"), (0, "nominal"), "power mode"),
+            ("unknown powermode code", make_probe(settings=" powermode 9\n"), (0, "nominal"), "power mode"),
+            ("low power mode enabled", make_probe(settings=" powermode 1\n"), (0, "nominal"), "Low Power Mode"),
+            ("missing NSProcessInfo", make_probe(), (None, "unknown"), "thermal state"),
+            ("unknown NSProcessInfo code", make_probe(), (9, "unknown(9)"), "thermal state"),
+            ("serious NSProcessInfo state", make_probe(), (2, "serious"), "Thermal throttling"),
+            ("missing pmset -g therm", make_probe(therm=None), (0, "nominal"), "thermal limits from pmset"),
+            ("empty pmset -g therm", make_probe(therm=""), (0, "nominal"), "thermal limits from pmset"),
+            ("notify header only", make_probe(therm="2026-12-26 12:00:00 +0000 CPU Power notify\n"), (0, "nominal"), "thermal limits from pmset"),
+            ("speed limit unavailable", make_probe(therm="CPU_Speed_Limit = unavailable\n"), (0, "nominal"), "unrecognized line"),
+            ("speed limit negative", make_probe(therm="CPU_Speed_Limit = -1\n"), (0, "nominal"), "unrecognized line"),
+            ("speed limit zero", make_probe(therm="CPU_Speed_Limit = 0\n"), (0, "nominal"), "invalid CPU_Speed_Limit"),
+            ("speed limit above 100", make_probe(therm="CPU_Speed_Limit = 101\n"), (0, "nominal"), "invalid CPU_Speed_Limit"),
+            ("scheduler limit unknown", make_probe(therm="CPU_Scheduler_Limit = unknown\n"), (0, "nominal"), "unrecognized line"),
+            ("scheduler limit zero", make_probe(therm="CPU_Scheduler_Limit = 0\n"), (0, "nominal"), "invalid CPU_Scheduler_Limit"),
+            ("scheduler limit above 100", make_probe(therm="CPU_Scheduler_Limit = 150\n"), (0, "nominal"), "invalid CPU_Scheduler_Limit"),
+            ("available cpus unavailable", make_probe(therm="CPU_Available_CPUs = unavailable\n"), (0, "nominal"), "thermal limits from pmset"),
+            ("available cpus negative", make_probe(therm="CPU_Available_CPUs = -1\n"), (0, "nominal"), "thermal limits from pmset"),
+            ("available cpus zero", make_probe(therm="CPU_Available_CPUs = 0\n", phys="18"), (0, "nominal"), "invalid CPU_Available_CPUs"),
+            ("unrecognized thermal note", make_probe(therm="Note: cannot read thermal limits\n"), (0, "nominal"), "unrecognized line"),
+            (
+                "valid note mixed with speed limit unavailable",
+                make_probe(therm="Note: No thermal warning level has been recorded\nCPU_Speed_Limit = unavailable\n"),
+                (0, "nominal"),
+                "unrecognized line",
+            ),
+            (
+                "valid note mixed with unrecognized note",
+                make_probe(therm="Note: No thermal warning level has been recorded\nNote: cannot read thermal limits\n"),
+                (0, "nominal"),
+                "unrecognized line",
+            ),
+            (
+                "valid note mixed with available cpus unavailable",
+                make_probe(therm="Note: No thermal warning level has been recorded\nCPU_Available_CPUs = unavailable\n"),
+                (0, "nominal"),
+                "unrecognized line",
+            ),
+            (
+                "valid speed limit mixed with negative speed limit",
+                make_probe(therm="CPU_Speed_Limit = 100\nCPU_Speed_Limit = -1\n"),
+                (0, "nominal"),
+                "unrecognized line",
+            ),
+            (
+                "valid speed limit mixed with unknown scheduler limit",
+                make_probe(therm="CPU_Speed_Limit = 100\nCPU_Scheduler_Limit = unknown\n"),
+                (0, "nominal"),
+                "unrecognized line",
+            ),
+            (
+                "valid speed limit mixed with throttled duplicate",
+                make_probe(therm="CPU_Speed_Limit = 100\nCPU_Speed_Limit = 75\n"),
+                (0, "nominal"),
+                "Thermal throttling",
+            ),
+            ("cpu speed limit below 100", make_probe(therm="CPU_Speed_Limit = 80\n"), (0, "nominal"), "Thermal throttling"),
+            ("cpu scheduler limit below 100", make_probe(therm="CPU_Scheduler_Limit = 90\n"), (0, "nominal"), "Thermal throttling"),
+            ("reduced available cpus", make_probe(therm="CPU_Available_CPUs = 12\n", phys="18"), (0, "nominal"), "Thermal throttling"),
+            ("available cpus without physical count", make_probe(therm="CPU_Available_CPUs = 18\n", phys=None), (0, "nominal"), "physical CPU count"),
+        ]
+        for label, probe, thermal, pat in probe_cases:
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(ValueError, pat):
+                    run_macos_state(probe, thermal=thermal)
+
+        # Malformed environment dicts and invalid thermal fields must fail cleanly.
+        malformed_cases = [
+            ("non-dict env", None, "host environment"),
+            ("missing power dict", {"power": None, "thermal": {}}, "power or thermal"),
+            ("missing thermal dict", {"power": {}, "thermal": None}, "power or thermal"),
+            (
+                "invalid state_code",
+                {
+                    "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+                    "thermal": {"state": "nominal", "state_code": None, "throttled": False,
+                                "notes": ["Note: No thermal warning level has been recorded"]},
+                },
+                "thermal state code",
+            ),
+            (
+                "boolean state_code",
+                {
+                    "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+                    "thermal": {"state": "nominal", "state_code": True, "throttled": False,
+                                "notes": ["Note: No thermal warning level has been recorded"]},
+                },
+                "thermal state code",
+            ),
+            (
+                "throttled flag with nominal state",
+                {
+                    "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+                    "thermal": {"state": "nominal", "state_code": 0, "throttled": True,
+                                "notes": ["Note: No thermal warning level has been recorded"]},
+                },
+                "Thermal throttling",
+            ),
+            (
+                "non-integer speed limit",
+                {
+                    "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+                    "thermal": {"state": "nominal", "state_code": 0, "cpu_speed_limit": "unavailable",
+                                "throttled": False, "notes": []},
+                },
+                "invalid CPU_Speed_Limit",
+            ),
+            (
+                "non-list notes",
+                {
+                    "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+                    "thermal": {"state": "nominal", "state_code": 0, "throttled": False,
+                                "notes": "Note: No thermal warning level has been recorded"},
+                },
+                "invalid notes",
+            ),
+            (
+                "non-string note entry",
+                {
+                    "power": {"source": "ac", "power_mode": "automatic", "low_power_mode": False},
+                    "thermal": {"state": "nominal", "state_code": 0, "throttled": False,
+                                "notes": [123]},
+                },
+                "invalid line type",
+            ),
+        ]
+        for label, bad_env, pat in malformed_cases:
+            with self.subTest(case=label):
+                with mock.patch.object(bench, "collect_env", return_value=bad_env):
+                    with self.assertRaisesRegex(ValueError, pat):
+                        ab_bench._macos_timing_state()
+
+        # Verify second pmset -g therm read failure also rejects the block.
+        therm_calls = ["Note: No thermal warning level has been recorded\n", None]
+
+        def flaky_therm_probe(cmd, *args, **kwargs):
+            if cmd == ["pmset", "-g", "therm"]:
+                return therm_calls.pop(0)
+            return make_probe()(cmd, *args, **kwargs)
+
+        with self.assertRaisesRegex(ValueError, "thermal limits from pmset"):
+            run_macos_state(flaky_therm_probe, thermal=(0, "nominal"))
+
+        # Reproduce the offline PR #465 defect: AC only, no pmset settings/thermal, no NSProcessInfo, no caffeinate.
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(bench.platform, "system", return_value="Darwin"), \
+                mock.patch.object(bench, "_probe_cmd", side_effect=make_probe(settings=None, therm=None, phys=None)), \
+                mock.patch.object(bench, "_pcbnew", return_value=None), \
+                mock.patch.object(bench, "_macos_thermal_state", return_value=(None, "unknown")), \
+                mock.patch.object(ab_bench.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "Low Power Mode"):
+                with ab_bench._timing_guard({}):
+                    pass
+
+        good_state = {"source": "ac", "power_mode": "automatic", "low_power_mode": False, "thermal_state": "nominal"}
+
+        # Missing caffeinate fails cleanly.
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_macos_timing_state", return_value=good_state), \
+                mock.patch.object(ab_bench.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(ValueError, "Cannot find caffeinate"):
+                with ab_bench._timing_guard({}):
+                    pass
+
+        # caffeinate start failure (OSError) fails cleanly.
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_macos_timing_state", return_value=good_state), \
+                mock.patch.object(ab_bench.shutil, "which", return_value="/usr/bin/caffeinate"), \
+                mock.patch.object(ab_bench.subprocess, "Popen", side_effect=OSError("exec failed")):
+            with self.assertRaisesRegex(ValueError, "Cannot start caffeinate"):
+                with ab_bench._timing_guard({}):
+                    pass
+
+        # caffeinate immediate exit fails cleanly and reaps without terminate().
+        early_proc = mock.Mock()
+        early_proc.poll.return_value = 1
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_macos_timing_state", return_value=good_state), \
+                mock.patch.object(ab_bench.shutil, "which", return_value="/usr/bin/caffeinate"), \
+                mock.patch.object(ab_bench.subprocess, "Popen", return_value=early_proc):
+            with self.assertRaisesRegex(ValueError, "stopped before the timing block started"):
+                with ab_bench._timing_guard({}):
+                    pass
+        self.assertFalse(early_proc.terminate.called)
+        self.assertTrue(early_proc.wait.called)
+
+        # caffeinate mid-block exit fails cleanly and reaps without terminate().
+        mid_proc = mock.Mock()
+        mid_proc.poll.side_effect = [None, 0]
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_macos_timing_state", return_value=good_state), \
+                mock.patch.object(ab_bench.shutil, "which", return_value="/usr/bin/caffeinate"), \
+                mock.patch.object(ab_bench.subprocess, "Popen", return_value=mid_proc), \
+                mock.patch.object(ab_bench, "_clocks", return_value=(10.0, 10.0)):
+            with self.assertRaisesRegex(ValueError, "stopped during the timing block"):
+                with ab_bench._timing_guard({}):
+                    pass
+        self.assertFalse(mid_proc.terminate.called)
+        self.assertTrue(mid_proc.wait.called)
+
+        # caffeinate timeout on terminate falls back to kill().
+        stuck_proc = mock.Mock()
+        stuck_proc.poll.return_value = None
+        stuck_proc.wait.side_effect = [subprocess.TimeoutExpired("caffeinate", 5), 0]
+        with mock.patch.object(ab_bench.os, "name", "posix"), \
+                mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                mock.patch.object(ab_bench, "_macos_timing_state", return_value=good_state), \
+                mock.patch.object(ab_bench.shutil, "which", return_value="/usr/bin/caffeinate"), \
+                mock.patch.object(ab_bench.subprocess, "Popen", return_value=stuck_proc), \
+                mock.patch.object(ab_bench, "_clocks", return_value=(10.0, 10.0)):
+            with ab_bench._timing_guard({}):
+                pass
+        self.assertTrue(stuck_proc.terminate.called)
+        self.assertTrue(stuck_proc.kill.called)
+
+        # Power mode change or sleep drift during the block invalidates the block and stops caffeinate.
+        for label, states, clocks, pat in (
+            (
+                "power mode change",
+                [good_state, dict(good_state, power_mode="high_power")],
+                [(10.0, 10.0), (12.0, 12.0)],
+                "power state changed",
+            ),
+            (
+                "sleep clock drift",
+                [good_state, good_state],
+                [(10.0, 10.0), (20.0, 12.0)],
+                "Sleep or clock change",
+            ),
+        ):
+            with self.subTest(case=label):
+                proc = mock.Mock()
+                proc.poll.return_value = None
+                with mock.patch.object(ab_bench.os, "name", "posix"), \
+                        mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                        mock.patch.object(ab_bench, "_macos_timing_state", side_effect=states), \
+                        mock.patch.object(ab_bench.shutil, "which", return_value="/usr/bin/caffeinate"), \
+                        mock.patch.object(ab_bench.subprocess, "Popen", return_value=proc), \
+                        mock.patch.object(ab_bench, "_clocks", side_effect=clocks):
+                    with self.assertRaisesRegex(ValueError, pat):
+                        with ab_bench._timing_guard({}):
+                            pass
+                self.assertTrue(proc.terminate.called)
+
+        # End-to-end ab_bench.main --idle marks the run invalid when caffeinate is absent.
+        with tempfile.TemporaryDirectory() as d:
+            dsn = os.path.join(d, "test.dsn")
+            with open(dsn, "w", encoding="utf-8") as f:
+                f.write("(pcb test)\n")
+            with mock.patch.object(ab_bench.os, "name", "posix"), \
+                    mock.patch.object(ab_bench.sys, "platform", "darwin"), \
+                    mock.patch.object(ab_bench, "_macos_timing_state", return_value=good_state), \
+                    mock.patch.object(ab_bench.shutil, "which", return_value=None), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                rc = ab_bench.main(["--variant", "a=hr", "--variant", "b=hr", "--idle", "--out", d, dsn],
+                                   runner=mock.Mock())
+            self.assertEqual(rc, 1)
+            with open(os.path.join(d, "summary.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertFalse(data["timing"]["valid"])
+            self.assertIn("Cannot find caffeinate", data["timing"]["error"])
+            self.assertEqual(data["boards"]["test"]["comparisons"]["b"]["verdict"], "error")
 
 
 if HERE not in sys.path:

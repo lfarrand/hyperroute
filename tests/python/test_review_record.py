@@ -415,6 +415,15 @@ class Audits(Run):
         self.assertEqual((rows["future_audit"]["finding_count"], rows["future_audit"]["data"]), (None, [{"row": 1}]))
         self.assertEqual((audit["source"], audit["verdict"]), ("file", "incomplete"))
 
+    def test_regulator_feedback_keeps_the_pad_net_scope_and_evidence(self):
+        feedback = [{"ref": "U1", "mpn": "REG", "equation": "divider", "status": "fail",
+                     "scope": "pad_nets_only", "output_uv": [2928812, 3074849],
+                     "findings": ["Output exceeds the required range"], "evidence": ["R1 20k from BOM"]}]
+        self.put("audit.json", dict(self.load("audit.json"), regulator_feedback=feedback))
+        rows = {s["key"]: s for s in self.record()["audit"]["sections"]}
+        self.assertEqual(rows["regulator_feedback"]["data"], feedback)
+        self.assertIsNone(rows["regulator_feedback"]["finding_count"])
+
     def test_via_stubs_count_only_limit_failures(self):
         end = {"net": "CLK", "length_um": 400, "limit_um": 350}
         section = {"status": "partial", "longest": [end], "exceeded": [end],
@@ -477,8 +486,33 @@ class Audits(Run):
         # These have no common list of findings. The record keeps them whole.
         self.assertEqual(sections - set(rr.AUDITS) - rr.NOT_AUDITS,
                          {"commutation_loop_audit", "copper_density", "copper_overlap", "diff_channels", "insulation", "kicad_rules",
-                          "net_bounds", "passive_ratings", "pdn_impedance", "placement_intent", "protection_checks", "sense_tap_audit",
-                          "unread_custom_rules", "via_currents", "vmin_signoff"})
+                          "net_bounds", "passive_ratings", "pdn_cavity", "pdn_impedance", "placement_intent", "pour_connections",
+                          "protection_checks", "regulator_feedback", "sense_tap_audit", "unread_custom_rules", "via_currents",
+                          "vmin_signoff"})
+
+    def test_pour_connections_keeps_counts_and_refill_status(self):
+        pours = [
+            {"net": "GND", "copper": 1, "estimated": 39, "verified": 39, "refill_checked": True},
+            {"net": "<3V3>", "copper": 0, "estimated": 4, "verified": 0, "refill_checked": False},
+        ]
+        self.put("audit.json", dict(self.load("audit.json"), pour_connections=pours))
+        record = self.record()
+        rows = {s["key"]: s for s in record["audit"]["sections"]}
+        self.assertIn("pour_connections", rows)
+        row = rows["pour_connections"]
+        self.assertEqual(row["data"], pours)
+        self.assertIsNone(row["finding_count"])
+        self.assertEqual((row["facts"], row["findings"], row["not_checked"], row["other_lists"]), ({}, [], [], {}))
+        serialized = json.loads(rr.record_json(record))
+        self.assertEqual(schema_errors(serialized, SCHEMA), [])
+        serialized_rows = {s["key"]: s for s in serialized["audit"]["sections"]}
+        self.assertEqual(serialized_rows["pour_connections"]["data"], pours)
+        page = rr.record_html(record)
+        self.assertIn("pour_connections", page)
+        self.assertIn("&lt;3V3&gt;", page)
+        self.assertNotIn("<3V3>", page)
+        self.assertIn("&quot;refill_checked&quot;: true", page)
+        self.assertIn("&quot;verified&quot;: 39", page)
 
     def test_a_rule_that_the_audit_could_not_read(self):
         rule = {"constraint_type": "hole_size", "line": 3, "reason": "the condition cannot be read", "rule": "<b>Gap</b>"}

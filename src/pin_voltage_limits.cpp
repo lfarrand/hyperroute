@@ -3,10 +3,18 @@
 #include "kr/pin_voltage_limits.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <map>
+#include <numeric>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 #include <tuple>
 #include <utility>
+
+#include "boot_strap.hpp"
+#include "kr/assembly_variant.hpp"
+#include "kr/current_infer.hpp"
 
 namespace kr {
 namespace {
@@ -395,6 +403,243 @@ std::string render_pin_voltage_html(const std::vector<PinVoltageCheckResult>& ch
         out += std::string("</td><td>") + pin_voltage_verdict_name(c.verdict) + "</td></tr>";
     }
     return out + "</tbody></table>";
+}
+
+namespace {
+
+struct StrapBranch {
+    StrapRange uv, ohm;
+};
+
+// Current into the pin decreases with pin voltage. For each trial voltage,
+// select the resistance endpoint from the sign of the voltage difference.
+// Round each current outwards to whole fA, then bracket the zero to whole uV.
+// 32 branches * 200 V / 1 ohm plus 1 A of leakage fits in signed 64 bits.
+std::optional<StrapRange> strap_voltage(const std::vector<StrapBranch>& branches, StrapRange leakage_na) {
+    constexpr std::int64_t limit = 100'000'000;
+    const auto bound = [&](bool lower) -> std::optional<std::int64_t> {
+        const auto outside = [&](std::int64_t uv) {
+            auto current = -(lower ? leakage_na.high : leakage_na.low) * 1'000'000;
+            for (const auto& branch : branches) {
+                const auto delta = (lower ? branch.uv.low : branch.uv.high) - uv;
+                const auto r = (lower == (delta > 0)) ? branch.ohm.high : branch.ohm.low;
+                const auto numerator = delta * 1'000'000'000;
+                current += numerator / r;
+                if (numerator % r != 0 && lower == (delta < 0)) current += lower ? -1 : 1;
+            }
+            return lower ? current >= 0 : current <= 0;
+        };
+        auto good = lower ? -limit : limit;
+        auto bad = -good;
+        if (!outside(good)) return std::nullopt;
+        if (outside(bad)) return bad;
+        while (std::abs(good - bad) > 1) {
+            const auto mid = std::midpoint(good, bad);
+            if (outside(mid)) good = mid;
+            else bad = mid;
+        }
+        return good;
+    };
+    const auto low = bound(true), high = bound(false);
+    if (!low || !high) return std::nullopt;
+    return StrapRange{*low, *high};
+}
+
+std::string range_text(const std::optional<StrapRange>& range) {
+    return range ? "[" + std::to_string(range->low) + "," + std::to_string(range->high) + "]" : "null";
+}
+
+struct StrapNetwork {
+    std::vector<StrapBranch> branches;
+    std::vector<std::string> evidence;
+    std::string gap;
+
+    void unknown(const std::string& reason) {
+        if (gap.empty()) gap = reason;
+    }
+
+    void drive(const StrapDriver& d, StrapRange sample) {
+        const auto name = pad_name(d.pad);
+        const StrapOutput* output = &d.initial;
+        if (!d.event.empty()) {
+            const auto change = name + " " + d.event + " " + range_text(d.change_us) + " us";
+            if (!d.change_us) return unknown(change + " has no time bounds.");
+            if (d.change_us->high < sample.low) {
+                output = &d.after;
+                evidence.push_back(change + " before the sample.");
+            } else if (d.change_us->low > sample.high) {
+                evidence.push_back(change + " after the sample.");
+            } else {
+                return unknown(change + " overlaps the sample.");
+            }
+        }
+        if (output->high_z) evidence.push_back(name + " has high impedance.");
+        else if (!output->uv || !output->ohm) unknown("Unknown drive at " + name + ".");
+        else {
+            branches.push_back({*output->uv, *output->ohm});
+            evidence.push_back(name + " " + range_text(output->uv) + " uV through " + range_text(output->ohm) + " ohm.");
+        }
+    }
+};
+
+// Bind the selected assembly references to the original footprint pads by index.
+// Every fitted terminal on the input net must have exactly one role.
+StrapNetwork strap_network(const KiCadPcb& pcb, const AssemblyVariantReport& assembly, const BootStrap& s) {
+    StrapNetwork network;
+    if (s.event.empty() || !s.sample_us) network.unknown("Missing reset event or sample interval.");
+    if (s.required.empty()) network.unknown("Missing required logic state.");
+    if (!s.vil_uv || !s.vih_uv || s.source.empty()) network.unknown("Missing device thresholds or source.");
+    if (!s.leakage_na) network.unknown("Missing leakage bounds.");
+    if (!s.internal_declared) network.unknown("Unknown internal pulls.");
+    if (!s.supply_uv || !s.operating_uv || !s.valid_from_us) network.unknown("Missing supply bounds or time.");
+    if (!network.gap.empty()) return network;
+    if (*s.valid_from_us >= s.sample_us->low) network.unknown("The supply is late at the start of the sample.");
+    if (s.supply_uv->low < s.operating_uv->low || s.supply_uv->high > s.operating_uv->high)
+        network.unknown("The supply can be outside the device limits.");
+
+    // KiCad can discard stale pin numbers and nets on nonconductive pads at import.
+    // Group copper pads by pin, but retain conflicting nets for the ambiguity check.
+    using Pins = std::map<std::string, std::set<std::string>>;
+    std::map<std::size_t, Pins> footprints;
+    for (const auto& fp : pcb.footprints) {
+        auto& pins = footprints[fp.top_level_index];
+        for (const auto& pad : fp.pads) {
+            if (pad.pad_type == "np_thru_hole" || pad.copper_layers.empty()) continue;
+            pins[pad.pad_number].insert(pad.net_name);
+        }
+    }
+    std::map<std::string, const AssemblyPart*> parts;
+    for (const auto& part : assembly.parts) {
+        if (!parts.emplace(part.reference, &part).second) network.unknown("Duplicate reference " + part.reference);
+    }
+    const auto net = [&](const PadRef& pad) {
+        std::string name;
+        if (parts.contains(pad.ref) && !parts.at(pad.ref)->dnp) {
+            const auto& pins = footprints.at(parts.at(pad.ref)->top_level_index);
+            if (const auto it = pins.find(pad.pin); it != pins.end()) {
+                if (it->second.size() != 1) network.unknown("Ambiguous pad " + pad_name(pad));
+                else name = *it->second.begin();
+            }
+        }
+        if (name.empty()) network.unknown("Missing fitted pad " + pad_name(pad));
+        return name;
+    };
+    if (s.input.ref != s.supply.ref || s.input.ref != s.reference.ref)
+        network.unknown("Specify the local supply and reference pins of the device.");
+    const auto input = net(s.input), supply = net(s.supply), reference = net(s.reference);
+    if (input == supply || input == reference || supply == reference)
+        network.unknown("The input, supply and reference need separate nets.");
+    if (!network.gap.empty()) return network;
+
+    const auto add_pull = [&](const StrapPull& pull, bool up) {
+        if (!pull.ohm) return network.unknown("Missing resistance for " + pull.ref);
+        network.branches.push_back({up ? *s.supply_uv : StrapRange{0, 0}, *pull.ohm});
+        network.evidence.push_back(pull.ref + (up ? " pull-up " : " pull-down ") + range_text(pull.ohm) + " ohm.");
+    };
+    for (const auto& pull : s.internal) add_pull(pull, pull.ref == "supply");
+    using Terminal = std::pair<std::string, std::string>;
+    std::set<Terminal> remaining;
+    for (const auto& part : assembly.parts) {
+        if (part.dnp) continue;
+        for (const auto& [pin, nets] : footprints.at(part.top_level_index))
+            if (nets.contains(input)) remaining.emplace(part.reference, pin);
+    }
+    remaining.erase({s.input.ref, s.input.pin});
+    for (const auto& pull : s.pulls) {
+        if (!parts.contains(pull.ref)) {
+            network.unknown("Missing pull " + pull.ref);
+            continue;
+        }
+        const auto& part = *parts.at(pull.ref);
+        if (part.dnp) {
+            network.evidence.push_back(pull.ref + " is not fitted.");
+            continue;
+        }
+        const auto& pins = footprints.at(part.top_level_index);
+        if (pins.size() != 2 || pins.contains("")) {
+            network.unknown("Expected two terminals on " + pull.ref);
+            continue;
+        }
+        const auto& first = pins.begin()->first;
+        const auto& last = pins.rbegin()->first;
+        const auto a = net({pull.ref, first});
+        const auto b = net({pull.ref, last});
+        const auto& rail = a == input ? b : a;
+        if (!remaining.erase({pull.ref, a == input ? first : last}) || (rail != supply && rail != reference)) {
+            network.unknown("Invalid or repeated pull path at " + pull.ref);
+            continue;
+        }
+        const auto nominal = parse_resistance_ohm(part.value);
+        if (!nominal || !std::isfinite(*nominal) || !pull.ohm ||
+            *nominal < static_cast<double>(pull.ohm->low) || *nominal > static_cast<double>(pull.ohm->high)) {
+            network.unknown("Unknown or inconsistent resistance at " + pull.ref);
+            continue;
+        }
+        add_pull(pull, rail == supply);
+    }
+    for (const auto& d : s.drivers) {
+        if (parts.contains(d.pad.ref) && parts.at(d.pad.ref)->dnp) {
+            network.evidence.push_back(pad_name(d.pad) + " is not fitted.");
+            continue;
+        }
+        if (net(d.pad) != input || !remaining.erase({d.pad.ref, d.pad.pin}))
+            network.unknown("Invalid or repeated driver at " + pad_name(d.pad));
+        else network.drive(d, *s.sample_us);
+    }
+    if (!remaining.empty())
+        network.unknown("Unknown connection at " + remaining.begin()->first + "-" + remaining.begin()->second);
+    if (network.branches.empty()) network.unknown("No fitted pull or active drive. The input floats.");
+    if (network.branches.size() > 32) network.unknown("More than 32 active paths.");
+    return network;
+}
+
+}  // namespace
+
+BootReport check_boot_strap(const KiCadPcb& pcb, const AssemblyVariantReport& assembly, const BootStrap& s) {
+    auto network = strap_network(pcb, assembly, s);
+    std::optional<StrapRange> uv;
+    std::string level = "indeterminate";
+    if (network.gap.empty()) {
+        uv = strap_voltage(network.branches, *s.leakage_na);
+        if (!uv) network.unknown("The input exceeds the calculation range.");
+        else if (uv->high <= *s.vil_uv) level = "low";
+        else if (uv->low >= *s.vih_uv) level = "high";
+        else network.unknown("The voltage interval does not guarantee either logic state.");
+    }
+    BootReport report;
+    report.passed = network.gap.empty() && level == s.required;
+    const auto pin = pad_name(s.input);
+    report.json = "{\"input\":" + json_text(pin) + ",\"variant\":" + json_text(s.variant) +
+        ",\"event\":" + json_text(s.event) + ",\"sample_us\":" + range_text(s.sample_us) +
+        ",\"valid_from_us\":" + (s.valid_from_us ? std::to_string(*s.valid_from_us) : "null") +
+        ",\"supply_uv\":" + range_text(s.supply_uv) +
+        ",\"operating_uv\":" + range_text(s.operating_uv) + ",\"source\":" + json_text(s.source) +
+        ",\"vil_uv\":" + json_uv(s.vil_uv) + ",\"vih_uv\":" + json_uv(s.vih_uv) +
+        ",\"leakage_na\":" + range_text(s.leakage_na) + ",\"input_uv\":" + range_text(uv) +
+        ",\"required\":" + json_text(s.required) + ",\"level\":" + json_text(level) +
+        ",\"passed\":" + (report.passed ? "true" : "false");
+    report.html = "<h3>Boot strap " + html_text(pin) + " (" + html_text(s.variant.empty() ? "base" : s.variant) +
+        ")</h3><p>" + html_text(s.event) + " " + range_text(s.sample_us) + " us. Supply " +
+        range_text(s.supply_uv) + " uV from " + (s.valid_from_us ? std::to_string(*s.valid_from_us) : "unknown") +
+        " us. Device range " + range_text(s.operating_uv) + " uV. Input " + range_text(uv) +
+        " uV. VIL " + json_uv(s.vil_uv) + " uV. VIH " + json_uv(s.vih_uv) + " uV. " + html_text(s.source) +
+        "</p><p>Required " + s.required + ". Level " + level + (report.passed ? ". PASS" : ". FAIL");
+    if (!report.passed) {
+        const char* code = network.gap.empty() ? "boot.wrong_level" : "boot.indeterminate";
+        const auto reason = network.gap.empty() ? "The pin selects the opposite state." : network.gap;
+        report.json += ",\"code\":" + json_text(code) + ",\"reason\":" + json_text(reason);
+        report.html += " " + html_text(code) + " " + html_text(reason);
+    }
+    report.json += ",\"evidence\":[";
+    report.html += "</p><ul>";
+    for (std::size_t i = 0; i < network.evidence.size(); ++i) {
+        if (i) report.json += ',';
+        report.json += json_text(network.evidence[i]);
+        report.html += "<li>" + html_text(network.evidence[i]) + "</li>";
+    }
+    report.json += "]}";
+    report.html += "</ul>";
+    return report;
 }
 
 }  // namespace kr

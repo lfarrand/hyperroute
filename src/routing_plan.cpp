@@ -3138,7 +3138,8 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
                                                std::vector<int>* per_net_conn = nullptr,
                                                std::vector<int>* per_net_routed = nullptr,
                                                std::vector<int>* pad_groups = nullptr,
-                                               const std::set<int>* only_nets = nullptr) {
+                                               const std::set<int>* only_nets = nullptr,
+                                               bool estimate = true, const KiCadPcb* refill = nullptr) {
     const Board written = detail::board_as_written(board, result);
     const std::size_t n_nets = board.nets.size();
     if (per_net_conn) per_net_conn->assign(n_nets, 0);
@@ -3210,6 +3211,20 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             push_item(resolved_fixed_via_span(board, fv), Shape::circle(fv.pos, vp.diameter / 2.0), -1);
         }
 
+        // Each filled polygon is a separate conductor. A zone can have many islands.
+        if (refill) {
+            for (const auto& zone : refill->zones) {
+                if (zone.is_keepout || zone.net_name != net.name) continue;
+                for (const auto& polygon : zone.filled_polygons) {
+                    const auto* layer = refill->find_layer(polygon.layer);
+                    if (!layer || layer->copper_order < 0 || polygon.pts_um.size() < 3) continue;
+                    auto points = polygon.pts_um;
+                    for (auto& point : points) point.y = -point.y;
+                    push_item(layer_span(layer->copper_order), Shape::polygon(std::move(points)), -1);
+                }
+            }
+        }
+
         std::vector<int> parent(items.size());
         for (std::size_t i = 0; i < items.size(); ++i) parent[i] = static_cast<int>(i);
         auto find = [&](int x) {
@@ -3245,25 +3260,28 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
                 if (!spans_overlap(items[i].span, items[j].span)) continue;
                 const Box& bj = items[j].box;
                 if (bi.x1 < bj.x0 || bj.x1 < bi.x0 || bi.y1 < bj.y0 || bj.y1 < bi.y0) continue;
-                if (dist_shape_shape(items[i].shape, items[j].shape) <= kZeroGap) {
+                if (estimate ? dist_shape_shape(items[i].shape, items[j].shape) <= kZeroGap
+                             : shapes_connect(items[i].shape, items[j].shape)) {
                     unite(static_cast<int>(i), static_cast<int>(j));
                 }
             }
         }
 
-        const double net_clr = net.clearance > 0.0 ? net.clearance : board.default_clearance;
-        for (const Plane& pl : board.planes) {
-            if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
-            Shape s = Shape::polygon(pl.outline);
-            for (const auto& win : pl.windows) {
-                if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
+        if (estimate) {
+            const double net_clr = net.clearance > 0.0 ? net.clearance : board.default_clearance;
+            for (const Plane& pl : board.planes) {
+                if (pl.net != static_cast<int>(ni) || pl.outline.size() < 3) continue;
+                Shape s = Shape::polygon(pl.outline);
+                for (const auto& win : pl.windows) {
+                    if (win.size() >= 3) s.holes.push_back(Shape::polygon(win));
+                }
+                unite_zone_components(board, written, result, ni, pl.layer, s, net_clr, 200.0, items, find, unite);
             }
-            unite_zone_components(board, written, result, ni, pl.layer, s, net_clr, 200.0, items, find, unite);
-        }
-        for (const PlannedPlaneZone& pz : result.power_planes.zones) {
-            if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
-            unite_zone_components(board, written, result, ni, pz.layer, Shape::polygon(pz.outline_dsn),
-                                  pz.clearance_um, pz.min_thickness_um, items, find, unite);
+            for (const PlannedPlaneZone& pz : result.power_planes.zones) {
+                if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
+                unite_zone_components(board, written, result, ni, pz.layer, Shape::polygon(pz.outline_dsn),
+                                      pz.clearance_um, pz.min_thickness_um, items, find, unite);
+            }
         }
 
         if (pad_groups) {
@@ -4091,7 +4109,14 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
             }
             const double ratio =
                 (m.connections > 0) ? (static_cast<double>(m.connections_routed) / m.connections) : 1.0;
-            if (ratio + 1e-12 < p.min_routed_ratio) {
+            // The final check decides the ratio for pours. An outline can also miss a real connection.
+            const bool estimate = detail::has_skipped_pour(ctx.board, ctx.options, ctx.result);
+            int pending = 0;
+            if (estimate && ratio + 1e-12 < p.min_routed_ratio) {
+                for (const auto& item : detail::skipped_net_counts(ctx.board, ctx.options, ctx.result))
+                    if (item.pour) pending += std::max(0, item.open - item.pour->estimated);
+            }
+            if (m.connections > 0 && m.connections_routed + pending + 1e-12 < p.min_routed_ratio * m.connections) {
                 std::ostringstream rs;
                 rs.imbue(std::locale::classic());
                 rs << "routed ratio " << std::fixed << std::setprecision(4) << ratio
@@ -4106,7 +4131,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
                 }
             }
             std::ostringstream note;
-            note << "verified: " << m.drc_violations << " DRC violations, "
+            note << (estimate ? "pour estimate: " : "verified: ") << m.drc_violations << " DRC violations, "
                  << m.connections_routed << "/" << m.connections << " routed";
             out.note = note.str();
             break;
@@ -6454,6 +6479,10 @@ std::vector<int> detail::joined_pad_groups(const Board& board, const RouteResult
 }
 
 namespace {
+bool has_input_pour(const Board& board, int net) {
+    return std::any_of(board.planes.begin(), board.planes.end(), [net](const Plane& p) { return p.net == net; });
+}
+
 // A generated plane gets vias for its net, so its open connections always count.
 bool has_generated_plane(const RouteResult& result, int net) {
     return std::any_of(result.power_planes.zones.begin(), result.power_planes.zones.end(),
@@ -6461,57 +6490,88 @@ bool has_generated_plane(const RouteResult& result, int net) {
 }
 }  // namespace
 
-std::vector<int> detail::skipped_nets_without_vias(const Board& board, const RouterOptions& options) {
+std::vector<int> detail::skipped_nets_without_pours(const Board& board, const RouterOptions& options) {
     std::vector<int> nets;
     for (const auto& name : options.skip_nets) {
         const int net = board.net_index(name);
-        const bool vias = options.plane_fanout_um > 0 &&
-            std::any_of(board.planes.begin(), board.planes.end(), [&](const Plane& plane) { return plane.net == net; });
-        if (net >= 0 && !vias && std::find(nets.begin(), nets.end(), net) == nets.end()) nets.push_back(net);
+        if (net >= 0 && !has_input_pour(board, net) && std::find(nets.begin(), nets.end(), net) == nets.end()) nets.push_back(net);
     }
     return nets;
 }
 
-std::vector<detail::SkippedNetCounts> detail::skipped_net_counts(const Board& board, const RouterOptions& options, const RouteResult& result) {
+bool detail::has_skipped_pour(const Board& board, const RouterOptions& options, const RouteResult& result) {
+    for (const auto& name : options.skip_nets) {
+        const int net = board.net_index(name);
+        if (net >= 0 && (has_generated_plane(result, net) || has_input_pour(board, net))) return true;
+    }
+    return false;
+}
+
+std::vector<detail::SkippedNetCounts> detail::skipped_net_counts(const Board& board, const RouterOptions& options,
+                                                                const RouteResult& result, const PourCheck* check) {
     std::vector<SkippedNetCounts> out;
     std::set<int> nets;
     for (const auto& name : options.skip_nets)
         if (const int net = board.net_index(name); net >= 0) nets.insert(net);
     if (nets.empty()) return out;
-    const auto free = skipped_nets_without_vias(board, options);
-    std::vector<int> conn, routed, existing;
-    measure_board_connectivity(board, result, &conn, &routed, nullptr, &nets);
-    measure_board_connectivity(board, RouteResult{}, nullptr, &existing, nullptr, &nets);
+    std::optional<KiCadPcb> refill;
+    if (check && !check->pcb_text.empty() && !check->opens.contains("")) refill = read_kicad_pcb(check->pcb_text);
+    std::vector<int> conn, copper, existing, estimated, routed;
+    measure_board_connectivity(board, result, &conn, &copper, nullptr, &nets, false);
+    measure_board_connectivity(board, RouteResult{}, nullptr, &existing, nullptr, &nets, false, refill ? &*refill : nullptr);
+    if (has_skipped_pour(board, options, result))
+        measure_board_connectivity(board, result, nullptr, &estimated, nullptr, &nets);
+    if (refill) measure_board_connectivity(board, result, nullptr, &routed, nullptr, &nets, false, &*refill);
     for (const int net : nets) {
         const auto index = static_cast<std::size_t>(net);
-        const int open = conn[index] - routed[index];
-        const bool must_connect = std::find(free.begin(), free.end(), net) == free.end() || has_generated_plane(result, net);
-        auto& counts = out.emplace_back(SkippedNetCounts{net, routed[index], std::min(routed[index], existing[index]), open, must_connect, {}});
-        if (open > 0 && !must_connect)
-            counts.note = "Skipped net " + board.nets[index].name + " has " + std::to_string(open) + " open connection" +
-                          (open == 1 ? "" : "s") + ". The connection counts do not include " + (open == 1 ? "it." : "them.");
+        const auto& name = board.nets[index].name;
+        auto& counts = out.emplace_back();
+        counts.net = net;
+        counts.must_connect = has_input_pour(board, net) || has_generated_plane(result, net);
+        counts.routed = copper[index];
+        if (counts.must_connect) {
+            if (refill) {
+                const int opens = check->opens.contains(name) ? check->opens.at(name) : 0;
+                counts.routed = std::min(routed[index], std::max(0, conn[index] - opens));
+            }
+            const int solid = std::min(copper[index], counts.routed);
+            counts.pour = PourConnections{name, solid, std::max(0, estimated[index] - copper[index]),
+                                          counts.routed - solid, refill.has_value()};
+        }
+        counts.existing = std::min(counts.routed, existing[index]);
+        counts.open = conn[index] - counts.routed;
+        if (counts.open > 0 && !counts.must_connect)
+            counts.note = "Skipped net " + name + " has " + std::to_string(counts.open) + " open connection" +
+                          (counts.open == 1 ? "" : "s") + ". The connection counts do not include " +
+                          (counts.open == 1 ? "it." : "them.");
     }
     return out;
 }
 
-void detail::count_skipped_nets(const Board& board, const RouterOptions& options, RouteResult& result) {
-    for (const auto& item : skipped_net_counts(board, options, result)) {
-        auto& net = result.nets[static_cast<std::size_t>(item.net)];
-        const auto add = [&](int sign) {
-            result.connections += sign * net.connections;
-            result.connections_routed += sign * net.connections_routed;
-            result.connections_existing += sign * net.connections_existing;
-            if (net.connections == 0) return;
-            result.nets_to_route += sign;
-            if (net.complete()) result.nets_complete += sign;
-        };
-        add(-1);
-        net.connections = item.routed + (item.must_connect ? item.open : 0);
-        net.connections_routed = item.routed;
-        net.connections_existing = item.existing;
-        add(1);
-        if (!item.note.empty()) result.notes.push_back(item.note);
+void detail::count_skipped_nets(const Board& board, const RouterOptions& options, RouteResult& result,
+                                const PourCheck* check) {
+    result.pour_connections.clear();
+    for (const auto& item : skipped_net_counts(board, options, result, check)) {
+        result.set_net_counts(item.net, item.routed + (item.must_connect ? item.open : 0), item.routed, item.existing);
+        if (item.pour) result.pour_connections.push_back(*item.pour);
+        if (!item.note.empty() && std::find(result.notes.begin(), result.notes.end(), item.note) == result.notes.end())
+            result.notes.push_back(item.note);
     }
+}
+
+std::string pour_connections_json(const std::vector<PourConnections>& rows) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "[";
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const auto& row = rows[i];
+        if (i) os << ", ";
+        os << "{\"net\": " << json_escape(row.net) << ", \"copper\": " << row.copper
+           << ", \"estimated\": " << row.estimated << ", \"verified\": " << row.verified
+           << ", \"refill_checked\": " << (row.refill_checked ? "true" : "false") << "}";
+    }
+    os << "]";
+    return os.str();
 }
 
 StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result, const RouterOptions& verify_opt,
@@ -6771,9 +6831,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                 push_err(report.validation_errors, "stages", "Teardrops cannot edit protected nets.");
         }
     }
-    // The router gives a skipped net with a pour its vias. Each other skipped net can stay open.
+    // A skipped net with a pour needs a check even if the user disables fanout vias.
     std::vector<std::string> skipped;
-    for (const int net : detail::skipped_nets_without_vias(board, active_options))
+    for (const int net : detail::skipped_nets_without_pours(board, active_options))
         skipped.push_back(board.nets[static_cast<std::size_t>(net)].name);
     bool route_available = false;
     auto find_handler = [&](const PlanStage& st) -> const PlanStageHandler* {
@@ -6900,8 +6960,11 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         std::vector<Violation> violations;
         bool has_routed;
         bool via_pass;
+        detail::PourCheck check;
     };
+    detail::PourCheck pour_check;
     std::optional<RefillSnapshot> last_pass;
+    const VerifyStageParams* refill_params = nullptr;
     int refill_opens = -1;  // open connections after the last refill; negative without a refill
     bool cancelled = false;
     double required_min_routed_ratio = 1.0;
@@ -7011,8 +7074,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             }
         } else if (builtin_refill_verify) {
             try {
-                verify_native_refill(std::get<VerifyStageParams>(st.params), ctx, *native,
-                                     options_.kicad_cli_command, protected_nets, candidate, outcome);
+                refill_params = &std::get<VerifyStageParams>(st.params);
+                verify_native_refill(*refill_params, ctx, *native, options_.kicad_cli_command, protected_nets,
+                                     candidate, outcome);
             } catch (const std::exception& e) {
                 outcome.ok = outcome.partial = false;
                 outcome.error = e.what();
@@ -7143,6 +7207,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                 has_routed = last_pass->has_routed;
                 via_pass = last_pass->via_pass;
                 refill_opens = current_metrics.unrouted_connections;
+                pour_check = last_pass->check;
             } else {
                 active_result = std::move(snapshot_result);
                 active_options = std::move(snapshot_options);
@@ -7150,6 +7215,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                 protected_nets = std::move(snapshot_protected);
                 if (outcome.unrouted_override) {
                     refill_opens = outcome.unrouted_override.value_or(-1);
+                    pour_check = std::move(outcome.pour_check);
                     current_metrics = after_metrics;
                 }
             }
@@ -7187,12 +7253,14 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             srep.kept = after_metrics;
             if (builtin_refill_verify && outcome.ok) {
                 refill_opens = outcome.unrouted_override.value_or(-1);
+                pour_check = std::move(outcome.pour_check);
                 last_pass.emplace(RefillSnapshot{report.native_pcb_text, active_result, active_options,
                                                  protected_nets, selected, current_metrics, current_violations,
-                                                 has_routed, via_pass});
+                                                 has_routed, via_pass, pour_check});
             } else if (st.kind != PlanStageKind::Verify) {
                 // A later routing stage can change the copper that KiCad checked.
                 refill_opens = -1;
+                pour_check = {};
             }
             if (outcome.escalated) any_escalated = true;
             if (stage_stopped_early) {
@@ -7264,26 +7332,78 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         }
         current_metrics = compute_stage_metrics(input, active_result, active_options, &current_violations, skipped);
     }
-    sync_result_connectivity_counts(input, active_result);
-    report_selection(input, active_options, selected, active_result);
-    detail::count_skipped_nets(input, active_options, active_result);
+    const auto count_session = [&] {
+        sync_result_connectivity_counts(input, active_result);
+        report_selection(input, active_options, selected, active_result);
+        const bool check_pours = detail::has_skipped_pour(input, active_options, active_result);
+        if (check_pours && refill_opens < 0 && options_.native && (native || options_.render_for_pour_check) &&
+            (!options_.native->pcb.zones.empty() || !active_result.power_planes.zones.empty())) {
+            try {
+                const auto& text = native ? report.native_pcb_text : options_.render_for_pour_check(active_result);
+                pour_check = check_pour_connections(input, *options_.native, options_.kicad_cli_command, text, active_options.cancel);
+                report.checker_versions["kicad-cli"] = pour_check.version;
+            } catch (const std::exception& e) {
+                active_result.notes.push_back(std::string("Cannot verify the pour connections. ") + e.what());
+            }
+        }
+        detail::count_skipped_nets(input, active_options, active_result, &pour_check);
+        return check_pours;
+    };
+    bool check_pours = count_session();
+    if (options_.select_session_checkpoint && options_.select_session_checkpoint(active_result)) {
+        // The earlier session can change the fill. Discard all evidence for the last stage.
+        pour_check = {};
+        refill_opens = -1;
+        current_metrics = compute_stage_metrics(input, active_result, active_options, &current_violations, skipped);
+        active_result.existing_violations = check_retained_existing_violations(input, active_result, active_options);
+        if (native) {
+            report.native_pcb_text = options_.render_for_pour_check(active_result);
+            if (refill_params) {
+                PlanStageContext ctx{input, active_options, active_result, has_routed, -1, skipped};
+                PlanStageOutcome outcome;
+                try {
+                    verify_native_refill(*refill_params, ctx, *native, options_.kicad_cli_command, protected_nets,
+                                         report.native_pcb_text, outcome, /*allow_repair=*/false);
+                } catch (const std::exception& e) {
+                    outcome.ok = false;
+                    outcome.error = e.what();
+                }
+                if (!outcome.ok) {
+                    any_verify_failed = true;
+                    active_result.notes.push_back(outcome.error);
+                }
+                refill_opens = outcome.unrouted_override.value_or(-1);
+                pour_check = std::move(outcome.pour_check);
+                current_metrics.drc_violations =
+                    std::max(current_metrics.drc_violations, outcome.drc_violations_override.value_or(0));
+            }
+        }
+        check_pours = count_session();
+    }
     if (native) {
-        // When zone refill did not run, the count of the connections uses an estimate of the fill, without the rule areas.
+        // Compare the outline estimate with bare copper. The verified count can include the rule areas.
         if (const auto pours = pours_with_rule_areas(native->pcb); refill_opens < 0 && !pours.empty()) {
             Board without = input;
             without.planes.clear();
-            std::vector<int> conn, routed;
-            measure_board_connectivity(without, active_result, &conn, &routed);
+            std::vector<int> estimated, routed;
+            measure_board_connectivity(input, active_result, nullptr, &estimated);
+            measure_board_connectivity(without, active_result, nullptr, &routed);
             for (const auto& [name, layer] : pours) {
                 const int net = input.net_index(name);
-                if (net < 0 || active_result.nets[net].connections_routed <= routed[net]) continue;
+                if (net < 0 || estimated[net] <= routed[net]) continue;
                 active_result.notes.push_back("A rule area without copper fill covers a part of the pour of net " + name + " on " + layer +
-                                              ". The connection count does not include this. Fill the zones and check the net in KiCad.");
+                                              ". The outline estimate ignores this area.");
             }
         }
     }
+    if (check_pours) {
+        report.checked_pcb_text = std::move(pour_check.pcb_text);
+        current_metrics.connections = active_result.connections;
+        current_metrics.connections_routed = active_result.connections_routed;
+        current_metrics.unrouted_connections = active_result.connections - active_result.connections_routed;
+    }
     if (refill_opens >= 0) {
-        const int open = refill_opens;
+        const int open = check_pours ? std::max(refill_opens, current_metrics.unrouted_connections) : refill_opens;
         current_metrics.unrouted_connections = open;
         current_metrics.connections_routed = std::max(0, current_metrics.connections - open);
         active_result.connections_routed = std::max(0, active_result.connections - open);
@@ -7434,6 +7554,8 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "  \"stages_executed\": " << report.stages_executed << ",\n";
     os << "  \"stages_skipped\": " << report.stages_skipped << ",\n";
     os << "  \"stages_rolled_back\": " << report.stages_rolled_back << ",\n";
+    if (!report.result.pour_connections.empty())
+        os << "  \"pour_connections\": " << pour_connections_json(report.result.pour_connections) << ",\n";
     os << "  \"final_metrics\": ";
     write_metrics_json(os, report.final_metrics, 1);
     os << ",\n";

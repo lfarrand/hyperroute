@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "kr/free_angle_window.hpp"
+#include "route_checks.hpp"
 
 #include <cmath>
 
@@ -293,6 +294,37 @@ TEST_CASE("Item 240: two-layer board uses legal via hop across layer-0 wall", "[
     CHECK(r.path_class == WindowPathClass::GridPath);
     CHECK(r.verified);
     CHECK(r.vias == 2);
+
+    SECTION("Item 319 checks the via sites at each origin") {
+        sopt.grid_only = true;
+        sopt.grid_um = 100;
+        for (double dx : {0.0, 50.0}) {
+            for (double dy : {0.0, 50.0}) {
+                sopt.grid_phase = {dx, dy};
+                const auto shifted = analyze_free_angle_window(b, ropt, sopt, spec);
+                REQUIRE(shifted.verified);
+                REQUIRE(shifted.route.vias.size() == 2);
+                CHECK(shifted.ops.via_checks > 0);
+                for (const auto& via : shifted.route.vias) {
+                    CHECK(std::fmod(via.pos.x - dx, 100.0) == 0);
+                    CHECK(std::fmod(via.pos.y - dy, 100.0) == 0);
+                }
+                RouteResult result;
+                result.nets.resize(b.nets.size());
+                result.nets[0] = shifted.route;
+                CHECK(krtest::copper_connected(b, result, 0));
+                CHECK(verify_routes(b, result, ropt).empty());
+            }
+        }
+    }
+    SECTION("Item 319 does not infer disconnection after via history pruning") {
+        wall.layer = 1;
+        b.keepouts.push_back(wall);
+        sopt.grid_only = true;
+        const auto blocked = analyze_free_angle_window(b, ropt, sopt, spec);
+        CHECK_FALSE(blocked.verified);
+        CHECK(blocked.note == "via_pruned");
+    }
 }
 
 TEST_CASE("Item 240: two-layer routed session with foreign wires and vias exercises full oracle and via hops",

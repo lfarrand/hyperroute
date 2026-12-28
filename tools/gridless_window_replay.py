@@ -22,12 +22,15 @@ Step R7 GPU-filter trigger condition.
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+import hashlib
 import heapq
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 import sys
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -2596,6 +2599,398 @@ def analyze_board_free_angle(
     }
 
 
+SHIFT_AXES = {"original": (0, 0), "x": (1, 0), "y": (0, 1), "xy": (1, 1)}
+
+
+def shift_searches(verifier, dsn, rules, connections, grid, session, threads, limit=120_000):
+    """Run independent instances of item 240's grid stage, in fixed output order."""
+    pitch, x0, y0 = grid
+    if not math.isfinite(pitch) or pitch <= 0:
+        raise ValueError("invalid grid pitch")
+
+    def search(axes):
+        dx, dy = axes
+        return run_free_angle_fixture(
+            verifier, dsn, rules, connections, grid_um=pitch,
+            phase=(x0 + dx * pitch / 2, y0 + dy * pitch / 2),
+            ses_path=session, include_routed=session is not None,
+            extra_args=["--grid-only", "1", "--max-grid-exp", str(limit)],
+        )
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        arms = list(pool.map(search, SHIFT_AXES.values()))
+    return [dict(zip(SHIFT_AXES, rows)) for rows in zip(*arms)]
+
+
+def _is_valid_window(win):
+    return (
+        isinstance(win, (list, tuple))
+        and len(win) == 4
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in win)
+        and win[0] <= win[2]
+        and win[1] <= win[3]
+    )
+
+
+def shift_comparison(arms):
+    """Screen for candidates only. A board copy must still pass connectivity and DRC."""
+    original = arms["original"]
+    window = original["window"]
+    if not _is_valid_window(window):
+        raise ValueError(f"invalid shift window: {window!r}")
+    results = {}
+    candidates = []
+    for name, row in arms.items():
+        if row["window"] != window:
+            raise ValueError(f"shift window mismatch on {name}: {row['window']!r} != {window!r}")
+        status = row["note"]
+        if status not in ("verified_grid", "exhausted", "work_limit", "no_access", "via_pruned", "rejected"):
+            raise ValueError(f"unusable grid result: {status}")
+        if status == "verified_grid" and not (row["verified"] and row["has_grid_path"]):
+            raise ValueError("missing exact grid verification")
+        comparable = all(original["access"]) and all(row["access"])
+        is_candidate = comparable and original["note"] == "exhausted" and status == "verified_grid"
+        if is_candidate:
+            candidates.append(name)
+        results[name] = {
+            "status": status, "access": row["access"], "comparable": comparable,
+            "expansions": row["ops"]["grid_expansions"],
+            "segments": sum(max(0, len(w) - 3) for w in row["wires"]),
+            "vias": len(row["via_sites"]),
+            "wires": row["wires"] if is_candidate else [],
+            "via_sites": row["via_sites"] if is_candidate else [],
+        }
+    return {"window": window, "grids": results, "candidate_shifts": candidates}
+
+
+def shift_summary(rows):
+    summary = {"candidates": sum(bool(row["candidate_shifts"]) for row in rows)}
+    for name in SHIFT_AXES:
+        grids = [row["grids"][name] for row in rows]
+        summary[name] = {
+            "status": dict(Counter(g["status"] for g in grids)),
+            "excluded_access": sum(not g["comparable"] for g in grids),
+            "expansions": sum(g["expansions"] for g in grids),
+        }
+    return summary
+
+
+_SHIFT_TRACK_RE = re.compile(r"^Track \[.*\] on ([^,]+), length ([0-9.]+) mm$")
+_SHIFT_VIA_RE = re.compile(r"^Via \[.*\] on (.+) - (.+)$")
+
+
+def _norm_layer(routed_pcb, name):
+    return routed_pcb.get("dsn_to_canonical", {}).get(name, name)
+
+
+def _via_layer_set(routed_pcb, layers):
+    norm = [_norm_layer(routed_pcb, l) for l in layers]
+    stack = routed_pcb.get("copper_canonical")
+    if stack and len(norm) == 2 and norm[0] in stack and norm[1] in stack:
+        i0, i1 = stack.index(norm[0]), stack.index(norm[1])
+        return frozenset(stack[min(i0, i1):max(i0, i1) + 1])
+    if set(norm) == {"F.Cu", "B.Cu"}:
+        board_layers = {"F.Cu", "B.Cu"}
+        for s in routed_pcb.get("tracks", ()):
+            board_layers.add(_norm_layer(routed_pcb, s["layer"]))
+        for v in routed_pcb.get("vias", ()):
+            board_layers.update(_norm_layer(routed_pcb, l) for l in v["layers"])
+        for p in routed_pcb.get("pads", ()):
+            board_layers.update(_norm_layer(routed_pcb, l) for l in p.get("cu_layers", ()))
+        return frozenset(board_layers)
+    return frozenset(norm)
+
+
+def _layers_connected_at_vertex(routed_pcb, net, layers_a, layers_b, pt):
+    if layers_a & layers_b:
+        return True
+    for v in routed_pcb.get("vias", ()):
+        if v.get("net") != net:
+            continue
+        vp = (v["pos_nm"][0] * 1e-3, -v["pos_nm"][1] * 1e-3)
+        if math.hypot(vp[0] - pt[0], vp[1] - pt[1]) <= 2.0:
+            vl = _via_layer_set(routed_pcb, v["layers"])
+            if (vl & layers_a) and (vl & layers_b):
+                return True
+    for p in routed_pcb.get("pads", ()):
+        if p.get("net") != net or p.get("type") != "thru_hole":
+            continue
+        pl = frozenset(_norm_layer(routed_pcb, l) for l in p.get("cu_layers", ()))
+        if not ((pl & layers_a) and (pl & layers_b)):
+            continue
+        pp = (p["pos_nm"][0] * 1e-3, -p["pos_nm"][1] * 1e-3)
+        if math.hypot(pp[0] - pt[0], pp[1] - pt[1]) <= 2.0:
+            return True
+    return False
+
+
+def _copper_item_endpoints(routed_pcb, net, desc, anchor=None):
+    """Return [(anchor_um, [endpoint_um, ...], layer_set)] for routed tracks/vias matching a KiCad DRC description."""
+    out = []
+    m = _SHIFT_TRACK_RE.match(desc)
+    if m:
+        layer, length_mm = _norm_layer(routed_pcb, m.group(1)), m.group(2)
+        for s in routed_pcb["tracks"]:
+            if s["net"] != net or s["kind"] != "segment" or _norm_layer(routed_pcb, s["layer"]) != layer:
+                continue
+            p1 = (s["start_nm"][0] * 1e-3, -s["start_nm"][1] * 1e-3)
+            p2 = (s["end_nm"][0] * 1e-3, -s["end_nm"][1] * 1e-3)
+            if f"{math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 1000.0:.4f}" != length_mm:
+                continue
+            if anchor is None or math.hypot(p1[0] - anchor[0], p1[1] - anchor[1]) <= 2.0:
+                out.append((p1, [p1, p2], frozenset((layer,))))
+        return out
+    m = _SHIFT_VIA_RE.match(desc)
+    if m:
+        layers = [_norm_layer(routed_pcb, m.group(1)), _norm_layer(routed_pcb, m.group(2))]
+        for v in routed_pcb["vias"]:
+            if v["net"] != net or [_norm_layer(routed_pcb, l) for l in v["layers"]] != layers:
+                continue
+            p = (v["pos_nm"][0] * 1e-3, -v["pos_nm"][1] * 1e-3)
+            if anchor is None or math.hypot(p[0] - anchor[0], p[1] - anchor[1]) <= 2.0:
+                out.append((p, [p], _via_layer_set(routed_pcb, v["layers"])))
+        return out
+    return out
+
+
+def _bare_window_from_pads(pa, pb, outers):
+    _, a, b = min(((math.hypot(x1 - x2, y1 - y2), (x1, y1), (x2, y2)) for x1, y1 in pa for x2, y2 in pb))
+    x0, x1 = min(a[0], b[0]), max(a[0], b[0])
+    y0, y1 = min(a[1], b[1]), max(a[1], b[1])
+    span = max(x1 - x0, y1 - y0)
+    margin = max(4000.0, min(12000.0, span * 0.25))
+    win = [x0 - margin, y0 - margin, x1 + margin, y1 + margin]
+    pts = [pt for poly in outers for pt in poly]
+    if pts:
+        ox0 = min(p[0] * 1e-3 for p in pts) - 1000.0
+        ox1 = max(p[0] * 1e-3 for p in pts) + 1000.0
+        oy0 = min(-p[1] * 1e-3 for p in pts) - 1000.0
+        oy1 = max(-p[1] * 1e-3 for p in pts) + 1000.0
+        win = [max(win[0], ox0), max(win[1], oy0), min(win[2], ox1), min(win[3], oy1)]
+    return win
+
+
+def _item240_duplicate_pin_bare_window_ok(routed_pcb, conn, actual_window, ref_window):
+    """Verify both the new suffixed-pad bare window and item 240's collapsed bare window exactly."""
+    if not (_is_valid_window(actual_window) and _is_valid_window(ref_window)):
+        return False
+    if list(actual_window) == list(ref_window):
+        return False
+    first_pos = {}
+    for p in routed_pcb["pads"]:
+        k = (p["net"], p["ref"], p["number"])
+        if k not in first_pos:
+            first_pos[k] = (p["pos_nm"][0] * 1e-3, -p["pos_nm"][1] * 1e-3)
+    net = conn["net"]
+    collapsed = False
+    for side in ("pads_a", "pads_b"):
+        for ref_name, pin, x, y in conn[side]:
+            fp = first_pos.get((net, ref_name, pin))
+            if fp is not None and math.hypot(fp[0] - x, fp[1] - y) > 2.0:
+                collapsed = True
+    if not collapsed:
+        return False
+    actual_pa = [(x, y) for _, _, x, y in conn["pads_a"]]
+    actual_pb = [(x, y) for _, _, x, y in conn["pads_b"]]
+    ref_pa = [first_pos.get((net, r, p), (x, y)) for r, p, x, y in conn["pads_a"]]
+    ref_pb = [first_pos.get((net, r, p), (x, y)) for r, p, x, y in conn["pads_b"]]
+    if not actual_pa or not actual_pb:
+        return False
+    outers = routed_pcb.get("outers", ())
+    expected_actual = _bare_window_from_pads(actual_pa, actual_pb, outers)
+    expected_ref = _bare_window_from_pads(ref_pa, ref_pb, outers)
+    return (
+        all(abs(u - v) <= 1.0 for u, v in zip(expected_actual, actual_window))
+        and all(abs(u - v) <= 1.0 for u, v in zip(expected_ref, ref_window))
+    )
+
+
+def match_shift_edges(connections, reference, routed_pcb=None):
+    """KiCad can reverse or reorder the two ends. Never guess between duplicate descriptions."""
+    def key(c):
+        return c["dsn_net"], tuple(sorted(c["ends"].split(" <-> ")))
+
+    saved = defaultdict(list)
+    for c in connections:
+        saved[key(c)].append(c)
+    counts = Counter(key(c) for c in reference)
+    matched, missing_refs = [], []
+    used_src = set()
+    for ref in reference:
+        choices = saved[key(ref)]
+        if len(choices) != 1 or counts[key(ref)] != 1:
+            missing_refs.append(ref)
+            continue
+        c = choices[0].copy()
+        used_src.add(c["edge"])
+        if c["ends"] != ref["ends"]:
+            for prefix in ("pads", "cu", "anchor"):
+                a, b = prefix + "_a", prefix + "_b"
+                c[a], c[b] = c[b], c[a]
+        c["id"] = ref["bare"]["id"]
+        matched.append((c, ref))
+
+    # KiCad DRC can break a tie between two copper items meeting at the same ratsnest vertex
+    # differently across session imports. Match only when one end is identical and the routed
+    # board has a unique electrically connected copper item matching item 240's description at that vertex.
+    still_missing = []
+    if routed_pcb is not None and missing_refs:
+        rem_src = [c for c in connections if c["edge"] not in used_src]
+        ref_candidates = {}
+        src_hits = Counter()
+        for ref in missing_refs:
+            r_parts = ref["ends"].split(" <-> ")
+            if len(r_parts) != 2:
+                ref_candidates[ref["edge"]] = []
+                continue
+            ra, rb = r_parts
+            cands = []
+            for c in rem_src:
+                if c["dsn_net"] != ref["dsn_net"]:
+                    continue
+                c_parts = c["ends"].split(" <-> ")
+                if len(c_parts) != 2:
+                    continue
+                ca, cb = c_parts
+                for swapped, (sa, sb) in ((False, (ca, cb)), (True, (cb, ca))):
+                    if sa == ra and sb != rb:
+                        side, s_desc, r_desc = 1, sb, rb
+                        s_anc = c["anchor_a"] if swapped else c["anchor_b"]
+                    elif sb == rb and sa != ra:
+                        side, s_desc, r_desc = 0, sa, ra
+                        s_anc = c["anchor_b"] if swapped else c["anchor_a"]
+                    else:
+                        continue
+                    src_verts = [
+                        (pt, layers)
+                        for _, pts, layers in _copper_item_endpoints(routed_pcb, c["net"], s_desc, s_anc)
+                        for pt in pts
+                    ]
+                    if not src_verts:
+                        continue
+                    incident = [
+                        anc
+                        for anc, pts, r_layers in _copper_item_endpoints(routed_pcb, c["net"], r_desc, None)
+                        if any(
+                            math.hypot(p[0] - q[0], p[1] - q[1]) <= 2.0
+                            and _layers_connected_at_vertex(routed_pcb, c["net"], s_layers, r_layers, p)
+                            for p in pts
+                            for q, s_layers in src_verts
+                        )
+                    ]
+                    if len(incident) == 1:
+                        cands.append((c, swapped, side, incident[0], s_desc, r_desc))
+            ref_candidates[ref["edge"]] = cands
+            for cand in cands:
+                src_hits[cand[0]["edge"]] += 1
+
+        for ref in missing_refs:
+            cands = ref_candidates.get(ref["edge"], [])
+            if len(cands) != 1 or src_hits[cands[0][0]["edge"]] != 1:
+                still_missing.append(ref["edge"])
+                continue
+            src_c, swapped, side, new_anchor, s_desc, r_desc = cands[0]
+            c = src_c.copy()
+            if swapped:
+                for prefix in ("pads", "cu", "anchor"):
+                    a, b = prefix + "_a", prefix + "_b"
+                    c[a], c[b] = c[b], c[a]
+            c["anchor_b" if side == 1 else "anchor_a"] = new_anchor
+            c["id"] = ref["bare"]["id"]
+            c["anchor_resolution"] = {
+                "side": "b" if side == 1 else "a",
+                "drc_end": s_desc,
+                "item240_end": r_desc,
+            }
+            matched.append((c, ref))
+        matched.sort(key=lambda pair: pair[1]["edge"])
+    else:
+        still_missing = [ref["edge"] for ref in missing_refs]
+    return matched, still_missing
+
+
+def shift_board(directory, ref, expected_sha, expansions, verifier, threads):
+    import designer_replay as dr
+    import kicad_roundtrip as rt
+
+    name = ref["board"]
+    base = directory / name
+    dsn = base.with_suffix(".dsn")
+    ses = base.with_suffix(".ses")
+    drc = json.loads(base.with_suffix(".routed.drc.json").read_text(encoding="utf-8"))
+    meta = json.loads(base.with_suffix(".route.json").read_text(encoding="utf-8"))
+    design = dsn.read_bytes()
+    if drc["kicad_version"] != "10.0.9" or not re.search(rb'\(host_version "10\.0\.9(?:-[^"]+)?"\)', design):
+        raise ValueError(f"{name}: expected a KiCad 10.0.9 export and DRC report")
+    if hashlib.sha256(ses.read_bytes()).hexdigest() != expected_sha or meta["expansions"] != expansions:
+        raise ValueError(f"{name}: session or expansion count differs from item 240")
+    connections, grid = extract_open_connections_from_run(directory, name)
+    if len(connections) != ref["open"] or grid[0] != ref["grid_um"]:
+        raise ValueError(f"{name}: open count or pitch differs from item 240")
+    routed_pcb = dr.read_pcb(str(base.with_suffix(".routed.kicad_pcb"))) if connections else None
+    matched, missing = match_shift_edges(connections, ref["connections"], routed_pcb=routed_pcb)
+    rules = rt.project_rules(str(base.with_suffix(".kicad_pcb")))
+    rows = []
+    for c, r in matched:
+        entry = {"edge": r["edge"], "source_edge": c["edge"], "net": r["net"], "ends": r["ends"]}
+        if "anchor_resolution" in c:
+            entry["anchor_resolution"] = c["anchor_resolution"]
+        rows.append(entry)
+    summary = {}
+    for mode, session in (("bare", None), ("routed", ses)):
+        results = shift_searches(verifier, dsn, rules, [c for c, _ in matched], grid, session, threads)
+        for row, (c, r), arms in zip(rows, matched, results):
+            win0 = arms["original"]["window"]
+            for arm in arms.values():
+                if arm["id"] != r[mode]["id"] or arm["net"] != r["dsn_net"] or arm["window"] != win0:
+                    raise ValueError(f"{name} edge {r['edge']}: {mode} identity or window differs from item 240")
+                if arm["window"] != r[mode]["window"]:
+                    if (mode == "bare" and routed_pcb is not None
+                            and _item240_duplicate_pin_bare_window_ok(routed_pcb, c, arm["window"], r["bare"]["window"])):
+                        row["bare_item240_window"] = r["bare"]["window"]
+                    else:
+                        raise ValueError(f"{name} edge {r['edge']}: {mode} identity or window differs from item 240")
+            row[mode] = shift_comparison(arms)
+        summary[mode] = shift_summary([row[mode] for row in rows])
+    return {
+        "board": name, "session_sha256": expected_sha, "dsn_sha256": hashlib.sha256(design).hexdigest(),
+        "router_expansions": expansions,
+        "grid_um": grid[0], "phase_um": [round(v, 6) for v in grid[1:]], "rules": rules,
+        "open": ref["open"], "unmatched_edges": missing, "summary": summary, "connections": rows,
+    }
+
+
+def shift_ledger(directories, verifier, threads):
+    root = Path(__file__).resolve().parents[1]
+    record = root / "bench/sweeps/2026-12-25_item240-free-angle-open/results.json"
+    ledger = json.loads(record.read_text(encoding="utf-8"))
+    expansions = {}
+    for path in ledger["baseline_records"].values():
+        history = json.loads((root / path).read_text(encoding="utf-8"))
+        expansions.update({b["board"]: b["expansions"] for b in history["routers"]["hyperroute"]})
+    runs = {}
+    for directory in directories:
+        reports = sorted(Path(directory).glob("*.routed.drc.json"))
+        if not reports:
+            raise ValueError(f"{directory}: no routed DRC reports")
+        for report in reports:
+            name = report.name[:-len(".routed.drc.json")]
+            if name in runs or name not in ledger["session_sha256"]:
+                raise ValueError(f"{name}: duplicate or unknown board")
+            runs[name] = report.parent
+    boards, missing = [], {}
+    for ref in ledger["boards"]:
+        name = ref["board"]
+        sha = ledger["session_sha256"][name]
+        if name not in runs:
+            missing[name] = sha
+            continue
+        board = shift_board(runs[name], ref, sha, expansions[name], verifier, threads)
+        boards.append(board)
+        print(f"{name}: {len(board['connections'])}/{ref['open']} matching windows", file=sys.stderr)
+    return {"item": 319, "stage": "clearance_screen", "missing_session_sha256": missing, "boards": boards}
+
+
 def summarize_free_angle_ledger(
     board_results: Sequence[Dict],
     *,
@@ -2700,12 +3095,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--window", action="append", default=[], help="Path to a window JSON file (repeatable).")
     ap.add_argument("--windows-dir", default="", help="Directory of window *.json files to replay.")
     ap.add_argument("--free-angle-runs", action="append", default=[], help="Run directory from bench.py for Item 240 free-angle replay (repeatable).")
-    ap.add_argument("--verifier", default="", help="Path to kr_verify_fixture binary for --free-angle-runs.")
+    ap.add_argument("--shift-runs", action="append", default=[], help="Replay saved item 240 inputs on four grids (repeatable).")
+    ap.add_argument("--shift-threads", type=int, choices=(1, 4), default=1, help="Concurrent grid replays for item 319.")
+    ap.add_argument("--verifier", default="", help="Path to kr_verify_fixture for free-angle or shifted grid replay.")
     ap.add_argument("--min-portal-cells", type=int, default=1, help="Minimum portal opening width in grid cells.")
     ap.add_argument("--max-expansions", type=int, default=300_000, help="Expansion cap per search arm.")
     ap.add_argument("--out-json", default="", help="Optional path to write JSON results.")
     ap.add_argument("--out-md", default="", help="Optional path to write Markdown summary table.")
     args = ap.parse_args(argv)
+
+    if args.shift_runs:
+        if not args.verifier or not args.out_json or args.free_angle_runs or args.window or args.windows_dir:
+            ap.error("use --shift-runs with --verifier and --out-json as a separate study")
+        payload = shift_ledger(args.shift_runs, Path(args.verifier), args.shift_threads)
+        output = Path(args.out_json)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+        return 0
 
     if args.free_angle_runs:
         if not args.verifier:

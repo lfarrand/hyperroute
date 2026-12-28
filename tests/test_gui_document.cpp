@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_document.hpp"
+#include "kr/gui_pcb.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -388,6 +389,195 @@ TEST_CASE_METHOD(BoardFiles, "KiCad 10 records and object keys survive a propert
     std::set<std::string> after;
     for (const auto& entry : reloaded.design->object_keys) after.insert(entry.second);
     CHECK(keys == after);
+}
+
+const std::string workspace_board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (4 "In1.Cu" power) (25 "Edge.Cuts" user))
+  (net "GND")
+  (gr_rect (start 0 0) (end 40 20) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+  (footprint "R" (layer "F.Cu") (at 10 10)
+    (property "Reference" "R1") (property "Value" "10k" (effects (font (size 1 1))))
+    (pad "1" smd rect (at -2 0 90) (size 4 2) (layers "F.Cu") (net "GND"))
+    (pad "2" thru_hole circle (at 2 0) (size 2 2) (drill 1) (layers "*.Cu") (net "GND")))
+  (footprint "C" (layer "B.Cu") (locked yes) (at 30 10)
+    (property "Reference" "C1") (property "Value" "1u"))
+  (segment (start 12 10) (end 28 10) (width 0.5) (layer "F.Cu") (net "GND"))
+  (segment (start 12 10) (end 28 10) (width 0.5) (layer "B.Cu") (net "GND"))
+  (via (at 25 10) (size 2) (drill 1) (layers "F.Cu" "B.Cu") (net "GND"))
+  (arc (start 14 7) (mid 17 4) (end 20 7) (width 0.4) (layer "F.Cu") (net "GND"))
+  (zone (net "GND") (layer "F.Cu") (name "Return")
+    (connect_pads (clearance 0.3)) (min_thickness 0.2)
+    (polygon (pts (xy 28 2) (xy 38 2) (xy 38 8) (xy 28 8)))
+    (polygon (pts (xy 30 4) (xy 33 4) (xy 33 6) (xy 30 6)))))
+)";
+
+TEST_CASE_METHOD(BoardFiles, "The PCB view fits a blank board and clears a prior selection on reload",
+                 "[gui_model][item416]") {
+    kr::GuiPcb view;
+    view.resize({800, 400});
+    write_bytes(board, workspace_board);
+    doc.open(board);
+    view.load(doc.snapshot(), true);
+    view.pick(view.camera().screen({10000, 10000}));
+    REQUIRE(view.selected());
+    view.activate(2);
+    view.show(1, false);
+    write_bytes(board, blank);
+    doc.open(board);
+    view.load(doc.snapshot(), true);
+    view.layer_wheel(-1);
+    view.zoom({0, 0}, 1);
+    view.pick({400, 200});
+    CHECK(view.layers().empty());
+    CHECK(view.draw_order().empty());
+    CHECK_FALSE(view.selected());
+    CHECK_FALSE(view.can_edit_value());
+    CHECK_THROWS(view.stage_value(doc, "X"));
+    write_bytes(board, workspace_board);
+    doc.open(board);
+    view.load(doc.snapshot(), true);
+    CHECK(view.active() == 0);
+    CHECK(view.visible(1));
+}
+
+TEST_CASE_METHOD(BoardFiles, "Layer steps stop at both ends and only visible copper can win a pick",
+                 "[gui_model][item416]") {
+    write_bytes(board, workspace_board);
+    doc.open(board);
+    kr::GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({800, 400});
+    REQUIRE(view.layers() == std::vector<std::string>{"F.Cu", "In1.Cu", "B.Cu", "Edge.Cuts"});
+    const auto center = view.camera().screen({20000, 10000});
+    const auto scale = view.camera().scale;
+    view.layer_wheel(1);
+    CHECK(view.active() == 0);
+    view.pick(center);
+    REQUIRE(view.selected());
+    CHECK(view.selected()->kind == kr::GuiPcbKind::Segment);
+    CHECK(view.selected()->index == 0);
+    view.layer_wheel(-0.5);
+    CHECK(view.active() == 0);
+    view.layer_wheel(-1.5);
+    CHECK(view.active() == 2);
+    CHECK(view.camera().scale == scale);
+    view.pick(center);
+    REQUIRE(view.selected());
+    CHECK(view.selected()->index == 1);
+    view.show(2, false);
+    CHECK_FALSE(view.selected());
+    CHECK(view.active() == 2);
+    view.pick(center);
+    REQUIRE(view.selected());
+    CHECK(view.selected()->index == 0);
+    view.show(0, false);
+    view.pick(center);
+    CHECK_FALSE(view.selected());
+    view.layer_wheel(-20);
+    view.layer_wheel(-1);
+    CHECK(view.active() == 3);
+    view.show(1, false);
+    view.show(3, false);
+    CHECK(view.draw_order().empty());
+}
+
+TEST_CASE_METHOD(BoardFiles, "The 2D transform and picks agree after zoom and pan", "[gui_model][item416]") {
+    write_bytes(board, workspace_board);
+    doc.open(board);
+    kr::GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({800, 400});
+    const auto scale = view.camera().scale;
+    view.zoom({800, 0}, 2);
+    view.zoom({0, 400}, 2);
+    view.zoom({-1, 0}, -1);
+    CHECK(view.camera().scale == scale);
+    for (const auto steps : {-5, 0, 7, 100}) {
+        for (const auto& [world, kind] : std::vector<std::pair<kr::Vec2, kr::GuiPcbKind>>{
+                 {{8000, 11500}, kr::GuiPcbKind::Pad}, {{10000, 10000}, kr::GuiPcbKind::Part},
+                 {{25000, 10000}, kr::GuiPcbKind::Via}, {{17000, 4000}, kr::GuiPcbKind::Arc},
+                 {{35000, 5000}, kr::GuiPcbKind::Zone}, {{22000, 10000}, kr::GuiPcbKind::Segment}}) {
+            view.fit();
+            const auto pixel = view.camera().screen(world);
+            view.zoom(pixel, steps);
+            CHECK(kr::norm(view.camera().world(pixel) - world) < 1e-6);
+            view.pan({-15, 10});
+            view.resize({800, 400});
+            view.pick(pixel + kr::Vec2{-15, 10});
+            REQUIRE(view.selected());
+            CHECK(view.selected()->kind == kind);
+            view.pick({800, 400});
+            CHECK(view.selected());
+            CHECK(view.active() == 0);
+        }
+    }
+    view.fit();
+    view.pick(view.camera().screen({31500, 5000}));  // Zone cutout.
+    CHECK_FALSE(view.selected());
+    view.pick(view.camera().screen({9500, 11500}));  // Outside the rotated pad.
+    CHECK_FALSE(view.selected());
+}
+
+TEST_CASE_METHOD(BoardFiles, "The inspector rejects hidden, locked and stale part edits", "[gui_model][item416]") {
+    write_bytes(board, workspace_board);
+    doc.open(board);
+    kr::GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({800, 400});
+    view.pick(view.camera().screen({30000, 10000}));
+    REQUIRE(view.selected());
+    CHECK_FALSE(view.can_edit_value());
+    view.pick(view.camera().screen({12000, 10000}));
+    REQUIRE(view.can_edit_value());
+    view.stage_value(doc, "1k");
+    view.pick({0, 0});
+    CHECK(view.selected());
+    view.show(0, false);  // The through pad remains visible, but its footprint is hidden.
+    CHECK(view.selected());
+    CHECK_FALSE(view.can_edit_value());
+    CHECK_THROWS(view.accept_value(doc));
+    view.cancel_value(doc);
+    CHECK_FALSE(doc.preview());
+    CHECK_THROWS(view.stage_value(doc, "1k"));
+    CHECK_FALSE(doc.can_undo());
+    view.show(0, true);
+    doc.stage(edit());
+    doc.accept();
+    CHECK_THROWS(view.stage_value(doc, "1k"));
+    CHECK_FALSE(doc.preview());
+}
+
+TEST_CASE_METHOD(BoardFiles, "Part and board properties use one byte-exact undo history", "[gui_model][item416]") {
+    write_bytes(board, workspace_board);
+    doc.open(board);
+    kr::GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({800, 400});
+    view.pick(view.camera().screen({8000, 10000}));
+    REQUIRE(view.can_edit_value());
+    view.stage_value(doc, "1\"k");
+    auto expected = workspace_board;
+    expected.replace(expected.find("10k"), 3, "1\\\"k");
+    REQUIRE(doc.preview());
+    CHECK(doc.preview()->board == expected);
+    CHECK(doc.snapshot().design->board == workspace_board);
+    view.accept_value(doc);
+    doc.stage(edit());
+    doc.accept();
+    doc.undo();
+    view.load(doc.snapshot(), false);
+    REQUIRE(view.selected());
+    CHECK(view.selected()->kind == kr::GuiPcbKind::Pad);
+    CHECK(view.board().footprints[view.selected()->index].value == "1\"k");
+    CHECK(doc.snapshot().design->board == expected);
+    doc.undo();
+    CHECK(doc.snapshot().design->board == workspace_board);
+    doc.redo();
+    doc.save();
+    doc.open(board);
+    view.load(doc.snapshot(), true);
+    CHECK_FALSE(view.selected());
+    CHECK(view.board().raw_text == expected);
 }
 
 }  // namespace

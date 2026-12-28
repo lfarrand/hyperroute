@@ -1,0 +1,7 @@
+* Two package terminals on one board net
+.subckt line U1.1
++ U2.2
+Rtrace U1.1 via 4
+Ltrace via U2.2 2n
+Ctrace U2.2 0 4p
+.ends line

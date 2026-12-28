@@ -429,6 +429,72 @@ bool is_checkpoint_phase(const std::string& name) {
     return parse_negotiate_pass(name) > 0 || is_settled_checkpoint_phase(name);
 }
 
+// A pad-to-pad reroute can leave a small, deliberately connected pour floating.
+// For a fully replaced single-layer route, reconnect an old landing to the nearest
+// routed vertex. Never copy back an unchecked track or infer a new pour target.
+void reconnect_pour(const Board& board, const detail::ExistingCopper& old, const Plane& plane,
+                    RouteResult& result, const RouterOptions& opt) {
+    const int net = plane.net;
+    auto& route = result.nets[net];
+    if (!route.complete() || route.fanout || route.wires.empty() || !route.vias.empty() ||
+        !route.arcs.empty() || route.connections_off_board) return;
+    const auto same_net = [net](const auto& item) { return item.net == net; };
+    if (std::any_of(board.fixed_wires.begin(), board.fixed_wires.end(), same_net) ||
+        std::any_of(board.fixed_vias.begin(), board.fixed_vias.end(), same_net)) return;
+
+    const Shape pour = make_plane_shape(plane.outline, plane.windows);
+    for (int pi : board.nets[net].pads)
+        for (const auto& c : board.pads[pi].copper)
+            if ((c.layer < 0 || c.layer == plane.layer) && shapes_connect(c.shape, pour)) return;
+    const double width = route.wires.front().width;
+    for (const auto& wire : route.wires) {
+        if (wire.layer != plane.layer || wire.width != width) return;
+        for (std::size_t k = 1; k < wire.pts.size(); ++k)
+            if (shapes_connect(Shape::capsule(wire.pts[k - 1], wire.pts[k], width / 2), pour)) return;
+    }
+
+    Vec2 start, end;
+    double best = std::numeric_limits<double>::infinity();
+    double removed = 0;
+    for (std::size_t i = 0; i < old.segs.size(); ++i) {
+        const auto& seg = old.segs[i];
+        if (seg.net != net || seg.layer != plane.layer || old.seg_removed[i] != detail::Removal::Rerouted) continue;
+        removed += norm(seg.b - seg.a);
+        for (Vec2 pt : {seg.a, seg.b}) {
+            if (!point_in_shape(pt, pour)) continue;
+            for (const auto& wire : route.wires) {
+                for (Vec2 v : wire.pts) {
+                    const Vec2 d = v - pt;
+                    const double length = std::max(std::abs(d.x), std::abs(d.y)) +
+                                          (std::sqrt(2.0) - 1) * std::min(std::abs(d.x), std::abs(d.y));
+                    if (length >= best) continue;
+                    best = length;
+                    start = v;
+                    end = pt;
+                }
+            }
+        }
+    }
+    if (!std::isfinite(best)) return;
+    if (best <= removed) {
+        const Vec2 d = end - start;
+        const double step = std::min(std::abs(d.x), std::abs(d.y));
+        const Vec2 diag{std::copysign(step, d.x), std::copysign(step, d.y)};
+        for (Vec2 bend : {start + diag, end - diag}) {
+            RoutedWire link{plane.layer, width, {start}};
+            if (norm(bend - start) > kZeroGap && norm(end - bend) > kZeroGap) link.pts.push_back(bend);
+            link.pts.push_back(end);
+            route.wires.push_back(std::move(link));
+            if (detail::verify_routes_raw(board, result, opt).empty()) {
+                result.notes.push_back("reconnected existing pour on " + board.nets[net].name);
+                return;
+            }
+            route.wires.pop_back();
+        }
+    }
+    result.notes.push_back("could not reconnect existing pour on " + board.nets[net].name + ", check after refill");
+}
+
 }  // namespace
 
 bool GridRouter::prepare(RouteResult& res) {
@@ -1027,6 +1093,16 @@ RouteResult GridRouter::run(long long test_budget) {
             note(res, "arc-fillets replaced " + std::to_string(fillet_stats.corners_filleted) +
                           " corners with " + std::to_string(fillet_stats.arcs_created) +
                           " arcs on " + std::to_string(fillet_stats.nets_filleted) + " nets");
+        }
+    }
+    if (opt_.verify && !opt_.reroute_nets.empty() && !opt_.reroute_box && !policy_.kelvin_active &&
+        !plane_plan_.enabled && !opt_.bus_corridors && !opt_.escape_lanes && !opt_.qfn_underpad_escape) {
+        for (const auto& plane : b_.planes) {
+            if (out_of_time() || live_stop_requested()) break;
+            if (plane.net < 0 || plane.layer < 0 || plane.outline.size() < 3) continue;
+            const auto ni = static_cast<std::size_t>(plane.net);
+            if (ni >= res.nets.size() || (ni < net_guide_.size() && net_guide_[ni])) continue;
+            reconnect_pour(b_, existing_, plane, res, verify_opt);
         }
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
@@ -3651,6 +3727,19 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
     if (opt.live_view) opt.live_view->publish(snap);
 }
 }  // namespace
+
+// Replace the fanout counts only after the router selects the final copper.
+void RouteResult::set_net_counts(int net, int total, int routed, int existing) {
+    auto& route = nets.at(static_cast<std::size_t>(net));
+    connections += total - route.connections;
+    connections_routed += routed - route.connections_routed;
+    connections_existing += existing - route.connections_existing;
+    nets_to_route += (total > 0) - (route.connections > 0);
+    nets_complete += (total > 0 && total == routed) - (route.connections > 0 && route.complete());
+    route.connections = total;
+    route.connections_routed = routed;
+    route.connections_existing = existing;
+}
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     require_routing_input(board);

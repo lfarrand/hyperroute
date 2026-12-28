@@ -34,12 +34,14 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
     _pcbnew,
+    diagnose_java_error,
     file_sha256,
     quote_arg,
     run_hidden,
@@ -259,15 +261,53 @@ def java_version(java, runner=run):
 
 
 def find_java():
-    """$KR_JAVA if set, else the newest JDK under /usr/lib/jvm, else `java`."""
+    """$KR_JAVA if set, else the newest JDK under /usr/lib/jvm or on PATH, else `java`."""
     if os.environ.get("KR_JAVA"):
         return os.environ["KR_JAVA"]
     best = (0, "java")
-    for path in glob.glob("/usr/lib/jvm/*/bin/java"):
+    candidates = list(glob.glob("/usr/lib/jvm/*/bin/java"))
+    on_path = shutil.which("java")
+    if on_path and on_path not in candidates:
+        candidates.append(on_path)
+    for path in candidates:
         v = java_version(path)
         if v and v > best[0]:
             best = (v, path)
     return best[1]
+
+
+def jar_required_java(jar_path):
+    """Read the class version of the entry point. The jar can contain optional classes for newer Java versions."""
+    try:
+        with zipfile.ZipFile(jar_path) as jar:
+            manifest = jar.read("META-INF/MANIFEST.MF").replace(b"\r\n", b"\n").replace(b"\n ", b"")
+            main = re.search(rb"(?im)^Main-Class: *([^\n]+)", manifest)
+            if not main:
+                return None
+            name = main[1].decode("utf-8").strip().replace(".", "/") + ".class"
+            with jar.open(name) as entry:
+                header = entry.read(8)
+    except (OSError, KeyError, UnicodeError, zipfile.BadZipFile):
+        return None
+    if len(header) == 8 and header[:4] == b"\xca\xfe\xba\xbe":
+        major = int.from_bytes(header[6:], "big")
+        if major >= 45:
+            return major - 44
+    return None
+
+
+def java_version_error(java, jar_path):
+    """Check the Java version before the first board."""
+    required = jar_required_java(jar_path)
+    if required is None:
+        return None
+    installed = java_version(java)
+    name = os.path.basename(jar_path)
+    if installed is None:
+        return f"{name} requires Java {required}. Cannot get the version of {java!r}."
+    if installed < required:
+        return f"{name} requires Java {required}. The selected runtime is Java {installed} ({java})."
+    return None
 
 
 def download(url, dest):
@@ -358,11 +398,15 @@ def update_one(label, spec, root, runner=run, fetch=download, releases=False,
         jar = os.path.join(root, f"{label}-{version}.jar")
         if not os.path.exists(jar):
             fetch(spec["jar"].format(tag=tag, version=version), jar)
+        java = find_java()
+        java_err = java_version_error(java, jar)
+        if java_err:
+            raise RuntimeError(java_err)
         entry.update(
             version=version,
             commit=None,
             jar=jar,
-            java=find_java(),
+            java=java,
             binary_path=jar,
             binary_sha256=file_sha256(jar),
         )

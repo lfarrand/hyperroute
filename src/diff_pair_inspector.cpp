@@ -2724,6 +2724,38 @@ DiffChannelAuditReport inspect_diff_channel_file(const std::string& pcb_path,
 // Versioned JSON serializer (schema_version = 1, explicit units)
 // ---------------------------------------------------------------------------
 
+std::string diff_pair_inventory_json(const KiCadPcb& pcb) {
+    std::set<std::string> nets;
+    for (const auto& net : pcb.nets) {
+        if (!net.name.empty()) nets.insert(net.name);
+    }
+    std::vector<std::string> warnings;
+    const auto declared = read_pair_intents_from_pcb(pcb, &warnings);
+    if (!warnings.empty()) throw std::runtime_error(warnings.front());
+
+    std::ostringstream out;
+    out << "{\"schema_version\":1,\"nets\":[";
+    bool first = true;
+    for (const auto& net : nets) {
+        if (!first) out << ',';
+        out << json_escape(net);
+        first = false;
+    }
+    out << "],\"pairs\":[";
+    first = true;
+    auto append = [&](const DiffPairIntent& pair, const char* source) {
+        if (!first) out << ',';
+        out << "{\"name\":" << json_escape(pair.name) << ",\"net_p\":" << json_escape(pair.net_p)
+            << ",\"net_n\":" << json_escape(pair.net_n) << ",\"source\":" << json_escape(source)
+            << ",\"convention\":" << json_escape(pair.naming_convention) << '}';
+        first = false;
+    };
+    for (const auto& pair : declared) append(pair, "explicit");
+    for (const auto& pair : discover_diff_pairs_by_name(pcb)) append(pair, "name");
+    out << "]}\n";
+    return out.str();
+}
+
 std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
     std::ostringstream o;
 

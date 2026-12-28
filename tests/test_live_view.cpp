@@ -254,6 +254,7 @@ TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error
     CHECK_THAT(r_root, ContainsSubstring("X-Frame-Options: DENY"));
     CHECK_THAT(r_root, ContainsSubstring("Content-Security-Policy: frame-ancestors 'none'"));
     CHECK_THAT(r_root, ContainsSubstring("<canvas id=\"board\">"));
+    CHECK_THAT(r_root, ContainsSubstring("globalThis.HR2D ="));
     CHECK_THAT(r_root, ContainsSubstring("/api/state"));
     CHECK_THAT(r_root, ContainsSubstring("/api/stop"));
     CHECK_THAT(r_root, ContainsSubstring("Stop (keep best result)"));

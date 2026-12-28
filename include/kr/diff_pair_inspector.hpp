@@ -447,6 +447,9 @@ DiffPairInspectReport inspect_diff_pair_file(const std::string& pcb_path,
                                              std::string_view pair_name,
                                              const DiffPairInspectOptions& options = {});
 
+// List the native and declared pair names for the independent KiCad check (item 447).
+std::string diff_pair_inventory_json(const KiCadPcb& pcb);
+
 // Serialize `report` to deterministic versioned JSON (schema_version = 1) with explicit units.
 std::string format_diff_pair_report_json(const DiffPairInspectReport& report);
 

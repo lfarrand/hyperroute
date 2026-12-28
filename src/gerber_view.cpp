@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gerber_reader.hpp"
+#include "aperture_check.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -180,7 +181,8 @@ void check_commands(Text source, bool drill, InputBudget& budget) {
                     auto block = take(cmd, '*');
                     if (block.starts_with("0 ")) continue;
                     require(++count <= 16 && block.size() <= 4096, "Aperture macro limit");
-                    if (!block.starts_with("1,") && !block.starts_with("20,") && !block.starts_with("4,")) {
+                    if (!block.starts_with("1,") && !block.starts_with("20,") && !block.starts_with("21,") &&
+                        !block.starts_with("4,")) {
                         cmd = block;
                         valid = false;
                         break;
@@ -592,6 +594,10 @@ resize();
 </script></html>
 )VIEW";
 }  // namespace
+
+void detail::check_plot_commands(std::string_view source, InputBudget& budget) {
+    check_commands(source, false, budget);
+}
 
 GerberView inspect_gerber_html(const fs::path& input, const fs::path& audit) {
     GerberView view;

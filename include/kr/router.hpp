@@ -33,6 +33,10 @@
 
 namespace kr {
 
+namespace detail {
+class SurfaceRouting;
+}
+
 struct BgaCandidateBatch;
 struct LayerAssignBatch;
 
@@ -572,6 +576,9 @@ struct RouterOptions {
     int gpu_mis_min_candidates = 2048;
     std::function<void(const MisConflictGraph&, GpuAdvisory&)> gpu_mis_advisory_hook;
     const std::vector<GpuAdapterInfo>* gpu_mis_adapters_override = nullptr;
+
+    // Item 249. The direct, serial route owns the checked board and the counters.
+    detail::SurfaceRouting* surface_routing = nullptr;
 };
 
 struct RoutedWire {
@@ -1236,6 +1243,17 @@ struct RouteStageHash {
     unsigned long long airlines = 0;
 };
 
+// One row per skipped net with a pour. Both pour counts exclude solid copper.
+struct PourConnections {
+    std::string net;
+    int copper = 0;
+    int estimated = 0;
+    int verified = 0;
+    bool refill_checked = false;
+};
+
+std::string pour_connections_json(const std::vector<PourConnections>& rows);
+
 struct ClearPathRecoveryStats {
     int nets_checked = 0;
     int attempts = 0;
@@ -1263,6 +1281,8 @@ struct GndConegotiateStats {
 };
 
 struct RouteResult {
+    std::vector<PourConnections> pour_connections;
+    void set_net_counts(int net, int total, int routed, int existing);
     std::vector<RouteStageHash> stage_hashes;
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;

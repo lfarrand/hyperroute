@@ -9,6 +9,7 @@ board, session and report in this file is synthetic). The adapter is tested with
 kicad-python's real protobuf messages and a stand-in connection, where kicad-python is
 installed. The plugin against a running KiCad is tools/ipc_headless_check.py.
 """
+import ast
 import io
 import json
 import os
@@ -32,6 +33,7 @@ import hr_bridge  # noqa: E402
 import hr_core  # noqa: E402
 import hr_kicad  # noqa: E402
 import hr_ui  # noqa: E402
+import check_kipy as probe  # noqa: E402
 
 try:
     import kipy  # noqa: F401
@@ -92,6 +94,205 @@ SES = """(session x.ses
   )
 )
 """
+
+
+class PluginApiCheck(unittest.TestCase):
+    def test_inventory_matches_plugin_and_adapter(self):
+        with open(os.path.join(PLUGIN, "plugin.json"), encoding="utf-8") as f:
+            self.assertCountEqual(probe.ALL, [a["identifier"] for a in json.load(f)["actions"]])
+        with open(hr_kicad.__file__, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        calls = set()
+        messages = set()
+        constants = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and node.attr.startswith(("KOT_", "ZCS_", "PSS_", "BL_")):
+                constants.add(node.attr)
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in (
+                    "board_types_pb2", "editor_commands_pb2"):
+                messages.add(node.attr)
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            receiver = node.func.value
+            if isinstance(receiver, ast.Attribute) and isinstance(receiver.value, ast.Name):
+                if receiver.value.id != "self":
+                    continue
+                owner = {"board": "Board", "kicad": "KiCad"}.get(receiver.attr)
+            elif isinstance(receiver, ast.Name):
+                owner = {"kicad": "KiCad", "kipy": "", "board_layer": "", "board": "Board",
+                         "Vector2": "Vector2", "PolyLineNode": "PolyLineNode"}.get(receiver.id)
+            else:
+                continue
+            if owner is not None:
+                member = ".".join(filter(None, (owner, node.func.attr)))
+                count = sum(2 if isinstance(arg, ast.Starred) else 1 for arg in node.args)
+                calls.add((member, count, tuple(k.arg for k in node.keywords)))
+        declared = {(r.member, r.args, r.keywords) for r in probe.CHECKS
+                    if r.module in ("kipy", probe.BOARD, "kipy.util.board_layer", probe.GEOMETRY)
+                    and r.kind in ("method", "call") and not r.optional
+                    and r.member not in ("PolyLine", "PolyLine.append", "PolygonWithHoles")}
+        self.assertEqual(calls - {("Board.set_active_layer", 1, ())}, declared)
+        self.assertEqual(constants, {r.member.split(".")[-1] for r in probe.CHECKS
+                                     if r.kind == "enum" and not r.member.startswith("VT_")})
+        # selection() resolves three additional message types by name.
+        self.assertEqual(messages | {"Track", "Arc", "Via"},
+                         {r.member.split(".")[0] for r in probe.CHECKS
+                          if r.kind == "field" and r.module != probe.COMMON})
+        self.assertEqual(hr_kicad._VIA_TYPE_NAMES, {r.value: r.member[3:].lower() for r in probe.CHECKS
+                                                   if r.member.startswith("VT_")})
+
+    def test_unavailable_interpreter(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(probe.main(["--python", os.path.join(folder, "private")]), 2)
+        self.assertEqual(json.loads(output.getvalue()), {
+            "error": "interpreter_unavailable", "actions": {}, "kicad-python": None, "live_editor": "not_checked"})
+
+    def test_private_input_and_invalid_worker_output(self):
+        secret = "private-project-token"
+        with mock.patch.dict(os.environ, KICAD_API_TOKEN=secret, KICAD_API_SOCKET=secret, PYTHONPATH=secret), \
+                mock.patch.object(subprocess, "run") as run:
+            for data, error in ((secret, "invalid_response"), (b"[null, []]", "invalid_response"),
+                                (json.dumps([secret, [secret] * len(probe.CHECKS)]), "invalid_response"),
+                                (json.dumps([secret, ["match"] * len(probe.CHECKS)]), "version_unavailable")):
+                run.return_value = subprocess.CompletedProcess([], 0, stdout=data, stderr=secret)
+                result = probe.report("python")
+                self.assertEqual(result.get("error"), error)
+                self.assertNotIn(secret, json.dumps(result))
+            self.assertNotIn(secret, str(run.call_args.kwargs["env"]))
+            self.assertEqual(run.call_args.args[0][:3], [os.path.abspath("python"), "-E", "-B"])
+            run.return_value = subprocess.CompletedProcess([], 1, stdout=secret, stderr=secret)
+            self.assertEqual(probe.report("python")["error"], "inspection_failed")
+            run.side_effect = subprocess.TimeoutExpired(secret, 30)
+            self.assertEqual(probe.report("python")["error"], "timeout")
+
+    def test_missing_package(self):
+        with mock.patch.dict(sys.modules, {r.module: None for r in probe.CHECKS}), \
+                mock.patch.object(probe.metadata, "version", side_effect=probe.metadata.PackageNotFoundError):
+            version, results = probe.inspect_package()
+        self.assertIsNone(version)
+        self.assertEqual(set(results), {"missing_module"})
+        with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, stdout=json.dumps([version, results]))):
+            result = probe.report("python")
+        self.assertEqual(result["error"], "version_unavailable")
+        for issues in result["actions"].values():
+            self.assertIn({"member": "kipy", "reason": "missing_module"}, issues)
+
+    def test_missing_nested_pad_field(self):
+        descriptor = types.SimpleNamespace(fields_by_name={
+            "pad_stack": types.SimpleNamespace(message_type=types.SimpleNamespace(fields_by_name={}))})
+        module = types.ModuleType(probe.MESSAGES)
+        module.Pad = types.SimpleNamespace(DESCRIPTOR=descriptor)
+        req = next(r for r in probe.CHECKS if r.member == "Pad.pad_stack.drill.diameter.x_nm")
+        with mock.patch.object(probe, "CHECKS", (req,)), mock.patch.dict(sys.modules, {module.__name__: module}):
+            self.assertEqual(probe.inspect_package()[1], ["missing"])
+        self.assertEqual(req.actions, probe.ALL)
+
+    def test_receiver_and_member_kinds_without_calls(self):
+        def opaque(*args):
+            raise AssertionError("The probe called the member.")
+
+        class Readable:
+            __get__ = opaque
+
+        class Writable(Readable):
+            __set__ = opaque
+
+        def check(member, replacement):
+            req = next(r for r in probe.CHECKS if r.member == member)
+            owner, name = member.split(".")
+            host = type(owner, (), {name: replacement})
+            return probe.check(types.SimpleNamespace(**{owner: host}), req)
+
+        for method in (opaque, classmethod(opaque), staticmethod(opaque)):
+            with self.subTest(method=method):
+                self.assertEqual(check("Board.get_tracks", method), "unknown_signature")
+                self.assertEqual(check("Board.name", method), "member_kind_mismatch")
+                self.assertEqual(check("Zone.outline", method), "member_kind_mismatch")
+        for method in (lambda self: opaque(), lambda self, /: opaque(),
+                       classmethod(lambda cls: opaque()), staticmethod(lambda: opaque())):
+            self.assertEqual(check("Board.get_tracks", method), "match")
+        self.assertEqual(check("Board.get_tracks", staticmethod(lambda arg: opaque())), "incompatible_signature")
+        self.assertEqual(check("Board.get_tracks", property(opaque)), "not_callable")
+        self.assertEqual(check("Board.name", property(fset=opaque)), "missing")
+        self.assertEqual(check("Board.name", Readable()), "match")
+        self.assertEqual(check("Zone.outline", Readable()), "read_only")
+        self.assertEqual(check("Zone.outline", Writable()), "match")
+
+    @unittest.skipUnless(HAVE_KIPY or REQUIRE_LIVE, "kicad-python is not installed")
+    def test_real_plugin_api(self):
+        # A trap on the constructor body preserves its signature for inspection.
+        with mock.patch.object(kipy.KiCad, "__init__", autospec=True, side_effect=AssertionError("editor connection")):
+            version, checks = probe.inspect_package()
+        self.assertTrue(version)
+        self.assertEqual([(r.member, s) for r, s in zip(probe.CHECKS, checks)
+                          if s not in ("match", "absent_optional")], [])
+        with redirect_stdout(io.StringIO()) as output:
+            code = probe.main(["--python", sys.executable])
+        self.assertEqual(code, 0, output.getvalue())
+        self.assertEqual(json.loads(output.getvalue()), {
+            "live_editor": "not_checked", "kicad-python": version, "actions": dict.fromkeys(probe.ALL, [])})
+
+    @unittest.skipUnless(HAVE_KIPY or REQUIRE_LIVE, "kicad-python is not installed")
+    def test_changed_modules(self):
+        import kipy.board
+        import kipy.board_types
+        from kipy.proto.board import board_types_pb2
+
+        class Opaque:
+            __signature__ = "private signature"
+
+            def __call__(self):
+                raise AssertionError("The probe called a method.")
+
+        fields = dict(board_types_pb2.BoardGraphicShape.DESCRIPTOR.fields_by_name)
+        shape = fields["shape"].message_type
+        fields["shape"] = types.SimpleNamespace(message_type=types.SimpleNamespace(
+            fields_by_name=shape.fields_by_name, oneofs_by_name={}))
+        graphic = types.SimpleNamespace(DESCRIPTOR=types.SimpleNamespace(fields_by_name=fields))
+
+        def opaque(*args):
+            raise AssertionError("The probe called get_tracks.")
+
+        routes = ("route-unrouted", "route-selected-nets", "reroute-selected-parts",
+                  "route-guided-net", "routing-settings")
+        for module, name, replacement, member, reason, actions in (
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {"get_tracks": opaque}),
+             "Board.get_tracks", "unknown_signature", routes),
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {"name": lambda self: "test.kicad_pcb"}),
+             "Board.name", "member_kind_mismatch", routes + ("explain-unrouted",)),
+            (kipy.board_types, "Zone", type("Zone", (kipy.board_types.Zone,), {"outline": staticmethod(opaque)}),
+             "Zone.outline", "member_kind_mismatch", ("routing-settings",)),
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {"begin_commit": None}),
+             "Board.begin_commit", "missing", probe.ROUTE),
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {
+                "save_as": lambda self, path, overwrite, project: None}),
+             "Board.save_as", "incompatible_signature", probe.ALL),
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {"get_tracks": Opaque()}),
+             "Board.get_tracks", "unknown_signature", probe.ROUTE),
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {"push_commit": lambda self, *args: None}),
+             "Board.push_commit", "unknown_signature", probe.ROUTE),
+            (kipy.board, "Board", type("Board", (kipy.board.Board,), {"get_vias": False}),
+             "Board.get_vias", "not_callable", probe.ROUTE),
+            (kipy.board_types, "ZoneConnectionStyle", types.SimpleNamespace(ZCS_NONE=2, ZCS_THERMAL=3, ZCS_FULL=4),
+             "ZoneConnectionStyle.ZCS_PTH_THERMAL", "missing", probe.SETTINGS),
+            (kipy.board_types, "Zone", type("Zone", (kipy.board_types.Zone,), {"outline": property(lambda z: None)}),
+             "Zone.outline", "read_only", probe.SETTINGS),
+            (board_types_pb2, "BL_Edge_Cuts", -1, "BL_Edge_Cuts", "wrong_value", probe.ROUTE),
+            (board_types_pb2, "BoardGraphicShape", graphic,
+             "BoardGraphicShape.shape.geometry", "missing", probe.GUIDE),
+        ):
+            altered = types.ModuleType(module.__name__)
+            vars(altered).update(vars(module))
+            setattr(altered, name, replacement)
+            with self.subTest(member=member), mock.patch.dict(sys.modules, {module.__name__: altered}):
+                data = probe.inspect_package()
+                with mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                        [], 0, stdout=json.dumps(data))), redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(probe.main(["--python", "python"]), 1)
+                issue = {"member": module.__name__ + "." + member, "reason": reason}
+                self.assertEqual(json.loads(output.getvalue())["actions"],
+                                 {a: [issue] if a in actions else [] for a in probe.ALL})
 
 
 class SessionCopper(unittest.TestCase):

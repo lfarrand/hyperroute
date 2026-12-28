@@ -215,6 +215,115 @@ TEST_CASE("SPICE rejects incomplete models, singular matrices and missing metric
         CHECK_THROWS(kr::simulate_spice(divider + bad));
 }
 
+TEST_CASE("SPICE optional analyses require explicit ports, units and drive", "[spice_sim][item479]") {
+    const std::string input = "V1 in 0 .6\nR1 in out 50\n";
+    const std::string ports = ".port 1 in 0 50\n.port 2 out 0 50\n";
+    const std::string sweep = ".sp lin 3 1k 2k Hz";
+    CHECK_THROWS_WITH(kr::simulate_spice(input + ports + sweep), "This analysis requires --spice-engine ngspice");
+    kr::SpiceOptions ng;
+    ng.engine = "ngspice";
+    for (const std::string bad : {
+             ".port 2 out 0 50\n.port 1 in 0 50", ".port 1 in 0 50\n.port 1 out 0 50",
+             ".port 1 in 0", ".port 1 in 0 -1", ".port 1 in 0 50",
+             ".port 1 in 0 50\n.port 2 in gnd 50", ".port 1 in 0 50\n.port 2 x 0 50",
+             ".port 1 in 0 50\n.port 2 out in 50"})
+        CHECK_THROWS(kr::simulate_spice(input + bad + "\n" + sweep, ng));
+    for (const std::string bad : {".sp lin 3 1k 2k", ".sp lin 2 1k 2k Hz", ".sp dec 1 1k 2k Hz",
+                                  ".sp lin 3 1k 2k Hz\n.assert gain out 0 1", ".pz in 0 out 0 vol pz rad/s",
+                                  ".op\n.probe out"})
+        CHECK_THROWS(kr::simulate_spice(input + ports + bad, ng));
+    for (const std::string bad : {".pz in 0 out 0 vol pz", ".pz in 0 out 0 vol pz Hz",
+                                  ".pz in 0 out out vol pol rad/s", ".pz in 0 out 0 cur zer rad/s\n.port 1 in 0 50",
+                                  ".disto dec 2 1k 10k Hz V1 1m 2", ".probe out\n.disto dec 2 1k 10k Hz V1 1m 4",
+                                  ".probe out\n.disto dec 2 1k 10k Hz V1 0 3", ".probe out\n.disto dec 2 1k 10k Hz V2 1m 3",
+                                  "D1 out 0 d\n.probe out\n.disto dec 2 1k 10k Hz V1 1m 3",
+                                  ".model d D(IS=1p N=1)\n.op\n.probe out", ".model d D(IS=1p B=1)",
+                                  "D1 out 0 d\n.op\n.probe out"})
+        CHECK_THROWS(kr::simulate_spice(input + bad, ng));
+}
+
+TEST_CASE("ngspice preserves S port order, roots and the selected harmonic", "[spice_sim][item479]") {
+    const std::string rc = "R1 in out 1k\nRbias in 0 1meg\nC1 out 0 1u\n";
+    const std::string drive = "V1 in 0 .6\nR1 in out 1k\n.probe out\n";
+    const std::string sweep = ".disto dec 2 1k 10k Hz V1 10m ";
+    CHECK_THROWS_WITH(kr::simulate_spice(rc + ".pz in 0 out 0 vol pol rad/s"),
+                      "This analysis requires --spice-engine ngspice");
+    CHECK_THROWS_WITH(kr::simulate_spice(drive + sweep + "2"), "This analysis requires --spice-engine ngspice");
+    if (!cross_check()) return;
+    kr::SpiceOptions ng;
+    ng.engine = "ngspice";
+    const auto solve = [&](const std::string& deck) {
+        const auto result = kr::simulate_spice(deck, ng);
+        INFO(result.diagnostic);
+        REQUIRE(result.passed);
+        kr::detail::JsonValue report;
+        std::string error;
+        REQUIRE(kr::detail::StrictJsonParser(result.json).parse(report, error));
+        CHECK(result.json.find("\"status\":\"converged\"") != std::string::npos);
+        CHECK(result.html.find("converged") != std::string::npos);
+        CHECK(result.json == kr::simulate_spice(deck, ng).json);
+        return result;
+    };
+    const std::string series = "R1 in out 50\n";
+    const std::string ports = ".port 1 in 0 50\n.port 2 out 0 50\n.sp lin 3 1k 2k Hz";
+    const auto s = solve(series + ports);
+    REQUIRE(s.probes.size() == 4);
+    CHECK(s.probes[0].node == "S11");
+    CHECK(s.probes[2].node == "S21");
+    CHECK(std::abs(s.probes[0].samples.at(0)-1./3) < .001);
+    CHECK(std::abs(s.probes[2].samples.at(0)-2./3) < .001);
+    const auto shunt = series + "R2 in 0 50\n";
+    const auto forward = solve(shunt + ports);
+    const auto reverse = solve(shunt + ".port 1 out 0 50\n.port 2 in 0 50\n.sp lin 3 1k 2k Hz");
+    CHECK(forward.probes[0].samples.at(0).real() == Approx(-.2));
+    CHECK(reverse.probes[0].samples.at(0).real() == Approx(.2));
+    CHECK(reverse.json.find("\"order\":1,\"positive\":\"out\"") != std::string::npos);
+    const auto unequal = solve(series + ".port 1 in 0 50\n.port 2 out 0 75\n.sp lin 3 1k 2k Hz");
+    CHECK(unequal.probes[0].samples.at(0).real() == Approx(3./7));
+    CHECK(unequal.json.find("\"reference_ohms\":75") != std::string::npos);
+    const auto one_way = solve("R1 in 0 50\nR2 out 0 50\nG1 out 0 in 0 20m\n" + ports);
+    CHECK(std::abs(one_way.probes[1].samples.at(0)) < 1e-10);
+    CHECK(one_way.probes[2].samples.at(0).real() == Approx(-.5));
+    const auto roots = solve(rc + "Rload out 0 1k\nC2 in out 2u\n.pz in 0 out 0 vol pz rad/s");
+    REQUIRE(roots.probes.size() == 2);
+    CHECK(roots.probes[0].node == "pole(1)");
+    CHECK(roots.probes[1].node == "zero(1)");
+    CHECK(roots.probes[0].samples.at(0).real() == Approx(-2000./3).epsilon(.01));
+    CHECK(roots.probes[1].samples.at(0).real() == Approx(-500).epsilon(.01));
+    const auto pair = solve("R1 in mid 10\nL1 mid out 1m\nC1 out 0 1u\nR2 in 0 1meg\n"
+                            ".pz in 0 out 0 vol pol rad/s");
+    const auto first = pair.probes.at(0).samples.at(0);
+    CHECK(std::abs(first.imag()) == Approx(std::sqrt(975e6)));
+    CHECK(pair.probes.at(1).samples.at(0) == std::conj(first));
+    const auto diode = drive + "D1 out 0 dm\n.model dm D(IS=1e-14 N=1)\n" + sweep;
+    const auto h2 = solve(diode + "2"), h3 = solve(diode + "3");
+    CHECK(h2.json.find("\"harmonic_order\":2") != std::string::npos);
+    CHECK(h3.json.find("\"harmonic_order\":3") != std::string::npos);
+    CHECK(h3.json.find("\"source\":\"v1\"") != std::string::npos);
+    CHECK(h2.probes.at(0).samples.at(0).real() == Approx(-1.04477549e-4).epsilon(.01));
+    CHECK(h3.probes.at(0).samples.at(0).real() == Approx(2.01892605e-6).epsilon(.01));
+    const auto linear = solve(drive + sweep + "2");
+    CHECK(std::abs(linear.probes.at(0).samples.at(0)) == 0);
+    const auto failed = kr::simulate_spice(rc + ".pz in 0 out 0 vol zer rad/s", ng);
+    CHECK_FALSE(failed.passed);
+    CHECK(failed.axis.empty());
+    CHECK(failed.probes.empty());
+    CHECK(failed.json.find("\"status\":\"failed\"") != std::string::npos);
+    CHECK(failed.html.find("PASS") == std::string::npos);
+    // ngspice 42 exits successfully and writes the pole despite a singular bias matrix.
+    const auto singular = kr::simulate_spice("R1 a b 1k\nC1 b 0 1u\n.pz a 0 b 0 vol pz rad/s", ng);
+    CHECK_FALSE(singular.passed);
+    CHECK(singular.probes.empty());
+    CHECK(singular.json.find("\"status\":\"failed\"") != std::string::npos);
+    const auto file = fs::temp_directory_path()/("spice-roots-" + std::to_string(std::random_device{}()) + ".cir");
+    std::ofstream(file) << rc << ".pz in 0 out 0 vol zer rad/s\n";
+    std::ostringstream out, err;
+    CHECK(kr::run_cli({"--spice", file.string(), "--spice-engine", "ngspice"}, out, err) == kr::kExitSimulationFailed);
+    CHECK(out.str().find("\"passed\":false") != std::string::npos);
+    CHECK(err.str().find("ngspice .pz failed") != std::string::npos);
+    fs::remove(file);
+}
+
 TEST_CASE("SPICE pulse includes the fall, the next period and a short final step", "[spice_sim]") {
     const auto wave = kr::simulate_spice("I1 0 x pulse(0 2m 0 2n 2n 1n 6n)\nR1 x gnd 1k\n"
                                         ".tran 1n 7.5n\n.probe x");

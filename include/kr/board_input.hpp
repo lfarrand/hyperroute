@@ -40,6 +40,7 @@ enum class BoardFormatKind {
     AltiumProject,
     AllegroBrd,
     GerberJob,
+    EagleXml,
 };
 
 const char* board_format_name(BoardFormatKind kind);

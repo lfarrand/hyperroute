@@ -1005,6 +1005,17 @@ class VisualReportLiveKiCadTests(unittest.TestCase):
 
 
 class InteractiveDiffTests(unittest.TestCase):
+    def test_pad_centres_rotate_with_the_footprint_but_angles_are_absolute(self):
+        source = '''(kicad_pcb
+          (footprint "Test:Socket" (layer "B.Cu") (at 24 10 90) (property "Reference" "J1")
+            (pad "1" smd roundrect (at -1 0) (size 1.6 0.5) (layers "B.Cu") (roundrect_rratio 0.1))
+            (pad "2" smd rect (at 1 0 90) (size 1.6 0.5) (layers "B.Cu"))))'''
+        board = vr.parse_kicad_pcb(source)
+        expected = [(24, 11, 0), (24, 9, 90)]
+        self.assertEqual([(p.x, p.y, p.rot) for p in board.pads], expected)
+        diff = vr.compute_interactive_diff(board, board)
+        self.assertCountEqual([(p[0], p[1], p[4]) for p in diff["pads"]], expected)
+
     def test_default_diff_remains_zero_script_and_interactive_requires_before(self):
         with tempfile.TemporaryDirectory(prefix="hr_idiff_static_") as d:
             pcb = os.path.join(d, "b.kicad_pcb")
