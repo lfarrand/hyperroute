@@ -41,6 +41,7 @@ add_library(kr_core STATIC
   src/allegro_reader.cpp
   src/eagle_reader.cpp
   src/altium_reader.cpp
+  src/gerber_netlist_cert.cpp
   src/gerber_reader.cpp
   src/aperture_check.cpp
   src/gerber_view.cpp

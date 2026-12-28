@@ -19,6 +19,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
 | `eagle_reader.cpp`, `eagle_reader.hpp` | Item 492. EAGLE XML board input and source objects for the common checks. |
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
+| `gerber_netlist_cert.cpp`, `gerber_netlist_cert.hpp` | Item 506. Read metric plots and drill files in integer nm. Compare the two copper bounds with the schematic pins. Give contact points and separating planes for an independent check. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, preserved drill cut boundaries (`G85` and `M15`..`M16`/`M17`, item 399), attribute conflict detection, and Item 164 eligibility checks. |
 | `fab_price_tier.cpp`, `fab_price_tier.hpp` | Item 271. Read-only native board audit of dated process tiers, with each limiting feature and the change count per threshold. |
 | `workbench_palette_drawer.cpp`, `workbench_palette_drawer.hpp` | Item 440. Command search, drawer state, grouped parts, check revisions and reversible KiCad fabrication rule edits. |

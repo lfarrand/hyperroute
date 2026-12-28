@@ -42,6 +42,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/footprint_gen.hpp"
 #include "kr/package_3d.hpp"
+#include "kr/gerber_netlist_cert.hpp"
 #include "kr/gerber_reader.hpp"
 #include "aperture_check.hpp"
 #include "kr/floorplan_check.hpp"
@@ -128,6 +129,7 @@ Usage:
              [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
+  hyperroute --certify-gerber-netlist MANIFEST
   hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --inspect-gerber DIR --check-apertures BOARD.kicad_pcb
   hyperroute --gen-footprint SPEC [--package-3d] [--ipc-density least|nominal|most] --output out.kicad_mod [--report out.json]
@@ -643,6 +645,7 @@ Options:
                          .kicad_pcb (--input): pass a channel name or 'all' with --plan FILE,
                          or a standalone channel JSON file; writes versioned JSON to stdout
                          or --report (plan item 189)
+  --certify-gerber-netlist MANIFEST  Check the plot against the schematic pins. Write JSON.
   --inspect-gerber PATH  Read a Gerber and drill folder or job/manifest file (plan item 147).
                          Write physical islands, plated drill contacts, connected groups and
                          attribute conflicts as JSON to stdout or --report.
@@ -3477,6 +3480,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     const auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--certify-gerber-netlist") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
+                err << "error: use --certify-gerber-netlist with one manifest\n";
+                return kExitUsage;
+            }
+            auto cert = certify_gerber_netlist_file(args.back());
+            out << cert.json;
+            using Verdict = GerberNetlistCertificate::Verdict;
+            if (cert.verdict == Verdict::Certified) return kExitOk;
+            return cert.verdict == Verdict::Failed ? kExitDrcFailed : kExitPartial;
+        }
         if (a == "--doctor" || a == "--doctor=json") {
             if (args.size() != 1) {
                 err << "error: use --doctor alone\n";

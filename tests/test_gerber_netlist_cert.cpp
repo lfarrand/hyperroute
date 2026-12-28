@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/gerber_netlist_cert.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+
+namespace {
+using V = kr::GerberNetlistCertificate::Verdict;
+const std::string header = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.000100*%\n%LPD*%D10*";
+const std::string ends = "X0Y0D03*X1000Y0D03*";
+const std::string track = "X0Y0D02*X1000Y0D01*";
+const std::string pins = "pin 1 0 0 A 1 N\npin 1 1000 0 B 1 N\n";
+const std::string split = "pin 1 0 0 A 1 N\npin 1 1000 0 B 1 M\n";
+const std::string bridge = "%TO.P,J,1*%X0Y0D03*%TD*%%TO.P,J,2*%X1000Y0D03*%TD*%";
+const std::string tie = "pin 1 0 0 J 1 N\npin 1 1000 0 J 2 M\ntie J 1 2\n";
+
+auto check(const std::string& body, const std::string& net = pins) {
+    return kr::certify_gerber_netlist("layer F\n" + net, {{"F", header + body + "M02*"}});
+}
+}  // namespace
+
+TEST_CASE("Certify the same net twice with the same contact points", "[gerber-cert]") {
+    auto a = check(ends + track);
+    CHECK(a.verdict == V::Certified);
+    CHECK(a.json == check(ends + track).json);
+    CHECK(a.json.find("\"C\",[0,0]") != std::string::npos);
+    CHECK(check(ends).verdict == V::Failed);
+    CHECK(check(ends, split).verdict == V::Certified);
+}
+
+TEST_CASE("Keep one nm of air between two pads", "[gerber-cert]") {
+    CHECK(check("X0Y0D03*X101Y0D03*", "pin 1 0 0 A 1 N\npin 1 101 0 B 1 M\n").verdict == V::Certified);
+    auto diag = check("X0Y0D03*X72Y72D03*", "pin 1 0 0 A 1 N\npin 1 72 72 B 1 M\n");
+    CHECK(diag.verdict == V::Certified);
+    CHECK(diag.json.find("\"S\",[72,72]") != std::string::npos);
+}
+
+TEST_CASE("Find the exact contact for 5 nm and 10 nm shorts", "[gerber-cert]") {
+    for (int x : {90, 95, 100}) {
+        auto pos = std::to_string(x);
+        auto r = check("X0Y0D03*X" + pos + "Y0D03*", "pin 1 0 0 A 1 N\npin 1 " + pos + " 0 B 1 M\n");
+        CHECK(r.verdict == V::Failed);
+        CHECK(r.json.find("\"short\"") != std::string::npos);
+        CHECK(r.json.find("\"C\",[50,0]") != std::string::npos);
+    }
+}
+
+TEST_CASE("Cut a track with a two nm clear stroke and put copper back", "[gerber-cert]") {
+    auto body = track + "%ADD11C,0.000002*%%LPC*%D11*X500Y-60D02*Y60D01*";
+    auto r = check(body);
+    CHECK(r.verdict == V::Failed);
+    CHECK(r.json.find("\"open\"") != std::string::npos);
+    CHECK(r.json.find("[[0,0],[1000,0]]") != std::string::npos);
+    CHECK(check(body + "%LPD*%D10*" + track).verdict == V::Certified);
+}
+
+TEST_CASE("Cut a round pad and a track with a convex region", "[gerber-cert]") {
+    std::string cut = "%LPC*%G36*X0Y-100D02*X1Y-100D01*Y100D01*X0D01*Y-100D01*G37*";
+    CHECK(check("X0Y0D03*" + cut, "pin 1 -10 0 A 1 N\npin 1 10 0 B 1 N\n").verdict == V::Failed);
+    CHECK(check("X-10Y0D02*X20Y0D01*" + cut, "pin 1 -10 0 A 1 N\npin 1 10 0 B 1 M\n").verdict == V::Certified);
+    CHECK(check(track + "%LPC*%G36*X490Y-90D02*X491Y-90D01*X511Y90D01*X510Y90D01*X490Y-90D01*G37*").verdict == V::Failed);
+}
+
+TEST_CASE("Invert the operations on a negative plane", "[gerber-cert]") {
+    auto file = "%TF.FilePolarity,Negative*%" + header +
+                "%ADD11R,0.000010X0.000400*%D11*X500Y0D03*";
+    auto run = [&](std::string extra) {
+        return kr::certify_gerber_netlist("outline -100 -100 1100 100\nlayer F\n" + pins,
+                                            {{"F", file + extra + "M02*"}});
+    };
+    CHECK(run("").verdict == V::Failed);
+    CHECK(run("%LPC*%D10*" + track).verdict == V::Certified);
+    CHECK(kr::certify_gerber_netlist("layer F\n" + pins, {{"F", file + "M02*"}}).verdict == V::Inconclusive);
+}
+
+TEST_CASE("Only a plated wall connects layers", "[gerber-cert]") {
+    const auto top = header + track + "M02*";
+    for (std::string hole : {"X0.000500Y0.0", "X0.000500Y0.0G85X0.000600Y0.0"}) {
+        std::string drill = "M48\nMETRIC,TZ\nT1C0.000020\n%\nG90\nT1\n" + hole + "\nM30\n";
+        for (std::string type : {"pth", "npth"}) {
+            auto r = kr::certify_gerber_netlist("layer F\nlayer B\n" + type +
+                " D\npin 1 0 0 A 1 N\npin 2 1000 0 B 1 N\n", {{"F", top}, {"B", top}, {"D", drill}});
+            INFO(r.json);
+            CHECK(r.verdict == (type == "pth" ? V::Certified : V::Failed));
+        }
+    }
+}
+
+TEST_CASE("Keep the net tie on its own component", "[gerber-cert]") {
+    auto local = bridge + "%TO.C,J*%" + track + "%TD*%";
+    CHECK(check(local, tie).verdict == V::Certified);
+    CHECK(check(bridge + "%TO.C,K*%" + track, tie).verdict == V::Failed);
+    CHECK(check(local + "X500Y0D02*Y500D01*", tie + "pin 1 500 500 X 1 X\n").verdict == V::Failed);
+    CHECK(check(local + track, tie).verdict == V::Failed);
+    CHECK(check(local, "pin 1 0 0 J 1 N\npin 1 1000 0 J 2 M\n").verdict == V::Failed);
+}
+
+TEST_CASE("Detect a pin swap even on a single net", "[gerber-cert]") {
+    auto r = check(bridge + track, "pin 1 0 0 J 2 N\npin 1 1000 0 J 1 N\n");
+    CHECK(r.verdict == V::Failed);
+    CHECK(r.json.find("\"pin_swap\"") != std::string::npos);
+}
+
+TEST_CASE("Do not certify an unsupported plot or a missing file", "[gerber-cert]") {
+    for (std::string op : {"%AMROUND*1,1,1,0,0*%", "%ADD11M,1*%", "G02*", "D12*", "%SRX2*%",
+                           "%ADD11C,0.000001*%", "X1Y2D01*", "X1Y2D03*M02*X3Y4D03*"}) {
+        INFO(op);
+        CHECK(check(op).verdict == V::Inconclusive);
+    }
+    CHECK(kr::certify_gerber_netlist("layer F\n" + pins, {}).verdict == V::Inconclusive);
+    CHECK(check(track, pins + pins).verdict == V::Inconclusive);
+    CHECK(check(track, pins + "tie J 1 2\n").verdict == V::Inconclusive);
+}
+
+TEST_CASE("Keep the bounds separate at a clear round edge", "[gerber-cert]") {
+    auto r = check(track + "%LPC*%X500Y0D03*");
+    CHECK(r.verdict == V::Inconclusive);
+    CHECK(check("%ADD11O,0.001200X0.000100*%D11*X500Y0D03*").verdict == V::Certified);
+}
+
+TEST_CASE("Use wide products at the input limits and reject overflow", "[gerber-cert]") {
+    CHECK(check("X-500000000Y0D02*X500000000Y0D01*").verdict == V::Certified);
+    CHECK(check("X500000001Y0D03*").verdict == V::Inconclusive);
+    CHECK(check("X-9223372036854775808Y0D03*").verdict == V::Inconclusive);
+    CHECK(check("X9223372036854775808Y0D03*").verdict == V::Inconclusive);
+    auto r = check("%ADD11C,500.0*%D11*X-200000000Y-200000000D03*X200000000Y200000000D03*",
+                   "pin 1 -200000000 -200000000 A 1 N\npin 1 200000000 200000000 B 1 M\n");
+    CHECK(r.verdict == V::Certified);
+}
+
+TEST_CASE("Check drill type and span before a barrel connects copper", "[gerber-cert]") {
+    auto run = [](std::string drill) {
+        return kr::certify_gerber_netlist("layer F\nlayer B\npth D\n" + pins,
+            {{"F", header + track + "M02*"}, {"B", header + track + "M02*"}, {"D", drill}});
+    };
+    std::string body = "METRIC\nT01C0.000010\n%\nT01\nX0.0Y0.0\n";
+    CHECK(run("M48\n; #@! TF.FileFunction,Plated,1,2,PTH\n" + body + "M30\n").verdict == V::Certified);
+    CHECK(run("M48\n;TYPE=NON_PLATED\n" + body + "M30\n").verdict == V::Inconclusive);
+    CHECK(run("M48\n; #@! TF.FileFunction,Plated,1,3,PTH\n" + body + "M30\n").verdict == V::Inconclusive);
+    CHECK(run("M48\n" + body + "X0.0Y0.0\nM30\n").verdict == V::Inconclusive);
+    CHECK(run("M48\n" + body).verdict == V::Inconclusive);
+    CHECK(run("M48\n" + body + "X100Y100\nM30\n").verdict == V::Inconclusive);
+}
+
+TEST_CASE("Reject an uncertain contact and a cut through a tie", "[gerber-cert]") {
+    CHECK(check("X0Y0D03*X60Y80D03*", "pin 1 0 0 A 1 N\npin 1 60 80 B 1 N\n").verdict == V::Certified);
+    CHECK(check(bridge + "%TO.C,J*%" + track + "%TD*%%LPC*%X500Y0D03*", tie).verdict == V::Inconclusive);
+    CHECK(check("G04 #@! TF.FilePolarity,Negative*" + track).verdict == V::Inconclusive);
+    CHECK(check("%ADD11C,0.000010*%D11*X0Y0D03*%LPC*%X0Y0D03*").verdict != V::Certified);
+    CHECK(check(track + "%LPC*%G36*X1Y1D02*X2Y1D01*X1Y2D01*X2Y2D01*X1Y1D01*G37*").verdict == V::Inconclusive);
+    CHECK(check(track + "%LPC*%X500Y500D03*").verdict == V::Certified);
+    CHECK(check(track + "%LPC*%X500Y-60D02*Y60D01*", split).verdict == V::Certified);
+}

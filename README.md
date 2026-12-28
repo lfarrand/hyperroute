@@ -925,6 +925,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--list-diff-pairs [--] FILE` | | Print all net names, explicit pairs and name matches as JSON. Use this option alone. Use `python3 tools/check_diff_pairs.py FILE --router build/hyperroute` for the KiCad 10.0.9 check. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--inspect-channel SPEC` | | Check a differential channel on the board from `--input` (item 189). With `--plan FILE`, give a channel name or `all`. Without a plan, give the path to a channel JSON file. The command sends JSON to standard output or `--report FILE`. It does not change the board. |
+| `--certify-gerber-netlist MANIFEST` | off | Check the Gerber copper against the schematic pins. Write the certificate to standard output. See [Gerber certificate](#gerber-certificate). |
 | `--inspect-gerber PATH` | | Read a Gerber and drill folder or job/manifest file (plan item 147) without loading a design netlist. Write physical surviving copper islands, plated drill contacts, connected groups, registration issues and X2/X3 attribute conflicts as versioned JSON (`schema_version: 1`) to stdout or `--report FILE`. |
 | `--check-apertures BOARD.kicad_pcb` | off | With `--inspect-gerber DIR`, compare both mask and paste faces with the native pads and vias. Use KiCad 10.0.9 X2 plots with the board origin. Read the JSON on stdout. Exit 0 means agreement, 2 means unknown and 3 means a difference. |
 | `--inspect-gerber-html FILE.html` | off | With `--inspect-gerber PATH`, write a local page for a plot folder, a release package or a ZIP file. Keep the page outside the input folder. A partial page has a red banner and exit code 1. |
@@ -1089,6 +1090,51 @@ Use `--no-swig` before `run` to select the Python reader.
 The native and Python readers refuse board versions after `20260206`.
 For a KiCad 11 release candidate file, use its `kicad-cli pcb downgrade --target 10.0 -o copy.kicad_pcb original.kicad_pcb`.
 Check the copy before use. The project still requires KiCad 10.0.9.
+
+## Gerber certificate
+
+Run `hyperroute --certify-gerber-netlist MANIFEST`. Save standard output as JSON.
+The exit codes are 0 for `certified`, 3 for `failed` and 2 for `inconclusive`.
+Use a separate text manifest. For example, this manifest specifies two copper
+layers, through holes and two schematic pins on one net.
+
+```text
+layer front.gbr
+layer back.gbr
+pth plated.drl
+npth holes.drl
+pin 1 1000000 2000000 J1 1 GND
+pin 2 3000000 2000000 U1 4 GND
+```
+
+Put all files in the manifest folder. List all copper layers from top to bottom.
+Then list the drill files, if applicable. Each pin line gives the layer number
+(start at 1), X and Y in integer nm, component, pin number and schematic net.
+Use one unique point on the pad copper for each pin. Keep the plot origin and
+axis directions. Supply the complete schematic pin list independently of the
+plot. The check compares the connectivity of these pins. It cannot detect a
+missing entry in the manifest. X2 pin attributes also identify pin swaps.
+Use `tie J1 1 2` only for a specified net tie. Only copper with the component
+attribute and no pin attribute can connect the two pads of that component.
+
+Use metric absolute plots with six decimal places, round draws, round,
+rectangular or oblong flashes, and convex regions. Use decimal metric drill
+coordinates and G85 for slots. For a negative plane, put
+`outline xmin ymin xmax ymax` in nm before the first layer. Use a rectangular
+board only for this operation. The coordinate limit is ±500000000 nm.
+Use whole nm for radii. The limits are 512 pins and 2048 atoms per bound.
+An unsupported operation, such as an arc or an aperture macro, or a contact
+without an exact proof gives `inconclusive`. A round clear stroke removes
+its outer box from the minimum copper and an inner rectangle from the maximum
+copper. The two results must agree. Use exact cuts for net ties.
+
+Run `python tools/verify_gerber_netlist.py REPORT.json` to check the evidence.
+The checker uses the pins and atoms in the report. It does not read the source
+files. It returns 0 for a valid proof of success or failure, and 2 for an
+invalid or inconclusive report. In each bound, `C` gives a contact in nm,
+`T` gives a possible local tie contact, and `S` gives a separating normal.
+For other groups, different layers or disjoint coordinate intervals give the
+separation. Faults give the two pin indices and their coordinates in nm.
 
 ## Benchmarks
 

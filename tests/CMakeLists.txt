@@ -13,6 +13,7 @@ add_executable(kr_tests
   test_allegro_reader.cpp
   test_eagle_reader.cpp
   test_altium_reader.cpp
+  test_gerber_netlist_cert.cpp
   test_gerber_reader.cpp
   test_kicad_pcb.cpp
   test_zone_polygon_editor.cpp
@@ -447,6 +448,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_review_anchors COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_anchors.py)
   add_test(NAME python_fab_rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_rules.py)
   add_test(NAME python_fab_outline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_outline.py)
+  add_test(NAME python_gerber_netlist_cert COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gerber_netlist_cert.py)
+  set_tests_properties(python_gerber_netlist_cert PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_gerber_view COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gerber_view.py)
   set_tests_properties(python_gerber_view PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_aperture_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_aperture_check.py)
