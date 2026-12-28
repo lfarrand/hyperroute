@@ -218,6 +218,7 @@ add_library(kr_core STATIC
   src/scene_worker.cpp
   src/studio_render.cpp
   src/gui_png.cpp
+  src/scene_asset_cache.cpp
   src/doctor.cpp
   src/cli.cpp
   src/complete_route.cpp
