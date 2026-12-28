@@ -3,6 +3,7 @@ add_executable(kr_tests
   test_geometry.cpp
   test_exact_geometry.cpp
   test_free_angle_window.cpp
+  test_conflict_path_preview.cpp
   test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
