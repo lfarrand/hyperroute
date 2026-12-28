@@ -195,6 +195,7 @@ add_library(kr_core STATIC
   src/gate_loop.cpp
   src/existing.cpp
   src/manual_trace.cpp
+  src/trace_drag.cpp
   src/verify.cpp
   src/smooth.cpp
   src/widen_kept.cpp

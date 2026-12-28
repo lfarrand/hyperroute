@@ -2331,6 +2331,23 @@ checks the pad groups on a copy with the new copper. Undo removes all segments
 and vias together. A change to fixed copper prevents a stale command from
 changing the board.
 
+**Trace drag** (`include/kr/trace_drag.hpp`, `src/trace_drag.cpp`). Select a
+fixed wire and the first point of one segment. `TraceDrag` keeps both ends
+in place. It tries a parallel path through the cursor and shortens either
+side to clear obstacles. Only `AllowShove` can move other nets. It tries
+up to four permitted segments on different wires in steps of 250 µm, to
+a limit of 2 mm. The preview and the result identify each original segment
+and give its replacement path. A blocked path can fail even when a longer
+path exists.
+
+Supply the native board or the protection data for tuned paths and pairs
+that the board model does not identify. Locks and protection apply to the
+selected segment and to each shove. Pads and vias stay in place. The CPU
+verifier checks the replacements together. The command checks connections
+to pads, planes, vias and branches before it swaps the wire list. Cancel
+discards the preview. One undo restores the original list if the copper
+still agrees with the result. The default router does not use this command.
+
 **Incremental routing** (`--incremental`, on when the DSN has wiring; `src/existing.cpp` and
 `src/router_incremental.cpp`). Existing copper (the DSN's `wiring`) used to be only an obstacle,
 so every connection was routed again around it. Now:
