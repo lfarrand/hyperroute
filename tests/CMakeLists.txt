@@ -251,6 +251,7 @@ add_executable(kr_tests
   test_os_accessibility.cpp
   test_a11y_tree_nav.cpp
   test_hig_a11y_conformance.cpp
+  test_cross_probe.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
@@ -294,7 +295,7 @@ include(Catch)
 catch_discover_tests(kr_tests)
 
 if(KR_BUILD_GUI)
-  add_executable(kr_gui_tests test_gui_workspace.cpp
+  add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
