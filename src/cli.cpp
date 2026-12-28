@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
+#include "kr/job_spec.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -753,6 +754,7 @@ Options:
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
+  --job-file FILE        run one kr.job.v1 JSON request (use this option alone)
   --version              print version and build commit
   --doctor[=json]        check the local environment and exit (use alone)
 
@@ -3627,7 +3629,8 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 
 }  // namespace
 
-int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
+                        JobResult* job) {
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
@@ -6748,6 +6751,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     auto write_output = [&](const std::string& path, const std::string& bytes,
                             const std::vector<fs::path>& protected_paths, const char* label) {
         if (!write_atomic_bytes(path, bytes, protected_paths, label, err)) return false;
+        if (job) {
+            if (path == pcb_out) job->artifacts["pcb_out"] = path;
+            if (path == report) job->artifacts["report"] = path;
+            if (path == plan_report_path) job->artifacts["plan_report"] = path;
+            if (path == audit_json_path) job->artifacts["audit_json"] = path;
+            if (path == report_html_path) job->artifacts["report_html"] = path;
+        }
         if (!report.empty()) status.completed.push_back(path);
         return true;
     };
@@ -9987,6 +9997,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << write_err << (target_replaced ? "\n" : " (existing output left unchanged)\n");
         return fail("output.write", output, write_err);
     }
+    if (job && !require_complete) job->artifacts["session"] = output;
     if (!require_complete && !report.empty()) status.completed.push_back(output);
 
     std::vector<ViaProtectionFinding> via_protection_findings;
@@ -10723,10 +10734,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"commit\": " << json_str(KR_BUILD_COMMIT);
         r << "\n}\n";
         if (!write_atomic_bytes(report, r.str(), route_protected_inputs, "report", err)) return kExitError;
+        if (job) job->artifacts["report"] = report;
     }
     if (complete && complete_code == kExitOk && (record_wave_file.empty() || wave_capture.recorded)) {
         try {
             detail::publish_files(route_files, opt.cancel);
+            if (job) {
+                job->artifacts["session"] = output;
+                if (!pcb_out.empty()) job->artifacts["pcb_out"] = pcb_out;
+            }
         } catch (const std::exception& e) {
             err << "error: --require-complete: " << e.what() << "\n";
             complete_code = opt.cancel() ? kExitPartial : kExitError;
@@ -10735,6 +10751,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
     // all outputs and reports have been flushed to disk.
     notify_stop_flushed();
+    if (job && (res.stopped_early || complete_code == kExitPartial) && opt.cancel())
+        job->status = JobStatus::Cancelled;
     if (complete_code != kExitOk) return complete_code;
     if (!record_wave_file.empty() && !wave_capture.recorded) {
         err << "error: --record-wave: "
@@ -10770,6 +10788,79 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     // A pin that was not found leaves the board short of a connection however the routing went.
     return unrouted > 0 || !board.pins_not_found.empty() ? kExitPartial : kExitOk;
+}
+
+namespace {
+
+fs::path job_path(const std::string& path) {
+    return std::u8string(path.begin(), path.end());
+}
+
+int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err) {
+    if (!request.result_path) return run_cli_args(request.args, out, err, nullptr);
+    const auto path = job_path(*request.result_path);
+    // A fresh destination cannot replace a board, a prior result, or the
+    // request itself. Check again after the CLI publishes its own outputs.
+    if (fs::exists(path)) {
+        err << "error: result_path must name a new file\n";
+        return kExitUsage;
+    }
+    JobResult result;
+    result.request_id = request.request_id;
+    result.revision = request.revision;
+    using namespace std::chrono;
+    const auto start = steady_clock::now();
+    result.exit_code = run_cli_args(request.args, out, err, &result);
+    result.elapsed_ms = duration<double, std::milli>(steady_clock::now() - start).count();
+    if (result.exit_code != kExitPartial || result.status != JobStatus::Cancelled)
+        result.status = job_status(result.exit_code);
+    if (fs::exists(path)) {
+        err << "error: result_path conflicts with a job output\n";
+        return kExitUsage;
+    }
+    if (!write_atomic_bytes(path, serialize_job_result(result), {}, "job result", err)) return kExitError;
+    return result.exit_code;
+}
+
+}  // namespace
+
+int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    const auto it = std::find_if(args.begin(), args.end(), [](const auto& a) { return a == "--job-file"; });
+    if (it == args.end()) return run_cli_args(args, out, err, nullptr);
+    if (it != args.begin() || args.size() != 2 || args.back().empty() || args.back().starts_with('-')) {
+        err << "error: use --job-file FILE alone\n";
+        return kExitUsage;
+    }
+    JobRequest request;
+    try {
+        request = parse_job_request(read_job_file(job_path(args.back())));
+    } catch (const std::exception& e) {
+        err << "error: --job-file " << args.back() << ": " << e.what() << '\n';
+        return kExitUsage;
+    }
+
+    // working_dir is process-wide. Only the one-shot CLI changes it, never
+    // the GUI process. Restore it for callers that embed run_cli.
+    std::optional<fs::path> original;
+    int code = kExitError;
+    try {
+        if (request.working_dir) {
+            original = fs::current_path();
+            fs::current_path(job_path(*request.working_dir));
+        }
+        code = execute_job(request, out, err);
+    } catch (const std::exception& e) {
+        err << "error: --job-file: " << e.what() << '\n';
+    }
+    if (original) {
+        std::error_code ec;
+        fs::current_path(*original, ec);
+        if (ec) {
+            err << "error: cannot restore working directory: " << ec.message() << '\n';
+            return kExitError;
+        }
+    }
+    return code;
 }
 
 }  // namespace kr

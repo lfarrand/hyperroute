@@ -109,6 +109,15 @@ TEST_CASE("Local blocker repair keeps the order of the pad requests", "[gui_mode
     CHECK(kr::gui_build_cli_args(state) == args);
 }
 
+TEST_CASE("Job file is a standalone GUI option", "[gui_model][job_spec]") {
+    kr::GuiOptionState state;
+    state.set_string("job_file", "request.json");
+    CHECK(kr::gui_validate_state(state).empty());
+    CHECK(kr::gui_build_cli_args(state) == std::vector<std::string>{"--job-file", "request.json"});
+    state.set_string("input", "board.dsn");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}
+
 TEST_CASE("Supply order needs a native board and a separate mode", "[gui_model][item459]") {
     kr::GuiOptionState state;
     state.set_string("supply_order", "order.json");

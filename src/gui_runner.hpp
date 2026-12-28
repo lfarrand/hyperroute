@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/job_spec.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -28,6 +30,7 @@ struct GuiRunSnapshot {
     std::string live_viewer_url;
     std::string status_detail;
     std::vector<std::string> lines;
+    std::optional<JobResult> job_result;
 };
 
 // Locate the hyperroute CLI binary next to the GUI executable or on PATH.
@@ -55,6 +58,7 @@ public:
     bool start(const std::string& binary,
                const std::vector<std::string>& args,
                const std::string& working_dir = {});
+    bool start_job(const std::string& binary, const JobRequest& request);
     void stop();
     void clear_log();
 
@@ -62,6 +66,8 @@ public:
     GuiRunSnapshot snapshot() const;
 
 private:
+    bool launch(const std::string& binary, const std::vector<std::string>& args,
+                const std::string& working_dir, const JobRequest* request);
     void append_text(const char* data, std::size_t len);
     void finish_line();
     void reset_log();
@@ -74,6 +80,7 @@ private:
     double final_elapsed_s_ = 0.0;
     std::string live_viewer_url_;
     std::string status_detail_;
+    std::optional<JobResult> job_result_;
     std::deque<std::string> lines_;
     std::size_t log_bytes_ = 0;
     bool line_open_ = false;

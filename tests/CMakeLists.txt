@@ -130,6 +130,7 @@ add_executable(kr_tests
   test_ses_writer.cpp
   test_ses_import_compat.cpp
   test_cli.cpp
+  test_job_spec.cpp
   test_smooth.cpp
   test_route_quality.cpp
   test_route_tidy.cpp
@@ -406,7 +407,7 @@ if(KR_BUILD_GUI)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)
   endif()
-  add_dependencies(kr_gui_tests kr_version_header)
+  add_dependencies(kr_gui_tests kr_version_header hyperroute)
   catch_discover_tests(kr_gui_tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 endif()
 

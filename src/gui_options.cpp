@@ -234,6 +234,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("board_facts", "--board-facts", "Board Facts Git Summary", C::QuickStart, "Standalone Utilities", T::FilePath)
             .adv().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
             .desc("Print a deterministic text summary of a KiCad board for Git diffing (standalone mode)."));
+    add(SpecBuilder("job_file", "--job-file", "Job Request", C::QuickStart, "Standalone Utilities", T::FilePath)
+            .adv().filter("Job JSON (*.json)")
+            .desc("Run one kr.job.v1 request. Use this option alone."));
     add(SpecBuilder("version", "--version", "Print CLI Version", C::QuickStart, "Standalone Utilities", T::BoolFlag)
             .adv()
             .desc("Print the HyperRoute version string and exit."));
@@ -1580,6 +1583,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         issues.push_back({GuiIssueSeverity::Warning, std::move(id), std::move(msg)});
     };
 
+    if (!state.value("job_file").str_val.empty()) {
+        if (gui_build_cli_args(state).size() != 2) add_err("job_file", "Use --job-file alone");
+        return issues;
+    }
     const auto& catalog = gui_option_catalog();
     for (const auto& spec : catalog) {
         const auto& val = state.value(spec.id);

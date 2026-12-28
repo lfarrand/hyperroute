@@ -6,7 +6,10 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
+#include <random>
+#include <stdexcept>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
@@ -19,6 +22,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <sddl.h>
 #else
 #include <cerrno>
 #include <csignal>
@@ -333,6 +337,68 @@ struct Child {
 };
 #endif
 
+// Own only the directory that this invocation created. The worker releases
+// it after the process tree exits, including cancellation and failed starts.
+struct JobFiles {
+    fs::path dir;
+    fs::path result;
+    std::optional<std::string> id;
+    std::optional<std::int64_t> revision;
+
+    ~JobFiles() {
+        if (!dir.empty()) {
+            std::error_code ec;
+            fs::remove_all(dir, ec);
+        }
+    }
+
+    void create() {
+        const auto root = fs::absolute(fs::temp_directory_path());
+#ifdef _WIN32
+        const auto path = root / ("kr-job-" + std::to_string(std::random_device{}()));
+        PSECURITY_DESCRIPTOR descriptor = nullptr;
+        check(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                  L"D:P(A;OICI;FA;;;OW)", SDDL_REVISION_1, &descriptor, nullptr), "Job directory permissions");
+        const std::unique_ptr<void, decltype(&LocalFree)> owner(descriptor, LocalFree);
+        SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
+        check(CreateDirectoryW(path.c_str(), &sa), "Create job directory");
+        dir = path;
+#else
+        auto pattern = (root / "kr-job-XXXXXX").string();
+        if (!mkdtemp(pattern.data())) check(errno, "Create job directory");
+        dir = pattern;
+#endif
+    }
+
+    void expect(const JobRequest& request, fs::path base) {
+        if (!request.result_path) return;
+        if (request.working_dir) base /= gui_path(*request.working_dir);
+        result = base / gui_path(*request.result_path);
+        if (fs::exists(result)) throw std::invalid_argument("result_path must name a new file");
+        id = request.request_id;
+        revision = request.revision;
+    }
+
+    std::vector<std::string> prepare(JobRequest request) {
+        create();
+        if (!request.result_path) request.result_path = gui_path_text(dir / "result.json");
+        expect(request, fs::current_path());
+        const auto path = dir / "request.json";
+        std::ofstream stream(path, std::ios::binary);
+        stream.exceptions(std::ios::badbit | std::ios::failbit);
+        stream << serialize_job_request(request);
+        stream.close();
+        return {"--job-file", gui_path_text(path)};
+    }
+
+    JobResult read(int code) const {
+        auto job = parse_job_result(read_job_file(result));
+        if (job.exit_code != code || job.request_id != id || job.revision != revision)
+            throw std::runtime_error("Job result does not match the request or process exit code");
+        return job;
+    }
+};
+
 }  // namespace
 
 fs::path gui_sibling_binary(const fs::path& executable) {
@@ -398,6 +464,7 @@ void GuiProcessRunner::clear_log() {
         exit_code_ = 0;
         final_elapsed_s_ = 0.0;
         status_detail_.clear();
+        job_result_.reset();
     }
 }
 
@@ -408,6 +475,7 @@ GuiRunSnapshot GuiProcessRunner::snapshot() const {
     snap.exit_code = exit_code_;
     snap.live_viewer_url = live_viewer_url_;
     snap.status_detail = status_detail_;
+    snap.job_result = job_result_;
     snap.lines.assign(lines_.begin(), lines_.end());
     snap.elapsed_s = status_ == GuiRunStatus::Running
         ? std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count()
@@ -454,12 +522,35 @@ void GuiProcessRunner::append_text(const char* data, std::size_t len) {
 bool GuiProcessRunner::start(const std::string& binary,
                              const std::vector<std::string>& args,
                              const std::string& working_dir) {
+    // This runner also launches unrelated tools. Only HyperRoute understands
+    // the job envelope. Include quoting overhead in the conservative estimate.
+    const auto name = gui_path(binary).filename();
+    if ((name == "hyperroute" || name == "hyperroute.exe") && !args.empty() && args.front() != "--job-file") {
+        std::size_t bytes = binary.size() + 2;
+        for (const auto& arg : args) bytes += arg.size() + 3 + std::count(arg.begin(), arg.end(), '"');
+        if (bytes > 8192) {
+            JobRequest job;
+            job.args = args;
+            if (!working_dir.empty()) job.working_dir = working_dir;
+            return start_job(binary, job);
+        }
+    }
+    return launch(binary, args, working_dir, nullptr);
+}
+
+bool GuiProcessRunner::start_job(const std::string& binary, const JobRequest& request) {
+    return launch(binary, request.args, {}, &request);
+}
+
+bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::string>& args,
+                              const std::string& working_dir, const JobRequest* request) {
     if (is_running()) return false;
     join_worker();
     {
         std::lock_guard lock(mu_);
         reset_log();
         status_detail_.clear();
+        job_result_.reset();
         exit_code_ = 0;
         final_elapsed_s_ = 0.0;
         started_at_ = std::chrono::steady_clock::now();
@@ -469,10 +560,19 @@ bool GuiProcessRunner::start(const std::string& binary,
     }
     try {
         auto child = std::make_unique<Child>();
-        child->spawn(binary, args, working_dir);
+        auto files = std::make_unique<JobFiles>();
+        if (request) {
+            child->spawn(binary, files->prepare(*request), working_dir);
+        } else {
+            if (args.size() == 2 && args.front() == "--job-file") {
+                const auto base = working_dir.empty() ? fs::current_path() : fs::absolute(gui_path(working_dir));
+                files->expect(parse_job_request(read_job_file(base / gui_path(args.back()))), base);
+            }
+            child->spawn(binary, args, working_dir);
+        }
         // One thread owns the native resources. stop() can never signal a
         // recycled process ID or handle, or block the GUI during escalation.
-        worker_ = std::thread([this, child = std::move(child)]() mutable {
+        worker_ = std::thread([this, files = std::move(files), child = std::move(child)]() mutable {
             int code = 0;
             bool cancelled = false;
             std::string error;
@@ -501,7 +601,19 @@ bool GuiProcessRunner::start(const std::string& binary,
                 append_text(error.data(), error.size());
             }
             child.reset();
+            std::optional<JobResult> result;
+            if (!cancelled && error.empty() && !files->result.empty()) {
+                try {
+                    result = files->read(code);
+                } catch (const std::exception& e) {
+                    error = std::string("Invalid job result: ") + e.what();
+                    if (!code) code = kExitError;
+                    append_text(error.data(), error.size());
+                }
+            }
+            files.reset();
             std::lock_guard lock(mu_);
+            job_result_ = std::move(result);
             finish_line();
             final_elapsed_s_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count();
             exit_code_ = code;

@@ -331,9 +331,45 @@ python3 tools/check_reproducible.py dist-a dist-b
 
 `-DKR_REPRODUCIBLE_BUILD=ON` removes build directory paths, timestamps, and non-deterministic linker metadata on Linux, macOS, and Windows MSVC. `tools/package_release.py` writes sorted zip entries with fixed permissions and the `SOURCE_DATE_EPOCH` UTC timestamp. `tools/check_reproducible.py` compares two binaries or archive folders bit for bit and prints the first differing ELF, PE, Mach-O, or ZIP location when they differ.
 
+## Job files
+
+Use `hyperroute --job-file request.json` to avoid the command line length limit.
+Use only trusted requests. A request can run any CLI operation with your file permissions.
+
+```json
+{
+  "schema": "kr.job.v1",
+  "v": 1,
+  "request_id": "route-8",
+  "document_id": "amplifier",
+  "revision": 8,
+  "working_dir": "project",
+  "args": ["--input", "power stage.dsn", "--output", "power stage.ses", "--report", "route.json"],
+  "result_path": "result-8.json"
+}
+```
+
+Only `schema`, `v` and `args` are mandatory. Use strings for the identifiers and a nonnegative 64-bit signed integer for `revision`.
+Supply the exact argument strings without the program name or shell quotes.
+The CLI rejects other command line arguments, nested `--job-file` arguments, unknown fields, duplicate keys and NUL characters.
+Use UTF-8 and a maximum of 1 MiB for each JSON file.
+
+The CLI resolves `working_dir` from the directory of the caller. The job uses that directory for all relative paths, including `result_path`.
+Use a new result file in an existing directory. Keep this path separate from all job outputs.
+The CLI writes the result atomically after the command returns. It keeps the usual output streams and exit code.
+A malformed request returns 64. A result write failure returns 1.
+
+The result has `schema` equal to `kr.job-result.v1`, `v` equal to 1, `exit_code`, `status`, `elapsed_ms` and `artifacts`.
+It includes the original `request_id` and `revision` if present. It can also include `summary` and `error` strings.
+The status values are `ok` (0), `error` (1 or 4), `partial` (2), `drc_failed` (3) and `usage_error` (64).
+The format also permits `cancelled` (2). A forced stop can prevent the process from returning a result.
+The artifact map lists published routing outputs such as `session`, `pcb_out` and `report`. Other commands can return an empty map.
+
 ## Desktop GUI (`hyperroute-gui`)
 
-HyperRoute includes an optional native C++20 desktop GUI that exposes all 230 CLI options with live validation, real-time command preview, and streaming execution output.
+HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
+Run HyperRoute and Route Board use private job files for structured results. The GUI removes its temporary files after the process exits.
+To run your own request, select **Job Request** in the advanced options and leave the other options at their defaults.
 
 ### Build the desktop GUI
 

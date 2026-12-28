@@ -4,6 +4,49 @@
 
 #ifdef KR_TEST_RUNNER_BUTTONS
 #include "gui_app.hpp"
+#include <fstream>
+#include <random>
+
+TEST_CASE("All Options runs a structured job and a saved request", "[gui_runner][job_spec]") {
+    struct Context {
+        ImGuiContext* ctx = ImGui::CreateContext();
+        ~Context() { ImGui::DestroyContext(ctx); }
+    } context;
+    ImGui::GetIO().IniFilename = nullptr;
+    kr::GuiApp app;
+    app.initialize({}, {}, false);
+    app.set_router_binary(KR_RUNNER_CLI);
+    app.set_app_mode(kr::GuiAppMode::AllOptions);
+    auto run = [&] {
+        REQUIRE(app.trigger_run());
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (app.runner().is_running() && std::chrono::steady_clock::now() < limit)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        const auto snap = app.runner().snapshot();
+        INFO(snap.status_detail);
+        REQUIRE(snap.status == kr::GuiRunStatus::Finished);
+        CHECK(snap.exit_code == kr::kExitOk);
+        CHECK_FALSE(snap.lines.empty());
+        return snap.job_result;
+    };
+    app.state().set_bool("version", true);
+    REQUIRE(run());
+    app.state().set_bool("version", false);
+    struct RequestFile {
+        std::filesystem::path path = std::filesystem::temp_directory_path() /
+            ("kr-gui-request-" + std::to_string(std::random_device{}()) + ".json");
+        ~RequestFile() {
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
+    } file;
+    kr::JobRequest job;
+    job.args = {"--version"};
+    REQUIRE((std::ofstream(file.path) << kr::serialize_job_request(job)).good());
+    app.state().set_string("job_file", kr::gui_path_text(file.path));
+    CHECK_FALSE(run());
+    CHECK(std::filesystem::exists(file.path));
+}
 
 TEST_CASE("Quick Start exposes launch errors from both board buttons", "[gui_runner][gui_workspace]") {
     struct Context {
@@ -131,6 +174,90 @@ TEST_CASE("Runner passes Unicode input and output names to the CLI", "[gui_runne
     REQUIRE(result.exit_code == kr::kExitOk);
     CHECK(fs::file_size(session) > 0);
     CHECK(fs::file_size(report) > 0);
+}
+
+TEST_CASE("Runner routes more than 40000 bytes of net names via a job file", "[gui_runner][job_spec]") {
+    Workspace work;
+    std::string nets = "/SIG";
+    for (int i = 0; i < 1500; ++i) nets += ",unselected_long_signal_name_" + std::to_string(i);
+    REQUIRE(nets.size() > 40000);
+    GuiProcessRunner runner;
+    REQUIRE(runner.start(KR_RUNNER_CLI, {"--input", KR_SOURCE_DIR "/tests/fixtures/bypass/alternate.dsn",
+        "--only-nets", nets, "--output", "large.ses", "--threads", "1"}, gui_path_text(work.dir)));
+    const auto run = finish(runner);
+    INFO(run.status_detail);
+    REQUIRE(run.status == GuiRunStatus::Finished);
+    REQUIRE(run.exit_code == kr::kExitOk);
+    REQUIRE(run.job_result);
+    CHECK(run.job_result->status == kr::JobStatus::Ok);
+    CHECK(run.job_result->exit_code == kr::kExitOk);
+    CHECK(run.job_result->artifacts.at("session") == "large.ses");
+    CHECK(kr::read_job_file(work.dir / "large.ses").find("/SIG") != std::string::npos);
+    CHECK_FALSE(run.lines.empty());
+    runner.clear_log();
+    CHECK_FALSE(runner.snapshot().job_result);
+}
+
+TEST_CASE("Runner reads Unicode job and result paths and keeps caller files", "[gui_runner][job_spec][unicode]") {
+    Workspace work;
+    const auto dir = work.dir / u8"\u677f space";
+    REQUIRE(fs::create_directory(dir));
+    const auto file = work.dir / u8"\u4f5c\u696d.json";
+    const auto source = dir / u8"\u677f.dsn";
+    const auto session = dir / u8"\u7d50\u679c.ses";
+    const auto report = dir / u8"\u5831\u544a.json";
+    const auto result = dir / u8"\u5b8c\u4e86.json";
+    fs::copy_file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/bypass/alternate.dsn", source);
+    kr::JobRequest job;
+    job.request_id = gui_path_text(file.filename());
+    job.revision = 17;
+    job.working_dir = gui_path_text(dir.filename());
+    job.result_path = gui_path_text(result.filename());
+    job.args = {"--input", gui_path_text(source.filename()), "--output", gui_path_text(session.filename()),
+                "--report", gui_path_text(report.filename()), "--threads", "1"};
+    const auto bytes = kr::serialize_job_request(job);
+    REQUIRE((std::ofstream(file, std::ios::binary) << bytes).good());
+    GuiProcessRunner runner;
+    REQUIRE(runner.start(KR_RUNNER_CLI, {"--job-file", gui_path_text(file.filename())}, gui_path_text(work.dir)));
+    const auto run = finish(runner);
+    INFO(run.status_detail);
+    REQUIRE(run.exit_code == kr::kExitOk);
+    REQUIRE(run.job_result);
+    CHECK(*run.job_result == kr::parse_job_result(kr::read_job_file(result)));
+    CHECK(run.job_result->request_id == job.request_id);
+    CHECK(run.job_result->revision == job.revision);
+    CHECK(run.job_result->artifacts.at("session") == gui_path_text(session.filename()));
+    CHECK(run.job_result->artifacts.at("report") == gui_path_text(report.filename()));
+    CHECK(fs::file_size(session) > 0);
+    CHECK(fs::file_size(report) > 0);
+    CHECK(kr::read_job_file(file) == bytes);
+    CHECK_FALSE(runner.start(KR_RUNNER_CLI, {"--job-file", gui_path_text(file)}, gui_path_text(work.dir)));
+    CHECK_FALSE(runner.snapshot().job_result);
+}
+
+TEST_CASE("Runner preserves structured failures and detects missing results", "[gui_runner][job_spec]") {
+    GuiProcessRunner runner;
+    kr::JobRequest job;
+    job.args = {"--invalid-option-for-job"};
+    REQUIRE(runner.start_job(KR_RUNNER_CLI, job));
+    const auto run = finish(runner);
+    REQUIRE(run.job_result);
+    CHECK(run.exit_code == kr::kExitUsage);
+    CHECK(run.job_result->status == kr::JobStatus::UsageError);
+    CHECK_FALSE(run.lines.empty());
+    job.args = {"--version"};
+    REQUIRE(runner.start_job(KR_RUNNER_CLI, job));
+    CHECK(finish(runner).exit_code == kr::kExitOk);
+    job.args = {"--job-file", "other.json"};
+    CHECK_FALSE(runner.start_job(KR_RUNNER_CLI, job));
+    CHECK(runner.snapshot().status == GuiRunStatus::SpawnFailed);
+#ifdef KR_RUNNER_PYTHON
+    job.args = {"--version"};
+    REQUIRE(runner.start_job(KR_RUNNER_PYTHON, job));
+    const auto missing = finish(runner);
+    CHECK_FALSE(missing.job_result);
+    CHECK(missing.status_detail.starts_with("Invalid job result"));
+#endif
 }
 
 TEST_CASE("Quick Route runs the native command and protects its input", "[gui_runner][gui_quick_view][unicode]") {

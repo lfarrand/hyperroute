@@ -259,6 +259,18 @@ drops (see the [user guide](docs/USER_GUIDE.md#custom-design-rules)).
 
 The saved file keeps the unrouted version until you save again.
 
+### Run a job from a file
+
+Use `hyperroute --job-file request.json` alone. Put each argument in a separate UTF-8 string.
+Omit the program name. This example writes a session, a route report and a terminal result.
+
+```json
+{"schema":"kr.job.v1","v":1,"args":["--input","board.dsn","--output","board.ses","--report","route.json"],"result_path":"result.json"}
+```
+
+The optional `result_path` must name a new file. The CLI writes the `kr.job-result.v1` object
+atomically. Each JSON file has a 1 MiB limit. See "Job files" in docs/USER_GUIDE.md.
+
 ### Keep the router open for an editor session
 
 Start `hyperroute session [idle_timeout_ms]` with pipes for standard input and output.
@@ -1071,6 +1083,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. Each phase gives `memory` (process peak and array capacities in bytes) and `connection_attempts` (a histogram for the endgame, second chance and repair phases, `null` for the others). The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
+| `--job-file FILE` | | Run one UTF-8 `kr.job.v1` request. Use this option alone. |
 | `--version` | | Print the version on the first line and the build commit on the second line, then exit. |
 | `--doctor[=json]` | | Check the local environment. Use this option alone. Use `--doctor=json` for JSON on standard output. |
 
