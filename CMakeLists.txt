@@ -71,6 +71,7 @@ add_library(kr_core STATIC
   src/select_similar.cpp
   src/library_mech_audit.cpp
   src/plug_cable_transit.cpp
+  src/multi_layout_project.cpp
   src/dru_rules.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp

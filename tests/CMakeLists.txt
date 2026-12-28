@@ -34,6 +34,7 @@ add_executable(kr_tests
   test_select_similar.cpp
   test_library_mech_audit.cpp
   test_plug_cable_transit.cpp
+  test_multi_layout_project.cpp
   test_copperhead.cpp
   test_copperhead_parity.cpp
   test_dru_rules.cpp
