@@ -271,6 +271,12 @@ Omit the program name. This example writes a session, a route report and a termi
 The optional `result_path` must name a new file. The CLI writes the `kr.job-result.v1` object
 atomically. Each JSON file has a 1 MiB limit. See "Job files" in docs/USER_GUIDE.md.
 
+### Run several jobs in one private process
+
+Use `kr::WorkerClient` with the path to the CLI. The client starts `hyperroute worker --protocol 1`
+and supplies three private pipes. Only the parent can submit jobs or cancel a request.
+The worker uses the same job format and exit codes as the CLI. See "Private worker" in docs/USER_GUIDE.md.
+
 ### Keep the router open for an editor session
 
 Start `hyperroute session [idle_timeout_ms]` with pipes for standard input and output.

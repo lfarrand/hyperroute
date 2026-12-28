@@ -365,6 +365,23 @@ The status values are `ok` (0), `error` (1 or 4), `partial` (2), `drc_failed` (3
 The format also permits `cancelled` (2). A forced stop can prevent the process from returning a result.
 The artifact map lists published routing outputs such as `session`, `pcb_out` and `report`. Other commands can return an empty map.
 
+### Private worker
+
+Construct `kr::WorkerClient` with the path to the CLI. Call `start()` and then `ping()`.
+Call `run_job(request, callback)` once per job. Wait for the result before the next request.
+The callback receives a numeric request ID, a sequence number and the event name.
+Use this numeric ID for `cancel(id)`, even if the job has its own string `request_id`.
+Another thread can call `cancel`. The router checks the stop flag at its usual cancellation points.
+
+Each job uses the original process directory as the base for `working_dir`.
+The worker returns a `JobResult` even if you omit `result_path`.
+It rejects nested worker and editor sessions.
+Use `stdout_tail()` and `stderr_tail()` for the last 64 KiB of each diagnostic stream.
+
+Call `shutdown()` for a normal exit. If the parent closes the control pipe, the worker requests cancellation and exits.
+A transport failure raises `kr::WorkerError`. Call `start()` again for a new worker.
+Check the output files before you repeat an interrupted job. The client never repeats a job automatically.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.

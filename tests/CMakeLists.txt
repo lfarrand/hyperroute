@@ -131,6 +131,7 @@ add_executable(kr_tests
   test_ses_import_compat.cpp
   test_cli.cpp
   test_job_spec.cpp
+  test_worker_protocol.cpp
   test_smooth.cpp
   test_route_quality.cpp
   test_route_tidy.cpp
@@ -313,6 +314,8 @@ target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
+set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute)
 set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")

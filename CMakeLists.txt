@@ -290,6 +290,9 @@ add_library(kr_core STATIC
   src/doctor.cpp
   src/cli.cpp
   src/job_spec.cpp
+  src/worker_protocol.cpp
+  src/worker_server.cpp
+  src/worker_client.cpp
   src/complete_route.cpp
   src/preflight.cpp
   src/rule_coverage.cpp

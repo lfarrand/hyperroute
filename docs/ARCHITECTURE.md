@@ -55,6 +55,8 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `escape_site_density` | Item 551. `include/kr/escape_site_density.hpp` and `src/escape_site_density.cpp` estimate the space for pad escapes. The trial uses a copy of the board. It does not reserve copper or change the placer or router defaults. |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
 | `job_spec` | `include/kr/job_spec.hpp` and `src/job_spec.cpp` define the 1 MiB UTF-8 request and terminal result formats. `src/cli.cpp` sends both forms of the command to the same parser. `tests/test_job_spec.cpp` compares session bytes and expansion counts. |
+| `worker_protocol` | `include/kr/worker_protocol.hpp` and `src/worker_protocol.cpp` frame and check the private protocol. `src/worker_server.cpp` handles one request at a time and monitors a separate control pipe. `src/cli.cpp` shares the typed job executor with the file interface. |
+| `worker_client` | `include/kr/worker_client.hpp` and `src/worker_client.cpp` supervise one child in a Windows Job Object or a POSIX process group. `tests/test_worker_protocol.cpp` checks the wire format, route parity, cancellation, owner loss and restart. |
 | `router_session_daemon` | Editor session protocol and cache (`include/kr/router_session_daemon.hpp`, `src/router_session_daemon.cpp`). Each request starts a new router. Only the parsed DSN and compatible static obstacle maps survive. |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `rnd_tree` | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals (`include/kr/rnd_tree.hpp`, `src/rnd_tree.cpp`; plan item 81 / Step MC9): thread-count-independent recursive binary spatial partition tree (`RndRegionTree`, depth `1..4`, `2..16` leaf regions), canonical leaf-local vs seam-crossing classification, `StaticChecker`- and pairwise-clearance-verified monotonic portal allocation with layer-direction alternation and blocked-seam `DirectCrossRegion` fallback, leaf sub-problem fragment builder, and deterministic portal stitcher (`stitch_rnd_fragments`). Opt-in: `--rnd-decompose` (`RouterOptions::rnd_decompose`) turns the tree and its portals on, and `--parallel-endgame` (`RouterOptions::parallel_endgame`) the endgame and second-chance waves of `src/router_endgame.cpp` without the tree; both default off, and the report's `rnd_endgame` says what each did. |
@@ -311,6 +313,28 @@ One complex FP64 response per changed row requires 268,632,064 bytes.
 The extracted circuit changed 802 of 1,205 rows on the first step and zero rows on the next 1,999 steps.
 These counts give little reason to try a low-rank update on these two sweeps.
 The row count only bounds the rank. A single resistor change affected two rows in the reference circuit and merits a separate trial.
+
+## Private worker protocol
+
+The parent starts `hyperroute worker --protocol 1 --req-fd N --evt-fd N --ctl-fd N`.
+Each number identifies an inherited anonymous pipe endpoint. Windows uses decimal handle values.
+POSIX uses descriptors above 2. Standard output and standard error have separate diagnostic pipes.
+There is no listener. The editor command `hyperroute session` retains its line protocol.
+
+Each frame starts with a four-byte unsigned little-endian length. It counts only the UTF-8 JSON bytes that follow.
+The receiver rejects lengths outside 1 to 1,048,576 before it allocates the payload.
+Every object has `v: 1` and a `type`. A malformed frame ends the connection.
+
+1. The parent sends `hello` on the request pipe. The child sends `ready` on the event pipe.
+   Both messages specify `engine_version`, `max_frame_bytes` and the capabilities `ping`, `run_job`, `cancel`, `shutdown` in that order.
+2. Each `request` has an integer `id`, starting at 1 and increasing by 1, and a `method`.
+   Methods are `ping`, `run_job` and `shutdown`. Only `run_job` includes a `job` object of type `kr.job.v1`.
+3. The worker sends a `progress` event at job start and a `heartbeat` each second until the job ends.
+   Each `event` has the request `id`, an `event` name and a `sequence` that starts at 1 for each job.
+   Each accepted request ends with one `result` message with the same `id` and a nested `kr.job-result.v1` object named `result`.
+4. The parent can send `cancel` with the request `id` on the control pipe.
+   A separate reader sets the atomic stop flag. Control EOF also stops the request reader, even during a partial frame.
+   Linux also requests SIGTERM on parent death.
 
 ## Mirrored groups of two-pad parts
 

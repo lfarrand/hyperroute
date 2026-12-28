@@ -3,6 +3,7 @@
 #include "kr/cli.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
+#include "kr/worker_protocol.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -10850,16 +10851,14 @@ fs::path job_path(const std::string& path) {
     return std::u8string(path.begin(), path.end());
 }
 
-int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err) {
-    if (!request.result_path) return run_cli_args(request.args, out, err, nullptr);
-    const auto path = job_path(*request.result_path);
+int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
+    const auto path = request.result_path ? job_path(*request.result_path) : fs::path{};
     // A fresh destination cannot replace a board, a prior result, or the
     // request itself. Check again after the CLI publishes its own outputs.
-    if (fs::exists(path)) {
+    if (request.result_path && fs::exists(path)) {
         err << "error: result_path must name a new file\n";
         return kExitUsage;
     }
-    JobResult result;
     result.request_id = request.request_id;
     result.revision = request.revision;
     using namespace std::chrono;
@@ -10868,6 +10867,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err)
     result.elapsed_ms = duration<double, std::milli>(steady_clock::now() - start).count();
     if (result.exit_code != kExitPartial || result.status != JobStatus::Cancelled)
         result.status = job_status(result.exit_code);
+    if (!request.result_path) return result.exit_code;
     if (fs::exists(path)) {
         err << "error: result_path conflicts with a job output\n";
         return kExitUsage;
@@ -10879,6 +10879,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err)
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    if (!args.empty() && args.front() == "worker") return worker::serve(args, out, err);
     const auto it = std::find_if(args.begin(), args.end(), [](const auto& a) { return a == "--job-file"; });
     if (it == args.end()) return run_cli_args(args, out, err, nullptr);
     if (it != args.begin() || args.size() != 2 || args.back().empty() || args.back().starts_with('-')) {
@@ -10893,8 +10894,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
 
-    // working_dir is process-wide. Only the one-shot CLI changes it, never
-    // the GUI process. Restore it for callers that embed run_cli.
+    JobResult result;
+    return worker::execute(request, out, err, result);
+}
+
+int worker::execute(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
+    // Only the CLI process changes directory. Restore it for the next job.
     std::optional<fs::path> original;
     int code = kExitError;
     try {
@@ -10902,7 +10907,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             original = fs::current_path();
             fs::current_path(job_path(*request.working_dir));
         }
-        code = execute_job(request, out, err);
+        code = execute_job(request, out, err, result);
     } catch (const std::exception& e) {
         err << "error: --job-file: " << e.what() << '\n';
     }
