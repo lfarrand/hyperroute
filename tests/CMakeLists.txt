@@ -790,4 +790,5 @@ if(Python3_Interpreter_FOUND)
   # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
   add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
   set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_local_circuit_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_llm.py)
 endif()

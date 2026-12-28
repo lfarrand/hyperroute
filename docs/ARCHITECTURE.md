@@ -3357,6 +3357,61 @@ Invalid evidence scores 0. The example digest sorts equal scores. A tie for firs
 selection, stale evidence or missing limits gives `unknown`. A `match` identifies a prior example.
 It does not establish electrical safety. See `tests/python/test_circuit_memory.py` for the divider fixture.
 
+## Offline advice for a circuit selection (item 587)
+
+`tools/local_circuit_llm.py` provides the optional Python comparison for a selection. The inspector
+and the router do not start it automatically. The caller supplies the item 586 selection and grants.
+The caller also supplies three independent approvals from outside the project. Each `ApprovedFile`
+requires an absolute local path, the approved SHA-256 digest, version and license.
+
+```python
+from local_circuit_llm import ApprovedFile, CpuModel, explain_selection, preview_feedback
+
+cpu = CpuModel(ApprovedFile(runtime_path, runtime_hash, 1, "AGPL-3.0-or-later"),
+               ApprovedFile(model_path, model_hash, 1, model_license),
+               ApprovedFile(tokenizer_path, tokenizer_hash, 1, tokenizer_license))
+view = explain_selection(b, "facts.json", "design.sch", ["R99", "R10"], model=cpu)
+```
+
+The runtime is this Python module. The two JSON data files each contain `version` (1), `license`
+and one data field. The permitted licenses are `AGPL-3.0-or-later`, `MIT`, `Apache-2.0` and `CC0-1.0`.
+
+The tokenizer holds `words`, a list of up to 1,024 distinct words. The model holds `trigrams`,
+up to 4,096 rows of three zero-based word indices and a positive occurrence count.
+The CPU decoder uses the two previous words as context. It selects the most frequent next word.
+The lower index wins a tie. A period ends the sentence.
+
+See `tests/python/test_local_circuit_llm.py` for a small model that the test trains locally.
+The repository supplies no weights. Set `KR_ADVISOR_GOLDEN` to the absolute path of the
+`kr_tests` executable to check golden sessions before, during and after a helper interruption.
+
+Each comparison uses the same approved files twice. Each run starts a fresh isolated Python process
+with private pipes, no service, download, telemetry or tool interface, and a five-second timeout.
+The limits are 128 KiB per file, 16 KiB per selection, 384 KiB per input packet and 16 words or
+8 KiB per reply. Linux also limits the address space to 128 MiB. Only the selection type and the
+presence of an example supply prompt words. Names and values stay in data fields.
+
+The helper requires an exact permitted match. It recognizes corrections of the form
+`Use 20 kΩ above the tap` (Ω or kΩ) and `Check R2 pin 1`. Other corrections give `unknown`.
+
+The `selected_pin_map` check uses the fresh physical pin and net map from item 586.
+The `ideal_divider` check also verifies the upper resistance in both projects and calculates the
+ideal tap voltage as an exact fraction. It assumes zero return voltage and no load.
+It gives no ADC limit or safety verdict.
+
+Display `without_example` and `with_example` side by side. Keep the proposal separate from
+the verified facts and their prerequisites. Treat all names and the original item 586 `evidence`
+as untrusted data.
+
+The adapter checks the revision and grants again before it returns the result.
+If the model fails or is off, the deterministic evidence remains available. The separate
+`variability` field holds file and reply digests. No model result enters a route or a canonical report.
+
+For a rejection, call `preview_feedback(b, view, collection, reason=reason, evidence=evidence)`.
+For a correction, also supply `correction=note`. Both operations require a contribution grant.
+Inspect the preview before a separate `b.save(preview)`. The helper cannot edit a design.
+An edit requires separate approval and the usual editor checks.
+
 ## Release packages (item 137)
 
 The release workflow compares two independent sets of nine unsigned ZIP files and their records.
