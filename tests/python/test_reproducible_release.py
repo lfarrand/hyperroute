@@ -478,7 +478,6 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=src",
             "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build",
             "-Wl,--build-id=none",
-            "-Wl,-no_uuid",
             "-Wl,-oso_prefix,${CMAKE_CURRENT_BINARY_DIR}/",
             "ZERO_AR_DATE=1",
             "/experimental:deterministic",
@@ -489,6 +488,8 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             "/pathmap:${_kr_src_native}=src",
         ):
             self.assertIn(token, text)
+        # Modern macOS arm64 dyld rejects binaries without LC_UUID (SIGABRT / -6).
+        self.assertNotIn("-Wl,-no_uuid", text)
         # Verify prefix-map order for GCC (src before bin) and MSVC (bin before src)
         self.assertLess(
             text.index("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=src"),

@@ -641,8 +641,9 @@ if(KR_REPRODUCIBLE_BUILD)
         set(CMAKE_CXX_ARCHIVE_FINISH "\"${CMAKE_COMMAND}\" -E env ZERO_AR_DATE=1 <CMAKE_RANLIB> <TARGET>")
       endif()
       foreach(_kr_target IN LISTS _kr_repro_bins)
+        # Modern macOS arm64 dyld aborts (-6 / SIGABRT) binaries without LC_UUID, so
+        # keep Apple ld's default deterministic content-hash LC_UUID alongside -oso_prefix.
         target_link_options(${_kr_target} PRIVATE
-          -Wl,-no_uuid
           "-Wl,-oso_prefix,${CMAKE_CURRENT_BINARY_DIR}/"
         )
       endforeach()

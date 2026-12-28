@@ -3072,7 +3072,7 @@ The records describe the build. They have no independent signature.
 
 `CMakeLists.txt` sorts the `docs/troubleshooting/*.md` glob before generating `generated/kr/troubleshooting.inc`, and provides `-DKR_REPRODUCIBLE_BUILD=ON` to remove path, timestamp, and linker metadata differences:
 - Linux (GCC and Clang): `-ffile-prefix-map` for the source and build directories, deterministic `ar qcD` / `ranlib -D` archives, and `-Wl,--build-id=none`.
-- macOS (Apple Clang): `-ffile-prefix-map`, `ZERO_AR_DATE=1` for archive creation, `-Wl,-no_uuid`, and `-Wl,-oso_prefix`.
+- macOS (Apple Clang): `-ffile-prefix-map`, `ZERO_AR_DATE=1` for archive creation, `-Wl,-oso_prefix`, and Apple `ld`'s default content-hash `LC_UUID` (required by macOS arm64 `dyld`).
 - Windows (MSVC): `/experimental:deterministic`, `/pathmap:` for the build and source directories, `/Brepro` on `kr_core` and release executables, `/NOCOFFGRPINFO`, and `/PDBALTPATH:`.
 
 `tools/package_release.py` builds the CLI and KiCad plugin zip archives with sorted POSIX entry paths, fixed Unix modes, empty extra fields, fixed deflate compression level, and UTC timestamps from `SOURCE_DATE_EPOCH`. `tools/check_reproducible.py` compares two binaries or artifact folders bit for bit and reports the first differing ELF, PE, Mach-O, or ZIP location. `.github/workflows/release.yml` builds every platform twice on independent runners with different source and build paths and fails in `verify` before publishing if any archive differs.

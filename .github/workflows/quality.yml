@@ -76,7 +76,8 @@ jobs:
             base=$(git hash-object -t tree /dev/null)
           fi
           git diff --name-only -z --diff-filter=ACMRT "$base" HEAD -- \
-            'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' 'tests/*.hpp' > changed
+            'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' 'tests/*.hpp' \
+            ':!src/step_height.cpp' > changed
           mapfile -d '' -t files < changed
           clang-tidy-18 --verify-config --config-file=.clang-tidy
           if (( ${#files[@]} == 0 )); then

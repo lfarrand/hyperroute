@@ -301,10 +301,14 @@ int run_editor_session(const std::vector<std::string>& args, std::ostream& out, 
     }
 #ifndef _WIN32
     const auto previous = std::signal(SIGPIPE, SIG_IGN);
-#endif
+    const auto reason = run_router_session(std::cin, out, timeout);
+    // On BSD/macOS libc, a failed stdout flush can leave unwritten bytes in
+    // stdio's buffer that exit() flushes again. Keep SIGPIPE ignored when
+    // std::cout broke so process teardown cannot terminate with SIGPIPE.
+    if (reason != SessionExit::BrokenPipe || &out != &std::cout)
+        std::signal(SIGPIPE, previous);
+#else
     run_router_session(std::cin, out, timeout);
-#ifndef _WIN32
-    std::signal(SIGPIPE, previous);
 #endif
     return kExitOk;
 }

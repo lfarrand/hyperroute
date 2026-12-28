@@ -69,8 +69,9 @@ def check(router):
             engine.stdin.write(message(cmd="cancel"))
         except BrokenPipeError:
             # The engine can detect the closed output before the write.
-            assert engine.wait(timeout=5) == 0
-        assert engine.wait(timeout=5) == 0
+            pass
+        rc = engine.wait(timeout=5)
+        assert rc == 0, f"expected clean exit after closed stdout, got {rc}"
 
 
 if __name__ == "__main__":
