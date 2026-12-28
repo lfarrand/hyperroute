@@ -1655,3 +1655,63 @@ TEST_CASE("Direct surface routes require matching project files and legal track 
     run(false, kExitOk, "");
     fs::remove_all(dir);
 }
+
+TEST_CASE("531 Insulation measures board and footprint drawings on the correct face", "[insulation]") {
+    for (const auto& drawing : std::vector<std::string>{
+             R"((gr_line (start 10 10) (end 14 10) (stroke (width 1) (type solid)) (layer "F.Cu") (net 1)))",
+             R"((gr_rect (start 12 9) (end 14 11) (width 1) (fill none) (layer "F.Cu") (net "HV1")))",
+             R"((gr_poly (pts (xy 12 9) (xy 14.5 10) (xy 12 11)) (width 0) (fill yes) (layer "F.Cu") (net 1)))",
+             R"((gr_arc (start 10 14) (mid 14 10) (end 10 6) (width 1) (layer "F.Cu") (net 1)))",
+             pad(R"((fp_line (start 0 0) (end 0 4) (width 1) (layer "F.Cu") (net 1)))", "10 10 90"),
+             pad(R"((fp_poly (pts (xy 1 2) (xy 0 4.5) (xy -1 2)) (fill solid) (layer "F.Cu") (net 1)))", "10 10 90"),
+             pad(R"((fp_rect (start -1 2) (end 1 4.5) (width 0) (fill yes) (layer "F.Cu") (net 1)))", "10 10 90"),
+             pad(R"((fp_arc (start -4 0) (mid 0 4) (end 4 0) (width 1) (layer "F.Cu") (net 1)))", "10 10 90")}) {
+        CAPTURE(drawing);
+        const auto row = check(drawing);
+        REQUIRE(row.air_distance_mm);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.air_distance_mm - 4.5) < 0.001);
+        CHECK(std::abs(*row.surface_distance_mm - 4.5) < 0.001);
+        CHECK(row.result == InsulationResult::Fail);
+    }
+    CHECK(check(R"((gr_line (start 30 30) (end 31 30) (width 1) (layer "B.Cu")))").result == InsulationResult::Pass);
+    const auto named = check(R"((gr_line (start 10 10) (end 14 10) (width 1) (layer "F.Cu") (net "BUS")))",
+                             spec(record(fields + distances), R"("HV":["BUS"],"LV":["LV"])"));
+    CHECK(named.air_distance_mm == 4.5);
+    CHECK(named.result == InsulationResult::Fail);
+    const auto floating = check(R"((gr_line (start 13 10) (end 17 10) (width 1) (layer "F.Cu")))");
+    CHECK(floating.lower_bound_mm == 3);
+    CHECK(floating.result == InsulationResult::Unknown);
+}
+
+TEST_CASE("531 Insulation measures the cut corner and the wide end after rotation", "[insulation]") {
+    auto gap = [](const std::string& shape, const std::string& angle, const std::string& data, double expected) {
+        const auto row = check(pad("(pad \"1\" smd " + shape + " (at 0 0 " + angle +
+                                   ") (size 2 2) (layers \"F.Cu\") (net 1 \"HV1\") " + data + ")"));
+        REQUIRE(row.air_distance_mm);
+        REQUIRE(row.surface_distance_mm);
+        CHECK(std::abs(*row.air_distance_mm - expected) < 1e-6);
+        CHECK(std::abs(*row.surface_distance_mm - expected) < 1e-6);
+    };
+    const std::string cut = "(chamfer_ratio 0.25) (chamfer bottom_right)";
+    gap("roundrect", "45", "(roundrect_rratio 0.1) " + cut, 4 - 1.5 / std::sqrt(2.0));
+    gap("chamfered", "45", cut, 4 - 1.5 / std::sqrt(2.0));
+    gap("roundrect", "-45", "(roundrect_rratio 0.1) " + cut, 4 - 0.8 * std::sqrt(2.0) - 0.2);
+    gap("trapezoid", "90", "(rect_delta 0.8 0)", 2.6);
+    gap("trapezoid", "0", "(rect_delta 0 -0.6)", 2.7);
+}
+
+TEST_CASE("531 Insulation does not infer missing copper geometry", "[insulation]") {
+    for (const auto& extra : std::vector<std::string>{
+             R"((gr_arc (start 1 1) (mid 2 2) (end 3 3) (width 1) (layer "F.Cu")))",
+             R"((gr_line (start 1 1) (end 2 2) (width -1) (layer "F.Cu")))",
+             R"((gr_line (start 1 1) (end 2 2) (width 1) (layer "F.Cu") (net 97)))",
+             R"((gr_poly (pts (xy 1 1) (xy 2 2)) (width 0) (fill yes) (layer "F.Cu")))",
+             pad(R"((pad "1" smd trapezoid (at 0 0) (size 1 1) (layers "F.Cu") (rect_delta 2 0)))", "30 30"),
+             pad(R"((pad "1" smd roundrect (at 0 0) (size 1 1) (layers "F.Cu") (chamfer top_left)))", "30 30"),
+             pad(R"((pad "1" smd chamfered (at 0 0) (size 1 1) (layers "F.Cu") (chamfer_ratio 1) (chamfer top_left)))", "30 30"),
+             pad(R"((pad "1" smd chamfered (at 0 0) (size 1 1) (layers "F.Cu") (chamfer_ratio .2) (chamfer bad)))", "30 30")}) {
+        CAPTURE(extra);
+        check_unknown(check(extra), InsulationFindingKind::NotMeasured, "cannot measure");
+    }
+}

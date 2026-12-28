@@ -376,6 +376,59 @@ bool finite(const Shape& shape) {
     return std::isfinite(sum);
 }
 
+bool supported_drawing(const KiCadSExpr& item) {
+    const std::string_view head = item.head();
+    if (!head.starts_with("gr_") && !head.starts_with("fp_")) return false;
+    const auto kind = head.substr(3);
+    return kind == "line" || kind == "rect" || kind == "poly" || kind == "arc";
+}
+
+// Straight chamfers replace only the selected corners. A disk at each remaining
+// round corner completes the polygon between the tangent points.
+std::vector<Shape> shaped_pad(const KiCadPad& pad, const KiCadSExpr& node) {
+    if (node.find("padstack") || !has_point(&node, "size") || !(pad.size_um.x > 0 && pad.size_um.y > 0))
+        return {};
+    if (pad.pad_shape == "trapezoid") {
+        if (!has_point(&node, "rect_delta") || node.find("chamfer")) return {};
+        const auto& delta = *node.find("rect_delta");
+        const double dx = delta.number_at(1) * 1000, dy = delta.number_at(2) * 1000;
+        if (std::abs(dx) >= pad.size_um.y || std::abs(dy) >= pad.size_um.x || (dx != 0 && dy != 0)) return {};
+        return {detail::trapezoid_pad_shape(pad, &node)};
+    }
+
+    const auto* corners = node.find("chamfer");
+    const auto* ratio = node.find("chamfer_ratio");
+    const auto* round = node.find("roundrect_rratio");
+    if (!corners || corners->size() < 2 || !has_number(ratio, 1) ||
+        (round && !has_number(round, 1))) return {};
+    const double side = std::min(pad.size_um.x, pad.size_um.y);
+    const double cut = side * ratio->number_at(1);
+    const double radius = round ? side * round->number_at(1) : 0;
+    if (!(cut > 0 && cut <= side / 2 && radius >= 0 && radius <= side / 2)) return {};
+    std::set<std::string> selected;
+    for (std::size_t i = 1; i < corners->size(); ++i) selected.insert(corners->items[i].atom);
+    const double x = pad.size_um.x / 2, y = pad.size_um.y / 2;
+    const auto world = [&](Vec2 p) { return pad.position_um + rotate(p + pad.drill_offset_um, -pad.rotation_deg); };
+    std::vector<Shape> shapes;
+    std::vector<Vec2> polygon;
+    auto corner = [&](const char* name, Vec2 p, Vec2 before, Vec2 after) {
+        const bool bevel = selected.erase(name) != 0;
+        const double inset = bevel ? cut : radius;
+        polygon.push_back(world(p + before * inset));
+        if (inset > 0) polygon.push_back(world(p + after * inset));
+        if (!bevel && radius > 0)
+            shapes.push_back(Shape::circle(world(p + (before + after) * radius), radius));
+    };
+    corner("top_left", {-x, -y}, {0, 1}, {1, 0});
+    corner("top_right", {x, -y}, {-1, 0}, {0, 1});
+    corner("bottom_right", {x, y}, {0, -1}, {-1, 0});
+    corner("bottom_left", {-x, y}, {1, 0}, {0, -1});
+    // A full disk must not project past an adjacent chamfer.
+    if (!selected.empty() || (!shapes.empty() && radius * std::sqrt(2.0) > side - cut)) return {};
+    shapes.push_back(Shape::polygon(std::move(polygon)));
+    return shapes;
+}
+
 class CopperMap {
 public:
     CopperMap(const KiCadPcb& pcb, const std::vector<std::string>& domains, std::map<std::string, std::size_t> owner)
@@ -414,11 +467,10 @@ public:
             else skip(via, label);
         }
         read_zones(pcb);
-        // This check measures no drawings. An unknown record on a copper layer is thus not measured.
         for (const auto& item : pcb.root.items)
             if (!is_one_of(item, {"segment", "arc", "via", "zone", "footprint", "module", "generated"}) &&
                 on_copper(item))
-                skip_drawing(item.head());
+                read_drawing(pcb, item, nullptr);
         const auto* setup = pcb.root.find("setup");
         const auto* stackup = setup ? setup->find("stackup") : nullptr;
         const auto* plating = stackup ? stackup->find("edge_plating") : nullptr;
@@ -484,7 +536,9 @@ private:
         const auto hole = pad_hole(pad, node);
         if (!placed || !has_placement(node) || (plated && !hole)) return skip(pad, label);
         if (bare_hole(pad, hole)) return;
-        auto shapes = detail::checked_pad_copper(pad, node);
+        const bool shaped = pad.pad_shape == "trapezoid" || pad.pad_shape == "chamfered" ||
+                            (pad.pad_shape == "roundrect" && node && node->find("chamfer"));
+        auto shapes = shaped && node ? shaped_pad(pad, *node) : detail::checked_pad_copper(pad, node);
         if (plated && !shapes.empty() &&
             (pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0 || hole->size_um.x > pad.size_um.x ||
              hole->size_um.y > pad.size_um.y)) {
@@ -496,6 +550,56 @@ private:
             shapes.push_back(barrel.copper_shape_world());
         }
         add(pad, std::move(shapes), pad.copper_layers, label);
+    }
+
+    void read_drawing(const KiCadPcb& pcb, const KiCadSExpr& item, const KiCadFootprint* fp) {
+        const auto label = item.head() + (fp ? " of " + fp->reference : "");
+        const auto* layer = item.find("layer");
+        const auto* stroke = item.find("stroke");
+        const auto* width = (stroke ? stroke : &item)->find("width");
+        if (!supported_drawing(item) || !layer || layer->size() != 2 || layer->items[1].is_list ||
+            (fp && !has_placement(board_record(pcb, fp->top_level_index))) ||
+            (width && (!has_number(width, 1) || width->number_at(1) < 0))) return skip_drawing(label);
+        const auto& name = layer->atom_at(1);
+        const auto layers = name == "*.Cu" ? pcb.copper_layer_names() :
+                            name == "F&B.Cu" ? std::vector<std::string>{"F.Cu", "B.Cu"} :
+                                               std::vector<std::string>{name};
+        if (layers.empty() || !name.ends_with(".Cu")) return skip_drawing(label);
+
+        KiCadArc drawing;
+        if (const auto* net = item.find("net")) {
+            if (net->size() < 2 || net->items[1].is_list) return skip_drawing(label);
+            if (net->items[1].quoted) drawing.net_name = net->atom_at(1);
+            else {
+                const auto& id = net->atom_at(1);
+                const auto [end, error] = std::from_chars(id.data(), id.data() + id.size(), drawing.net_id);
+                if (error != std::errc{} || end != id.data() + id.size() || drawing.net_id < 0)
+                    return skip_drawing(label);
+                if (const auto* found = pcb.find_net_by_id(drawing.net_id)) drawing.net_name = found->name;
+            }
+        }
+        std::vector<Shape> shapes;
+        if (item.head().ends_with("_arc")) {
+            const auto* type = stroke ? stroke->find("type") : nullptr;
+            const bool solid = !type || (type->size() == 2 && (type->atom_at(1) == "solid" ||
+                                                                type->atom_at(1) == "default"));
+            if (!solid || !width || width->number_at(1) <= 0 || !has_point(&item, "start") ||
+                !has_point(&item, "mid") || !has_point(&item, "end")) return skip_drawing(label);
+            auto point = [&](const char* key) {
+                const auto& field = *item.find(key);
+                const Vec2 p{field.number_at(1) * 1000, field.number_at(2) * 1000};
+                return fp ? fp->position_um + rotate(p, -fp->rotation_deg) : p;
+            };
+            drawing.start_um = point("start");
+            drawing.mid_um = point("mid");
+            drawing.end_um = point("end");
+            drawing.width_um = width->number_at(1) * 1000;
+            const double turn = cross(drawing.mid_um - drawing.start_um, drawing.end_um - drawing.mid_um);
+            if (!std::isfinite(turn) || turn == 0) return skip_drawing(label);
+            for (const auto& c : drawing.chords(true))
+                shapes.push_back(Shape::capsule(c.start_um, c.end_um, c.width_um / 2));
+        } else if (!detail::copper_graphic_shapes(item, fp, shapes)) return skip_drawing(label);
+        add(drawing, std::move(shapes), layers, label);
     }
 
     void read_footprints(const KiCadPcb& pcb) {
@@ -514,7 +618,7 @@ private:
             if (!node) continue;
             for (const auto& item : node->items) {
                 const bool other = is_one_of(item, {"pad", "stackup"}) || (item.head() == "zone" && item.find("keepout"));
-                if (!other && on_copper(item) && !hidden(item)) skip_drawing(item.head() + " of " + fp.reference);
+                if (!other && on_copper(item) && !hidden(item)) read_drawing(pcb, item, &fp);
             }
         }
     }
@@ -791,16 +895,32 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
     const std::size_t count = spec.domains.size();
     std::map<std::string, std::size_t> owner;
     std::vector<DomainFaults> faults(count);
+    // KiCad 10 can name a net only on a drawing. Keep the board reader and
+    // the router's net list unchanged.
+    std::set<std::string> board_nets;
+    for (const auto& net : pcb.nets)
+        if (!net.name.empty()) board_nets.insert(net.name);
+    const auto add_net = [&](const KiCadSExpr& item) {
+        if (!supported_drawing(item) || !on_copper(item)) return;
+        const auto* net = item.find("net");
+        if (net && net->size() == 2 && net->items[1].quoted && !net->items[1].atom.empty())
+            board_nets.insert(net->items[1].atom);
+    };
+    for (const auto& item : pcb.root.items) {
+        add_net(item);
+        if (item.head() == "footprint" || item.head() == "module")
+            for (const auto& child : item.items) add_net(child);
+    }
     std::vector<std::string> names;
     for (std::size_t d = 0; d < count; ++d) {
         const auto& domain = spec.domains[d];
         std::set<std::string> nets;
         for (const auto& pattern : domain.nets) {
             bool found = false;
-            for (const auto& net : pcb.nets) {
-                if (net.name.empty() || (net.name != pattern && !glob_match(pattern, net.name, true))) continue;
+            for (const auto& net : board_nets) {
+                if (net != pattern && !glob_match(pattern, net, true)) continue;
                 found = true;
-                nets.insert(net.name);
+                nets.insert(net);
             }
             if (!found) faults[d].missing.push_back("No net matches '" + pattern + "' in domain " + domain.name + ".");
         }

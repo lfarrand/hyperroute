@@ -25,6 +25,50 @@
 
 namespace kr {
 
+void detail::GerberBoxIndex::build(std::size_t begin, std::size_t end) {
+    Box bounds;
+    for (auto i = begin; i < end; ++i) bounds.add(entries_[i].box);
+    const auto node = nodes_.size();
+    nodes_.push_back({bounds, begin, end, 0});
+    if (end - begin <= 8) return;
+    const bool x = bounds.x1 - bounds.x0 >= bounds.y1 - bounds.y0;
+    const auto middle = begin + (end - begin) / 2;
+    const auto center = [x](const Box& b) { return x ? b.x0 + b.x1 : b.y0 + b.y1; };
+    std::nth_element(entries_.begin() + static_cast<std::ptrdiff_t>(begin),
+                     entries_.begin() + static_cast<std::ptrdiff_t>(middle),
+                     entries_.begin() + static_cast<std::ptrdiff_t>(end), [&](const Entry& a, const Entry& b) {
+        const auto ca = center(a.box), cb = center(b.box);
+        return ca == cb ? a.id < b.id : ca < cb;
+    });
+    build(begin, middle);
+    nodes_[node].right = nodes_.size();
+    build(middle, end);
+}
+
+std::vector<std::size_t> detail::GerberBoxIndex::query(const Box& box, double margin, std::size_t first,
+                                                       std::size_t* tested) const {
+    std::vector<std::size_t> hits;
+    const auto overlaps = [&](const Box& b) {
+        return b.x0 <= box.x1 + margin && box.x0 <= b.x1 + margin &&
+               b.y0 <= box.y1 + margin && box.y0 <= b.y1 + margin;
+    };
+    auto visit = [&](auto& self, std::size_t i) -> void {
+        const auto& node = nodes_[i];
+        if (!overlaps(node.box)) return;
+        if (node.right) {
+            self(self, i + 1);
+            self(self, node.right);
+            return;
+        }
+        if (tested) *tested += node.end - node.begin;
+        for (auto j = node.begin; j < node.end; ++j)
+            if (entries_[j].id >= first && overlaps(entries_[j].box)) hits.push_back(entries_[j].id);
+    };
+    if (!nodes_.empty() && !box.empty()) visit(visit, 0);
+    std::sort(hits.begin(), hits.end());
+    return hits;
+}
+
 Shape GerberHole::shape() const {
     const double r = diameter_um * 0.5;
     if (is_slot && norm(end_um - start_um) > kZeroGap) return Shape::capsule(start_um, end_um, r);
@@ -517,6 +561,7 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
     std::vector<RawSeg> raw_segs;
     auto push_ring = [&](const std::vector<Vec2>& ring) {
         const std::size_t n = ring.size();
+        budget.expand(n, 1);
         for (std::size_t i = 0; i < n; ++i) {
             const Vec2 a = ring[i];
             const Vec2 b = ring[(i + 1) % n];
@@ -532,7 +577,6 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         for (const auto& h : op.holes) push_ring(h);
     }
     if (raw_segs.empty()) return {};
-    budget.expand(raw_segs.size(), 1);
 
     const std::size_t ns = raw_segs.size();
     std::vector<std::vector<double>> splits(ns);
@@ -541,8 +585,8 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         splits[i].push_back(1.0);
     }
 
-    // Compute all pairwise segment intersections, T-junctions, and collinear overlaps
-    // using a deterministic X-sweep over segment bounding boxes.
+    // Keep the X-sweep order for intersections, T-junctions and overlaps.
+    // Query only the segments whose boxes overlap on both axes.
     std::vector<std::size_t> seg_order(ns);
     std::iota(seg_order.begin(), seg_order.end(), 0);
     std::sort(seg_order.begin(), seg_order.end(), [&](std::size_t a, std::size_t b) {
@@ -551,6 +595,7 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
     });
     std::size_t extra_splits = 0;
     std::size_t pair_checks = 0;
+    const detail::GerberBoxIndex segments(ns, [&](auto i) { return raw_segs[seg_order[i]].bbox; });
     for (std::size_t oi = 0; oi < ns; ++oi) {
         const std::size_t i = seg_order[oi];
         const Vec2 a = raw_segs[i].a;
@@ -558,17 +603,12 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         const Vec2 ab = b - a;
         const double len_ab = norm(ab);
         const double len_ab2 = dot(ab, ab);
-        const double max_x = raw_segs[i].bbox.x1 + kWeldEpsUm;
-        for (std::size_t oj = oi + 1; oj < ns; ++oj) {
+        for (const auto oj : segments.query(raw_segs[i].bbox, kWeldEpsUm, oi + 1)) {
             const std::size_t j = seg_order[oj];
-            if (raw_segs[j].bbox.x0 > max_x) break;
             if (++pair_checks >= 4096) {
                 budget.expand(1, 1);
                 pair_checks = 0;
             }
-            if (raw_segs[i].bbox.y1 + kWeldEpsUm < raw_segs[j].bbox.y0 ||
-                raw_segs[j].bbox.y1 + kWeldEpsUm < raw_segs[i].bbox.y0)
-                continue;
             const Vec2 c = raw_segs[j].a;
             const Vec2 d = raw_segs[j].b;
             const Vec2 cd = d - c;
@@ -782,11 +822,14 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         return outer.x0 <= inner.x0 + eps && outer.x1 >= inner.x1 - eps && outer.y0 <= inner.y0 + eps &&
                outer.y1 >= inner.y1 - eps;
     };
+    const detail::GerberBoxIndex face_boxes(faces.size(), [&](auto i) {
+        return cycles[static_cast<std::size_t>(faces[i].outer_cycle)].bbox;
+    });
     for (std::size_t c = 0; c < cycles.size(); ++c) {
         if (cycles[c].area >= -kAreaEpsUm2) continue;
         int best_face = -1;
         double best_area = 1e300;
-        for (std::size_t f = 0; f < faces.size(); ++f) {
+        for (const auto f : face_boxes.query(cycles[c].bbox, kWeldEpsUm)) {
             const Cycle& oc = cycles[static_cast<std::size_t>(faces[f].outer_cycle)];
             if (oc.area <= -cycles[c].area + kAreaEpsUm2) continue;
             if (oc.area >= best_area) continue;
@@ -802,6 +845,7 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         }
     }
 
+    const detail::GerberBoxIndex operations(ops.size(), [&](auto i) { return ops[i].bbox; });
     // Evaluate ordered Gerber polarity at a strictly interior probe point of each bounded face.
     for (auto& f : faces) {
         std::vector<std::vector<Vec2>> hole_rings;
@@ -813,7 +857,9 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         bool is_dark = false;
         int last_clear_idx = -1;
         std::vector<std::pair<int, int>> dark_hits;  // (order_idx, source_op_index)
-        for (int k = 0; k < static_cast<int>(ops.size()); ++k) {
+        const Box probe{f.probe.x, f.probe.y, f.probe.x, f.probe.y};
+        for (const auto index : operations.query(probe, kWeldEpsUm)) {
+            const int k = static_cast<int>(index);
             if (point_in_poly_op(f.probe, ops[static_cast<std::size_t>(k)])) {
                 if (ops[static_cast<std::size_t>(k)].polarity == GerberPolarity::Dark) {
                     is_dark = true;
@@ -923,10 +969,11 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         outer_areas.push_back(o.area);
         result.push_back(std::move(isl));
     }
+    const detail::GerberBoxIndex outer_boxes(result.size(), [&](auto i) { return result[i].bbox; });
     for (auto& h : holes) {
         int best_isl = -1;
         double best_area = 1e300;
-        for (std::size_t i = 0; i < result.size(); ++i) {
+        for (const auto i : outer_boxes.query(h.bbox, kWeldEpsUm)) {
             const double oa = outer_areas[i];
             if (oa <= -h.area + kAreaEpsUm2) continue;
             if (oa >= best_area) continue;
@@ -943,18 +990,24 @@ std::vector<IslandResult> compute_surviving_islands_cluster(const std::vector<Po
         }
     }
 
+    std::vector<detail::GerberBoxIndex> hole_boxes;
+    hole_boxes.reserve(hole_bboxes.size());
+    for (const auto& boxes : hole_bboxes)
+        hole_boxes.emplace_back(boxes.size(), [&](auto i) { return boxes[i]; });
+
     // Attach surviving source op indices from each dark face to its containing island.
     for (const auto& f : faces) {
         if (!f.dark || !f.has_probe || f.surviving_ops.empty()) continue;
         int best_isl = -1;
         double best_area = 1e300;
-        for (std::size_t i = 0; i < result.size(); ++i) {
+        const Box probe{f.probe.x, f.probe.y, f.probe.x, f.probe.y};
+        for (const auto i : outer_boxes.query(probe, kWeldEpsUm)) {
             if (result[i].area >= best_area) continue;
             if (!result[i].bbox.inflated(kWeldEpsUm).contains(f.probe)) continue;
             if (!point_in_polygon(f.probe, result[i].outer)) continue;
             bool in_hole = false;
             const auto& hbs = hole_bboxes[i];
-            for (std::size_t hi = 0; hi < result[i].holes.size(); ++hi) {
+            for (const auto hi : hole_boxes[i].query(probe, kWeldEpsUm)) {
                 if (!hbs[hi].inflated(kWeldEpsUm).contains(f.probe)) continue;
                 if (point_in_polygon(f.probe, result[i].holes[hi])) {
                     in_hole = true;
@@ -1116,12 +1169,11 @@ std::vector<IslandResult> compute_surviving_islands(const std::vector<PolyOp>& o
         if (ops[a].bbox.x0 != ops[b].bbox.x0) return ops[a].bbox.x0 < ops[b].bbox.x0;
         return a < b;
     });
+    const detail::GerberBoxIndex boxes(n, [&](auto i) { return ops[order[i]].bbox; });
     for (std::size_t oi = 0; oi < n; ++oi) {
         const std::size_t i = order[oi];
-        const double max_x = ops[i].bbox.x1 + kWeldEpsUm;
-        for (std::size_t oj = oi + 1; oj < n; ++oj) {
+        for (const auto oj : boxes.query(ops[i].bbox, kWeldEpsUm, oi + 1)) {
             const std::size_t j = order[oj];
-            if (ops[j].bbox.x0 > max_x) break;
             if (find(find, static_cast<int>(i)) == find(find, static_cast<int>(j))) continue;
             if (poly_ops_touch(ops[i], ops[j])) unite(static_cast<int>(i), static_cast<int>(j));
         }
@@ -3056,7 +3108,9 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                     ++end;
                 double dia = 0.0;
                 if (!parse_decimal_um(up.substr(cpos + 1, end - cpos - 1), unit_um, dia) || dia <= 0.0)
-                    throw std::invalid_argument("input.spans: invalid Excellon tool diameter");
+                    throw std::invalid_argument("input.spans: invalid Excellon tool diameter in " + out.path +
+                                                " (" + up.substr(0, end) + "). Supply a positive drill diameter"
+                                                " at the exported precision.");
                 tool_dia_um[tid] = dia;
                 if (!in_header) {
                     finalize_active_cut();
@@ -3575,7 +3629,7 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
     double coarsest_precision_um = 0.0;
     std::vector<GerberProfileSegment> all_profile_segs;
     std::vector<std::vector<Vec2>> all_profile_regs;
-    std::map<int, GerberLayerData> copper_by_index;
+    std::map<int, std::size_t> copper_by_index;
 
     for (const auto& mf : res.job.files) {
         auto it_file = pkg.files.find(mf.path);
@@ -3689,7 +3743,7 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                 all_profile_regs.insert(all_profile_regs.end(), ld.profile_regions.begin(), ld.profile_regions.end());
             }
             if (mf.role == GerberFileRole::Copper && ld.copper_index >= 0) {
-                copper_by_index[ld.copper_index] = ld;
+                copper_by_index[ld.copper_index] = res.layers.size();
             }
             res.layers.push_back(std::move(ld));
         }
@@ -3769,18 +3823,21 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
         for (const auto& c : dd.cuts) res.drill_cuts.push_back(c);
     }
 
-    // Compute exact surviving dark-minus-clear copper islands on each copper layer.
+    // Temporary edges and splits die with the layer. Bound this workspace by
+    // the remaining package allowance and charge retained vertices (including
+    // unconnected flashes) to the package. No layer can reset the input cap.
     int next_island_id = 0;
     for (int li = 0; li < copper_count; ++li) {
         auto it_cl = copper_by_index.find(li);
         if (it_cl == copper_by_index.end()) continue;
-        const GerberLayerData& ld = it_cl->second;
+        const GerberLayerData& ld = res.layers[it_cl->second];
         if (ld.file_polarity_negative && res.profile_outlines_um.empty()) {
             facts.states[F::Geometry] = S::Unsupported;
             add_issue(F::Geometry, S::Unsupported, ld.path, "Negative polarity layer requires a valid board profile");
             continue;
         }
         std::vector<PolyOp> poly_ops;
+        InputBudget polygons = budget;
         if (ld.file_polarity_negative && !res.profile_outlines_um.empty()) {
             PolyOp base;
             base.polarity = GerberPolarity::Dark;
@@ -3797,12 +3854,19 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                               ? (op.polarity == GerberPolarity::Dark ? GerberPolarity::Clear : GerberPolarity::Dark)
                               : op.polarity;
             if (!shape_to_poly_rings(op.shape, po.outer, po.holes)) continue;
+            polygons.expand(po.outer.size(), 1);
+            for (const auto& ring : po.holes) polygons.expand(ring.size(), 1);
             po.bbox = ring_bbox(po.outer);
             po.source_op_index = oi;
             poly_ops.push_back(std::move(po));
         }
 
-        auto layer_islands = compute_surviving_islands(poly_ops, budget);
+        InputBudget workspace = budget;
+        auto layer_islands = compute_surviving_islands(poly_ops, workspace);
+        for (const auto& island : layer_islands) {
+            budget.expand(island.outer.size(), 1);
+            for (const auto& ring : island.holes) budget.expand(ring.size(), 1);
+        }
         // Canonical sort of islands within a layer.
         std::sort(layer_islands.begin(), layer_islands.end(), [](const IslandResult& a, const IslandResult& b) {
             if (std::fabs(a.bbox.x0 - b.bbox.x0) > kWeldEpsUm) return a.bbox.x0 < b.bbox.x0;
@@ -3857,14 +3921,14 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
     island_shapes.reserve(res.islands.size());
     for (const auto& isl : res.islands) island_shapes.push_back(isl.to_shape());
 
-    std::vector<bool> hole_registration_ok(res.holes.size(), true);
+    const detail::GerberBoxIndex island_boxes(res.islands.size(), [&](auto i) { return res.islands[i].bbox_um; });
+    std::vector<std::vector<int>> hole_touched_islands(res.holes.size());
     for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
         const auto& h = res.holes[hi];
         if (!res.profile_outlines_um.empty()) {
             if (!point_in_profile(h.start_um, res.profile_outlines_um, res.profile_cutouts_um, reg_tol_um) ||
                 (h.is_slot &&
                  !point_in_profile(h.end_um, res.profile_outlines_um, res.profile_cutouts_um, reg_tol_um))) {
-                hole_registration_ok[hi] = false;
                 registration_ok = false;
                 facts.states[F::Spans] = S::Unknown;
                 add_issue(F::Spans, S::Unknown, h.source_file,
@@ -3875,15 +3939,16 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
         if (h.plating == GerberDrillPlating::Plated && h.span_from >= 0 && h.span_to >= h.span_from) {
             const Box hbox = h.shape().bbox();
             std::set<int> touched_layers;
-            for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
+            for (const auto ii : island_boxes.query(hbox, kZeroGap)) {
                 const auto& isl = res.islands[ii];
                 if (isl.layer_index < h.span_from || isl.layer_index > h.span_to) continue;
-                if (hole_touches_island_exact(h, hbox, isl))
+                if (hole_touches_island_exact(h, hbox, isl)) {
                     touched_layers.insert(isl.layer_index);
+                    hole_touched_islands[hi].push_back(static_cast<int>(ii));
+                }
             }
             const std::size_t min_layers = (h.span_to > h.span_from) ? 2u : 1u;
             if (touched_layers.size() < min_layers) {
-                hole_registration_ok[hi] = false;
                 registration_ok = false;
                 facts.states[F::Spans] = S::Unknown;
                 add_issue(F::Spans, S::Unknown, h.source_file,
@@ -3909,7 +3974,7 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
 
     // Same-layer touching islands (e.g. pinch-vertex contact).
     for (std::size_t i = 0; i < ni; ++i) {
-        for (std::size_t j = i + 1; j < ni; ++j) {
+        for (const auto j : island_boxes.query(res.islands[i].bbox_um, kZeroGap, i + 1)) {
             if (res.islands[i].layer_index != res.islands[j].layer_index) continue;
             if (dsu_find(dsu_find, static_cast<int>(i)) == dsu_find(dsu_find, static_cast<int>(j))) continue;
             if (islands_touch_exact(res.islands[i], res.islands[j]))
@@ -3917,22 +3982,14 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
         }
     }
 
-    // Cross-layer joins via plated drills/slots ONLY when registration passed.
-    std::vector<std::vector<int>> hole_touched_islands(res.holes.size());
+    // Reuse registration contacts only after every drill has registered.
+    std::map<int, std::vector<int>> group_holes;
     if (registration_ok) {
+        for (const auto& hits : hole_touched_islands)
+            for (std::size_t k = 1; k < hits.size(); ++k) dsu_unite(hits[0], hits[k]);
         for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
-            const auto& h = res.holes[hi];
-            if (!hole_registration_ok[hi] || h.plating != GerberDrillPlating::Plated) continue;
-            if (h.span_from < 0 || h.span_to < h.span_from) continue;
-            const Box hbox = h.shape().bbox();
-            for (std::size_t ii = 0; ii < ni; ++ii) {
-                const auto& isl = res.islands[ii];
-                if (isl.layer_index < h.span_from || isl.layer_index > h.span_to) continue;
-                if (hole_touches_island_exact(h, hbox, isl))
-                    hole_touched_islands[hi].push_back(static_cast<int>(ii));
-            }
-            for (std::size_t k = 1; k < hole_touched_islands[hi].size(); ++k)
-                dsu_unite(hole_touched_islands[hi][0], hole_touched_islands[hi][k]);
+            const auto& hits = hole_touched_islands[hi];
+            if (!hits.empty()) group_holes[dsu_find(dsu_find, hits.front())].push_back(static_cast<int>(hi));
         }
     }
 
@@ -3955,15 +4012,12 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
             comps.insert(isl.observed_components.begin(), isl.observed_components.end());
             pins.insert(isl.observed_pins.begin(), isl.observed_pins.end());
         }
-        for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
-            if (hole_touched_islands[hi].empty()) continue;
-            if (dsu_find(dsu_find, hole_touched_islands[hi][0]) == root) {
-                grp.hole_indices.push_back(static_cast<int>(hi));
-                const auto& h = res.holes[hi];
-                if (!h.net_attr.empty() && h.net_attr != "N/C") nets.insert(h.net_attr);
-                if (!h.component_attr.empty()) comps.insert(h.component_attr);
-                if (!h.pin_attr.empty()) pins.insert(h.pin_attr);
-            }
+        if (auto it = group_holes.find(root); it != group_holes.end()) grp.hole_indices = std::move(it->second);
+        for (const int hi : grp.hole_indices) {
+            const auto& h = res.holes[static_cast<std::size_t>(hi)];
+            if (!h.net_attr.empty() && h.net_attr != "N/C") nets.insert(h.net_attr);
+            if (!h.component_attr.empty()) comps.insert(h.component_attr);
+            if (!h.pin_attr.empty()) pins.insert(h.pin_attr);
         }
         grp.layer_indices.assign(layers_set.begin(), layers_set.end());
         grp.observed_nets.assign(nets.begin(), nets.end());
@@ -4507,13 +4561,14 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
 
     const std::size_t ni = res.islands.size();
 
+    const detail::GerberBoxIndex island_boxes(ni, [&](auto i) { return res.islands[i].bbox_um; });
     out.hole_touched_islands.assign(res.holes.size(), {});
     for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
         const auto& h = res.holes[hi];
         if (h.plating != GerberDrillPlating::Plated) continue;
         if (h.span_from < 0 || h.span_to < h.span_from) continue;
         const Box hbox = h.shape().bbox();
-        for (std::size_t ii = 0; ii < ni; ++ii) {
+        for (const auto ii : island_boxes.query(hbox, kZeroGap)) {
             const auto& isl = res.islands[ii];
             if (isl.layer_index < h.span_from || isl.layer_index > h.span_to) continue;
             if (hole_touches_island_exact(h, hbox, isl))
@@ -4536,7 +4591,7 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
 
     // Same-layer touching islands.
     for (std::size_t i = 0; i < ni; ++i) {
-        for (std::size_t j = i + 1; j < ni; ++j) {
+        for (const auto j : island_boxes.query(res.islands[i].bbox_um, kZeroGap, i + 1)) {
             if (res.islands[i].layer_index != res.islands[j].layer_index) continue;
             if (dsu_find(dsu_find, static_cast<int>(i)) == dsu_find(dsu_find, static_cast<int>(j))) continue;
             if (islands_touch_exact(res.islands[i], res.islands[j]))
@@ -4546,10 +4601,13 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
 
     // Cross-layer joins via plated drills/slots touching surviving copper islands.
     // Never consult expected net names or X2/X3 labels.
+    std::map<int, std::vector<int>> group_holes;
     if (out.file_registration_ok) {
+        for (const auto& hits : out.hole_touched_islands)
+            for (std::size_t k = 1; k < hits.size(); ++k) dsu_unite(hits[0], hits[k]);
         for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
-            const auto& touched = out.hole_touched_islands[hi];
-            for (std::size_t k = 1; k < touched.size(); ++k) dsu_unite(touched[0], touched[k]);
+            const auto& hits = out.hole_touched_islands[hi];
+            if (!hits.empty()) group_holes[dsu_find(dsu_find, hits.front())].push_back(static_cast<int>(hi));
         }
     }
 
@@ -4573,18 +4631,12 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
             comps.insert(isl.observed_components.begin(), isl.observed_components.end());
             pins.insert(isl.observed_pins.begin(), isl.observed_pins.end());
         }
-        if (out.file_registration_ok) {
-            for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
-                const auto& touched = out.hole_touched_islands[hi];
-                if (touched.empty()) continue;
-                if (dsu_find(dsu_find, touched[0]) == root) {
-                    grp.hole_indices.push_back(static_cast<int>(hi));
-                    const auto& h = res.holes[hi];
-                    if (!h.net_attr.empty() && h.net_attr != "N/C") nets.insert(h.net_attr);
-                    if (!h.component_attr.empty()) comps.insert(h.component_attr);
-                    if (!h.pin_attr.empty()) pins.insert(h.pin_attr);
-                }
-            }
+        if (auto it = group_holes.find(root); it != group_holes.end()) grp.hole_indices = std::move(it->second);
+        for (const int hi : grp.hole_indices) {
+            const auto& h = res.holes[static_cast<std::size_t>(hi)];
+            if (!h.net_attr.empty() && h.net_attr != "N/C") nets.insert(h.net_attr);
+            if (!h.component_attr.empty()) comps.insert(h.component_attr);
+            if (!h.pin_attr.empty()) pins.insert(h.pin_attr);
         }
         grp.layer_indices.assign(layers_set.begin(), layers_set.end());
         grp.observed_nets.assign(nets.begin(), nets.end());

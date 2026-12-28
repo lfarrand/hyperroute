@@ -2116,3 +2116,96 @@ TEST_CASE("fab_profile_audit: unchecked_limits is explicit and sorted across all
     CHECK(std::find(gunchecked.begin(), gunchecked.end(), "min_copper_to_vcut_edge") != gunchecked.end());
     CHECK(std::find(gunchecked.begin(), gunchecked.end(), "via_protection") != gunchecked.end());
 }
+
+TEST_CASE("531 Dated surface-pad limits use the true width on both axes and after rotation", "[fab_profile_audit]") {
+    auto limits = [](const std::string& date) {
+        return kr::parse_fab_limits_json(R"({"schema_version":1,"units":"mm","effective_date":")" + date +
+                                         R"(","limits":{"min_surface_pad_width":0.2}})");
+    };
+    CHECK_FALSE(limits("").ok);
+    CHECK_FALSE(limits("2026-02-29").ok);
+    CHECK_FALSE(limits("2026-1x-15").ok);
+    const auto parsed = limits("2026-12-27");
+    REQUIRE(parsed.ok);
+    const auto& p = parsed.profile;
+    REQUIRE(p.min_surface_pad_width_um == 200);
+    const auto board = kr::read_kicad_pcb(R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+        (footprint "U" (at 10 10) (layer "F.Cu") (property "Reference" "U1")
+          (pad "1" smd rect (at 0 0 45) (size 1 0.15) (layers "F.Cu"))
+          (pad "2" smd oval (at 3 0) (size 0.2 1) (layers "F.Cu"))
+          (pad "3" smd rect (at 6 0) (size 0.12 1) (layers "B.Cu")))))");
+    const auto native = kr::audit_board_fab_profile(board, p);
+    REQUIRE(native.hard_limit_findings.size() == 2);
+    for (const auto& f : native.hard_limit_findings) {
+        CHECK(f.code == "below_min_surface_pad_width");
+        CHECK(f.measured_um == Approx(f.layer == "F.Cu" ? 150 : 120));
+    }
+    auto gerber = read_single_layer_gerber(
+        "%TA.AperFunction,SMDPad,CuDef*%\n%ADD10R,0.150X1.000*%\n%ADD11O,0.200X1.000*%\n"
+        "%TD*%\n%ADD12C,0.100*%\nD10*\nX1000000Y1000000D03*\n%LR45*%\nX3000000Y1000000D03*\n"
+        "D11*\nX5000000Y1000000D03*\nD12*\nX7000000Y1000000D03*\n");
+    const auto report = kr::audit_gerber_fab_profile(gerber, p);
+    REQUIRE(report.hard_limit_findings.size() == 2);
+    for (const auto& f : report.hard_limit_findings) {
+        CHECK(f.measured_um == Approx(150).margin(0.002));
+        CHECK(f.limit_um == 200);
+    }
+    CHECK_THAT(kr::format_fab_profile_audit_json(report), ContainsSubstring("\"min_surface_pad_width\":200"));
+    auto other = p;
+    other.effective_date.clear();
+    const auto undated = kr::audit_gerber_fab_profile(gerber, other);
+    CHECK(undated.hard_limit_findings.empty());
+    const auto unchecked = [](const auto& audit) {
+        const auto names = audit.unchecked_limit_names();
+        return std::find(names.begin(), names.end(), "min_surface_pad_width") != names.end();
+    };
+    CHECK(unchecked(undated));
+    CHECK(unchecked(kr::audit_gerber_fab_profile(kr::GerberReadResult{}, p)));
+    other.min_surface_pad_width_um.reset();
+    other.sources.clear();
+    const auto absent = kr::audit_gerber_fab_profile(gerber, other);
+    CHECK_FALSE(unchecked(absent));
+    CHECK(kr::format_fab_profile_audit_json(absent).find("surface_pad_width") == std::string::npos);
+    gerber.layers.front().ops.front().shape.holes.push_back(kr::Shape::circle({1000, 1000}, 25));
+    CHECK(unchecked(kr::audit_gerber_fab_profile(gerber, p)));
+}
+
+TEST_CASE("531 Gerber indexed hole audit retains every exhaustive pair and its order", "[fab_profile_audit]") {
+    kr::GerberReadResult panel;
+    panel.job.copper_layer_count = 2;
+    panel.job.copper_layer_names = {"F.Cu", "B.Cu"};
+    kr::FabCapabilityProfile profile;
+    profile.via_to_via_um = 120;
+    for (int i = 0; i < 1024; ++i) {
+        kr::GerberHole h;
+        const int id = (i * 509) % 1024;
+        h.start_um = {1000.0 * (id / 2) + 300 * (id % 2), 0};
+        h.end_um = h.start_um;
+        h.diameter_um = 200;
+        h.plating = kr::GerberDrillPlating::Plated;
+        h.span_from = 0;
+        h.span_to = 1;
+        panel.holes.push_back(h);
+    }
+    std::vector<double> expected;
+    for (std::size_t i = 0; i < panel.holes.size(); ++i)
+        for (auto j = i + 1; j < panel.holes.size(); ++j) {
+            const auto& a = panel.holes[i];
+            const auto& b = panel.holes[j];
+            if (kr::dist_shape_shape(a.shape(), b.shape()) < profile.via_to_via_um)
+                expected.push_back((a.start_um.x + b.start_um.x) / 2);
+        }
+    std::sort(expected.begin(), expected.end());
+    const auto report = kr::audit_gerber_fab_profile(panel, profile);
+    REQUIRE(report.hard_limit_findings.size() == expected.size());
+    REQUIRE(expected.size() == 512);
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        const auto& f = report.hard_limit_findings[i];
+        CHECK(f.code == "via_to_via");
+        CHECK(f.x_um == expected[i]);
+        CHECK(f.measured_um == Approx(100));
+    }
+    CHECK(kr::format_fab_profile_audit_json(report) ==
+          kr::format_fab_profile_audit_json(kr::audit_gerber_fab_profile(panel, profile)));
+}
