@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "gui_app.hpp"
+#include "gui_layer_grid_canvas.hpp"
 
 namespace fs = std::filesystem;
 
@@ -472,7 +473,7 @@ void gui_render_quick_start_body(
         if (fonts.title) ImGui::PopFont();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(120.0f, card_w - icon_sz - std::round(76.0f * s)));
         ImGui::TextColored(q_imvec4(tokens.text_secondary),
-                           "Select a .kicad_pcb file to inspect it in 2D and 3D and start routing.");
+                           "Select a .kicad_pcb file to inspect it in 2D, 3D, and per-layer copper views and start routing.");
         ImGui::PopTextWrapPos();
         ImGui::EndGroup();
 
@@ -572,6 +573,10 @@ void gui_render_quick_start_body(
             if (ImGui::Selectable("2D + 3D")) qstate.split_mode = GuiQuickSplitMode::Split2D3D;
             if (ImGui::Selectable("2D Only")) qstate.split_mode = GuiQuickSplitMode::Only2D;
             if (ImGui::Selectable("3D Only")) qstate.split_mode = GuiQuickSplitMode::Only3D;
+            if (ImGui::Selectable("Layers")) {
+                qstate.split_mode = GuiQuickSplitMode::Layers;
+                qstate.layer_grid.needs_fit = true;
+            }
             if (ImGui::Selectable("All Options") && cb.on_switch_all_options) cb.on_switch_all_options();
             if (ImGui::Selectable("Open Another...") && cb.on_pick_board) cb.on_pick_board();
             qstate.needs_fit = true;
@@ -620,16 +625,26 @@ void gui_render_quick_start_body(
             cb.on_pick_board();
         }
 
-        // View layout segmented switcher
+        // View layout segmented switcher: 2D + 3D | 2D Only | 3D Only | X-Ray | Layers
         const float w_2d3d = q_btn_w("2D + 3D");
         const float w_2d = q_btn_w("2D Only");
         const float w_3d = q_btn_w("3D Only");
         const float w_xray = q_btn_w("X-Ray");
-        const float seg_total_w = w_2d3d + w_2d + w_3d + w_xray;
-        flow_item(seg_total_w, gap_md);
+        const float w_layers = q_btn_w("Layers");
+        const float seg_total_w = w_2d3d + w_2d + w_3d + w_xray + w_layers;
+        const float bar_inner_w = std::max(120.0f, ImGui::GetWindowWidth() - std::round(28.0f * s));
+        const bool seg_fits_row = (seg_total_w <= bar_inner_w);
+        flow_item(seg_fits_row ? seg_total_w : w_2d3d, gap_md);
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-            auto view_btn = [&](const char* lbl, GuiQuickSplitMode mode, float w) {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, std::round(4.0f * s)));
+            auto view_btn = [&](const char* lbl, GuiQuickSplitMode mode, float w, bool first_seg) {
+                if (!first_seg) {
+                    if (seg_fits_row) {
+                        ImGui::SameLine();
+                    } else {
+                        flow_item(w, 0.0f);
+                    }
+                }
                 const bool act = (qstate.split_mode == mode);
                 ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(act ? tokens.accent_subtle_bg : tokens.button_bg));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(act ? tokens.accent_subtle_bg : tokens.button_hover_bg));
@@ -638,23 +653,26 @@ void gui_render_quick_start_body(
                 if (ImGui::Button(lbl, ImVec2(w, 0.0f))) {
                     qstate.split_mode = mode;
                     qstate.needs_fit = true;
+                    if (mode == GuiQuickSplitMode::Layers) {
+                        qstate.layer_grid.needs_fit = true;
+                    }
                 }
                 ImGui::PopStyleColor(4);
             };
-            view_btn("2D + 3D", GuiQuickSplitMode::Split2D3D, w_2d3d);
-            flow_item(w_2d, 0);
-            view_btn("2D Only", GuiQuickSplitMode::Only2D, w_2d);
-            flow_item(w_3d, 0);
-            view_btn("3D Only", GuiQuickSplitMode::Only3D, w_3d);
-            flow_item(w_xray, 0);
-            view_btn("X-Ray", GuiQuickSplitMode::Xray, w_xray);
+            view_btn("2D + 3D", GuiQuickSplitMode::Split2D3D, w_2d3d, true);
+            view_btn("2D Only", GuiQuickSplitMode::Only2D, w_2d, false);
+            view_btn("3D Only", GuiQuickSplitMode::Only3D, w_3d, false);
+            view_btn("X-Ray", GuiQuickSplitMode::Xray, w_xray, false);
+            view_btn("Layers", GuiQuickSplitMode::Layers, w_layers, false);
             ImGui::PopStyleVar();
         }
 
-        const float w_fit = q_btn_w("Fit##All");
-        flow_item(w_fit, gap_sm);
-        if (ImGui::Button("Fit##All", ImVec2(w_fit, 0.0f))) {
-            qstate.needs_fit = true;
+        if (qstate.split_mode != GuiQuickSplitMode::Layers) {
+            const float w_fit = q_btn_w("Fit##All");
+            flow_item(w_fit, gap_sm);
+            if (ImGui::Button("Fit##All", ImVec2(w_fit, 0.0f))) {
+                qstate.needs_fit = true;
+            }
         }
 
         const bool running = (run_snap.status == GuiRunStatus::Running);
@@ -717,47 +735,49 @@ void gui_render_quick_start_body(
             if (fonts.mono) ImGui::PopFont();
         }
 
-        // Layer visibility toggle chips
-        ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(8.0f * s), std::round(3.0f * s)));
-        bool first_chip = true;
-        for (std::size_t i = 0; i < scene.copper_layers.size(); ++i) {
-            const std::string& lname = scene.copper_layers[i];
-            const bool vis = qstate.filter.is_copper_visible(static_cast<int>(i));
-            const std::string lbl = "  " + lname + "##LyrChip_" + std::to_string(i);
-            const float cw = q_btn_w(lbl.c_str()) + std::round(6.0f * s);
-            if (!first_chip) flow_item(cw, gap_sm);
-            first_chip = false;
-            ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(vis ? tokens.card_elevated_bg : tokens.canvas_bg));
-            ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(vis ? tokens.text_primary : tokens.text_muted));
-            ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(vis ? tokens.border_strong : tokens.border_subtle));
-            const ImVec2 bpos = ImGui::GetCursorScreenPos();
-            if (ImGui::Button(lbl.c_str(), ImVec2(cw, 0.0f))) {
-                if (i < qstate.filter.copper_visible.size()) {
-                    qstate.filter.copper_visible[i] = !qstate.filter.copper_visible[i];
+        // Layer visibility toggle chips (only for combined 2D/3D stacked views)
+        if (qstate.split_mode != GuiQuickSplitMode::Layers) {
+            ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(8.0f * s), std::round(3.0f * s)));
+            bool first_chip = true;
+            for (std::size_t i = 0; i < scene.copper_layers.size(); ++i) {
+                const std::string& lname = scene.copper_layers[i];
+                const bool vis = qstate.filter.is_copper_visible(static_cast<int>(i));
+                const std::string lbl = "  " + lname + "##LyrChip_" + std::to_string(i);
+                const float cw = q_btn_w(lbl.c_str()) + std::round(6.0f * s);
+                if (!first_chip) flow_item(cw, gap_sm);
+                first_chip = false;
+                ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(vis ? tokens.card_elevated_bg : tokens.canvas_bg));
+                ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(vis ? tokens.text_primary : tokens.text_muted));
+                ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(vis ? tokens.border_strong : tokens.border_subtle));
+                const ImVec2 bpos = ImGui::GetCursorScreenPos();
+                if (ImGui::Button(lbl.c_str(), ImVec2(cw, 0.0f))) {
+                    if (i < qstate.filter.copper_visible.size()) {
+                        qstate.filter.copper_visible[i] = !qstate.filter.copper_visible[i];
+                    }
                 }
+                const GuiLayerColor lc = gui_copper_layer_color(lname, static_cast<int>(i));
+                const float dot_r = std::max(3.0f, 3.8f * s);
+                ImGui::GetWindowDrawList()->AddCircleFilled(
+                    ImVec2(bpos.x + std::round(9.0f * s), bpos.y + ImGui::GetItemRectSize().y * 0.5f),
+                    dot_r, q_layer_u32(lc, vis ? 1.0f : 0.35f));
+                ImGui::PopStyleColor(3);
             }
-            const GuiLayerColor lc = gui_copper_layer_color(lname, static_cast<int>(i));
-            const float dot_r = std::max(3.0f, 3.8f * s);
-            ImGui::GetWindowDrawList()->AddCircleFilled(
-                ImVec2(bpos.x + std::round(9.0f * s), bpos.y + ImGui::GetItemRectSize().y * 0.5f),
-                dot_r, q_layer_u32(lc, vis ? 1.0f : 0.35f));
-            ImGui::PopStyleColor(3);
+            auto toggle_chip = [&](const char* lbl, bool& flag) {
+                const float cw = q_btn_w(lbl);
+                flow_item(cw, gap_sm);
+                ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(flag ? tokens.accent_subtle_bg : tokens.canvas_bg));
+                ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(flag ? tokens.accent_subtle_fg : tokens.text_muted));
+                ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(flag ? tokens.accent_primary : tokens.border_subtle));
+                if (ImGui::Button(lbl, ImVec2(cw, 0.0f))) flag = !flag;
+                ImGui::PopStyleColor(3);
+            };
+            toggle_chip("Pads##QuickChip", qstate.filter.show_pads);
+            toggle_chip("Vias##QuickChip", qstate.filter.show_vias);
+            toggle_chip("Parts##QuickChip", qstate.filter.show_parts);
+            toggle_chip("Refs##QuickChip", qstate.filter.show_refs);
+            ImGui::PopStyleVar();
         }
-        auto toggle_chip = [&](const char* lbl, bool& flag) {
-            const float cw = q_btn_w(lbl);
-            flow_item(cw, gap_sm);
-            ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(flag ? tokens.accent_subtle_bg : tokens.canvas_bg));
-            ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(flag ? tokens.accent_subtle_fg : tokens.text_muted));
-            ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(flag ? tokens.accent_primary : tokens.border_subtle));
-            if (ImGui::Button(lbl, ImVec2(cw, 0.0f))) flag = !flag;
-            ImGui::PopStyleColor(3);
-        };
-        toggle_chip("Pads##QuickChip", qstate.filter.show_pads);
-        toggle_chip("Vias##QuickChip", qstate.filter.show_vias);
-        toggle_chip("Parts##QuickChip", qstate.filter.show_parts);
-        toggle_chip("Refs##QuickChip", qstate.filter.show_refs);
-        ImGui::PopStyleVar();
         }
 
         if (!qstate.sync.load_error.empty()) {
@@ -802,8 +822,12 @@ void gui_render_quick_start_body(
             }
         } else if (qstate.split_mode == GuiQuickSplitMode::Only2D) {
             render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
-        } else {
+        } else if (qstate.split_mode == GuiQuickSplitMode::Only3D) {
             render_quick_3d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
+        } else {
+            GuiLayerGridCallbacks lg_cb;
+            lg_cb.on_export_png = cb.on_export_layers_png;
+            gui_render_layer_grid_pane(qstate.layer_grid, tokens, fonts, s, avail_w, canvas_h, lg_cb);
         }
         qstate.needs_fit = false;
 

@@ -57,9 +57,16 @@ public:
     GuiProcessRunner& runner() { return runner_; }
     GuiAppMode app_mode() const { return app_mode_; }
     void set_app_mode(GuiAppMode mode) { app_mode_ = mode; }
+    void set_quick_split_mode(GuiQuickSplitMode mode) {
+        quick_view_.split_mode = mode;
+        quick_view_.needs_fit = true;
+        quick_view_.layer_grid.needs_fit = true;
+    }
     bool open_quick_board(const std::string& path);
     bool show_xray(const std::string& net);
     XrayCanvas& xray() { return quick_view_.xray; }
+    std::string take_pending_export_png();
+    void notify_export_png_result(bool ok, const std::string& path, const std::string& error);
     void set_category(GuiCategory cat) { active_category_ = cat; }
     void set_search_query(const std::string& q) { search_query_ = q; }
     void set_show_advanced(bool adv) { show_advanced_ = adv; }
@@ -141,6 +148,7 @@ private:
 
     std::string toast_message_;
     double toast_until_time_ = 0.0;
+    std::string pending_export_png_path_;
 
     GuiProcessRunner runner_;
 };

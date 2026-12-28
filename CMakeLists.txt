@@ -298,6 +298,7 @@ add_library(kr_core STATIC
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
+  src/gui_layer_grid.cpp
   src/gui_options.cpp
   src/gui_quick_view.cpp
   src/gui_xray_view.cpp
@@ -552,6 +553,7 @@ if(KR_BUILD_GUI)
     src/gui_app.cpp
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
+    src/gui_layer_grid_canvas.cpp
     src/gui_quick_canvas.cpp
     src/gui_xray_canvas.cpp
     src/gui_xray_canvas.hpp

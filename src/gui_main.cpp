@@ -61,6 +61,7 @@ struct GuiLaunchArgs {
     std::string screenshot_quickstart;
     std::string screenshot_xray;
     std::string xray_net;
+    std::string screenshot_layers;
     std::string demo_board;
     std::string router_binary;
     bool print_help = false;
@@ -69,7 +70,7 @@ struct GuiLaunchArgs {
     bool automated_mode() const {
         return exit_after_frames > 0 || !screenshot_dark.empty() || !screenshot_light.empty() ||
                !screenshot_search.empty() || !screenshot_run.empty() || !screenshot_quickstart.empty() ||
-               !screenshot_xray.empty();
+               !screenshot_xray.empty() || !screenshot_layers.empty();
     }
 };
 
@@ -101,6 +102,7 @@ void print_gui_usage() {
         << "  --screenshot-quickstart PATH  Render Quick Start view (loads --demo-board if set)\n"
         << "  --screenshot-xray PATH      Render the X-Ray view of --demo-board to PNG\n"
         << "  --xray-net NAME             Highlight this net in --screenshot-xray\n"
+        << "  --screenshot-layers PATH    Render Multi-Layer Copper Preview Grid to PNG (loads --demo-board if set)\n"
         << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for screenshot capture\n"
         << "  --exit-after-frames N       Exit after rendering N frames\n"
         << "  --version                   Print version and exit\n"
@@ -168,6 +170,8 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
             if (!need_val(out.screenshot_xray)) return false;
         } else if (a == "--xray-net") {
             if (!need_val(out.xray_net)) return false;
+        } else if (a == "--screenshot-layers") {
+            if (!need_val(out.screenshot_layers)) return false;
         } else if (a == "--demo-board") {
             if (!need_val(out.demo_board)) return false;
         } else {
@@ -269,7 +273,7 @@ kr::GuiFonts load_system_fonts(float scale) {
 }
 
 struct CaptureTask {
-    enum class Stage { Dark, Light, Search, Run, QuickStart, Xray };
+    enum class Stage { Dark, Light, Search, Run, QuickStart, Xray, Layers };
     Stage stage = Stage::Dark;
     std::string output_path;
     int warmup_frames = 4;
@@ -287,6 +291,7 @@ std::vector<CaptureTask> build_capture_queue(const GuiLaunchArgs& args) {
     if (!args.screenshot_run.empty()) q.push_back({CaptureTask::Stage::Run, args.screenshot_run, 4, false, false, 0});
     if (!args.screenshot_quickstart.empty()) q.push_back({CaptureTask::Stage::QuickStart, args.screenshot_quickstart, 4, false, false, 0});
     if (!args.screenshot_xray.empty()) q.push_back({CaptureTask::Stage::Xray, args.screenshot_xray});
+    if (!args.screenshot_layers.empty()) q.push_back({CaptureTask::Stage::Layers, args.screenshot_layers, 4, false, false, 0});
     return q;
 }
 
@@ -295,7 +300,9 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
     task.initialized = true;
     auto& st = app.state();
 
-    if (task.stage == CaptureTask::Stage::QuickStart || task.stage == CaptureTask::Stage::Xray) {
+    if (task.stage == CaptureTask::Stage::QuickStart ||
+        task.stage == CaptureTask::Stage::Xray ||
+        task.stage == CaptureTask::Stage::Layers) {
         app.set_app_mode(kr::GuiAppMode::QuickStart);
         if (args.has_theme_override) app.set_theme_mode(args.theme_override);
         else app.set_theme_mode(kr::GuiThemeMode::Dark);
@@ -306,6 +313,11 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
                           << " with net '" << args.xray_net << "'. " << app.xray().error << "\n";
                 task.failed = true;
             }
+        }
+        if (task.stage == CaptureTask::Stage::Layers) {
+            app.set_quick_split_mode(kr::GuiQuickSplitMode::Layers);
+        } else if (task.stage == CaptureTask::Stage::QuickStart) {
+            app.set_quick_split_mode(kr::GuiQuickSplitMode::Split2D3D);
         }
         return;
     }
@@ -684,6 +696,12 @@ int run_platform_gui(const GuiLaunchArgs& args) {
             }
         }
 
+        if (const std::string exp_path = app.take_pending_export_png(); !exp_path.empty()) {
+            std::string exp_err;
+            const bool exp_ok = capture_dx11_png(exp_path, exp_err);
+            app.notify_export_png_result(exp_ok, exp_path, exp_err);
+        }
+
         g_dx.swap_chain->Present(args.automated_mode() ? 0 : 1, 0);
         ++frame_count;
 
@@ -898,6 +916,12 @@ int run_platform_gui(const GuiLaunchArgs& args) {
                 }
                 ++capture_idx;
             }
+        }
+
+        if (const std::string exp_path = app.take_pending_export_png(); !exp_path.empty()) {
+            std::string exp_err;
+            const bool exp_ok = capture_gl_png(fb_w, fb_h, exp_path, exp_err);
+            app.notify_export_png_result(exp_ok, exp_path, exp_err);
         }
 
         glfwSwapBuffers(window);
