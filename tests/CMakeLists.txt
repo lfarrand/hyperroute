@@ -63,6 +63,7 @@ add_executable(kr_tests
   test_footprint_gen.cpp
   test_package_3d.cpp
   test_fab_board_limits.cpp
+  test_fab_price_tier.cpp
   test_fab_profile_audit.cpp
   test_reference_transition.cpp
   test_finding_locations.cpp
