@@ -255,6 +255,41 @@ class Adapter(unittest.TestCase):
         self.cut["request"]["ports"] *= 2
         self.assertIn("distinct", self.run_adapter()["reason"])
 
+    def test_duplicate_geometry_and_copper_layers(self):
+        self.cut["included"].append(1)
+        for check in (em.bounds, em.geometry):
+            with self.assertRaisesRegex(ValueError, "duplicate included index"):
+                check(self.cut, self.job)
+        self.cut["included"].pop()
+        self.cut["stackup"].append(self.cut["stackup"][0].copy())
+        with self.assertRaisesRegex(ValueError, "duplicate copper layer"):
+            em.geometry(self.cut, self.job)
+
+    def test_pad_dimensions_and_square_corners(self):
+        pad = self.cut["geometry"][-1]
+        for size in ([0, 1200000], [1200000, -1], [math.nan, 1200000]):
+            with patch.dict(pad, size=size), self.assertRaisesRegex(ValueError, "positive finite"):
+                em.geometry(self.cut, self.job)
+        original, _, _ = em.geometry(self.cut, self.job)
+        pad["corner_ratio"] = 0.25
+        self.assertEqual(em.geometry(self.cut, self.job)[0], original)
+        pad["shape"] = "roundrect"
+        self.assertNotEqual(em.geometry(self.cut, self.job)[0], original)
+
+    def test_via_dimensions_and_span(self):
+        via = next(g for g in self.cut["geometry"] if g["kind"] == "via")
+        for layers in ([], ["F.Cu"], ["F.Cu", "F.Cu"]):
+            with patch.dict(via, layers=layers), self.assertRaisesRegex(ValueError, "via layers"):
+                em.geometry(self.cut, self.job)
+        for diameter in (0, math.nan, via["drill_nm"] - 1, via["drill_nm"]):
+            with patch.dict(via, diameter_nm=diameter), self.assertRaises(ValueError):
+                em.geometry(self.cut, self.job)
+        self.cut["stackup"].extend([self.cut["stackup"][1].copy(), {"copper": "B.Cu", "thickness_nm": 35000}])
+        via["layers"] = ["F.Cu", "B.Cu", "In1.Cu"]
+        mesh, _, _ = em.geometry(self.cut, self.job)
+        copper = mesh["data_voxelize"]["geometry_shape"]["copper"]
+        self.assertIn(["z0", "z1", "z2", "z3", "z4"], [shape["shape_layer"] for shape in copper])
+
     def test_geometry(self):
         self.job["xy_nm"] = 20000
         self.cut["geometry"][1].update(kind="arc", mid=[13000000, 15000000])
@@ -325,6 +360,16 @@ class Adapter(unittest.TestCase):
         self.assertEqual(values["t0"]["I_re"], 0)
         self.assertEqual(values["t2"]["I_re"], 1)
         self.assertEqual(values["t1"]["V_re"], 0)
+
+    def test_wrong_sweep_length(self):
+        sample = {"hz": self.job["frequencies_hz"][0], "z": [[1, 1]], "overlay": {}}
+        for drive in ([], [sample, sample]):
+            with patch.object(em.subprocess, "run", return_value=Mock(returncode=0)), \
+                    patch.object(em, "read", return_value=[drive]):
+                report = self.run_adapter()
+            self.assertEqual(report["status"], "unresolved")
+            self.assertIn("sweep sample count", report["reason"])
+            self.assertNotIn("samples", report)
 
     def test_incomplete_solver_output(self):
         for drives in ([], [[{"hz": 1, "z": []}]], [[{"hz": 2, "z": [[-1, 1]]}]],

@@ -32,9 +32,13 @@ def positive(x):
 
 
 def included(cutout):
+    seen = set()
     for i in cutout["included"]:
         if type(i) is not int or not 0 <= i < len(cutout["geometry"]):
             raise ValueError("invalid included index")
+        if i in seen:
+            raise ValueError("duplicate included index")
+        seen.add(i)
         yield cutout["geometry"][i]
 
 
@@ -110,6 +114,8 @@ def geometry(cutout, analysis):
     warnings = set()
     for i, p in enumerate(reversed(cutout["stackup"])):
         if "copper" in p:
+            if p["copper"] in layers:
+                raise ValueError("duplicate copper layer")
             layers[p["copper"]] = i
             thickness = p["thickness_nm"]
         else:
@@ -140,20 +146,27 @@ def geometry(cutout, analysis):
         elif kind == "pad":
             if any(g["drill"]) or any(g["offset"]):
                 raise ValueError("drilled or offset pads need a separate hole mesh")
-            w, h = g["size"]
+            w, h = map(positive, g["size"])
             if g["shape"] in ("circle", "oval"):
                 outline = pcb._oval_local_nm(w, h)
             elif g["shape"] in ("rect", "roundrect"):
-                outline = pcb._roundrect_local_nm(w, h, g["corner_ratio"])
+                ratio = g["corner_ratio"] if g["shape"] == "roundrect" else 0
+                outline = pcb._roundrect_local_nm(w, h, ratio)
             else:
                 raise ValueError("unsupported pad shape")
             world = pcb._transform_local_pts_nm(outline, *g["at"], g["rotation_deg"])
             copper.append(polygon(tags(g["layers"]), world))
             pads.append(g)
         elif kind == "via":
-            lo, hi = sorted(layers[n] for n in (g["layers"][0], g["layers"][-1]))
+            indices = {layers[name] for name in g["layers"]}
+            if len(indices) < 2:
+                raise ValueError("expected at least two distinct via layers")
+            lo, hi = min(indices), max(indices)
             span = [p["tag_layer"] for p in plies[lo:hi + 1]]
             drill = positive(g["drill_nm"])
+            diameter = positive(g["diameter_nm"])
+            if diameter <= drill:
+                raise ValueError("via diameter must exceed drill diameter")
             wall = positive(cutout["request"]["plating_nm"])
             if xy > wall:
                 # Item 307 used one solid cell through the stack for each via.
@@ -165,7 +178,7 @@ def geometry(cutout, analysis):
                 outer = pcb._circle_polygon_nm(*g["at"], drill / 2 + wall)
                 hole = pcb._circle_polygon_nm(*g["at"], drill / 2)
                 copper.append(polygon(span, outer))
-                ring = pcb._circle_polygon_nm(*g["at"], g["diameter_nm"] / 2)
+                ring = pcb._circle_polygon_nm(*g["at"], diameter / 2)
                 copper.append(polygon(tags(g["layers"]), ring))
                 # Cut through every overlapping fill, pad and track.
                 holes.append(dict(polygon(span, hole), shape_operation="sub"))
@@ -372,8 +385,11 @@ def extract(cutout, analysis, folder, python=sys.executable):
             reason = child.stderr.decode(errors="replace").strip()
             return dict(report, status="unavailable" if child.returncode == 3 else "unresolved", reason=reason)
         drives = read(response)
+        frequencies = analysis["frequencies_hz"]
+        if any(len(drive) != len(frequencies) for drive in drives):
+            raise ValueError("wrong sweep sample count")
         ports = cutout["request"]["ports"]
-        samples = [matrices(drives, hz, i, ports) for i, hz in enumerate(analysis["frequencies_hz"])]
+        samples = [matrices(drives, hz, i, ports) for i, hz in enumerate(frequencies)]
         return dict(report, status="extracted", ports=ports, samples=samples, warnings=warnings,
                     board_sha256=cutout["board_sha256"], request_sha256=cutout["request_sha256"])
     except Escalate as exc:
