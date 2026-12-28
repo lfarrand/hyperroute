@@ -7,6 +7,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -433,10 +434,11 @@ TEST_CASE("GUI Dark and Light themes satisfy WCAG AA (>= 4.5:1) contrast and pre
     CHECK(std::string(kr::gui_theme_id_label(kr::GuiThemeId::Dark)) == "dark");
     CHECK(std::string(kr::gui_theme_id_label(kr::GuiThemeId::Light)) == "light");
 
-    // User preferences JSON & file persistence (including escaping special characters)
+    // User preferences JSON & file persistence (including escaping special characters and ui_zoom)
     kr::GuiUserPrefs prefs;
     prefs.theme_mode = kr::GuiThemeMode::Light;
     prefs.show_advanced = true;
+    prefs.ui_zoom = 1.35f;
     prefs.router_binary = "C:\\bin\\hyper\"route\t\n\r\b\f\x01";
     kr::gui_prefs_record_recent(prefs.recent_inputs, "", 3);
     kr::gui_prefs_record_recent(prefs.recent_inputs, "a.dsn", 3);
@@ -459,9 +461,22 @@ TEST_CASE("GUI Dark and Light themes satisfy WCAG AA (>= 4.5:1) contrast and pre
     REQUIRE(kr::load_gui_user_prefs(pfile, loaded, err));
     CHECK(loaded.theme_mode == kr::GuiThemeMode::Light);
     CHECK(loaded.show_advanced == true);
+    CHECK(loaded.ui_zoom == Catch::Approx(1.35f).margin(0.001f));
     CHECK(loaded.router_binary == prefs.router_binary);
     CHECK(loaded.recent_inputs == prefs.recent_inputs);
     CHECK(loaded.recent_presets == prefs.recent_presets);
+
+    // Backward compatibility: older preferences JSON without ui_zoom defaults cleanly to 1.00.
+    kr::GuiUserPrefs legacy;
+    REQUIRE(kr::parse_gui_user_prefs_json(
+        "{\"schema_version\": 1, \"theme_mode\": \"dark\", \"show_advanced\": false}", legacy, err));
+    CHECK(legacy.ui_zoom == Catch::Approx(kr::kGuiZoomDefault).margin(0.001f));
+
+    // Out-of-bounds positive ui_zoom in JSON clamps safely to [0.75, 2.50].
+    REQUIRE(kr::parse_gui_user_prefs_json("{\"schema_version\": 1, \"ui_zoom\": 9.0}", legacy, err));
+    CHECK(legacy.ui_zoom == Catch::Approx(kr::kGuiZoomMax).margin(0.001f));
+    REQUIRE(kr::parse_gui_user_prefs_json("{\"schema_version\": 1, \"ui_zoom\": 0.2}", legacy, err));
+    CHECK(legacy.ui_zoom == Catch::Approx(kr::kGuiZoomMin).margin(0.001f));
 
     CHECK(!kr::load_gui_user_prefs((tmp / "missing.json").string(), loaded, err));
     CHECK(!kr::parse_gui_user_prefs_json("[]", loaded, err));
@@ -469,6 +484,9 @@ TEST_CASE("GUI Dark and Light themes satisfy WCAG AA (>= 4.5:1) contrast and pre
     CHECK(!kr::parse_gui_user_prefs_json("{\"schema_version\": 2}", loaded, err));
     CHECK(!kr::parse_gui_user_prefs_json("{\"theme_mode\": \"neon\"}", loaded, err));
     CHECK(!kr::parse_gui_user_prefs_json("{\"show_advanced\": 1}", loaded, err));
+    CHECK(!kr::parse_gui_user_prefs_json("{\"ui_zoom\": \"125%\"}", loaded, err));
+    CHECK(!kr::parse_gui_user_prefs_json("{\"ui_zoom\": 0}", loaded, err));
+    CHECK(!kr::parse_gui_user_prefs_json("{\"ui_zoom\": -1.0}", loaded, err));
     CHECK(!kr::parse_gui_user_prefs_json("{\"router_binary\": 1}", loaded, err));
     CHECK(!kr::parse_gui_user_prefs_json("{\"recent_inputs\": 1}", loaded, err));
     CHECK(!kr::parse_gui_user_prefs_json("{\"recent_inputs\": [1]}", loaded, err));
@@ -477,4 +495,52 @@ TEST_CASE("GUI Dark and Light themes satisfy WCAG AA (>= 4.5:1) contrast and pre
 
     std::error_code ec;
     fs::remove_all(tmp, ec);
+}
+
+TEST_CASE("GUI zoom clamping, stepping, formatting, and parsing", "[gui_theme]") {
+    CHECK(kr::gui_clamp_zoom(1.0f) == Catch::Approx(1.0f));
+    CHECK(kr::gui_clamp_zoom(0.1f) == Catch::Approx(kr::kGuiZoomMin));
+    CHECK(kr::gui_clamp_zoom(5.0f) == Catch::Approx(kr::kGuiZoomMax));
+    CHECK(kr::gui_clamp_zoom(std::numeric_limits<float>::quiet_NaN()) == Catch::Approx(kr::kGuiZoomDefault));
+    CHECK(kr::gui_clamp_zoom(std::numeric_limits<float>::infinity()) == Catch::Approx(kr::kGuiZoomDefault));
+
+    // Step down to min and back up cleanly hits 1.00.
+    float z = 1.0f;
+    z = kr::gui_step_zoom(z, -1);
+    CHECK(kr::gui_zoom_percent(z) == 90);
+    z = kr::gui_step_zoom(z, -1);
+    CHECK(kr::gui_zoom_percent(z) == 80);
+    z = kr::gui_step_zoom(z, -1);
+    CHECK(kr::gui_zoom_percent(z) == 75);
+    z = kr::gui_step_zoom(z, -1);
+    CHECK(kr::gui_zoom_percent(z) == 75);
+    z = kr::gui_step_zoom(z, +1);
+    CHECK(kr::gui_zoom_percent(z) == 80);
+    z = kr::gui_step_zoom(z, +2);
+    CHECK(kr::gui_zoom_percent(z) == 100);
+    CHECK(kr::gui_zoom_percent(kr::gui_step_zoom(1.0f, 0)) == 100);
+    CHECK(kr::gui_zoom_percent(kr::gui_step_zoom(1.25f, +1)) == 130);
+    CHECK(kr::gui_zoom_percent(kr::gui_step_zoom(1.25f, -1)) == 120);
+    CHECK(kr::gui_zoom_percent(kr::gui_step_zoom(2.40f, +5)) == 250);
+
+    float parsed = 0.0f;
+    CHECK(kr::gui_parse_zoom("1.25", parsed));
+    CHECK(kr::gui_zoom_percent(parsed) == 125);
+    CHECK(kr::gui_parse_zoom(" 150% ", parsed));
+    CHECK(kr::gui_zoom_percent(parsed) == 150);
+    CHECK(kr::gui_parse_zoom("75", parsed));
+    CHECK(kr::gui_zoom_percent(parsed) == 75);
+    CHECK(kr::gui_parse_zoom("2.5", parsed));
+    CHECK(kr::gui_zoom_percent(parsed) == 250);
+
+    CHECK(!kr::gui_parse_zoom("", parsed));
+    CHECK(!kr::gui_parse_zoom("   ", parsed));
+    CHECK(!kr::gui_parse_zoom("%", parsed));
+    CHECK(!kr::gui_parse_zoom("abc", parsed));
+    CHECK(!kr::gui_parse_zoom("0", parsed));
+    CHECK(!kr::gui_parse_zoom("-1.0", parsed));
+    CHECK(!kr::gui_parse_zoom("0.5", parsed));
+    CHECK(!kr::gui_parse_zoom("3.0", parsed));
+    CHECK(!kr::gui_parse_zoom("300%", parsed));
+    CHECK(!kr::gui_parse_zoom("1.2x", parsed));
 }

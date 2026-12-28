@@ -204,6 +204,7 @@ add_library(kr_core STATIC
   src/gui_pcb.cpp
   src/gui_schematic.cpp
   src/gui_options.cpp
+  src/gui_quick_view.cpp
   src/gui_theme.cpp
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
@@ -402,6 +403,8 @@ if(KR_BUILD_GUI)
     src/gui_main.cpp
     src/gui_app.cpp
     src/gui_schematic_view.cpp
+    src/gui_icon.cpp
+    src/gui_quick_canvas.cpp
     src/gui_runner.cpp
     src/gui_dialogs.cpp
     src/gui_png.cpp
@@ -421,6 +424,7 @@ if(KR_BUILD_GUI)
     endif()
   endif()
   if(WIN32)
+    target_sources(hyperroute-gui PRIVATE src/gui_icon.rc)
     target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
   endif()
   install(TARGETS hyperroute-gui RUNTIME DESTINATION bin)

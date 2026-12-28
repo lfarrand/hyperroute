@@ -19,6 +19,7 @@ struct Workspace {
         io.Fonts->AddFontDefault();
         io.Fonts->Build();
         app.initialize({}, {}, false);
+        app.set_app_mode(kr::GuiAppMode::AllOptions);
     }
     ~Workspace() { ImGui::DestroyContext(context); }
 

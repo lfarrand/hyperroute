@@ -73,43 +73,50 @@ bool gui_write_png_rgba(const std::string& path,
                         const std::uint8_t* rgba_pixels,
                         int row_stride_bytes,
                         std::string& error) {
-    if (width <= 0 || height <= 0 || !rgba_pixels || row_stride_bytes < width * 4) {
+    if (width <= 0 || height <= 0 || width > 32768 || height > 32768 ||
+        !rgba_pixels || row_stride_bytes < width * 4) {
         error = "invalid image dimensions or buffer";
         return false;
     }
 
     const std::size_t raw_row = 1u + static_cast<std::size_t>(width) * 4u;
     const std::size_t raw_total = raw_row * static_cast<std::size_t>(height);
-    std::vector<std::uint8_t> raw;
-    raw.reserve(raw_total);
+    std::vector<std::uint8_t> raw(raw_total);
     for (int y = 0; y < height; ++y) {
-        raw.push_back(0u);  // filter type 0 (None)
-        const std::uint8_t* row = rgba_pixels + static_cast<std::size_t>(y) * static_cast<std::size_t>(row_stride_bytes);
-        raw.insert(raw.end(), row, row + static_cast<std::size_t>(width) * 4u);
+        const std::size_t dst_off = static_cast<std::size_t>(y) * raw_row;
+        raw[dst_off] = 0u;  // filter type 0 (None)
+        const std::uint8_t* row =
+            rgba_pixels + static_cast<std::size_t>(y) * static_cast<std::size_t>(row_stride_bytes);
+        std::copy(row, row + static_cast<std::size_t>(width) * 4u, raw.data() + dst_off + 1u);
     }
 
     // Build RFC 1950 zlib stream with uncompressed RFC 1951 stored blocks (max 65535 bytes each).
-    std::vector<std::uint8_t> zstream;
-    zstream.reserve(raw.size() + (raw.size() / 65535u + 2u) * 5u + 8u);
-    zstream.push_back(0x78u);  // CMF: deflate, 32K window
-    zstream.push_back(0x01u);  // FLG: no dict, check bits
+    const std::size_t num_blocks = (raw.size() + 65534u) / 65535u;
+    std::vector<std::uint8_t> zstream(2u + num_blocks * 5u + raw.size() + 4u);
+    std::size_t zoff = 0;
+    zstream[zoff++] = 0x78u;  // CMF: deflate, 32K window
+    zstream[zoff++] = 0x01u;  // FLG: no dict, check bits
 
     std::size_t pos = 0;
     while (pos < raw.size()) {
         const std::size_t chunk = std::min<std::size_t>(65535u, raw.size() - pos);
         const bool is_final = (pos + chunk == raw.size());
-        zstream.push_back(is_final ? 0x01u : 0x00u);
+        zstream[zoff++] = is_final ? 0x01u : 0x00u;
         const std::uint16_t len16 = static_cast<std::uint16_t>(chunk);
         const std::uint16_t nlen16 = static_cast<std::uint16_t>(~len16);
-        zstream.push_back(static_cast<std::uint8_t>(len16 & 0xFFu));
-        zstream.push_back(static_cast<std::uint8_t>((len16 >> 8) & 0xFFu));
-        zstream.push_back(static_cast<std::uint8_t>(nlen16 & 0xFFu));
-        zstream.push_back(static_cast<std::uint8_t>((nlen16 >> 8) & 0xFFu));
-        zstream.insert(zstream.end(), raw.data() + pos, raw.data() + pos + chunk);
+        zstream[zoff++] = static_cast<std::uint8_t>(len16 & 0xFFu);
+        zstream[zoff++] = static_cast<std::uint8_t>((len16 >> 8) & 0xFFu);
+        zstream[zoff++] = static_cast<std::uint8_t>(nlen16 & 0xFFu);
+        zstream[zoff++] = static_cast<std::uint8_t>((nlen16 >> 8) & 0xFFu);
+        std::copy(raw.data() + pos, raw.data() + pos + chunk, zstream.data() + zoff);
+        zoff += chunk;
         pos += chunk;
     }
     const std::uint32_t adler = adler32_update(1u, raw.data(), raw.size());
-    append_be32(zstream, adler);
+    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 24) & 0xFFu);
+    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 16) & 0xFFu);
+    zstream[zoff++] = static_cast<std::uint8_t>((adler >> 8) & 0xFFu);
+    zstream[zoff++] = static_cast<std::uint8_t>(adler & 0xFFu);
 
     std::vector<std::uint8_t> png;
     png.reserve(zstream.size() + 64u);

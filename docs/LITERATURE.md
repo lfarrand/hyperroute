@@ -1646,6 +1646,24 @@ The [published comparison](https://github.com/kouhei1970/KouRoute/blob/10170372f
 used one layout that the author had improved with KouRoute. Its results do not establish an advantage
 on our boards. Test dense power stages and large multilayer boards as well as the demos.
 
+## Ceramic capacitors under load (27 December 2026)
+
+The [model at 810f289a](https://github.com/neurois3/capacitor-mlcc-verilog-a-models/tree/810f289a52cc2905bd07c34743c2011da3937855)
+calculates current from the change in charge. The [source checks](research/mlcc-veriloga-2026-12-27/NOTES.md)
+show why this matters. At 9.5 V in the example, the slope of charge is 0.525 microfarad.
+Charge divided by voltage gives 0.796 microfarad. Only the slope gives the local AC capacitance.
+The three package models have no measured error limits for individual parts.
+
+- **554.** Integrate a qualified differential capacitance curve in the CPU solver.
+  Compare the rail minimum with a separate load step calculation. Keep the existing DC check in 342.
+- **555.** Use measured complex impedance at the terminals for the AC sweeps in 343 and 407.
+  Check the measurement planes before adding the board connections.
+- **556.** Use the current and loss of each part at each frequency to calculate its heat input.
+  Keep the DC rating, ripple loss and temperature limits separate.
+
+Use local data with permission. The [Parallel report](research/mlcc-veriloga-2026-12-27/REPORT.md)
+is a research record. The example plots do not establish accuracy on a board.
+
 ## Not recommended now
 
 End-to-end learned routers (world-model reinforcement learning around Freerouting, diffusion
@@ -1685,3 +1703,13 @@ See [research/backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES
 - **Two-sided placement relation groups, placement UNSAT certificates, and covered-run legalization pruning (`bp-placement`, PR #2830, items 509 and 510).** Solves `same_side_as`, `opposite_side_of`, and `under_ic` face constraints as two-colored flip groups, emits deletion-minimal placement UNSAT certificates, and prunes obstacle-covered runs of candidate contact sites (self-reported 9x speedup at 300 generated parts with identical output).
 - **Nearest-target-pad A* heuristic (`kroute.rs`, PR #2837).** Replaces net bounding-box distance with a per-search nearest-target-pad distance map. HyperRoute already computes multi-target exact and fine-backward bounds in `src/heuristic.hpp` (items 9, 207, 372).
 - **Portable CPU/GPU 3D FDTD discontinuity extraction (`Backplane_KiCad` `bp.17.3`, `kicad-blood/pkg/kicad_opencl/fdtd_kernels.h`, item 515).** Runs full-wave 3D FDTD on CPU or OpenCL GPU for local PCB discontinuities, separate from quasi-static PEX (item 403) and SPICE acceleration (item 405).
+
+## KiRi and local Git history (2026-12-27)
+
+[KiRi at `21ff94c`](https://github.com/leoheck/kiri/tree/21ff94c454d60d24b8a7561aafe64975eb57c8bb) lets a reviewer select two Git commits and compare their SVG images in one view.
+The [source checks and tests](research/kiri-2026-12-27/NOTES.md) show why the sheet instance matters.
+KiCad 10.0.9 wrote four separate plots for four uses of one child file. A file name alone cannot identify the plot.
+
+HyperRoute already compares two boards. In a three-board test, a change of track width and its reversal each changed one net.
+The two end boards had no difference. **Item 557** checks each step on one Git path and shows gaps in the evidence.
+Use the existing comparison and review tools. Keep the software independent of KiRi and its plotting tools.

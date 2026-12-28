@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
@@ -15,6 +16,11 @@
 #include "kr/gui_theme.hpp"
 
 namespace kr {
+
+enum class GuiAppMode {
+    QuickStart = 0,
+    AllOptions = 1,
+};
 
 struct GuiFonts {
     ImFont* regular = nullptr;
@@ -31,9 +37,17 @@ public:
                     const std::string& prefs_path_override = {},
                     bool persist_prefs = true);
 
-    // Apply current theme tokens to ImGui style and invoke OS titlebar callback when theme changes.
+    // Apply current theme tokens and scale to ImGui style and invoke OS titlebar callback.
     void sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied = nullptr);
+    void set_fonts(const GuiFonts& fonts);
     void set_theme_mode(GuiThemeMode mode);
+    void set_dpi_scale(float scale);
+    void set_ui_zoom(float zoom, bool show_toast = false, bool persist = true);
+    void step_ui_zoom(int steps, bool show_toast = true);
+    void reset_ui_zoom(bool show_toast = true);
+    float dpi_scale() const { return dpi_scale_; }
+    float ui_zoom() const { return ui_zoom_; }
+    float ui_scale() const { return dpi_scale_ * ui_zoom_; }
     GuiThemeId active_theme_id() const { return active_theme_id_; }
     const GuiThemeTokens& tokens() const { return tokens_; }
 
@@ -41,6 +55,9 @@ public:
     GuiOptionState& state() { return state_; }
     const GuiPcb& pcb() const { return pcb_; }
     GuiProcessRunner& runner() { return runner_; }
+    GuiAppMode app_mode() const { return app_mode_; }
+    void set_app_mode(GuiAppMode mode) { app_mode_ = mode; }
+    bool open_quick_board(const std::string& path);
     void set_category(GuiCategory cat) { active_category_ = cat; }
     void set_search_query(const std::string& q) { search_query_ = q; }
     void set_show_advanced(bool adv) { show_advanced_ = adv; }
@@ -53,7 +70,10 @@ public:
 
 private:
     void save_prefs_if_enabled();
-    void render_header_bar(float width);
+    float compute_quick_header_height(float width, int& rows) const;
+    float compute_header_height(float width, float sidebar_w, bool& two_row) const;
+    void render_quick_header_bar(float width, float header_h, int rows);
+    void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
     void render_sidebar(float width, float height);
     void render_document();
     void render_pcb(float width, float height);
@@ -70,6 +90,8 @@ private:
     bool draw_toggle_switch(const char* id, bool* value) const;
 
     GuiFonts fonts_{};
+    GuiAppMode app_mode_ = GuiAppMode::QuickStart;
+    GuiQuickViewState quick_view_;
     GuiOptionState state_;
     GuiDocument document_;
     GuiSchematicView schematic_;
@@ -88,6 +110,8 @@ private:
     GuiThemeId system_theme_ = GuiThemeId::Dark;
     GuiThemeId active_theme_id_ = GuiThemeId::Dark;
     GuiThemeTokens tokens_;
+    float dpi_scale_ = 1.0f;
+    float ui_zoom_ = kGuiZoomDefault;
     bool theme_dirty_ = true;
 
     GuiCategory active_category_ = GuiCategory::QuickStart;

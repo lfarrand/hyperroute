@@ -190,6 +190,7 @@ add_executable(kr_tests
   test_gui_document.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
+  test_gui_quick_view.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
@@ -216,6 +217,7 @@ catch_discover_tests(kr_tests)
 if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp
     ../src/gui_schematic_view.cpp
+    ../src/gui_quick_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp ../src/gui_runner.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_link_libraries(kr_gui_tests PRIVATE kr_core kr_imgui Catch2::Catch2WithMain)

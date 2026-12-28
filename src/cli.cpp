@@ -3104,7 +3104,7 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
                         auto it = seg_buckets.find(seg_bucket_key(net_name, layer_name, mx + dx, my + dy));
                         if (it == seg_buckets.end()) continue;
                         for (std::size_t si : it->second) {
-                            if (seg_kept[si] == keep) continue;
+                            if ((seg_kept[si] != 0) == keep) continue;
                             const KiCadSegment& ks = pcb_doc.segments[si];
                             if (ks.net_name != net_name || pcb_seg_layers[si] != layer_name) continue;
                             if (std::abs(ks.width_um - fw.width) > kPcbMatchTolUm) continue;
@@ -3221,7 +3221,7 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
                     auto it = via_buckets.find(via_bucket_key(net_name, px + dx, py + dy));
                     if (it == via_buckets.end()) continue;
                     for (std::size_t vi : it->second) {
-                        if (via_kept[vi] == resume) continue;
+                        if ((via_kept[vi] != 0) == resume) continue;
                         const KiCadVia& kv = pcb_doc.vias[vi];
                         if (kv.net_name != net_name) continue;
                         if (!pt_close(kv.position_um, pos)) continue;

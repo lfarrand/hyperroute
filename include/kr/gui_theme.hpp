@@ -116,6 +116,16 @@ const char* gui_theme_mode_label(GuiThemeMode mode);
 const char* gui_theme_id_label(GuiThemeId id);
 bool gui_parse_theme_mode(std::string_view text, GuiThemeMode& out);
 
+// Sublime-Text-style UI zoom helpers (clamped to [0.75, 2.50], discrete steps).
+inline constexpr float kGuiZoomMin = 0.75f;
+inline constexpr float kGuiZoomMax = 2.50f;
+inline constexpr float kGuiZoomDefault = 1.00f;
+
+float gui_clamp_zoom(float zoom);
+float gui_step_zoom(float current_zoom, int steps);
+int gui_zoom_percent(float zoom);
+bool gui_parse_zoom(std::string_view text, float& out);
+
 // Persistent local GUI user preferences (saved outside the repository in OS user config dir).
 struct GuiUserPrefs {
     static constexpr int kSchemaVersion = 1;
@@ -123,6 +133,7 @@ struct GuiUserPrefs {
 
     GuiThemeMode theme_mode = GuiThemeMode::Dark;
     bool show_advanced = false;
+    float ui_zoom = kGuiZoomDefault;
     std::string router_binary;
     std::vector<std::string> recent_inputs;
     std::vector<std::string> recent_presets;
