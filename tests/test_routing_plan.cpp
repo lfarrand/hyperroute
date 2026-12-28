@@ -3934,6 +3934,7 @@ TEST_CASE("A native job names a pour that a rule area cuts", "[plan_contract][it
     const std::vector<std::string> expected = {
         "A rule area without copper fill covers a part of the pour of net GND on In1.Cu. The outline estimate ignores this area."};
     CHECK(notes(pour + area("\"In1.Cu\"", "not_allowed", 11)) == expected);
+    CHECK(notes(pour + area("\"*.Cu\"", "not_allowed", 11)) == expected);
     CHECK(notes(area("\"*.Cu\"", "not_allowed", 11) + area("\"In1.Cu\"", "not_allowed", 18) + pour) == expected);
     CHECK(notes(pour + "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"H1\" (at 0 0) (layer \"F.SilkS\"))\n" +
                 area("\"In1.Cu\"", "not_allowed", 11) + ")\n") == expected);
@@ -4083,6 +4084,27 @@ TEST_CASE("The copper check of a native job compares the full length of a track"
         CHECK_THAT(check(track(5, 7.8) + track(9.2, 15) + across, whole + across), StartsWith("Only the DSN has a track of net K on F.Cu"));
         CHECK_THAT(check(whole + across, track(5, 7.8) + track(9.2, 15) + across), StartsWith("Only the PCB has a track of net K on F.Cu"));
     }
+    SECTION("the tolerance cannot close a gap wider than the track") {
+        const auto thin = track(5, 15, 0.015);
+        const auto open = track(5, 8, 0.015) + track(8.019, 15, 0.015);
+        CHECK_THAT(check(thin, open), StartsWith("Only the PCB has a track"));
+        CHECK_THAT(check(open, thin), StartsWith("Only the DSN has a track"));
+        CHECK(check(thin, track(5, 8, 0.015) + track(8.015, 15, 0.015)).empty());
+    }
+    SECTION("an extra parallel track on either side is different copper") {
+        for (const auto y : {"12.9", "13.1"}) {
+            const auto extra = whole + "(segment (start 6 " + y + ") (end 12 " + y +
+                               ") (width 0.25) (layer \"F.Cu\") (net 4))\n";
+            CHECK_THAT(check(extra, whole), StartsWith("Only the PCB has a track"));
+            CHECK_THAT(check(whole, extra), StartsWith("Only the DSN has a track"));
+        }
+    }
+    SECTION("the longest piece still covers later pieces in reverse order") {
+        std::string split;
+        for (int i = 999; i >= 0; --i) split += track(5 + i * 0.01, 5 + (i + 1) * 0.01);
+        CHECK(check(whole + split, split).empty());
+        CHECK_THAT(check(split + track(16, 17), whole), StartsWith("Only the PCB has a track"));
+    }
     SECTION("other division points") {
         const std::vector<std::string> same = {whole, track(5, 8) + track(8, 11) + track(11, 15), track(15, 9) + track(5, 9),
                                                track(5, 9) + track(8, 15), whole + track(7, 9), whole + whole, whole + track(6, 6)};
@@ -4155,6 +4177,22 @@ TEST_CASE("The position tolerance of the copper check is not larger than the cle
     CHECK_FALSE(accepted(5.1, 5));
     CHECK_FALSE(accepted(9.9, 0));
     CHECK(accepted(0.9, 0));  // The DSN rounds positions.
+}
+
+TEST_CASE("The native job uses its own clearance margin for kept copper", "[plan_contract][item364]") {
+    auto b = job_board(kKept);
+    for (auto& p : b.board.fixed_wires[0].pts) p.y += 6;
+    const auto pcb = read_kicad_pcb(b.pcb);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.base_options.clearance_margin_um = 5;
+    RoutingPlan plan;
+    plan.stages = {kPairStage};
+    const auto report = RoutingPlanRunner(options).run(b.board, plan);
+    REQUIRE_FALSE(report.validation_errors.empty());
+    CHECK_THAT(report.validation_errors.front().message, Catch::Matchers::StartsWith("Only the PCB has a track"));
+    CHECK(report.stages_executed == 0);
 }
 
 TEST_CASE("The copper check accepts each division of a track and finds each gap", "[plan_contract][item364]") {

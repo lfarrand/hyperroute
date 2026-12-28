@@ -8343,6 +8343,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
         }
         if (parsed_plan) {
+            uopt.board_audit.si.gate_loops = parsed_plan->gate_loops;
+            uopt.board_audit.sense_taps = parsed_plan->sense_taps;
             uopt.board_audit.channels = parsed_plan->channels;
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
             uopt.board_audit.protection_checks = parsed_plan->protection_checks;
@@ -9554,6 +9556,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 if (parsed_plan) uopt.board_audit.ground_joins = parsed_plan->ground_joins;
                 if (parsed_plan) {
+                    uopt.board_audit.si.gate_loops = parsed_plan->gate_loops;
+                    uopt.board_audit.sense_taps = parsed_plan->sense_taps;
                     uopt.board_audit.parallel_runs.spec = parsed_plan->parallel_runs;
                     for (const auto& st : parsed_plan->stages) {
                         if (st.kind == PlanStageKind::LengthMatch) {

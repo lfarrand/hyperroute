@@ -1660,6 +1660,103 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     return g;
 }
 
+// Use the results for the final copper. A track on the same net cannot give
+// the width of a zone neck or the distance to the first sense junction.
+void ElectricalIntentInputs::add_solver_results(const BoardAuditReport& audit) {
+    using Domain = ElectricalIntentDomain;
+    using Status = ObligationStatus;
+    solver_results.clear();
+    const auto add = [&](Domain domain, const std::string& name, const std::string& net) -> ElectricalIntentObligation& {
+        auto& ob = solver_results.emplace_back();
+        ob.domain = domain;
+        ob.rule_id = electrical_intent_rule_id(domain);
+        ob.reference = name;
+        ob.net_name = net;
+        ob.object_id = make_board_scope_object_id(std::string(electrical_intent_domain_str(domain)) + ":" + net);
+        ob.obligation_id = ob.rule_id + "|" + name + "|" + ob.object_id;
+        ob.layer = ob.layer_span = "board";
+        return ob;
+    };
+    for (const auto& m : audit.power_stage_pours.members) {
+        auto& ob = add(Domain::PowerStageBridge, m.family_id + "/" + m.zone_name, m.net_name);
+        ob.layers = m.layers;
+        ob.units = "mm";
+        if (m.min_neck_um > 0) ob.limit_value = m.min_neck_um / 1000.0;
+        // A single terminal has no bridge. The solver copies the limit into the width in this case.
+        if (m.required_terminals >= 2 && m.measured_neck_um > 0)
+            ob.measured_value = m.measured_neck_um / 1000.0;
+        if (!m.passed) {
+            ob.status = Status::Violated;
+            ob.message = "The power stage does not meet the zone requirements.";
+        } else if (ob.measured_value && ob.limit_value && m.all_terminals_connected) {
+            ob.status = Status::Verified;
+            ob.message = "The zone connects the terminals and meets the minimum width.";
+        } else {
+            ob.unavailable_reason = "missing_bridge_measurement";
+            ob.missing_assumptions = {"terminal_pair_and_neck_limit"};
+            ob.message = "The audit needs two connected terminals and a minimum width.";
+        }
+    }
+    for (const auto& g : audit.si.gate_loops) {
+        auto& ob = add(Domain::GateReturnLoop, g.loop_name, g.gate_net.empty() ? g.drive_net : g.gate_net);
+        ob.message = g.reason;
+        if (g.status == CheckStatus::Pass || g.status == CheckStatus::Fail)
+            ob.status = g.status == CheckStatus::Pass ? Status::Verified : Status::Violated;
+        else {
+            ob.unavailable_reason = "gate_loop_unavailable";
+            ob.missing_assumptions = {"gate_return_path"};
+        }
+        if (g.drive_layers.empty() || g.return_layers.empty()) continue;
+        const bool area = g.max_allowed_loop_area_mm2 > 0 && g.loop_area_mm2 > g.max_allowed_loop_area_mm2 + 1e-6;
+        ob.units = area ? "mm2" : "mm";
+        ob.measured_value = area ? g.loop_area_mm2 : g.max_separation_mm;
+        ob.limit_value = area ? g.max_allowed_loop_area_mm2 : g.max_allowed_separation_mm;
+        ob.location_um = g.max_separation_pos_um;
+        ob.layers = g.drive_layers;
+        if (g.drive_layers.size() == 1) ob.layer = ob.layer_span = g.drive_layers.front();
+    }
+    for (const auto& s : audit.sense_tap_audit.sense_taps) {
+        auto& ob = add(Domain::KelvinSenseTap, s.contract_name.empty() ? s.sense_pin : s.contract_name, s.net);
+        ob.units = "mm";
+        ob.limit_value = s.tap_radius_um / 1000.0;
+        if (s.dist_to_allowed_um) ob.measured_value = *s.dist_to_allowed_um / 1000.0;
+        if (s.first_junction_um && !s.first_junction_layer.empty()) {
+            ob.location_um = *s.first_junction_um;
+            ob.layer = ob.layer_span = s.first_junction_layer;
+            ob.layers = {ob.layer};
+        }
+        if (!s.passed) {
+            ob.status = Status::Violated;
+            ob.message = "The sense connection fails the tap or quiet zone check.";
+        } else if (s.tap_checked && ob.measured_value) {
+            ob.status = Status::Verified;
+            ob.message = "The first connection to the load copper meets the tap requirements.";
+        } else {
+            ob.unavailable_reason = "missing_sense_junction";
+            ob.missing_assumptions = {"sense_tap_junction"};
+            ob.message = "The audit has no distance to the first sense junction.";
+        }
+    }
+    for (const auto& c : audit.commutation_loops.loops) {
+        // Item 307 permits geometry only. Keep an explicit calibrated contract for this loop.
+        if (std::any_of(commutation_loops.begin(), commutation_loops.end(), [&](const auto& contract) {
+                return contract.contract_id == c.name && contract.switch_net == c.switch_net;
+            })) continue;
+        auto& ob = add(Domain::CommutationLoop, c.name, c.switch_net);
+        if (!c.geometry_ok) {
+            ob.unavailable_reason = "missing_loop_geometry";
+            ob.missing_assumptions = {"commutation_loop_geometry"};
+            ob.message = c.geometry_refusal_reason;
+        } else {
+            ob.measured_value = c.planar_loop_area_mm2;
+            ob.units = "mm2";
+            ob.unavailable_reason = "missing_calibrated_inductance";
+            ob.missing_assumptions = {"calibrated_partial_inductance_model", "max_inductance_nh"};
+            ob.message = "The planar area does not give a calibrated inductance.";
+        }
+    }
+}
+
 UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                                            const KiCadDesignRules* rules,
                                            const UnifiedAuditOptions& opt) {

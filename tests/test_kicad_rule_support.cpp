@@ -1381,6 +1381,10 @@ TEST_CASE("KiCad rules: the reasons and the notes of a gap rule", "[kicad_rules]
         r = second(" (condition \"A.Locked == 'x'\")");
         REQUIRE(r.ignored.size() == 1);
         CHECK_THAT(r.ignored[0], ContainsSubstring("rule 'off' (line 2): audit ignored courtyard_clearance: it cannot evaluate"));
+        // KiCad refuses two layer clauses even when the rule has severity ignore.
+        r = second(" (layer \"F.Cu\") (layer \"F.Cu\")");
+        REQUIRE(r.ignored.size() == 1);
+        CHECK_THAT(r.ignored[0], ContainsSubstring("it uses only the last layer clause"));
         // The other types and the objects without a courtyard have no line, as before.
         r = with(rule("off", constraint("physical_clearance", "min") + constraint("hole_size", "min"), "(severity ignore)"),
                  job({P, R, A}));

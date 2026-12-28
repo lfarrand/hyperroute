@@ -61,6 +61,7 @@ const char* fab_finding_code_name(FabFindingCode code) {
         case FabFindingCode::BelowMinViaAnnularRing: return "below_min_via_annular_ring";
         case FabFindingCode::BelowMinViaDrill: return "below_min_via_drill";
         case FabFindingCode::BelowMinViaPad: return "below_min_via_pad";
+        case FabFindingCode::CopperTouching: return "copper_touching";
         case FabFindingCode::CopperSpacingViolation: return "copper_spacing_violation";
         case FabFindingCode::CopperToBoardEdge: return "copper_to_board_edge";
         case FabFindingCode::FilledCappedViaRequired: return "filled_capped_via_required";
@@ -232,7 +233,7 @@ namespace {
 // The name in unconfirmed_limits of the limit that a finding compares.
 std::string_view finding_limit_name(std::string_view code) {
     if (code == "fragile_sliver_connection") return "min_track_width";
-    if (code == "copper_spacing_violation") return "min_copper_spacing";
+    if (code == "copper_spacing_violation" || code == "copper_touching") return "min_copper_spacing";
     if (code == "copper_to_board_edge") return "min_copper_to_routed_edge";
     constexpr std::string_view below = "below_";  // for example below_min_via_drill
     return code.starts_with(below) ? code.substr(below.size()) : code;
@@ -3877,7 +3878,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                 const ClosestPairResult cp = island_to_island_distance(ia, ib, profile.min_copper_spacing_um);
                 if (cp.dist_um < profile.min_copper_spacing_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = fab_finding_code_name(FabFindingCode::CopperSpacingViolation);
+                    const bool touching = cp.dist_um <= 0.0;
+                    f.code = fab_finding_code_name(touching ? FabFindingCode::CopperTouching : FabFindingCode::CopperSpacingViolation);
                     f.layer = ia.layer_name;
                     f.x_um = cp.mid_um.x;
                     f.y_um = cp.mid_um.y;
@@ -3885,7 +3887,8 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
                     f.limit_um = profile.min_copper_spacing_um;
                     f.subject = "island#" + std::to_string(ia.id);
                     f.other = "island#" + std::to_string(ib.id);
-                    f.message = "Copper-to-copper spacing between distinct physical groups below profile limit";
+                    f.message = touching ? "Copper from two separate groups touches"
+                                         : "Copper-to-copper spacing between distinct physical groups below profile limit";
                     report.hard_limit_findings.push_back(std::move(f));
                 }
             }

@@ -2162,7 +2162,8 @@ All the lists are references. Confirm the via process with the supplier before y
 The board audit compares the copper of a `.kicad_pcb` file with the fabrication profile:
 
 - `below_min_track_width`: the width of each track segment and each track arc.
-- `copper_spacing_violation`: the gap between tracks, arcs, vias, pads and filled zones of different nets.
+- `copper_touching` identifies copper objects that touch or overlap.
+- `copper_spacing_violation`: the positive gap between tracks, arcs, vias, pads and filled zones of different nets.
 - `below_min_via_annular_ring`: half of the difference between the via diameter and the drill diameter.
 - `copper_to_board_edge`: the distance from copper to each `Edge.Cuts` curve, with the limit for a routed edge.
 
@@ -4811,6 +4812,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `ground_join.missing` | A required connection between two separate ground nets is absent. |
 | `open_leg`, `channel_open_leg` | One net of the pair has no complete path, so the link has no signal. |
 | `polarity_crossing` | The two nets of the pair touch on one layer. This is a short circuit. |
+| `copper_touching` | Copper objects that must be separate touch or overlap. |
 | `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
 | `backdrill_cuts_copper` | The backdrill removes a connection that the net needs. |
 | `pin_voltage.definite_excess` | Each permitted input voltage is above the limit of the pin, so the part can fail at once. |
@@ -5193,6 +5195,7 @@ or `status` field is an explanation and has no row.
 | [`below_min_via_pad`](troubleshooting/more-drc-errors.md) | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
 | [`below_min_plated_slot_width`](troubleshooting/more-drc-errors.md) | A straight plated slot in a drill file is narrower than the fabrication profile minimum width. | Tool diameter of each straight plated slot against the profile minimum width before rounding. | Enlarge the slot width, or select a process that supports the slot width. |
 | [`below_min_plated_slot_length_ratio`](troubleshooting/more-drc-errors.md) | A straight plated slot in a drill file has an overall length below the fabrication profile minimum length-to-width ratio. | Overall length (centre-to-centre travel plus tool diameter) divided by tool diameter against the profile minimum ratio before rounding. | Increase the slot travel so the overall length meets the minimum ratio for the selected process. |
+| [`copper_touching`](troubleshooting/more-drc-errors.md) | Copper objects that must be separate touch or overlap. | The distance between the copper edges is zero. | Separate the objects and check the net connections. |
 | [`copper_spacing_violation`](troubleshooting/more-drc-errors.md) | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features of a Gerber package, or between tracks, arcs, vias, pads and filled zones of a board file, against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | [`filled_capped_via_required`](troubleshooting/blocked-pad-entry.md) | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
 | [`via_in_pad_not_permitted`](troubleshooting/blocked-pad-entry.md) | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |

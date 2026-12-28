@@ -381,6 +381,19 @@ TEST_CASE("Item 115-2: utilization gate, per-part floorplan keys, and tiered can
     CHECK(pass_chk.rules_checked == 3);
     CHECK(pass_chk.findings.empty());
 
+    // The second pad is nearer. Its net also matches the pin selector.
+    auto multi = rule_board;
+    multi.parts[0].pins.insert(multi.parts[0].pins.begin(), {"1", "vin", {-1000.0, 0.0}, 200.0, false});
+    const auto near_pad = evaluate_part_floorplan_rules(multi, parsed_fp);
+    CHECK(near_pad.ok);
+    REQUIRE_FALSE(near_pad.measurements.empty());
+    CHECK(near_pad.measurements.back().measured_mm == Approx(1.2));
+    multi.parts[2].pos_um.x = 9000;
+    const auto too_far = evaluate_part_floorplan_rules(multi, parsed_fp);
+    REQUIRE(too_far.findings.size() == 1);
+    CHECK(too_far.findings.front().measured_mm == Approx(3.0));
+    CHECK(too_far.measurements.back().measured_mm == too_far.findings.front().measured_mm);
+
     // Move C1 far away and J1 to center -> both should fail.
     rule_board.parts[1].pos_um = {15000.0, 10000.0};
     rule_board.parts[2].pos_um = {25000.0, 18000.0};

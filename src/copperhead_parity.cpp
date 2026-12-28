@@ -608,19 +608,15 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                     }
                     return best;
                 };
-                Vec2 anchor_pt = anchor.pos_um;
                 bool found_pin = rule.attach_to_pin.empty();
                 double nearest_mm = std::numeric_limits<double>::infinity();
-                if (found_pin) nearest_mm = distance_mm(anchor_pt);
+                if (found_pin) nearest_mm = distance_mm(anchor.pos_um);
                 if (!rule.attach_to_pin.empty()) {
                     const std::string want_pin = to_upper_ascii(rule.attach_to_pin);
                     for (const auto& pin : anchor.pins) {
                         if (to_upper_ascii(pin.name) == want_pin ||
                             to_upper_ascii(pin.net_name) == want_pin) {
-                            // The placer search uses the first pad. The measurement uses the
-                            // nearest one, because a net or a pad number can have several pads.
                             const Vec2 pad = placer_part_pin_world(anchor, pin);
-                            if (!found_pin) anchor_pt = pad;
                             found_pin = true;
                             nearest_mm = std::min(nearest_mm, distance_mm(pad));
                         }
@@ -637,17 +633,16 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                     report.ok = false;
                 } else {
                     report.measurements.push_back({rule_index, "max_distance", nearest_mm, rule.max_distance_mm});
-                    const double best_dist_mm = distance_mm(anchor_pt);
-                    if (best_dist_mm > rule.max_distance_mm + 1e-9) {
+                    if (nearest_mm > rule.max_distance_mm + 1e-9) {
                         PartFloorplanCheckFinding f;
                         f.code = "placement.part_rule_violation";
                         f.ref = rule.ref;
-                        f.measured_mm = best_dist_mm;
+                        f.measured_mm = nearest_mm;
                         f.limit_mm = rule.max_distance_mm;
                         f.detail = "attach_to_pin distance from '" + rule.ref + "' to '" +
                                    rule.attach_to_part +
                                    (rule.attach_to_pin.empty() ? "" : "." + rule.attach_to_pin) +
-                                   "' is " + format_fixed(best_dist_mm, 3) + " mm > max " +
+                                   "' is " + format_fixed(nearest_mm, 3) + " mm > max " +
                                    format_fixed(rule.max_distance_mm, 3) + " mm";
                         report.findings.push_back(std::move(f));
                         report.ok = false;

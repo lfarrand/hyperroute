@@ -58,6 +58,7 @@ enum class FabFindingCode {
     SmallViaSurcharge,
     ViaToCopper,
     ViaToVia,
+    CopperTouching,
 };
 
 const char* fab_finding_code_name(FabFindingCode code);

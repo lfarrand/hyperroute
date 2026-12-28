@@ -220,14 +220,6 @@ struct ThermalDcSignoffInput {
     std::optional<double> measured_ir_drop_mv;
 };
 
-struct ElectricalIntentInputs {
-    std::vector<PowerBridgeContract> power_bridges;
-    std::vector<GateReturnContract> gate_returns;
-    std::vector<KelvinSenseContract> kelvin_senses;
-    std::vector<CommutationLoopContract> commutation_loops;
-    std::optional<ThermalDcSignoffInput> thermal_dc;
-};
-
 struct ElectricalIntentObligation {
     std::string obligation_id;
     ElectricalIntentDomain domain = ElectricalIntentDomain::ThermalDcSignoff;
@@ -254,6 +246,17 @@ struct ElectricalIntentObligation {
     std::string net_name;
     std::string reference;
     std::string message;
+};
+
+struct ElectricalIntentInputs {
+    std::vector<PowerBridgeContract> power_bridges;
+    std::vector<GateReturnContract> gate_returns;
+    std::vector<KelvinSenseContract> kelvin_senses;
+    std::vector<CommutationLoopContract> commutation_loops;
+    std::optional<ThermalDcSignoffInput> thermal_dc;
+
+    std::vector<ElectricalIntentObligation> solver_results;
+    void add_solver_results(const BoardAuditReport& audit);
 };
 
 struct BoardProbeQuery {

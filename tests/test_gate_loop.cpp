@@ -454,6 +454,15 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
         uopt.board_audit.si.gate_loops = specs;
         const UnifiedAuditResult unified = run_unified_board_audit(pcb, nullptr, uopt);
         CHECK(unified.board_audit.si.check_gate_loops == CheckStatus::Pass);
+        int verified = 0;
+        for (const auto& ob : unified.finding_witnesses.obligations) {
+            if (ob.domain != ElectricalIntentDomain::GateReturnLoop) continue;
+            CHECK(ob.status == ObligationStatus::Verified);
+            REQUIRE(ob.measured_value);
+            CHECK(ob.limit_value == 2.2);
+            ++verified;
+        }
+        CHECK(verified == 2);
         CHECK_THAT(format_unified_audit_json(unified), ContainsSubstring("\"check_gate_loops\": \"pass\""));
         CHECK_THAT(render_unified_audit_html(unified), ContainsSubstring("Gate-Drive and Switching-Return Loops"));
     }
@@ -559,6 +568,13 @@ TEST_CASE("GateLoopHazard audits exact loop area, separation, and endpoint retur
         CHECK(unified.board_audit.si.check_gate_loops == CheckStatus::Fail);
         REQUIRE(unified.board_audit.si.gate_loop_hazards.size() == 1);
         const GateLoopHazard& hz = unified.board_audit.si.gate_loop_hazards.front();
+        const auto& rows = unified.finding_witnesses.obligations;
+        const auto failed = std::find_if(rows.begin(), rows.end(), [&](const auto& ob) {
+            return ob.domain == ElectricalIntentDomain::GateReturnLoop && ob.reference == hz.loop_name;
+        });
+        REQUIRE(failed != rows.end());
+        CHECK(failed->status == ObligationStatus::Violated);
+        CHECK(failed->message == hz.reason);
         CHECK(hz.finding_code == "GateLoopHazard");
         CHECK(hz.return_net == "GND");
         CHECK(hz.drive_changes_layer);

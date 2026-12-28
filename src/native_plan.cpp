@@ -157,6 +157,9 @@ std::string copper_difference(const Board& board, const KiCadPcb& pcb, double cl
     struct Piece {
         Vec2 a, b;
         double width;
+        double rightmost = 0.0;  // Largest x up to and including this piece.
+        double left() const { return std::min(a.x, b.x); }
+        double right() const { return std::max(a.x, b.x); }
     };
     using Key = std::pair<std::string, int>;  // net and layer
     std::map<Key, std::vector<Piece>> dsn, native;
@@ -173,17 +176,33 @@ std::string copper_difference(const Board& board, const KiCadPcb& pcb, double cl
         for (const auto& s : arc.chords()) add_native(s);
     for (const auto& w : board.fixed_wires)
         for (std::size_t i = 1; i < w.pts.size(); ++i) dsn[{dsn_net(w.net), w.layer}].push_back({w.pts[i - 1], w.pts[i], w.width});
+    // Keep the input wires in their original order. Sort only the copies for the copper check.
+    for (auto* groups : {&dsn, &native}) {
+        for (auto& [key, pieces] : *groups) {
+            std::sort(pieces.begin(), pieces.end(), [](const Piece& p, const Piece& q) {
+                return std::tuple(p.left(), p.right(), p.a.y, p.b.y, p.width, p.a.x) <
+                       std::tuple(q.left(), q.right(), q.a.y, q.b.y, q.width, q.a.x);
+            });
+            double right = pieces.front().right();
+            for (auto& p : pieces) p.rightmost = right = std::max(right, p.right());
+        }
+    }
     auto compare = [&](const auto& from, const auto& in, const char* side) -> std::string {
         for (const auto& [key, pieces] : from) {
             const auto it = in.find(key);
             const std::string track = " track" + text(key.first) + " on " + layers.at(key.second);
+            if (it == in.end()) return std::string("Only the ") + side + " has a" + track;
+            const auto& other = it->second;
             for (const auto& p : pieces) {
                 // A track can have other division points, so find the parts that all pieces of the other file cover.
                 // A wider piece also covers a narrow one. The second call finds a piece that is too wide.
                 std::vector<std::pair<double, double>> place, size;
-                for (std::size_t i = 0; it != in.end() && i < it->second.size(); ++i) {
-                    const Piece& q = it->second[i];
-                    const auto part = part_near(p.a, p.b, q.a, q.b, tol);
+                auto first = std::lower_bound(other.begin(), other.end(), p.left() - tol,
+                                              [](const Piece& q, double x) { return q.rightmost < x; });
+                for (; first != other.end() && first->left() <= p.right() + tol; ++first) {
+                    const Piece& q = *first;
+                    // The tolerance must not close a gap between the round ends of narrow tracks.
+                    const auto part = part_near(p.a, p.b, q.a, q.b, std::min(tol, 0.5 * q.width));
                     if (part.first > part.second) continue;
                     place.push_back(part);
                     if (q.width >= p.width - kSizeTol) size.push_back(part);

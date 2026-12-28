@@ -673,8 +673,11 @@ private:
         }
         report_.spacing_objects_checked = static_cast<int>(std::count(in_scope.begin(), in_scope.end(), 1));
         for (const auto& [pair, hit] : hits) {
-            add(FabFindingCode::CopperSpacingViolation, names[hit.layer], hit.at, hit.gap, limit,
-                objects_[pair.first].label, "The spacing between copper of different nets is below the profile limit")
+            const bool touching = hit.gap <= 0.0;
+            add(touching ? FabFindingCode::CopperTouching : FabFindingCode::CopperSpacingViolation,
+                names[hit.layer], hit.at, hit.gap, limit, objects_[pair.first].label,
+                touching ? "Copper from two separate objects touches"
+                         : "The spacing between copper of different nets is below the profile limit")
                 .other = objects_[pair.second].label;
         }
         skip_copper("min_copper_spacing");

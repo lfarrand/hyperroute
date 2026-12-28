@@ -19,6 +19,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"unrouted_connection", G::CannotWork, "open-connection"},
     {"pin.open_input", G::CannotWork, "open-connection"},
     {"protection_open_normal_path", G::CannotWork, "open-connection"},
+    {"copper_touching", G::CannotWork, "more-drc-errors"},
     {"ground_join.missing", G::CannotWork, "open-connection"},
     {"open_leg", G::CannotWork, "open-connection"},
     {"channel_open_leg", G::CannotWork, "open-connection"},

@@ -979,6 +979,8 @@ TEST_CASE("Strict JSON parser, CLI --commutation-loops, unified JSON/HTML, and 1
     CHECK(s_html_1 == s_html_4);
     CHECK_THAT(s_json_1, ContainsSubstring("\"commutation_loop_audit\""));
     CHECK_THAT(s_json_1, ContainsSubstring("\"buck_main\""));
+    for (const auto* report : {&s_json_1, &s_html_1})
+        CHECK_THAT(*report, ContainsSubstring("electrical-intent.commutation-loop|buck_main|"));
     CHECK_THAT(s_json_1, ContainsSubstring("\"planar_loop_area_mm2\""));
     CHECK(s_json_1.find("\"l_pcb_nh\"") == std::string::npos);
     CHECK_THAT(s_html_1, ContainsSubstring("Switching Commutation-Loop Geometry Audit"));

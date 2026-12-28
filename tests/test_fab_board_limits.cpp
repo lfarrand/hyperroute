@@ -307,7 +307,7 @@ TEST_CASE("fab_board_limits: spacing uses the exact copper shapes", "[fab_board_
         Pair{"pads with two numbers", footprint("U1", 5, 5, smd("1", "rect", 0, 0, 1, 1, 0) + smd("2", "rect", 1.05, 0, 1, 1, 0)), 50});
     CAPTURE(pair.name);
     const auto report = audit(pair.items);
-    const auto found = findings(report, "copper_spacing_violation");
+    const auto found = findings(report, pair.gap == 0 ? "copper_touching" : "copper_spacing_violation");
     REQUIRE(found.size() == (pair.gap < 0 ? 0 : 1));
     if (!found.empty()) CHECK(found[0].measured_um == Approx(pair.gap).margin(0.01));
     CHECK(report.spacing_objects_checked == 2);
@@ -326,10 +326,10 @@ TEST_CASE("fab_board_limits: a finding names the objects and the middle of the g
 TEST_CASE("fab_board_limits: a net tie joins only the nets of its pads", "[fab_board_limits]") {
     const std::string pads = smd("1", "rect", 0, 0, 1, 1, 1) + smd("2", "rect", 1, 0, 1, 1, 2);
     const auto tie = audit(footprint("NT1", 5, 5, "(net_tie_pad_groups \"1, 2\") " + pads) + track(5, 5, 6, 5, 0.2, 2));
-    CHECK(findings(tie, "copper_spacing_violation").empty());
+    CHECK(findings(tie, "copper_touching").empty());
     REQUIRE(gap(tie, "min_copper_spacing", "net tie"));
     CHECK(gap(tie, "min_copper_spacing", "net tie")->count == 2);
-    CHECK(findings(audit(footprint("NT1", 5, 5, pads)), "copper_spacing_violation").size() == 1);
+    CHECK(findings(audit(footprint("NT1", 5, 5, pads)), "copper_touching").size() == 1);
     // A track without a net is not a part of the tie.
     const auto other = audit(footprint("NT1", 5, 5, "(net_tie_pad_groups \"1, 2\") " + pads) + track(5, 5.7, 6, 5.7, 0.3, 0));
     CHECK(findings(other, "copper_spacing_violation").size() == 2);
@@ -895,7 +895,8 @@ TEST_CASE("fab_board_limits: pads with the same number are one pad only without 
     };
     const char* reason = "count as one pad";
     const auto near_pads = run(gap_mm, jumpers);
-    const auto found = findings(near_pads, "copper_spacing_violation");
+    const auto code = gap_mm <= 0 ? "copper_touching" : "copper_spacing_violation";
+    const auto found = findings(near_pads, code);
     REQUIRE(found.size() == (pads.finding ? 1 : 0));
     if (pads.finding) CHECK(found[0].measured_um == Approx(std::max(0.0, gap_mm * 1000)).margin(1e-3));
     const auto* g = gap(near_pads, "min_copper_spacing", reason);
@@ -908,7 +909,7 @@ TEST_CASE("fab_board_limits: pads with the same number are one pad only without 
     CHECK_FALSE(gap(far_pads, "min_copper_spacing", reason));
     if (!pads.number.empty() && pads.finding) {
         const auto tie = run(gap_mm, jumpers + "(net_tie_pad_groups \"1\") ");
-        CHECK(findings(tie, "copper_spacing_violation").empty());
+        CHECK(findings(tie, code).empty());
     }
 }
 
@@ -1097,7 +1098,7 @@ TEST_CASE("fab_board_limits: unconfirmed profile limits are listed without forci
     opt8.board_audit.post_route = true;
     CHECK(run_unified_board_audit(read_kicad_pcb(board8), nullptr, opt8).verdict.exit_code == kExitOk);
     const FabCapabilityProfile& hdi = *opt8.board_audit.fab_profile;
-    for (const char* code : {"below_min_track_width", "fragile_sliver_connection", "copper_spacing_violation"})
+    for (const char* code : {"below_min_track_width", "fragile_sliver_connection", "copper_spacing_violation", "copper_touching"})
         CHECK_FALSE(hdi.finding_confirmed(code));
     for (const char* code : {"below_min_via_drill", "copper_to_board_edge", "via_to_via"}) CHECK(hdi.finding_confirmed(code));
 }
