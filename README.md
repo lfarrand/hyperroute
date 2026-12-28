@@ -427,6 +427,42 @@ region and turns an asymmetric mating face out. Use the optional `connectors`
 array in the floorplan to set the edge and angle or disable the rule.
 Check `rounds[].connectors` in the report. See `docs/USER_GUIDE.md` for an example.
 Use `--floorplan-out fp.json` to write the inferred blocks and rules as an editable JSON floorplan.
+Use `--pcb-in board.kicad_pcb --check-heights heights.json` to check the height of each part.
+Use `--place-heights heights.json` with `--place missing` or `--place all` to keep parts above
+the limit and parts of unknown height out of the specified areas. Without this option,
+the placer does not apply height limits. This example gives two limits for the same area.
+
+```json
+{
+  "areas": [
+    {"side": "Front", "box_mm": [10, 20, 40, 50], "max_mm": 5.08},
+    {"side": "Back", "box_mm": [10, 20, 40, 50], "max_mm": 2}
+  ],
+  "parts_mm": {"ABC-123": 3.2},
+  "model_top_mm": {"parts/socket.step": 4.1}
+}
+```
+
+All keys are optional. Use `{}` for a list of heights. Give the minimum X and Y, then
+the maximum X and Y in KiCad board coordinates. A limit applies if the rotated fabrication
+box touches or overlaps the area. If the part has no fabrication box, the check uses its
+courtyard. A height equal to the limit is permitted.
+
+The first usable value supplies the height in mm. The check reads the footprint field
+`Height` or `Height_mm` (a positive number with optional `mm`), then `parts_mm` by
+manufacturer part number, then the upper Z of the model box. For `model_top_mm`, use the
+exact model name from the board and the local upper Z before scale and offset.
+For automatic STEP input, configure with `-DKR_STEP_HEIGHTS=ON` and Open CASCADE 7.6
+and set `KICAD10_3DMODEL_DIR` to the installed library. The reader uses the matching
+`.step` file for a library `.wrl` name. It applies the Z scale and offset and uses the
+highest visible model. A missing visible model or a tilt about X or Y gives `unknown`.
+Use mechanical CAD to check 3D collisions.
+
+The report gives the reference, UUID, side, height, source and each applicable area
+(index from zero). A missing height has source `unknown` and value `null`.
+`above` counts part and area pairs. Exit code 3 indicates an excess height. Code 2
+indicates an unknown height in an area if no part exceeds a limit.
+
 Use `--check-floorplan rules.json` to measure each floorplan rule on a placed board.
 Use `intent.rows` to check the signed offset and pitch error of each part in a row.
 The check includes locked parts. The guides in `--floorplan-svg` show the slots and named vacancies.
@@ -788,6 +824,8 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--no-floorplan-signals` | | Hide the pin groups and buses in `--floorplan-svg`. The report and placement stay the same. |
 | `--floorplan-out FILE` | | Write the inferred blocks, keep-away, adjacency and part rules as an editable `schema_version = 1` JSON floorplan (plan item 347). Each block and rule carries a `source` (`user`, `kicad_group`, `sheet` or `inferred`), and no position or box comes from a movable part. Requires `--pcb-in` and `--place-weights inferred`. Without `--place`, stop before placement. Refuses to write if an active rule cannot be held without loss. |
 | `--floorplan FILE` | | Use a `schema_version = 1` JSON floorplan with `--reuse-layout` or `--place`. Without a mode, `--floorplan-svg` or `--floorplan-out`, this option selects `--place missing`. It requires `--pcb-in` and conflicts with `--place off`. |
+| `--check-heights FILE` | | Check the part heights on the board of `--pcb-in` against a JSON plan. Write JSON to standard output. |
+| `--place-heights FILE` | | With `--place missing` or `--place all`, apply the height plan as a hard limit. |
 | `--check-floorplan FILE` | | Measure each rule of a `schema_version = 1` JSON floorplan on the board of `--pcb-in` and write no board (plan item 346). Give each rule the state `met`, `not_met` or `not_checked`. Use `--report FILE` for the JSON. Exit code 3 shows that a hard rule is not met. Exit code 2 shows that a hard rule has no result. In these two cases, `ok` in the JSON is `false`. |
 | `--rule-areas MODE` | `soft` | Use active KiCad placement rule areas (`sheet` including child sheets, `component_class`, and `group`) as block regions with their polygon and board side: `off`, `soft` (default), or `hard` (plan item 348). Explicit `--floorplan` blocks have priority. Reports duplicate sources, areas without matching parts, and undersized areas. |
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |

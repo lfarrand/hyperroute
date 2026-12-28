@@ -15,7 +15,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <locale>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -56,6 +58,7 @@
 #include "kr/part_data.hpp"
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
+#include "kr/part_heights.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
@@ -153,7 +156,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-out out.json [--floorplan fp.json] [--floorplan-svg out.svg]
              [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
-  hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
+  hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
+  hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
              [--place-weights MODE] [--place-decoupling on|off] [--place-seed N]
              [--place-gap-um N] [--place-grid-um N] [--layout-templates templates.json]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
@@ -514,6 +518,8 @@ Options:
                          undersized areas.
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
+  --check-heights FILE   Check the part heights against a JSON plan. Write JSON to standard output.
+  --place-heights FILE   With --place missing|all, keep tall parts and parts of unknown height out of restricted areas.
   --place-only           run placement and legality checks without routing or thermal solve
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
                          copper or placement rule of the .kicad_dru file is not applied in full
@@ -1165,6 +1171,46 @@ std::string json_str(const std::string& s) {
     }
     o << '"';
     return o.str();
+}
+
+int check_heights(const KiCadPcb& pcb, const HeightPlan& plan, std::ostream& out) {
+    const auto placement = extract_placement_board(pcb);
+    const auto heights = resolve_part_heights(pcb, placement, plan);
+    const auto board = build_placer_board_from_placement(placement, pcb);
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17) << "{\"parts\":[";
+    std::size_t known = 0, above = 0;
+    bool incomplete = false;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const auto& part = board.parts[i];
+        const auto& h = heights.at(part);
+        json << (i ? "," : "") << "{\"ref\":" << json_str(part.ref) << ",\"uuid\":" << json_str(part.uuid)
+             << ",\"side\":\"" << (part.side == PlacerSide::Front ? "Front" : "Back")
+             << "\",\"source\":" << json_str(h.source) << ",\"height_mm\":";
+        if (h.mm) {
+            ++known;
+            json << *h.mm;
+        } else {
+            json << "null";
+        }
+        json << ",\"checks\":[";
+        bool first = true;
+        for (std::size_t j = 0; j < heights.areas.size(); ++j) {
+            const auto& area = heights.areas[j];
+            if (!height_area_applies(part, area)) continue;
+            const bool over = h.mm && *h.mm > area.max_mm;
+            if (over) ++above;
+            if (!h.mm) incomplete = true;
+            json << (first ? "" : ",") << "{\"area\":" << j << ",\"max_mm\":" << area.max_mm
+                 << ",\"result\":\"" << (!h.mm ? "unknown" : over ? "above" : "within") << "\"}";
+            first = false;
+        }
+        json << "]}";
+    }
+    json << "],\"known\":" << known << ",\"total\":" << board.parts.size() << ",\"above\":" << above << "}\n";
+    out << json.str();
+    return above ? kExitDrcFailed : incomplete ? kExitPartial : kExitOk;
 }
 
 int run_coordinate_query(const std::string& input, const std::string& spec, bool via, const RouterOptions& opt,
@@ -3486,6 +3532,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool draw_floorplan_signals = true;
     std::string_view preview_conflict;
     std::string check_floorplan_file;
+    std::string height_file;
+    bool height_check = false;
     std::string_view check_floorplan_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
@@ -3638,7 +3686,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
             a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
-            a != "--place-gap-um" && a != "--place-grid-um" &&
+            a != "--place-gap-um" && a != "--place-grid-um" && a != "--place-heights" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
             a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
@@ -3986,6 +4034,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_channel_spec = args[++i];
+            continue;
+        }
+        if (a == "--check-heights" || a == "--place-heights") {
+            if (!height_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: Give one height plan file.\n";
+                return kExitUsage;
+            }
+            height_check = a == "--check-heights";
+            height_file = args[i];
+            list_file_inputs.emplace_back(height_file);
             continue;
         }
         if (a == "--check-floorplan") {
@@ -5668,6 +5726,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (!height_file.empty()) {
+        if (pcb_in.empty() || (height_check ? args.size() != 4 :
+            (place_mode == PlacementMode::Off || !preview_conflict.empty() || !reuse_duplicate.empty()))) {
+            err << "error: Use --pcb-in with --check-heights alone or --place-heights with --place missing|all.\n";
+            return kExitUsage;
+        }
+        if (height_check) {
+            try {
+                return check_heights(read_kicad_pcb_file(pcb_in), parse_height_plan(read_file(height_file)), out);
+            } catch (const std::exception& e) {
+                err << "error: --check-heights: " << e.what() << "\n";
+                return kExitError;
+            }
+        }
     }
     if (require_complete) {
         if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||
@@ -7585,6 +7658,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.place_decoupling = place_decoupling;
         lopt.place_designators = place_designators;
         lopt.placer_options.seed = place_seed;
+        if (!height_file.empty()) {
+            try {
+                const auto plan = parse_height_plan(read_file(height_file));
+                lopt.placer_options.height_limits = std::make_shared<PartHeights>(
+                    resolve_part_heights(pcb_doc, extract_placement_board(pcb_doc), plan));
+            } catch (const std::exception& e) {
+                err << "error: --place-heights: " << e.what() << "\n";
+                return kExitUsage;
+            }
+        }
         if (place_gap_um) {
             lopt.placer_options.courtyard_margin_um = *place_gap_um;
             lopt.placer_options.courtyard_margin_source = "option";

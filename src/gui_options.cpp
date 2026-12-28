@@ -584,6 +584,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("floorplan_svg", "--floorplan-svg", "Floorplan Region Preview SVG", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
             .out_path().filter("SVG Graphic (*.svg)").hint("regions.svg")
             .desc("Render board outlines, input poses, and inferred regions to an SVG file."));
+    add(SpecBuilder("check_heights", "--check-heights", "Check Part Heights", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .filter("Height Plan (*.json)").hint("heights.json")
+            .desc("Check the part heights on the board of --pcb-in. Use only these two options."));
+    add(SpecBuilder("place_heights", "--place-heights", "Apply Height Limits", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .filter("Height Plan (*.json)").hint("heights.json")
+            .desc("Apply the height limits with --place missing or --place all."));
     add(SpecBuilder("check_floorplan", "--check-floorplan", "Check Floorplan Rules", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
             .filter("Floorplan JSON (*.json)").hint("floorplan.json")
             .desc("Measure every rule of a JSON floorplan on --pcb-in without modifying the board."));
@@ -1742,6 +1748,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool place_active = state.value("place").str_val != "off" ||
                               !state.value("floorplan").str_val.empty() ||
                               !state.value("floorplan_svg").str_val.empty() ||
+                              !state.value("check_heights").str_val.empty() ||
                               !state.value("check_floorplan").str_val.empty() ||
                               !state.value("reuse_layout").str_val.empty();
     const bool native_input_op = state.value("preflight").bool_val ||

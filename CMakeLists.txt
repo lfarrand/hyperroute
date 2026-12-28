@@ -98,6 +98,7 @@ add_library(kr_core STATIC
   src/pick_and_place_audit.cpp
   src/passive_entry_audit.cpp
   src/assembly_placement_audit.cpp
+  src/part_heights.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
   src/panel.cpp
@@ -254,6 +255,15 @@ add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+
+option(KR_STEP_HEIGHTS "Read part heights from STEP files with Open CASCADE" OFF)
+if(KR_STEP_HEIGHTS)
+  find_package(OpenCASCADE REQUIRED)
+  target_sources(kr_core PRIVATE src/step_height.cpp)
+  target_include_directories(kr_core SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+  target_compile_definitions(kr_core PRIVATE KR_STEP_HEIGHTS)
+  target_link_libraries(kr_core PRIVATE TKSTEP TKXSBase TKBRep TKMath TKernel TKTopAlgo)
+endif()
 set(KR_TEST_HASH_SALT "" CACHE STRING "Test only: perturb router hash tables (1 or 2)")
 if(NOT KR_TEST_HASH_SALT STREQUAL "")
   if(NOT KR_TEST_HASH_SALT MATCHES "^[12]$")

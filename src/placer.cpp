@@ -2396,6 +2396,7 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     const int orig_i = cp.canon_to_orig[static_cast<std::size_t>(ci)];
     const PlacerPart& part = board.parts[static_cast<std::size_t>(orig_i)];
     const Box cw = placer_part_courtyard_world(part);
+    if (options.height_limits && !height_pose_allowed(part, *options.height_limits)) return false;
     const std::vector<Box> part_kos = placer_part_keepouts_world(part);
 
     // 1. An edge connector uses its copper bounds below. A disk around
@@ -5585,6 +5586,11 @@ Vec2 placer_part_pin_world(const PlacerPart& part, const PlacerPin& pin) {
     return transform_local_point(part, pin.local_pos_um);
 }
 
+Shape placer_part_body_world(const PlacerPart& part) {
+    const Box& body = part.local_body_um.empty() ? part.local_courtyard_um : part.local_body_um;
+    return Shape::polygon(oriented_box_corners(part, body));
+}
+
 Box placer_part_courtyard_world(const PlacerPart& part) {
     return transform_local_box(part, part.local_courtyard_um);
 }
@@ -5787,6 +5793,15 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
         world_cw[static_cast<std::size_t>(ci)] = placer_part_courtyard_world(part);
         world_lko[static_cast<std::size_t>(ci)] = placer_part_keepouts_world(part);
+    }
+
+    if (options.height_limits) {
+        for (std::size_t i = 0; i < board.parts.size(); ++i) {
+            const auto& part = board.parts[i];
+            if (!height_pose_allowed(part, *options.height_limits))
+                add_v(PlacerViolationKind::HardFenceViolation, cp.ids.parts[i].display, "",
+                      options.height_limits->at(part).mm ? "Part above the height limit." : "Part height unknown.");
+        }
     }
 
     // 2. Per-part checks: outline, cutouts, board keepouts, hard fences.
