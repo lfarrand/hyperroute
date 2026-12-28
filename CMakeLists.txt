@@ -34,6 +34,7 @@ add_library(kr_core STATIC
   src/exact_geometry.cpp
   src/free_angle_window.cpp
   src/conflict_path_preview.cpp
+  src/complete_draft_preview.cpp
   src/board.cpp
   src/board_input.cpp
   src/cross_format.cpp
