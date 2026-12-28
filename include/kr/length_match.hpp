@@ -29,6 +29,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/xsignal.hpp"
 
 namespace kr {
 
@@ -124,10 +125,14 @@ struct LengthMatchOptions {
 
     // Optional caller-supplied keepout rectangles (in addition to native keepout zones).
     std::vector<Box> extra_keepout_boxes_um;
+
+    // Optional named xSignal definitions, groups, and discovery specs (plan item 408).
+    std::optional<XSignalConfig> xsignal_config;
 };
 
 // Quasi-static delay for a homogeneous dielectric and finite-thickness microstrip.
 double dielectric_ps_per_mm(double er);
+double microstrip_effective_er(double width_um, double height_um, double copper_um, double er);
 double microstrip_ps_per_mm(double width_um, double height_um, double copper_um, double er);
 
 // The DSN has no stackup. Use the same FR4 estimates as the native matcher.

@@ -339,6 +339,15 @@ private:
                 else measure(f, c.measured_value, c.units);
             }
         }
+        for (const auto& xs : board_.xsignals.findings) {
+            auto& f = add(xsignal_finding_kind_name(xs.kind), "xsignals", xs.severity, xs.message);
+            f.layer = xs.layer;
+            if (!xs.component.empty()) names_.name(f, xs.component);
+            else f.object = xs.xsignal_name.empty() ? "xSignal group " + xs.group_name : "xSignal " + xs.xsignal_name;
+            at(f, xs.pos_um);
+            if (xs.measured_value && xs.limit_value) judge(f, *xs.measured_value, *xs.limit_value, xs.units);
+            else measure(f, xs.measured_value, xs.units);
+        }
     }
 
     void hygiene() {

@@ -32,6 +32,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/xsignal.hpp"
 
 namespace kr {
 
@@ -210,6 +211,14 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
 DiffPairTuneResult tune_diff_pair_skew_by_name(const KiCadPcb& pcb, std::string_view pair_name,
                                                const KiCadDesignRules* rules = nullptr,
                                                const DiffPairTuneOptions& options = {});
+
+// Tune intra-pair skew on a differential xSignal pair through series passives
+// using the shared 3D Z-stack delay model and multi-side meander distribution.
+XSignalTuneResult tune_xsignal_diff_pair_skew(const KiCadPcb& pcb,
+                                              const XSignalSpec& pos_xsignal,
+                                              const XSignalSpec& neg_xsignal,
+                                              const KiCadDesignRules* rules = nullptr,
+                                              const XSignalTuneOptions& options = {});
 
 // Serialize `result` to deterministic versioned JSON (schema_version = 1) with explicit units.
 std::string format_diff_pair_tune_report_json(const DiffPairTuneResult& result);

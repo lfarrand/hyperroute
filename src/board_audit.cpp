@@ -2948,9 +2948,8 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
     // Determine independent check statuses.
     if (!report.impedance_deviations.empty()) {
         report.check_impedance = CheckStatus::Fail;
-    } else if (impedance_unevaluated_segs > 0 || !report.impedance_unavailable_reasons.empty()) {
-        report.check_impedance = CheckStatus::Unavailable;
-    } else if (impedance_evaluated_segs > 0) {
+    } else if (impedance_evaluated_segs > 0 && impedance_unevaluated_segs == 0 &&
+               report.impedance_unavailable_reasons.empty()) {
         report.check_impedance = CheckStatus::Pass;
     } else {
         report.check_impedance = CheckStatus::Unavailable;
@@ -2958,9 +2957,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
 
     if (!report.reference_splits.empty()) {
         report.check_reference_planes = CheckStatus::Fail;
-    } else if (ref_plane_unevaluated_segs > 0) {
-        report.check_reference_planes = CheckStatus::Unavailable;
-    } else if (ref_plane_evaluated_segs > 0) {
+    } else if (ref_plane_evaluated_segs > 0 && ref_plane_unevaluated_segs == 0) {
         report.check_reference_planes = CheckStatus::Pass;
     } else {
         report.check_reference_planes = CheckStatus::Unavailable;
@@ -5869,7 +5866,7 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
     if (input.drc_violations > 0 || out.rule_checks.failed() || input.insulation_failed > 0 ||
-        input.copper_overlap_failed > 0 || input.fab_limits_failed > 0) {
+        input.copper_overlap_failed > 0 || input.fab_limits_failed > 0 || input.xsignal_failed) {
         out.verdict = BoardVerdict::DrcFailed;
         out.exit_code = 2;
         out.exit_code_policy = "drc-failed always exits 2";
@@ -5879,7 +5876,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         } else if (input.drc_violations <= 0) {
             out.summary = input.insulation_failed > 0 ? "Insulation check failed"
                           : input.copper_overlap_failed > 0 ? "Copper overlap capacitance check failed"
-                                                            : "Fabrication profile check failed";
+                          : input.xsignal_failed ? "An xSignal check failed"
+                                                 : "Fabrication profile check failed";
         } else {
             out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
             out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
@@ -5889,7 +5887,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         }
     } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
                input.insulation_unknown > 0 || input.copper_overlap_unknown > 0 || input.gap_rules_unknown > 0 ||
-               input.unread_custom_rules > 0 || input.fab_profile_condition_mismatch || !input.fab_unverified_limits.empty()) {
+               input.unread_custom_rules > 0 || input.fab_profile_condition_mismatch || !input.fab_unverified_limits.empty() ||
+               input.xsignal_unassessed) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
@@ -5900,6 +5899,7 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
             else if (!input.fab_unverified_limits.empty()) out.summary = "Selected fabrication profile has unconfirmed limits for this board";
             else if (input.insulation_unknown > 0) out.summary = "Insulation requirements have unknown results";
             else if (input.copper_overlap_unknown > 0) out.summary = "Copper overlap capacitance checks have unknown results";
+            else if (input.xsignal_unassessed) out.summary = "An xSignal check has no result";
             else if (input.unread_custom_rules > 0) out.summary = "Custom rules could not be read";
             else out.summary = "Gap rules of the board have no result";
         }
@@ -5945,6 +5945,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         out.reasons.push_back("insulation_failed=" + std::to_string(input.insulation_failed));
     if (input.insulation_unknown > 0)
         out.reasons.push_back("insulation_unknown=" + std::to_string(input.insulation_unknown));
+    if (input.xsignal_failed) out.reasons.push_back("xsignal_failed");
+    if (input.xsignal_unassessed) out.reasons.push_back("xsignal_unassessed");
     if (input.copper_overlap_failed > 0)
         out.reasons.push_back("copper_overlap_failed=" + std::to_string(input.copper_overlap_failed));
     if (input.copper_overlap_unknown > 0)
@@ -6481,6 +6483,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     if (!options.copper_overlap.empty()) report.copper_overlap = audit_copper_overlap(pcb, options.copper_overlap);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
+    report.xsignals = audit_xsignals(pcb, options.xsignals, options.xsignal_groups, options.xsignal_options);
     report.protection_checks = audit_protection_checks(pcb, options.protection_checks);
     report.ground_joins = audit_ground_joins(pcb, options.ground_joins);
     if (rules != nullptr || !options.raw_dru_text.empty()) {
@@ -6572,6 +6575,8 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
         input.copper_overlap_failed = report.copper_overlap.count(CopperOverlapStatus::Fail);
         input.copper_overlap_unknown = report.copper_overlap.count(CopperOverlapStatus::Unknown);
+        input.xsignal_failed = report.xsignals.status == "fail";
+        input.xsignal_unassessed = report.xsignals.status == "unassessed";
         report.verdict = classify_board_verdict(input);
     }
     report.finding_witnesses =

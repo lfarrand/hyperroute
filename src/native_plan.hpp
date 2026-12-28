@@ -35,8 +35,14 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
 // The pours (net and layer) that a rule area without copper fill covers in part. The estimate of the
 // fill does not know these areas.
 std::set<std::pair<std::string, std::string>> pours_with_rule_areas(const KiCadPcb& pcb);
-void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
-                        std::set<std::string>& keep, std::string& text, PlanStageOutcome& out);
+void apply_native_stage(const RoutingPlan& plan, const PlanStage& stage, PlanStageContext& ctx,
+                        const NativePlanInputs& inputs, std::set<std::string>& keep, std::string& text,
+                        PlanStageOutcome& out);
+inline void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
+                               std::set<std::string>& keep, std::string& text, PlanStageOutcome& out) {
+    const RoutingPlan empty_plan;
+    apply_native_stage(empty_plan, stage, ctx, inputs, keep, text, out);
+}
 // Check a copy without repair or changes to the output board.
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,

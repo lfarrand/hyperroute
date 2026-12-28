@@ -88,6 +88,7 @@ AUDITS = {
                          ("gate_loop_hazards", "impedance_deviations", "reference_splits", "return_via_findings")),
     "tool_access": ("Tool access", ("findings",)),
     "via_stubs": ("Via stubs", ("exceeded",)),
+    "xsignals": ("Named xSignals", ("findings",)),
 }
 # Parts of the audit file that are not an audit of the board, or that the record gives elsewhere.
 NOT_AUDITS = {

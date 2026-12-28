@@ -115,6 +115,7 @@ add_library(kr_core STATIC
   src/vmin_signoff.cpp
   src/sense_tap.cpp
   src/bypass_reserve.cpp
+  src/xsignal.cpp
   src/length_match.cpp
   src/trapezoid_serpentine.cpp
   src/movable_fills.cpp

@@ -84,6 +84,7 @@ add_executable(kr_tests
   test_mlcc_charge.cpp
   test_sense_tap.cpp
   test_bypass_reserve.cpp
+  test_xsignal.cpp
   test_length_match.cpp
   test_trapezoid_serpentine.cpp
   test_movable_fills.cpp
@@ -735,4 +736,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_git_history_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_git_history_trace.py)
   add_test(NAME python_kouroute_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kouroute_bench.py)
   add_test(NAME python_circuit_memory COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_circuit_memory.py)
+  # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
+  add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
+  set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

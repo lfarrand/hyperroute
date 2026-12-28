@@ -65,6 +65,7 @@
 #include "kr/sense_tap.hpp"
 #include "kr/signal_boundary_audit.hpp"
 #include "kr/vmin_signoff.hpp"
+#include "kr/xsignal.hpp"
 
 namespace kr {
 
@@ -639,6 +640,8 @@ struct BoardVerdictInput {
     int unread_custom_rules = 0;  // Custom rules refused by the audit's rule reader (plan item 383).
     bool fab_profile_condition_mismatch = false;  // A selected limit cannot apply to this board.
     std::vector<std::string> fab_unverified_limits;  // Applicable checks without a confirmed service limit.
+    bool xsignal_failed = false;
+    bool xsignal_unassessed = false;
 };
 
 struct BoardVerdictReport {
@@ -737,6 +740,9 @@ struct BoardAuditOptions {
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
+    std::vector<XSignalSpec> xsignals{};
+    std::vector<XSignalGroupSpec> xsignal_groups{};
+    XSignalAuditOptions xsignal_options{};
     std::vector<ProtectionCheckSpec> protection_checks{};  // From the plan. Empty: no check.
     std::optional<GroundJoinSpec> ground_joins{};          // From the plan. Absent: list joins with no verdict.
     SemanticSilkscreenOptions semantic_silkscreen{};
@@ -780,6 +786,7 @@ struct BoardAuditReport {
     InsulationReport insulation{};
     CopperOverlapReport copper_overlap{};
     std::vector<DiffChannelAuditReport> diff_channels;
+    XSignalAuditReport xsignals;
     std::vector<ProtectionCheckReport> protection_checks;
     GroundJoinAuditReport ground_joins;
     PlacementAudit placement_intent;

@@ -42,6 +42,7 @@
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
 #include "kr/track_targets.hpp"
+#include "kr/xsignal.hpp"
 
 namespace kr {
 
@@ -293,6 +294,9 @@ struct RoutingPlan {
     std::optional<GroundJoinSpec> ground_joins;
     CopperOverlapSpec copper_overlap;
     ParallelRunSpec parallel_runs;
+    std::vector<XSignalSpec> xsignals;
+    std::vector<XSignalGroupSpec> xsignal_groups;
+    std::vector<XSignalDiscoverySpec> xsignal_discoveries;
 
     bool operator==(const RoutingPlan&) const = default;
 };

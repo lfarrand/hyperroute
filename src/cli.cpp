@@ -292,6 +292,8 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
+  --xsignals FILE        load named xSignals, groups, and discovery specs from JSON for
+                         --match-lengths or --audit-board (implies --audit-board with --pcb-in)
   --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
   --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
                          joined finding M; repeat for more pages (implies --audit-board)
@@ -3593,6 +3595,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool route_surface = false;
     std::string surface_conflict;
     std::string copper_overlap_path;
+    std::string xsignals_path;
     std::string tool_access_path;
     std::string feedback_path;
     AssemblyVariantOptions assembly;
@@ -3916,6 +3919,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
+        if (a == "--xsignals") {
+            if (!xsignals_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --xsignals\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            xsignals_path = args[++i];
+            list_file_inputs.emplace_back(xsignals_path);
+            continue;
+        }
         if (a == "--net-bounds" || a == "--insulation-domains" || a == "--density-profile" || a == "--copper-overlap") {
             auto& path = a == "--density-profile"     ? density_path
                          : a == "--net-bounds"        ? bounds_path
@@ -6246,6 +6260,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             << " requires a read-only assembly audit\n";
         return kExitUsage;
     }
+    if (!xsignals_path.empty() && match_lengths_file.empty()) audit_board_flag = true;
     const bool audit_uses_part_data =
         !native.cache.empty() && native.pair.empty() && !native.infer && !native.preflight &&
         native.groups.empty() && !native.checks_swap() && dc_cases_file.empty() && !pcb_in.empty() &&
@@ -6703,6 +6718,37 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (emc_profile_override) {
         cli_emc_options.profile = *emc_profile_override;
+    }
+
+    XSignalConfig xsignals_cfg;
+    if (!xsignals_path.empty()) {
+        if (match_lengths_file.empty() && pcb_in.empty()) {
+            err << "error: --xsignals requires --pcb-in or --match-lengths\n";
+            return kExitUsage;
+        }
+        if (!length_group_args.empty()) {
+            err << "error: specify --xsignals or --length-group for a single tuning pass\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(xsignals_path, "--xsignals",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  emc_json_path, emc_html_path, save_plan_file, plan_report_path,
+                                  length_report}, err)) return kExitUsage;
+        try {
+            std::vector<std::string> xerrs;
+            if (!parse_xsignal_config_json(read_file(xsignals_path), xsignals_cfg, xerrs)) {
+                err << "error: --xsignals '" << xsignals_path << "': "
+                    << (xerrs.empty() ? "invalid xSignal JSON" : xerrs.front()) << "\n";
+                return kExitUsage;
+            }
+            if (xsignals_cfg.empty()) {
+                err << "error: --xsignals requires at least one path, group or discovery\n";
+                return kExitUsage;
+            }
+        } catch (const std::exception& e) {
+            err << "error: --xsignals '" << xsignals_path << "': " << e.what() << "\n";
+            return fail("input.read", xsignals_path, e.what());
+        }
     }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (ipc_density_override && gen_footprint_spec.empty()) {
@@ -7386,6 +7432,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         LengthMatchOptions lm_opts;
         lm_opts.mode = time_matching ? LengthMatchMode::Time : LengthMatchMode::Length;
+        if (!xsignals_cfg.empty()) lm_opts.xsignal_config = xsignals_cfg;
         for (const auto& spec_arg : length_group_args) {
             if (!spec_arg.empty() && spec_arg[0] == '@') {
                 std::ifstream jf(fs::path(spec_arg.substr(1)), std::ios::binary);
@@ -8570,6 +8617,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.copper_overlap = std::move(copper_overlap);
         } else if (parsed_plan && !parsed_plan->copper_overlap.empty()) {
             uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
+        }
+        if (!xsignals_cfg.empty()) {
+            uopt.board_audit.xsignals = xsignals_cfg.xsignals;
+            uopt.board_audit.xsignal_groups = xsignals_cfg.groups;
+            uopt.board_audit.xsignal_options.discoveries = xsignals_cfg.discoveries;
+        } else if (parsed_plan) {
+            uopt.board_audit.xsignals = parsed_plan->xsignals;
+            uopt.board_audit.xsignal_groups = parsed_plan->xsignal_groups;
+            uopt.board_audit.xsignal_options.discoveries = parsed_plan->xsignal_discoveries;
         }
         if (parsed_plan) {
             uopt.board_audit.si.gate_loops = parsed_plan->gate_loops;
@@ -9809,6 +9865,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     uopt.board_audit.copper_overlap = std::move(copper_overlap);
                 } else if (parsed_plan && !parsed_plan->copper_overlap.empty()) {
                     uopt.board_audit.copper_overlap = parsed_plan->copper_overlap;
+                }
+                if (!xsignals_cfg.empty()) {
+                    uopt.board_audit.xsignals = xsignals_cfg.xsignals;
+                    uopt.board_audit.xsignal_groups = xsignals_cfg.groups;
+                    uopt.board_audit.xsignal_options.discoveries = xsignals_cfg.discoveries;
+                } else if (parsed_plan) {
+                    uopt.board_audit.xsignals = parsed_plan->xsignals;
+                    uopt.board_audit.xsignal_groups = parsed_plan->xsignal_groups;
+                    uopt.board_audit.xsignal_options.discoveries = parsed_plan->xsignal_discoveries;
                 }
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;

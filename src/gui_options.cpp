@@ -458,6 +458,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("length_report", "--length-report", "Length Matching JSON Report", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("lengths.json")
             .desc("Write structured versioned JSON length-matching results to FILE."));
+    add(SpecBuilder("xsignals", "--xsignals", "Named xSignals JSON", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
+            .filter("xSignals JSON (*.json)").hint("xsignals.json")
+            .desc("Load named xSignals, groups, and discovery specs from JSON for length matching or board audit."));
 
     add(SpecBuilder("bus_corridors", "--bus-corridors", "Parallel Bus Corridors", C::DiffPairsLength, "Bus Routing & Guides", T::BoolFlag)
             .desc("Cluster co-located signal buses into parallel corridors with middle-out routing."));
@@ -1756,6 +1759,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                !state.value("commutation_loops").str_val.empty() ||
                                !state.value("net_bounds").str_val.empty() ||
                                !state.value("insulation_domains").str_val.empty() ||
+                               !state.value("xsignals").str_val.empty() ||
                                !state.value("finding_page").list_val.empty() ||
                                state.value("assembly_list").bool_val ||
                                !state.value("assembly_bom").str_val.empty() ||
