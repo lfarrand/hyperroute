@@ -52,6 +52,7 @@ IPC_SHARED = ("board_fact_verify.py", "connectivity_diff.py", "connectivity_scor
 # shipped; import_problems() passes these names and no other.
 NOT_SHIPPED = {
     "gap_report": "kicad_roundtrip.run(), the benchmark's pipeline, imports it; no plugin calls run()",
+    "kelvin_adapter": "kicad_roundtrip.run(), the benchmark's pipeline, imports it; no plugin calls run()",
 }
 NAME = re.compile(r"^hyperroute-(kicad-plugin-)?(v[0-9][0-9.]*)-([A-Za-z0-9_-]+)\.zip$")
 

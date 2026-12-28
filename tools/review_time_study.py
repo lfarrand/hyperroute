@@ -12,7 +12,6 @@ from pathlib import Path
 import re
 import secrets
 import statistics
-import tempfile
 
 import kicad_noswig as ns
 import kicad_roundtrip as kr
@@ -114,12 +113,7 @@ def scrub(text):
 
 def normalize(path):
     """Read legacy boards with the same KiCad version that saved the imported route."""
-    import pcbnew
-    require(pcbnew.GetBuildVersion().split("-")[0] == "10.0.9", "Use KiCad 10.0.9")
-    with tempfile.TemporaryDirectory() as tmp, kr.seeded_uuids(pcbnew, str(path)):
-        dest = Path(tmp) / "copy.kicad_pcb"
-        require(pcbnew.SaveBoard(str(dest), pcbnew.LoadBoard(str(path))), "KiCad cannot save the board")
-        return dest.read_text(encoding="utf-8")
+    return kr.normalize_board_kicad(path, "10.0.9")
 
 
 def candidates(board, demos, runs):

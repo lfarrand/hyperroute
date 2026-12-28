@@ -3054,9 +3054,33 @@ TEST_CASE("Native plans validate stage order, units and input identity before ex
 }
 
 TEST_CASE("Native matching receives the accepted tracks and protects them from cleanup", "[plan_contract]") {
-    const auto pcb = read_kicad_pcb(bare_native_board);
+    const auto pcb = read_kicad_pcb(R"pcb((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "DATA") (net 2 "CLK")
+        (footprint "T:P" (layer "F.Cu") (at 1 2) (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "DATA")))
+        (footprint "T:P" (layer "F.Cu") (at 11 2) (property "Reference" "U2" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net 1 "DATA")))
+        (footprint "T:P" (layer "B.Cu") (at 1 4) (property "Reference" "U3" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "B.Cu") (net 2 "CLK")))
+        (footprint "T:P" (layer "B.Cu") (at 11 4) (property "Reference" "U4" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 0.5 0.5) (layers "B.Cu") (net 2 "CLK")))))pcb");
     NativePlanInputs inputs{pcb, {}, {}, {}};
     auto board = bare_plan_board();
+    auto add_pad = [&](int net, int layer, double x, double y, const char* ref) {
+        Pad p;
+        p.net = net;
+        p.ref = ref;
+        p.pin = "1";
+        p.pos = {x, y};
+        p.copper = {{layer, Shape::rect(x - 250.0, y - 250.0, x + 250.0, y + 250.0)}};
+        board.nets[static_cast<std::size_t>(net)].pads.push_back(static_cast<int>(board.pads.size()));
+        board.pads.push_back(std::move(p));
+    };
+    add_pad(0, 0, 1000.0, -2000.0, "U1");
+    add_pad(0, 0, 11000.0, -2000.0, "U2");
+    add_pad(1, 1, 1000.0, -4000.0, "U3");
+    add_pad(1, 1, 11000.0, -4000.0, "U4");
     RouterOptions options;
     RouteResult copper;
     copper.nets.resize(2);

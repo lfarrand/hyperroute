@@ -803,6 +803,13 @@ void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const
     }
     keep.insert(result.protected_nets.begin(), result.protected_nets.end());
     keep.insert(changed.begin(), changed.end());
+    for (const auto& group : result.groups) {
+        for (const auto& m : group.members) {
+            keep.insert(m.chain.net_names.begin(), m.chain.net_names.end());
+            if (m.leg_p) keep.insert(m.leg_p->net_names.begin(), m.leg_p->net_names.end());
+            if (m.leg_n) keep.insert(m.leg_n->net_names.begin(), m.leg_n->net_names.end());
+        }
+    }
 }
 
 }  // namespace

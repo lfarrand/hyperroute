@@ -1553,11 +1553,14 @@ TEST_CASE("native checkpoint keeps non-native writeback hash parity with teardro
         "ov/route.plan.json",
         "{\"schema_version\": 1, \"name\": \"ov-route\", \"stages\": [{\"id\": \"rt\", \"stage\": \"route\"}]}\n");
     const std::string ov_base_pcb = d.at("ov_base/out.kicad_pcb");
+    // Planned thermal-relief plane pads remain unverified without a KiCad refill stage (item 578),
+    // so the route-only plan exits incomplete while still writing the solid pad override and
+    // keeping byte-identical output across checkpoint and resume.
     const CliRun ov_base = run_cli_capture({"--input", ov_dsn_in, "--output", d.at("ov_base/out.ses"), "--pcb-in",
                                             ov_pcb_in, "--pcb-out", ov_base_pcb, "--plan", ov_plan, "--plane",
                                             "GND:In1.Cu", "--plane", "+3V3:In2.Cu", "--threads", "1"});
     INFO(ov_base.err);
-    REQUIRE(ov_base.code == kExitOk);
+    REQUIRE(ov_base.code == kExitPartial);
     const std::string ov_base_bytes = read_file(ov_base_pcb);
     REQUIRE(ov_base_bytes.find("(zone_connect 2)") != std::string::npos);
 
@@ -1567,14 +1570,14 @@ TEST_CASE("native checkpoint keeps non-native writeback hash parity with teardro
                                           "--pcb-out", ov_ck_pcb, "--plan", ov_plan, "--plane", "GND:In1.Cu",
                                           "--plane", "+3V3:In2.Cu", "--checkpoint", "--threads", "1"});
     INFO(ov_ck.err);
-    REQUIRE(ov_ck.code == kExitOk);
+    REQUIRE(ov_ck.code == kExitPartial);
     CHECK(read_file(ov_ck_pcb) == ov_base_bytes);
     const CliRun ov_res = run_cli_capture({"--input", ov_dsn_in, "--output", ov_ck_ses, "--pcb-in", ov_pcb_in,
                                            "--pcb-out", ov_ck_pcb, "--plan", ov_plan, "--plane", "GND:In1.Cu",
                                            "--plane", "+3V3:In2.Cu", "--resume",
                                            default_native_checkpoint_path(ov_ck_pcb).string(), "--threads", "1"});
     INFO(ov_res.err);
-    REQUIRE(ov_res.code == kExitOk);
+    REQUIRE(ov_res.code == kExitPartial);
     CHECK(read_file(ov_ck_pcb) == ov_base_bytes);
 
     // 5. Unit test update_native_checkpoint_pcb_sha256 error and success paths.

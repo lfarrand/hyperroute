@@ -653,6 +653,20 @@ def seeded_uuids(pcbnew, *paths):
         pcbnew.KIID.SeedGenerator(int.from_bytes(os.urandom(4), "big"))
 
 
+def normalize_board_kicad(path, expected_version="10.0.9"):
+    """Load and re-save a board through KiCad so legacy boards match the target format."""
+    import tempfile
+    pcbnew = _pcbnew()
+    if pcbnew.GetBuildVersion().split("-")[0] != expected_version:
+        raise ValueError(f"Use KiCad {expected_version}")
+    with tempfile.TemporaryDirectory() as tmp, seeded_uuids(pcbnew, str(path)):
+        dest = os.path.join(tmp, "copy.kicad_pcb")
+        if not pcbnew.SaveBoard(dest, pcbnew.LoadBoard(str(path))):
+            raise ValueError("KiCad cannot save the board")
+        with open(dest, "r", encoding="utf-8") as f:
+            return f.read()
+
+
 def prepare(board_path, outdir, keep_pours=False, reader=None):
     if use_no_swig(reader):
         return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,

@@ -370,7 +370,7 @@ class PowerPlanesLiveTests(unittest.TestCase):
                     {"id": "planes", "stage": "auto_planes",
                      "params": {"auto_detect": True, "allow_split_planes": False}},
                     {"id": "route", "stage": "route", "params": {"wide_batch": False}},
-                    {"id": "verify", "stage": "verify", "params": {}},
+                    {"id": "verify", "stage": "verify", "params": {"refill_zones": True}},
                 ]}, file)
             proc = _run([
                 ROUTER, "--input", dsn, "--output", os.path.join(folder, "board.ses"),
