@@ -680,13 +680,40 @@ private:
     //   check of that grid edge (exact_ok). Slots are class_slot_'s.
     // - A disk class is a disk of cells: per node, the disk test of that cell
     //   (static_and_wire_ok).
+    // Keep one pointer per 4 KiB of possible answers. Workers publish complete
+    // blocks and never replace them. The directory owns them until all workers stop.
+    class ClassTable {
+        using Value = std::atomic<int32_t>;
+        using Block = detail::PageVec<Value>;
+        static constexpr std::size_t kBlock = 1024;
+        struct Slot {
+            mutable std::atomic<Block*> block{nullptr};
+            ~Slot() { delete block.load(std::memory_order_relaxed); }
+        };
+        detail::PageVec<Slot> slots_;
+        detail::PageAllocator<Value> alloc_;
+        std::size_t size_ = 0;
+        Block* publish(const Slot& slot, std::size_t start) const;
+
+    public:
+        void init(std::size_t size, detail::PagePool& pool, const char* index, const char* values);
+        Value& operator[](std::size_t i) const {
+            const auto& slot = slots_[i / kBlock];
+            Block* block = slot.block.load(std::memory_order_acquire);
+            if (!block) block = publish(slot, i - i % kBlock);
+            return (*block)[i % kBlock];
+        }
+        // The search can use its contiguous fast path only for a single block.
+        Value* data() { return slots_.size() == 1 ? &(*this)[0] : nullptr; }
+        std::size_t capacity() const;
+    };
     struct ExactClass {
         double w = 0, c = 0;
-        detail::PageVec<std::atomic<int32_t>> val;
+        ClassTable val;
     };
     struct DiskClass {
         int disk_id = -1;  // index into GridRouter::clearance_disks_
-        detail::PageVec<std::atomic<int32_t>> val;
+        ClassTable val;
     };
     detail::PageVec<int32_t> class_slot_{paged<int32_t>("class_slot")};  // per node, -1 = none
     // A zone per class (plan item 10). kStaticNearWide marks the cells within the widest class's

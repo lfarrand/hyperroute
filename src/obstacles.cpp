@@ -1325,17 +1325,21 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
     });
 }
 
-double bucket_grid(const Box& area, double bucket, int& nx, int& ny) {
+static double bounded_bucket_grid(const Box& area, double bucket, int& nx, int& ny, double limit) {
     if (!(bucket > 0) || !std::isfinite(bucket)) bucket = 1000;
     const double w = area.x1 - area.x0, h = area.y1 - area.y0;
     nx = ny = 1;
     if (!std::isfinite(w) || !std::isfinite(h) || w < 0 || h < 0) return bucket;
     // Counted in doubles: an extent of many kilometres must not overflow an int on the way.
     auto count = [&](double extent) { return std::ceil(extent / bucket) + 1; };
-    while (count(w) * count(h) > kMaxBuckets) bucket *= 2;
+    while (count(w) * count(h) > limit) bucket *= 2;
     nx = static_cast<int>(count(w));
     ny = static_cast<int>(count(h));
     return bucket;
+}
+
+double bucket_grid(const Box& area, double bucket, int& nx, int& ny) {
+    return bounded_bucket_grid(area, bucket, nx, ny, kMaxBuckets);
 }
 
 void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
@@ -1343,9 +1347,16 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
     area_ = Box{};
     for (const auto& b : boxes_) area_.add(b);
     if (area_.empty()) area_ = Box{0, 0, 1, 1};
-    bucket_ = bucket_grid(area_, bucket, nx_, ny_);  // bounded for huge sparse layouts
+    // Allow 16 offsets per item (64 bytes), with a small floor for tiny boards.
+    // Double the pitch as before so an outlier cannot force a large empty table.
+    const double limit = std::clamp(16.0 * static_cast<double>(boxes.size()), 64.0, kMaxBuckets);
+    visit_pitch_ = bucket_grid(area_, bucket, visit_nx_, visit_ny_);
+    bucket_ = visit_pitch_;
+    nx_ = visit_nx_;
+    ny_ = visit_ny_;
+    if (nx_ * ny_ > limit) bucket_ = bounded_bucket_grid(area_, visit_pitch_, nx_, ny_, limit);
     const std::size_t ncells = static_cast<std::size_t>(nx_) * ny_;
-    cell_off_.assign(ncells + 1, 0u);
+    cell_off_ = std::vector<uint32_t>(ncells + 1, 0u);
     own_ = QueryScratch{};
     for (std::size_t i = 0; i < boxes_.size(); ++i) {
         const Box& b = boxes_[i];
@@ -1369,6 +1380,20 @@ void SpatialIndex::build(const std::vector<Box>& boxes, double bucket) {
                 cell_items_[cur[row + static_cast<std::size_t>(x)]++] = static_cast<int>(i);
         }
     }
+}
+
+// A larger bucket can change which item an early-exit query sees first.
+// The original row-major scan first saw each hit at the lower corner of
+// its intersection with q. Items in that bucket were in input order.
+void SpatialIndex::collect_ordered(const Box& q, QueryScratch& s) const {
+    s.ordered.clear();
+    visit(q, s, [&](int i) {
+        const Box& b = boxes_[i];
+        const int x = std::clamp(floor_to_cell((std::max(q.x0, b.x0) - area_.x0) / visit_pitch_), 0, visit_nx_ - 1);
+        const int y = std::clamp(floor_to_cell((std::max(q.y0, b.y0) - area_.y0) / visit_pitch_), 0, visit_ny_ - 1);
+        s.ordered.emplace_back(y * visit_nx_ + x, i);
+    });
+    std::sort(s.ordered.begin(), s.ordered.end());
 }
 
 int SpatialIndex::cx(double x) const {

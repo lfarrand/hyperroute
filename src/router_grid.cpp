@@ -3467,6 +3467,30 @@ void GridRouter::allocate_edge_cache() {
     for (std::size_t k = 0; k < static_cast<std::size_t>(slots) * 8; ++k) edge_val_[k].store(kUnknown, std::memory_order_relaxed);
 }
 
+void GridRouter::ClassTable::init(std::size_t size, detail::PagePool& pool, const char* index, const char* values) {
+    size_ = size;
+    alloc_ = {&pool, values};
+    slots_ = detail::PageVec<Slot>(size / kBlock + (size % kBlock != 0), detail::PageAllocator<Slot>{&pool, index});
+}
+
+auto GridRouter::ClassTable::publish(const Slot& slot, std::size_t start) const -> Block* {
+    auto fresh = std::make_unique<Block>(std::min(kBlock, size_ - start), alloc_);
+    for (auto& v : *fresh) v.store(kUnknown, std::memory_order_relaxed);
+    Block* existing = nullptr;
+    if (slot.block.compare_exchange_strong(existing, fresh.get(), std::memory_order_acq_rel, std::memory_order_acquire))
+        return fresh.release();
+    return existing;
+}
+
+// The phase profile multiplies capacity by sizeof(Value) after workers stop.
+std::size_t GridRouter::ClassTable::capacity() const {
+    std::size_t bytes = slots_.capacity() * sizeof(Slot);
+    for (const auto& slot : slots_)
+        if (const auto* block = slot.block.load(std::memory_order_relaxed))
+            bytes += sizeof(Block) + block->capacity() * sizeof(Value);
+    return bytes / sizeof(Value);
+}
+
 void GridRouter::build_class_tests() {
 #ifdef KR_PERSISTENT_RT
     init_ray_tiles();
@@ -3516,15 +3540,11 @@ void GridRouter::build_class_tests() {
         int32_t n = 0;
         for (std::size_t i = 0; i < static_cell_.size(); ++i)
             if (static_cell_[i] & (kStaticNear | kStaticNearWide)) class_slot_[i] = n++;
-        for (auto& ec : exact_classes_) {
-            ec.val = detail::PageVec<std::atomic<int32_t>>(static_cast<std::size_t>(n) * 8, paged<std::atomic<int32_t>>("class_edge"));
-            for (auto& v : ec.val) v.store(kUnknown, std::memory_order_relaxed);
-        }
+        for (auto& ec : exact_classes_)
+            ec.val.init(static_cast<std::size_t>(n) * 8, pages_, "class_edge", "class_edge_values");
     }
-    for (auto& dc : disk_classes_) {
-        dc.val = detail::PageVec<std::atomic<int32_t>>(static_cell_.size(), paged<std::atomic<int32_t>>("class_disk"));
-        for (auto& v : dc.val) v.store(kUnknown, std::memory_order_relaxed);
-    }
+    for (auto& dc : disk_classes_)
+        dc.val.init(static_cell_.size(), pages_, "class_disk", "class_disk_values");
 }
 
 void GridRouter::stamp_no_via(const Shape& s, double r, ViaClass* mask_class, int owner) {

@@ -275,12 +275,14 @@ double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
 struct QueryScratch {
     std::vector<uint32_t> seen;
     uint32_t stamp = 0;
+    std::vector<std::pair<int, int>> ordered;  // first original bucket, then item index
 };
 
 class SpatialIndex {
 public:
     void build(const std::vector<Box>& boxes, double bucket);
     std::size_t size() const { return boxes_.size(); }
+    std::size_t bucket_count() const { return cell_off_.empty() ? 0 : cell_off_.size() - 1; }
     const Box& box(int i) const { return boxes_[static_cast<std::size_t>(i)]; }
 
     // Calls f(i) once for every item whose box may intersect `q`. Thread-safe as long as
@@ -289,6 +291,28 @@ public:
     template <class F>
     void query(const Box& q, QueryScratch& s, F&& f) const {
         if (boxes_.empty() || q.empty()) return;
+        if (bucket_ == visit_pitch_) return visit(q, s, f);
+        collect_ordered(q, s);
+        for (const auto& hit : s.ordered) {
+            if constexpr (std::is_same_v<decltype(f(hit.second)), bool>) {
+                if (!f(hit.second)) return;
+            } else {
+                f(hit.second);
+            }
+        }
+    }
+
+    // Single-threaded convenience overload using the index's own scratch.
+    template <class F>
+    void query(const Box& q, F&& f) const {
+        query(q, own_, std::forward<F>(f));
+    }
+
+private:
+    void collect_ordered(const Box& q, QueryScratch& s) const;
+
+    template <class F>
+    void visit(const Box& q, QueryScratch& s, F&& f) const {
         if (s.seen.size() != boxes_.size()) {
             s.seen.assign(boxes_.size(), 0u);
             s.stamp = 0;
@@ -319,21 +343,14 @@ public:
         }
     }
 
-    // Single-threaded convenience overload using the index's own scratch.
-    template <class F>
-    void query(const Box& q, F&& f) const {
-        query(q, own_, std::forward<F>(f));
-    }
-
-private:
     std::vector<Box> boxes_;
     // Compressed sparse row (CSR) bucket table: bucket c holds cell_items_[cell_off_[c]..cell_off_[c+1]).
     std::vector<uint32_t> cell_off_;
     std::vector<int> cell_items_;
     mutable QueryScratch own_;
     Box area_;
-    double bucket_ = 1;
-    int nx_ = 1, ny_ = 1;
+    double bucket_ = 1, visit_pitch_ = 1;
+    int nx_ = 1, ny_ = 1, visit_nx_ = 1, visit_ny_ = 1;
     int cx(double x) const;
     int cy(double y) const;
 };
