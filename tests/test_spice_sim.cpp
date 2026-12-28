@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/pex_extract.hpp"
@@ -11,6 +12,7 @@
 #include "kr/spice_sim.hpp"
 #include "strict_json.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -366,5 +368,213 @@ TEST_CASE("SPICE CLI preserves inputs and produces identical reports with one or
     std::ofstream(deck) << "V1 IN 0 1\n.op\n.probe in\n.assert dc_voltage in 2 3\n";
     CHECK(kr::run_cli({"--spice", deck}, out, err) == kr::kExitSimulationFailed);
     CHECK(out.str().find("\"passed\":false") != std::string::npos);
+    fs::remove_all(dir);
+}
+
+TEST_CASE("SPICE interpolation, directed crossings and unwrapped phase", "[spice_sim][item513]") {
+    using kr::SpiceEdge;
+    using kr::SpiceWaveform;
+    const std::vector<double> x{0,1,2,3,4}, v{-1,1,1,-3,0};
+    const SpiceWaveform wave(x, v);
+    CHECK(wave.at(.5).real() == 0);
+    CHECK(wave.at(2).real() == 1);
+    CHECK(wave.crossing(0).value() == .5);
+    CHECK(wave.crossing(1, SpiceEdge::rise).value() == 1);
+    CHECK(wave.crossing(0, SpiceEdge::fall).value() == 2.25);
+    CHECK_FALSE(wave.crossing(-4));
+    CHECK(wave.ripple() == 4);
+    CHECK(wave.overshoot() == 1);
+    CHECK(wave.settling_time(0, .1).value() == 4);
+    CHECK(wave.settling_time(0, 3).value() == 0);
+    CHECK_FALSE(wave.settling_time(1, .1));
+    CHECK_THROWS(wave.at(-1));
+    CHECK_THROWS(wave.at(5));
+    CHECK_THROWS(wave.settling_time(0, -1));
+    CHECK_THROWS(SpiceWaveform(x, v, true));
+    const std::vector<double> reverse{5,4,3,2,1}, bad{1,2,1,3,4};
+    CHECK(SpiceWaveform(reverse, v).at(2.5).real() == -1);
+    CHECK_THROWS(SpiceWaveform(bad, v));
+    const std::vector<double> hz{1,100}, gain{2,1};
+    CHECK_THROWS(SpiceWaveform(hz, v));
+    const SpiceWaveform log_wave(hz, gain, true);
+    CHECK(log_wave.at(10).real() == Approx(1.5));
+    CHECK(log_wave.crossing(1.5).value() == Approx(10));
+    CHECK(log_wave.bandwidth().value() == Approx(10));
+    CHECK(SpiceWaveform(hz, gain).bandwidth().value() == Approx(50.5));
+    const double rad = std::numbers::pi/180;
+    const std::vector<std::complex<double>> loop{std::polar(2., -170*rad), std::polar(.5, 150*rad)};
+    const SpiceWaveform ac(hz, loop, true);
+    CHECK(std::abs(ac.at(10)-(loop[0]+loop[1])*.5) < 1e-12);
+    CHECK(ac.crossing(1.25).value() == Approx(10));
+    CHECK(ac.phase_margin().value() == Approx(-10).margin(1e-10));
+    CHECK(ac.rms_noise() == Approx(std::sqrt(99*4.25/2)));
+    CHECK_FALSE(log_wave.crossing(3));
+}
+
+TEST_CASE("SPICE Butterworth LC response and divider tolerance corners", "[spice_sim][item513]") {
+    // R = sqrt(2 L/C). The half-power point is 1/(2 pi sqrt(LC)).
+    const std::string deck = "V1 in 0 ac 1\nR1 in mid 44.7213595499958\nL1 mid out 1m\n"
+                             "C1 out 0 1u\n.ac lin 1001 1 10001\n.probe out";
+    const auto full = run(deck);
+    const auto corner = full.probes[0].metrics.at("bandwidth");
+    CHECK(corner == Approx(1/(2*std::numbers::pi*std::sqrt(1e-9))).epsilon(.00001));
+    kr::SpiceOptions sparse;
+    sparse.max_points = 11;
+    const auto reduced = run(deck, sparse);
+    CHECK(reduced.axis.size() <= 11);
+    CHECK(reduced.probes[0].metrics.at("bandwidth") == corner);
+    for (int r : {990, 1010}) {
+        const int bottom = 2000-r;
+        const auto divider = run("V1 in 0 5\nR1 in out " + std::to_string(r) + "\nR2 out 0 " +
+                                 std::to_string(bottom) + "\n.op\n.probe out");
+        CHECK(divider.probes[0].metrics.at("dc_voltage") == Approx(5.*bottom/2000));
+    }
+}
+
+TEST_CASE("SPICE load step dip and settling agree with the output RC", "[spice_sim][item513]") {
+    // Regulator with 1 ohm output resistance, 1 uF and a 100 mA step.
+    // The voltage drop is 100 mV and the 2% time is tau*ln(50).
+    const std::string deck = "V1 reg 0 3.3\nR1 reg out 1\nC1 out 0 1u\n"
+                             "I1 out 0 pulse(0 100m 1u 1n 1n 25u 50u)\n"
+                             ".tran 1n 20u\n.probe out\n.assert ripple out .0999 .1001";
+    kr::SpiceOptions options;
+    options.max_points = 8;
+    for (int i = 0; i <= static_cast<int>(cross_check()); ++i) {
+        if (i) options.engine = "ngspice";
+        const auto result = kr::simulate_spice(deck, options);
+        REQUIRE(result.passed);
+        REQUIRE(result.axis.size() <= 8);
+        const auto& m = result.probes[0].metrics;
+        CHECK(m.at("ripple") == Approx(.1).margin(1e-6));
+        CHECK(m.at("final_voltage") == Approx(3.2).margin(1e-6));
+        CHECK(m.at("settling_time") == Approx(1e-6*(1+std::log(50.))).margin(5e-9));
+    }
+}
+
+TEST_CASE("SPICE standard values minimize the measured error on each engine", "[spice_sim][item513]") {
+    const std::string deck = "V1 in 0 ac 1\nR1 in out 1k\nC1 out 0 100n\n"
+                             ".ac dec 100 10 100k\n.probe out\n.assert bandwidth out 960 1090";
+    kr::SpiceOptions options;
+    options.max_points = 9;
+    for (const auto& [series, r] : std::map<std::string,int>{{"E12",1500},{"E24",1600},{"E96",1580}}) {
+        options.tune = "R1," + series + ",1.5k,1.65k,bandwidth,out,1k";
+        const auto best = run(deck, options);
+        CHECK(best.probes.at(0).metrics.at("bandwidth") == Approx(1/(2*std::numbers::pi*r*1e-7)).epsilon(.001));
+        CHECK(best.json.find("\"value\":" + std::to_string(r) + ",") != std::string::npos);
+        CHECK(best.html.find("\"tuning\"") != std::string::npos);
+    }
+    for (const auto* spec : {"missing", "X1,E12,1k,2k,gain,out,1", "V1,E24,1k,2k,gain,out,1",
+                             "R1,E48,1k,2k,gain,out,1", "R1,E12,1k,2k,bad,out,10",
+                             "R1,E12,1k,2k,gain,x,1", "R1,E12,1001,1002,gain,out,1"}) {
+        options.tune = spec;
+        CHECK_THROWS(kr::simulate_spice(deck, options));
+    }
+    options.tune = "R1,E24,1k,1.1k,dc_voltage,in,1";
+    CHECK(kr::simulate_spice("V1 in 0 1\nR1 in 0 1k\n.op\n.probe in", options).json.find(
+        "\"value\":1000,") != std::string::npos);
+}
+
+TEST_CASE("SPICE two million transient samples keep isolated extrema and aligned probes", "[spice_sim][item513]") {
+    const std::string deck = "V1 a 0 pulse(0 7 1234566.25 .75 .75 .125 3meg)\n"
+                             "V2 b 0 pulse(0 -4 1234570.25 .75 .75 .125 3meg)\n"
+                             ".tran 1 1999999\n.probe a b\n.assert ripple a 7 7\n.assert undershoot b 4 4";
+    kr::SpiceOptions settings;
+    settings.max_points = 102;
+    const auto result = kr::simulate_spice(deck, settings);
+    REQUIRE(result.passed);
+    CHECK(result.json.find("\"accepted_points\":2000000") != std::string::npos);
+    CHECK(result.axis.size() <= settings.max_points);
+    CHECK(result.axis.front() == 0);
+    CHECK(result.axis.back() == 1999999);
+    CHECK(std::is_sorted(result.axis.begin(), result.axis.end()));
+    CHECK(result.probes[0].metrics.at("settling_time") == 1234568);
+    CHECK(result.probes[1].metrics.at("settling_time") == 1234572);
+    for (std::size_t i = 0; i < 2; ++i) {
+        const auto& samples = result.probes[i].samples;
+        REQUIRE(samples.size() == result.axis.size());
+        const double peak = i ? -4 : 7;
+        const auto at = std::find(samples.begin(), samples.end(), std::complex<double>(peak));
+        REQUIRE(at != samples.end());
+        const auto index = static_cast<std::size_t>(at-samples.begin());
+        CHECK(result.axis[index] == (i ? 1234571 : 1234567));
+        CHECK(result.probes[1-i].samples[index].real() == 0);
+    }
+    if (cross_check()) {
+        settings.engine = "ngspice";
+        const auto ng = kr::simulate_spice(deck, settings);
+        REQUIRE(ng.passed);
+        CHECK(ng.axis.size() <= settings.max_points);
+        CHECK(ng.probes[0].metrics.at("ripple") == Approx(7));
+        CHECK(ng.probes[1].metrics.at("undershoot") == Approx(4));
+    }
+}
+
+TEST_CASE("SPICE decimation keeps every bin extremum on repeated sweeps", "[spice_sim][item513]") {
+    const std::string deck = "V1 a 0 pulse(-1 2 0 4 5 1 11)\n.tran 1 100\n.probe a";
+    const auto full = kr::simulate_spice(deck);
+    kr::SpiceOptions options;
+    options.max_points = 16;
+    const auto small = kr::simulate_spice(deck, options);
+    CHECK(small.json == kr::simulate_spice(deck, options).json);
+    CHECK(small.probes[0].metrics == full.probes[0].metrics);
+    REQUIRE(small.axis.size() <= 16);
+    const auto& v = full.probes[0].samples;
+    for (std::size_t i = 0; i < 7; ++i) {
+        auto [lo, hi] = std::minmax_element(v.begin()+i*v.size()/7, v.begin()+(i+1)*v.size()/7,
+            [](auto a, auto b) { return a.real() < b.real(); });
+        for (auto it : {lo, hi}) {
+            const auto x = full.axis[static_cast<std::size_t>(it-v.begin())];
+            CHECK(std::binary_search(small.axis.begin(), small.axis.end(), x));
+        }
+    }
+    options.max_points = 2;
+    CHECK(kr::simulate_spice(deck, options).axis.size() == 2);
+    CHECK_THROWS(kr::simulate_spice(deck + " b\nV2 b 0 2", options));
+    options.max_points = 1;
+    CHECK_THROWS(kr::simulate_spice(deck, options));
+}
+
+TEST_CASE("SPICE local model lint rejects unsafe imports and pins the bytes", "[spice_sim][item513]") {
+    const std::string valid = "* Local library\n.subckt driver a b params: r=5\n"
+                              "R1 a n {r*scale}\nD1 n b dm\n.ends\n.param scale=1\n.model dm D\n+ (IS=1p)\n";
+    const auto dir = fs::temp_directory_path()/("model-test-" + std::to_string(std::random_device{}()));
+    REQUIRE(fs::create_directory(dir));
+    const auto model = (dir/"vendor.lib").string(), record = model + ".source.json";
+    std::ostringstream out, err;
+    const auto lint = [&] { return kr::run_cli({"--lint-spice-model", model}, out, err); };
+    for (const auto* invalid : {"<!DOCTYPE html><form>Login</form>\n.model d D", ".protect\n.model d D\n.unprotect",
+                                ".subckt a p n\nI1 p n 1Adc\n.ends", ".subckt a p n\nD1 p n missing\n.ends",
+                                ".subckt a p n\nR1 p n {missing*2}\n.ends", ".model X D\nX1 a b unknown",
+                                ".subckt a p n\nR1 p n 10", ".model x D\nD1 p n", "not a library"}) {
+        CAPTURE(invalid);
+        std::ofstream(model, std::ios::binary) << invalid;
+        CHECK(lint() == kr::kExitSimulationFailed);
+        CHECK_FALSE(fs::exists(record));
+    }
+    CHECK_THROWS(kr::lint_spice_model(std::string(".model dm D") + '\0'));
+    CHECK_THROWS(kr::lint_spice_model(valid, "[]"));
+    CHECK_THROWS(kr::lint_spice_model(valid, "{\"license\":1}"));
+    const auto initial = kr::lint_spice_model(valid);
+    CHECK(initial.find("\"url\":null") != std::string::npos);
+    CHECK(kr::lint_spice_model(valid, initial) == initial);
+    std::ofstream(model, std::ios::binary) << valid;
+    std::ofstream(record) << R"({"url":"https://example.org/d.lib","license":"MIT","fetched_at":"2026-12-27T00:00:00Z"})";
+    REQUIRE(lint() == 0);
+    const auto saved = kr::read_file(record);
+    CHECK(saved == out.str());
+    CHECK(saved.find(kr::input_sha256(valid)) != std::string::npos);
+    CHECK(saved.find("https://example.org/d.lib") != std::string::npos);
+    CHECK(saved.find("MIT") != std::string::npos);
+    CHECK(saved.find("2026-12-27T00:00:00Z") != std::string::npos);
+    CHECK(lint() == 0);
+    std::ofstream(model, std::ios::app) << "* different\n";
+    CHECK(lint() == kr::kExitSimulationFailed);
+    CHECK(kr::read_file(record) == saved);
+    CHECK(kr::run_cli({"--lint-spice-model", model, "--spice", model}, out, err) == kr::kExitUsage);
+    std::ofstream(model) << "V1 in 0 ac 1\nR1 in out 1k\nC1 out 0 100n\n.ac dec 20 10 100k\n.probe out\n";
+    CHECK(kr::run_cli({"--spice", model, "--spice-max-points", "9", "--spice-tune",
+                       "R1,E24,1k,2k,bandwidth,out,1k"}, out, err) == 0);
+    CHECK(out.str().find("\"value\":1600,") != std::string::npos);
+    CHECK(kr::run_cli({"--spice", model, "--spice-max-points", "1x"}, out, err) == kr::kExitUsage);
     fs::remove_all(dir);
 }

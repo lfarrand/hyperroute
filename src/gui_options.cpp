@@ -1051,6 +1051,12 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("PEX (*.spice;*.cir)").desc("Connect the extracted ports to the schematic pins."));
     add(SpecBuilder("spice_ibis", "--spice-ibis", "SPICE IBIS", C::AuditsSignoff, "SPICE", T::FilePath)
             .filter("IBIS (*.ibs)").desc("Use local buffers at extracted pins for native transient analysis."));
+    add(SpecBuilder("spice_max_points", "--spice-max-points", "SPICE Point Limit", C::AuditsSignoff, "SPICE", T::Int)
+            .def_int(200000, 2.0, 4000000.0).desc("Keep probe extrema within the report point limit."));
+    add(SpecBuilder("spice_tune", "--spice-tune", "Tune Component", C::AuditsSignoff, "SPICE", T::String)
+            .hint("R1,E24,1k,2k,bandwidth,out,1k").desc("Specify ref,series,min,max,metric,node,target."));
+    add(SpecBuilder("lint_spice_model", "--lint-spice-model", "Check Model", C::AuditsSignoff, "SPICE", T::FilePath)
+            .desc("Check a local model alone and write its .source.json record."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
             .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("extract_pex", "--extract-pex", "Extract PEX SPICE Subcircuit", C::AuditsSignoff, "Post-Layout PEX", T::FilePath)
@@ -1730,7 +1736,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         add_err("supply_order", "Use --supply-order with --pcb-in and optional --plan and report files.");
     const bool dc_mode = supply_order || !state.value("dc_cases").str_val.empty();
     const bool spice_mode = !state.value("spice").str_val.empty();
-    if (!spice_mode && (state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
+    const bool lint_model = !state.value("lint_spice_model").str_val.empty();
+    if (lint_model && spice_mode) add_err("lint_spice_model", "Check the model separately from the deck.");
+    if (!spice_mode && (state.is_modified("spice_max_points") || state.is_modified("spice_tune") ||
+                        state.is_modified("spice_ibis") || state.is_modified("spice_engine") || state.is_modified("spice_schematic") ||
                         state.is_modified("spice_pex")))
         add_err("spice", "Select a deck for --spice.");
     const bool pex_mode = !state.value("extract_pex").str_val.empty();
@@ -1766,7 +1775,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !list_pairs && !live_board_mode &&
-        !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !match_mode && !save_plan_only) {
+        !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {

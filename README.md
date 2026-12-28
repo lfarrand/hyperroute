@@ -951,6 +951,9 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--pex-reduce-tau-ps N` | `0` (off) | With `--extract-pex`: opt-in passive RC reduction that collapses internal RC nodes with time constant below `N` ps while conserving total capacitance. |
 | `--pex-no-coupling` | off | With `--extract-pex`: omit mutual inductance (`K`) and mutual coupling capacitance (`CC`). |
 | `--spice FILE` | off | Run one analysis. Use `.op`, `.dc`, `.ac`, `.tran` or `.noise`. Only ngspice supports `.sp`, `.pz` and `.disto`. Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for models, ports and limits. |
+| `--spice-max-points N` | 200000 | Limit the waveform rows. Keep each probe's minimum and maximum in each bin. |
+| `--spice-tune SPEC` | off | Search `ref,series,min,max,metric,node,target` with E12, E24 or E96. |
+| `--lint-spice-model FILE` | off | Check a local model alone. Record the source and SHA-256 in `FILE.source.json`. |
 | `--spice-engine NAME` | `native` | Select the native CPU solver or `ngspice` on PATH. |
 | `--spice-schematic FILE` | | Read components and nets from a root KiCad schematic for `--spice`. |
 | `--spice-pex FILE` | | Connect the ports from `--extract-pex` to schematic pins or deck nodes for `--spice`. |

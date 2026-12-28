@@ -695,6 +695,9 @@ Options:
                          RC nodes with time constant below N ps while conserving total C (0 = off).
   --pex-no-coupling      With --extract-pex: omit mutual inductance (K) and coupling capacitance (CC).
 )" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
+  --spice-max-points N   Retain waveform extrema in at most N rows (default 200000).
+  --spice-tune SPEC      Search ref,series,min,max,metric,node,target with E12, E24 or E96.
+  --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
   --spice-engine NAME    Select native (default) or ngspice. Only ngspice supports .sp, .pz and .disto.
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
@@ -3708,7 +3711,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--spice" || a == "--spice-engine" || a == "--spice-schematic" || a == "--spice-pex" ||
-            a == "--spice-ibis") {
+            a == "--spice-ibis" || a == "--spice-max-points" || a == "--spice-tune" || a == "--lint-spice-model") {
             if (i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-') || spice.contains(a)) {
                 err << "error: Specify " << a << " once with a value.\n";
                 return kExitUsage;
@@ -5788,11 +5791,34 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (!spice.empty()) {
         std::set<std::string> allowed{"--spice", "--spice-engine", "--spice-schematic", "--spice-pex",
-                                      "--spice-ibis", "--threads", "--report", "--report-html"};
+                                      "--spice-ibis", "--spice-max-points", "--spice-tune", "--lint-spice-model",
+                                      "--threads", "--report", "--report-html"};
         for (std::size_t i = 0; i < args.size(); i += 2) {
             if (!allowed.erase(args[i]) || i+1 == args.size() || args[i+1].empty() || args[i+1].starts_with('-')) {
                 err << "error: Invalid or repeated option for --spice: " << args[i] << '\n';
                 return kExitUsage;
+            }
+        }
+        if (spice.contains("--lint-spice-model")) {
+            if (args.size() != 2) {
+                err << "error: Use --lint-spice-model alone.\n";
+                return kExitUsage;
+            }
+            const auto& file = spice.at("--lint-spice-model");
+            const auto sidecar = file + ".source.json";
+            try {
+                if (!check_no_path_alias(sidecar, "--lint-spice-model", {file}, err)) return kExitUsage;
+                const auto existing = fs::exists(sidecar);
+                const auto source = existing ? read_file(sidecar) : std::string{};
+                if (existing && source.empty()) throw std::runtime_error("Empty source record");
+                const auto record = lint_spice_model(read_file(file), source);
+                if (source != record && !write_atomic_bytes(sidecar, record, {file}, "SPICE model source", err))
+                    return kExitError;
+                out << record;
+                return 0;
+            } catch (const std::exception& e) {
+                err << "error: --lint-spice-model: " << e.what() << '\n';
+                return kExitSimulationFailed;
             }
         }
         if (!spice.contains("--spice")) {
@@ -5801,6 +5827,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         try {
             SpiceOptions settings;
+            if (spice.contains("--spice-tune")) settings.tune = spice.at("--spice-tune");
+            if (spice.contains("--spice-max-points")) {
+                const auto& value = spice.at("--spice-max-points");
+                const auto end = value.data()+value.size();
+                const auto parsed = std::from_chars(value.data(), end, settings.max_points);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || settings.max_points < 2) {
+                    err << "error: --spice-max-points needs an integer of at least 2.\n";
+                    return kExitUsage;
+                }
+            }
             if (spice.contains("--spice-engine")) settings.engine = spice.at("--spice-engine");
             std::vector<fs::path> paths{spice.at("--spice")};
             ExtractedSchematicNetlist schematic;

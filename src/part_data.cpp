@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/part_data.hpp"
+#include "kr/spice_sim.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -14,6 +15,8 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <locale>
+#include <stdexcept>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -874,6 +877,124 @@ std::uint64_t current_pid() {
 }
 
 }  // namespace
+
+std::string lint_spice_model(std::string_view bytes, std::string_view source) {
+    const auto text = lower_ascii_str(bytes);
+    for (unsigned char c : text)
+        if ((c < 32 && !is_ascii_space(static_cast<char>(c))) || c == 127)
+            throw std::runtime_error("Binary SPICE model");
+    for (const auto* marker : {"<html", "<!doctype", "<body", "<form", "<script", ".protect",
+                               ".unprotect", "encrypted", "begin_protected"})
+        if (text.find(marker) != std::string::npos)
+            throw std::runtime_error("HTML or protected SPICE model");
+
+    // Resolve forward references after reading the entire local library.
+    struct Scope {
+        std::set<std::string> models, parameters, devices, expressions;
+    };
+    std::map<std::string, Scope> scopes;
+    auto& global = scopes[""];
+    auto* scope = &global;
+    std::set<std::string> calls;
+    std::vector<std::string> cards;
+    std::istringstream input(text);
+    for (std::string line; std::getline(input, line);) {
+        line = trim_ascii(line.substr(0, line.find_first_of(";$")));
+        if (line.empty() || line.front() == '*') continue;
+        if (line.front() != '+') cards.push_back(line);
+        else if (cards.empty()) throw std::runtime_error("Unexpected model continuation");
+        else cards.back() += " " + line.substr(1);
+    }
+
+    for (auto& line : cards) {
+        for (char& c : line)
+            if (c == '(' || c == ')' || c == ',' || c == '=') c = ' ';
+        std::istringstream row(line);
+        row.imbue(std::locale::classic());
+        std::vector<std::string> w;
+        for (std::string word; row >> word;) {
+            double value{};
+            const auto* end = word.data()+word.size();
+            const auto parsed = std::from_chars(word.data()+word.starts_with('+'), end, value);
+            if (parsed.ec == std::errc{} && std::string_view(parsed.ptr, end) == "adc")
+                throw std::runtime_error("ngspice reads " + word + " as attoamperes. Use DC and a number.");
+            w.push_back(word);
+        }
+        if (w.empty()) continue;
+        const auto& op = w.front();
+        if (op == ".subckt") {
+            if (scope != &global || w.size() < 3 || scopes.contains(w[1]))
+                throw std::runtime_error("Invalid SPICE subcircuit");
+            scope = &scopes[w[1]];
+        } else if (op == ".ends") {
+            if (scope == &global) throw std::runtime_error("Unexpected .ends");
+            scope = &global;
+        } else if (op == ".model") {
+            if (w.size() < 3 || !scope->models.insert(w[1]).second)
+                throw std::runtime_error("Invalid or duplicate .model");
+        } else if (op.front() == 'x') {
+            const auto params = std::find(w.begin(), w.end(), "params:");
+            if (params-w.begin() < 3) throw std::runtime_error("Invalid SPICE subcircuit call");
+            calls.insert(*(params-1));
+        } else if (op.front() != '.') {
+            const auto pos = std::string_view("djqmsw").find(op.front());
+            if (pos != std::string_view::npos) {
+                constexpr std::size_t model_at[] = {3,4,4,5,5,4};
+                const auto index = model_at[pos];
+                if (w.size() <= index) throw std::runtime_error("Missing .model name");
+                scope->devices.insert(w[index]);
+            }
+        }
+        if (op == ".param" || op == ".subckt") {
+            auto it = op == ".param" ? w.begin() : std::find(w.begin(), w.end(), "params:");
+            if (it != w.end())
+                for (++it; it != w.end() && it+1 != w.end(); it += 2) scope->parameters.insert(*it);
+        }
+        for (auto i = line.find('{'); i != std::string::npos; i = line.find('{', i+1)) {
+            const auto end = line.find('}', i+1);
+            if (end == std::string::npos) throw std::runtime_error("Unclosed model expression");
+            while (++i < end) {
+                if (!std::isalpha(static_cast<unsigned char>(line[i])) && line[i] != '_') continue;
+                const auto begin = i;
+                while (i+1 < end && (std::isalnum(static_cast<unsigned char>(line[i+1])) || line[i+1] == '_')) ++i;
+                if (std::isdigit(static_cast<unsigned char>(line[begin-1]))) continue;  // SI suffix or exponent
+                const auto name = line.substr(begin, i+1-begin);
+                if (name != "pi" && name != "temp" && name != "time") scope->expressions.insert(name);
+            }
+        }
+    }
+    if (scope != &global) throw std::runtime_error("Missing .ends");
+    for (const auto& name : calls)
+        if (!scopes.contains(name)) throw std::runtime_error("Undefined .subckt " + name);
+    for (const auto& [name, local] : scopes) {
+        for (const auto& device : local.devices)
+            if (!local.models.contains(device) && !global.models.contains(device))
+                throw std::runtime_error("Undefined .model " + device);
+        for (const auto& parameter : local.expressions)
+            if (!local.parameters.contains(parameter) && !global.parameters.contains(parameter))
+                throw std::runtime_error("Undefined parameter " + parameter);
+    }
+    if (global.models.empty() && scopes.size() == 1) throw std::runtime_error("No local .model or .subckt");
+
+    const auto digest = input_sha256(bytes);
+    JsonValue record;
+    std::string error;
+    if (!source.empty() && (!StrictJsonParser(source).parse(record, error) || record.kind != JsonValue::Kind::Object))
+        throw std::runtime_error("Invalid SPICE model source record: " + error);
+    const auto& fields = record.obj_val;
+    if (fields.contains("sha256") && fields.at("sha256").str_val != digest)
+        throw std::runtime_error("SPICE model SHA-256 mismatch");
+    std::string result = "{\"sha256\":\"" + digest + "\"";
+    for (const auto* key : {"url", "license", "fetched_at"}) {
+        result += ",\"";
+        result += key;
+        result += "\":";
+        if (!fields.contains(key) || fields.at(key).kind == JsonValue::Kind::Null) result += "null";
+        else if (fields.at(key).kind == JsonValue::Kind::String) append_json_string(result, fields.at(key).str_val);
+        else throw std::runtime_error("Invalid SPICE model source field");
+    }
+    return result + "}\n";
+}
 
 // ---------------------------------------------------------------------------
 // Enum conversions

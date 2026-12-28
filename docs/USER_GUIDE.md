@@ -6700,7 +6700,9 @@ Both reports give the limits, results, solver options, input hashes and converge
 Exit code 4 indicates a failed limit, missing model, unavailable metric or solver error.
 A failed limit retains the reports. A solver error sends the diagnostic to standard error.
 
-The native solver uses dense matrices with at most 1024 unknowns and 100000 requested points.
+The native solver uses dense matrices with at most 1024 unknowns.
+Request up to 4000000 transient points or 100000 points for other sweeps.
+The solver permits up to 8000000 probe samples across the ordinary analyses.
 It uses backward Euler with a fixed step and a shorter last step if necessary.
 Use a step smaller than the shortest input transition and circuit time constant.
 The solver runs in a fixed order for all thread counts.
@@ -6711,6 +6713,52 @@ The external solver uses first-order Gear with adaptive steps. It uses KLU for t
 For noise it uses SPARSE because ngspice 42 rejects KLU for this analysis.
 
 Set `KR_TEST_NGSPICE=1` to include the external comparison in the `[spice_sim]` tests.
+
+### Waveform measurements and model checks
+
+Use `--spice-max-points N` to bound the axis in both reports. The default is 200000.
+The solver calculates metrics and checks limits on the original samples.
+Compare `convergence.accepted_points` with `convergence.reported_points`.
+When the axis exceeds N, the solver divides the sample indices into equal bins
+(the bin sizes can differ by one). It keeps the first minimum and last maximum
+in each bin for each trace. Complex plots keep magnitude and phase extrema.
+All probes share the selected rows in time order. Allow two rows per real probe
+or four per complex probe, plus two to keep both endpoints. The solver rejects
+a limit that cannot hold one bin. A limit of two is the minimum for any deck.
+
+Use `kr::SpiceWaveform` with real or complex samples and a strictly monotone axis.
+Keep both arrays alive. Set the third argument to true for logarithmic frequency.
+`at(x)` interpolates real and imaginary parts separately. `crossing(level, edge)`
+finds the first rise, fall or either in sample order. A plateau counts once on entry.
+Scalar tests use signed real values or complex magnitude. The half-power drop is
+10 log10(2) dB. The solver interpolates gain in dB, unwraps phase before it
+calculates margin and integrates noise power over frequency in Hz.
+`ripple` is the peak-to-peak voltage. The settling band uses an absolute tolerance
+in the library. The deck metric uses 2% of the step.
+
+```text
+hyperroute --spice filter.cir --spice-tune R1,E24,1k,2k,bandwidth,out,1k --spice-max-points 1000
+hyperroute --lint-spice-model vendor.lib
+```
+
+Give `--spice-tune` the reference, series, minimum, maximum, metric, probe and target,
+separated by commas. Select an R, C or uncoupled L and E12, E24 or E96. Use SI units
+with the usual deck suffixes. Include 1 to 256 candidates in the range 1e-18 to 1e15.
+The selected solver tries each value in ascending order. It skips unavailable metrics,
+such as corners outside the sweep. A solver failure stops the search.
+The smallest absolute error wins. The lower value wins a tie. The reports show
+the choice and the limits for that run. The deck stays unchanged.
+
+Use `--lint-spice-model FILE` alone before you import a local library. It reads the
+file without executing it. It checks for HTML, protected or binary content, missing
+device models, missing subcircuits, unresolved parameters in braces and values such
+as `1Adc` (attoamperes). Write `DC 1` for one ampere. This check does not certify
+vendor syntax or make a device available to the linear solver. Supply each model explicitly.
+
+A successful check writes `FILE.source.json` with the SHA-256 of the exact bytes.
+Supply the optional string fields `url`, `license` and `fetched_at` in that JSON object
+before the check. Unknown fields of origin have a null value. A different SHA-256
+in an existing record stops the check. Check the source before you accept a new revision.
 
 ### Local IBIS buffers
 
