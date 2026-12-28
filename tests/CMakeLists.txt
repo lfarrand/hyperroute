@@ -125,6 +125,7 @@ add_executable(kr_tests
   test_power_planes.cpp
   test_bga_power_reserve.cpp
   test_pour_island_bridge.cpp
+  test_return_via_repair.cpp
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
