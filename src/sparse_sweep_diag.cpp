@@ -9,6 +9,7 @@
 #include <limits>
 #include <locale>
 #include <numeric>
+#include <optional>
 #include <sstream>
 #include <type_traits>
 
@@ -33,19 +34,24 @@ void array(std::ostream& out, std::span<const std::size_t> values) {
 }
 
 // Maximum absolute real or imaginary component. No squares or sums of magnitudes.
-double norm(const auto& values) {
+std::optional<double> finite_norm(const auto& values) {
     double largest = 0;
     for (const auto v : values) {
         for (double x : {std::real(v), std::imag(v)}) {
-            if (!std::isfinite(x)) throw std::invalid_argument("Nonfinite sparse sweep data");
+            if (!std::isfinite(x)) return std::nullopt;
             largest = std::max(largest, std::abs(x));
         }
     }
     return largest;
 }
 
+void write_norm(std::ostream& out, std::optional<double> value) {
+    if (value) out << *value;
+    else out << "null";
+}
+
 template<class T>
-void validate(SparseSweepSample<T>& s) {
+double validate(SparseSweepSample<T>& s) {
     const auto n = s.rhs.size();
     if (!n || n > SpiceCsc<T>::max_rows || s.rows.size() > SpiceCsc<T>::max_entries ||
         s.offsets.size() != n+1 || s.offsets.front() || s.offsets.back() != s.rows.size() ||
@@ -75,9 +81,10 @@ void validate(SparseSweepSample<T>& s) {
     }
     for (double r : s.ohms)
         if (!std::isfinite(r) || r <= 0) throw std::invalid_argument("Invalid resistance");
-    norm(s.values);
-    norm(s.rhs);
-    norm(s.solution);
+    const auto rhs_norm = finite_norm(s.rhs);
+    if (!rhs_norm || !finite_norm(s.values) || !finite_norm(s.solution))
+        throw std::invalid_argument("Nonfinite sparse sweep data");
+    return *rhs_norm;
 }
 
 template<class T>
@@ -316,7 +323,8 @@ void precision(std::ostream& out, const SparseSweepSample<double>& s, bool conve
         out << ",\"reference_residual_inf\":null";
         return;
     }
-    out << ",\"reference_residual_inf\":" << norm(residual(s, reference));
+    out << ",\"reference_residual_inf\":";
+    write_norm(out, finite_norm(residual(s, reference)));
     const auto n = reference.size();
     Vector sums(n);
     for (std::size_t j = 0; j < n; ++j)
@@ -363,14 +371,22 @@ void precision(std::ostream& out, const SparseSweepSample<double>& s, bool conve
             error[i] = x[i]-reference[i];
         }
         r = residual(s, x);
-        const double current = norm(r);
-        out << (iteration ? "," : "") << "{\"residual_inf\":" << current
-            << ",\"error_inf\":" << norm(error) << '}';
-        if (current == 0 || current >= previous) {
-            stop = current == 0 ? "zero_residual" : "stalled";
+        const auto current = finite_norm(r);
+        const auto distance = finite_norm(error);
+        out << (iteration ? "," : "") << "{\"residual_inf\":";
+        write_norm(out, current);
+        out << ",\"error_inf\":";
+        write_norm(out, distance);
+        out << '}';
+        if (!current || !distance) {
+            stop = "out_of_range";
             break;
         }
-        previous = current;
+        if (*current == 0 || *current >= previous) {
+            stop = *current == 0 ? "zero_residual" : "stalled";
+            break;
+        }
+        previous = *current;
     }
     out << "],\"stop\":\"" << stop << '"';
 }
@@ -454,14 +470,17 @@ void histogram(std::ostream& out, const auto& bins) {
 template<class T>
 std::string SparseSweepDiagnostics<T>::observe(const SparseSweepSample<T>& sample) {
     auto s = sample;
-    validate(s);
+    const double rhs_norm = validate(s);
     auto out = json();
     const auto axis = static_cast<std::size_t>(s.axis);
     out << "{\"axis\":\"" << axes[axis] << "\",\"n\":" << s.rhs.size()
         << ",\"nnz\":" << s.rows.size() << ",\"factorized\":" << s.factorized
         << ",\"complex\":" << !std::is_same_v<T, double> << ",\"transpose\":" << s.transpose
-        << ",\"rhs_component_inf\":" << norm(s.rhs);
-    if (!s.solution.empty()) out << ",\"residual_component_inf\":" << norm(residual(s, s.solution));
+        << ",\"rhs_component_inf\":" << rhs_norm;
+    if (!s.solution.empty()) {
+        out << ",\"residual_component_inf\":";
+        write_norm(out, finite_norm(residual(s, s.solution)));
+    }
     const bool convertible = scales(out, s);
     if (s.rhs.size() <= reference_limit) {
         blocks(out, s);

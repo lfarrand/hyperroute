@@ -196,6 +196,44 @@ TEST_CASE("Sparse sweep stops a failed trial without a nonfinite JSON number", "
     CHECK(condition.at("condition_inf_unscaled").kind == JsonValue::Kind::Null);
 }
 
+TEST_CASE("Sparse sweep reports null for overflow in a computed FP64 residual", "[sparse_sweep]") {
+    const SpiceCsc<double> large(1, [](auto add) { add(0, 0, 1e200); });
+    const Values one{1}, supplied{1e200};
+    auto s = sample(large, one);
+    s.solution = supplied;
+    const auto product = parse(SparseSweepDiagnostics<double>().observe(s));
+    CHECK(product.at("residual_component_inf").kind == JsonValue::Kind::Null);
+    CHECK(product.at("reference_residual_inf").kind == JsonValue::Kind::Number);
+
+    // Elimination cancels the last coefficient in row 1. Direct evaluation
+    // of that row overflows at b[1] - x[0] before it can add x[2].
+    const SpiceCsc<double> cancellation(3, [](auto add) {
+        add(0, 0, 1); add(0, 2, -1);
+        add(1, 0, 1); add(1, 1, 1); add(1, 2, -1);
+        add(2, 2, 1);
+    });
+    const Values b{0, -1e308, 1e308};
+    const auto report = parse(SparseSweepDiagnostics<double>().observe(sample(cancellation, b)));
+    CHECK(report.at("fp64").obj_val.at("factor").str_val == "ok");
+    CHECK(report.at("reference_residual_inf").kind == JsonValue::Kind::Null);
+    CHECK(report.at("condition_inf_unscaled").num_val == 6);
+}
+
+TEST_CASE("Sparse sweep stops when a correction exceeds the FP32 range", "[sparse_sweep]") {
+    // The two right sides round to the same float. Only the correction
+    // sees their difference, which gives a second unknown above FLT_MAX.
+    const SpiceCsc<double> a(2, [](auto add) {
+        add(0, 0, 1); add(1, 0, 1); add(1, 1, 1e-35);
+    });
+    const Values b{1e20, 1e20 + 1e10};
+    const auto report = parse(SparseSweepDiagnostics<double>().observe(sample(a, b)));
+    CHECK(report.at("stop").str_val == "out_of_range");
+    const auto& steps = report.at("refinement").arr_val;
+    REQUIRE(steps.size() == 1);
+    CHECK(steps.front().obj_val.at("error_inf").num_val > 1e44);
+    CHECK(steps.front().obj_val.at("residual_inf").num_val > 0);
+}
+
 TEST_CASE("Sparse sweep separates structural and numerical singularities from source zeros", "[sparse_sweep]") {
     const Values b{0, 1};
     const SpiceCsc<double> ideal(2, [](auto add) { add(0, 1, 1); add(1, 0, 1); });
