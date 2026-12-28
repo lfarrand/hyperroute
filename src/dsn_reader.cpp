@@ -844,6 +844,8 @@ private:
         }
         out.top = top;
         out.bot = bot;
+        // An explicit single layer in a DSN must survive the legacy 0/0 through default.
+        if (top == bot) out.layer_from = out.layer_to = top;
         out.drill = via_drill_from_name(name);
         if (!valid_length_um(out.drill))
             throw ParseError("via drill length is out of range for padstack '" + name + "'", it->second.line);
@@ -863,7 +865,8 @@ private:
     }
 
     bool is_through(int via) const {
-        return via >= 0 && board_.vias[via].top == 0 && board_.vias[via].bot == static_cast<int>(board_.layers.size()) - 1;
+        const int nl = static_cast<int>(board_.layers.size());
+        return via >= 0 && resolve_via_span(board_.vias[via], nl).is_full_through(nl);
     }
 
     void read_placement(const SNode& pl) {
@@ -1164,7 +1167,7 @@ private:
                     loss(InputFact::Spans, via->atom_at(1), "Unsupported via attribute " + field.head());
             // Existing blind and buried vias use the library bounds, even if a class
             // cannot use that padstack for a new through via.
-            if (fv.padstack < 0 || board_.vias[fv.padstack].top >= board_.vias[fv.padstack].bot)
+            if (fv.padstack < 0 || resolve_via_span(board_, fv).layer_step() <= 0)
                 loss(InputFact::Spans, via->atom_at(1), "Unresolved existing via span");
             if (fv.padstack >= 0) board_.fixed_vias.push_back(fv);
         }

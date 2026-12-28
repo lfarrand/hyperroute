@@ -128,6 +128,31 @@ double least_distance(const Board& b, const RouteResult& r, bool same_net) {
 
 }  // namespace
 
+TEST_CASE("Default and bottom-only via bounds protect copper and holes on every layer", "[item576][verify]") {
+    for (bool set_bottom : {true, false}) {
+        CAPTURE(set_bottom);
+        Board b = empty_board(4);
+        if (!set_bottom) b.vias[0] = {"Default", kVia, kDrill};
+        REQUIRE(b.vias[0].top == 0);
+        b.fixed_vias.push_back({0, 0, {8000, 6000}});
+        const RouterOptions opt = options(kHoles[0]);
+        int copper = 0, holes = 0;
+        for (const auto& item : detail::build_static_items(b, opt)) {
+            if (item.is_fixed_via) ++copper;
+            if (item.drill > 0) ++holes;
+            if (item.is_fixed_via || item.drill > 0) CHECK(item.layer == -1);
+        }
+        CHECK(copper == 1);
+        CHECK(holes == 1);
+        RouteResult r;
+        r.nets.resize(2);
+        r.nets[1].wires.push_back({3, 200, {{6000, 6000}, {10000, 6000}}});
+        CHECK_FALSE(verify_routes(b, r, opt).empty());
+        r.nets[1].wires.clear();
+        CHECK(verify_routes(b, r, opt).empty());
+    }
+}
+
 TEST_CASE("The verifier permits a smaller hole distance only for one net", "[item358][verify]") {
     enum Kind { Through, ThroughWithRules, BlindVias };
     for (const auto& h : kHoles)

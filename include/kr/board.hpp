@@ -81,7 +81,7 @@ struct ViaPadstack {
     std::string name;
     double diameter = 0;  // copper diameter
     double drill = 0;     // drill diameter if known (parsed from KiCad's name), else 0
-    int top = 0, bot = 0; // layer span (inclusive)
+    int top = 0, bot = 0; // Legacy 0/0 means through. Use layer_from/to for a single layer.
     // Plan item 66: optional via classification, explicit inclusive layer span [layer_from, layer_to],
     // via-in-pad fill/cap flag, and optional backdrill span [backdrill_from, backdrill_to].
     // Default (-1, -1) with ViaKind::Through means full-stackup through-via (0 .. num_layers - 1).

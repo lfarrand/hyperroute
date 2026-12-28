@@ -1989,12 +1989,13 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         backdrilled.backdrill_to = 3;
         backdrilled.backdrill_diameter = 250;
         board.vias.push_back(backdrilled);
-        // Default Through via with narrow legacy top/bot: resolve_via_span spans full 0..3 stackup.
-        ViaPadstack default_thru{"Via[0-3]_DEF_400:200_um", 400.0, 200.0, 0, 1};
+        // Default 0/0 bounds span the board. Legacy 0/1 bounds stop at In1.Cu.
+        ViaPadstack default_thru{"Via[0-3]_DEF_400:200_um", 400.0, 200.0, 0, 0};
         default_thru.kind = ViaKind::Through;
         default_thru.layer_from = -1;
         default_thru.layer_to = -1;
         board.vias.push_back(default_thru);
+        board.vias.push_back({"Via[0-1]_400:200_um", 400.0, 200.0, 0, 1});
 
         add_smd_pad(board, 0, "B0", "1", 0, {2000.0, 6000.0});
         add_smd_pad(board, 0, "B0", "2", 1, {14000.0, 6000.0});
@@ -2022,6 +2023,12 @@ TEST_CASE("conflict_sat: Round-4 hardening (edge cap, plane fanout, empty pads, 
         // Both backdrilled and default-Through vias MUST conflict with layer-3 wire (matching verify_routes()).
         REQUIRE(candidates_conflict(board, opt, 0, n0_bd, 1, n1_direct));
         REQUIRE(candidates_conflict(board, opt, 0, n0_def, 1, n1_direct));
+        CandidateRoute partial;
+        partial.vias.push_back(RoutedVia{2, {8000.0, 6000.0}});
+        REQUIRE_FALSE(candidates_conflict(board, opt, 0, partial, 1, n1_direct));
+        CandidateRoute inner = n1_direct;
+        inner.wires[0].layer = 1;
+        REQUIRE(candidates_conflict(board, opt, 0, partial, 1, inner));
         REQUIRE_FALSE(candidates_conflict(board, opt, 0, n0_bd, 1, n1_detour));
 
         // The aperture covers the via and the detour. Only the intact via claims it on B.Cu.

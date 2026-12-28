@@ -5463,13 +5463,7 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
         v.protection.filled = ViaFeature::Yes;
         v.protection.capped = ViaFeature::Yes;
     }
-    // Match write_ses(): when a padstack has no explicit span, kind or backdrill, take legacy
-    // DSN top..bot bounds when top < bot (leaving 0/0 defaults as full-stack through copper).
-    const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through ||
-                              vp.backdrill_from >= 0 || vp.backdrill_to >= 0;
-    const LayerSpan sp =
-        (!has_explicit && vp.top >= 0 && vp.bot > vp.top && vp.bot < nl) ? LayerSpan{vp.top, vp.bot}
-                                                                         : resolve_via_span(vp, nl);
+    const LayerSpan sp = resolve_via_span(vp, nl);
     if (vp.kind == ViaKind::Micro) {
         v.via_type = "micro";
     } else if (vp.kind == ViaKind::Blind || vp.kind == ViaKind::Buried ||

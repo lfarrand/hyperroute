@@ -171,6 +171,38 @@ static void check_glasgow_transition(bool save_sessions) {
     check("blind.ses", false);
 }
 
+TEST_CASE("Fixed vias use the same legacy span in the verifier and both writers", "[via_spans][item576]") {
+    Board b = make_multilayer_board(4);
+    const int net = add_net(b, "N");
+    b.vias.push_back({"Legacy", 600, 300, 0, 0});
+    b.fixed_vias.push_back({net, 0, {8000, 6000}});
+    const auto& fv = b.fixed_vias.front();
+    for (LayerSpan span : {LayerSpan{0, 3}, LayerSpan{0, 1}, LayerSpan{1, 2}}) {
+        CAPTURE(span.from, span.to);
+        if (!span.is_full_through(4)) {
+            b.vias[0].top = span.from;
+            b.vias[0].bot = span.to;
+        }
+        CHECK(resolve_via_span(b, b.vias[0]) == span);
+        CHECK(effective_via_span(b, fv) == span);
+        CHECK(is_through_only_board(b) == span.is_full_through(4));
+        CHECK(validate_via_span_rules(b).empty());
+        const auto via = make_kicad_via(b, net, 0, fv.pos, false);
+        std::ostringstream ses;
+        write_ses(ses, b, {}, "legacy.ses", "legacy.dsn");
+        for (int l = 0; l < 4; ++l) {
+            const auto& name = b.layers[static_cast<std::size_t>(l)].name;
+            CHECK(via_touches_layer(b, fv, l) == span.contains(l));
+            CHECK((ses.str().find("(shape (circle " + name + " ") != std::string::npos) == span.contains(l));
+            CHECK((std::find(via.span_layers.begin(), via.span_layers.end(), name) != via.span_layers.end()) ==
+                  span.contains(l));
+        }
+    }
+    b.fixed_vias[0].layer_from = 1;
+    std::ostringstream invalid;
+    CHECK_THROWS_AS(write_ses(invalid, b, {}, "invalid.ses", "invalid.dsn"), std::invalid_argument);
+}
+
 TEST_CASE("Glasgow: the via must connect the In2.Cu endpoint to the B.Cu bend", "[via_spans][glasgow]") {
     check_glasgow_transition(false);
 }

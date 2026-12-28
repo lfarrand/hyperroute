@@ -550,8 +550,10 @@ bool parse_via_kind(std::string_view text, ViaKind& out) {
 LayerSpan resolve_via_span(const ViaPadstack& via, int num_layers) {
     if (via.layer_from >= 0 && via.layer_to >= 0) return normalize_span(via.layer_from, via.layer_to);
     if (via.layer_from >= 0 || via.layer_to >= 0) return {via.layer_from, via.layer_to};
+    // Legacy DSN limits apply when the span is implicit. Default 0/0 denotes a through via.
+    if (via.top >= 0 && via.bot >= 0 && via.top != via.bot)
+        return normalize_span(via.top, via.bot);
     if (via.kind == ViaKind::Through) return {0, num_layers > 0 ? num_layers - 1 : 0};
-    if (via.top >= 0 && via.bot >= 0 && via.top != via.bot) return normalize_span(via.top, via.bot);
     return {-1, -1};
 }
 
@@ -570,8 +572,16 @@ LayerSpan resolve_via_span(const Board& board, const FixedVia& via) {
 
 ViaKind resolve_via_kind(const Board& board, const FixedVia& via) {
     if (via.kind != ViaKind::Through || via.layer_from >= 0 || via.layer_to >= 0) return via.kind;
-    if (via.padstack >= 0 && static_cast<std::size_t>(via.padstack) < board.vias.size())
-        return board.vias[static_cast<std::size_t>(via.padstack)].kind;
+    if (via.padstack >= 0 && static_cast<std::size_t>(via.padstack) < board.vias.size()) {
+        const auto& vp = board.vias[static_cast<std::size_t>(via.padstack)];
+        // Legacy DSN padstacks specify the layers without a via kind.
+        const int nl = static_cast<int>(board.layers.size());
+        const LayerSpan sp = resolve_via_span(vp, nl);
+        if (vp.kind == ViaKind::Through && vp.layer_from < 0 && vp.layer_to < 0 &&
+            sp.valid(nl) && sp.layer_step() > 0 && !sp.is_full_through(nl))
+            return sp.touches_outer(nl) ? ViaKind::Blind : ViaKind::Buried;
+        return vp.kind;
+    }
     return ViaKind::Through;
 }
 
@@ -599,7 +609,6 @@ LayerSpan effective_via_span(const Board& board, const FixedVia& via) {
     return subtract_backdrill(board.vias[static_cast<std::size_t>(via.padstack)], raw,
                               static_cast<int>(board.layers.size()));
 }
-
 bool via_touches_layer(const Board& board, const ViaPadstack& via, int layer) {
     return via_touches_layer(effective_via_span(board, via), layer);
 }
@@ -613,10 +622,7 @@ bool is_through_only_board(const Board& board) {
     const int nl = static_cast<int>(board.layers.size());
     for (const auto& vp : board.vias) {
         if (vp.kind != ViaKind::Through || vp.backdrill_from >= 0 || vp.backdrill_to >= 0) return false;
-        if (vp.layer_from >= 0 || vp.layer_to >= 0) {
-            const LayerSpan sp = normalize_span(vp.layer_from, vp.layer_to);
-            if (!sp.is_full_through(nl)) return false;
-        }
+        if (!resolve_via_span(vp, nl).is_full_through(nl)) return false;
     }
     for (const auto& fv : board.fixed_vias) {
         if (fv.kind != ViaKind::Through || fv.layer_from >= 0 || fv.layer_to >= 0) return false;

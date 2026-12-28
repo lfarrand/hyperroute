@@ -71,30 +71,15 @@ LayerSpan verifier_via_span(const Board& board, const ViaPadstack& vp) {
 LayerSpan connectivity_via_span(const Board& board, const ViaPadstack& vp) {
     const int nl = static_cast<int>(board.layers.size());
     const LayerSpan all_layers{0, std::max(0, nl - 1)};
-    if (vp.layer_from >= 0 || vp.layer_to >= 0 || vp.kind != ViaKind::Through || vp.backdrill_from >= 0) {
-        const LayerSpan eff = effective_via_span(board, vp);
-        if (eff.valid(nl)) return eff;
-    }
-    // A DSN padstack with copper on only one layer cannot join different layers.
-    if (vp.top >= 0 && vp.bot >= 0) {
-        const LayerSpan tb = normalize_span(vp.top, vp.bot);
-        if (tb.valid(nl)) return tb;
-    }
-    const LayerSpan raw = resolve_via_span(board, vp);
-    return raw.valid(nl) ? raw : all_layers;
+    const LayerSpan eff = effective_via_span(board, vp);
+    return eff.valid(nl) ? eff : all_layers;
 }
 
 LayerSpan fixed_via_connectivity_span(const Board& board, const FixedVia& fv) {
     const int nl = static_cast<int>(board.layers.size());
     const LayerSpan all_layers{0, std::max(0, nl - 1)};
-    if (fv.layer_from >= 0 && fv.layer_to >= 0) {
-        const LayerSpan sp = normalize_span(fv.layer_from, fv.layer_to);
-        return sp.valid(nl) ? sp : all_layers;
-    }
-    if (fv.padstack >= 0 && fv.padstack < static_cast<int>(board.vias.size())) {
-        return connectivity_via_span(board, board.vias[static_cast<std::size_t>(fv.padstack)]);
-    }
-    return all_layers;
+    const LayerSpan eff = effective_via_span(board, fv);
+    return eff.valid(nl) ? eff : all_layers;
 }
 
 struct GeomItem {

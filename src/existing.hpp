@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,6 +60,11 @@ struct ExistingNormalizeOptions {
     double t_joint_tolerance_um = kTouchTol;
     // Whether normalize_existing_copper() also runs split_existing_t_joints().
     bool split_t_joints = true;
+    // A nonempty mask permits edits only at the indicated wire indices. Locks always apply.
+    std::vector<uint8_t> editable_wires;
+    double edge_clearance_um = RouterOptions{}.edge_clearance_um;
+    double hole_clearance_um = RouterOptions{}.hole_clearance_um;
+    double min_clearance_um = 0;
 };
 
 struct ExistingNormalizeStats {
@@ -73,7 +79,8 @@ struct ExistingNormalizeStats {
 // same layer lands strictly in the interior of the segment (within tol_um). Inserts exact
 // projection vertices into Board::fixed_wires so dangling-segment pruning and terminal
 // generation see exact junction degrees.
-ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um = kTouchTol);
+ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um = kTouchTol,
+                                               const std::vector<uint8_t>& editable_wires = {});
 
 // Normalize imported existing copper in place: snap sub-micron off-center wire endpoints to
 // same-net pad centers, via centers, or other wire endpoints on the same layer within
@@ -89,7 +96,7 @@ struct NetScopeFilter {
     std::vector<std::string> include_patterns;
     std::vector<std::string> exclude_patterns;
     std::vector<std::string> protected_nets;
-    std::vector<std::string> locked_copper_ids;
+    std::set<std::string> locked_copper_ids;
     std::vector<std::string> fixed_wire_ids;
     std::vector<std::string> fixed_via_ids;
     bool case_sensitive = false;
@@ -108,6 +115,7 @@ struct NetScopeFilter {
     std::vector<uint8_t> included_mask(const Board& b) const;
     std::vector<uint8_t> protected_mask(const Board& b) const;
     std::vector<uint8_t> routable_mask(const Board& b) const;
+    std::vector<uint8_t> editable_wires(const Board& b, const RouterOptions& opt) const;
 };
 
 // reroute[net] = 1: the net's copper is removed (Removal::Rerouted). prune[net] = 1: its copper

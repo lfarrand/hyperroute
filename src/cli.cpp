@@ -3265,16 +3265,10 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
             if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
             const ViaPadstack& ps = board.vias[static_cast<std::size_t>(fv.padstack)];
             const int nl_pcb = static_cast<int>(board.layers.size());
-            LayerSpan sp = resolve_via_span(board, ps);
-            ViaKind ps_kind = ps.kind;
-            if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
-                const LayerSpan tb = normalize_span(ps.top, ps.bot);
-                if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
-                    sp = tb;
-                    if (ps_kind == ViaKind::Through)
-                        ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
-                }
-            }
+            const LayerSpan sp = resolve_via_span(board, fv);
+            ViaKind ps_kind = resolve_via_kind(board, fv);
+            if (ps_kind == ViaKind::Through && sp.valid(nl_pcb) && !sp.is_full_through(nl_pcb))
+                ps_kind = sp.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
             if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
                 static_cast<std::size_t>(sp.to) >= board.layers.size())
                 continue;
@@ -3367,16 +3361,10 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
             if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
             const ViaPadstack& ps = board.vias[static_cast<std::size_t>(v.padstack)];
             const int nl_pcb = static_cast<int>(board.layers.size());
-            LayerSpan sp = resolve_via_span(board, ps);
+            const LayerSpan sp = resolve_via_span(board, ps);
             ViaKind ps_kind = ps.kind;
-            if (nl_pcb >= 2 && ps.layer_from < 0 && ps.layer_to < 0) {
-                const LayerSpan tb = normalize_span(ps.top, ps.bot);
-                if (tb.valid(nl_pcb) && !tb.is_full_through(nl_pcb)) {
-                    sp = tb;
-                    if (ps_kind == ViaKind::Through)
-                        ps_kind = tb.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
-                }
-            }
+            if (ps_kind == ViaKind::Through && sp.valid(nl_pcb) && !sp.is_full_through(nl_pcb))
+                ps_kind = sp.touches_outer(nl_pcb) ? ViaKind::Blind : ViaKind::Buried;
             if (sp.from < 0 || sp.to < 0 || static_cast<std::size_t>(sp.from) >= board.layers.size() ||
                 static_cast<std::size_t>(sp.to) >= board.layers.size())
                 continue;
@@ -8379,13 +8367,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::map<std::string, double> decoupling_limits;
     // These edits precede the first route stage. Preserve all protected copper here
     // without changing the order in which the route stages select their nets.
-    std::vector<std::string> plan_protection;
+    std::vector<std::string> plan_protection, plan_selection;
+    bool unrestricted_stage = false;
     if (parsed_plan) {
         for (const auto& stage : parsed_plan->stages) {
             if (!stage.enabled) continue;
             if (stage.kind == PlanStageKind::Route) {
-                const auto& patterns = std::get<RouteStageParams>(stage.params).protect_nets;
-                plan_protection.insert(plan_protection.end(), patterns.begin(), patterns.end());
+                const auto& route = std::get<RouteStageParams>(stage.params);
+                plan_protection.insert(plan_protection.end(), route.protect_nets.begin(), route.protect_nets.end());
+                unrestricted_stage |= route.net_patterns.empty();
+                plan_selection.insert(plan_selection.end(), route.net_patterns.begin(), route.net_patterns.end());
             }
             if (stage.kind != PlanStageKind::Verify) continue;
             for (const auto& [cls, mm] : std::get<VerifyStageParams>(stage.params).decoupling_mm_by_class) {
@@ -9124,21 +9115,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", opt.initial_session, e.what());
         }
     }
-    if (pcb_in_doc && (normalize || (!opt.protected_nets.empty() && !local_copper))) {
-        // Keep the original vertices on protected nets. The normalizer edits wire points in place.
-        std::vector<std::pair<std::size_t, FixedWire>> saved;
-        for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
-            const auto& wire = board.fixed_wires[i];
-            if (wire.net < 0) continue;
-            const auto& name = board.nets[wire.net].name;
-            if (protection.net_protected(name) ||
-                std::any_of(plan_protection.begin(), plan_protection.end(),
-                            [&](const auto& pattern) { return glob_match(pattern, name); }))
-                saved.emplace_back(i, wire);
-        }
-        detail::normalize_existing_copper(board);
-        for (auto& [i, wire] : saved) board.fixed_wires[i] = std::move(wire);
-    }
     std::mutex err_mu;
     if (progress)
         opt.progress = [&err, &err_mu](const Progress& p) {
@@ -9234,6 +9210,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             native_hole_clr = std::max(native_hole_clr, *native_design_rules.board_rules.min_hole_clearance_um);
         }
         detail::apply_native_pad_clearances(board, *pcb_in_doc, native_hole_clr, opt.min_clearance_um);
+        if (normalize || (!opt.protected_nets.empty() && !local_copper)) {
+            detail::ExistingNormalizeOptions settings;
+            settings.editable_wires = protection.editable_wires(board, opt);
+            for (std::size_t i = 0; i < settings.editable_wires.size(); ++i) {
+                if (!settings.editable_wires[i]) continue;
+                const auto& name = board.nets[board.fixed_wires[i].net].name;
+                const auto matches = [&](const auto& pattern) { return glob_match(pattern, name); };
+                const bool excluded = !unrestricted_stage && !plan_selection.empty() &&
+                    std::none_of(plan_selection.begin(), plan_selection.end(), matches) &&
+                    std::find(opt.reroute_nets.begin(), opt.reroute_nets.end(), name) == opt.reroute_nets.end();
+                if (excluded || std::any_of(plan_protection.begin(), plan_protection.end(), matches))
+                    settings.editable_wires[i] = 0;
+            }
+            settings.edge_clearance_um = opt.edge_clearance_um;
+            settings.hole_clearance_um = native_hole_clr;
+            settings.min_clearance_um = opt.min_clearance_um;
+            detail::normalize_existing_copper(board, settings);
+        }
         const std::string raw_dru = load_companion_dru_text(pcb_in);
         if (route_surface) {
             try {

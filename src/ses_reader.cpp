@@ -133,7 +133,7 @@ struct ViaDedupIndex {
 
 void normalize_dsn_padstack_span(ViaPadstack& ps, int nl) {
     if (nl < 2 || ps.layer_from >= 0 || ps.layer_to >= 0) return;
-    const LayerSpan tb = normalize_span(ps.top, ps.bot);
+    const LayerSpan tb = resolve_via_span(ps, nl);
     if (!tb.valid(nl) || tb.is_full_through(nl)) return;
     ps.layer_from = tb.from;
     ps.layer_to = tb.to;
@@ -224,8 +224,7 @@ int find_or_add_padstack(Board& board, const std::string& name, const std::map<s
 bool check_via_static(const detail::StaticChecker& checker, const Board& board, const FixedVia& fv,
                       const ViaPadstack& ps, std::vector<Violation>& viols) {
     const int nl = static_cast<int>(board.layers.size());
-    const LayerSpan sp = (ps.backdrill_from >= 0 && ps.backdrill_to >= 0) ? effective_via_span(board, ps)
-                                                                          : resolve_via_span(board, fv);
+    const LayerSpan sp = effective_via_span(board, fv);
     const Shape circle = Shape::circle(fv.pos, ps.diameter * 0.5);
     // When via-in-pad policy explicitly permits via-in-multilayer-pad (already validated by
     // check_via_policies() for this via), honor it by filtering out StaticChecker's unconditional
@@ -274,7 +273,7 @@ bool check_via_policies(const Board& board, const FixedVia& fv, const ViaPadstac
     const int nl = static_cast<int>(board.layers.size());
     const ViaKind kind = resolve_via_kind(board, fv);
     const LayerSpan raw_span = resolve_via_span(board, fv);
-    const LayerSpan eff_span = effective_via_span(board, ps);
+    const LayerSpan eff_span = effective_via_span(board, fv);
     const std::string& net_class =
         (fv.net >= 0 && static_cast<std::size_t>(fv.net) < board.nets.size())
             ? board.nets[static_cast<std::size_t>(fv.net)].class_name
@@ -978,9 +977,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         fv.net = net;
         fv.padstack = ps_idx;
         fv.pos = {quantize_to_board_ses(sv.pos.x, out_upu), quantize_to_board_ses(sv.pos.y, out_upu)};
-        // Leave backdrilled padstacks' instance metadata inherited from the padstack so
-        // fixed_via_span() applies effective_via_span() instead of treating the full raw span
-        // as an explicit instance override.
+        // Inherit the backdrill. An explicit instance span would override it.
         const bool has_backdrill = (ps.backdrill_from >= 0 && ps.backdrill_to >= 0);
         if (!has_backdrill) {
             fv.kind = ps.kind;
@@ -1008,7 +1005,7 @@ InitialSessionStats apply_initial_session(Board& board, const SesData& ses, cons
         }
 
         const ViaKind via_kind = resolve_via_kind(board, fv);
-        const LayerSpan via_span = has_backdrill ? effective_via_span(board, ps) : resolve_via_span(board, fv);
+        const LayerSpan via_span = effective_via_span(board, fv);
         const Shape via_circle = Shape::circle(fv.pos, ps.diameter * 0.5);
         const double via_clr = detail::net_clearance(board, fv.net, check_opt);
         std::string inter_why;

@@ -4494,8 +4494,9 @@ void detail::apply_preroute_json(Board& board, std::string_view json, const Rout
         const auto& name = stack.name();
         const auto ps = std::find_if(board.vias.begin(), board.vias.end(),
                                      [&](const ViaPadstack& v) { return v.name == name; });
-        if (ps == board.vias.end() || ps->top < 0 || ps->top >= ps->bot ||
-            ps->bot >= static_cast<int>(board.layers.size()) || !(ps->drill > 0 && ps->diameter > ps->drill))
+        const int nl = static_cast<int>(board.layers.size());
+        const auto span = ps == board.vias.end() ? LayerSpan{} : resolve_via_span(*ps, nl);
+        if (!span.valid(nl) || span.layer_step() == 0 || !(ps->drill > 0 && ps->diameter > ps->drill))
             stack.fail("Use a via padstack with a valid layer span, drill and copper ring.");
         const int id = static_cast<int>(ps - board.vias.begin());
         const Vec2 at = via.field("at").point(scale);

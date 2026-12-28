@@ -33,26 +33,13 @@ bool valid_via_padstack(const Board& b, const FixedVia& v) {
     return v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < b.vias.size();
 }
 
-// Resolve a fixed via's effective copper/barrel span, respecting FixedVia instance overrides
-// (layer_from/layer_to) first, explicit ViaPadstack span/backdrill/kind metadata next, and
-// legacy DSN partial-span padstacks (top/bot set by parse_via_padstack) when explicit metadata
-// is absent.
-LayerSpan fixed_via_span(const Board& b, const FixedVia& v) {
-    if (v.layer_from >= 0 || v.layer_to >= 0) return effective_via_span(b, v);
-    if (valid_via_padstack(b, v)) {
-        const ViaPadstack& vp = b.vias[static_cast<std::size_t>(v.padstack)];
-        const bool has_explicit = vp.layer_from >= 0 || vp.layer_to >= 0 || vp.backdrill_from >= 0 ||
-                                  vp.backdrill_to >= 0 || vp.kind != ViaKind::Through;
-        if (has_explicit) return effective_via_span(b, vp);
-        if (vp.top >= 0 && vp.bot >= 0) return normalize_span(vp.top, vp.bot);
-        return effective_via_span(b, vp);
-    }
-    return resolve_via_span(b, v);
+bool editable(const FixedWire& w, std::size_t i, const std::vector<uint8_t>& mask) {
+    return !w.locked && (mask.empty() || (i < mask.size() && mask[i]));
 }
 
 bool via_spans(const Board& b, const FixedVia& v, int layer) {
     if (!valid_via_padstack(b, v) && v.layer_from < 0 && v.layer_to < 0) return false;
-    return via_touches_layer(fixed_via_span(b, v), layer);
+    return via_touches_layer(effective_via_span(b, v), layer);
 }
 
 double via_r(const Board& b, const FixedVia& v) {
@@ -89,7 +76,7 @@ bool touch_via_via(const Board& b, const FixedVia& v, const FixedVia& w) {
     if ((!valid_via_padstack(b, v) && v.layer_from < 0 && v.layer_to < 0) ||
         (!valid_via_padstack(b, w) && w.layer_from < 0 && w.layer_to < 0))
         return false;
-    const bool share = spans_overlap(fixed_via_span(b, v), fixed_via_span(b, w));
+    const bool share = spans_overlap(effective_via_span(b, v), effective_via_span(b, w));
     return share && shapes_connect(Shape::circle(v.pos, via_r(b, v)), Shape::circle(w.pos, via_r(b, w)));
 }
 
@@ -492,6 +479,23 @@ private:
         return atom;
     }
 
+    // A range bound must supply one byte. Class shorthands can stand alone only.
+    unsigned char class_byte() {
+        const char ch = pat_[pos_++];
+        if (ch != '\\') return static_cast<unsigned char>(ch);
+        if (pos_ == pat_.size()) {
+            err_ = "trailing backslash in regex character class";
+            return 0;
+        }
+        const char esc = pat_[pos_++];
+        if (esc == 'n') return '\n';
+        if (esc == 'r') return '\r';
+        if (esc == 't') return '\t';
+        if (std::isalnum(static_cast<unsigned char>(esc)))
+            err_ = std::string("unsupported escape '\\") + esc + "' in regex character class";
+        return static_cast<unsigned char>(esc);
+    }
+
     NfaFrag parse_char_class() {
         // pos_ is at '['
         ++pos_;
@@ -511,32 +515,25 @@ private:
                 break;
             }
             first = false;
-            bool is_shorthand = false;
-            unsigned char lo_ch = 0;
-            if (ch == '\\') {
-                ++pos_;
-                if (pos_ >= pat_.size()) break;
-                const char esc = pat_[pos_++];
-                if (esc == 'd' || esc == 'D' || esc == 'w' || esc == 'W' || esc == 's' || esc == 'S') {
-                    bm.set_escape_class(esc);
-                    is_shorthand = true;
-                } else {
-                    lo_ch = static_cast<unsigned char>(esc);
+            auto range_follows = [&] {
+                return pos_ + 1 < pat_.size() && pat_[pos_] == '-' && pat_[pos_ + 1] != ']';
+            };
+            if (ch == '\\' && pos_ + 1 < pat_.size() &&
+                std::string_view("dDwWsS").find(pat_[pos_ + 1]) != std::string_view::npos) {
+                bm.set_escape_class(pat_[pos_ + 1]);
+                pos_ += 2;
+                if (range_follows()) {
+                    err_ = "invalid character class range in regex";
+                    return {};
                 }
-            } else {
-                lo_ch = static_cast<unsigned char>(pat_[pos_++]);
+                continue;
             }
-            if (is_shorthand) continue;
-            if (pos_ + 1 < pat_.size() && pat_[pos_] == '-' && pat_[pos_ + 1] != ']') {
+            const unsigned char lo_ch = class_byte();
+            if (!err_.empty()) return {};
+            if (range_follows()) {
                 ++pos_;
-                unsigned char hi_ch = 0;
-                if (pat_[pos_] == '\\') {
-                    ++pos_;
-                    if (pos_ >= pat_.size()) break;
-                    hi_ch = static_cast<unsigned char>(pat_[pos_++]);
-                } else {
-                    hi_ch = static_cast<unsigned char>(pat_[pos_++]);
-                }
+                const unsigned char hi_ch = class_byte();
+                if (!err_.empty()) return {};
                 if (hi_ch < lo_ch) {
                     err_ = "invalid character class range in regex";
                     return {};
@@ -668,7 +665,8 @@ private:
 
 }  // namespace
 
-ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um) {
+ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um,
+                                               const std::vector<uint8_t>& editable_wires) {
     ExistingNormalizeStats stats;
     if (!(tol_um >= 0.0) || !std::isfinite(tol_um)) return stats;
     const double endpoint_eps = std::max(tol_um, 1e-3);
@@ -689,8 +687,8 @@ ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um) {
     for (const FixedVia& v : b.fixed_vias) {
         if (v.net < 0 || !finite_pt(v.pos)) continue;
         if (!valid_via_padstack(b, v) && v.layer_from < 0 && v.layer_to < 0) continue;
-        const LayerSpan sp = fixed_via_span(b, v);
-        if (!sp.well_formed()) continue;
+        const LayerSpan sp = effective_via_span(b, v);
+        if (!sp.valid(static_cast<int>(b.layers.size()))) continue;
         for (int l = sp.from; l <= sp.to; ++l) cands[{v.net, l}].push_back({v.pos, -1, -1});
     }
 
@@ -703,11 +701,11 @@ ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um) {
         for (const CandPt& cp : list) boxes.push_back({cp.p.x, cp.p.y, cp.p.x, cp.p.y});
         cand_idx[key].build(boxes, 2000.0);
     }
-    QueryScratch scratch;
 
     for (std::size_t wi = 0; wi < b.fixed_wires.size(); ++wi) {
         FixedWire& w = b.fixed_wires[wi];
         if (w.net < 0 || w.pts.size() < 2) continue;
+        if (!editable(w, wi, editable_wires)) continue;
         const auto it = cands.find({w.net, w.layer});
         if (it == cands.end() || it->second.empty()) continue;
         const auto& list = it->second;
@@ -738,7 +736,7 @@ ExistingNormalizeStats split_existing_t_joints(Board& b, double tol_um) {
             seg_box = seg_box.inflated(tol_um);
 
             std::vector<double> ts;
-            sidx.query(seg_box, scratch, [&](int ci) {
+            sidx.query(seg_box, [&](int ci) {
                 const CandPt& cp = list[static_cast<std::size_t>(ci)];
                 if (cp.wire == static_cast<int>(wi) &&
                     (cp.pt_idx == static_cast<int>(k) || cp.pt_idx == static_cast<int>(k + 1)))
@@ -800,74 +798,58 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
         SpatialIndex via_idx;
         via_idx.build(via_boxes, 2000.0);
 
-        // Spatially index foreign clearance obstacles (pads, live fixed-wire segments, fixed vias,
-        // keepouts) so a proposed endpoint snap is rejected if it would introduce or worsen a
-        // clearance violation against foreign copper or keepouts.
-        auto board_net_clearance = [&](int net) {
-            if (net >= 0 && static_cast<std::size_t>(net) < b.nets.size() && b.nets[static_cast<std::size_t>(net)].clearance > 0.0)
-                return b.nets[static_cast<std::size_t>(net)].clearance;
-            return b.default_clearance;
+        // Use the same pad floors, holes, cutouts and edge geometry as the verifier.
+        // Existing copper uses the board rules without the margin for new tracks.
+        RouterOptions rules;
+        rules.clearance_margin_um = 0;
+        rules.min_clearance_um = opt.min_clearance_um;
+        rules.edge_clearance_um = opt.edge_clearance_um;
+        rules.hole_clearance_um = opt.hole_clearance_um;
+        auto clearance = [&](int net) {
+            if (net >= 0 && static_cast<std::size_t>(net) < b.nets.size() && b.nets[net].clearance > 0)
+                return net_clearance(b, net, rules);
+            return std::max(b.default_clearance, rules.min_clearance_um);
         };
-        double max_clear = std::max(0.0, b.default_clearance);
-        for (const Net& net : b.nets) max_clear = std::max(max_clear, net.clearance);
-
-        struct ObsRef {
-            enum class Kind : uint8_t { PadCopper, FixedSeg, FixedVia, Keepout };
-            Kind kind = Kind::PadCopper;
-            std::size_t idx = 0;
-            std::size_t sub = 0;
-            int net = -1;
-            int layer = -1;
-            double clearance = 0.0;
-        };
-        std::vector<ObsRef> obs;
-        std::vector<Box> obs_boxes;
-        for (std::size_t pi = 0; pi < b.pads.size(); ++pi) {
-            const Pad& pad = b.pads[pi];
-            const double clr = board_net_clearance(pad.net);
-            for (std::size_t ci = 0; ci < pad.copper.size(); ++ci) {
-                const Box bb = pad.copper[ci].shape.bbox();
-                if (bb.empty()) continue;
-                obs.push_back({ObsRef::Kind::PadCopper, pi, ci, pad.net, pad.copper[ci].layer, clr});
-                obs_boxes.push_back(bb);
-            }
+        auto obstacles = build_static_items(b, rules);
+        using Kind = StaticItem::Kind;
+        // Wire endpoints can move during this pass. Read their current positions at query time.
+        std::erase_if(obstacles, [](const StaticItem& o) {
+            return o.kind == Kind::ViaKeepout ||
+                   (o.kind == Kind::FixedCopper && o.keepout_index < 0 && !o.is_fixed_via && o.drill == 0);
+        });
+        for (const auto& plane : b.planes) {
+            if (plane.net < 0 || plane.outline.size() < 3) continue;
+            StaticItem item;
+            item.kind = Kind::FixedCopper;
+            item.net = plane.net;
+            item.layer = plane.layer;
+            item.shape = Shape::polygon(plane.outline, plane.windows);
+            item.clearance = clearance(plane.net);
+            obstacles.push_back(std::move(item));
         }
+        std::vector<Box> obs_boxes;
+        double max_clear = std::max(b.default_clearance, opt.min_clearance_um);
+        for (auto& o : obstacles) {
+            if ((o.kind == Kind::Pad || o.kind == Kind::FixedCopper) && o.drill == 0)
+                o.clearance = std::max(o.clearance, clearance(o.net));
+            obs_boxes.push_back(o.shape.bbox());
+            max_clear = std::max(max_clear, o.clearance);
+        }
+        std::vector<std::pair<std::size_t, std::size_t>> segments;
         for (std::size_t wi = 0; wi < b.fixed_wires.size(); ++wi) {
             const FixedWire& fw = b.fixed_wires[wi];
-            const double clr = board_net_clearance(fw.net);
+            max_clear = std::max(max_clear, clearance(fw.net));
             for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
                 if (!finite_pt(fw.pts[k]) || !finite_pt(fw.pts[k + 1])) continue;
+                segments.emplace_back(wi, k);
                 Box bb;
                 bb.add(fw.pts[k]);
                 bb.add(fw.pts[k + 1]);
-                // Inflate by snap_tol so later endpoint snaps on foreign wires stay inside the box.
-                obs.push_back({ObsRef::Kind::FixedSeg, wi, k, fw.net, fw.layer, clr});
                 obs_boxes.push_back(bb.inflated(fw.width * 0.5 + snap_tol));
             }
         }
-        for (std::size_t vi = 0; vi < b.fixed_vias.size(); ++vi) {
-            const FixedVia& fv = b.fixed_vias[vi];
-            if (!finite_pt(fv.pos)) continue;
-            const double r = via_r(b, fv);
-            Box bb;
-            bb.add(fv.pos);
-            obs.push_back({ObsRef::Kind::FixedVia, vi, 0, fv.net, -1, board_net_clearance(fv.net)});
-            obs_boxes.push_back(bb.inflated(r));
-        }
-        for (std::size_t ki = 0; ki < b.keepouts.size(); ++ki) {
-            const Keepout& ko = b.keepouts[ki];
-            if (ko.kind == Keepout::Kind::Via || (ko.kind == Keepout::Kind::Mask && ko.claimable)) continue;
-            const Box bb = ko.shape.bbox();
-            if (bb.empty()) continue;
-            const double clr = ko.kind == Keepout::Kind::Mask ? std::max(0.0, ko.clearance)
-                                                              : (ko.allowed_net >= 0 ? board_net_clearance(ko.allowed_net) : 0.0);
-            max_clear = std::max(max_clear, clr);
-            obs.push_back({ObsRef::Kind::Keepout, ki, 0, ko.allowed_net, ko.layer, clr});
-            obs_boxes.push_back(bb);
-        }
         SpatialIndex obs_idx;
         obs_idx.build(obs_boxes, 2000.0);
-        QueryScratch obs_scratch;
 
         auto snap_safe = [&](std::size_t wi, std::size_t pt_idx, Vec2 target) -> bool {
             constexpr double kTol = 1e-3;
@@ -876,58 +858,48 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
             if (!b.boundaries.empty() && b.inside_outline(old_pt) && !b.inside_outline(target)) return false;
             const std::size_t adj_idx = (pt_idx == 0) ? 1 : (w.pts.size() - 2);
             const Vec2 other = w.pts[adj_idx];
-            if (!finite_pt(other)) return true;
+            if (!finite_pt(other)) return false;
             const double half_w = w.width * 0.5;
             const Shape old_seg = Shape::capsule(other, old_pt, half_w);
             const Shape new_seg = Shape::capsule(other, target, half_w);
-            const double net_c = board_net_clearance(w.net);
-            const Box q = new_seg.bbox().inflated(max_clear + half_w + 1.0);
+            const double net_c = clearance(w.net);
+            // The old box also matters. A move can leave a contact outside the new box.
+            Box q = new_seg.bbox();
+            q.add(old_seg.bbox());
             bool safe = true;
-            obs_idx.query(q, obs_scratch, [&](int oi) -> bool {
-                const ObsRef& o = obs[static_cast<std::size_t>(oi)];
-                if (o.net >= 0 && o.net == w.net) return true;
+            auto preserves_gap = [&](const Shape& shape, double need) {
+                // Compare centerline distances so a deeper overlap is visible even at zero gap.
+                const double after = dist_segment_shape(other, target, shape);
+                if (after > half_w + kZeroGap && after >= half_w + need - kTol) return true;
+                return after + kZeroGap >= dist_segment_shape(other, old_pt, shape);
+            };
+            auto preserves_contact = [&](const Shape& shape) {
+                return !shapes_connect(old_seg, shape) || shapes_connect(new_seg, shape);
+            };
+            obs_idx.query(q.inflated(max_clear + 1.0), [&](int oi) -> bool {
+                const auto index = static_cast<std::size_t>(oi);
+                if (index >= obstacles.size()) {
+                    const auto [wire, k] = segments[index - obstacles.size()];
+                    const FixedWire& fw = b.fixed_wires[wire];
+                    if (fw.layer != w.layer || (wire == wi && k == std::min(pt_idx, adj_idx))) return true;
+                    const Shape seg = Shape::capsule(fw.pts[k], fw.pts[k + 1], fw.width * 0.5);
+                    safe = fw.net == w.net ? preserves_contact(seg)
+                                            : preserves_gap(seg, std::max(net_c, clearance(fw.net)));
+                    return safe;
+                }
+                const auto& o = obstacles[index];
                 if (o.layer >= 0 && o.layer != w.layer) return true;
-                double need = std::max(net_c, o.clearance);
-                double d_new = 1e300;
-                double d_old = 1e300;
-                switch (o.kind) {
-                    case ObsRef::Kind::PadCopper: {
-                        const Shape& sh = b.pads[o.idx].copper[o.sub].shape;
-                        d_new = dist_shape_shape(new_seg, sh);
-                        d_old = dist_shape_shape(old_seg, sh);
-                        break;
-                    }
-                    case ObsRef::Kind::FixedSeg: {
-                        if (o.idx == wi) return true;
-                        const FixedWire& fw = b.fixed_wires[o.idx];
-                        const Shape sh = Shape::capsule(fw.pts[o.sub], fw.pts[o.sub + 1], fw.width * 0.5);
-                        d_new = dist_shape_shape(new_seg, sh);
-                        d_old = dist_shape_shape(old_seg, sh);
-                        break;
-                    }
-                    case ObsRef::Kind::FixedVia: {
-                        const FixedVia& fv = b.fixed_vias[o.idx];
-                        if (!via_spans(b, fv, w.layer)) return true;
-                        const Shape sh = Shape::circle(fv.pos, via_r(b, fv));
-                        d_new = dist_shape_shape(new_seg, sh);
-                        d_old = dist_shape_shape(old_seg, sh);
-                        break;
-                    }
-                    case ObsRef::Kind::Keepout: {
-                        const Keepout& ko = b.keepouts[o.idx];
-                        if (ko.kind == Keepout::Kind::Mask) need = std::max(0.0, ko.clearance);
-                        d_new = dist_shape_shape(new_seg, ko.shape);
-                        d_old = dist_shape_shape(old_seg, ko.shape);
-                        break;
-                    }
+                if (o.net == w.net) {
+                    if ((o.kind == Kind::Pad || o.kind == Kind::FixedCopper) && o.keepout_index < 0 &&
+                        !o.pad_hole && o.drill == 0)
+                        safe = preserves_contact(o.shape);
+                } else {
+                    const bool own_rule = o.kind == Kind::Edge || o.kind == Kind::MaskKeepout || o.rule_area;
+                    // A track must clear a fixed drill by both the net and hole limits.
+                    // The verifier checks a new via's own drill separately.
+                    safe = preserves_gap(o.shape, own_rule ? o.clearance : std::max(net_c, o.clearance));
                 }
-                const bool new_viol = (d_new < need - kTol || d_new <= kZeroGap);
-                const bool old_viol = (d_old < need - kTol || d_old <= kZeroGap);
-                if (new_viol && (!old_viol || d_new < d_old - kZeroGap)) {
-                    safe = false;
-                    return false;
-                }
-                return true;
+                return safe;
             });
             return safe;
         };
@@ -944,8 +916,9 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
         for (std::size_t wi = 0; wi < b.fixed_wires.size(); ++wi) {
             const FixedWire& w = b.fixed_wires[wi];
             if (w.net < 0 || w.pts.size() < 2) continue;
-            if (finite_pt(w.pts.front())) ends.push_back({wi, 0, w.net, w.layer, false});
-            if (finite_pt(w.pts.back())) ends.push_back({wi, w.pts.size() - 1, w.net, w.layer, false});
+            const bool fixed = !editable(w, wi, opt.editable_wires);
+            if (finite_pt(w.pts.front())) ends.push_back({wi, 0, w.net, w.layer, fixed});
+            if (finite_pt(w.pts.back())) ends.push_back({wi, w.pts.size() - 1, w.net, w.layer, fixed});
         }
 
         // Pass 1 (order-independent, spatially indexed): snap wire endpoints to the nearest valid
@@ -957,20 +930,20 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
             std::size_t idx = 0;
             Vec2 pos;
         };
-        QueryScratch scratch;
         std::vector<AnchorCand> acands;
         for (WireEnd& e : ends) {
+            if (e.anchored) continue;
             Vec2& p = b.fixed_wires[e.wire].pts[e.pt_idx];
             const Box q = Box{p.x, p.y, p.x, p.y}.inflated(snap_tol);
             acands.clear();
-            pad_idx.query(q, scratch, [&](int qi) {
+            pad_idx.query(q, [&](int qi) {
                 const std::size_t pi = pad_refs[static_cast<std::size_t>(qi)];
                 const Pad& pad = b.pads[pi];
                 if (pad.net != e.net || !pad_origin_on_layer_copper(pad, e.layer)) return;
                 const double d = norm(p - pad.pos);
                 if (d <= snap_tol) acands.push_back({d, 0, pi, pad.pos});
             });
-            via_idx.query(q, scratch, [&](int qi) {
+            via_idx.query(q, [&](int qi) {
                 const std::size_t vi = via_refs[static_cast<std::size_t>(qi)];
                 const FixedVia& fv = b.fixed_vias[vi];
                 if (fv.net != e.net || !via_spans(b, fv, e.layer)) return;
@@ -1027,10 +1000,11 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
                 // against initial positions is guaranteed to cover every earlier endpoint within snap_tol.
                 const Box q = Box{pu.x, pu.y, pu.x, pu.y}.inflated(2.0 * snap_tol + 1.0);
                 wcands.clear();
-                gidx.query(q, scratch, [&](int qi) {
+                gidx.query(q, [&](int qi) {
                     const auto pos_v = static_cast<std::size_t>(qi);
-                    if (pos_v >= pos_u) return;
                     const WireEnd& v = ends[group[pos_v]];
+                    // A fixed target cannot move, even if it follows this wire in the file.
+                    if (pos_v >= pos_u && !v.anchored) return;
                     if (v.wire == u.wire) return;
                     const Vec2 pv = b.fixed_wires[v.wire].pts[v.pt_idx];
                     const double d = norm(pu - pv);
@@ -1053,7 +1027,7 @@ ExistingNormalizeStats normalize_existing_copper(Board& b, const ExistingNormali
     }
 
     if (opt.split_t_joints) {
-        const ExistingNormalizeStats split = split_existing_t_joints(b, opt.t_joint_tolerance_um);
+        const ExistingNormalizeStats split = split_existing_t_joints(b, opt.t_joint_tolerance_um, opt.editable_wires);
         stats.t_joints_split = split.t_joints_split;
         stats.segments_added = split.segments_added;
     }
@@ -1139,7 +1113,7 @@ bool NetScopeFilter::net_routable(const std::string& net_name) const {
 
 bool NetScopeFilter::copper_id_locked(const std::string& id) const {
     if (id.empty()) return false;
-    return std::find(locked_copper_ids.begin(), locked_copper_ids.end(), id) != locked_copper_ids.end();
+    return locked_copper_ids.contains(id);
 }
 
 bool NetScopeFilter::wire_locked(std::size_t wire_index) const {
@@ -1170,7 +1144,31 @@ std::vector<uint8_t> NetScopeFilter::protected_mask(const Board& b) const {
 std::vector<uint8_t> NetScopeFilter::routable_mask(const Board& b) const {
     std::vector<uint8_t> mask(b.nets.size(), 0);
     if (!validate().empty()) return mask;
-    for (std::size_t i = 0; i < b.nets.size(); ++i) mask[i] = net_routable(b.nets[i].name) ? 1 : 0;
+    for (std::size_t i = 0; i < b.nets.size(); ++i)
+        mask[i] = net_included(b.nets[i].name) && !net_protected(b.nets[i].name);
+    return mask;
+}
+
+std::vector<uint8_t> NetScopeFilter::editable_wires(const Board& b, const RouterOptions& opt) const {
+    auto nets = routable_mask(b);
+    // The CLI uses exact names for selection. A reroute request also selects the net.
+    const bool select = !opt.only_nets.empty() || !opt.only_parts.empty();
+    std::set<std::string> names(opt.only_nets.begin(), opt.only_nets.end());
+    names.insert(opt.reroute_nets.begin(), opt.reroute_nets.end());
+    const std::set<std::string> parts(opt.only_parts.begin(), opt.only_parts.end());
+    const std::set<std::string> protected_names(opt.protected_nets.begin(), opt.protected_nets.end());
+    for (std::size_t i = 0; i < nets.size(); ++i) {
+        const Net& net = b.nets[i];
+        const bool excluded = select && !names.contains(net.name) &&
+            std::none_of(net.pads.begin(), net.pads.end(), [&](int pi) { return parts.contains(b.pads[pi].ref); });
+        if (excluded || protected_names.contains(net.name)) nets[i] = 0;
+    }
+    std::vector<uint8_t> mask(b.fixed_wires.size());
+    for (std::size_t i = 0; i < mask.size(); ++i) {
+        const auto& w = b.fixed_wires[i];
+        mask[i] = w.net >= 0 && static_cast<std::size_t>(w.net) < nets.size() && nets[w.net] &&
+                  !w.locked && !wire_locked(i);
+    }
     return mask;
 }
 
@@ -1204,8 +1202,7 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
 
     // Fail closed: if any scope pattern fails validation, treat every net as immutable so a
     // malformed protection or exclusion regex can never accidentally reroute or prune copper.
-    const std::vector<uint8_t> net_mutable =
-        scope.validate().empty() ? scope.routable_mask(b) : std::vector<uint8_t>(b.nets.size(), 0);
+    const std::vector<uint8_t> net_mutable = scope.routable_mask(b);
     std::vector<uint8_t> wire_is_locked(b.fixed_wires.size(), 0);
     for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) wire_is_locked[i] = scope.wire_locked(i) ? 1 : 0;
     std::vector<uint8_t> via_is_locked(V, 0);
@@ -1295,7 +1292,6 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     for (std::size_t e = 0; e < E; ++e)
         if (net_of[e] >= 0 && !removed(e)) by_net[net_of[e]].push_back(e);
     std::vector<std::vector<std::size_t>> adj(E);
-    QueryScratch scratch;
     for (const auto& [net, els] : by_net) {
         // The chords of the arcs can give a net many thousand pieces, so compare only near ones.
         std::vector<Box> boxes;
@@ -1309,7 +1305,7 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
         SpatialIndex index;
         index.build(boxes, std::max(std::sqrt(w * h / n), (w + h) / n));
         for (std::size_t x = 0; x < els.size(); ++x)
-            index.query(boxes[x].inflated(kTouchTol), scratch, [&](int y) {
+            index.query(boxes[x].inflated(kTouchTol), [&](int y) {
                 const std::size_t other = els[static_cast<std::size_t>(y)];
                 if (other > els[x] && touches(els[x], other)) {
                     adj[els[x]].push_back(other);

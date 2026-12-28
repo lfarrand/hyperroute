@@ -260,8 +260,10 @@ void make_vias(const Group& g, const LayoutCopperRule& rule, int net, const std:
                const Addition& held, LayoutCopperRow& row, Addition& out) {
     int stack = g.board_.nets[static_cast<std::size_t>(net)].via;
     if (stack < 0 && !g.board_.vias.empty()) stack = 0;
-    const int last = static_cast<int>(g.board_.layers.size()) - 1;
-    const auto through = [&](const ViaPadstack& v) { return v.kind == ViaKind::Through && v.top == 0 && v.bot == last; };
+    const int nl = static_cast<int>(g.board_.layers.size());
+    const auto through = [&](const ViaPadstack& v) {
+        return v.kind == ViaKind::Through && effective_via_span(v, nl).is_full_through(nl);
+    };
     if (rule.drill_mm) {
         const double drill = *rule.drill_mm * 1000.0;
         int same = -1;
@@ -453,10 +455,11 @@ void each_track_shape(const Board& board, const RouteResult& result, int net, Vi
             visit(layer, layer, Shape::capsule(pts[k], pts[k + 1], 0.5 * width), std::vector<Vec2>{pts[k], pts[k + 1]});
         }
     };
-    const auto via = [&](int stack, Vec2 at) {
+    const auto via = [&](int stack, Vec2 at, const FixedVia* fixed = nullptr) {
         if (stack < 0) return;
         const ViaPadstack& v = board.vias[static_cast<std::size_t>(stack)];
-        visit(v.top, v.bot, Shape::circle(at, 0.5 * v.diameter), std::vector<Vec2>{at});
+        const auto span = fixed ? effective_via_span(board, *fixed) : effective_via_span(board, v);
+        visit(span.from, span.to, Shape::circle(at, 0.5 * v.diameter), std::vector<Vec2>{at});
     };
     for (const auto& w : result.nets[static_cast<std::size_t>(net)].wires) wire(w.layer, w.width, w.pts);
     for (const auto& v : result.nets[static_cast<std::size_t>(net)].vias) via(v.padstack, v.pos);
@@ -467,7 +470,8 @@ void each_track_shape(const Board& board, const RouteResult& result, int net, Vi
     }
     for (std::size_t i = 0; i < board.fixed_vias.size(); ++i) {
         const bool removed = i < result.fixed_via_removed.size() && result.fixed_via_removed[i];
-        if (board.fixed_vias[i].net == net && !removed) via(board.fixed_vias[i].padstack, board.fixed_vias[i].pos);
+        const auto& fv = board.fixed_vias[i];
+        if (fv.net == net && !removed) via(fv.padstack, fv.pos, &fv);
     }
 }
 
