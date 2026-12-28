@@ -529,6 +529,7 @@ if(Python3_Interpreter_FOUND)
   # Item 277: review record for each routed board (the live case needs KiCad).
   add_test(NAME python_review_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_record.py)
   set_tests_properties(python_review_record PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_review_time_study COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_time_study.py)
   add_test(NAME python_interface_diff COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_interface_diff.py)
   set_tests_properties(python_interface_diff PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_review_anchors COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_review_anchors.py)

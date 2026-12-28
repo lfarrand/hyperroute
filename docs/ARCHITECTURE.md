@@ -2920,6 +2920,15 @@ property that the router cannot make. The program checks each path three times: 
 the router margin, with the rules only, and against the other copper of the designer. The
 [ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has the results.
 
+### Blind review of six pairs
+
+`tools/review_time_study.py` (item 285) checks the six inputs and the default routes against
+the [study record](../bench/sweeps/2026-12-28_item285-review-time/README.md).
+It removes route identifiers and gives the reviewers the same two candidates per board.
+The coordinator keeps the seed and the key outside the packet. Two independent forms and
+their separate SHA-256 receipts are necessary for the report. The archive command gives
+no scores if Lee cannot get a second reviewer.
+
 ### Review record
 
 `tools/review_record.py` (plan item 277) joins the files of one round trip for a person who must approve
