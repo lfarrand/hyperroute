@@ -718,7 +718,7 @@ licences and assumptions. `tests/python/test_em3d_validation.py` checks the thre
 The adapter accepts these parameters separately. For example, use a new output directory for each run.
 
 ```sh
-python tools/em3d_palace.py cutout.json run --mode Driven --start-hz 1000000 --stop-hz 1000000000 --points 11
+python tools/em3d_palace.py cutout.json run --em-solver palace --mode Driven --start-hz 1000000 --stop-hz 1000000000 --points 11
 ```
 
 The adapter writes `model.geo` and `palace.json` for two meshes. The fine mesh has half the maximum edge size.
@@ -744,7 +744,7 @@ These terms have no length normalization. An optional `rlgc.csv` or `rlgc.json` 
 The fields are `hz`, `port`, `R_ohm`, `L_H`, `G_S` and `C_F`.
 
 `Electrostatic` needs one distinct signal net per terminal. All other conductors have ground potential.
-`Magnetostatic` uses surface currents. The adapter reads `terminal-C.csv` in farads or `surface-M.csv` in henries.
+`Magnetostatic` uses surface currents. The adapter reads `terminal-C.csv` in farads or `terminal-M.csv` in henries.
 
 It checks symmetry and positive definiteness. It derives S at the first frequency from the lossless static equivalent with zero series resistance.
 The static runs do not give a measured DC resistance.

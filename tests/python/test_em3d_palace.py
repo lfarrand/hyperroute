@@ -138,8 +138,11 @@ class Adapter(unittest.TestCase):
                 elif out.name == "out1":
                     em.write_touchstone(out / "ports.s2p", samples, 50)
             else:
-                name = "terminal-C.csv" if mode == "Electrostatic" else "surface-M.csv"
-                (out / name).write_text("i,1,2\n1,2e-12,-1e-13\n2,-1e-13,2e-12\n")
+                if mode == "Electrostatic":
+                    name, header = "terminal-C.csv", "i, C[i][1] (F), C[i][2] (F)"
+                else:
+                    name, header = "terminal-M.csv", "i, M[i][1] (H), M[i][2] (H)"
+                (out / name).write_text(header + "\n1.00e+00, 2e-12, -1e-13\n2.00e+00, -1e-13, 2e-12\n")
         return subprocess.CompletedProcess(args, 0, "")
 
     def launch(self, mode="Driven", expected=0, binaries=("gmsh", "palace"), extra=()):
@@ -226,13 +229,53 @@ class Adapter(unittest.TestCase):
     def test_static_matrices(self):
         self.data = fixture(True)
         for mode, key, group in (("Electrostatic", "C_F", "Terminal"), ("Magnetostatic", "L_H", "SurfaceCurrent")):
-            out, m = self.launch(mode)
+            out, m = self.launch(mode, extra=["--em-solver", "palace"])
             self.assertIn(group, json.loads((out/"fine/palace.json").read_text())["Boundaries"])
             result = m["verification"]["fine"]
             self.assertEqual(result["metric"], 2e-12)
             self.assertAlmostEqual(result["max_sigma_upper"], 1)
             self.assertEqual(json.loads((out/result["rlgc"]).read_text())[key][1][0], -1e-13)
             self.assertNotIn("touchstone", result)
+
+    def test_duplicate_layers_and_geometry(self):
+        self.data["stackup"].append(dict(copper="F.Cu", thickness_nm=17000))
+        with self.assertRaisesRegex(ValueError, "Duplicate copper layer"):
+            em.Model(self.data)
+        self.data["stackup"].pop()
+        self.data["included"].append(0)
+        with self.assertRaisesRegex(ValueError, "Duplicate geometry index"):
+            em.Model(self.data)
+
+    def test_invalid_via(self):
+        via = dict(kind="via", net="GND", at=[2000000, 3000000], diameter_nm=400000)
+        self.data["included"].append(len(self.data["geometry"]))
+        self.data["geometry"].append(via)
+        for drill, layers in ((0, ["F.Cu", "B.Cu"]), (400000, ["F.Cu", "B.Cu"]),
+                              (500000, ["F.Cu", "B.Cu"]), (200000, []), (200000, ["F.Cu"]),
+                              (200000, ["F.Cu", "F.Cu"])):
+            with self.subTest(drill=drill, layers=layers):
+                via.update(drill_nm=drill, layers=layers)
+                with self.assertRaisesRegex(ValueError, "Invalid via"):
+                    em.Model(self.data)
+
+    def test_non_plated_hole_has_no_copper_or_terminal(self):
+        pad = self.data["geometry"][2]
+        hole = dict(pad, type="np_thru_hole", size=[0, 0], shape="", at=[2000000, 3000000],
+                    drill=[200000, 200000], layers=["F.Cu", "B.Cu"])
+        del hole["corner_ratio"]
+        self.data["included"].append(len(self.data["geometry"]))
+        self.data["geometry"].append(hole)
+        model = em.Model(self.data)
+        self.assertEqual(len(model.pads), 4)
+        self.assertEqual(model.material(2, 3, .25), em.AIR)
+        self.assertEqual(model.material(2.11, 3, .25), 2)
+        self.assertEqual(model.material(2, 3, .55), em.AIR)
+
+    def test_rect_pad_ignores_corner_ratio(self):
+        pad = self.data["geometry"][2]
+        original = em.Model(self.data).geo(.25)
+        pad["corner_ratio"] = .4
+        self.assertEqual(em.Model(self.data).geo(.25), original)
 
     def test_bad_static_matrix(self):
         (self.root/"out1").mkdir()

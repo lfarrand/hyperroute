@@ -99,6 +99,7 @@ class Model:
         z = 0
         for ply in data["stackup"]:
             if "copper" in ply:
+                require(ply["copper"] not in self.layers, "Duplicate copper layer")
                 end = z + mm(ply["thickness_nm"])
                 self.layers[ply["copper"]] = (z, end)
             else:
@@ -109,8 +110,11 @@ class Model:
             z = end
         self.depth = z
         require(len(self.layers) >= 2 and self.plies, "Incomplete stackup")
+        seen = set()
         for idx in data["included"]:
-            require(type(idx) is int and idx >= 0, "Invalid geometry index")
+            require(type(idx) is int and 0 <= idx < len(data["geometry"]), "Invalid geometry index")
+            require(idx not in seen, "Duplicate geometry index")
+            seen.add(idx)
             self.shape(data["geometry"][idx])
         self.nets = sorted({net for net, *_ in self.solids if net is not None})
         self.ports = [self.port(p, i) for i, p in enumerate(self.request["ports"], 1)]
@@ -138,23 +142,28 @@ class Model:
         require(kind in ("via", "pad"), f"Unsupported geometry {kind}")
         at = xy(g["at"])
         via = kind == "via"
+        span = [self.layers[layer] for layer in g["layers"]]
         if via:
             center, angle = at, 0
             w = h = mm(g["diameter_nm"])
             dw = dh = mm(g["drill_nm"])
+            require(w > dw > 0 and len(set(span)) >= 2, "Invalid via diameter, drill or layer span")
             r = w / 2
         else:
             angle = -math.radians(number(g["rotation_deg"]))
+            dw, dh = map(mm, g["drill"])
+            if g["type"] == "np_thru_hole":
+                self.solids.append((None, 0, self.depth, [rounded(at, dw, dh, min(dw, dh)/2, angle)]))
+                return
             center = at + xy(g["offset"]) * cmath.rect(1, angle)
             w, h = map(mm, g["size"])
-            dw, dh = map(mm, g["drill"])
             require(g["shape"] in ("circle", "oval", "rect", "roundrect"), "Unsupported pad")
-            r = min(w, h) * (0.5 if g["shape"] in ("circle", "oval") else number(g["corner_ratio"]))
+            r = 0 if g["shape"] == "rect" else min(w, h)/2
+            if g["shape"] == "roundrect":
+                r = min(w, h) * number(g["corner_ratio"])
             self.pads.append((g, center, w, h, angle))
-        span = [self.layers[layer] for layer in g["layers"]]
-        if via or g["type"] != "np_thru_hole":
-            for a, b in span:
-                self.solids.append((net, a, b, [rounded(center, w, h, r, angle)]))
+        for a, b in span:
+            self.solids.append((net, a, b, [rounded(center, w, h, r, angle)]))
         if dw or dh:
             a, b = (min(span)[0], max(span)[1]) if via else (0, self.depth)
             if via or g["type"] == "thru_hole":
@@ -446,7 +455,7 @@ def transform(a, scale):
 def static(folder, mode, n, ohm, f):
     cap = mode == "Electrostatic"
     key = "C_F" if cap else "L_H"
-    path = folder / "out1" / ("terminal-C.csv" if cap else "surface-M.csv")
+    path = folder / "out1" / ("terminal-C.csv" if cap else "terminal-M.csv")
     with path.open(newline="") as stream:
         header, *rows = csv.reader(stream)
     require(len(rows) == n and len(header) == n+1, "Wrong static matrix dimensions")
@@ -695,6 +704,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cutout", type=Path)
     parser.add_argument("output", type=Path, help="New or empty directory")
+    parser.add_argument("--em-solver", choices=["palace"], default="palace")
     parser.add_argument("--mode", choices=MODES, default="Driven")
     parser.add_argument("--start-hz", type=float, default=1e6)
     parser.add_argument("--stop-hz", type=float, default=1e9)
