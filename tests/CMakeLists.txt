@@ -27,6 +27,7 @@ add_executable(kr_tests
   test_kicad_pcb.cpp
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp
+  test_zone_refill_preview.cpp
   test_schematic_writer.cpp
   test_schematic_editor.cpp
   test_copperhead.cpp

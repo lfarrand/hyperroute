@@ -64,6 +64,7 @@ add_library(kr_core STATIC
   src/kicad_pcb.cpp
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp
+  src/zone_refill_preview.cpp
   src/schematic_writer.cpp
   src/schematic_editor.cpp
   src/dru_rules.cpp
