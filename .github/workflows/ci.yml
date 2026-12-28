@@ -491,6 +491,7 @@ jobs:
           run_bg test_heldout_corpus 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_heldout_corpus.py || rc=1'
           run_bg test_corpus_large 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_large.py || rc=1'
           run_bg test_corpus_power 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_power.py || rc=1'
+          run_bg test_em3d_validation 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_validation.py || rc=1'
           run_bg test_hard_regions 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hard_regions.py || rc=1'
           run_bg test_other_routers_238 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_other_routers_238.py || rc=1'
           run_bg test_kelvin_adapter 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kelvin_adapter.py || rc=1'

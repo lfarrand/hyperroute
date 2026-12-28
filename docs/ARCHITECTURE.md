@@ -485,7 +485,7 @@ The tool cannot verify physical actions or control instruments.
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
 `export_em3d_cutout` reads the original KiCad board bytes and returns one JSON document.
 The library does not start a solver or change the router.
-The CLI and the local viewer do not yet use this interface.
+The CLI accepts a request with `--em-cutout` and can write an offline viewer with `--report-html`.
 
 The request selects a box or the pads of a loop, connector or group.
 An empty pad number selects all pads of a component.
@@ -691,6 +691,27 @@ are `unresolved`. Invalid input or an incomplete transient stops the sweep.
 The JSON and offline HTML show each corner and each setting's range. The
 Pareto front compares the highest peak and highest loss per unclamped setting.
 Set `KR_TEST_NGSPICE=1` for the live cases in `tests/test_switching_stress.cpp`.
+
+## EM validation fixtures (item 568)
+
+Run `python tools/em3d_validation.py` offline. Use `--format json` (the default),
+`--format text` or `--format html`. Each report keeps the simulation range and the
+laboratory uncertainty separate. A null value means that the source gives no estimate.
+Exit code 1 indicates a failed numerical check. Code 2 indicates invalid input or
+a failed program. A skipped check has no verdict.
+
+Version 1 pins the manifest and each input by SHA-256.
+The [fixture notes](../tests/fixtures/em3d_validation/README.md) give the sources,
+licences and assumptions. `tests/python/test_em3d_validation.py` checks the three tiers.
+
+1. Check a 50 ohm microstrip and a passive series RLC two-port against analytical values.
+2. Compare the published Antmicro short-stub simulation with the measured S11 magnitude.
+   The report gives the residuals without a pass limit. It lists the local field tools
+   separately. This comparison uses the saved data even where no solver is installed.
+3. Supply the HyperRoute executable with `--router` or `KR_ROUTER` to export and check
+   the moteus-c1 r1.2 phase A copper. If ngspice is available, run the reconstructed
+   half bridge at two time steps. The assumed loop inductance comes from Note 91.
+   The damping check makes no claim about the measured voltage on a board.
 
 ## Single-sided boards (item 503)
 

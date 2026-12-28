@@ -1,0 +1,22 @@
+{
+  "box_nm": [156500000, 85000000, 166000000, 95000000],
+  "boundary_padding_nm": 2000000,
+  "plating_nm": 20000,
+  "ports": [
+    {
+      "name": "local supply",
+      "signal": {"pad": {"ref": "C19", "number": "1"}, "layer": "F.Cu", "net": "V+"},
+      "return": {"pad": {"ref": "C19", "number": "2"}, "layer": "F.Cu", "net": "/H Bridge A/SPX_Q"}
+    },
+    {
+      "name": "high gate",
+      "signal": {"pad": {"ref": "Q1", "number": "4"}, "layer": "F.Cu", "net": "/Gate Driver/GHA"},
+      "return": {"pad": {"ref": "Q1", "number": "1"}, "layer": "F.Cu", "net": "/H Bridge A/OUTX"}
+    },
+    {
+      "name": "low gate",
+      "signal": {"pad": {"ref": "Q2", "number": "4"}, "layer": "F.Cu", "net": "/Gate Driver/GLA"},
+      "return": {"pad": {"ref": "Q2", "number": "1"}, "layer": "F.Cu", "net": "/H Bridge A/SPX_Q"}
+    }
+  ]
+}

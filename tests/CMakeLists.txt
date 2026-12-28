@@ -484,6 +484,8 @@ if(Python3_Interpreter_FOUND)
   # Complex public KiCad 10 corpus: provenance, licences, SHA-256s, and screening table integrity.
   add_test(NAME python_corpus_complex COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_complex.py)
   add_test(NAME python_corpus_power COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_power.py)
+  add_test(NAME python_em3d_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_validation.py)
+  set_tests_properties(python_em3d_validation PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Item 282: deterministic hard-region cutter, provenance hashes, and first record checks.
   add_test(NAME python_hard_regions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hard_regions.py)
   add_test(NAME python_copperhead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead.py)

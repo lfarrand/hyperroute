@@ -1,0 +1,57 @@
+{
+  "schema": "kr.em3d.validation",
+  "schema_version": 1,
+  "fixtures": {
+    "analytical.json": {
+      "tier": 1,
+      "source": "HyperRoute item 568, analytical reference values, revision 1",
+      "license": "Apache-2.0",
+      "sha256": "b3805f31ef35732357b7c2390a6805eb0ca9593c7b46be9ac915d21c8bb71f6f"
+    },
+    "sim.csv": {
+      "tier": 2,
+      "source": "https://github.com/antmicro/signal-integrity-test-board/blob/de0b5922c372481bb146cbd1d0a9f3b7e97c124a/assets/si/short-stub/Port_0_data.csv",
+      "license": "Apache-2.0",
+      "sha256": "897487ad11fca90d567ac546829e3d2e354aa5e7fa32c640aa842ee85e598373"
+    },
+    "vna.csv": {
+      "tier": 2,
+      "source": "https://github.com/antmicro/gerber2ems/blob/487f5478ff29cb54a08aacdbd948753000ba0773/examples/stub_short/vna.csv",
+      "license": "Apache-2.0",
+      "sha256": "826e5d711f6c2038058f3b79bae321d8d31b93d49d3cc879767bdb981f11c6dd"
+    },
+    "moteus_c1.kicad_pcb": {
+      "tier": 3,
+      "source": "https://github.com/mjbots/moteus/blob/5d9c6693123a68a71894b2b1acdaa12868313307/hw/c1/moteus_c1.kicad_pcb",
+      "license": "Apache-2.0",
+      "sha256": "55009c8c05b55c7ac7426857832b37bf56279c9bd3b4f886e3262a0a83804c27"
+    },
+    "phase_a.json": {
+      "tier": 3,
+      "source": "HyperRoute item 568, moteus-c1 r1.2 cutout request, revision 1",
+      "license": "Apache-2.0",
+      "sha256": "e42e1982290500d1fdb257cb8f7d365252ff571b97d9106c237a5c484b74700d"
+    },
+    "bridge.cir": {
+      "tier": 3,
+      "source": "HyperRoute item 568, reconstruction from item 564 and Note 91 assumptions, revision 1",
+      "license": "Apache-2.0",
+      "sha256": "9d228feaa77a41a82ba3b5b081412301fb23f8555cf72a3cf65b957e589e9e91"
+    }
+  },
+  "coupon": {
+    "name": "Antmicro short stub, excited port, 50 ohm",
+    "calibration": "The published VNA file does not specify the calibration method.",
+    "de_embedding": "No correction applied. The VNA reference plane and launch removal are unknown.",
+    "simulated_uncertainty": {"s11_absolute": null, "reason": "No mesh or material sweep supplied."},
+    "laboratory_measurement_uncertainty": {"s11_absolute": null, "reason": "No instrument or calibration uncertainty supplied."}
+  },
+  "switching": {
+    "board": "moteus-c1 r1.2 phase A",
+    "included_records": 116,
+    "prepared_board_sha256": "a5b46accc918ebad68c2bb5024b224ca8e06289c039cdeaf0128330c91ec2378",
+    "reference_drop_v": 21,
+    "model_tolerance_v": 6,
+    "max_step_delta_v": 0.1
+  }
+}
