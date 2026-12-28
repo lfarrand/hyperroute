@@ -595,6 +595,7 @@ jobs:
           run_bg test_local_circuit_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_llm.py || rc=1'
           run_bg test_local_circuit_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_eval.py || rc=1'
           run_bg test_local_circuit_coreml 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_coreml.py || rc=1'
+          run_bg test_local_circuit_gpu 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_gpu.py || rc=1'
           run_bg test_reproducible_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reproducible_release.py || rc=1'
           run_bg test_arc_fillets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_arc_fillets.py || rc=1'
           run_bg test_topology_lock 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_topology_lock.py || rc=1'

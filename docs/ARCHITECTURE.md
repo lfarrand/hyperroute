@@ -3574,14 +3574,10 @@ No driver, model or converter is downloaded. The router and plugins do not load 
 
 | Host | Local advice |
 |---|---|
-| Windows or Linux | Use the portable CPU model. Core ML returns `unavailable`. |
+| Windows or Linux | Use the portable CPU model or compare Vulkan and CUDA. Core ML returns `unavailable`. |
 | macOS before 15 | Use the portable CPU model. The comparison returns `unsupported_os`. |
 | Intel Mac | The comparison requires Apple silicon. |
 | Apple silicon, macOS 15 or 26 | Probe the local installation. Both native runs are pending. |
-
-Windows and Linux can run compute kernels through Vulkan or OpenCL with a suitable driver.
-CUDA requires supported NVIDIA hardware. These interfaces cannot run a compiled Core ML model.
-There is no advice backend for these interfaces. Each would need its own conversion and parity tests.
 
 Use the approved `cpu` and selection from item 587. Supply a trusted function that reads all
 current session hashes and all reference verdicts again at each call. For example,
@@ -3626,6 +3622,60 @@ Set `KR_REQUIRE_COREML=1` and run `tests/python/test_local_circuit_coreml.py` on
 to require the native matrix. Run offline with an empty cache and trace network attempts
 for the full process tree. The Python worker refuses socket activity. The portable tests
 use a simulated runtime and cannot verify native network activity or device execution.
+
+## Vulkan and CUDA circuit advice on Windows and Linux
+
+`tools/local_circuit_gpu.py` compares one explicitly selected helper with the same item 587
+CPU control. Both helpers use the approved model directly. Neither requires Core ML.
+The default build, CPU path, route and release packages have no new dependencies.
+
+| CMake option | Target | Local requirements |
+|---|---|---|
+| `KR_ADVICE_VULKAN` | `kr_advice_vulkan` | Vulkan headers, loader, `glslc` and a compute driver |
+| `KR_ADVICE_CUDA` | `kr_advice_cuda` | CUDA Toolkit with `nvcc`, a compatible host compiler, NVIDIA GPU and driver |
+
+To build only the Vulkan helper from the project root, use an external build directory.
+For CUDA, change the option and target as shown in the table. Enable both to test both.
+
+```sh
+cmake -S . -B ../advice-build -DKR_BUILD_TESTS=OFF -DKR_ADVICE_VULKAN=ON
+cmake --build ../advice-build --config Release --target kr_advice_vulkan
+```
+
+The executable is under `experiments/native_gpu/advice` in the build directory.
+Visual Studio adds the configuration directory and the `.exe` suffix. Approve the absolute
+local path and SHA-256 digest outside the project. Use the same `cpu`, `b` and
+`authoritative` function as above.
+
+```python
+from local_circuit_gpu import GpuHelper, compare
+
+helper = GpuHelper("vulkan", executable_path, approved_sha256)
+report = compare(b, "facts.json", "design.sch", ["R99", "R10"],
+                 model=cpu, authoritative=authoritative, helper=helper)
+```
+
+For CUDA, specify `"cuda"` and approve its own binary. The Python process copies the checked
+bytes into a private directory for one run. The child receives numeric candidate indices and
+counts only. No project data, prompt or word text enters the native process.
+
+In `experiments/native_gpu/advice/`, `main.cpp` checks the bounded input and packs one list
+per context. `vulkan.cpp` dispatches `advice.comp`. `cuda.cu` dispatches the CUDA kernel.
+Both use `winner.inc` to select the largest unsigned 32-bit count in each list.
+The smaller word index wins a tie. The CPU checks every winner and decodes both prompts.
+`tools/local_circuit_compare.py` checks both answers, fresh evidence, session hashes and
+reference verdicts for all three optional backends. Any failure withholds both answers.
+No failed request selects another backend.
+
+The report gives the driver version number, device name and device type. Vulkan prefers
+discrete, integrated and virtual GPUs in that order. A Vulkan CPU device is labelled
+`software`. CUDA uses the current visible device. These records make no speed claim.
+
+CTest runs the live checks for each configured helper when tests are enabled.
+For a direct run of `tests/python/test_local_circuit_gpu.py`, set `KR_ADVICE_VULKAN` or
+`KR_ADVICE_CUDA` in the environment to the corresponding executable path.
+Windows Vulkan has run on a Radeon RX 9070 XT. Linux Vulkan has run under WSL on
+Mesa llvmpipe. Linux GPU execution and native CUDA execution on both systems remain pending.
 
 ## Release packages (item 137)
 

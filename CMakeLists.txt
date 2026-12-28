@@ -516,6 +516,12 @@ if(KR_SPICE_ACCELERATE)
   endif()
 endif()
 
+option(KR_ADVICE_VULKAN "Build the offline Vulkan circuit advice helper" OFF)
+option(KR_ADVICE_CUDA "Build the offline CUDA circuit advice helper" OFF)
+if(KR_ADVICE_VULKAN OR KR_ADVICE_CUDA)
+  add_subdirectory(experiments/native_gpu/advice)
+endif()
+
 option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver" OFF)
 option(KR_SPICE_CUDSS "Use a locally installed NVIDIA CUDA cuDSS sparse solver for PEX" OFF)
 if(KR_SPICE_VULKAN OR KR_SPICE_CUDSS)

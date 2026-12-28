@@ -105,6 +105,11 @@ the C++ router and the vendor modules available on that host. AMD GPUs use HIP t
 Build commands, SDK selection and hardware checks are in experiments/native_gpu/README.md.
 The `gpu` object of `--report` gives the device, the driver and the variant that the router used.
 
+For offline circuit advice on Windows and Linux, `-DKR_ADVICE_VULKAN=ON` builds
+`kr_advice_vulkan` and `-DKR_ADVICE_CUDA=ON` builds `kr_advice_cuda`. Both are optional.
+These separate tools compare the approved word model with the portable CPU control.
+See docs/ARCHITECTURE.md for the SDK requirements, Python API and checks.
+
 ## Route a sample board
 
 From the repository root, use Python 3 with KiCad 10.0.9's `pcbnew` module and

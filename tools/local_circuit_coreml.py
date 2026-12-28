@@ -7,12 +7,11 @@ import math
 import os
 from pathlib import Path
 import platform
-import re
-import sqlite3
 import subprocess
 import sys
 import tempfile
 
+from local_circuit_compare import ARMS, _check, compare_backend, prompts_for
 import local_circuit_llm as cpu
 from local_circuit_llm import _json, _require
 
@@ -21,7 +20,6 @@ CONVERTER = "8.3.0"
 MIN_OS = 15
 UNITS = ("CPU_ONLY", "CPU_AND_GPU", "CPU_AND_NE", "ALL")
 PRECISIONS = ("float32", "float16")
-ARMS = ("without_example", "with_example")
 UNKNOWN = "unknown"
 
 
@@ -211,33 +209,9 @@ def _worker():
     sys.stdout.buffer.write(_json(result))
 
 
-def _authority(read):
-    snapshot = read()
-    routes = snapshot["route_hashes"]
-    _require(isinstance(routes, dict) and routes
-             and all(re.fullmatch("[0-9a-f]{64}", value) for value in routes.values())
-             and isinstance(snapshot["verdicts"], dict) and snapshot["verdicts"],
-             "Missing route hashes or reference verdicts")
-    return _json(snapshot)
-
-
-def _check(requests, sentences, control):
-    """Rebuild both replies. A partial match cannot release either answer."""
-    _require(isinstance(sentences, list) and len(sentences) == 2
-             and all(isinstance(sentence, str) for sentence in sentences)
-             and len(_json(sentences)) <= cpu.MAX_OUTPUT, "Invalid reply")
-    checked = [cpu._verify(req, cpu._proposal(req, sentence))
-               for req, sentence in zip(requests, sentences)]
-    return sum(answer["status"] == "verified" and _json(answer) == _json(control[arm])
-               for arm, answer in zip(ARMS, checked))
-
-
 def _matrix(folder, host, model, control, rows, check_current):
     words, contexts, weights = _weights(model)
-    request = cpu._request(control["evidence"])
-    requests = [dict(request, example=None), request]
-    prompts = [("divider" if request["divider"] else "selection", "alone"),
-               ("divider" if request["example"]["check"] == "ideal_divider" else "selection", "example")]
+    requests, prompts = prompts_for(control["evidence"])
     for precision in PRECISIONS:
         pins = dict(weights=model.model.sha256, tokenizer=model.tokenizer.sha256,
                     runtime=model.runtime.sha256, converter=CONVERTER, minimum_macos=MIN_OS,
@@ -272,40 +246,5 @@ def _matrix(folder, host, model, control, rows, check_current):
 
 
 def compare(memory, source, revision, refs, *, model, authoritative):
-    """Read route hashes and all reference verdicts from a trusted caller at each boundary."""
-    selection = (source, revision, refs)
-    host = availability()
-    rows = []
-    report = dict(status=UNKNOWN, host=host, variants=rows)
-    try:
-        evidence = memory.query(*selection)
-        report["evidence"] = evidence
-        if host["status"] != "available":
-            return report
-        baseline = _authority(authoritative)
-
-        def check_current():
-            fresh = memory.query(*selection)
-            report["evidence"] = fresh
-            _require(_json(evidence) == _json(fresh), "Obsolete selection")
-            _require(_authority(authoritative) == baseline, "Route hashes or verdicts changed")
-
-        control = cpu.explain_selection(memory, *selection, model=model)
-        check_current()
-        _require(control["status"] == "verified" and control["without_example"]["status"] == "verified"
-                 and _json(control["evidence"]) == _json(evidence), "No verified portable control")
-        report["control_verified"] = 2
-        report["authority_sha256"] = cpu._digest(baseline)
-        with tempfile.TemporaryDirectory() as folder:
-            _matrix(folder, host, model, control, rows, check_current)
-        check_current()
-        if all(row["status"] == "verified" for row in rows):
-            report.update(status="verified", **{arm: control[arm] for arm in ARMS})
-    except (OSError, sqlite3.Error, subprocess.SubprocessError, ValueError, TypeError, RuntimeError,
-            RecursionError, KeyError) as exc:
-        report["reason"] = str(exc)
-        try:
-            report["evidence"] = memory.query(*selection)
-        except (OSError, sqlite3.Error, ValueError, RecursionError) as error:
-            return dict(status=UNKNOWN, reason=type(error).__name__)
-    return report
+    """Compare the approved CPU control with each Core ML variant."""
+    return compare_backend(memory, (source, revision, refs), model, authoritative, availability(), _matrix)
