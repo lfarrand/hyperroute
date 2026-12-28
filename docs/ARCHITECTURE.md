@@ -614,6 +614,45 @@ All other results give `unresolved` with diagnostics.
 The JSON report (`kr.em3d.verify`, version 1) and HTML report include the cutout hash,
 limits, run data, runtime in seconds and audit results.
 `tests/test_em3d_verify.cpp` uses synthetic responses and checks both reports for byte equality.
+
+## Passive field models for SPICE (item 563)
+
+`include/kr/em3d_macromodel.hpp` and `src/em3d_macromodel.cpp` define `make_em3d_macromodel`.
+The converter calls `export_em3d_cutout` to check the board pads, layers and nets. Supply
+the field solver's port map separately. Its names, order, signal and return pins must match
+the cutout. Each port must use the specified real reference impedance. Identify the field
+and device model sources and state whether each includes package inductance. Two claims
+for the same package or a missing declaration stop the conversion.
+
+Use one to eight reciprocal ports and at most 4096 frequencies in increasing order.
+Supply S, Z or Y matrices in receive-row, drive-column order, or Touchstone 1.x S data
+in RI, MA or DB format. For Touchstone, supply the port map from the solver sidecar.
+The reader checks any `! Port[1] = name` labels and the reference impedance in the file.
+It converts S to Z and rejects a singular `I-S`.
+
+- For an electrically short loop, set `pin_hz` to a positive sample frequency.
+  The converter uses the real part of Z for R and divides the imaginary part by angular
+  frequency for L. Both matrices must be positive definite. The absolute value of each
+  coupling factor must be less than one. Controlled voltages reproduce mutual resistance.
+  The model holds R constant down to DC.
+- For broadband data, supply at least four frequencies. Vector fitting uses a common
+  monic denominator and real numerators in normalized frequency. Four pole relocations
+  use QR elimination. The converter tries proper models from order zero through six.
+  The maximum relative Frobenius error across the Z or Y samples must be at most 0.1%.
+  The Routh test rejects unstable poles. The converter checks the least eigenvalue of
+  the real part at each sample, at five new points per interval, at DC and at infinity.
+  A separate check subdivides a Bernstein polynomial in squared frequency. This checks
+  passivity between grid points and outside the band. If the check cannot certify the
+  model, the verdict is `unresolved` and the converter supplies no circuit.
+
+Use `subckt` in ngspice. Connect the unique `RefDes.Pin` terminals in header order.
+Use `body` in a flat `simulate_spice` deck. The broadband network uses capacitors and
+controlled sources for the states. The JSON and standalone HTML reports give the band,
+DC policy, RMS and maximum errors, minimum sampled passivity margin, port map and provenance.
+`tests/test_em3d_macromodel.cpp` compares a two-port step with the direct RLC circuit,
+checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
+Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
+
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.
