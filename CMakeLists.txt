@@ -68,6 +68,7 @@ add_library(kr_core STATIC
   src/schematic_writer.cpp
   src/schematic_editor.cpp
   src/sync_sch_pcb_workflow.cpp
+  src/select_similar.cpp
   src/dru_rules.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp
