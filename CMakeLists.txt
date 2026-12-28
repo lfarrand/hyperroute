@@ -120,6 +120,7 @@ add_library(kr_core STATIC
   src/mirrored_groups.cpp
   src/placement_crossing_cost.cpp
   src/semantic_silkscreen.cpp
+  src/text_collision_audit.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
   src/antipad_sliver_audit.cpp

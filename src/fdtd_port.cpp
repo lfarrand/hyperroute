@@ -344,7 +344,7 @@ Complex fdtd_permittivity(const FieldLayer& l, FdtdBand b, double hz) {
 
 namespace {
 FdtdReflection run_port_impl(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
-                             FieldKernel* kernel, detail::FdtdObserver* observer, FdtdResult& run) {
+                             detail::FieldKernel* kernel, detail::FdtdObserver* observer, FdtdResult& run) {
     check(request.initial.empty() && request.decay_fraction == 0, "Start with zero fields and use port decay");
     const bool x = port.direction == FdtdDirection::positive_x || port.direction == FdtdDirection::negative_x;
     const auto outside = [&](std::size_t i, int axis, std::size_t size) {

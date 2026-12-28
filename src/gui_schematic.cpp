@@ -91,19 +91,41 @@ struct Transform {
 double height(const Node& n) {
     const auto* effects = n.find("effects");
     const auto* font = effects ? effects->find("font") : nullptr;
-    return font && font->find("size") ? number(*font->find("size"), 2) : 1.27;
+    return font && font->find("size") ? number(*font->find("size"), 1) : 1.27;
 }
 
-void text(Sheet& sheet, const Node& n, Ink ink, std::string value, Transform tr = {}) {
+void text(Sheet& sheet, const Node& n, Ink ink, std::string value, Transform tr = {},
+          const std::string& owner = {}) {
     if (hidden(n) || value.empty() || value == "~") return;
     const auto& at = child(n, "at");
     const auto* effects = n.find("effects");
     const auto* j = effects ? effects->find("justify") : nullptr;
-    const bool vertical = std::fmod(std::abs(angle(at) + tr.degrees), 180) == 90;
+    const double degrees = angle(at) + tr.degrees;
+    const bool vertical = std::fmod(std::abs(degrees), 180) == 90;
     double x = j && flag(*j, "left") ? 0 : j && flag(*j, "right") ? 1 : 0.5;
     double y = j && flag(*j, "top") ? 0 : j && flag(*j, "bottom") ? 1 : 0.5;
-    if (ink == Ink::Wire && y == 0.5) y = 1;
-    sheet.texts.push_back({ink, tr(xy(at)), std::move(value), height(n), vertical, x, y});
+    // A placed field already has sheet coordinates. Only its orientation and
+    // justification follow the unit. KiCad keeps the glyphs upright on reflection.
+    auto pos = n.head() == "property" ? xy(at) : tr(xy(at));
+    const auto h = height(n);
+    if (!owner.empty()) {
+        if (std::fmod(degrees + 360, 360) >= 180) {
+            x = 1 - x;
+            y = 1 - y;
+        }
+        if (vertical ? tr.sy > 0 : tr.sx < 0) x = 1 - x;
+        if (vertical ? tr.sx < 0 : tr.sy > 0) y = 1 - y;
+    }
+    // Label coordinates mark the wire endpoint, not the glyph anchor.
+    if (ink == Ink::Wire) {
+        pos = pos + (vertical ? Point{-0.275 * h, 0} : Point{0, -0.275 * h});
+    } else if (n.head() == "global_label") {
+        const auto shape = field(n, "shape");
+        const bool near = shape == "input" || shape == "bidirectional" || shape == "tri_state";
+        const auto along = (near ? 1.125 : 0.375) * h * (x == 1 ? -1 : 1);
+        pos = pos + rotate({along, h / 14}, vertical ? -90 : 0);
+    }
+    sheet.texts.push_back({ink, pos, std::move(value), h, vertical, x, y, drawing_text_style(n, owner, true)});
 }
 
 void warn(Sheet& sheet, std::string message) {
@@ -129,7 +151,9 @@ Point port(Sheet& sheet, const Node& n, bool on_box) {
                                    last + across * 0.5, first + across * 0.5, p}});
     const auto vertical = std::abs(along.y) > std::abs(along.x);
     const auto align = (vertical ? -along.y : along.x) > 0 ? 0.0 : 1.0;
-    sheet.texts.push_back({ink, p + along * 1.25, n.atom_at(1), h, vertical, align, 0.5});
+    if (!hidden(n))
+        sheet.texts.push_back({ink, p + along * (on_box ? 1.25 : 1.15), n.atom_at(1), h, vertical, align, 0.5,
+                               drawing_text_style(n, {}, true)});
     return p + along;
 }
 
@@ -149,10 +173,12 @@ void arc(Stroke& stroke, Point a, Point b, Point c) {
     if (stroke.end < stroke.start) stroke.end += tau;
 }
 
-void graphic(Sheet& sheet, const Node& n, Ink ink, Transform tr = {}) {
+void graphic(Sheet& sheet, const Node& n, Ink ink, Transform tr = {}, const std::string& owner = {}) {
+    if (hidden(n)) return;
     const auto& kind = n.head();
-    if (kind == "text") return text(sheet, n, ink, n.atom_at(1), tr);
+    if (kind == "text") return text(sheet, n, ink, n.atom_at(1), tr, owner);
     Stroke s{ink, {}};
+    s.id = drawing_object_id(n, owner);
     if (kind == "rectangle" || kind == "sheet") {
         const auto a = xy(child(n, kind == "sheet" ? "at" : "start"));
         const auto b = kind == "sheet" ? a + xy(child(n, "size")) : xy(child(n, "end"));
@@ -209,6 +235,7 @@ void pin(Sheet& sheet, const Node& n, const Node& lib, Transform tr, Pin identit
     identity.number = num.atom_at(1);
     identity.name = name.atom_at(1);
     sheet.pins.push_back(identity);
+    const auto owner = drawing_object_id(n, identity.symbol_id) + "/" + identity.number;
     const auto style = n.atom_at(2);
     const auto delta = b - a;
     const auto dir = length(delta) == 0 ? Point{1, 0} : delta * (1 / length(delta));
@@ -217,16 +244,20 @@ void pin(Sheet& sheet, const Node& n, const Node& lib, Transform tr, Pin identit
     const auto mid = (a + b) * 0.5;
     const auto* numbers = lib.find("pin_numbers");
     const auto* names = lib.find("pin_names");
-    if ((!numbers || !hidden(*numbers)) && !identity.number.empty() && identity.number != "~")
-        sheet.texts.push_back({Ink::Label, mid + up * 0.15, identity.number, height(num), vertical, 0.5, 1});
-    if ((!names || !hidden(*names)) && !identity.name.empty() && identity.name != "~") {
+    if (!hidden(num) && (!numbers || !hidden(*numbers)) && !identity.number.empty() && identity.number != "~")
+        sheet.texts.push_back({Ink::Label, mid + up * 0.15, identity.number, height(num), vertical, 0.5, 1,
+                               drawing_text_style(num, owner, true)});
+    if (!hidden(name) && (!names || !hidden(*names)) && !identity.name.empty() && identity.name != "~") {
         const double offset = names ? dimension(*names, "offset", 1.016) : 1.016;
         const double align = (vertical ? -dir.y : dir.x) > 0 ? 0 : 1;
         if (offset > 0)
-            sheet.texts.push_back({Ink::Label, b + dir * offset, identity.name, height(name), vertical, align, 0.5});
+            sheet.texts.push_back({Ink::Label, b + dir * offset, identity.name, height(name), vertical, align, 0.5,
+                                   drawing_text_style(name, owner, true)});
         else
-            sheet.texts.push_back({Ink::Label, mid - up * 0.15, identity.name, height(name), vertical, 0.5, 0});
+            sheet.texts.push_back({Ink::Label, mid - up * 0.15, identity.name, height(name), vertical, 0.5, 0,
+                                   drawing_text_style(name, owner, true)});
     }
+    const auto first = sheet.strokes.size();
     auto tip = b;
     if (style == "inverted" || style == "inverted_clock") {
         const double r = std::min(0.635, length(delta) / 2);
@@ -239,6 +270,7 @@ void pin(Sheet& sheet, const Node& n, const Node& lib, Transform tr, Pin identit
         warn(sheet, "Unsupported pin style: " + style);
     }
     sheet.strokes.push_back({Ink::Symbol, {a, tip}});
+    for (auto i = first; i < sheet.strokes.size(); ++i) sheet.strokes[i].id = owner;
 }
 
 // KiCad compares UUID values. Fold only hex digits, never project names or file paths.
@@ -279,7 +311,7 @@ void symbol(Sheet& sheet, const Node& n, const std::map<std::string, const Node*
             const std::string& project) {
     const auto lib_id = field(n, "lib_name", field(n, "lib_id"));
     Pin id{};
-    id.symbol_id = field(n, "uuid");
+    id.symbol_id = field(n, "uuid", drawing_object_id(n));
     if (const auto* instances = n.find("instances")) {
         const auto& path = instance(*instances, sheet.path, project);
         id.reference = child(path, "reference").atom_at(1);
@@ -312,7 +344,7 @@ void symbol(Sheet& sheet, const Node& n, const std::map<std::string, const Node*
             for (const auto& g : part->items) {
                 if (!g.is_list || g.head() == "unit_name") continue;
                 if (g.head() == "pin") pin(sheet, g, lib, tr, id);
-                else graphic(sheet, g, Ink::Symbol, tr);
+                else graphic(sheet, g, Ink::Symbol, tr, id.symbol_id);
             }
         }
         // Some single-unit symbols put all pins and graphics in the common body.
@@ -322,7 +354,7 @@ void symbol(Sheet& sheet, const Node& n, const std::map<std::string, const Node*
     auto reference = id.reference;
     if (multiple && id.unit >= 1 && id.unit <= 26) reference += static_cast<char>('A' + id.unit - 1);
     for (auto* p : n.find_all("property"))
-        text(sheet, *p, Ink::Label, p->atom_at(1) == "Reference" ? reference : p->atom_at(2));
+        text(sheet, *p, Ink::Label, p->atom_at(1) == "Reference" ? reference : p->atom_at(2), tr, id.symbol_id);
 }
 
 void scene(Sheet& sheet, const Node& root, const std::string& project) {
@@ -394,6 +426,7 @@ struct Hierarchy {
                 throw std::runtime_error("Missing or invalid root UUID.");
             sheets[0].path = "/" + id;
         }
+        sheets[index].file = real;
         scene(sheets[index], root, project);
 
         ancestors.insert(real);

@@ -6595,6 +6595,34 @@ If a live import drops routed copper or changes a net assignment, stop and file 
    - zero changed net names or component placements.
 9. Save the Allegro version string, `specctra_in` log, DRC report, and input/output hashes to file live verification evidence for Plan Item 313.
 
+## Find text collisions on drawings
+
+Run one check for the schematic and one for the board.
+
+```sh
+hyperroute --text-collisions root.kicad_sch --report sheets.json
+hyperroute --text-collisions board.kicad_pcb --report assembly.json
+```
+
+The check does not move text. Omit `--report` to print the JSON. Exit code 0 means
+all drawings passed. Exit code 3 means at least one collision or an incomplete check.
+Read `drawings[].scope` for the full sheet path or fabrication layer. Check
+`unavailable` before you use a result. Each entry in `collisions` gives the
+`first` object in blue and the `second` in orange. Save the decoded `svg` string
+as a local SVG file to see the pair. An object without a UUID has an `@` byte offset.
+
+On a sheet, the check compares visible text with other text and symbol strokes.
+Each instance uses its own unit and reference. On a board, the check compares a
+reference with its footprint outline and other text on the same fabrication layer.
+It checks outline strokes, so a reference inside a body can be clear. It does not
+use pads as a substitute for missing fabrication graphics.
+
+The check uses printable ASCII strokes from the KiCad default font. It reports
+missing sizes, unsupported fonts, italic text, markup and unresolved text
+variables as unavailable. It resolves `${REFERENCE}` and `%R` on footprints.
+It uses the default schematic drawing settings. Check custom project settings
+against the KiCad plot. Curves use short straight segments.
+
 ## Create and edit KiCad schematics with board sync
 
 HyperRoute can create deterministic KiCad 10 `.kicad_sch` files from JSON, apply repeatable lossless edits to existing schematics, and synchronize changes between `.kicad_sch` and `.kicad_pcb` (plan item 400).

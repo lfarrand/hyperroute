@@ -956,6 +956,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--cross-format-report FILE` | | Inspect `--input` (`.kicad_pcb`, `.dsn`, `.PcbDoc`, `.PrjPcb`, `.brd`, or `.gbrjob`). The contents of a `.brd` file select EAGLE XML or Allegro binary. Eligible boards get routing, verification and lossless `.ses` round-trip checks. Write JSON to `FILE` or `-` for stdout. See `docs/CROSS_FORMAT.md` in the repository. |
 | `--input-supplement FILE` | | With `--cross-format-report`: attach a declared Gerber JSON design supplement or Allegro Extracta tabular report. The tool checks pinned SHA-256 digests and rejects stale files. |
 | `--truth-manifest FILE` | | With `--cross-format-report`: compare canonical extracted facts against an independent expected-truth JSON manifest at source resolution. |
+| `--text-collisions FILE` | | Check a root `.kicad_sch` or a `.kicad_pcb` without edits. JSON on stdout or in `--report FILE` identifies each pair and includes its SVG image. A collision or unavailable data gives a nonzero exit. |
 | `--sch-create FILE` | | Create deterministic KiCad 10 `.kicad_sch` files from a `schema_version = 1` JSON specification (plan item 400). Writes files into `--sch-out DIR` and a JSON summary to `--report FILE` or stdout. |
 | `--sch-edit FILE` | | Apply repeatable byte-span edits from a `schema_version = 1` JSON file to `--sch-in FILE.kicad_sch` while keeping untouched UUIDs, coordinates and formatting unchanged. |
 | `--sch-in FILE` | | Root `.kicad_sch` input file for `--sch-edit` or `--sch-sync`. |

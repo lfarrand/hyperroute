@@ -89,6 +89,7 @@ add_executable(kr_tests
   test_converter_input_cap.cpp
   test_board_audit.cpp
   test_semantic_silkscreen.cpp
+  test_text_collision_audit.cpp
   test_footprint_gen.cpp
   test_package_3d.cpp
   test_fab_board_limits.cpp

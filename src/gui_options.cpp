@@ -766,6 +766,9 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().filter("Manifest JSON (*.json)").hint("expected_truth.json")
             .desc("Compare extracted canonical facts against an independent expected-truth manifest."));
 
+    add(SpecBuilder("text_collisions", "--text-collisions", "Check Drawing Text", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
+            .filter("KiCad (*.kicad_sch;*.kicad_pcb)")
+            .desc("Check each sheet or fabrication face. The JSON report includes local SVG images."));
     add(SpecBuilder("sch_create", "--sch-create", "Create KiCad Schematic JSON", C::FabAssembly, "Schematic Authoring & Sync", T::FilePath)
             .filter("Schematic Spec JSON (*.json)").hint("schematic_spec.json")
             .desc("Create deterministic KiCad 10 .kicad_sch files from a JSON specification."));
@@ -1745,7 +1748,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                         state.is_modified("spice_pex")))
         add_err("spice", "Select a deck for --spice.");
     const bool pex_mode = !state.value("extract_pex").str_val.empty();
-    const bool sch_mode = !state.value("sch_create").str_val.empty() ||
+    const bool sch_mode = !state.value("text_collisions").str_val.empty() ||
+                          !state.value("sch_create").str_val.empty() ||
                           !state.value("sch_edit").str_val.empty() ||
                           !state.value("sch_sync").str_val.empty();
     if (!pex_mode && (state.is_modified("pex_fmax_mhz") || !state.value("pex_nets").list_val.empty() ||

@@ -52,6 +52,7 @@
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/schematic_writer.hpp"
+#include "kr/text_collision_audit.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
@@ -178,6 +179,7 @@ Usage:
   hyperroute --input board.{kicad_pcb,dsn,PcbDoc,PrjPcb,brd,gbrjob} --cross-format-report out.json
              [--input-supplement file] [--truth-manifest expected_truth.json] [--output board.ses]
   hyperroute --input board.ses --check-ses-target altium|allegro [--report out.json]
+  hyperroute --text-collisions FILE [--report out.json]
   hyperroute --sch-create spec.json --sch-out out_dir [--report out.json]
   hyperroute --sch-in root.kicad_sch --sch-edit edit.json [--sch-out out_path] [--report out.json]
   hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb --sch-sync forward|backward
@@ -679,6 +681,8 @@ Options:
                          an independent expected-truth JSON manifest.
   --check-ses-target TARGET  Check a Specctra .ses file against the documented import list for
                          altium or allegro (write JSON to --report or stdout).
+  --text-collisions FILE Check visible text on each schematic sheet or PCB fabrication face.
+                         Write JSON with SVG crops to --report or stdout.
   --sch-create FILE      Create deterministic KiCad 10 .kicad_sch files from a JSON specification.
                          Write the files to --sch-out DIR and the summary to --report FILE or stdout.
   --sch-edit FILE        Apply repeatable edits from a JSON file to --sch-in without changing
@@ -3645,6 +3649,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input_supplement;
     std::string truth_manifest;
     std::string check_ses_target;
+    std::string text_collisions;
     std::string sch_create;
     std::string sch_edit;
     std::string sch_in;
@@ -5491,6 +5496,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             check_ses_target = args[++i];
             continue;
         }
+        if (a == "--text-collisions") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("-") ||
+                !text_collisions.empty()) {
+                err << "error: --text-collisions needs one drawing file\n";
+                return kExitUsage;
+            }
+            text_collisions = args[++i];
+            continue;
+        }
         if (a == "--sch-create") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --sch-create needs a JSON specification file\n";
@@ -5789,6 +5803,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                             !inspect_gerber_path.empty() || autoroute || place_set || add_teardrops || repair_hygiene)) {
         err << "error: --copper-weight requires a read-only --pcb-in audit with a built-in profile\n";
         return kExitUsage;
+    }
+    if (!text_collisions.empty()) {
+        if (!native_path_error.empty() || args.size() != (report.empty() ? 2u : 4u)) {
+            err << "error: use --text-collisions with only an optional --report path\n";
+            return kExitUsage;
+        }
+        try {
+            const auto audit = audit_text_collisions(text_collisions);
+            if (!check_no_path_alias(report, "--report", audit.inputs, err)) return kExitUsage;
+            if (report.empty()) out << audit.json();
+            else if (!write_atomic_bytes(report, audit.json(), audit.inputs, "text collision report", err))
+                return kExitError;
+            return audit.passed() ? kExitOk : kExitDrcFailed;
+        } catch (const std::exception& e) {
+            err << "error: --text-collisions: " << e.what() << "\n";
+            return kExitError;
+        }
     }
     if (require_complete) {
         if (input.empty() || output.empty() || opt.checkpoint || !resume_file.empty() ||

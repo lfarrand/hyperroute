@@ -376,8 +376,8 @@ FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
 }
 
 namespace {
-FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling,
-                         FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer) {
+FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, detail::FdtdCoupling* coupling,
+                         detail::FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer) {
     Grid grid(mesh, request, coupling);
     auto& result = grid.result;
     for (const auto& seed : request.initial) {
