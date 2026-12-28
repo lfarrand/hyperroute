@@ -536,6 +536,27 @@ The report gives the minimum and maximum of each quantity. Only wall time scales
 The upper bounds trigger warnings above either optional limit. Without matching records, costs stay unknown (JSON `null`).
 `tests/test_em3d_regime.cpp` checks the rules, estimates and all three output formats.
 
+## Plane cutouts under differential pads (item 567)
+
+`include/kr/em3d_pad_cutout.hpp` and `src/em3d_pad_cutout.cpp` add a read-only check to the signal integrity audit.
+The audit supplies the differential nets, reference nets, straight tracks and arc chords.
+The check compares the transverse pad width with the widest trace at each connector, choke or series capacitor pad.
+It skips pads that match the trace width or are narrower.
+
+The check sums the dielectric plies to the next copper layer from either face.
+It uses the saved reference fill for a solid plane and the explicit zone rings for intentional openings.
+For a shared opening, the target includes both pads. For separate openings, each target includes one pad.
+The offset is the difference between the centers of the two bounding boxes.
+The overhang is half the larger difference in their X and Y dimensions.
+The advisory limit of 0.20 mm comes from the overshoot example in Note 1.
+Missing height, ambiguous geometry or missing plane evidence gives an `unassessed` result.
+The `signal_integrity.pad_cutouts` report excludes ESD diodes and connector shells. It gives no TDR impedance.
+
+`export_pad_cutout_sweep` accepts two to nine increasing margins from 0 to 500 micrometers.
+The caller supplies a function that returns a board with fresh fills for each rectangular opening.
+The exporter checks the opening and the fill before it calls item 558 with the same region and ports.
+Only a 3D solver can evaluate the TDR response. The router does not use the advisories or change the board.
+`tests/test_em3d_pad_cutout.cpp` checks the five four-layer examples and their sweep packages.
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.

@@ -2609,6 +2609,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!ref_splits.empty()) o << "\n    ";
     o << "],\n";
     o << "    \"reference_transitions\": " << format_reference_transitions_json(res.board_audit.si) << ",\n";
+    if (!res.board_audit.si.pad_cutouts.empty())
+        o << "    \"pad_cutouts\": " << format_pad_cutouts_json(res.board_audit.si.pad_cutouts, json_escape) << ",\n";
     o << "    \"gate_loops\": " << format_gate_loop_summaries_json(res.board_audit.si.gate_loops) << ",\n";
     o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(res.board_audit.si.gate_loop_hazards) << ",\n";
     o << "    \"return_via_findings\": [";

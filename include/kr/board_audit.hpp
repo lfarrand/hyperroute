@@ -40,6 +40,7 @@
 #include "kr/diff_channel_audit.hpp"
 #include "kr/commutation_loop.hpp"
 #include "kr/emc_audit.hpp"
+#include "kr/em3d_pad_cutout.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/fab_weight_mask_rules.hpp"
@@ -366,6 +367,7 @@ struct SiAuditReport {
     std::optional<TwoLayerReturnPathMetrics> two_layer_return_path = std::nullopt;
     std::vector<GateLoopAuditSummary> gate_loops;
     std::vector<GateLoopHazard> gate_loop_hazards;
+    std::vector<PadCutoutCheck> pad_cutouts;
 };
 
 const char* transition_status_name(CheckStatus status);

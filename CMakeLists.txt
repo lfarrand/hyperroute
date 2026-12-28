@@ -238,6 +238,7 @@ add_library(kr_core STATIC
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
   src/em3d_regime.cpp
+  src/em3d_pad_cutout.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp

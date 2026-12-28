@@ -1579,6 +1579,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         }
     }
 
+    std::map<std::string, std::string> mates;
+    for (const auto& [name, spec] : audited) {
+        if (spec.is_differential && !spec.mate_net.empty() && !options.skip_reference_plane_nets.count(name))
+            mates.emplace(name, spec.mate_net);
+    }
+    report.pad_cutouts = audit_pad_cutouts(pcb, mates, segs_by_net, ref_nets);
+
     // Collect reference-net return vias and through-hole return pins (using exact pad copper shapes
     // and tracking self_pad to avoid self-hits).
     struct ReturnAnchor {
@@ -7129,6 +7136,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "    ],\n";
     o << "    \"reference_transitions\": " << format_reference_transitions_json(report.si) << ",\n";
+    if (!report.si.pad_cutouts.empty())
+        o << "    \"pad_cutouts\": " << format_pad_cutouts_json(report.si.pad_cutouts, json_escape) << ",\n";
     o << "    \"return_via_findings\": [\n";
     for (std::size_t i = 0; i < report.si.return_via_findings.size(); ++i) {
         const auto& r = report.si.return_via_findings[i];
