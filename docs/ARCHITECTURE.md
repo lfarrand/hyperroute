@@ -183,6 +183,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `thermal_placement` | Thermal-aware placement term (`include/kr/thermal_placement.hpp`, `src/thermal_placement.cpp`; plan item 48 / Step T7): unit-heat impulse-response thermal kernel (`ThermalPlacementKernel`) built from `thermal_dc`'s `solve_thermal_steady()` under the ranking-only pessimistic still-air film coefficient (`5.0 W/(m²·K)`) with existing pours or stated per-layer copper fill fractions, deterministic `1t == Nt` 2D superposition (`evaluate_thermal_superposition()`), periodic full-3D solver residual correction (`FullSolveCorrection`), hard-constraint-preserving thermal refinement (`place_board_with_thermals()`) with exact zero-power delegation to `place_board()`, thermal-weight trade-off sweep, and 20-candidate Spearman rank correlation benchmark. With `empirical_green`, the full solver excludes cells outside the outline and in cutouts. The kernel samples one source per occupied tile on each outer layer of a 4 × 4 partition. It interpolates the difference from the free field and adds the zero-load field once. |
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2; standalone `run_place_only` for `--place-only` in item 178; editable floorplan export `export_floorplan` for `--floorplan-out` in item 347; KiCad placement rule areas as block regions in item 348 via `--rule-areas off|soft|hard` with floorplan priority, polygon/side constraints, duplicate/empty/undersized notes, and `outside_parts` matching KiCad 10 `insideArea`): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. Item 352 keys part state, thermal maps and write-back moves by footprint UUID or deterministic fallback key, reports fallback keys in `identity_notes`, and ignores ambiguous shared-reference floorplan, heat and current rules with their conflicting UUIDs in `ambiguous_rules`. |
 | `preflight` | `src/preflight.cpp` and `src/preflight.hpp` check a native board, its placement data and companion rules, and detect KiCad editor lock files (`preflight.editor-lock`). Each fault has a stable code and an object. |
+| `field_mesh` | `include/kr/field_mesh.hpp` and `src/field_mesh.cpp` (item 538) check the board contacts and the port terminals before a field calculation. See the field mesh preview below. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp`, `include/kr/referee_codes.hpp` (the refusal codes) and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
@@ -812,6 +813,41 @@ match.
 The model excludes stubs, pad capacitance and discrete return vias.
 The report uses at least 20% uncertainty for an estimated delay with this
 option. This allowance is an estimate. No hardware measurements support it.
+
+## Field mesh preview (item 538)
+
+Call `make_field_mesh` with the native board text and a `FieldMeshRequest`.
+Refill the board in KiCad 10.0.9 first. Supply the source of that check in
+`refill_source`. The reader checks for missing fills and for saved copper that
+touches another net. It cannot detect a retracted fill after an obstacle moves.
+The caller must supply the board from the refill check.
+
+Select one feed pad and give the required return nets. The first conductor in
+input processing order on each return net supplies its terminal. The preview
+records the nearest occupied cell to the centre of each terminal. Only specified
+two-terminal parts can extend the feed net list. This list does not join copper.
+The preview keeps all copper in the crop, including floating islands. It refuses
+a cut through a conductor bound, even on a named net. A smaller crop in a refusal
+is a suggestion for review. The code does not apply it.
+
+Use KiCad x and y in micrometres. Measure z down from the top copper surface.
+The mesh has copper sheets at the layer centres. It uses solid vias and extends
+each plated pad ring through the board. The report identifies the substitutions.
+The board outline, holes, dielectric layers and specified body boxes define the
+material regions. The air cells increase in size away from the board.
+
+The board graph uses the native geometry for each contact. The mesh graph uses
+cell centres and shared sides on each sheet. Only a vertical conductor can join
+two planes. The check compares direct contacts and connected components.
+The first added contact gives the shared side or cell. For a split pour, the
+check intersects the gap between the two components with the original polygon.
+If the projections overlap on both axes, the report gives a cell on the separate
+component. Use the mesh only if `pass` is true.
+
+The preview uses the vacuum Courant limit and the smallest cell on each axis.
+It counts six 8-byte field values per cell and twelve more per cell in the outer
+shell, one cell deep. It counts two 8-byte output values per terminal per step.
+These estimates exclude the preview data and file headers. No field solver runs.
 
 ## Board input checks (item 164)
 
