@@ -117,6 +117,7 @@ add_executable(kr_tests
   test_variant_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_bga_power_reserve.cpp
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp

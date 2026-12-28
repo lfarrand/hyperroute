@@ -1804,6 +1804,7 @@ private:
     bool escape_clear(const Escape& c) const;
 
     void plan_escapes(RouteResult& res);
+    void reserve_bga_power(RouteResult& res);
     void plan_directional_escapes(RouteResult& res);
     void plan_qfn_underpad_escapes(RouteResult& res);
     bool plan_graphic_access();

@@ -320,6 +320,8 @@ struct RouterOptions {
     // capacity-constrained coarse global router, guide detailed searches along adaptively widened
     // corridors, and re-plan conflicting nets on real occupancy once after pass 3.
     bool global_route = false;
+    // Item 230, C++ API only. Reserve BGA pad-to-plane vias before signal escapes.
+    bool bga_power_reserve = false;
     // Tests only (no command-line option): minimum grid cells per layer for the coarse global
     // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
     // on small grids without slowing down coverage builds.

@@ -512,6 +512,7 @@ void GridRouter::plan_escapes(RouteResult& res) {
     base_wires_ = work_.fixed_wires.size();
     base_vias_ = work_.fixed_vias.size();
     if (deadline_expired()) return;
+    if (opt_.bga_power_reserve && nl_ >= 2 && !b_.planes.empty()) reserve_bga_power(res);
     if ((opt_.escape_lanes && nl_ >= 1) || (opt_.gpu_escape_macros && opt_.escape_planner && nl_ >= 2)) {
         if (!opt_.escape_planner) phase("escape lanes");
         plan_directional_escapes(res);
@@ -771,6 +772,11 @@ void GridRouter::plan_escapes(RouteResult& res) {
 
 void GridRouter::add_escape_terms(Ctx& cx, Escape& e, NetPlan& p, std::vector<int>& out) {
     if (e.layer < 0 || e.layer >= nl_) return;
+    if (opt_.bga_power_reserve && p.fanout && e.dia > 0 && !e.nodes.empty()) {
+        // A BGA power reservation supplies its exact plane contact.
+        out.push_back(e.nodes.front());
+        return;
+    }
     const double w = p.neck_pad[static_cast<std::size_t>(e.k)] ? w_def_ : p.w;
     std::vector<int> add;
     if (!e.cells.empty()) {
