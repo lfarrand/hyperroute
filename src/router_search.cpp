@@ -212,8 +212,7 @@ bool GridRouter::via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 po
         !(static_cast<std::size_t>(net) < has_wide_peer_.size() && has_wide_peer_[static_cast<std::size_t>(net)]))
         return true;
     const double qreach = std::max(vr + extra_c + opt_.clearance_margin_um,
-                                   dr > 0.0 ? dr + opt_.hole_clearance_um + extra_c : 0.0) +
-                          1.0;
+                                   dr > 0.0 ? dr + std::max(opt_.hole_clearance_um + extra_c, policy_.custom_hole_bound) : 0.0) + 1.0;
     const Box qq{pos.x - qreach, pos.y - qreach, pos.x + qreach, pos.y + qreach};
     const int lo = std::max(0, std::min(l_from, l_to));
     const int hi = std::min(nl_ - 1, std::max(l_from, l_to));
@@ -222,6 +221,19 @@ bool GridRouter::via_policy_static_ok(detail::QueryScratch& qs, int net, Vec2 po
         const StaticItem& it = items_[static_cast<std::size_t>(i)];
         if (it.kind != StaticItem::Kind::Pad && it.kind != StaticItem::Kind::FixedCopper) return true;
         if (it.layer >= 0 && (it.layer < lo || it.layer > hi)) return true;
+        // Drill spacing also applies to the net's own holes. The span check handles stacked microvias.
+        if (policy_.custom_hole_bound > 0 && dr > 0 && it.drill > 0 &&
+            !(kind == ViaKind::Micro && it.net == net && norm(pos - it.shape.a) <=
+                std::max(1e-3, b_.via_span_rules.stack_alignment_tol_um))) {
+            const detail::HoleSpacingScope scope{{pos, vr}, {it.shape.a, it.via_radius},
+                                                 std::max(lo, it.drill_first), std::min(hi, it.drill_last)};
+            const bool same = it.net == net;
+            const double need = scope.minimum(policy_, same, opt_.hole_gap(same), opt_.clearance_margin_um);
+            if (dist_point_shape(pos, it.shape) < dr + need - 1e-3) {
+                ok = false;
+                return false;
+            }
+        }
         if (it.net == net && it.net >= 0) return true;
         const int eff_l = it.layer >= 0 ? it.layer : lo;
         const double base_c = std::max(p.c + sx_, it.clearance);
@@ -668,7 +680,8 @@ void GridRouter::record_target_failure(Ctx& cx, int net, int rx0, int ry0, int r
         int steps = via_steps;
         for (int idx = start_idx; idx >= 0 && steps-- > 0;) {
             const Ctx::TFloodNode& fn = cx.tflood_q[static_cast<std::size_t>(idx)];
-            if (fn.via && len2(node_x(fn.node) - x, node_y(fn.node) - y) * g_ < p.via_spacing) return true;
+            if (fn.via && len2(node_x(fn.node) - x, node_y(fn.node) - y) * g_ <
+                              own_via_spacing(p, x, y, node_x(fn.node), node_y(fn.node))) return true;
             idx = fn.parent_idx;
         }
         return false;
@@ -1571,6 +1584,8 @@ bool GridRouter::partial_via_pair_conflicts(int net, int x1, int y1, const Parti
     if (!spans_overlap(a.raw_span, b.raw_span)) return false;
     const double align_tol = std::max(1e-3, b_.via_span_rules.stack_alignment_tol_um);
     const double dist = len2(x1 - x2, y1 - y2) * g_;
+    const double hole_gap = via_hole_gap(true, center(x1, y1), center(x2, y2), a.diameter / 2, b.diameter / 2,
+                                         std::max(a.raw_span.from, b.raw_span.from), std::min(a.raw_span.to, b.raw_span.to));
     if (a.kind == ViaKind::Micro && b.kind == ViaKind::Micro && spans_adjacent(a.raw_span, b.raw_span)) {
         const std::string& nc = b_.nets[static_cast<std::size_t>(net)].class_name;
         const DrillPairRule* ra = match_drill_pair(b_.via_span_rules, ViaKind::Micro, a.raw_span, nc, nl_);
@@ -1587,7 +1602,7 @@ bool GridRouter::partial_via_pair_conflicts(int net, int x1, int y1, const Parti
         if (dist <= align_tol) return !allow_stack || max_stack < 2;
         const double base_req = std::max(0.5 * (a.diameter + b.diameter),
                                          (a.drill > 0.0 && b.drill > 0.0)
-                                             ? 0.5 * (a.drill + b.drill) + opt_.hole_to_hole_um
+                                             ? 0.5 * (a.drill + b.drill) + hole_gap
                                              : 0.0);
         const double req = std::max(min_stagger, base_req);
         return dist < req - 1e-3 + 1e-6;
@@ -1596,7 +1611,7 @@ bool GridRouter::partial_via_pair_conflicts(int net, int x1, int y1, const Parti
     // same-net ordinary vias so search agrees with verify_routes().
     if (dist <= align_tol) return true;
     if (dist < 0.5 * (a.diameter + b.diameter) - 1e-3 + 1e-6) return true;
-    if (a.drill > 0.0 && b.drill > 0.0 && dist < 0.5 * (a.drill + b.drill) + opt_.hole_to_hole_um + 1e-6) return true;
+    if (a.drill > 0.0 && b.drill > 0.0 && dist < 0.5 * (a.drill + b.drill) + hole_gap + 1e-6) return true;
     return false;
 }
 
@@ -3782,7 +3797,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                 int occ = via_check_impl<Paged>(cx, net, x, y);
                 if (occ >= 0 && !(hard && occ > 0)) {
                     const bool via_near = !(via_cache_valid && static_cast<int>(n_since_via) >= via_steps) &&
-                                          recent_via_near(cx, n, x, y, p.via_spacing);
+                                          recent_via_near(cx, n, x, y, p);
                     if (!via_near) {
                         for (int l2 = 0; l2 < nl_; ++l2) {
                             if (l2 == l || (l2 < 64 && !(cand_mask & (uint64_t{1} << l2)))) continue;
@@ -4409,7 +4424,7 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
                         if (occ >= 0 && !(ec.hard && occ > 0)) {
                             const bool via_near =
                                 !(ec.via_cache_valid && static_cast<int>(n_since_via) >= ec.via_steps) &&
-                                self.recent_via_near(cx_ro, n, x, y, np.via_spacing);
+                                self.recent_via_near(cx_ro, n, x, y, np);
                             if (!via_near) {
                                 for (int l2 = 0; l2 < self.nl_; ++l2) {
                                     if (l2 == l || (l2 < 64 && !(cand_mask & (uint64_t{1} << l2)))) continue;
@@ -4625,20 +4640,23 @@ void GridRouter::mark_neck_zone(Ctx& cx, int net) {
     }
 }
 
-bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const {
-    int steps = detail::ceil_to_cell(spacing / g_) + 2;
+bool GridRouter::recent_via_near(const Ctx& cx, int n, int x, int y, const NetPlan& p) const {
+    int steps = detail::ceil_to_cell(p.via_spacing / g_) + 2;
+    auto near = [&](int c) {
+        return len2(node_x(c) - x, node_y(c) - y) * g_ < own_via_spacing(p, x, y, node_x(c), node_y(c));
+    };
     if (cx.nodes.is_flat()) {
         const NodeRec* const nflat = cx.nodes.flat_data();
         for (int c = n; c >= 0 && steps-- > 0;) {
             const NodeRec& r = nflat[static_cast<std::size_t>(c)];
-            if (r.dir == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
+            if (r.dir == kDirVia && near(c)) return true;
             c = r.parent;
         }
         return false;
     }
     for (int c = n; c >= 0 && steps-- > 0;) {
         const NodeRec& r = cx.nodes.get_idx(static_cast<std::size_t>(c));
-        if (r.dir == kDirVia && len2(node_x(c) - x, node_y(c) - y) * g_ < spacing) return true;
+        if (r.dir == kDirVia && near(c)) return true;
         c = r.parent;
     }
     return false;
@@ -4656,7 +4674,11 @@ void GridRouter::mark_own_vias(Ctx& cx, int net, const std::vector<int>& path) {
             if (yy < 0 || yy >= ny_) continue;
             const int x0 = std::max(0, x + sp.dx0), x1 = std::min(nx_ - 1, x + sp.dx1);
             const std::size_t row = static_cast<std::size_t>(yy) * nx_;
-            for (int xx = x0; xx <= x1; ++xx) mark_own_site(cx, xx, yy, row + static_cast<std::size_t>(xx));
+            for (int xx = x0; xx <= x1; ++xx) {
+                if (policy_.custom_hole_bound > 0 && len2(xx - x, yy - y) * g_ >= own_via_spacing(p, xx, yy, x, y) - 1e-9)
+                    continue;
+                mark_own_site(cx, xx, yy, row + static_cast<std::size_t>(xx));
+            }
         }
     }
 }
@@ -7054,13 +7076,15 @@ void GridRouter::fallback_window(const Ctx& cx, const Box& b, int w[4]) const {
 }
 
 int GridRouter::bad_via_in_path(int net, const std::vector<int>& path) const {
-    double sp = plans_[net].via_spacing;
+    const auto& p = plans_[net];
     std::vector<int> vias;
     for (std::size_t k = 0; k + 1 < path.size(); ++k) {
         if (node_l(path[k]) == node_l(path[k + 1])) continue;
         int n = path[k];
-        for (int v : vias)
+        for (int v : vias) {
+            const double sp = own_via_spacing(p, node_x(n), node_y(n), node_x(v), node_y(v));
             if (len2(node_x(v) - node_x(n), node_y(v) - node_y(n)) * g_ < sp - 1e-9) return n;
+        }
         vias.push_back(n);
     }
     return -1;

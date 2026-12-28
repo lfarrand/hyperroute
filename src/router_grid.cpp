@@ -686,7 +686,8 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                 const double ov_r = known ? 0.5 * work_.vias[static_cast<std::size_t>(ov.padstack)].diameter : 0.0;
                 const double ov_dr = known ? work_.vias[static_cast<std::size_t>(ov.padstack)].drill : 0.0;
                 const double center_d = norm(pos - ov.pos);
-                if (dr > 0.0 && ov_dr > 0.0 && center_d < 0.5 * (dr + ov_dr) + opt_.hole_gap(same) + 1.0) return false;
+                if (dr > 0.0 && ov_dr > 0.0 &&
+                    center_d < 0.5 * (dr + ov_dr) + via_hole_gap(same, pos, ov.pos, vr, ov_r) + 1.0) return false;
                 if (same) {
                     if (center_d < vr + ov_r + 1.0) return false;
                 } else {
@@ -1798,7 +1799,7 @@ void GridRouter::choose_grid(RouteResult& res) {
             double rho = reach - c_def_ - w_def_ / 2;
             p.via_disk = rho > 1e-9 ? intern_disk(rho + 2 * m_) : 0;
             p.via_padded = rho > 1e-9;
-            p.via_spacing = std::max(dv, dr > 0 ? dr + opt_.hole_to_hole_um : 0.0);
+            p.via_spacing = std::max(dv, dr > 0 ? dr + std::max(opt_.hole_to_hole_um, policy_.custom_hole_bound) : 0.0);
             p.via_spacing_disk = intern_spacing(p.via_spacing);
         }
     }
@@ -3399,7 +3400,7 @@ void GridRouter::compute_reach() {
         max_w + max_c,
         max_dv + max_c,
         max_dr > 0 ? max_dr * 0.5 + std::max(max_w, max_dv) * 0.5 + opt_.hole_clearance_um : 0.0,
-        max_dr > 0 ? max_dr + opt_.hole_gap(false) : 0.0,
+        max_dr > 0 ? max_dr + std::max(opt_.hole_gap(false), policy_.custom_hole_bound) : 0.0,
     });
     // The grid bounds the reach, and the bound keeps the sums below int's limit.
     const int grid_span = std::max(nx_, ny_);
@@ -4618,10 +4619,12 @@ bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const 
                         }
                         aligned_fixed_micros.push_back(s.span);
                     } else {
-                        const double drill_req =
-                            (drill > 0.0 && s.fixed_via_drill > 0.0)
-                                ? (drill + s.fixed_via_drill) * 0.5 + opt_.hole_gap(s.net == net)
-                                : 0.0;
+                        const detail::HoleSpacingScope scope{{pos, r_via}, {s.shape.a, s.shape.r},
+                            std::max(pv.raw_span.from, s.span.from), std::min(pv.raw_span.to, s.span.to)};
+                        const double drill_req = drill > 0.0 && s.fixed_via_drill > 0.0
+                            ? (drill + s.fixed_via_drill) * 0.5 +
+                                  scope.minimum(policy_, true, opt_.hole_gap(true), opt_.clearance_margin_um)
+                            : 0.0;
                         const double req = std::max({min_stagger, r_via + s.shape.r, drill_req});
                         if (dist < req - 1e-3 + 1e-6) {
                             ok = false;
@@ -4843,7 +4846,7 @@ void GridRouter::partial_exact_via_remove(int net) {
 
 bool GridRouter::partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
                                           double hw, double vd_half, double vdrill, bool is_via, bool check_track,
-                                          double extra_margin, double hole_c, double hole2_c) {
+                                          double extra_margin, double hole_c) const {
     const bool touches_track = check_track && l >= it.span_lo && l <= it.span_hi;
     if (!is_via && !touches_track) return false;
     const double d = std::hypot(static_cast<double>(it.x - x), static_cast<double>(it.y - y)) * g;
@@ -4861,7 +4864,9 @@ bool GridRouter::partial_item_hits_vertex(const PartialExactVia& it, int l, int 
         if (too_near(vd_half + it.vd_half, need_c)) return true;
         if (vdrill > 0.0 && too_near(vdrill * 0.5 + it.vd_half, hole_c)) return true;
         if (it.drill > 0.0 && too_near(it.drill * 0.5 + vd_half, hole_c)) return true;
-        if (vdrill > 0.0 && it.drill > 0.0 && too_near((vdrill + it.drill) * 0.5, hole2_c)) return true;
+        if (vdrill > 0.0 && it.drill > 0.0 && too_near((vdrill + it.drill) * 0.5,
+                via_hole_gap(false, center(x, y), center(it.x, it.y), vd_half, it.vd_half, it.span_lo, it.span_hi)))
+            return true;
         if (it.qhw > 0.0) {
             if (too_near(vd_half + it.qhw, need_c)) return true;
             if (vdrill > 0.0 && too_near(vdrill * 0.5 + it.qhw, hole_c)) return true;
@@ -4903,7 +4908,7 @@ bool GridRouter::partial_exact_vias_vertex_conflict(int net, int l, int x, int y
         for (const PartialExactVia& it : list) {
             if (std::abs(it.x - x) > r || std::abs(it.y - y) > r) continue;
             if (partial_item_hits_vertex(it, l, x, y, g_, p.c, hw, vd_half, vdrill, is_via, check_track, extra_margin,
-                                         opt_.hole_clearance_um, opt_.hole_gap(false)))
+                                         opt_.hole_clearance_um))
                 return true;
         }
         return false;
@@ -4921,7 +4926,7 @@ bool GridRouter::partial_exact_vias_vertex_conflict(int net, int l, int x, int y
                 if (it.net == net || (ov && ov->has_net(it.net))) continue;
                 if (std::abs(it.x - x) > r || std::abs(it.y - y) > r) continue;
                 if (partial_item_hits_vertex(it, l, x, y, g_, p.c, hw, vd_half, vdrill, is_via, check_track,
-                                             extra_margin, opt_.hole_clearance_um, opt_.hole_gap(false)))
+                                             extra_margin, opt_.hole_clearance_um))
                     return true;
             }
         }
@@ -4987,7 +4992,7 @@ bool GridRouter::partial_ov_vias_vertex_conflict(int net, int l, int x, int y, d
             const double oqhw = is_stack_mid(oc, k) ? 0.0 : (oc.narrow[k] ? w_def_ : q.w) * 0.5;
             const PartialExactVia it = make_partial_exact_via(other, oc, k, ux, uy, ul, oqhw);
             if (partial_item_hits_vertex(it, l, x, y, g_, p.c, hw, vd_half, vdrill, is_via, check_track, extra_margin,
-                                         opt_.hole_clearance_um, opt_.hole_gap(false)))
+                                         opt_.hole_clearance_um))
                 return true;
         }
     }
@@ -5035,7 +5040,9 @@ bool GridRouter::partial_via_only_exact_conflict(int net, const PartialViaInfo& 
         if (too_near(d, vd_half + it.vd_half, need_c)) return true;
         if (vdrill > 0.0 && too_near(d, vdrill * 0.5 + it.vd_half, opt_.hole_clearance_um)) return true;
         if (it.drill > 0.0 && too_near(d, it.drill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
-        if (vdrill > 0.0 && it.drill > 0.0 && too_near(d, (vdrill + it.drill) * 0.5, opt_.hole_gap(false)))
+        if (vdrill > 0.0 && it.drill > 0.0 && too_near(d, (vdrill + it.drill) * 0.5,
+                via_hole_gap(false, center(x, y), center(it.x, it.y), vd_half, it.vd_half,
+                             std::max<int>(pv.raw_span.from, it.span_lo), std::min<int>(pv.raw_span.to, it.span_hi))))
             return true;
         if (it.qhw > 0.0 && pv.raw_span.contains(it.l_from)) {
             if (too_near(d, vd_half + it.qhw, need_c)) return true;

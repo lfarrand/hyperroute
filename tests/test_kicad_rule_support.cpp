@@ -671,7 +671,7 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
         CHECK_THAT(at(r, R).reason, ContainsSubstring("full effect only at the holes of pads without a net"));
     }
     SECTION("hole_to_hole depends on the condition") {
-        const std::string limit = "full effect only at the holes of pads without a net";
+        const std::string limit = "cannot apply this hole condition";
         const std::string terms = "only if the condition has no term for";
         struct Case { std::string condition, reason; };
         for (const Case& c : {Case{"A.Net != B.Net", ""}, Case{"A.NetName == B.NetName", ""},
@@ -680,7 +680,8 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
                               Case{"A.Net != B.Net && A.NetName == 'N5'", terms},
                               Case{"A.Net != B.Net && A.Type == 'Via' && B.Type == 'Via'", terms},
                               Case{"A.Net != B.Net && A.intersectsArea('Z')", terms},
-                              Case{"A.Type == 'Via'", limit}, Case{"A.NetClass == 'HV'", limit}, Case{"", limit}}) {
+                              Case{"A.Type == 'Via'", limit}, Case{"A.NetClass == 'HV'", limit},
+                              Case{"A.intersectsArea('Z')", ""}, Case{"", ""}}) {
             INFO(c.condition);
             const std::string condition = c.condition.empty() ? "" : "(condition \"" + c.condition + "\")";
             const auto r = analyze(rule("h", "(constraint hole_to_hole (min 0.8mm))", condition), routing);
@@ -688,6 +689,25 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
             CHECK(at(r, R).reason.empty() == c.reason.empty());
             CHECK_THAT(at(r, R).reason, ContainsSubstring(c.reason));
             CHECK(r.ignored.size() == (c.reason.empty() ? 0u : 1u));
+        }
+    }
+    SECTION("the report separates unsupported pad geometry from the supported area condition") {
+        for (const std::string pad : {"oval (drill oval 0.4 0.3)", "trapezoid (drill 0.3)"}) {
+            const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229)
+                (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "A")
+                (footprint "R" (layer "F.Cu") (at 10 6) (pad "1" thru_hole )" + pad +
+                R"( (size 1 0.6) (layers "*.Cu" "*.Mask") (net 1 "A")))))");
+            const auto dru = rule("local", "(constraint hole_to_hole (min 0.8mm))", "(condition \"A.intersectsArea('Z')\")");
+            const auto report = analyze_kicad_rules(dru, pcb, {}, routing);
+            CHECK(at(report, R).state == RuleState::AppliedInPart);
+            CHECK_THAT(at(report, R).reason, ContainsSubstring("slot or an unsupported pad shape"));
+            DruEngineConfig config;
+            config.raw_dru_text = dru;
+            const auto engine = DruRuleEngine::compile(pcb, {}, config);
+            REQUIRE(engine.ok());
+            CHECK(std::any_of(engine.warnings().begin(), engine.warnings().end(), [](const std::string& text) {
+                return text.find("hole_to_hole is not applied in full at pad") != std::string::npos;
+            }));
         }
     }
     SECTION("via types") {

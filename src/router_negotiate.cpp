@@ -295,7 +295,9 @@ bool GridRouter::exact_items_vertex_conflict(int net, int l, int x, int y, doubl
                 if (too_near(d, vd_half + qvd_half, need_vv)) return true;
                 if (vdrill > 0 && too_near(d, vdrill * 0.5 + qvd_half, opt_.hole_clearance_um)) return true;
                 if (qdrill > 0 && too_near(d, qdrill * 0.5 + vd_half, opt_.hole_clearance_um)) return true;
-                if (vdrill > 0 && qdrill > 0 && too_near(d, (vdrill + qdrill) * 0.5, opt_.hole_gap(false))) return true;
+                if (vdrill > 0 && qdrill > 0 &&
+                    too_near(d, (vdrill + qdrill) * 0.5, via_hole_gap(false, qpt, center(ux, uy), vd_half, qvd_half)))
+                    return true;
             }
         }
         if (!is_via && (!check_track || ul != l)) return false;
@@ -564,7 +566,8 @@ double GridRouter::exact_via_max_um(const NetPlan& p, double hw, bool is_via, bo
             d = std::max(d, exact_max_qdr_ + vd_half + opt_.hole_clearance_um + extra_margin + eps);
             d = std::max(d, exact_max_qdr_ + vd_half + kZeroGap);
             if (p.via_drill > 0.0) {
-                d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + opt_.hole_gap(false) + extra_margin + eps);
+                d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ +
+                                std::max(opt_.hole_gap(false), policy_.custom_hole_bound) + extra_margin + eps);
                 d = std::max(d, p.via_drill * 0.5 + exact_max_qdr_ + kZeroGap);
             }
         }
@@ -635,6 +638,9 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
             const double base_need = std::max(c.p->c, it.qc);
             const int eff_l = c.l >= 0 ? c.l : it.l;
             const Vec2 qpt = c.self->center(c.x, c.y);
+            const double hole_gap = IsVia && c.self->policy_.custom_hole_bound > 0
+                ? c.self->via_hole_gap(false, qpt, c.self->center(it.x, it.y), c.vd_half, it.qvd_half)
+                : c.hole2_c;
             const double need_tv =
                 (CheckTrack && c.pol_pair)
                     ? c.self->pair_routed_clearance(c.net, it.net, eff_l, qpt, qpt, base_need,
@@ -670,7 +676,7 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                     if (it.qdrill > 0.0)
                         thr = std::max(thr, exact_thr(it.qdrill * 0.5 + c.vd_half, c.hole_c, c.extra_margin, c.eps));
                     if (c.vdrill > 0.0 && it.qdrill > 0.0)
-                        thr = std::max(thr, exact_thr((c.vdrill + it.qdrill) * 0.5, c.hole2_c, c.extra_margin, c.eps));
+                        thr = std::max(thr, exact_thr((c.vdrill + it.qdrill) * 0.5, hole_gap, c.extra_margin, c.eps));
                     thr = std::max(thr, exact_thr(c.vd_half + it.qhw, need_vt, c.extra_margin, c.eps));
                     if (c.vdrill > 0.0)
                         thr = std::max(thr, exact_thr(c.vdrill * 0.5 + it.qhw, c.hole_c, c.extra_margin, c.eps));
@@ -692,7 +698,7 @@ bool GridRouter::vertex_exact_conflict_core(int net, int l, int x, int y, double
                 if (tn(c.vd_half + it.qvd_half, need_vv)) return true;
                 if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qvd_half, c.hole_c)) return true;
                 if (it.qdrill > 0.0 && tn(it.qdrill * 0.5 + c.vd_half, c.hole_c)) return true;
-                if (c.vdrill > 0.0 && it.qdrill > 0.0 && tn((c.vdrill + it.qdrill) * 0.5, c.hole2_c)) return true;
+                if (c.vdrill > 0.0 && it.qdrill > 0.0 && tn((c.vdrill + it.qdrill) * 0.5, hole_gap)) return true;
                 if (tn(c.vd_half + it.qhw, need_vt)) return true;
                 if (c.vdrill > 0.0 && tn(c.vdrill * 0.5 + it.qhw, c.hole_c)) return true;
             }

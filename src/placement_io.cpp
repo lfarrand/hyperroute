@@ -803,6 +803,8 @@ bool shape_in_polygon(const Shape& s, const std::vector<Vec2>& ring) {
     return true;
 }
 
+}  // namespace
+
 bool shapes_strictly_overlap(const Shape& s, const Shape& t) {
     const Box bs = s.bbox();
     const Box bt = t.bbox();
@@ -839,6 +841,8 @@ bool shapes_strictly_overlap(const Shape& s, const Shape& t) {
     }
     return false;
 }
+
+namespace {
 
 bool courtyards_overlap(const PlacementCourtyard& a, const PlacementCourtyard& b) {
     if (a.empty() || b.empty()) return false;

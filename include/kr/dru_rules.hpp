@@ -584,13 +584,25 @@ public:
         DruItemType hole_type = DruItemType::Hole,
         std::optional<Vec2> track_pos = std::nullopt,
         std::optional<std::pair<Vec2, Vec2>> track_segment = std::nullopt) const;
+    // A native pad can have a land that covers the drill completely, so the DSN
+    // obstacle list alone is not sufficient. Keep the land separate from the drill.
+    struct AreaPadHole {
+        int net = -1;
+        std::string label;
+        Shape drill;
+        std::vector<Shape> copper;
+    };
+    const std::vector<AreaPadHole>& area_pad_holes() const;
+    static bool supports_area_pad_hole(const KiCadPad& pad, const KiCadSExpr* node);
     ResolvedScalarRule query_hole_to_hole(int layer_idx = -1,
                                           std::optional<Vec2> pos_a = std::nullopt,
                                           std::optional<Vec2> pos_b = std::nullopt,
-                                          std::optional<bool> same_net = std::nullopt) const;
-    // The hole distances for one net and for different nets, for the full board. Empty if no hole_to_hole rule
-    // depends only on the nets of the two holes. A rule that compares two nets and has a different term, such as
-    // a net class or an area, gives a warning and has no effect.
+                                          std::optional<bool> same_net = std::nullopt,
+                                          double radius_a_um = 0, double radius_b_um = 0,
+                                          std::uint64_t area_mask = 0, const AreaPadHole* pad_b = nullptr) const;
+    // Only unconditional and net comparison rules set board-wide distances.
+    // For an area rule, use the two positions and copper radii at the candidate site.
+    bool has_area_hole_rules() const;
     struct NetHoleDistances {
         double same_um = 0.0;
         double other_um = 0.0;

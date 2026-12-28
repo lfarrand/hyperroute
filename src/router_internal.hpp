@@ -230,7 +230,7 @@ struct ClearanceStorageStats {
 // Horizontal row spans of grid cells whose centres lie within `r` (um) of the origin cell.
 DiskSpans make_disk_spans(double r, double g, int nx, int ny);
 
-// Horizontal row spans of grid cells strictly closer than `spacing` (um) for own-via spacing.
+// Horizontal row spans of grid cells strictly too close (um) for own-via spacing.
 DiskSpans make_via_spacing_spans(double spacing, double g, int nx, int ny);
 
 // Bounded row-span builders for track and via stamp classes.
@@ -291,7 +291,7 @@ struct NetPlan {
     int via = -1;             // via padstack index, -1 = no vias
     double via_dia = 0;       // via land diameter (um), 0 when via < 0
     double via_drill = 0;     // via drill diameter (um), 0 when via < 0 or unknown
-    double via_spacing = 0;   // min centre distance between this net's own vias
+    double via_spacing = 0;   // upper bound on the required center distance between this net's own vias
     int via_class = -1;       // index into GridRouter::via_classes_
     int track_stamp_class = -1;  // index into GridRouter::track_stamp_classes_
     int neck_stamp_class = -1;   // index into GridRouter::track_stamp_classes_
@@ -840,7 +840,19 @@ private:
     // Plan item 66 (PR 2): span-aware static items, exact routed partial vias, and helpers
     // (populated and used ONLY when RouterOptions::allow_partial_vias is enabled).
     bool partial_vias_active_ = false;
-    bool extra_via_hole_check() const { return opt_.hole_to_hole_other_net_um > opt_.hole_to_hole_um; }
+    bool extra_via_hole_check() const {
+        return policy_.custom_hole_bound > 0 || opt_.hole_to_hole_other_net_um > opt_.hole_to_hole_um;
+    }
+    double via_hole_gap(bool same, Vec2 a, Vec2 b, double ra, double rb, int lo = -1, int hi = -1) const {
+        const double base = opt_.hole_gap(same);
+        if (policy_.custom_hole_bound <= base) return base;
+        return detail::HoleSpacingScope{{a, ra}, {b, rb}, lo, hi}.minimum(policy_, same, base, rm_);
+    }
+    double own_via_spacing(const NetPlan& p, int x, int y, int ox, int oy) const {
+        if (policy_.custom_hole_bound <= 0 || p.via_drill <= 0) return p.via_spacing;
+        const double r = p.via_dia / 2;
+        return std::max(p.via_dia, p.via_drill + via_hole_gap(true, center(x, y), center(ox, oy), r, r));
+    }
     struct SpanStaticItem {
         StaticItem::Kind kind = StaticItem::Kind::Pad;
         LayerSpan span;
@@ -897,9 +909,9 @@ private:
                                                     int& hi) const;
     PartialExactVia make_partial_exact_via(int net, const Conn& c, std::size_t j, int ux, int uy, int ul,
                                            double qhw) const;
-    static bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
+    bool partial_item_hits_vertex(const PartialExactVia& it, int l, int x, int y, double g, double pc,
                                          double hw, double vd_half, double vdrill, bool is_via, bool check_track,
-                                         double extra_margin, double hole_c, double hole2_c);
+                                         double extra_margin, double hole_c) const;
     static bool partial_item_hits_seg(const PartialExactVia& it, int l, int x0, int y0, const Vec2& seg_b, double g,
                                       double pc, double hw, double hole_c);
     void partial_exact_via_reset();
@@ -2622,8 +2634,8 @@ private:
 
     bool in_neck(const Ctx& cx, int n) const { return (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagNeck) != 0; }
 
-    // True if the partial path ending at `n` already has a via closer than `spacing` to (x,y).
-    bool recent_via_near(const Ctx& cx, int n, int x, int y, double spacing) const;
+    // Check nearby vias on the path to this node.
+    bool recent_via_near(const Ctx& cx, int n, int x, int y, const NetPlan& p) const;
 
     void mark_own_vias(Ctx& cx, int net, const std::vector<int>& path);
     // Mark site (x, y) too close to one of the current net's vias, keeping cx.own_hash.

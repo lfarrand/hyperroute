@@ -3214,6 +3214,40 @@ TEST_CASE("hole_to_hole rules distinguish same net and different nets", "[dru_ru
     }
 }
 
+TEST_CASE("Only board-wide hole rules set a global distance", "[dru_rules][item391]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (2 "B.Cu" signal))))");
+    DruEngineConfig cfg;
+    RuleAreaSpec area;
+    area.name = "Z";
+    area.outline_um = {{0, 0}, {10000, 0}, {10000, 10000}, {0, 10000}};
+    cfg.extra_rule_areas = {area};
+    cfg.raw_dru_text = R"dru((version 1)
+        (rule "all" (constraint hole_to_hole (min 0.4mm)))
+        (rule "different" (condition "A.Net != B.Net") (constraint hole_to_hole (min 0.6mm)))
+        (rule "local" (condition "A.intersectsArea('Z')") (constraint hole_to_hole (min 0.8mm))))dru";
+    const auto engine = DruRuleEngine::compile(pcb, {}, cfg);
+    REQUIRE(engine.ok());
+    REQUIRE(engine.warnings().empty());
+    REQUIRE(engine.net_hole_distances());
+    CHECK(engine.net_hole_distances()->same_um == 400);
+    CHECK(engine.net_hole_distances()->other_um == 600);
+    const Vec2 edge{10000, 5000}, outside{11000, 5000}, far{12000, 5000};
+    for (bool same : {true, false}) {
+        CHECK(engine.query_hole_to_hole(0, outside, far, same).effective_um == (same ? 400 : 600));
+        CHECK(engine.query_hole_to_hole(0, edge, outside, same).effective_um == 800);
+        CHECK(engine.query_hole_to_hole(0, outside, edge, same).effective_um == 800);
+    }
+    cfg.raw_dru_text = R"dru((version 1)
+        (rule "unsupported" (condition "A.NetName == 'N5' || A.intersectsArea('Z')")
+            (constraint hole_to_hole (min 0.8mm))))dru";
+    const auto unsupported = DruRuleEngine::compile(pcb, {}, cfg);
+    REQUIRE(unsupported.ok());
+    REQUIRE_FALSE(unsupported.warnings().empty());
+    CHECK_THAT(unsupported.warnings().front(), ContainsSubstring("unsupported"));
+    CHECK_FALSE(unsupported.net_hole_distances());
+    CHECK(unsupported.query_hole_to_hole(0, edge, outside, false).effective_um < 800);
+}
+
 TEST_CASE("KiCad 10 predicates, negated-B isolation, and per-pair clearance bounds", "[dru_rules][handover]") {
     const std::string pcb_text = R"((kicad_pcb (version 20241229) (generator "test")
   (layers

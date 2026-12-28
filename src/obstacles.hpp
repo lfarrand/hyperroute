@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/hole_spacing_scope.hpp"
 #include "kr/router.hpp"
 
 namespace kr {
@@ -50,6 +51,8 @@ struct StaticItem {
     int keepout_index = -1;        // index into Board::keepouts (-1 if not from a keepout)
     int cutout_index = -1;         // index into Board::cutouts or inner boundary loop (-1 if none)
     int pad_clearance_index = -1;  // index into Board::pad_clearances (-1 if none)
+    double via_radius = 0;         // copper radius of a fixed drill for rule area tests
+    int drill_first = -1, drill_last = -1;  // full drill span even for an item indexed on one layer
 };
 
 inline DruItemType static_item_dru_type(StaticItem::Kind kind, bool multilayer, bool is_fixed_via,
@@ -383,6 +386,8 @@ struct PolicyContext {
     std::vector<double> net_max_dru_clearance;  // per-net upper bound including pairwise DRU rules
     double netless_max_dru_clearance = 0.0;
     double global_max_dru_clearance = 0.0;
+    double custom_hole_bound = 0.0;  // search distance only, including the static margin
+    std::vector<DruRuleEngine::AreaPadHole> area_pad_holes;
     bool has_layer_width_variation = false;
     // Compact O(1) pairwise lookup tables (populated when nn <= kMaxPairTableNets).
     static constexpr int kMaxPairTableNets = 2048;
@@ -640,8 +645,6 @@ struct PolicyContext {
     bool check_dru_via(int net, Vec2 pos, double diameter_um, double drill_um, int l_from, int l_to, ViaKind kind,
                        double margin_um, std::string* reason = nullptr) const;
     double dru_hole_clearance(int net, int layer, Vec2 pos, double base_hole_um, double margin_um) const;
-    double dru_hole_to_hole(int layer, Vec2 pos_a, Vec2 pos_b, bool same_net, double base_h2h_um,
-                            double margin_um) const;
 };
 
 // Reconstruct per-net disclosed escalation floors from a completed escalated RouteResult so

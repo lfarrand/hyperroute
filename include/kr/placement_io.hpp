@@ -229,6 +229,8 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb);
 
 // Copper primitives followed by the pad anchor, in board coordinates.
 std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& pad, const KiCadSExpr* node, bool& bounds_complete);
+// True for interior overlap of solid shapes. Edge contact alone does not count.
+bool shapes_strictly_overlap(const Shape& s, const Shape& t);
 PlacementBoard extract_placement_board_from_text(std::string_view pcb_text);
 
 // ---------------------------------------------------------------------------

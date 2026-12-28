@@ -3409,7 +3409,7 @@ Before placement, routing or an audit starts, HyperRoute compares each rule with
 | `hole_size` | no | `min` for routed via drills only | no |
 | `disallow` | no | tracks and vias by kind | tracks, vias by kind and zones |
 | `hole_clearance` | no | `min`, in full only at the holes of pads without a net | `min`, only with `--add-teardrops` |
-| `hole_to_hole` | no | `min`, in full for a condition that depends only on two equal or different nets. Each other rule only in part | no |
+| `hole_to_hole` | no | `min` for the full board, a rule area, or a comparison of two nets | no |
 | `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
 | `diff_pair_gap` | no | only in the differential pair stage of a plan | as the target gap of a channel without `coupled_gap_um` in the plan. This is not a check of the gap |
 | `courtyard_clearance` | `min` | no | `min` |
@@ -3424,7 +3424,7 @@ Six rows need more information:
 - A clearance rule gives a warning if the board has a track, via or copper graphic without a net. Check these objects in KiCad.
 - Routing stops on `assertion`, `zone_connection` and `fromTo()`. A thermal spoke count (`min_resolved_spokes`) is read but not enforced. The report names this limit.
 - KiCad 10 refuses a rule file with `assign_component_class`. HyperRoute warns about the assignment and continues with the other rules unless strict checking is on.
-- For `hole_to_hole`, [Conditions that the native board path reads](#conditions-that-the-native-board-path-reads) gives the conditions that have full effect. A rule that does not compare two nets has full effect only at the holes of pads without a net.
+- For `hole_to_hole`, see [Conditions that the native board path reads](#conditions-that-the-native-board-path-reads).
 - A `disallow` rule for `blind_via` also stops buried vias in routing. A rule that names only `buried_via` has no effect there.
 - The audit does not read the via type. A `disallow` rule for `blind_via`, `buried_via` or `micro_via` also gives findings for through vias. A rule for `through_via` also gives findings for the other types, if the board has them.
 
@@ -3489,6 +3489,18 @@ A pad without a net is different from each net, and it is equal to a different p
 HyperRoute does not apply a custom clearance rule to a track, a via or a copper graphic without a net, and it gives no message. KiCad applies the rule (item 374).
 
 A `clearance` or `hole_to_hole` rule can compare the nets of `A` and `B` with `A.Net != B.Net`, `A.NetName != B.NetName` or `==`.
+Without a condition, a `hole_to_hole` rule applies to all nets.
+With only `A.intersectsArea('Z')`, the grid router applies the rule if the copper of either via overlaps Z.
+Contact at the edge alone does not count. The rule also applies to two vias on one net.
+The distance is the gap between the drill walls.
+The router tests the common drill layers before it applies `!` to an area condition.
+For example, two through vias in Z on `F.Cu` do not match `!A.intersectsArea('Z')` on a four-layer board.
+
+For a pad with a round drill, the area test uses the copper outline and its offset from the drill.
+The router supports circular, oval, rectangular and rounded rectangular pads.
+It reports partial support for an area rule if a pad has a slot, custom copper, a chamfer or a different shape on each layer.
+It also reports partial support for trapezoidal pads.
+
 For a `hole_to_hole` rule on the full board, HyperRoute applies the same-net distance to two holes of one net, and the larger different-net distance to the holes of two nets.
 The condition can also have a type term that gives the same result for a via and a pad, such as `A.Net != B.Net && A.Type == 'Via'`.
 A rule that compares two nets and also has a net name, a net class, an area or a term for only one type of hole has no effect on the route.

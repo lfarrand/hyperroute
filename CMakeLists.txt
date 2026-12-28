@@ -52,6 +52,7 @@ add_library(kr_core STATIC
   src/kicad_pcb.cpp
   src/schematic_writer.cpp
   src/dru_rules.cpp
+  src/hole_spacing_scope.cpp
   src/operating_power.cpp
   src/placement_io.cpp
   src/placement_rules.cpp
