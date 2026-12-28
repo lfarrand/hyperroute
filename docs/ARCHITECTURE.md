@@ -3021,6 +3021,15 @@ The coordinator keeps the seed and the key outside the packet. Two independent f
 their separate SHA-256 receipts are necessary for the report. The archive command gives
 no scores if Lee cannot get a second reviewer.
 
+||||||| 930db4da9
+### Manual TopoR Lite comparison
+
+`tools/topor_lite_adapter.py` (item 505) gives both routers copies of one KiCad export and the
+same project rules. It records the operator's choices and checks the input and session hashes.
+`tools/kicad_roundtrip.py` imports both sessions twice with KiCad 10.0.9.
+`tools/connectivity_score.py` checks the pad groups. Each new DRC error fails the result.
+The [procedure](../bench/sweeps/2026-12-28_item505-topor-lite/README.md) excludes manual times.
+
 ### Review record
 
 `tools/review_record.py` (plan item 277) joins the files of one round trip for a person who must approve
