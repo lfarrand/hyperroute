@@ -198,6 +198,7 @@ add_library(kr_core STATIC
   src/router.cpp
   src/router_session_daemon.cpp
   src/router_grid.cpp
+  src/estimate.cpp
   src/global_router.cpp
   src/rnd_tree.cpp
   src/page_alloc.cpp

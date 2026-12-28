@@ -61,6 +61,45 @@ their expansions add up to the report's total (tested, and checked again on thes
 every count here is the same for any thread count (tested). Wall times are for 2 threads on this
 VM. No routing changed, so this measurement has no record in the benchmark history.
 
+## Pre-run resource estimates (item 123)
+
+`estimate_route_resources` takes the board after project rules and the same `RouterOptions`
+as the route. It plans the nets and uses the router's grid calculation, including automatic
+pitch, pad alignment and the cell limit. It stops before the cell arrays, stamps and search.
+The connection count is the router's count of on-board tree edges or fan-outs. KiCad counts
+fewer on five boards. No routing time, expansion count or other result is an input.
+
+[The 29-board calibration](../bench/sweeps/2026-12-28_item123-estimate/README.md) uses
+`pc/0038` and `krt-boards/0032` at `7684f17`. Both ran on StudyPC under WSL2 with
+ordinary pages, 16 requested threads and the PC in use. These are sample ranges for planning.
+Their seconds cannot establish a speed change. The targets are process wall seconds and
+the largest recorded phase peak working set in MiB. This second quantity can miss a later
+peak. Item 292 still needs the full process peaks, large boards and scaled video tests.
+
+Run `python3 tools/fit_estimate.py` to refit both targets. For each, fit log(target) by
+least squares against a constant, log(1 + connections/16) and log(1 + cells/100000).
+Exponentiate the fitted value for the point estimate. Add the second lowest and second
+highest log residuals before exponentiating for the limits, rounding each residual outwards
+to 0.001. The table gives both sets of coefficients. The check is on the fitting sample.
+It includes 27/29 wall times and 27/29 recorded memory peaks. The time misses are
+`multichannel_mixer-unrouted` and `fb_t2q_fresh`. The peak misses are `flat_hierarchy`
+and `haasoscope_pro_max_test`. Do not use the limits to admit or reject a job.
+
+The observed ranges are 80,802 to 16,274,180 cells, 2 to 10 layers and 0 to 1,458
+connections. A value outside those limits, a fixed pitch, extra replicas, large pages,
+disabling escape planning, a changed scratch budget or an explicit thread count other than 16
+sets the out-of-domain flag. The default thread setting uses the StudyPC reference.
+A board without connections also has low confidence.
+
+The input table records one call per board on StudyPC (MSVC Release, PC in use).
+Export with KiCad 10.0.9 `pcbnew` and `tools/kicad_roundtrip.py`'s `prepare`, apply
+`project_rules`, read the DSN, then time only the library call with a steady clock.
+The Windows exports have different DSN hashes from the WSL2 records. All grid dimensions
+match the grid table at `057199bc2` and all connection counts match the
+[item 94 ledger](../bench/sweeps/2026-12-19_item94-escape-lanes/results.json).
+The library check excludes CLI startup and parsing. Check end-to-end time separately
+in an exclusive PC slot when the CLI is connected.
+
 ## The three questions
 
 **Which phase dominates on coldfire and on video?** Negotiation, on both, but only about half:

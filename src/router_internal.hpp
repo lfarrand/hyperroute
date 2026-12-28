@@ -534,6 +534,8 @@ public:
     GridRouter(const GridRouter&) = delete;
     GridRouter& operator=(const GridRouter&) = delete;
     ~GridRouter();  // router_speculate.cpp: stops the crew of plan item 13
+    // Stop before allocating cell storage. Returns the same on-board counts as setup.
+    void estimate_dimensions(RouteResult& res);
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
@@ -1700,6 +1702,7 @@ private:
     void plan_fanout(int net, NetPlan& p) const;
 
     void choose_grid(RouteResult& res);
+    void choose_grid_dimensions(RouteResult& res);
     void init_net_disks(NetPlan& p);
 
     // Offset (mod g) that puts the most routable pad centres on grid points.

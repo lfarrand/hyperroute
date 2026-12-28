@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_test_macros.hpp>
+
+#include <chrono>
+#include <limits>
+#include <locale>
+#include <stdexcept>
+
+#include "fixtures.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/estimate.hpp"
+#include "kr/router.hpp"
+#include "route_checks.hpp"
+
+namespace {
+
+kr::Board sample() {
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 15000, 5000}};
+    spec.nets = {{"track", {"A-1", "B-1"}}};
+    return kr::read_dsn(krtest::make_dsn(spec));
+}
+
+struct Comma : std::numpunct<char> {
+    char do_decimal_point() const override { return ','; }
+};
+
+}  // namespace
+
+TEST_CASE("Estimate uses the routing grid and does not change the input", "[estimate]") {
+    const auto board = sample();
+    kr::RouterOptions options;
+    options.threads = 16;
+    for (const double pitch : {0.0, 127.0}) {
+        options.grid_um = pitch;
+        const auto e = kr::estimate_route_resources(board, options);
+        const auto route = kr::route_board(board, options);
+        REQUIRE(krtest::copper_connected(board, route, 0));
+        REQUIRE(kr::verify_routes(board, route, options).empty());
+        REQUIRE(e.connections == 1);
+        REQUIRE(e.connections == route.connections);
+        REQUIRE(e.cols == route.grid_nx);
+        REQUIRE(e.rows == route.grid_ny);
+        REQUIRE(e.grid_um == route.grid_um);
+        REQUIRE(e.layers == 2);
+        REQUIRE(e.cells == 2LL * e.cols * e.rows);
+        REQUIRE(e.seconds.low > 0);
+        REQUIRE(e.seconds.low < e.seconds.point);
+        REQUIRE(e.seconds.point < e.seconds.high);
+        REQUIRE(e.peak_mib.low > 0);
+        REQUIRE(e.peak_mib.low < e.peak_mib.point);
+        REQUIRE(e.peak_mib.point < e.peak_mib.high);
+        REQUIRE(kr::estimate_json(e) == kr::estimate_json(kr::estimate_route_resources(board, options)));
+    }
+}
+
+TEST_CASE("Estimate recognizes the StudyPC defaults and checks both fitted models", "[estimate]") {
+    auto board = sample();
+    board.boundaries = {{{0, 0}, {40000, 0}, {40000, 40000}, {0, 40000}}};
+    kr::RouterOptions options;
+    const auto e = kr::estimate_route_resources(board, options);
+    REQUIRE_FALSE(e.out_of_domain);
+    REQUIRE_FALSE(e.low_confidence);
+    options.threads = 16;
+    REQUIRE(kr::estimate_json(kr::estimate_route_resources(board, options)) == kr::estimate_json(e));
+    options.escape_planner = false;
+    REQUIRE(kr::estimate_route_resources(board, options).out_of_domain);
+    options.escape_planner = true;
+    options.threads = 1;
+    REQUIRE(kr::estimate_route_resources(board, options).out_of_domain);
+
+    // Same input features as qfn_underpad_coupling in krt-boards/0032.
+    kr::Board empty;
+    empty.layers.resize(2);
+    empty.boundaries = {{{0, 0}, {19600, 0}, {19600, 19600}, {0, 19600}}};
+    options.grid_um = 100;
+    const auto zero = kr::estimate_route_resources(empty, options);
+    REQUIRE(zero.cells == 80802);
+    REQUIRE(zero.connections == 0);
+    const auto json = kr::estimate_json(zero);
+    REQUIRE(json.find(R"("peak_mib":{"low":18.269967,"point":35.383958,"high":76.192159})") != std::string::npos);
+    REQUIRE(json.find(R"("seconds":{"low":0.006469,"point":0.026791,"high":0.277016})") != std::string::npos);
+}
+
+TEST_CASE("Estimate stops before large grid allocation", "[estimate]") {
+    auto board = sample();
+    board.boundaries = {{{0, 0}, {10000000, 0}, {10000000, 10000000}, {0, 10000000}}};
+    kr::RouterOptions options;
+    options.grid_um = 1;
+    options.max_cells = 1000000000;
+    const auto start = std::chrono::steady_clock::now();
+    const auto e = kr::estimate_route_resources(board, options);
+    REQUIRE(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
+    REQUIRE(e.cells > 900000000);
+    REQUIRE(e.cells <= 1000000000);
+    REQUIRE(e.out_of_domain);
+    REQUIRE(e.low_confidence);
+    REQUIRE(kr::estimate_text(e).find("outside fitted domain") != std::string::npos);
+}
+
+TEST_CASE("Estimate handles tiny boards and invalid options", "[estimate]") {
+    kr::Board board;
+    kr::RouterOptions options;
+    REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+    board.layers.resize(2);
+    REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+    board.boundaries = {{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
+    const auto e = kr::estimate_route_resources(board, options);
+    REQUIRE(e.cells == 72);
+    REQUIRE(e.connections == 0);
+    REQUIRE(e.low_confidence);
+    REQUIRE(e.out_of_domain);
+    for (const double bad : {-1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        options.grid_um = bad;
+        REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+        options.grid_um = 0;
+        options.max_cells = bad;
+        REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+        options.max_cells = 72;
+    }
+    options.grid_um = std::numeric_limits<double>::min();
+    REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+    options.grid_um = 0;
+    options.max_cells = 71;
+    REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+}
+
+TEST_CASE("Estimate output has stable decimals and names the fit records", "[estimate]") {
+    kr::RouteResourceEstimate e{300, 200, 2, 120000, 10, 125.25, {1, 2, 3}, {-0.0, 1, 2}, false, false};
+    const auto old = std::locale::global(std::locale(std::locale::classic(), new Comma));
+    const auto json = kr::estimate_json(e);
+    const auto text = kr::estimate_text(e);
+    std::locale::global(old);
+    REQUIRE(json == R"({"cols":300,"rows":200,"layers":2,"cells":120000,"connections":10,"grid_um":125.250000,)"
+                    R"("peak_mib":{"low":1.000000,"point":2.000000,"high":3.000000},)"
+                    R"("seconds":{"low":0.000000,"point":1.000000,"high":2.000000},"machine":"StudyPC",)"
+                    R"("out_of_domain":false,"low_confidence":false,"records":["pc/0038","krt-boards/0032"]})");
+    REQUIRE(text.find("125.250000") != std::string::npos);
+    REQUIRE(text.find("-0.000000") == std::string::npos);
+    REQUIRE(text.find("pc/0038, krt-boards/0032") != std::string::npos);
+    e.seconds.high = std::numeric_limits<double>::infinity();
+    REQUIRE_THROWS_AS(kr::estimate_json(e), std::invalid_argument);
+}

@@ -142,6 +142,7 @@ add_executable(kr_tests
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
+  test_estimate.cpp
   test_profile.cpp
   test_incremental.cpp
   test_astar_heap.cpp
@@ -434,6 +435,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_live_scene PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 25)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_fit_estimate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fit_estimate.py)
   add_test(NAME python_complex_dru_dsn COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_complex_dru_dsn.py)
   add_test(NAME python_kicad11_differences COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kicad11_differences.py)
   add_test(NAME python_external_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_external_bench.py)
