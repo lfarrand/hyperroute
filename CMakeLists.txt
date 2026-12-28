@@ -35,6 +35,7 @@ add_library(kr_core STATIC
   src/free_angle_window.cpp
   src/conflict_path_preview.cpp
   src/complete_draft_preview.cpp
+  src/drc_refill_repair.cpp
   src/board.cpp
   src/board_input.cpp
   src/cross_format.cpp
@@ -466,6 +467,9 @@ if(KR_PERSISTENT_RT)
   add_custom_target(kr_ray_shader DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/persistent.spv")
   add_dependencies(kr_core kr_ray_shader)
 endif()
+
+add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
+target_link_libraries(kr_drc_refill_repair PRIVATE kr_core)
 
 add_executable(hyperroute src/main.cpp)
 target_link_libraries(hyperroute PRIVATE kr_core)

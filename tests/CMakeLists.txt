@@ -5,6 +5,7 @@ add_executable(kr_tests
   test_free_angle_window.cpp
   test_conflict_path_preview.cpp
   test_complete_draft_preview.cpp
+  test_drc_refill_repair.cpp
   test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
@@ -320,6 +321,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
     "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 205: choose between a control and a bypass trial after a refill (KiCad is replaced by a stub).
+  add_test(NAME python_drc_refill_repair COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_drc_refill_repair.py)
   add_test(NAME python_bypass_refill COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bypass_refill.py)
   add_test(NAME python_paired_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_paired_bench.py)
   add_test(NAME python_variant_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_variant_matrix.py)
