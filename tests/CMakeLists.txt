@@ -238,6 +238,7 @@ add_executable(kr_tests
   test_board_search.cpp
   test_studio_render.cpp
   test_scene_asset_cache.cpp
+  test_step_mesh_solder.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
