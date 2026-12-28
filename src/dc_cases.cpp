@@ -1174,12 +1174,36 @@ DcCaseReports simulate_dc_cases(
     Value root;
     std::string error;
     if (!detail::StrictJsonParser(input).parse(root, error)) throw std::invalid_argument(error);
-    fields(root, {"schema_version", "grid_pitch_um", "thresholds_a_mm", "via_wall_um", "ambient_c", "cases"});
+    fields(root, {"schema_version", "grid_pitch_um", "thresholds_a_mm", "via_wall_um", "ambient_c", "cases",
+                  "audit_pth", "strict_via_current", "copper_filled_vias"});
     if (get(root, "schema_version", Kind::Number).num_val != 1)
         throw std::invalid_argument("expected schema_version 1");
     ThermalDcOptions opt;
     opt.compute_bottlenecks = false;
     opt.named_dc_case = true;
+    const bool strict = root.obj_val.contains("strict_via_current") &&
+                        get(root, "strict_via_current", Kind::Bool).bool_val;
+    const bool audit_pth = root.obj_val.contains("audit_pth") && get(root, "audit_pth", Kind::Bool).bool_val;
+    opt.audit_pth = audit_pth || strict;
+    bool strict_failed = false;
+    std::vector<std::size_t> filled;
+    if (root.obj_val.contains("copper_filled_vias")) {
+        std::set<std::string> ids;
+        for (const auto& value : get(root, "copper_filled_vias", Kind::Array).arr_val) {
+            if (value.kind != Kind::String || !ids.insert(identifier(value.str_val)).second)
+                throw std::invalid_argument("Expected unique via IDs in copper_filled_vias.");
+        }
+        std::set<std::string> found;
+        for (std::size_t i = 0; i < board.vias.size(); ++i) {
+            const auto& via = board.vias[i];
+            const auto id = via.id.empty() ? "via_" + std::to_string(i) : via.id;
+            if (!ids.contains(id)) continue;
+            if (!found.insert(id).second) throw std::invalid_argument("The via ID is ambiguous.");
+            filled.push_back(i);
+        }
+        if (filled.size() != ids.size())
+            throw std::invalid_argument("Each copper fill ID must identify one via.");
+    }
     if (root.obj_val.contains("grid_pitch_um"))
         opt.cell_size_um = get(root, "grid_pitch_um", Kind::Number).num_val;
     std::optional<double> root_via_wall_um;
@@ -1242,8 +1266,17 @@ DcCaseReports simulate_dc_cases(
                 continue;
             }
             auto copy = board;
-            const auto parsed = set_terminals(
+            auto parsed = set_terminals(
                 copy, c, name, opt.cell_size_um, root_via_wall_um, root_ambient_c, has_cache);
+            parsed.vmin_spec.audit_pth = opt.audit_pth;
+            parsed.vmin_spec.strict_via_current = strict;
+            for (const auto i : filled) {
+                auto& via = copy.vias[i];
+                if (via.plating_um <= 0.0) via.plating_um = copy.materials.via_plating_um;
+                via.filled = true;
+                via.bore_fill_sigma_s_m = copy.materials.copper_sigma_20c_s_m;
+                via.bore_fill_k_w_mk = copy.materials.copper_k_w_mk;
+            }
             const auto current_checks = check_current_limits(c, parsed.vmin_spec);
             std::vector<std::string> checked_nets{parsed.vmin_spec.net};
             if (parsed.vmin_spec.include_return_drop && !parsed.vmin_spec.return_net.empty()) {
@@ -1283,6 +1316,12 @@ DcCaseReports simulate_dc_cases(
             const auto via_currents =
                 vmin_res ? vmin_res->via_currents
                          : std::vector{check_via_currents(copy.stackup, result.dc_results.at(0))};
+            if (strict) {
+                const bool pass = std::all_of(via_currents.begin(), via_currents.end(),
+                                              [](const auto& v) { return v.passed(); });
+                strict_failed |= !pass;
+                json << "\"strict_via_current_passed\":" << (pass ? "true" : "false") << ',';
+            }
             report_case(copy, result, limits, name, current_checks,
                         vmin_res ? &(*vmin_res) : nullptr, via_currents,
                         zone_fill_check, json, html ? &page : nullptr);
@@ -1294,6 +1333,6 @@ DcCaseReports simulate_dc_cases(
     }
     json << "]}\n";
     if (html) page << "</html>\n";
-    return {json.str(), page.str(), std::move(warnings)};
+    return {json.str(), page.str(), std::move(warnings), strict_failed};
 }
 }  // namespace kr

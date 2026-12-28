@@ -380,6 +380,22 @@ post-export narrow-gap recovery for sub-grid signal corridors. Trials with pours
 used more vias, closed `/X_IRQ` on `video` with zero signal opens, and added zero
 KiCad DRC errors. Check open power connections after refill.
 
+For `--dc-cases`, put these optional fields in the root JSON object.
+
+- Set `audit_pth` to true to include plated component holes in `via_currents`.
+  The solver uses the largest current between adjacent layers. It charges the
+  full current to the wall if a lead shares the load. The result depends on the
+  terminal model. A fixed voltage on both faces can give zero barrel current.
+- Set `strict_via_current` to true to include these holes and check each barrel.
+  The check includes the return when the case uses the return voltage drop.
+  If a current exceeds its limit or has no assessment, `strict_via_current_passed`
+  and the applicable `vmin_signoff.passed` are false. The program writes all cases
+  before it exits with code 4. Without this option, the exit codes stay the same.
+- Set `copper_filled_vias` to an array of unique via IDs. Use the UUID or
+  `via_N` for index N from zero if the via has no UUID. The model uses a solid
+  copper disk of the drill diameter for conduction and current capacity.
+  Do not list capped vias or resin fills as copper fills.
+
 To check a power run against the same design, compare the two copies and inspect
 the refill report for isolated pads and starved thermal reliefs. For example, after
 the sample run and the power command above, use the following commands.
@@ -699,6 +715,8 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--power-stage-pours` | off | Synthesize priority-nested switching power-stage polygon bridges (`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0) and linked parallel output zones with a deterministic multi-via transfer cluster at the inductor terminal pad. Default routes do not change when this option is off. |
 | `--plane SPEC` | | Explicit plane assignment `NET:LAYER` (repeatable or comma-separated, e.g. `GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu`). Works standalone on 2+ layer boards or as overrides on top of `--auto-planes`. |
 | `--plane-share UM` | 0 | Hierarchical 3-level leader/follower plane-via sharing radius in µm (0 = dedicated via per off-layer pad): leaders spaced `>= 2.4 R` drop dedicated vias, nearby followers within `R` may share a leader or existing stitching via when cheaper, and high-current or large thermal pads keep dedicated vias. |
+| `--relax-thermal-gap` | off | For a starved outer pad, first try 80% and 65% of the thermal gap at full spoke width. Keep the clearance to other nets and holes. If necessary, use the usual smaller spokes or a solid connection. |
+| `--current-plane LAYER` | off | Name a continuous copper plane next to a trace. Repeat for more planes. Supply `--pcb-in` and a current demand. The IPC-2152 estimate uses the nearest adjacent plane with known copper and dielectric thickness. It assumes still air and continuous copper. The stackup cannot verify plane coverage. Check the actual temperature before use. |
 | `--plane-solid-nets NAMES` | | Comma-separated (or `@FILE`, repeatable) net names emitted with solid pad connections (`(connect_pads yes ...)`) instead of thermal relief spokes. |
 | `--net-current SPEC` | | Declare continuous current for a net (repeatable, e.g. `+5V:3.0A` or `+12V:5.0A@20C`). Enforces IPC-2152 per-layer copper-weight track width (with SES ceiling rounding) on trace-routed nets and current-aware multi-via taps on plane-served nets, recording `current_sizing` in `--report`. |
 | `--currents-file FILE` | | JSON file mapping nets or connections to continuous currents (and optional `temp_rise_c` / `ambient_temp_c` overrides). CLI `--net-current` flags combine with or override file entries. |

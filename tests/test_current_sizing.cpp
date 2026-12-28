@@ -746,3 +746,29 @@ TEST_CASE("current_sizing item93: edge cases for adjacent-plane stackup and widt
     const BranchWidthStep e3 = compute_layer_width_steps("PWR", 2.0, st, {{"F.Cu", true}}, -10.0, -10.0, cfg, -1.0);
     CHECK_FALSE(e3.resolved);
 }
+
+TEST_CASE("Only a declared adjacent plane can reduce the trace width", "[current_sizing][item533]") {
+    auto st = make_mixed_weight_pcb(0.035, 0.035, 0.035, 0.035).stackup;
+    CurrentSizingConfig cfg;
+    auto size = [&] { return required_width_for_layer_um(3.0, st, "F.Cu", true, cfg); };
+    const auto base = size();
+    REQUIRE(base.resolved);
+    cfg.use_current_planes({"In2.Cu"});
+    CHECK(size().width_um == base.width_um);
+    cfg.use_current_planes({"In1.Cu", "In2.Cu"});
+    const auto cooled = size();
+    REQUIRE(cooled.resolved);
+    CHECK(cooled.width_um < base.width_um);
+    CHECK(cooled.assumptions.adjacent_plane_distance_um == Approx(150));
+    CHECK(cooled.assumptions.adjacent_plane_layer == "In1.Cu");
+    bool warning = false;
+    for (const auto& note : cooled.assumptions.notes)
+        if (note.find("Estimate only") != std::string::npos) warning = true;
+    CHECK(warning);
+    CHECK(ampacity_for_layer_a(cooled.width_um, st, "F.Cu", true, cfg).current_a == Approx(3.0));
+    st.copper_layers.at(1).thickness_um.reset();
+    CHECK(size().width_um == base.width_um);
+    st.copper_layers.at(1).thickness_um = 35;
+    st.dielectrics.at(0).thickness_um.reset();
+    CHECK(size().width_um == base.width_um);
+}

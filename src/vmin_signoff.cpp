@@ -649,6 +649,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     dc_opt.cell_size_um = spec.grid_pitch_um;
     dc_opt.compute_bottlenecks = false;
     dc_opt.named_dc_case = true;
+    dc_opt.audit_pth = spec.audit_pth || spec.strict_via_current;
 
     ThermalDcReport local_report;
     DcNetSolveResult local_dc;
@@ -662,6 +663,10 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
             return res;
         }
         supply_dc = &precomputed_supply_report->dc_results.front();
+        if (dc_opt.audit_pth && !supply_dc->pth_audited) {
+            res.error = "The supply result does not include a PTH audit.";
+            return res;
+        }
         if (!precomputed_supply_report->thermal_result.cell_temp_c.empty()) {
             supply_temp_grid = &precomputed_supply_report->thermal_result.cell_temp_c;
             max_solved_temp_c = precomputed_supply_report->max_temp_c;
@@ -1474,6 +1479,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
 
                 ViaBarrelSpec vspec;
                 vspec.drill_um = sv.drill_um;
+                vspec.copper_filled = sv.copper_filled;
                 vspec.plating_thickness_um = sv.plating_um;
                 vspec.barrel_span_length_um = stackup_via_span_um(work.stackup, sv.top_layer, sv.bot_layer);
                 vspec.span_source = ThicknessSource::Stackup;
@@ -1528,7 +1534,10 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
 
     add_pin_voltage_findings(res);
     res.ok = true;
-    res.passed = (res.vmin_failures == 0 &&
+    const bool barrels_ok = !spec.strict_via_current ||
+        std::all_of(res.via_currents.begin(), res.via_currents.end(),
+                    [](const ViaCurrentReport& report) { return report.passed(); });
+    res.passed = (barrels_ok && res.vmin_failures == 0 &&
                   pin_voltages_passed(res.pin_voltage_checks) &&
                   res.kelvin_sense_failures == 0 &&
                   res.power_track_failures == 0 &&

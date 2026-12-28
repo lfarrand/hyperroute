@@ -212,6 +212,8 @@ struct RouterOptions {
     // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
     // default routing stays 100% byte-identical.
     bool auto_planes = false;
+    bool relax_thermal_gap = false;
+    std::vector<std::string> current_planes;  // Continuous planes that can cool adjacent traces.
     bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
     std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
     bool allow_split_planes = true;

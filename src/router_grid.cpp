@@ -449,6 +449,7 @@ void GridRouter::apply_current_sizing() {
         }
 
         CurrentSizingConfig cfg;
+        cfg.use_current_planes(raw_opt_.current_planes);
         cfg.delta_t_c = entry.temp_rise_c;
         cfg.ambient_temp_c = entry.ambient_temp_c;
 
@@ -465,6 +466,8 @@ void GridRouter::apply_current_sizing() {
             const std::string& lname = work_.layers[static_cast<std::size_t>(l)].name;
             const LayerCopperThickness lt = resolve_layer_copper_thickness_um(stackup, lname, is_outer);
             const TraceSizingResult tsr = required_width_for_layer_um(dem.current_a, stackup, lname, is_outer, cfg);
+            if (!tsr.assumptions.plane_coupling_note.empty())
+                current_sizing_notes_.push_back(wn.name + " (" + lname + "): " + tsr.assumptions.plane_coupling_note);
             if (!tsr.resolved) {
                 all_resolved = false;
                 if (fail_reason.empty()) fail_reason = "layer '" + lname + "': " + tsr.unresolved_reason;
@@ -1298,6 +1301,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                 e.ampacity_margin = 0.0;
 
                 CurrentSizingConfig cfg;
+                cfg.use_current_planes(raw_opt_.current_planes);
                 cfg.delta_t_c = e.temp_rise_c;
                 cfg.ambient_temp_c = e.ambient_temp_c;
                 const std::vector<RoutedWire> surv_wires = collect_surviving_wires(ni);

@@ -1230,6 +1230,7 @@ DcNetSolveResult solve_dc_net_impl(
     std::vector<double>* warm_active_v) {
     DcNetSolveResult res;
     res.net = std::string(net_name);
+    res.pth_audited = opt.audit_pth;
     res.disclaimer = kThermalDcDisclaimer;
     res.assumptions = make_assumptions(board, grid, opt);
 
@@ -1467,6 +1468,10 @@ DcNetSolveResult solve_dc_net_impl(
         res.vias.push_back({
             via.id.empty() ? ("via_" + std::to_string(vi)) : via.id,
             via.pos_um, via.drill_um, via.diameter_um, plating, lo, hi, 0.0, 0.0, 0.0});
+        // A cap or a resin fill does not give the barrel more copper.
+        res.vias.back().copper_filled = via.filled &&
+            via.bore_fill_sigma_s_m == board.materials.copper_sigma_20c_s_m &&
+            via.bore_fill_k_w_mk == board.materials.copper_k_w_mk;
         if (!is_finite_pos(via.drill_um)) continue;
         double area_mm2 = 0.0;
         if (opt.model_via_kind_and_fill || via.filled || via.bore_fill_sigma_s_m > 0.0) {
@@ -1492,7 +1497,15 @@ DcNetSolveResult solve_dc_net_impl(
                                              ? pad.soldered_lead_conductance_s
                                              : opt.pth_soldered_lead_conductance_s)
                                       : 0.0;
-            add_barrel_edges(pad.center_um, area_mm2, lead_g, pad.top_layer, pad.bot_layer, -1);
+            int idx = -1;
+            if (opt.audit_pth) {
+                idx = static_cast<int>(res.vias.size());
+                // Charge all current to the wall, even if a lead shares the load.
+                res.vias.push_back({pad.ref + "." + pad.pin, pad.center_um, pad.drill_um,
+                                    pad.drill_um, plating, pad.top_layer, pad.bot_layer});
+                res.vias.back().pth = true;
+            }
+            add_barrel_edges(pad.center_um, area_mm2, lead_g, pad.top_layer, pad.bot_layer, idx);
         }
     };
     if (any_multi_pad) {

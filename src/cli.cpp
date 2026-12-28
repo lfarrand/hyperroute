@@ -228,6 +228,8 @@ Options:
                          e.g. GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu); overrides --auto-planes
   --plane-share UM       hierarchical 3-level leader/follower plane-via sharing radius in
                          micrometres (default 0 = dedicated via per pad)
+  --relax-thermal-gap    try a smaller gap at full spoke width on outer pads first
+  --current-plane LAYER  assume a continuous plane next to a trace for current sizing (repeatable)
   --plane-solid-nets NAMES  comma-separated (or @FILE, repeatable) net names emitted with solid
                          pad connections (connect_pads yes) instead of thermal relief spokes
   --net-current SPEC     declare continuous current for a net (repeatable, e.g. +5V:3.0A or
@@ -3029,6 +3031,10 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
+        if (result.strict_current_failed) {
+            err << "error: A barrel current exceeds its limit or has no assessment.\n";
+            return kExitSimulationFailed;
+        }
     } catch (const UnsupportedSupplyMemory& e) {
         const char* code = "supply.unsupported_memory";
         err << "error: " << mode << ": " << code << ": " << e.what() << '\n';
@@ -4323,6 +4329,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--plane-share") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.plane_share_um = v;
+            continue;
+        }
+        if (a == "--relax-thermal-gap") {
+            opt.relax_thermal_gap = true;
+            continue;
+        }
+        if (a == "--current-plane") {
+            if (i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --current-plane needs a copper layer name.\n";
+                return kExitUsage;
+            }
+            opt.current_planes.push_back(args[++i]);
             continue;
         }
         if (a == "--plane-solid-nets") {
@@ -8725,12 +8743,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
 
+    if (!opt.current_planes.empty() && (pcb_in.empty() || opt.net_currents.empty())) {
+        err << "error: --current-plane needs --pcb-in and a current demand.\n";
+        return kExitUsage;
+    }
     std::optional<KiCadPcb> pcb_in_doc;
     std::optional<detail::SurfaceRouting> surface;
     if (!pcb_in.empty()) {
         try {
             pcb_in_doc = read_board(pcb_in);
             opt.stackup = pcb_in_doc->stackup;
+            for (const auto& layer : opt.current_planes) {
+                if (!opt.stackup->find_copper(layer)) {
+                    err << "error: The stackup has no copper layer " << layer << ".\n";
+                    return kExitUsage;
+                }
+            }
             opt.layer_copper_thickness_um = extract_stackup_copper_thickness_um(pcb_in_doc->stackup);
             // Also register user layer aliases (e.g. "Top_layer" -> F.Cu thickness) so DSNs
             // exported with user-renamed layers still resolve stackup copper thickness.
