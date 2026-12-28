@@ -278,6 +278,7 @@ add_library(kr_core STATIC
   src/gui_options.cpp
   src/gui_quick_view.cpp
   src/gui_theme.cpp
+  src/gui_theme_custom.cpp
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
 file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
