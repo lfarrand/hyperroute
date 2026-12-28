@@ -65,6 +65,47 @@ inline uint32_t box_octile_units(int x, int y, int x0, int y0, int x1, int y1) {
     return h >= kMaxUnits ? (kNoCost - 1) : static_cast<uint32_t>(h);
 }
 
+// Clamp step units so that ch <= cd, cv <= cd, and cd <= ch + cv hold for every 8-way step.
+inline void clamp_aniso_units(uint32_t& ch, uint32_t& cv, uint32_t& cd) {
+    cd = std::min(cd, add_cost(ch, cv));
+    ch = std::min(ch, cd);
+    cv = std::min(cv, cd);
+}
+
+// Exact integer anisotropic octile distance, in units, from (x, y) to [x0..x1] x [y0..y1].
+// Callers must pass step units normalized by clamp_aniso_units(ch, cv, cd).
+// Saturated at kNoCost - 1 so it never equals kNoCost and never overflows 32 bits.
+inline uint32_t aniso_box_octile_units(int x, int y, int x0, int y0, int x1, int y1, uint32_t ch, uint32_t cv,
+                                       uint32_t cd) {
+    const uint64_t dx = static_cast<uint64_t>(x < x0 ? static_cast<int64_t>(x0) - x
+                                                     : (x > x1 ? static_cast<int64_t>(x) - x1 : 0));
+    const uint64_t dy = static_cast<uint64_t>(y < y0 ? static_cast<int64_t>(y0) - y
+                                                     : (y > y1 ? static_cast<int64_t>(y) - y1 : 0));
+    const bool x_long = dx >= dy;
+    const uint64_t straight = x_long ? (dx - dy) : (dy - dx);
+    const uint64_t diag = x_long ? dy : dx;
+    const uint64_t s_unit = x_long ? ch : cv;
+    constexpr uint64_t kMaxUnits = static_cast<uint64_t>(kNoCost - 1);
+    if ((s_unit > 0 && straight > kMaxUnits / s_unit) || (cd > 0 && diag > kMaxUnits / cd)) return kNoCost - 1;
+    const uint64_t h = straight * s_unit + diag * cd;
+    return h >= kMaxUnits ? (kNoCost - 1) : static_cast<uint32_t>(h);
+}
+
+// Exact integer Chebyshev distance, in units, from (x, y) to [x0..x1] x [y0..y1].
+// Saturated at kNoCost - 1 so it never equals kNoCost and never overflows 32 bits.
+inline uint32_t box_chebyshev_units(int x, int y, int x0, int y0, int x1, int y1, uint32_t unit_cost) {
+    const uint64_t dx = static_cast<uint64_t>(x < x0 ? static_cast<int64_t>(x0) - x
+                                                     : (x > x1 ? static_cast<int64_t>(x) - x1 : 0));
+    const uint64_t dy = static_cast<uint64_t>(y < y0 ? static_cast<int64_t>(y0) - y
+                                                     : (y > y1 ? static_cast<int64_t>(y) - y1 : 0));
+    const uint64_t mx = dx > dy ? dx : dy;
+    constexpr uint64_t kMaxUnits = static_cast<uint64_t>(kNoCost - 1);
+    if (unit_cost == 0) return 0u;
+    if (mx > kMaxUnits / unit_cost) return kNoCost - 1;
+    const uint64_t h = mx * unit_cost;
+    return h >= kMaxUnits ? (kNoCost - 1) : static_cast<uint32_t>(h);
+}
+
 // Lower bound, in units, for a cell that backward A* did not settle before stopping at key
 // `stop_f`. Saturated at kNoCost - 1 so an early stop never marks a cell unreachable.
 inline uint32_t unsettled_bound_units(uint32_t stop_f, uint32_t octile) {

@@ -1,0 +1,3894 @@
+{
+  "date": "2026-12-28",
+  "plan_item": 207,
+  "base_commit": "29207c0798c335591ca9136202fd8aab0cc4009b",
+  "compiler": "GCC 13.3.0 (-O3 -Werror -ffp-contract=off)",
+  "kicad_version": "10.0.9",
+  "page_mode": "ordinary",
+  "slot": "in use (functional and exact expansion counts only; no wall-clock speed claims)",
+  "parameters": {
+    "kHeurContractCoarseTrigger": 8192,
+    "kHeurContractCoarseMaxExp": 4096,
+    "kHeurContractFineTrigger": 32768
+  },
+  "step1_probe_6_boards": {
+    "1": {
+      "total": 3251017674,
+      "rep_par_com": 798840052,
+      "rep_par_disc": 76726047,
+      "bwd_hexp": 931102401,
+      "fwd_before_fine": 538640384,
+      "fwd_under_trig": 257438567,
+      "neg_no_heur": 931261390,
+      "boards": 6
+    },
+    "4": {
+      "total": 3995712320,
+      "rep_par_com": 798840052,
+      "rep_par_disc": 821420693,
+      "bwd_hexp": 1241741553,
+      "fwd_before_fine": 747307008,
+      "fwd_under_trig": 362656397,
+      "neg_no_heur": 931261390,
+      "boards": 6
+    },
+    "16": {
+      "total": 6348519237,
+      "rep_par_com": 798840052,
+      "rep_par_disc": 3174227610,
+      "bwd_hexp": 2159517177,
+      "fwd_before_fine": 1518731264,
+      "fwd_under_trig": 746771009,
+      "neg_no_heur": 931261390,
+      "boards": 6
+    }
+  },
+  "screen_8_boards": {
+    "haasoscope_pro_max_test": {
+      "base_372": {
+        "contract_nodes": 1273877881,
+        "via_checks": 156693814,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 1051418896,
+        "via_checks": 154326563,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 1067771646,
+        "via_checks": 159858354,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 1075043817,
+        "via_checks": 163185262,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 1027925659,
+        "via_checks": 169475726,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 1029842023,
+        "via_checks": 177301284,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 1035030498,
+        "via_checks": 179249536,
+        "ses_exact": true
+      }
+    },
+    "fb_t2q_pairs2": {
+      "base_372": {
+        "contract_nodes": 134530435,
+        "via_checks": 66962675,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 133533804,
+        "via_checks": 66505399,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 132227957,
+        "via_checks": 68095920,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 173769287,
+        "via_checks": 95603858,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 136067241,
+        "via_checks": 73474823,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 138563719,
+        "via_checks": 77131350,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 135997935,
+        "via_checks": 77320037,
+        "ses_exact": true
+      }
+    },
+    "fb_t2q_human": {
+      "base_372": {
+        "contract_nodes": 282145668,
+        "via_checks": 117773210,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 211982647,
+        "via_checks": 113486570,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 210469159,
+        "via_checks": 115511775,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 227209585,
+        "via_checks": 127390783,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 213833871,
+        "via_checks": 125174283,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 218527538,
+        "via_checks": 132485192,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 216381499,
+        "via_checks": 135644669,
+        "ses_exact": true
+      }
+    },
+    "orangecrab_ext_pll": {
+      "base_372": {
+        "contract_nodes": 706934237,
+        "via_checks": 125282626,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 513035210,
+        "via_checks": 124342642,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 620308628,
+        "via_checks": 143980595,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 730008370,
+        "via_checks": 167267018,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 443521826,
+        "via_checks": 131888544,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 434721772,
+        "via_checks": 139064504,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 475515857,
+        "via_checks": 156429029,
+        "ses_exact": true
+      }
+    },
+    "ulx3s": {
+      "base_372": {
+        "contract_nodes": 910368189,
+        "via_checks": 249492978,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 626616802,
+        "via_checks": 229984137,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 550050431,
+        "via_checks": 208663846,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 512589173,
+        "via_checks": 197843905,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 544443320,
+        "via_checks": 224242609,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 548944358,
+        "via_checks": 232081222,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 525955300,
+        "via_checks": 227063903,
+        "ses_exact": true
+      }
+    },
+    "glasgow_revC": {
+      "base_372": {
+        "contract_nodes": 239895420,
+        "via_checks": 64357963,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 204869712,
+        "via_checks": 64198319,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 209988089,
+        "via_checks": 67031912,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 213542949,
+        "via_checks": 69302674,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 196920470,
+        "via_checks": 68683874,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 198008098,
+        "via_checks": 70436416,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 197505759,
+        "via_checks": 74732025,
+        "ses_exact": true
+      }
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "base_372": {
+        "contract_nodes": 471408884,
+        "via_checks": 121584650,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 328857012,
+        "via_checks": 110574731,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 335399773,
+        "via_checks": 112890008,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 343676605,
+        "via_checks": 114694986,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 329395067,
+        "via_checks": 112652815,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 329138256,
+        "via_checks": 113745688,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 332353248,
+        "via_checks": 115174121,
+        "ses_exact": true
+      }
+    },
+    "video": {
+      "base_372": {
+        "contract_nodes": 1389445694,
+        "via_checks": 422490478,
+        "ses_exact": true
+      },
+      "c0_f32k": {
+        "contract_nodes": 1177354989,
+        "via_checks": 416358061,
+        "ses_exact": true
+      },
+      "c0_f16k": {
+        "contract_nodes": 1182134009,
+        "via_checks": 418930830,
+        "ses_exact": true
+      },
+      "c0_f8k": {
+        "contract_nodes": 1187774117,
+        "via_checks": 421645066,
+        "ses_exact": true
+      },
+      "cmax4k_c8k_f32k": {
+        "contract_nodes": 1171370553,
+        "via_checks": 420442382,
+        "ses_exact": true
+      },
+      "cmax8k_c8k_f32k": {
+        "contract_nodes": 1172531285,
+        "via_checks": 424886185,
+        "ses_exact": true
+      },
+      "cmax8k_c4k_f24k": {
+        "contract_nodes": 1174457691,
+        "via_checks": 427425274,
+        "ses_exact": true
+      }
+    }
+  },
+  "summary_29_boards": {
+    "boards": 29,
+    "connections": 7523,
+    "main_routed": 6729,
+    "straight_routed": 6785,
+    "main_forward_expansions": 5000294914,
+    "main_coarse_expansions": 932349465,
+    "main_total_search_cells": 5932644379,
+    "base_straight_4t_contract_nodes": 6069842854,
+    "new_straight_1t_contract_nodes": 4606488541,
+    "new_straight_4t_contract_nodes": 4606488541,
+    "new_straight_16t_contract_nodes": 4606488541,
+    "new_straight_revheap_4t_contract_nodes": 4603196230,
+    "ratio_vs_main_forward": 0.921243,
+    "ratio_vs_main_total": 0.776465,
+    "ratio_vs_base_straight_4t": 0.758914
+  },
+  "summary_2_large_boards": {
+    "boards": 2,
+    "max_iterations": 8,
+    "connections": 2998,
+    "main_routed": 2894,
+    "straight_routed": 2901,
+    "main_forward_expansions": 2244511403,
+    "main_coarse_expansions": 505121519,
+    "main_total_search_cells": 2749632922,
+    "base_straight_4t_contract_nodes": 2493444624,
+    "new_straight_1t_contract_nodes": 1727965560,
+    "new_straight_4t_contract_nodes": 1727965560,
+    "new_straight_16t_contract_nodes": 1727965560,
+    "ratio_vs_main_forward": 0.769863,
+    "ratio_vs_main_total": 0.628435,
+    "ratio_vs_base_straight_4t": 0.693003
+  },
+  "boards": [
+    {
+      "suite": "demos",
+      "board": "ecc83-pp",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 20,
+        "routed": 20,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "bab1bd538cb870d47a55f3564a3d64bf5206e9d25cea019647fcce9459196a70",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 26215,
+        "searches": 35,
+        "contract_nodes": 55196,
+        "via_checks": 9812
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "bab1bd538cb870d47a55f3564a3d64bf5206e9d25cea019647fcce9459196a70",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 26215,
+        "searches": 35,
+        "coarse_expansions": 0,
+        "contract_nodes": 55196,
+        "via_checks": 9812,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "bab1bd538cb870d47a55f3564a3d64bf5206e9d25cea019647fcce9459196a70",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 26215,
+        "searches": 35,
+        "coarse_expansions": 0,
+        "contract_nodes": 55196,
+        "via_checks": 9812,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "bab1bd538cb870d47a55f3564a3d64bf5206e9d25cea019647fcce9459196a70",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 26215,
+        "searches": 35,
+        "coarse_expansions": 0,
+        "contract_nodes": 55180,
+        "via_checks": 9806,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "bab1bd538cb870d47a55f3564a3d64bf5206e9d25cea019647fcce9459196a70",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 26215,
+        "searches": 35,
+        "coarse_expansions": 0,
+        "contract_nodes": 55196,
+        "via_checks": 9812,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 51955,
+        "searches": 35,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 14993,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "connections": 20,
+        "connections_routed": 20,
+        "expansions": 51955,
+        "searches": 35,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 14993,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "interf_u",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 200,
+        "routed": 198,
+        "unconnected": 2,
+        "percent": 99.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "53af293ab398f2571473597e73ff0f260505de23e801b002b784f88ae387316b",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 34728180,
+        "searches": 5443,
+        "contract_nodes": 43393161,
+        "via_checks": 22440185
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "53af293ab398f2571473597e73ff0f260505de23e801b002b784f88ae387316b",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 34728180,
+        "searches": 5443,
+        "coarse_expansions": 102356,
+        "contract_nodes": 43393161,
+        "via_checks": 22440185,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "53af293ab398f2571473597e73ff0f260505de23e801b002b784f88ae387316b",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 34728180,
+        "searches": 5443,
+        "coarse_expansions": 102356,
+        "contract_nodes": 43393161,
+        "via_checks": 22440185,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "53af293ab398f2571473597e73ff0f260505de23e801b002b784f88ae387316b",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 34728180,
+        "searches": 5443,
+        "coarse_expansions": 102356,
+        "contract_nodes": 43337061,
+        "via_checks": 22440123,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "53af293ab398f2571473597e73ff0f260505de23e801b002b784f88ae387316b",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 34728180,
+        "searches": 5391,
+        "coarse_expansions": 102356,
+        "contract_nodes": 56126538,
+        "via_checks": 22164646,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 32889047,
+        "searches": 6062,
+        "coarse_expansions": 3515511,
+        "contract_nodes": 0,
+        "via_checks": 18112173,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+        "connections": 200,
+        "connections_routed": 198,
+        "expansions": 32889047,
+        "searches": 6062,
+        "coarse_expansions": 3515511,
+        "contract_nodes": 0,
+        "via_checks": 18112173,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "pic_programmer",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 125,
+        "routed": 125,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "484ba02d85fef52a75041a64f91f3d3917a5f2f6ffd7f0ad444d7668c0eb2b47",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3403680,
+        "searches": 1431,
+        "contract_nodes": 5341874,
+        "via_checks": 1847519
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "484ba02d85fef52a75041a64f91f3d3917a5f2f6ffd7f0ad444d7668c0eb2b47",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3403680,
+        "searches": 1431,
+        "coarse_expansions": 30517,
+        "contract_nodes": 5341874,
+        "via_checks": 1847519,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "484ba02d85fef52a75041a64f91f3d3917a5f2f6ffd7f0ad444d7668c0eb2b47",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3403680,
+        "searches": 1431,
+        "coarse_expansions": 30517,
+        "contract_nodes": 5341874,
+        "via_checks": 1847519,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "484ba02d85fef52a75041a64f91f3d3917a5f2f6ffd7f0ad444d7668c0eb2b47",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3403680,
+        "searches": 1431,
+        "coarse_expansions": 30517,
+        "contract_nodes": 5384868,
+        "via_checks": 1847459,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "484ba02d85fef52a75041a64f91f3d3917a5f2f6ffd7f0ad444d7668c0eb2b47",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3403680,
+        "searches": 1431,
+        "coarse_expansions": 30517,
+        "contract_nodes": 5453464,
+        "via_checks": 1825214,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3247439,
+        "searches": 1047,
+        "coarse_expansions": 244192,
+        "contract_nodes": 0,
+        "via_checks": 1212461,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+        "connections": 125,
+        "connections_routed": 125,
+        "expansions": 3247439,
+        "searches": 1047,
+        "coarse_expansions": 244192,
+        "contract_nodes": 0,
+        "via_checks": 1212461,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "StickHub",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 226,
+        "routed": 223,
+        "unconnected": 3,
+        "percent": 98.67,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "b8dd58b8912a425de6a26ae2c654b3e96f5b9adb996e475e9e8c81562cc36790",
+        "connections": 226,
+        "connections_routed": 223,
+        "expansions": 1698031,
+        "searches": 2158,
+        "contract_nodes": 3462309,
+        "via_checks": 1652161
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "b8dd58b8912a425de6a26ae2c654b3e96f5b9adb996e475e9e8c81562cc36790",
+        "connections": 226,
+        "connections_routed": 223,
+        "expansions": 1698031,
+        "searches": 2158,
+        "coarse_expansions": 0,
+        "contract_nodes": 3462309,
+        "via_checks": 1652161,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "b8dd58b8912a425de6a26ae2c654b3e96f5b9adb996e475e9e8c81562cc36790",
+        "connections": 226,
+        "connections_routed": 223,
+        "expansions": 1698031,
+        "searches": 2158,
+        "coarse_expansions": 0,
+        "contract_nodes": 3462309,
+        "via_checks": 1652161,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "b8dd58b8912a425de6a26ae2c654b3e96f5b9adb996e475e9e8c81562cc36790",
+        "connections": 226,
+        "connections_routed": 223,
+        "expansions": 1698031,
+        "searches": 2158,
+        "coarse_expansions": 0,
+        "contract_nodes": 3458347,
+        "via_checks": 1652948,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "b8dd58b8912a425de6a26ae2c654b3e96f5b9adb996e475e9e8c81562cc36790",
+        "connections": 226,
+        "connections_routed": 223,
+        "expansions": 1698031,
+        "searches": 2073,
+        "coarse_expansions": 0,
+        "contract_nodes": 3531418,
+        "via_checks": 1325497,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+        "connections": 226,
+        "connections_routed": 222,
+        "expansions": 8840897,
+        "searches": 3906,
+        "coarse_expansions": 210548,
+        "contract_nodes": 0,
+        "via_checks": 4184993,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+        "connections": 226,
+        "connections_routed": 222,
+        "expansions": 8840897,
+        "searches": 3906,
+        "coarse_expansions": 210548,
+        "contract_nodes": 0,
+        "via_checks": 4184993,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "multichannel_mixer-unrouted",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 160,
+        "routed": 160,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 40,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "093b6a544d3ffb1c4a22d18d4dd28ed0d3bdeab8fba4eb83bf82ca5864f4899a",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 8037620,
+        "searches": 1555,
+        "contract_nodes": 5939556,
+        "via_checks": 3158565
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "093b6a544d3ffb1c4a22d18d4dd28ed0d3bdeab8fba4eb83bf82ca5864f4899a",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 8037620,
+        "searches": 1555,
+        "coarse_expansions": 43898,
+        "contract_nodes": 5939556,
+        "via_checks": 3158565,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "093b6a544d3ffb1c4a22d18d4dd28ed0d3bdeab8fba4eb83bf82ca5864f4899a",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 8037620,
+        "searches": 1555,
+        "coarse_expansions": 43898,
+        "contract_nodes": 5939556,
+        "via_checks": 3158565,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "093b6a544d3ffb1c4a22d18d4dd28ed0d3bdeab8fba4eb83bf82ca5864f4899a",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 8037620,
+        "searches": 1555,
+        "coarse_expansions": 43898,
+        "contract_nodes": 5936081,
+        "via_checks": 3158589,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "093b6a544d3ffb1c4a22d18d4dd28ed0d3bdeab8fba4eb83bf82ca5864f4899a",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 8037620,
+        "searches": 1555,
+        "coarse_expansions": 43898,
+        "contract_nodes": 6601764,
+        "via_checks": 3408957,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 4342918,
+        "searches": 1202,
+        "coarse_expansions": 288619,
+        "contract_nodes": 0,
+        "via_checks": 2342176,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+        "connections": 160,
+        "connections_routed": 160,
+        "expansions": 4342918,
+        "searches": 1202,
+        "coarse_expansions": 288619,
+        "contract_nodes": 0,
+        "via_checks": 2342176,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "complex_hierarchy",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 112,
+        "routed": 112,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 1,
+      "routed_drc_count": 1,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "37009d7affce8fadea44364ebe1719a322a4a4be3b7491fdb5a8010826806028",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 940550,
+        "searches": 557,
+        "contract_nodes": 1184457,
+        "via_checks": 242138
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "37009d7affce8fadea44364ebe1719a322a4a4be3b7491fdb5a8010826806028",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 940550,
+        "searches": 557,
+        "coarse_expansions": 6354,
+        "contract_nodes": 1184457,
+        "via_checks": 242138,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "37009d7affce8fadea44364ebe1719a322a4a4be3b7491fdb5a8010826806028",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 940550,
+        "searches": 557,
+        "coarse_expansions": 6354,
+        "contract_nodes": 1184457,
+        "via_checks": 242138,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "37009d7affce8fadea44364ebe1719a322a4a4be3b7491fdb5a8010826806028",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 940550,
+        "searches": 557,
+        "coarse_expansions": 6354,
+        "contract_nodes": 1189176,
+        "via_checks": 242143,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "37009d7affce8fadea44364ebe1719a322a4a4be3b7491fdb5a8010826806028",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 940550,
+        "searches": 557,
+        "coarse_expansions": 6354,
+        "contract_nodes": 1998812,
+        "via_checks": 242138,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 1029658,
+        "searches": 551,
+        "coarse_expansions": 87800,
+        "contract_nodes": 0,
+        "via_checks": 356816,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+        "connections": 112,
+        "connections_routed": 112,
+        "expansions": 1029658,
+        "searches": 551,
+        "coarse_expansions": 87800,
+        "contract_nodes": 0,
+        "via_checks": 356816,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 534,
+        "routed": 533,
+        "unconnected": 1,
+        "percent": 99.81,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "b052a59bfb1851645fc7cbead3e8d2cf51d3161bd3619f13e4c0877081cb30c6",
+        "connections": 534,
+        "connections_routed": 533,
+        "expansions": 149883655,
+        "searches": 16024,
+        "contract_nodes": 329395067,
+        "via_checks": 112652815
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "b052a59bfb1851645fc7cbead3e8d2cf51d3161bd3619f13e4c0877081cb30c6",
+        "connections": 534,
+        "connections_routed": 533,
+        "expansions": 149883655,
+        "searches": 16024,
+        "coarse_expansions": 256664,
+        "contract_nodes": 329395067,
+        "via_checks": 112652815,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "b052a59bfb1851645fc7cbead3e8d2cf51d3161bd3619f13e4c0877081cb30c6",
+        "connections": 534,
+        "connections_routed": 533,
+        "expansions": 149883655,
+        "searches": 16024,
+        "coarse_expansions": 256664,
+        "contract_nodes": 329395067,
+        "via_checks": 112652815,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "b052a59bfb1851645fc7cbead3e8d2cf51d3161bd3619f13e4c0877081cb30c6",
+        "connections": 534,
+        "connections_routed": 533,
+        "expansions": 149883655,
+        "searches": 16024,
+        "coarse_expansions": 256664,
+        "contract_nodes": 329241840,
+        "via_checks": 112652369,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "b052a59bfb1851645fc7cbead3e8d2cf51d3161bd3619f13e4c0877081cb30c6",
+        "connections": 534,
+        "connections_routed": 533,
+        "expansions": 149883655,
+        "searches": 16018,
+        "coarse_expansions": 256664,
+        "contract_nodes": 474668858,
+        "via_checks": 121584650,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+        "connections": 534,
+        "connections_routed": 534,
+        "expansions": 251654514,
+        "searches": 15586,
+        "coarse_expansions": 30418365,
+        "contract_nodes": 0,
+        "via_checks": 112446347,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+        "connections": 534,
+        "connections_routed": 534,
+        "expansions": 251654514,
+        "searches": 15586,
+        "coarse_expansions": 30418365,
+        "contract_nodes": 0,
+        "via_checks": 112446347,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "demos",
+      "board": "video",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 1458,
+        "routed": 1428,
+        "unconnected": 30,
+        "percent": 97.94,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "09c9f21aa7bab32b3455f16b3f144a9464d1bed6316a9c2641acb8ee3b609f91",
+        "connections": 1458,
+        "connections_routed": 1428,
+        "expansions": 1577201220,
+        "searches": 48419,
+        "contract_nodes": 1171370553,
+        "via_checks": 420442382
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "09c9f21aa7bab32b3455f16b3f144a9464d1bed6316a9c2641acb8ee3b609f91",
+        "connections": 1458,
+        "connections_routed": 1428,
+        "expansions": 1577201220,
+        "searches": 48419,
+        "coarse_expansions": 803806,
+        "contract_nodes": 1171370553,
+        "via_checks": 420442382,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "09c9f21aa7bab32b3455f16b3f144a9464d1bed6316a9c2641acb8ee3b609f91",
+        "connections": 1458,
+        "connections_routed": 1428,
+        "expansions": 1577201220,
+        "searches": 48419,
+        "coarse_expansions": 803806,
+        "contract_nodes": 1171370553,
+        "via_checks": 420442382,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "09c9f21aa7bab32b3455f16b3f144a9464d1bed6316a9c2641acb8ee3b609f91",
+        "connections": 1458,
+        "connections_routed": 1428,
+        "expansions": 1577201220,
+        "searches": 48419,
+        "coarse_expansions": 803806,
+        "contract_nodes": 1168862558,
+        "via_checks": 420442086,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "09c9f21aa7bab32b3455f16b3f144a9464d1bed6316a9c2641acb8ee3b609f91",
+        "connections": 1458,
+        "connections_routed": 1428,
+        "expansions": 1577201220,
+        "searches": 48135,
+        "coarse_expansions": 803806,
+        "contract_nodes": 1383878519,
+        "via_checks": 422490478,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+        "connections": 1458,
+        "connections_routed": 1434,
+        "expansions": 1003230893,
+        "searches": 46694,
+        "coarse_expansions": 75753264,
+        "contract_nodes": 0,
+        "via_checks": 447672245,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+        "connections": 1458,
+        "connections_routed": 1434,
+        "expansions": 1003230893,
+        "searches": 46694,
+        "coarse_expansions": 75753264,
+        "contract_nodes": 0,
+        "via_checks": 447672245,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "cap_chain",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 4,
+        "routed": 4,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 4620,
+        "searches": 4,
+        "contract_nodes": 1760,
+        "via_checks": 1748
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 4620,
+        "searches": 4,
+        "coarse_expansions": 0,
+        "contract_nodes": 1760,
+        "via_checks": 1748,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 4620,
+        "searches": 4,
+        "coarse_expansions": 0,
+        "contract_nodes": 1760,
+        "via_checks": 1748,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 4620,
+        "searches": 4,
+        "coarse_expansions": 0,
+        "contract_nodes": 1760,
+        "via_checks": 1748,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 4620,
+        "searches": 4,
+        "coarse_expansions": 0,
+        "contract_nodes": 1760,
+        "via_checks": 1748,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 3252,
+        "searches": 4,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 986,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 3252,
+        "searches": 4,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 986,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "esp_prog",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 46,
+        "routed": 45,
+        "unconnected": 1,
+        "percent": 97.83,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 1,
+      "routed_drc_count": 1,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "56a95cee577c1330f52d5854f34b85c9ef9b6b3f3cb40821836828e019423f3a",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 332352,
+        "searches": 278,
+        "contract_nodes": 650708,
+        "via_checks": 280906
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "56a95cee577c1330f52d5854f34b85c9ef9b6b3f3cb40821836828e019423f3a",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 332352,
+        "searches": 278,
+        "coarse_expansions": 0,
+        "contract_nodes": 650708,
+        "via_checks": 280906,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "56a95cee577c1330f52d5854f34b85c9ef9b6b3f3cb40821836828e019423f3a",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 332352,
+        "searches": 278,
+        "coarse_expansions": 0,
+        "contract_nodes": 650708,
+        "via_checks": 280906,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "56a95cee577c1330f52d5854f34b85c9ef9b6b3f3cb40821836828e019423f3a",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 332352,
+        "searches": 278,
+        "coarse_expansions": 0,
+        "contract_nodes": 651000,
+        "via_checks": 281032,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "56a95cee577c1330f52d5854f34b85c9ef9b6b3f3cb40821836828e019423f3a",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 332352,
+        "searches": 278,
+        "coarse_expansions": 0,
+        "contract_nodes": 665963,
+        "via_checks": 273316,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 882569,
+        "searches": 310,
+        "coarse_expansions": 17470,
+        "contract_nodes": 0,
+        "via_checks": 365420,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+        "connections": 46,
+        "connections_routed": 45,
+        "expansions": 882569,
+        "searches": 310,
+        "coarse_expansions": 17470,
+        "contract_nodes": 0,
+        "via_checks": 365420,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_fresh",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 139,
+        "routed": 120,
+        "unconnected": 19,
+        "percent": 86.33,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "93facb3f3e39e8f7d2183d186d4aec14739f7ed0ff81bd4cd8aa21065e3b8315",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "contract_nodes": 179082335,
+        "via_checks": 95029521
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "93facb3f3e39e8f7d2183d186d4aec14739f7ed0ff81bd4cd8aa21065e3b8315",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "coarse_expansions": 35398,
+        "contract_nodes": 179082335,
+        "via_checks": 95029521,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "93facb3f3e39e8f7d2183d186d4aec14739f7ed0ff81bd4cd8aa21065e3b8315",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "coarse_expansions": 35398,
+        "contract_nodes": 179082335,
+        "via_checks": 95029521,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "93facb3f3e39e8f7d2183d186d4aec14739f7ed0ff81bd4cd8aa21065e3b8315",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "coarse_expansions": 35398,
+        "contract_nodes": 179083587,
+        "via_checks": 95029584,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "93facb3f3e39e8f7d2183d186d4aec14739f7ed0ff81bd4cd8aa21065e3b8315",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 9962,
+        "coarse_expansions": 35398,
+        "contract_nodes": 220864111,
+        "via_checks": 86826100,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+        "connections": 139,
+        "connections_routed": 115,
+        "expansions": 155665937,
+        "searches": 8237,
+        "coarse_expansions": 22502913,
+        "contract_nodes": 0,
+        "via_checks": 84366723,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+        "connections": 139,
+        "connections_routed": 115,
+        "expansions": 155665937,
+        "searches": 8237,
+        "coarse_expansions": 22502913,
+        "contract_nodes": 0,
+        "via_checks": 84366723,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_human",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 139,
+        "routed": 120,
+        "unconnected": 19,
+        "percent": 86.33,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "5018865ff156f36b7c1c1e097abe829e5dd58094c0c6d4122b8adf3d3687ef18",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 109023108,
+        "searches": 15810,
+        "contract_nodes": 213833871,
+        "via_checks": 125174283
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "5018865ff156f36b7c1c1e097abe829e5dd58094c0c6d4122b8adf3d3687ef18",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 109023108,
+        "searches": 15810,
+        "coarse_expansions": 51996,
+        "contract_nodes": 213833871,
+        "via_checks": 125174283,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "5018865ff156f36b7c1c1e097abe829e5dd58094c0c6d4122b8adf3d3687ef18",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 109023108,
+        "searches": 15810,
+        "coarse_expansions": 51996,
+        "contract_nodes": 213833871,
+        "via_checks": 125174283,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "5018865ff156f36b7c1c1e097abe829e5dd58094c0c6d4122b8adf3d3687ef18",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 109023108,
+        "searches": 15810,
+        "coarse_expansions": 51996,
+        "contract_nodes": 213836996,
+        "via_checks": 125174039,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "5018865ff156f36b7c1c1e097abe829e5dd58094c0c6d4122b8adf3d3687ef18",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 109023108,
+        "searches": 15045,
+        "coarse_expansions": 51996,
+        "contract_nodes": 281531844,
+        "via_checks": 117773210,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+        "connections": 139,
+        "connections_routed": 118,
+        "expansions": 127439869,
+        "searches": 7663,
+        "coarse_expansions": 18167371,
+        "contract_nodes": 0,
+        "via_checks": 76091303,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+        "connections": 139,
+        "connections_routed": 118,
+        "expansions": 127439869,
+        "searches": 7663,
+        "coarse_expansions": 18167371,
+        "contract_nodes": 0,
+        "via_checks": 76091303,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 139,
+        "routed": 120,
+        "unconnected": 19,
+        "percent": 86.33,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "69fd77fdc859d660e17d919e19da75c8136e73020d965defd986c79ac8b66776",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "contract_nodes": 179082335,
+        "via_checks": 95029521
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "69fd77fdc859d660e17d919e19da75c8136e73020d965defd986c79ac8b66776",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "coarse_expansions": 35398,
+        "contract_nodes": 179082335,
+        "via_checks": 95029521,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "69fd77fdc859d660e17d919e19da75c8136e73020d965defd986c79ac8b66776",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "coarse_expansions": 35398,
+        "contract_nodes": 179082335,
+        "via_checks": 95029521,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "69fd77fdc859d660e17d919e19da75c8136e73020d965defd986c79ac8b66776",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 10511,
+        "coarse_expansions": 35398,
+        "contract_nodes": 179083587,
+        "via_checks": 95029584,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "69fd77fdc859d660e17d919e19da75c8136e73020d965defd986c79ac8b66776",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 93835678,
+        "searches": 9962,
+        "coarse_expansions": 35398,
+        "contract_nodes": 221803502,
+        "via_checks": 86826100,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+        "connections": 139,
+        "connections_routed": 115,
+        "expansions": 155665937,
+        "searches": 8237,
+        "coarse_expansions": 22502913,
+        "contract_nodes": 0,
+        "via_checks": 84366723,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+        "connections": 139,
+        "connections_routed": 115,
+        "expansions": 155665937,
+        "searches": 8237,
+        "coarse_expansions": 22502913,
+        "contract_nodes": 0,
+        "via_checks": 84366723,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "fb_t2q_pairs2",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 139,
+        "routed": 120,
+        "unconnected": 19,
+        "percent": 86.33,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "9976c301b47146d0fe95d961b465245579c2997e8fbd38682822d00b4b0e8301",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 66071925,
+        "searches": 7005,
+        "contract_nodes": 136067241,
+        "via_checks": 73474823
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "9976c301b47146d0fe95d961b465245579c2997e8fbd38682822d00b4b0e8301",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 66071925,
+        "searches": 7005,
+        "coarse_expansions": 26005,
+        "contract_nodes": 136067241,
+        "via_checks": 73474823,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "9976c301b47146d0fe95d961b465245579c2997e8fbd38682822d00b4b0e8301",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 66071925,
+        "searches": 7005,
+        "coarse_expansions": 26005,
+        "contract_nodes": 136067241,
+        "via_checks": 73474823,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "9976c301b47146d0fe95d961b465245579c2997e8fbd38682822d00b4b0e8301",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 66071925,
+        "searches": 7005,
+        "coarse_expansions": 26005,
+        "contract_nodes": 136067936,
+        "via_checks": 73475031,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "9976c301b47146d0fe95d961b465245579c2997e8fbd38682822d00b4b0e8301",
+        "connections": 139,
+        "connections_routed": 120,
+        "expansions": 66071925,
+        "searches": 6504,
+        "coarse_expansions": 26005,
+        "contract_nodes": 134530435,
+        "via_checks": 66962675,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+        "connections": 139,
+        "connections_routed": 118,
+        "expansions": 117590150,
+        "searches": 6240,
+        "coarse_expansions": 21626211,
+        "contract_nodes": 0,
+        "via_checks": 68474799,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+        "connections": 139,
+        "connections_routed": 118,
+        "expansions": 117590150,
+        "searches": 6240,
+        "coarse_expansions": 21626211,
+        "contract_nodes": 0,
+        "via_checks": 68474799,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "flat_hierarchy",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 127,
+        "routed": 127,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 2,
+      "routed_drc_count": 2,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "86e541e7bfdaa138dac62de1722b62110ebdf93673a4b9f425d44198918237f8",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 7678865,
+        "searches": 1234,
+        "contract_nodes": 6852615,
+        "via_checks": 2174590
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "86e541e7bfdaa138dac62de1722b62110ebdf93673a4b9f425d44198918237f8",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 7678865,
+        "searches": 1234,
+        "coarse_expansions": 26208,
+        "contract_nodes": 6852615,
+        "via_checks": 2174590,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "86e541e7bfdaa138dac62de1722b62110ebdf93673a4b9f425d44198918237f8",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 7678865,
+        "searches": 1234,
+        "coarse_expansions": 26208,
+        "contract_nodes": 6852615,
+        "via_checks": 2174590,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "86e541e7bfdaa138dac62de1722b62110ebdf93673a4b9f425d44198918237f8",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 7678865,
+        "searches": 1234,
+        "coarse_expansions": 26208,
+        "contract_nodes": 6884262,
+        "via_checks": 2174616,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "86e541e7bfdaa138dac62de1722b62110ebdf93673a4b9f425d44198918237f8",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 7678865,
+        "searches": 1234,
+        "coarse_expansions": 26208,
+        "contract_nodes": 6810580,
+        "via_checks": 2115280,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 5283367,
+        "searches": 1046,
+        "coarse_expansions": 373058,
+        "contract_nodes": 0,
+        "via_checks": 2131838,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+        "connections": 127,
+        "connections_routed": 127,
+        "expansions": 5283367,
+        "searches": 1046,
+        "coarse_expansions": 373058,
+        "contract_nodes": 0,
+        "via_checks": 2131838,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "glasgow_revC",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 811,
+        "routed": 746,
+        "unconnected": 65,
+        "percent": 91.99,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 74,
+      "routed_drc_count": 74,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "add3b6dcae6a34f49240ca3d327c67a8bb5e98e8d2e08c3557efee646cb4c5a6",
+        "connections": 879,
+        "connections_routed": 814,
+        "expansions": 44164972,
+        "searches": 43409,
+        "contract_nodes": 196920470,
+        "via_checks": 68683874
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "add3b6dcae6a34f49240ca3d327c67a8bb5e98e8d2e08c3557efee646cb4c5a6",
+        "connections": 879,
+        "connections_routed": 814,
+        "expansions": 44164972,
+        "searches": 43409,
+        "coarse_expansions": 127161,
+        "contract_nodes": 196920470,
+        "via_checks": 68683874,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "add3b6dcae6a34f49240ca3d327c67a8bb5e98e8d2e08c3557efee646cb4c5a6",
+        "connections": 879,
+        "connections_routed": 814,
+        "expansions": 44164972,
+        "searches": 43409,
+        "coarse_expansions": 127161,
+        "contract_nodes": 196920470,
+        "via_checks": 68683874,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "add3b6dcae6a34f49240ca3d327c67a8bb5e98e8d2e08c3557efee646cb4c5a6",
+        "connections": 879,
+        "connections_routed": 814,
+        "expansions": 44164972,
+        "searches": 43409,
+        "coarse_expansions": 127161,
+        "contract_nodes": 196868965,
+        "via_checks": 68684168,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "add3b6dcae6a34f49240ca3d327c67a8bb5e98e8d2e08c3557efee646cb4c5a6",
+        "connections": 879,
+        "connections_routed": 814,
+        "expansions": 44164972,
+        "searches": 42667,
+        "coarse_expansions": 127161,
+        "contract_nodes": 240051573,
+        "via_checks": 64357963,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+        "connections": 879,
+        "connections_routed": 807,
+        "expansions": 229017623,
+        "searches": 32956,
+        "coarse_expansions": 20463456,
+        "contract_nodes": 0,
+        "via_checks": 78384471,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+        "connections": 879,
+        "connections_routed": 807,
+        "expansions": 229017623,
+        "searches": 32956,
+        "coarse_expansions": 20463456,
+        "contract_nodes": 0,
+        "via_checks": 78384471,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "haasoscope_pro_max_test",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 544,
+        "routed": 347,
+        "unconnected": 197,
+        "percent": 63.79,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "70e192604e33e1cd3cc39b6bbfe02c4b37bdb82c7c893d876e3879daa29bae0e",
+        "connections": 544,
+        "connections_routed": 347,
+        "expansions": 183173789,
+        "searches": 30920,
+        "contract_nodes": 1027925659,
+        "via_checks": 169475726
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "70e192604e33e1cd3cc39b6bbfe02c4b37bdb82c7c893d876e3879daa29bae0e",
+        "connections": 544,
+        "connections_routed": 347,
+        "expansions": 183173789,
+        "searches": 30920,
+        "coarse_expansions": 11690913,
+        "contract_nodes": 1027925659,
+        "via_checks": 169475726,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "70e192604e33e1cd3cc39b6bbfe02c4b37bdb82c7c893d876e3879daa29bae0e",
+        "connections": 544,
+        "connections_routed": 347,
+        "expansions": 183173789,
+        "searches": 30920,
+        "coarse_expansions": 11690913,
+        "contract_nodes": 1027925659,
+        "via_checks": 169475726,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "70e192604e33e1cd3cc39b6bbfe02c4b37bdb82c7c893d876e3879daa29bae0e",
+        "connections": 544,
+        "connections_routed": 347,
+        "expansions": 183173789,
+        "searches": 30920,
+        "coarse_expansions": 11690913,
+        "contract_nodes": 1027477664,
+        "via_checks": 169473141,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "70e192604e33e1cd3cc39b6bbfe02c4b37bdb82c7c893d876e3879daa29bae0e",
+        "connections": 544,
+        "connections_routed": 347,
+        "expansions": 183173789,
+        "searches": 29723,
+        "coarse_expansions": 11690913,
+        "contract_nodes": 1273783216,
+        "via_checks": 156693814,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+        "connections": 544,
+        "connections_routed": 336,
+        "expansions": 2043978323,
+        "searches": 18759,
+        "coarse_expansions": 624654938,
+        "contract_nodes": 0,
+        "via_checks": 385280598,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+        "connections": 544,
+        "connections_routed": 336,
+        "expansions": 2043978323,
+        "searches": 18759,
+        "coarse_expansions": 624654938,
+        "contract_nodes": 0,
+        "via_checks": 385280598,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "lvds_converter_dualclk",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 54,
+        "routed": 54,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "224eb3cecb422d7530ffe63e158d47c559ea025050c391cabfe03150d501ada4",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 606026,
+        "searches": 372,
+        "contract_nodes": 1454975,
+        "via_checks": 765837
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "224eb3cecb422d7530ffe63e158d47c559ea025050c391cabfe03150d501ada4",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 606026,
+        "searches": 372,
+        "coarse_expansions": 0,
+        "contract_nodes": 1454975,
+        "via_checks": 765837,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "224eb3cecb422d7530ffe63e158d47c559ea025050c391cabfe03150d501ada4",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 606026,
+        "searches": 372,
+        "coarse_expansions": 0,
+        "contract_nodes": 1454975,
+        "via_checks": 765837,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "224eb3cecb422d7530ffe63e158d47c559ea025050c391cabfe03150d501ada4",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 606026,
+        "searches": 372,
+        "coarse_expansions": 0,
+        "contract_nodes": 1454984,
+        "via_checks": 765815,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "224eb3cecb422d7530ffe63e158d47c559ea025050c391cabfe03150d501ada4",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 606026,
+        "searches": 372,
+        "coarse_expansions": 0,
+        "contract_nodes": 1546555,
+        "via_checks": 746092,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 1547820,
+        "searches": 347,
+        "coarse_expansions": 62380,
+        "contract_nodes": 0,
+        "via_checks": 828203,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+        "connections": 54,
+        "connections_routed": 54,
+        "expansions": 1547820,
+        "searches": 347,
+        "coarse_expansions": 62380,
+        "contract_nodes": 0,
+        "via_checks": 828203,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "orangecrab_ext_pll",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 735,
+        "routed": 552,
+        "unconnected": 183,
+        "percent": 75.1,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 205,
+      "routed_drc_count": 205,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "2e820731b6f00dd5f0dd44e82ab56f1dc2f71dfdd78b602503f1bd79d1664336",
+        "connections": 740,
+        "connections_routed": 557,
+        "expansions": 87843992,
+        "searches": 61399,
+        "contract_nodes": 443521826,
+        "via_checks": 131888544
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "2e820731b6f00dd5f0dd44e82ab56f1dc2f71dfdd78b602503f1bd79d1664336",
+        "connections": 740,
+        "connections_routed": 557,
+        "expansions": 87843992,
+        "searches": 61399,
+        "coarse_expansions": 0,
+        "contract_nodes": 443521826,
+        "via_checks": 131888544,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "2e820731b6f00dd5f0dd44e82ab56f1dc2f71dfdd78b602503f1bd79d1664336",
+        "connections": 740,
+        "connections_routed": 557,
+        "expansions": 87843992,
+        "searches": 61399,
+        "coarse_expansions": 0,
+        "contract_nodes": 443521826,
+        "via_checks": 131888544,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "2e820731b6f00dd5f0dd44e82ab56f1dc2f71dfdd78b602503f1bd79d1664336",
+        "connections": 740,
+        "connections_routed": 557,
+        "expansions": 87843992,
+        "searches": 61399,
+        "coarse_expansions": 0,
+        "contract_nodes": 443504714,
+        "via_checks": 131889216,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "2e820731b6f00dd5f0dd44e82ab56f1dc2f71dfdd78b602503f1bd79d1664336",
+        "connections": 740,
+        "connections_routed": 557,
+        "expansions": 87843992,
+        "searches": 56804,
+        "coarse_expansions": 0,
+        "contract_nodes": 708615758,
+        "via_checks": 125282626,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+        "connections": 740,
+        "connections_routed": 547,
+        "expansions": 220168196,
+        "searches": 21057,
+        "coarse_expansions": 25565712,
+        "contract_nodes": 0,
+        "via_checks": 71020123,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+        "connections": 740,
+        "connections_routed": 547,
+        "expansions": 220168196,
+        "searches": 21057,
+        "coarse_expansions": 25565712,
+        "contract_nodes": 0,
+        "via_checks": 71020123,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_csi_underpad_diff",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 4,
+        "routed": 4,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "0bb5187869d0a19e5d7af7d4294e7d9c7851d8e35477f868896bd35a50b93e56",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 134103,
+        "searches": 29,
+        "contract_nodes": 528793,
+        "via_checks": 162900
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "0bb5187869d0a19e5d7af7d4294e7d9c7851d8e35477f868896bd35a50b93e56",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 134103,
+        "searches": 29,
+        "coarse_expansions": 0,
+        "contract_nodes": 528793,
+        "via_checks": 162900,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "0bb5187869d0a19e5d7af7d4294e7d9c7851d8e35477f868896bd35a50b93e56",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 134103,
+        "searches": 29,
+        "coarse_expansions": 0,
+        "contract_nodes": 528793,
+        "via_checks": 162900,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "0bb5187869d0a19e5d7af7d4294e7d9c7851d8e35477f868896bd35a50b93e56",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 134103,
+        "searches": 29,
+        "coarse_expansions": 0,
+        "contract_nodes": 528793,
+        "via_checks": 162900,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "0bb5187869d0a19e5d7af7d4294e7d9c7851d8e35477f868896bd35a50b93e56",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 134103,
+        "searches": 29,
+        "coarse_expansions": 0,
+        "contract_nodes": 518697,
+        "via_checks": 160555,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 1511886,
+        "searches": 37,
+        "coarse_expansions": 14023,
+        "contract_nodes": 0,
+        "via_checks": 240231,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+        "connections": 4,
+        "connections_routed": 4,
+        "expansions": 1511886,
+        "searches": 37,
+        "coarse_expansions": 14023,
+        "contract_nodes": 0,
+        "via_checks": 240231,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_diffpair_escape",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 1,
+        "routed": 1,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 8,
+        "searches": 1,
+        "contract_nodes": 28,
+        "via_checks": 27
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 8,
+        "searches": 1,
+        "coarse_expansions": 0,
+        "contract_nodes": 28,
+        "via_checks": 27,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 8,
+        "searches": 1,
+        "coarse_expansions": 0,
+        "contract_nodes": 28,
+        "via_checks": 27,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 8,
+        "searches": 1,
+        "coarse_expansions": 0,
+        "contract_nodes": 28,
+        "via_checks": 27,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 8,
+        "searches": 1,
+        "coarse_expansions": 0,
+        "contract_nodes": 28,
+        "via_checks": 27,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 4,
+        "searches": 1,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 3,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "connections": 1,
+        "connections_routed": 1,
+        "expansions": 4,
+        "searches": 1,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 3,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_interior_pads",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 3,
+        "routed": 3,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 30,
+        "searches": 3,
+        "contract_nodes": 59,
+        "via_checks": 56
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 30,
+        "searches": 3,
+        "coarse_expansions": 0,
+        "contract_nodes": 59,
+        "via_checks": 56,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 30,
+        "searches": 3,
+        "coarse_expansions": 0,
+        "contract_nodes": 59,
+        "via_checks": 56,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 30,
+        "searches": 3,
+        "coarse_expansions": 0,
+        "contract_nodes": 59,
+        "via_checks": 56,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 30,
+        "searches": 3,
+        "coarse_expansions": 0,
+        "contract_nodes": 59,
+        "via_checks": 56,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 38,
+        "searches": 3,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 35,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "connections": 3,
+        "connections_routed": 3,
+        "expansions": 38,
+        "searches": 3,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 35,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "qfn_underpad_coupling",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 0,
+        "routed": 0,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 0,
+      "routed_drc_count": 0,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "contract_nodes": 0,
+        "via_checks": 0
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 0,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 0,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 0,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 0,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 0,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "connections": 0,
+        "connections_routed": 0,
+        "expansions": 0,
+        "searches": 0,
+        "coarse_expansions": 0,
+        "contract_nodes": 0,
+        "via_checks": 0,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "rp2350_fpga_eensy_prePlane",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 227,
+        "routed": 182,
+        "unconnected": 45,
+        "percent": 80.18,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 104,
+      "routed_drc_count": 104,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "59ccccaef638fdadd567be7b1b3dc4b70f23ff210797c311ebc11e294f4b4cc7",
+        "connections": 241,
+        "connections_routed": 196,
+        "expansions": 14228016,
+        "searches": 13742,
+        "contract_nodes": 86700832,
+        "via_checks": 25286141
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "59ccccaef638fdadd567be7b1b3dc4b70f23ff210797c311ebc11e294f4b4cc7",
+        "connections": 241,
+        "connections_routed": 196,
+        "expansions": 14228016,
+        "searches": 13742,
+        "coarse_expansions": 0,
+        "contract_nodes": 86700832,
+        "via_checks": 25286141,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "59ccccaef638fdadd567be7b1b3dc4b70f23ff210797c311ebc11e294f4b4cc7",
+        "connections": 241,
+        "connections_routed": 196,
+        "expansions": 14228016,
+        "searches": 13742,
+        "coarse_expansions": 0,
+        "contract_nodes": 86700832,
+        "via_checks": 25286141,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "59ccccaef638fdadd567be7b1b3dc4b70f23ff210797c311ebc11e294f4b4cc7",
+        "connections": 241,
+        "connections_routed": 196,
+        "expansions": 14228016,
+        "searches": 13742,
+        "coarse_expansions": 0,
+        "contract_nodes": 86712405,
+        "via_checks": 25287882,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "59ccccaef638fdadd567be7b1b3dc4b70f23ff210797c311ebc11e294f4b4cc7",
+        "connections": 241,
+        "connections_routed": 196,
+        "expansions": 14228016,
+        "searches": 13087,
+        "coarse_expansions": 0,
+        "contract_nodes": 108150262,
+        "via_checks": 22279438,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+        "connections": 241,
+        "connections_routed": 193,
+        "expansions": 98788999,
+        "searches": 14958,
+        "coarse_expansions": 10396253,
+        "contract_nodes": 0,
+        "via_checks": 27722272,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+        "connections": 241,
+        "connections_routed": 193,
+        "expansions": 98788999,
+        "searches": 14958,
+        "coarse_expansions": 10396253,
+        "contract_nodes": 0,
+        "via_checks": 27722272,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "sonde_u",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 66,
+        "routed": 66,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 35,
+      "routed_drc_count": 35,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "8c3239b6f9d51b8802f117bccae697ea2255dede97ae74225285578223eac02b",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 544934,
+        "searches": 309,
+        "contract_nodes": 1326559,
+        "via_checks": 380715
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "8c3239b6f9d51b8802f117bccae697ea2255dede97ae74225285578223eac02b",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 544934,
+        "searches": 309,
+        "coarse_expansions": 550,
+        "contract_nodes": 1326559,
+        "via_checks": 380715,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "8c3239b6f9d51b8802f117bccae697ea2255dede97ae74225285578223eac02b",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 544934,
+        "searches": 309,
+        "coarse_expansions": 550,
+        "contract_nodes": 1326559,
+        "via_checks": 380715,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "8c3239b6f9d51b8802f117bccae697ea2255dede97ae74225285578223eac02b",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 544934,
+        "searches": 309,
+        "coarse_expansions": 550,
+        "contract_nodes": 1326205,
+        "via_checks": 380721,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "8c3239b6f9d51b8802f117bccae697ea2255dede97ae74225285578223eac02b",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 544934,
+        "searches": 309,
+        "coarse_expansions": 550,
+        "contract_nodes": 1342801,
+        "via_checks": 374747,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 1221785,
+        "searches": 310,
+        "coarse_expansions": 25512,
+        "contract_nodes": 0,
+        "via_checks": 410253,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+        "connections": 66,
+        "connections_routed": 66,
+        "expansions": 1221785,
+        "searches": 310,
+        "coarse_expansions": 25512,
+        "contract_nodes": 0,
+        "via_checks": 410253,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "splitflap_driver",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 201,
+        "routed": 201,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 5,
+      "routed_drc_count": 5,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "52868b22bb592b73e29ead7688b669737f9c355dc0f9ea1382330cedd2aa6401",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 11390623,
+        "searches": 2703,
+        "contract_nodes": 9326896,
+        "via_checks": 5365608
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "52868b22bb592b73e29ead7688b669737f9c355dc0f9ea1382330cedd2aa6401",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 11390623,
+        "searches": 2703,
+        "coarse_expansions": 15602,
+        "contract_nodes": 9326896,
+        "via_checks": 5365608,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "52868b22bb592b73e29ead7688b669737f9c355dc0f9ea1382330cedd2aa6401",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 11390623,
+        "searches": 2703,
+        "coarse_expansions": 15602,
+        "contract_nodes": 9326896,
+        "via_checks": 5365608,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "52868b22bb592b73e29ead7688b669737f9c355dc0f9ea1382330cedd2aa6401",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 11390623,
+        "searches": 2703,
+        "coarse_expansions": 15602,
+        "contract_nodes": 9329934,
+        "via_checks": 5365286,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "52868b22bb592b73e29ead7688b669737f9c355dc0f9ea1382330cedd2aa6401",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 11390623,
+        "searches": 2703,
+        "coarse_expansions": 15602,
+        "contract_nodes": 9877070,
+        "via_checks": 5258062,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 9764432,
+        "searches": 2554,
+        "coarse_expansions": 409653,
+        "contract_nodes": 0,
+        "via_checks": 5788121,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+        "connections": 201,
+        "connections_routed": 201,
+        "expansions": 9764432,
+        "searches": 2554,
+        "coarse_expansions": 409653,
+        "contract_nodes": 0,
+        "via_checks": 5788121,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "tigard",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 290,
+        "routed": 290,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 48,
+      "routed_drc_count": 48,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "d9cb576822ad565198c5c1df004bc1d1471d1dca4664f174da1c81f51eba1d5d",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 3286400,
+        "searches": 2461,
+        "contract_nodes": 14181037,
+        "via_checks": 5308778
+      },
+      "straight_1t": {
+        "rc": 0,
+        "ses_sha256": "d9cb576822ad565198c5c1df004bc1d1471d1dca4664f174da1c81f51eba1d5d",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 3286400,
+        "searches": 2461,
+        "coarse_expansions": 0,
+        "contract_nodes": 14181037,
+        "via_checks": 5308778,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 0,
+        "ses_sha256": "d9cb576822ad565198c5c1df004bc1d1471d1dca4664f174da1c81f51eba1d5d",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 3286400,
+        "searches": 2461,
+        "coarse_expansions": 0,
+        "contract_nodes": 14181037,
+        "via_checks": 5308778,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 0,
+        "ses_sha256": "d9cb576822ad565198c5c1df004bc1d1471d1dca4664f174da1c81f51eba1d5d",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 3286400,
+        "searches": 2461,
+        "coarse_expansions": 0,
+        "contract_nodes": 14181744,
+        "via_checks": 5309810,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 0,
+        "ses_sha256": "d9cb576822ad565198c5c1df004bc1d1471d1dca4664f174da1c81f51eba1d5d",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 3286400,
+        "searches": 2437,
+        "coarse_expansions": 0,
+        "contract_nodes": 14687227,
+        "via_checks": 5167995,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 0,
+        "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 16395620,
+        "searches": 2303,
+        "coarse_expansions": 440094,
+        "contract_nodes": 0,
+        "via_checks": 5925787,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 0,
+        "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+        "connections": 311,
+        "connections_routed": 311,
+        "expansions": 16395620,
+        "searches": 2303,
+        "coarse_expansions": 440094,
+        "contract_nodes": 0,
+        "via_checks": 5925787,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "ulx3s",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 827,
+        "routed": 706,
+        "unconnected": 121,
+        "percent": 85.37,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 283,
+      "routed_drc_count": 283,
+      "new_drc_violations": 1,
+      "new_violations": [
+        "solder_mask_bridge|2729eb00-8dc2-4db6-aa0d-a0c3bc728575|b6f3cecf-55d9-4ebe-aeac-4c33d3ce5674"
+      ],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "a3134d01187ba87c91ae992636f8f3ea1999d2b83cbbd1c4d7ce88636833b10a",
+        "connections": 831,
+        "connections_routed": 710,
+        "expansions": 175869020,
+        "searches": 42589,
+        "contract_nodes": 544443320,
+        "via_checks": 224242609
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "a3134d01187ba87c91ae992636f8f3ea1999d2b83cbbd1c4d7ce88636833b10a",
+        "connections": 831,
+        "connections_routed": 710,
+        "expansions": 175869020,
+        "searches": 42589,
+        "coarse_expansions": 1543845,
+        "contract_nodes": 544443320,
+        "via_checks": 224242609,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "a3134d01187ba87c91ae992636f8f3ea1999d2b83cbbd1c4d7ce88636833b10a",
+        "connections": 831,
+        "connections_routed": 710,
+        "expansions": 175869020,
+        "searches": 42589,
+        "coarse_expansions": 1543845,
+        "contract_nodes": 544443320,
+        "via_checks": 224242609,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "a3134d01187ba87c91ae992636f8f3ea1999d2b83cbbd1c4d7ce88636833b10a",
+        "connections": 831,
+        "connections_routed": 710,
+        "expansions": 175869020,
+        "searches": 42589,
+        "coarse_expansions": 1543845,
+        "contract_nodes": 544291357,
+        "via_checks": 224245021,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "a3134d01187ba87c91ae992636f8f3ea1999d2b83cbbd1c4d7ce88636833b10a",
+        "connections": 831,
+        "connections_routed": 710,
+        "expansions": 175869020,
+        "searches": 42163,
+        "coarse_expansions": 1543845,
+        "contract_nodes": 907320190,
+        "via_checks": 249492978,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+        "connections": 831,
+        "connections_routed": 693,
+        "expansions": 502891487,
+        "searches": 21824,
+        "coarse_expansions": 54409136,
+        "contract_nodes": 0,
+        "via_checks": 187113788,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+        "connections": 831,
+        "connections_routed": 693,
+        "expansions": 502891487,
+        "searches": 21824,
+        "coarse_expansions": 54409136,
+        "contract_nodes": 0,
+        "via_checks": 187113788,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "krt",
+      "board": "watchy",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 192,
+        "routed": 178,
+        "unconnected": 14,
+        "percent": 92.71,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 219,
+      "routed_drc_count": 219,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "9c9dceb768dfbe85949ee3a17055e921d8cb496ceff99158af2018a046a2f62f",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 790034,
+        "searches": 1244,
+        "contract_nodes": 4445049,
+        "via_checks": 2116212
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "9c9dceb768dfbe85949ee3a17055e921d8cb496ceff99158af2018a046a2f62f",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 790034,
+        "searches": 1244,
+        "coarse_expansions": 0,
+        "contract_nodes": 4445049,
+        "via_checks": 2116212,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "9c9dceb768dfbe85949ee3a17055e921d8cb496ceff99158af2018a046a2f62f",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 790034,
+        "searches": 1244,
+        "coarse_expansions": 0,
+        "contract_nodes": 4445049,
+        "via_checks": 2116212,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": {
+        "rc": 2,
+        "ses_sha256": "9c9dceb768dfbe85949ee3a17055e921d8cb496ceff99158af2018a046a2f62f",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 790034,
+        "searches": 1244,
+        "coarse_expansions": 0,
+        "contract_nodes": 4445139,
+        "via_checks": 2116253,
+        "verifier_violations": 0
+      },
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "9c9dceb768dfbe85949ee3a17055e921d8cb496ceff99158af2018a046a2f62f",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 790034,
+        "searches": 1243,
+        "coarse_expansions": 0,
+        "contract_nodes": 5426654,
+        "via_checks": 2053834,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 7190299,
+        "searches": 1534,
+        "coarse_expansions": 200073,
+        "contract_nodes": 0,
+        "via_checks": 2582775,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+        "connections": 192,
+        "connections_routed": 178,
+        "expansions": 7190299,
+        "searches": 1534,
+        "coarse_expansions": 200073,
+        "contract_nodes": 0,
+        "via_checks": 2582775,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": true,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "large",
+      "board": "lpddr4-test-board",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 1331,
+        "routed": 1326,
+        "unconnected": 5,
+        "percent": 99.62,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 24,
+      "routed_drc_count": 24,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "748ca880412a033f8936083b62bfe45fdbba602050911dc78794cc6a2a8ae3c2",
+        "connections": 1331,
+        "connections_routed": 1326,
+        "expansions": 54259810,
+        "searches": 18380,
+        "contract_nodes": 173887881,
+        "via_checks": 39781195
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "748ca880412a033f8936083b62bfe45fdbba602050911dc78794cc6a2a8ae3c2",
+        "connections": 1331,
+        "connections_routed": 1326,
+        "expansions": 54259810,
+        "searches": 18380,
+        "coarse_expansions": 63533,
+        "contract_nodes": 173887881,
+        "via_checks": 39781195,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "748ca880412a033f8936083b62bfe45fdbba602050911dc78794cc6a2a8ae3c2",
+        "connections": 1331,
+        "connections_routed": 1326,
+        "expansions": 54259810,
+        "searches": 18380,
+        "coarse_expansions": 63533,
+        "contract_nodes": 173887881,
+        "via_checks": 39781195,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": null,
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "748ca880412a033f8936083b62bfe45fdbba602050911dc78794cc6a2a8ae3c2",
+        "connections": 1331,
+        "connections_routed": 1326,
+        "expansions": 54259810,
+        "searches": 18236,
+        "coarse_expansions": 63533,
+        "contract_nodes": 199698801,
+        "via_checks": 38071965,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "87a15e36ecd740475cad184aed2c194422670c00ae42bb383a3bcc663ac6d198",
+        "connections": 1331,
+        "connections_routed": 1327,
+        "expansions": 274414737,
+        "searches": 19937,
+        "coarse_expansions": 15985865,
+        "contract_nodes": 0,
+        "via_checks": 59623130,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "87a15e36ecd740475cad184aed2c194422670c00ae42bb383a3bcc663ac6d198",
+        "connections": 1331,
+        "connections_routed": 1327,
+        "expansions": 274414737,
+        "searches": 19937,
+        "coarse_expansions": 15985865,
+        "contract_nodes": 0,
+        "via_checks": 59623130,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": null,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    },
+    {
+      "suite": "large",
+      "board": "polarfire-som",
+      "kicad_version": "10.0.9",
+      "score": {
+        "connections": 1667,
+        "routed": 1575,
+        "unconnected": 92,
+        "percent": 94.48,
+        "off_board": 0,
+        "count_method": {
+          "connections": "pcbnew",
+          "unconnected": "pcbnew"
+        }
+      },
+      "unrouted_drc_count": 2,
+      "routed_drc_count": 2,
+      "new_drc_violations": 0,
+      "new_violations": [],
+      "verifier_violations": 0,
+      "straight_4t": {
+        "ses_sha256": "089b2ad216c7c670befd996d2b71620ae24d82709e4648cff0f894f439ceb8dc",
+        "connections": 1677,
+        "connections_routed": 1585,
+        "expansions": 328356918,
+        "searches": 132056,
+        "contract_nodes": 1554077679,
+        "via_checks": 246835749
+      },
+      "straight_1t": {
+        "rc": 2,
+        "ses_sha256": "089b2ad216c7c670befd996d2b71620ae24d82709e4648cff0f894f439ceb8dc",
+        "connections": 1677,
+        "connections_routed": 1585,
+        "expansions": 328356918,
+        "searches": 132056,
+        "coarse_expansions": 292606,
+        "contract_nodes": 1554077679,
+        "via_checks": 246835749,
+        "verifier_violations": 0
+      },
+      "straight_16t": {
+        "rc": 2,
+        "ses_sha256": "089b2ad216c7c670befd996d2b71620ae24d82709e4648cff0f894f439ceb8dc",
+        "connections": 1677,
+        "connections_routed": 1585,
+        "expansions": 328356918,
+        "searches": 132056,
+        "coarse_expansions": 292606,
+        "contract_nodes": 1554077679,
+        "via_checks": 246835749,
+        "verifier_violations": 0
+      },
+      "straight_revheap_4t": null,
+      "base_straight_4t": {
+        "rc": 2,
+        "ses_sha256": "089b2ad216c7c670befd996d2b71620ae24d82709e4648cff0f894f439ceb8dc",
+        "connections": 1677,
+        "connections_routed": 1585,
+        "expansions": 328356918,
+        "searches": 129773,
+        "coarse_expansions": 292606,
+        "contract_nodes": 2293745823,
+        "via_checks": 229871255,
+        "verifier_violations": 0
+      },
+      "off_new_4t": {
+        "rc": 2,
+        "ses_sha256": "483ae2a28e1ff29c8d6d57608e3fd2e0d90bde801e8ea9ed87c5ce9fcd892417",
+        "connections": 1677,
+        "connections_routed": 1577,
+        "expansions": 1970096666,
+        "searches": 58278,
+        "coarse_expansions": 489135654,
+        "contract_nodes": 0,
+        "via_checks": 185730329,
+        "verifier_violations": 0
+      },
+      "off_base_4t": {
+        "rc": 2,
+        "ses_sha256": "483ae2a28e1ff29c8d6d57608e3fd2e0d90bde801e8ea9ed87c5ce9fcd892417",
+        "connections": 1677,
+        "connections_routed": 1577,
+        "expansions": 1970096666,
+        "searches": 58278,
+        "coarse_expansions": 489135654,
+        "contract_nodes": 0,
+        "via_checks": 185730329,
+        "verifier_violations": 0
+      },
+      "checks": {
+        "ses_1t_eq_4t": true,
+        "ses_16t_eq_4t": true,
+        "ses_rev_eq_4t": null,
+        "ses_base_straight_eq": true,
+        "cn_1t_eq_4t": true,
+        "cn_16t_eq_4t": true,
+        "off_ses_eq_base": true,
+        "off_exp_eq_base": true,
+        "off_coarse_eq_base": true,
+        "off_cn_zero": true
+      }
+    }
+  ]
+}

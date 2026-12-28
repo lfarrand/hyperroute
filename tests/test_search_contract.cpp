@@ -563,3 +563,326 @@ TEST_CASE("search contract: parallel A* and the heuristic weight have no effect"
     const RouteResult c = route_board(b, o);
     CHECK(session_of(b, a) == session_of(b, c));
 }
+
+TEST_CASE("search contract: anisotropic and Chebyshev integer bounds stay consistent", "[search_contract]") {
+    using namespace kr::detail;
+
+    // Clamp extreme triples so every 8-way step satisfies triangle inequality.
+    uint32_t ch = 400u, cv = 128u, cd = 190u;
+    clamp_aniso_units(ch, cv, cd);
+    CHECK(ch == 190u);
+    CHECK(cv == 128u);
+    CHECK(cd == 190u);
+
+    uint32_t ch2 = 128u, cv2 = 141u, cd2 = 500u;
+    clamp_aniso_units(ch2, cv2, cd2);
+    CHECK(ch2 == 128u);
+    CHECK(cv2 == 141u);
+    CHECK(cd2 == 269u);
+
+    // Check distances and saturation boundaries.
+    CHECK(aniso_box_octile_units(5, 5, 5, 5, 10, 10, 128u, 141u, 190u) == 0u);
+    CHECK(aniso_box_octile_units(3, 5, 5, 5, 10, 10, 128u, 141u, 190u) == 256u);
+    CHECK(aniso_box_octile_units(5, 3, 5, 5, 10, 10, 128u, 141u, 190u) == 282u);
+    CHECK(aniso_box_octile_units(2, 4, 5, 5, 10, 10, 128u, 141u, 190u) == 2u * 128u + 190u);
+    CHECK(aniso_box_octile_units(0, 0, 50000000, 0, 50000000, 0, 128u, 141u, 190u) == kNoCost - 1);
+    CHECK(box_chebyshev_units(5, 5, 5, 5, 10, 10, 128u) == 0u);
+    CHECK(box_chebyshev_units(2, 4, 5, 5, 10, 10, 128u) == 3u * 128u);
+    CHECK(box_chebyshev_units(2, 4, 5, 5, 10, 10, 0u) == 0u);
+    CHECK(box_chebyshev_units(0, 0, 50000000, 0, 50000000, 0, 128u) == kNoCost - 1);
+
+    // Verify 8-way consistency on every neighbor for anisotropic step costs.
+    const uint32_t ah = 128u, av = 141u, ad = 190u;
+    for (int y = 0; y <= 10; ++y) {
+        for (int x = 0; x <= 10; ++x) {
+            const uint32_t h0 = aniso_box_octile_units(x, y, 4, 4, 6, 6, ah, av, ad);
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if (dx == 0 && dy == 0) continue;
+                    const uint32_t step = (dx != 0 && dy != 0) ? ad : (dx != 0 ? ah : av);
+                    const uint32_t h1 = aniso_box_octile_units(x + dx, y + dy, 4, 4, 6, 6, ah, av, ad);
+                    REQUIRE(h0 <= add_cost(h1, step));
+                    REQUIRE(h1 <= add_cost(h0, step));
+                }
+            }
+        }
+    }
+
+    // Strict monotonic reuse guard rejects overlays and forbid-bar changes.
+    MonotonicHeurKey cached;
+    cached.net = 1;
+    cached.rx0 = 0;
+    cached.ry0 = 0;
+    cached.rx1 = 20;
+    cached.ry1 = 20;
+    cached.goal_hash = 42;
+    cached.pres = 1.0f;
+    cached.via_cost = 10.0;
+    MonotonicHeurKey cur = cached;
+    cur.rx0 = 2;
+    cur.rx1 = 18;
+    cur.pres = 2.0f;
+    CHECK(can_reuse_monotonic_contract(cur, cached, true, 100u, 200u));
+    cur.in_overlay = true;
+    CHECK_FALSE(can_reuse_monotonic_contract(cur, cached, true, 100u, 200u));
+    cur.in_overlay = false;
+    cached.forbid_on = true;
+    cached.forbid_gen = 3;
+    cached.forbid_bars = 1;
+    cur.forbid_on = true;
+    cur.forbid_gen = 3;
+    cur.forbid_bars = 2;
+    CHECK_FALSE(can_reuse_monotonic_contract(cur, cached, true, 100u, 200u));
+    cur.forbid_bars = 1;
+    CHECK(can_reuse_monotonic_contract(cur, cached, true, 100u, 200u));
+    // Fine-stage contract reuse also preserves item 580 source-hash and hard-margin guards.
+    CHECK_FALSE(can_reuse_monotonic_contract(cur, cached, true, 100u, 200u, true));
+    CHECK(can_reuse_monotonic_contract(cur, cached, true, 100u, 100u, true));
+    cached.use_margin = true;
+    cur.use_margin = true;
+    cur.hard = true;
+    CHECK_FALSE(can_reuse_monotonic_contract(cur, cached, true, 100u, 100u, true));
+}
+
+TEST_CASE("search contract: 4-triangle coarse integer bound is consistent on every fine step", "[search_contract]") {
+    using namespace kr::detail;
+    const int nl = 2, nx = 25, ny = 15;
+    const int layer_cells = nx * ny;
+    auto enc = [&](int l, int x, int y) { return l * layer_cells + y * nx + x; };
+    auto dec = [&](int n, int& l, int& x, int& y) {
+        l = n / layer_cells;
+        const int rem = n - l * layer_cells;
+        y = rem / nx;
+        x = rem - y * nx;
+    };
+    std::vector<std::array<float, 8>> dir_step(nl);
+    for (int l = 0; l < nl; ++l) {
+        for (int d = 0; d < 8; ++d) {
+            const float len = (d & 1) ? kHeurSqrt2F : 1.0f;
+            const bool against = (l == 0) ? (d == 2 || d == 6) : (d == 0 || d == 4);
+            dir_step[l][d] = len * (1.0f + ((d & 1) ? 0.05f : (against ? 0.1f : 0.0f)));
+        }
+    }
+    static constexpr int kDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+    static constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+
+    auto verify_coarse_edges = [&](const CoarseTriangleHeuristic& ch, int rx0, int ry0, int rx1, int ry1,
+                                   uint32_t no_track_layers, bool allow_vias, auto&& cell_pass, auto&& cell_via) {
+        for (int l = 0; l < nl; ++l) {
+            const bool tracks_ok = (no_track_layers & (1u << l)) == 0u;
+            for (int y = ry0; y <= ry1; ++y) {
+                for (int x = rx0; x <= rx1; ++x) {
+                    const uint32_t hu = ch.lookup_units(l, x, y);
+                    if (hu == kNoCost) continue;
+                    if (tracks_ok) {
+                        for (int d = 0; d < 8; ++d) {
+                            const int vx = x + kDx[d], vy = y + kDy[d];
+                            if (vx < rx0 || vx > rx1 || vy < ry0 || vy > ry1) continue;
+                            const float wv = cell_pass(l, vx, vy);
+                            if (!std::isfinite(wv)) continue;
+                            const uint32_t hv = ch.lookup_units(l, vx, vy);
+                            if (hv == kNoCost) continue;
+                            const uint32_t w = cost_units(dir_step[l][d] * wv);
+                            REQUIRE(hu <= add_cost(hv, w));
+                        }
+                    }
+                    if (allow_vias) {
+                        for (int lv = 0; lv < nl; ++lv) {
+                            if (lv == l) continue;
+                            const float vw = cell_via(lv, x, y);
+                            if (!std::isfinite(vw)) continue;
+                            const uint32_t hv = ch.lookup_units(lv, x, y);
+                            if (hv == kNoCost) continue;
+                            const uint32_t w = cost_units(vw);
+                            REQUIRE(hu <= add_cost(hv, w));
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    CoarseTriangleHeuristic ch;
+    ch.init(nl, nx, ny);
+    CHECK(ch.table_bytes() > 0u);
+
+    // Case 1: clipped non-4-aligned window with wall, congestion band, and vias.
+    {
+        const int rx0 = 1, ry0 = 2, rx1 = 23, ry1 = 13;
+        const std::vector<int> goals = {enc(0, 21, 7)};
+        const std::vector<int> sources = {enc(0, 2, 7)};
+        auto cell_pass = [&](int l, int x, int y) -> float {
+            if (l == 0 && x >= 9 && x <= 14 && y >= 4 && y <= 11) return kHeurInf;
+            if (l == 1 && x >= 11 && x <= 13) return 50.0f;
+            return 1.0f;
+        };
+        auto cell_via = [&](int /*dest_l*/, int x, int /*y*/) -> float {
+            return (x >= 9 && x <= 14) ? 200.0f : 8.0f;
+        };
+        auto eval_sq = [&](int l, int, int, int fx0, int fy0, int fx1, int fy1) -> float {
+            float best = kHeurInf;
+            for (int y = fy0; y <= fy1; ++y)
+                for (int x = fx0; x <= fx1; ++x) best = std::min(best, cell_pass(l, x, y));
+            return best;
+        };
+        auto eval_via = [&](int dl, int, int, int fx0, int fy0, int fx1, int fy1) -> float {
+            float best = kHeurInf;
+            for (int y = fy0; y <= fy1; ++y)
+                for (int x = fx0; x <= fx1; ++x) best = std::min(best, cell_via(dl, x, y));
+            return best;
+        };
+
+        for (long long max_exp : {0LL, 12LL}) {
+            CAPTURE(max_exp);
+            long long hexp = 0;
+            REQUIRE(ch.build_units(goals, sources, rx0, ry0, rx1, ry1, 0u, true, 1.0f, 16.0f, dir_step, dec, eval_sq,
+                                   eval_via, hexp, max_exp));
+            CHECK(hexp > 0);
+            CHECK(ch.lookup_units(0, 21, 7) == 0u);
+            CHECK(ch.any_source_reachable(sources, dec));
+            verify_coarse_edges(ch, rx0, ry0, rx1, ry1, 0u, true, cell_pass, cell_via);
+        }
+
+        // Early stop on max_f_u must set stopped_on_max_f() and keep every edge consistent.
+        long long hexp = 0;
+        REQUIRE(ch.build_units(goals, sources, rx0, ry0, rx1, ry1, 0u, true, 1.0f, 16.0f, dir_step, dec, eval_sq,
+                               eval_via, hexp, 0LL, 1500u));
+        CHECK(ch.stopped_on_max_f());
+        CHECK(ch.stop_f_units() > 1500u);
+        verify_coarse_edges(ch, rx0, ry0, rx1, ry1, 0u, true, cell_pass, cell_via);
+    }
+
+    // Case 2: sealed wall covering square X=3 ([12..16]) makes source unreachable and tests no_track_layers.
+    {
+        const std::vector<int> goals = {enc(0, 22, 7)};
+        const std::vector<int> sources = {enc(0, 2, 7)};
+        auto cell_pass = [&](int, int x, int) -> float { return (x >= 11 && x <= 17) ? kHeurInf : 1.0f; };
+        auto cell_via = [&](int, int, int) -> float { return 8.0f; };
+        auto eval_sq = [&](int l, int, int, int fx0, int fy0, int fx1, int fy1) -> float {
+            float best = kHeurInf;
+            for (int y = fy0; y <= fy1; ++y)
+                for (int x = fx0; x <= fx1; ++x) best = std::min(best, cell_pass(l, x, y));
+            return best;
+        };
+        auto eval_via = [&](int dl, int, int, int fx0, int fy0, int fx1, int fy1) -> float {
+            float best = kHeurInf;
+            for (int y = fy0; y <= fy1; ++y)
+                for (int x = fx0; x <= fx1; ++x) best = std::min(best, cell_via(dl, x, y));
+            return best;
+        };
+        long long hexp = 0;
+        CHECK_FALSE(ch.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 2u, true, 1.0f, 16.0f, dir_step, dec, eval_sq,
+                                   eval_via, hexp));
+        CHECK(ch.exhausted());
+        CHECK_FALSE(ch.any_source_reachable(sources, dec));
+        verify_coarse_edges(ch, 0, 0, nx - 1, ny - 1, 2u, true, cell_pass, cell_via);
+    }
+
+    // Case 3: 32-bit saturation never wraps around or falsely marks exhausted.
+    {
+        const std::vector<int> goals = {enc(0, 22, 7)};
+        const std::vector<int> sources = {enc(0, 2, 7)};
+        auto cell_pass = [&](int, int x, int) -> float { return (x >= 8 && x <= 20) ? 10000000.0f : 1.0f; };
+        auto cell_via = [&](int, int, int) -> float { return kHeurInf; };
+        auto eval_sq = [&](int l, int, int, int fx0, int fy0, int fx1, int fy1) -> float {
+            float best = kHeurInf;
+            for (int y = fy0; y <= fy1; ++y)
+                for (int x = fx0; x <= fx1; ++x) best = std::min(best, cell_pass(l, x, y));
+            return best;
+        };
+        auto eval_via = [&](int, int, int, int, int, int, int) -> float { return kHeurInf; };
+        long long hexp = 0;
+        REQUIRE(ch.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 0u, false, 1.0f, 16.0f, dir_step, dec, eval_sq,
+                               eval_via, hexp));
+        CHECK_FALSE(ch.exhausted());
+        verify_coarse_edges(ch, 0, 0, nx - 1, ny - 1, 0u, false, cell_pass, cell_via);
+    }
+}
+
+TEST_CASE("search contract: fine backward bound honors UnitsConfig and max_f_u", "[search_contract]") {
+    using namespace kr::detail;
+    const int nl = 2, nx = 20, ny = 12;
+    const int layer_cells = nx * ny;
+    auto enc = [&](int l, int x, int y) { return l * layer_cells + y * nx + x; };
+    auto dec = [&](int n, int& l, int& x, int& y) {
+        l = n / layer_cells;
+        const int rem = n - l * layer_cells;
+        y = rem / nx;
+        x = rem - y * nx;
+    };
+    std::vector<std::array<float, 8>> dir_step(nl);
+    for (int l = 0; l < nl; ++l) {
+        for (int d = 0; d < 8; ++d) {
+            const float len = (d & 1) ? kHeurSqrt2F : 1.0f;
+            const bool against = (l == 0) ? (d == 2 || d == 6) : (d == 0 || d == 4);
+            dir_step[l][d] = len * (1.0f + ((d & 1) ? 0.05f : (against ? 0.1f : 0.0f)));
+        }
+    }
+    const std::vector<int> goals = {enc(0, 18, 6)};
+    const std::vector<int> sources = {enc(0, 1, 6)};
+    auto pass_cost = [](int, int, int x, int) -> float { return (x >= 8 && x <= 11) ? 20.0f : 1.0f; };
+    auto edge_ok = [](int, int, int, int, int, int, int, int) { return true; };
+    auto via_cost = [](int, int, int, int) -> float { return 10.0f; };
+    FineBackwardHeuristic::UnitsConfig cfg{128u, 128u, 190u, 2200u};
+
+    for (bool flat : {true, false}) {
+        CAPTURE(flat);
+        FineBackwardHeuristic fh;
+        fh.init(nl, nx, ny, flat);
+        long long hexp = 0;
+        REQUIRE(fh.build_units(goals, sources, 0, 0, nx - 1, ny - 1, 0u, true, 1.0f, 16.0f, dir_step, dec, pass_cost,
+                               edge_ok, via_cost, hexp, 0LL, cfg));
+        CHECK(fh.stopped_on_max_f());
+        CHECK(fh.stop_f_units() > 2200u);
+        CHECK_FALSE(fh.exhausted());
+        // Verify settled and unsettled lookup consistency on every planar step.
+        static constexpr int kDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+        static constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+        for (int l = 0; l < nl; ++l) {
+            for (int y = 0; y < ny; ++y) {
+                for (int x = 0; x < nx; ++x) {
+                    const uint32_t hu = fh.lookup_units(l, x, y);
+                    for (int d = 0; d < 8; ++d) {
+                        const int vx = x + kDx[d], vy = y + kDy[d];
+                        if (vx < 0 || vx >= nx || vy < 0 || vy >= ny) continue;
+                        const uint32_t hv = fh.lookup_units(l, vx, vy);
+                        const uint32_t w = cost_units(dir_step[l][d] * pass_cost(0, l, vx, vy));
+                        REQUIRE(hu <= add_cost(hv, w));
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("search contract: two-stage coarse and fine bounds keep 1t, 4t, and 16t work equal", "[search_contract]") {
+    const Board b = busy_board();
+    RouterOptions o = contract_options(SearchContract::Straight);
+    o.heuristic_trigger = 16;
+    o.heuristic_stage2_trigger = 48;
+
+    const RouteResult ref = check_one_result(b, o);
+    CHECK(ref.connections == 6);
+    CHECK(ref.connections_routed == 5);
+    check_sound(b, ref, o);
+
+    // Stage 1 and Stage 2 plus kSpecCounts accounting must keep contract_nodes equal across threads.
+    for (int threads : {1, 4, 16}) {
+        CAPTURE(threads);
+        RouterOptions t = o;
+        t.threads = threads;
+        const RouteResult r = route_board(b, t);
+        CHECK(session_of(b, r) == session_of(b, ref));
+        CHECK(r.expansions == ref.expansions);
+        CHECK(r.searches == ref.searches);
+        CHECK(r.work.contract_nodes == ref.work.contract_nodes);
+    }
+
+    // Coarse Stage 1 alone (Stage 2 off) must still give the exact same session and charge.
+    RouterOptions coarse_only = o;
+    coarse_only.heuristic_stage2_trigger = 0;
+    const RouteResult co = check_one_result(b, coarse_only);
+    CHECK(session_of(b, co) == session_of(b, ref));
+    CHECK(co.expansions == ref.expansions);
+    CHECK(co.searches == ref.searches);
+}

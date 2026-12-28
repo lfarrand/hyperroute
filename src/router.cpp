@@ -1557,7 +1557,7 @@ void GridRouter::close_phase_profile() {
     for (const auto& c : disk_classes_) m.grid_bytes += bytes(c.val);
     m.heuristic_bytes = bytes(h_stat_kind_, h_stat_via_);
     for (auto& cx : ctx_) {
-        m.heuristic_bytes += cx.heur.table_bytes() + cx.fheur.table_bytes() + bytes(cx.hterm_sq);
+        m.heuristic_bytes += cx.heur.table_bytes() + cx.cheur.table_bytes() + cx.fheur.table_bytes() + bytes(cx.hterm_sq);
         m.scratch_bytes += cx.nodes.storage_bytes() + cx.sites.storage_bytes() + cx.via_meta.storage_bytes() +
                             cx.forbid.storage_bytes() + cx.occ_memo[0].storage_bytes() + cx.occ_memo[1].storage_bytes() +
                             bytes(cx.cgcost, cx.cparent, cx.cseen, cx.cgoal, cx.corr, cx.layer_pref,

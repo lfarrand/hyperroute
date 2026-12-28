@@ -95,6 +95,7 @@ struct MonotonicHeurKey {
     bool forbid_on = false;
     bool own_stamp_on = false;
     bool weighted = false;
+    bool in_overlay = false;
 };
 
 inline bool can_reuse_monotonic(const MonotonicHeurKey& cur, const MonotonicHeurKey& cached,
@@ -124,6 +125,16 @@ inline bool can_reuse_monotonic(const MonotonicHeurKey& cur, const MonotonicHeur
     if (fine_stage && !cached.hard && cached.use_margin && cur.hard) return false;
     if ((fine_stage || !cached_exhausted) && cur_src_hash != cached_src_hash) return false;
     return true;
+}
+
+// Strict monotonic reuse check for the search contract.
+// Rejects repair overlays and forbid-bar removals so the cached bound stays consistent.
+inline bool can_reuse_monotonic_contract(const MonotonicHeurKey& cur, const MonotonicHeurKey& cached,
+                                         bool cached_exhausted, uint64_t cur_src_hash,
+                                         uint64_t cached_src_hash, bool fine_stage = false) noexcept {
+    if (cur.in_overlay || cached.in_overlay) return false;
+    if (cached.forbid_on && cur.forbid_bars != cached.forbid_bars) return false;
+    return can_reuse_monotonic(cur, cached, cached_exhausted, cur_src_hash, cached_src_hash, fine_stage);
 }
 
 // -----------------------------------------------------------------------------
@@ -481,6 +492,465 @@ private:
 };
 
 // -----------------------------------------------------------------------------
+// 1b. Exact integer consistent 4-triangle B=4 coarse backward A* (plan item 207)
+// -----------------------------------------------------------------------------
+// Each B=4 square covers the closed 5x5 cell box [4X..4X+4] x [4Y..4Y+4] clipped to the search
+// window, so every 8-way fine step lies wholly inside at least one square. Four triangles meet
+// at the square center M(4X+2, 4Y+2) and interpolate distances with exact integer weights that
+// sum to 4. Edge weights E_h = 4*w_h, E_v = 4*w_v, and E_m = 2*min(w_h, w_v, w_d) keep the
+// interpolated floor bound consistent on every fine planar step and via step.
+class CoarseTriangleHeuristic {
+public:
+    void init(int nl, int nx, int ny) {
+        nl_ = nl;
+        nx_ = nx;
+        ny_ = ny;
+        sx_ = (nx + 3) >> 2;
+        sy_ = (ny + 3) >> 2;
+        vx_ = sx_ + 1;
+        vy_ = sy_ + 1;
+        v_plane_ = static_cast<std::size_t>(vx_) * vy_;
+        s_plane_ = static_cast<std::size_t>(sx_) * sy_;
+        n_corners_ = static_cast<std::size_t>(nl_) * v_plane_;
+        n_centers_ = static_cast<std::size_t>(nl_) * s_plane_;
+        verts_.assign(n_corners_ + n_centers_, Vertex{});
+        sq_eval_.assign(n_centers_, SqEval{});
+        via_eval_.assign(n_centers_, ViaEval{});
+        gen_ = 0;
+        active_ = false;
+        exhausted_ = false;
+        met_window_edge_ = false;
+        stopped_on_max_f_ = false;
+        stop_f_u_ = 0;
+        c_min_ = kUnitsPerCell;
+    }
+
+    std::size_t table_bytes() const noexcept {
+        return verts_.capacity() * sizeof(Vertex) + sq_eval_.capacity() * sizeof(SqEval) +
+               via_eval_.capacity() * sizeof(ViaEval);
+    }
+    int sx() const noexcept { return sx_; }
+    bool active() const noexcept { return active_; }
+    bool exhausted() const noexcept { return exhausted_; }
+    bool met_window_edge() const noexcept { return met_window_edge_; }
+    bool stopped_on_max_f() const noexcept { return stopped_on_max_f_; }
+    uint32_t stop_f_units() const noexcept { return stop_f_u_; }
+
+    template <typename DecodeFn>
+    bool any_source_reachable(const std::vector<int>& sources, DecodeFn&& decode_fn) const {
+        for (int sn : sources) {
+            int l, x, y;
+            decode_fn(sn, l, x, y);
+            if (x < rx0_ || x > rx1_ || y < ry0_ || y > ry1_) continue;
+            if (lookup_units(l, x, y) != kNoCost) return true;
+        }
+        return false;
+    }
+
+    template <typename DecodeFn, typename EvalSqFn, typename EvalViaFn>
+    bool build_units(const std::vector<int>& goals, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
+                     uint32_t no_track_layers, bool allow_vias, float cap_mult, float cap_add,
+                     const std::vector<std::array<float, 8>>& dir_step, DecodeFn&& decode_fn, EvalSqFn&& eval_sq,
+                     EvalViaFn&& eval_via, long long& expansions_out, long long max_exp = 0,
+                     uint32_t max_f_u = kNoCost) {
+        active_ = false;
+        exhausted_ = false;
+        met_window_edge_ = false;
+        stopped_on_max_f_ = false;
+        stop_f_u_ = 0;
+        rx0_ = rx0;
+        ry0_ = ry0;
+        rx1_ = rx1;
+        ry1_ = ry1;
+        cx0_ = rx0 >> 2;
+        cy0_ = ry0 >> 2;
+        cx1_ = rx1 >> 2;
+        cy1_ = ry1 >> 2;
+        next_gen();
+
+        // Compute the minimum step unit across all track-allowed layers for Chebyshev guidance.
+        uint32_t cmin = kNoCost;
+        for (int l = 0; l < nl_; ++l) {
+            if (l < 32 && (no_track_layers & (1u << l))) continue;
+            const auto& dr = dir_step[static_cast<std::size_t>(l)];
+            for (int d = 0; d < 8; ++d) cmin = std::min(cmin, cost_units(dr[static_cast<std::size_t>(d)]));
+        }
+        c_min_ = (cmin == kNoCost) ? 0u : cmin;
+
+        const uint32_t g = gen_;
+        heap_.clear();
+
+        auto c_idx = [&](int l, int VX, int VY) -> std::size_t {
+            return (static_cast<std::size_t>(l) * vy_ + VY) * vx_ + VX;
+        };
+        auto m_idx = [&](int l, int X, int Y) -> std::size_t {
+            return n_corners_ + (static_cast<std::size_t>(l) * sy_ + Y) * sx_ + X;
+        };
+        auto s_idx = [&](int l, int X, int Y) -> std::size_t {
+            return (static_cast<std::size_t>(l) * sy_ + Y) * sx_ + X;
+        };
+
+        int marked_sources = 0;
+        sx0_ = nx_ + 4;
+        sy0_ = ny_ + 4;
+        sx1_ = -1;
+        sy1_ = -1;
+        for (int sn : sources) {
+            int l, x, y;
+            decode_fn(sn, l, x, y);
+            if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
+            const int X = x >> 2, Y = y >> 2;
+            ++marked_sources;
+            sx0_ = std::min(sx0_, X << 2);
+            sy0_ = std::min(sy0_, Y << 2);
+            sx1_ = std::max(sx1_, (X << 2) + 4);
+            sy1_ = std::max(sy1_, (Y << 2) + 4);
+            verts_[c_idx(l, X, Y)].tag = g | kBitSrc;
+            verts_[c_idx(l, X + 1, Y)].tag = g | kBitSrc;
+            verts_[c_idx(l, X, Y + 1)].tag = g | kBitSrc;
+            verts_[c_idx(l, X + 1, Y + 1)].tag = g | kBitSrc;
+            verts_[m_idx(l, X, Y)].tag = g | kBitSrc;
+        }
+        if (marked_sources == 0) return false;
+
+        auto hs_pt = [&](int px, int py) -> uint32_t {
+            return box_chebyshev_units(px, py, sx0_, sy0_, sx1_, sy1_, c_min_);
+        };
+
+        auto seed_vert = [&](std::size_t vid, int px, int py) {
+            Vertex& v = verts_[vid];
+            const bool cur = (v.tag & kGenMask) == g;
+            if (cur && (v.tag & kBitSeen)) return;
+            v.d = 0u;
+            v.tag = g | (cur ? (v.tag & kBitSrc) : 0u) | kBitSeen;
+            const uint32_t hb = hs_pt(px, py);
+            heap_.push((static_cast<uint64_t>(hb) << 32) | static_cast<uint32_t>(vid));
+        };
+
+        int seeded_goals = 0;
+        for (int gn : goals) {
+            int l, x, y;
+            decode_fn(gn, l, x, y);
+            if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
+            const int X = x >> 2, Y = y >> 2;
+            const int bx = X << 2, by = Y << 2;
+            ++seeded_goals;
+            seed_vert(c_idx(l, X, Y), bx, by);
+            seed_vert(c_idx(l, X + 1, Y), bx + 4, by);
+            seed_vert(c_idx(l, X, Y + 1), bx, by + 4);
+            seed_vert(c_idx(l, X + 1, Y + 1), bx + 4, by + 4);
+            seed_vert(m_idx(l, X, Y), bx + 2, by + 2);
+        }
+        if (seeded_goals == 0) return false;
+
+        bool saturated = false;
+        auto mul_u32 = [](uint32_t v, uint32_t k) -> uint32_t {
+            const uint64_t p = static_cast<uint64_t>(v) * k;
+            return p >= kNoCost ? kNoCost : static_cast<uint32_t>(p);
+        };
+        auto get_sq = [&](int l, int X, int Y) -> float {
+            const std::size_t si = s_idx(l, X, Y);
+            SqEval& se = sq_eval_[si];
+            if (se.gen == g) return se.w;
+            se.gen = g;
+            const int fx0 = std::max(rx0_, X << 2);
+            const int fy0 = std::max(ry0_, Y << 2);
+            const int fx1 = std::min(rx1_, (X << 2) + 4);
+            const int fy1 = std::min(ry1_, (Y << 2) + 4);
+            se.w = eval_sq(l, X, Y, fx0, fy0, fx1, fy1);
+            return se.w;
+        };
+        auto get_via = [&](int dest_l, int X, int Y) -> uint32_t {
+            const std::size_t si = s_idx(dest_l, X, Y);
+            ViaEval& ve = via_eval_[si];
+            if (ve.gen == g) return ve.w;
+            ve.gen = g;
+            const int fx0 = std::max(rx0_, X << 2);
+            const int fy0 = std::max(ry0_, Y << 2);
+            const int fx1 = std::min(rx1_, (X << 2) + 4);
+            const int fy1 = std::min(ry1_, (Y << 2) + 4);
+            const float vw = eval_via(dest_l, X, Y, fx0, fy0, fx1, fy1);
+            if (!std::isfinite(vw)) {
+                ve.w = kNoCost;
+            } else {
+                ve.w = cost_units(vw);
+                if (ve.w == kNoCost) saturated = true;
+            }
+            return ve.w;
+        };
+        auto relax = [&](std::size_t vid, int px, int py, uint32_t nd) {
+            if (nd == kNoCost) {
+                saturated = true;
+                return;
+            }
+            Vertex& v = verts_[vid];
+            const bool cur = (v.tag & kGenMask) == g;
+            if (cur && (v.tag & kBitSeen) && nd >= v.d) return;
+            v.d = nd;
+            v.tag = g | (cur ? (v.tag & kBitSrc) : 0u) | kBitSeen;
+            const uint32_t fu = add_cost(nd, hs_pt(px, py));
+            heap_.push((static_cast<uint64_t>(fu) << 32) | static_cast<uint32_t>(vid));
+        };
+
+        bool source_reached = false;
+        bool has_cap = false;
+        uint32_t cap_u = kNoCost;
+        const bool do_vias = allow_vias && nl_ > 1;
+        const bool use_cap = cap_mult > 0.0f;
+        const uint32_t cap_add_u = cap_add > 0.0f ? cost_units(cap_add) : 0u;
+        long long my_exp = 0;
+
+        while (!heap_.empty()) {
+            const uint64_t top = heap_.pop();
+            const uint32_t fu = static_cast<uint32_t>(top >> 32);
+            const std::size_t vid = static_cast<std::size_t>(static_cast<uint32_t>(top));
+            Vertex& v = verts_[vid];
+            if ((v.tag & (kGenMask | kBitSettled)) == (g | kBitSettled)) continue;
+            const bool hit_cap = has_cap && fu >= cap_u;
+            const bool hit_exp = max_exp > 0 && my_exp >= max_exp;
+            const bool hit_max_f = max_f_u < kNoCost && fu > max_f_u;
+            if (fu == kNoCost || hit_cap || hit_exp || hit_max_f) {
+                stopped_on_max_f_ = hit_max_f && !hit_cap && !hit_exp && fu != kNoCost;
+                stop_f_u_ = fu;
+                exhausted_ = false;
+                active_ = true;
+                return true;
+            }
+            v.tag |= kBitSettled;
+            const uint32_t du = v.d;
+            ++expansions_out;
+            ++my_exp;
+            if (!source_reached && (v.tag & kBitSrc)) {
+                source_reached = true;
+                if (use_cap) {
+                    uint32_t mult_u = fu;
+                    if (cap_mult > 1.0f) {
+                        const double scaled = static_cast<double>(fu) * static_cast<double>(cap_mult);
+                        mult_u = scaled >= static_cast<double>(kNoCost) ? kNoCost : static_cast<uint32_t>(scaled);
+                    }
+                    cap_u = add_cost(std::max(mult_u, fu), cap_add_u);
+                    has_cap = true;
+                }
+            }
+
+            if (vid < n_corners_) {
+                const int l = static_cast<int>(vid / v_plane_);
+                const std::size_t rem = vid - static_cast<std::size_t>(l) * v_plane_;
+                const int VY = static_cast<int>(rem / static_cast<std::size_t>(vx_));
+                const int VX = static_cast<int>(rem - static_cast<std::size_t>(VY) * vx_);
+                const int px = VX << 2, py = VY << 2;
+                if ((rx0_ > 0 && px <= rx0_) || (rx1_ < nx_ - 1 && px >= rx1_) ||
+                    (ry0_ > 0 && py <= ry0_) || (ry1_ < ny_ - 1 && py >= ry1_)) {
+                    met_window_edge_ = true;
+                }
+                const bool tracks_ok = l >= 32 || !(no_track_layers & (1u << l));
+                const int x_lo = std::max(cx0_, VX - 1);
+                const int x_hi = std::min(cx1_, VX);
+                const int y_lo = std::max(cy0_, VY - 1);
+                const int y_hi = std::min(cy1_, VY);
+                if (tracks_ok) {
+                    const auto& dr = dir_step[static_cast<std::size_t>(l)];
+                    const float sh = std::min(dr[0], dr[4]);
+                    const float sv = std::min(dr[2], dr[6]);
+                    const float sd = std::min({dr[1], dr[3], dr[5], dr[7]});
+                    for (int Y = y_lo; Y <= y_hi; ++Y) {
+                        for (int X = x_lo; X <= x_hi; ++X) {
+                            const float w = get_sq(l, X, Y);
+                            if (!std::isfinite(w)) continue;
+                            const uint32_t wh = cost_units(sh * w);
+                            const uint32_t wv = cost_units(sv * w);
+                            const uint32_t wd = cost_units(sd * w);
+                            const uint32_t eh = mul_u32(wh, 4u);
+                            const uint32_t ev = mul_u32(wv, 4u);
+                            const uint32_t em = mul_u32(std::min({wh, wv, wd}), 2u);
+                            const int ox = (VX == X) ? (X + 1) : X;
+                            const int oy = (VY == Y) ? (Y + 1) : Y;
+                            relax(c_idx(l, ox, VY), ox << 2, py, eh == kNoCost ? kNoCost : add_cost(du, eh));
+                            relax(c_idx(l, VX, oy), px, oy << 2, ev == kNoCost ? kNoCost : add_cost(du, ev));
+                            relax(m_idx(l, X, Y), (X << 2) + 2, (Y << 2) + 2,
+                                  em == kNoCost ? kNoCost : add_cost(du, em));
+                        }
+                    }
+                }
+                if (do_vias) {
+                    uint32_t min_vw = kNoCost;
+                    for (int Y = y_lo; Y <= y_hi; ++Y)
+                        for (int X = x_lo; X <= x_hi; ++X) min_vw = std::min(min_vw, get_via(l, X, Y));
+                    if (min_vw != kNoCost) {
+                        const uint32_t nd = add_cost(du, min_vw);
+                        if (nd == kNoCost) {
+                            saturated = true;
+                        } else {
+                            for (int lp = 0; lp < nl_; ++lp) {
+                                if (lp == l) continue;
+                                relax(c_idx(lp, VX, VY), px, py, nd);
+                            }
+                        }
+                    }
+                }
+            } else {
+                const std::size_t mid = vid - n_corners_;
+                const int l = static_cast<int>(mid / s_plane_);
+                const std::size_t rem = mid - static_cast<std::size_t>(l) * s_plane_;
+                const int Y = static_cast<int>(rem / static_cast<std::size_t>(sx_));
+                const int X = static_cast<int>(rem - static_cast<std::size_t>(Y) * sx_);
+                const int bx = X << 2, by = Y << 2;
+                const int px = bx + 2, py = by + 2;
+                if ((rx0_ > 0 && px <= rx0_) || (rx1_ < nx_ - 1 && px >= rx1_) ||
+                    (ry0_ > 0 && py <= ry0_) || (ry1_ < ny_ - 1 && py >= ry1_)) {
+                    met_window_edge_ = true;
+                }
+                const bool tracks_ok = l >= 32 || !(no_track_layers & (1u << l));
+                if (tracks_ok) {
+                    const float w = get_sq(l, X, Y);
+                    if (std::isfinite(w)) {
+                        const auto& dr = dir_step[static_cast<std::size_t>(l)];
+                        const uint32_t wh = cost_units(std::min(dr[0], dr[4]) * w);
+                        const uint32_t wv = cost_units(std::min(dr[2], dr[6]) * w);
+                        const uint32_t wd = cost_units(std::min({dr[1], dr[3], dr[5], dr[7]}) * w);
+                        const uint32_t em = mul_u32(std::min({wh, wv, wd}), 2u);
+                        const uint32_t nd = em == kNoCost ? kNoCost : add_cost(du, em);
+                        relax(c_idx(l, X, Y), bx, by, nd);
+                        relax(c_idx(l, X + 1, Y), bx + 4, by, nd);
+                        relax(c_idx(l, X, Y + 1), bx, by + 4, nd);
+                        relax(c_idx(l, X + 1, Y + 1), bx + 4, by + 4, nd);
+                    }
+                }
+                if (do_vias) {
+                    const uint32_t vw = get_via(l, X, Y);
+                    if (vw != kNoCost) {
+                        const uint32_t nd = add_cost(du, vw);
+                        if (nd == kNoCost) {
+                            saturated = true;
+                        } else {
+                            for (int lp = 0; lp < nl_; ++lp) {
+                                if (lp == l) continue;
+                                relax(m_idx(lp, X, Y), px, py, nd);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (saturated) {
+            exhausted_ = false;
+            stop_f_u_ = kNoCost;
+            active_ = true;
+            return true;
+        }
+        exhausted_ = true;
+        stop_f_u_ = kNoCost;
+        if (!source_reached) return false;
+        active_ = true;
+        return true;
+    }
+
+    inline uint32_t lookup_units(int l, int x, int y) const {
+        const int X = x >> 2;
+        const int Y = y >> 2;
+        const int lx = x & 3;
+        const int ly = y & 3;
+        const std::size_t cbase = (static_cast<std::size_t>(l) * vy_ + Y) * vx_ + X;
+        const std::size_t midx = n_corners_ + (static_cast<std::size_t>(l) * sy_ + Y) * sx_ + X;
+        const int bx = X << 2;
+        const int by = Y << 2;
+        auto vd = [&](std::size_t idx, int px, int py) -> uint32_t {
+            const Vertex& v = verts_[idx];
+            if ((v.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) return v.d;
+            if (exhausted_) return kNoCost;
+            return unsettled_bound_units(stop_f_u_, box_chebyshev_units(px, py, sx0_, sy0_, sx1_, sy1_, c_min_));
+        };
+        if (lx == 0 && ly == 0) return vd(cbase, bx, by);
+        uint64_t sum = 0;
+        auto add_term = [&](uint32_t w, std::size_t idx, int px, int py) -> bool {
+            if (w == 0) return true;
+            const uint32_t d = vd(idx, px, py);
+            if (d == kNoCost) return false;
+            sum += static_cast<uint64_t>(w) * d;
+            return true;
+        };
+        if (ly <= lx) {
+            if (lx + ly <= 4) {
+                if (!add_term(static_cast<uint32_t>(4 - lx - ly), cbase, bx, by)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(lx - ly), cbase + 1, bx + 4, by)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(2 * ly), midx, bx + 2, by + 2)) return kNoCost;
+            } else {
+                if (!add_term(static_cast<uint32_t>(lx - ly), cbase + 1, bx + 4, by)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(lx + ly - 4), cbase + vx_ + 1, bx + 4, by + 4)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(2 * (4 - lx)), midx, bx + 2, by + 2)) return kNoCost;
+            }
+        } else {
+            if (lx + ly <= 4) {
+                if (!add_term(static_cast<uint32_t>(4 - lx - ly), cbase, bx, by)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(ly - lx), cbase + vx_, bx, by + 4)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(2 * lx), midx, bx + 2, by + 2)) return kNoCost;
+            } else {
+                if (!add_term(static_cast<uint32_t>(ly - lx), cbase + vx_, bx, by + 4)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(lx + ly - 4), cbase + vx_ + 1, bx + 4, by + 4)) return kNoCost;
+                if (!add_term(static_cast<uint32_t>(2 * (4 - ly)), midx, bx + 2, by + 2)) return kNoCost;
+            }
+        }
+        const uint64_t res = sum >> 2;
+        return res >= kNoCost ? (kNoCost - 1) : static_cast<uint32_t>(res);
+    }
+
+private:
+    static constexpr uint32_t kBitSrc = 1u;
+    static constexpr uint32_t kBitSeen = 2u;
+    static constexpr uint32_t kBitSettled = 4u;
+    static constexpr uint32_t kGenMask = ~7u;
+
+    struct Vertex {
+        uint32_t d = 0;
+        uint32_t tag = 0;
+    };
+    struct SqEval {
+        float w = 0.0f;
+        uint32_t gen = 0;
+    };
+    struct ViaEval {
+        uint32_t w = kNoCost;
+        uint32_t gen = 0;
+    };
+
+    void next_gen() {
+        gen_ += 8u;
+        if (gen_ == 0u) {
+            for (auto& v : verts_) v.tag = 0;
+            for (auto& s : sq_eval_) s.gen = 0;
+            for (auto& v : via_eval_) v.gen = 0;
+            gen_ = 8u;
+        }
+    }
+
+    int nl_ = 0, nx_ = 0, ny_ = 0;
+    int sx_ = 0, sy_ = 0, vx_ = 0, vy_ = 0;
+    std::size_t v_plane_ = 0, s_plane_ = 0, n_corners_ = 0, n_centers_ = 0;
+    int rx0_ = 0, ry0_ = 0, rx1_ = 0, ry1_ = 0;
+    int cx0_ = 0, cy0_ = 0, cx1_ = 0, cy1_ = 0;
+    int sx0_ = 0, sy0_ = 0, sx1_ = 0, sy1_ = 0;
+    uint32_t gen_ = 0;
+    uint32_t c_min_ = kUnitsPerCell;
+    bool active_ = false;
+    bool exhausted_ = false;
+    bool met_window_edge_ = false;
+    bool stopped_on_max_f_ = false;
+    uint32_t stop_f_u_ = 0;
+    std::vector<Vertex> verts_;
+    std::vector<SqEval> sq_eval_;
+    std::vector<ViaEval> via_eval_;
+    RadixHeap heap_;
+};
+
+// Step-unit configuration and early-stop cost limit for FineBackwardHeuristic::build_units().
+struct FineUnitsConfig {
+    uint32_t ch = kUnitsPerCell;
+    uint32_t cv = kUnitsPerCell;
+    uint32_t cd = kDiagUnits;
+    uint32_t max_f_u = kNoCost;
+};
+
+// -----------------------------------------------------------------------------
 // 2. Direction-free fine-grid backward A* (Stage-2 escalation)
 // -----------------------------------------------------------------------------
 class FineBackwardHeuristic {
@@ -518,14 +988,22 @@ public:
         exhausted_ = false;
         met_window_edge_ = false;
         units_mode_ = false;
+        stopped_on_max_f_ = false;
         stop_f_ = 0.0f;
         stop_f_u_ = 0;
+        ch_b_ = kUnitsPerCell;
+        cv_b_ = kUnitsPerCell;
+        cd_b_ = kDiagUnits;
     }
+
+    // Step-unit configuration and early-stop cost limit for build_units().
+    using UnitsConfig = FineUnitsConfig;
 
     bool initialized() const { return !flat_.empty() || !cells_.empty(); }
     bool active() const { return active_; }
     bool exhausted() const { return exhausted_; }
     bool met_window_edge() const { return met_window_edge_; }
+    bool stopped_on_max_f() const noexcept { return stopped_on_max_f_; }
     float stop_f() const noexcept { return stop_f_; }
     uint32_t stop_f_units() const noexcept { return stop_f_u_; }
     std::size_t allocated_tiles() const noexcept { return cells_.allocated_tiles(); }
@@ -570,15 +1048,16 @@ public:
                      uint32_t no_track_layers, bool allow_vias, float cap_mult, float cap_add,
                      const std::vector<std::array<float, 8>>& dir_step, DecodeFn&& decode_fn,
                      NodePassCostFn&& node_pass_cost, TrackEdgeOkFn&& track_edge_ok, NodeViaCostFn&& node_via_cost,
-                     long long& expansions_out, long long max_expansions = 0) {
+                     long long& expansions_out, long long max_expansions = 0, UnitsConfig cfg = {}) {
+        clamp_aniso_units(cfg.ch, cfg.cv, cfg.cd);
         if (!flat_.empty()) {
             return build_units_impl<false>(goals, sources, rx0, ry0, rx1, ry1, no_track_layers, allow_vias, cap_mult,
                                            cap_add, dir_step, decode_fn, node_pass_cost, track_edge_ok, node_via_cost,
-                                           expansions_out, max_expansions);
+                                           expansions_out, max_expansions, cfg);
         }
         return build_units_impl<true>(goals, sources, rx0, ry0, rx1, ry1, no_track_layers, allow_vias, cap_mult,
                                       cap_add, dir_step, decode_fn, node_pass_cost, track_edge_ok, node_via_cost,
-                                      expansions_out, max_expansions);
+                                      expansions_out, max_expansions, cfg);
     }
 
     template <typename DecodeFn, typename NodePassCostFn, typename TrackEdgeOkFn, typename NodeViaCostFn>
@@ -668,14 +1147,14 @@ public:
         }();
         if ((c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) return std::bit_cast<uint32_t>(c.d);
         if (exhausted_) return kNoCost;
-        return unsettled_bound_units(stop_f_u_, box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_));
+        return unsettled_bound_units(stop_f_u_, aniso_box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_, ch_b_, cv_b_, cd_b_));
     }
 
     inline uint32_t lookup_units(int l, int x, int y) const {
         const Cell& c = flat_.empty() ? cells_.get(l, x, y) : flat_cell(l, x, y);
         if ((c.tag & (kGenMask | kBitSettled)) == (gen_ | kBitSettled)) return std::bit_cast<uint32_t>(c.d);
         if (exhausted_) return kNoCost;
-        return unsettled_bound_units(stop_f_u_, box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_));
+        return unsettled_bound_units(stop_f_u_, aniso_box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_, ch_b_, cv_b_, cd_b_));
     }
 
 private:
@@ -1354,13 +1833,18 @@ private:
                           int ry1, uint32_t no_track_layers, bool allow_vias, float cap_mult, float cap_add,
                           const std::vector<std::array<float, 8>>& dir_step, DecodeFn&& decode_fn,
                           NodePassCostFn&& node_pass_cost, TrackEdgeOkFn&& track_edge_ok,
-                          NodeViaCostFn&& node_via_cost, long long& expansions_out, long long max_expansions) {
+                          NodeViaCostFn&& node_via_cost, long long& expansions_out, long long max_expansions,
+                          const UnitsConfig& cfg) {
         active_ = false;
         exhausted_ = false;
         met_window_edge_ = false;
         units_mode_ = true;
+        stopped_on_max_f_ = false;
         stop_f_ = 0.0f;
         stop_f_u_ = 0;
+        ch_b_ = cfg.ch;
+        cv_b_ = cfg.cv;
+        cd_b_ = cfg.cd;
         rx0_ = rx0;
         ry0_ = ry0;
         rx1_ = rx1;
@@ -1406,7 +1890,7 @@ private:
             if (cur && (c.tag & kBitSeen)) continue;
             c.d = std::bit_cast<float>(uint32_t{0});
             c.tag = g | (cur ? (c.tag & kBitSrc) : 0u) | kBitSeen;
-            const uint32_t hb = box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_);
+            const uint32_t hb = aniso_box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_, ch_b_, cv_b_, cd_b_);
             heap_.push((static_cast<uint64_t>(hb) << 32) | static_cast<uint32_t>(gn));
             ++seeded_goals;
         }
@@ -1448,8 +1932,12 @@ private:
             Cell& cv = *cv_ptr;
             if ((cv.tag & (kGenMask | kBitSettled)) == (g | kBitSettled)) continue;
             // Never settle a node whose f saturated at kNoCost: stopping here keeps every settled
-            // node strictly below kNoCost (no saturation error in d + octile <= stop_f_u_).
-            if (fu == kNoCost || (has_cap && fu >= cap_u) || (max_expansions > 0 && my_exp >= max_expansions)) {
+            // node strictly below kNoCost (no saturation error in d + h <= stop_f_u_).
+            const bool hit_cap = has_cap && fu >= cap_u;
+            const bool hit_exp = max_expansions > 0 && my_exp >= max_expansions;
+            const bool hit_max_f = cfg.max_f_u < kNoCost && fu > cfg.max_f_u;
+            if (fu == kNoCost || hit_cap || hit_exp || hit_max_f) {
+                stopped_on_max_f_ = hit_max_f && !hit_cap && !hit_exp && fu != kNoCost;
                 stop_f_u_ = fu;
                 exhausted_ = false;
                 active_ = true;
@@ -1507,7 +1995,7 @@ private:
                         Cell& cu = cu_ptr ? *cu_ptr : cells_.mut_at_tid(utid, uoff);
                         cu.d = std::bit_cast<float>(nd);
                         cu.tag = g | (cur ? (cu.tag & kBitSrc) : 0u) | kBitSeen;
-                        const uint32_t f_u = add_cost(nd, box_octile_units(ux, uy, sx0_, sy0_, sx1_, sy1_));
+                        const uint32_t f_u = add_cost(nd, aniso_box_octile_units(ux, uy, sx0_, sy0_, sx1_, sy1_, ch_b_, cv_b_, cd_b_));
                         heap_.push((static_cast<uint64_t>(f_u) << 32) | static_cast<uint32_t>(u));
                     } else {
                         Cell& cu = flat_cell(l, ux, uy);
@@ -1518,7 +2006,7 @@ private:
                         if (!track_edge_ok(v, d, u, l, x, y, ux, uy)) continue;
                         cu.d = std::bit_cast<float>(nd);
                         cu.tag = g | (cur ? (cu.tag & kBitSrc) : 0u) | kBitSeen;
-                        const uint32_t f_u = add_cost(nd, box_octile_units(ux, uy, sx0_, sy0_, sx1_, sy1_));
+                        const uint32_t f_u = add_cost(nd, aniso_box_octile_units(ux, uy, sx0_, sy0_, sx1_, sy1_, ch_b_, cv_b_, cd_b_));
                         heap_.push((static_cast<uint64_t>(f_u) << 32) | static_cast<uint32_t>(u));
                     }
                 }
@@ -1529,7 +2017,7 @@ private:
                     const uint32_t vw_u = cost_units(vw);
                     const uint32_t nd = add_cost(du, vw_u);
                     if (nd != kNoCost) {
-                        const uint32_t hs_xy = box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_);
+                        const uint32_t hs_xy = aniso_box_octile_units(x, y, sx0_, sy0_, sx1_, sy1_, ch_b_, cv_b_, cd_b_);
                         const uint32_t f_u = add_cost(nd, hs_xy);
                         for (int lu = 0; lu < nl_; ++lu) {
                             if (lu == l) continue;
@@ -1596,8 +2084,12 @@ private:
     bool exhausted_ = false;
     bool met_window_edge_ = false;
     bool units_mode_ = false;
+    bool stopped_on_max_f_ = false;
     float stop_f_ = 0.0f;
     uint32_t stop_f_u_ = 0;
+    uint32_t ch_b_ = kUnitsPerCell;
+    uint32_t cv_b_ = kUnitsPerCell;
+    uint32_t cd_b_ = kDiagUnits;
     PagedGrid3D<Cell> cells_;
     RadixHeap heap_;
     std::unique_ptr<ParState> par_state_;
