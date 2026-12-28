@@ -138,6 +138,7 @@ add_executable(kr_tests
   test_return_via_repair.cpp
   test_object_electrical_class.cpp
   test_layer_impedance_preview.cpp
+  test_dc_drop_bottleneck.cpp
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp

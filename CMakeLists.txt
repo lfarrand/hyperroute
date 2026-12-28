@@ -74,6 +74,7 @@ add_library(kr_core STATIC
   src/thermal_dc.cpp
   src/thermal_validation.cpp
   src/dc_cases.cpp
+  src/dc_drop_bottleneck.cpp
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
   src/pdn_impedance.cpp
