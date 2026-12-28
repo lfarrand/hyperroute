@@ -156,6 +156,7 @@ add_executable(kr_tests
   test_channel_arrays.cpp
   test_connector_edges.cpp
   test_gpu_placer.cpp
+  test_legalize_runs.cpp
   test_placer.cpp
   test_two_sided_groups.cpp
   test_rnd_tree.cpp

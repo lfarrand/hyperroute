@@ -90,6 +90,7 @@ add_library(kr_core STATIC
   src/channel_arrays.cpp
   src/connector_edges.cpp
   src/gpu_placer.cpp
+  src/legalize_runs.cpp
   src/placer.cpp
   src/two_sided_groups.cpp
   src/semantic_silkscreen.cpp
