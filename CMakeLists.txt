@@ -105,6 +105,7 @@ add_library(kr_core STATIC
   src/legalize_runs.cpp
   src/placer.cpp
   src/two_sided_groups.cpp
+  src/mirrored_groups.cpp
   src/semantic_silkscreen.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp

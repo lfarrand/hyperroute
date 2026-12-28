@@ -171,6 +171,7 @@ add_executable(kr_tests
   test_legalize_runs.cpp
   test_placer.cpp
   test_two_sided_groups.cpp
+  test_mirrored_groups.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp
   test_live_view.cpp

@@ -137,6 +137,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `designator_placement` | `include/kr/designator_placement.hpp` and `src/designator_placement.cpp` place the silkscreen reference designator of each moved part after placement (item 337). For each moved part, the module checks a fixed list of candidates in one or two reading directions and avoids pads, solder mask openings, component bodies, courtyards, holes, board edges and other silkscreen items. It keeps the text size, skips locked or hidden designators, leaves unplaceable designators in place and reports dense groups in the placement report. |
 | `gpu_placer` | Item 217. Set `KR_GPU_PLACER=ON` and call `place_board_gpu` in `include/kr/gpu_placer.hpp` with a deterministic `PlacerRouteScorer`. The build needs Vulkan C++ headers and `glslc`. Each workgroup in `experiments/native_gpu/placer_density.comp` moves one start. It uses a 16 by 16 density grid on each side and the gradient of smooth pin wirelength. `src/gpu_placer.cpp` uses the CPU reference method if Vulkan is unavailable. The report gives the device, the raw driver version, the variant and the reason for a fallback. The CPU legalizes each start and checks the hard rules and courtyards before routing. Only legal scores with no new DRC violations can win. Equal scores keep the first start. Keep the input, options, scorer, device and driver fixed to repeat a result. The default CPU placer does not call this code. |
 | `two_sided_groups` | Item 509. `include/kr/two_sided_groups.hpp` and `src/two_sided_groups.cpp` solve side constraints for a set of fixed positions and angles. See [Side groups](#side-groups). |
+| `mirrored_groups` | Item 550. `include/kr/mirrored_groups.hpp` and `src/mirrored_groups.cpp` check and move [mirrored groups of two-pad parts](#mirrored-groups-of-two-pad-parts). |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. Item 103 selects a connector edge from the floorplan or block region. The legalizer and verifier check the mating face, pad clearance and applicable part rules. The placement report records each decision. Item 299 adds two legalizer passes that run only when a part has no slot. The exact pass solves each row for the free intervals between the courtyards and the outline polygon, and puts an edge connector against the real edge. The repack pass puts the movable parts down again in a fixed order. The report names each part that has no legal position and gives the reason. |
 | `legalize_runs` | Item 510. `include/kr/legalize_runs.hpp` and `src/legalize_runs.cpp` supply the deterministic covered-run interval pruner (`CoveredRunSet`), the outward contact-site generator (`build_contact_site_grid`, `generate_outward_contact_sites`), the pruned placement legalizer (`find_best_legal_pose_pruned`, `legalize_board_pruned`), and the per-start zero-undo multi-part trial-move staging engine (`PlacementSharedState`, `TrialMoveStaging`). Each blocked run skips covered coordinates on a row in O(log k) or O(1) time without a change to the selected pose. A rejected trial move discards its local staging buffer and writes zero changes to shared pose, spatial-grid, or net state. |
 | `semantic_silkscreen` | Item 197 (`include/kr/semantic_silkscreen.hpp`, `src/semantic_silkscreen.cpp`) checks marks on `F.SilkS` and `B.SilkS` after rotation and text reflection. It checks pin-1 marks separately from polarity marks. The audit uses pad names and schematic pin functions for polarity. It also checks connector nets. Both reports include the evidence and the reason for each decision. |
@@ -241,6 +242,42 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Mirrored groups of two-pad parts
+
+Item 550 adds a separate C++ interface. The default placer does not call it.
+Use micrometres and the Y-up coordinates of `PlacerBoard`. Each part must have
+a unique reference. Set `MirrorAxes::x_um` for the line x = X and `y_um` for
+the line y = Y. Supply one line for a pair or both lines for four parts.
+
+- To specify a group, set `MirroredGroup::approval` to `Declared`. List the
+  first part, its X image, its Y image and its image in both axes. Omit the
+  images for an absent axis.
+- To find groups, call `propose_mirrored_groups` with the axes and the tolerance.
+  The function checks the matches in both directions. It lists references with
+  multiple matches in `ambiguous` and excludes their groups. Review each proposal
+  and set only that group's state to `Approved` to permit a move.
+- Use `check_mirrored_group` before a move and after a board reload. Each pair
+  must have the same footprint and side. Pad names identify the roles. A pad can
+  change its position in the array. Its local position and its role must agree
+  with the other part. Each common net must use the same pad role.
+  The direction from the part origin to each pad must
+  reflect correctly even at a large position tolerance. The report gives the
+  largest distance between a reflected origin or pad centre and its match.
+- Give `legalize_mirrored_group` a list of candidate moves in order of preference.
+  The axes stay fixed. A move translates the first part and turns it about its
+  origin in steps of 90 degrees. Reflect the displacement for each other part.
+  A single reflection reverses the turn. Two reflections preserve it. Each trial
+  starts at the original poses. The first legal trial changes all poses together.
+  If all trials fail, the report gives the first blocker and the largest error.
+
+Use `MirrorRules` for the side constraints of item 509, the placement options
+and the maximum distance between two named pins. A height zone needs a height
+for each member that overlaps it on that side. A height equal to the limit is
+legal. The placement verifier checks the full board, including the outline,
+courtyard gaps, pad clearances and keepouts. The module does not change sides,
+pad names or nets. The caller supplies the search positions and keeps the group
+declaration for the next board load.
 
 ## Side groups
 
