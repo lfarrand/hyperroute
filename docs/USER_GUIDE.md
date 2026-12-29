@@ -2742,6 +2742,38 @@ The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper.
 | Component hole to hole | 0.45 | 0.45 | None |
 | Via hole to via hole, and via hole to copper | 0.20 | 0.20 | None |
 
+**Features outside a fabrication class**
+
+Run this read-only check on a native board with its copper in place.
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --fab-price-class precision_standard > class.json
+```
+
+Use these two options alone. The check writes JSON to standard output. Exit 0 means the report
+was written. A crossing is advisory and does not change a DRC verdict or a routing rule.
+The check gives no prices. It cannot tell whether the next class can make the board.
+
+- `precision_standard` uses the [Standard column](https://precisionpcbs.com/pcb-capabilities).
+  It checks round drills, trace width and spacing, blind vias, layer count and copper weight.
+  It uses the nominal drill as the finished hole and 35 µm per oz/ft² for the finished copper.
+- `eurocircuits_pool` uses the [pooling limits](https://www.eurocircuits.com/services/standard-pool).
+  It checks round plated and unplated holes separately, trace width and spacing, maximum layer count
+  and maximum base foil thickness on one or two layers and on inner layers. It does not check
+  membership in the full list of offered builds.
+
+The report gives the profile version and each limit's page, date read and conditions.
+Equality meets the limit. Each entry in `crossings` gives the measurement, units and identifiers
+of all affected features. For example, a single 0.15 mm drill among 0.30 mm drills crosses
+the 0.20 mm Standard limit. Only that via needs a larger hole to clear the drill limit.
+
+`count` and `features_to_change_count` count features for one limit. A width applies to one
+segment or arc. A gap applies to a pair of traces on one layer, even on the same net.
+One edit can clear several pairs. A board-wide setting counts once. Do not add the counts
+to estimate the number of edits. See `unchecked` for missing stackup data, slots and other
+measurements the check could not make. The spacing check probes for copper in the closest gap.
+It does not reconstruct the full etched outline.
+
 **Price estimates.** The audit reports `small_via_surcharge` separately from physical limits.
 The table gives the estimates in HyperRoute. Each row has two independent conditions.
 Either condition can cause the report. The second condition needs a known pad diameter.

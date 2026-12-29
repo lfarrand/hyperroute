@@ -719,6 +719,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     add(SpecBuilder("copper_weight", "--copper-weight", "Copper Weight", C::FabAssembly, "Fabrication Limits", T::String)
             .hint("auto").desc("For a board audit, enter auto for the stackup or ounces for missing copper thickness."));
+    add(SpecBuilder("fab_price_class", "--fab-price-class", "Fabrication Price Class", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
+            .choices({"", "precision_standard", "eurocircuits_pool"}, "")
+            .desc("With a native board alone, list the features outside the published class in JSON. No prices."));
     add(SpecBuilder("fab_profile", "--fab-profile", "Fabrication Capability Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
             .choices({"", "2026-standard-multilayer", "2026-standard-2layer", "jlcpcb_2l_standard",
                       "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l"}, "")
@@ -1761,6 +1764,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool help_mode = state.value("help").bool_val;
     const bool list_pairs = !state.value("list_diff_pairs").str_val.empty();
     const bool facts_mode = !state.value("board_facts").str_val.empty();
+    const bool price_class = !state.value("fab_price_class").str_val.empty();
+    if (price_class && (pcb_in.empty() || state.modified_count() != 2))
+        add_err("fab_price_class", "Use --fab-price-class with --pcb-in only.");
     const bool triage_mode = !state.value("sim_triage").str_val.empty();
     if (triage_mode && (pcb_in.empty() || state.modified_count() != 2))
         add_err("sim_triage", "Use --sim-triage with --pcb-in only.");
@@ -1859,7 +1865,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     const bool estimate_mode = state.value("estimate").bool_val;
-    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !triage_mode && !list_pairs && !live_board_mode &&
+    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if (estimate_mode && input.empty() && pcb_in.empty()) {
             add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");

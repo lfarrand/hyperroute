@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/cli.hpp"
 #include "kr/fab_price_tier.hpp"
+#include "kr/fab_profile_audit.hpp"
+#include "kr/gui_options.hpp"
 #include "strict_json.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -71,6 +75,25 @@ TEST_CASE("One small drill identifies the single via to change", "[fab_price_tie
     CHECK(v.subject.position_um->x == 3000);
     CHECK(v.subject.position_um->y == 4000);
     CHECK(v.measured == 150);
+    const auto json = fab_price_tier_json(r);
+    detail::JsonValue value;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(json).parse(value, error));
+    const auto& row = value.obj_val.at("crossings").arr_val.at(0).obj_val;
+    CHECK(row.at("count").int_val == 1);
+    CHECK(row.at("features_to_change_count").int_val == 1);
+    const auto& feature = row.at("features").arr_val.at(0).obj_val;
+    CHECK(feature.at("measured").num_val == 150);
+    CHECK(feature.at("subject").obj_val.at("id").str_val == "small");
+    CHECK(value.obj_val.at("version").str_val == r.version);
+    const auto& limits = value.obj_val.at("limits").obj_val;
+    REQUIRE(limits.size() == 8);
+    for (const auto& [name, limit] : limits) {
+        CAPTURE(name);
+        CHECK(limit.obj_val.at("page").str_val == c.limit.source);
+        CHECK(limit.obj_val.at("read_on").str_val == c.limit.date);
+        CHECK_FALSE(limit.obj_val.at("conditions").str_val.empty());
+    }
     for (const auto& s : {fab_price_tier_json(r), fab_price_tier_text(r)}) {
         for (const auto* bad : {"normal1", "normal2", "$", "USD", "GBP", "EUR", "price", "cost"})
             CHECK(s.find(bad) == std::string::npos);
@@ -190,6 +213,120 @@ TEST_CASE("Missing data is explicit and unregistered profiles are refused", "[fa
     CHECK(crossing(audit_fab_price_tier(b, "precision_standard"), "blind_via").count == 1);
     v.start_layer = "In2.Cu";
     CHECK(audit_fab_price_tier(b, "precision_standard").crossings.empty());
+}
+
+TEST_CASE("An intervening piece of copper is not a gap between traces", "[fab_price_tier]") {
+    auto b = board_with_stack();
+    auto left = trace(0, "A");
+    auto right = trace(0, "A");
+    right.start_um.x = 1150;
+    right.end_um.x = 2150;
+    b.segments = {left, right};
+    CHECK(crossing(audit_fab_price_tier(b, "precision_standard"), "trace_spacing").count == 1);
+    SECTION("short segment between the ends") {
+        auto join = trace(0, "A");
+        join.start_um = left.end_um;
+        join.end_um = right.start_um;
+        b.segments.push_back(join);
+    }
+    SECTION("via land on this layer") {
+        auto& v = b.vias.emplace_back();
+        v.position_um = {1075, 0};
+        v.net_name = "A";
+        v.size_um = 500;
+        v.drill_um = 200;
+        v.span_layers = {"B.Cu"};
+        CHECK_FALSE(audit_fab_price_tier(b, "precision_standard").crossings.empty());
+        v.span_layers.push_back("F.Cu");
+    }
+    SECTION("pad") {
+        auto& pad = b.footprints.emplace_back().pads.emplace_back();
+        pad.position_um = {1075, 0};
+        pad.pad_shape = "circle";
+        pad.size_um = {400, 400};
+        pad.net_name = "A";
+        pad.copper_layers = {"F.Cu"};
+    }
+    SECTION("filled zone") {
+        auto& zone = b.zones.emplace_back();
+        zone.net_name = "A";
+        auto& fill = zone.filled_polygons.emplace_back();
+        fill.net_name = "A";
+        fill.layer = "F.Cu";
+        fill.pts_um = {{1000, -50}, {1150, -50}, {1150, 50}, {1000, 50}};
+        for (const auto& p : fill.pts_um) fill.bbox_um.add(p);
+    }
+    CHECK(audit_fab_price_tier(b, "precision_standard").crossings.empty());
+}
+
+TEST_CASE("A join at one end leaves a narrow gap between the arms", "[fab_price_tier]") {
+    auto b = board_with_stack();
+    b.segments = {trace(0, "A"), trace(150, "A"), trace(0, "A")};
+    b.segments.back().end_um = {0, 150};
+    const auto r = audit_fab_price_tier(b, "precision_standard");
+    REQUIRE(crossing(r, "trace_spacing").count == 1);
+    CHECK(r.crossings.front().features.front().measured == 50);
+    b.segments.back().start_um = {500, 0};
+    b.segments.back().end_um = {500, 150};
+    CHECK(crossing(audit_fab_price_tier(b, "precision_standard"), "trace_spacing").count == 1);
+    // A board made by a library caller may have only numeric net IDs.
+    for (auto& t : b.segments) {
+        t.net_name.clear();
+        t.net_id = 1;
+    }
+    b.segments.back() = trace(75, "");
+    b.segments.back().net_id = 2;
+    CHECK(crossing(audit_fab_price_tier(b, "precision_standard"), "trace_spacing").count == 3);
+    b.segments.back().net_id = 1;
+    CHECK(audit_fab_price_tier(b, "precision_standard").crossings.empty());
+}
+
+TEST_CASE("A class boundary and the legacy via estimates differ", "[fab_price_tier]") {
+    auto b = board_with_stack();
+    auto& v = b.vias.emplace_back();
+    v.drill_um = 220;
+    v.size_um = 400;
+    v.span_layers = {"F.Cu", "B.Cu"};
+    b.segments = {trace(2000, "A", 90)};
+    const auto legacy = audit_board_fab_profile(b);
+    REQUIRE(legacy.surcharge_findings.size() == 1);
+    CHECK(legacy.surcharge_findings.front().code == "small_via_surcharge");
+    const auto report = audit_fab_price_tier(b, "precision_standard");
+    REQUIRE(report.crossings.size() == 1);
+    CHECK(report.crossings.front().limit.name == "trace_width");
+}
+
+TEST_CASE("CLI and GUI request a standalone class report with no routing options", "[fab_price_tier][gui_model][cli]") {
+    const std::string path = KR_SOURCE_DIR "/tests/fixtures/native-front.kicad_pcb";
+    GuiOptionState state;
+    state.set_string("fab_price_class", "precision_standard");
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+    state.set_string("pcb_in", path);
+    CHECK(gui_validate_state(state).empty());
+    auto args = gui_build_cli_args(state);
+    REQUIRE(args == std::vector<std::string>{"--pcb-in", path, "--fab-price-class", "precision_standard"});
+    auto run = [&](const std::vector<std::string>& cmd, int code) {
+        std::ostringstream out, err;
+        const auto rc = run_cli(cmd, out, err);
+        CAPTURE(cmd, err.str());
+        CHECK(rc == code);
+        CHECK(err.str().empty() == (code == kExitOk));
+        return out.str();
+    };
+    const auto pcb = read_kicad_pcb_file(path);
+    for (const auto* name : {"precision_standard", "eurocircuits_pool"}) {
+        args.back() = name;
+        const auto expected = fab_price_tier_json(audit_fab_price_tier(pcb, name));
+        CHECK(run(args, kExitOk) == expected);
+        CHECK(run({"--fab-price-class", name, "--pcb-in", path}, kExitOk) == expected);
+        CHECK(expected.find("\"limits\":{\"plated_drill\"") != std::string::npos);
+    }
+    state.set_bool("audit_board", true);
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+    CHECK(run(gui_build_cli_args(state), kExitUsage).empty());
+    CHECK(run({"--fab-price-class"}, kExitUsage).empty());
+    CHECK(run({"--pcb-in", path, "--fab-price-class", "unknown"}, kExitUsage).empty());
+    CHECK(run({"--pcb-in", path + ".missing", "--fab-price-class", "precision_standard"}, kExitError).empty());
 }
 
 }  // namespace

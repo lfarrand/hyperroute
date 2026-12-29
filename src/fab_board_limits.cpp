@@ -272,6 +272,34 @@ Vec2 gap_position(const CopperPiece& a, const CopperPiece& b) {
 
 }  // namespace
 
+std::vector<Vec2> trace_gap_probes(const KiCadSegment& a, const KiCadArc* arc_a,
+                                   const KiCadSegment& b, const KiCadArc* arc_b) {
+    // On parallel tracks a join at one end or a pad at the middle
+    // can cover only part of the gap. Check both ends and the middle.
+    const Vec2 axis = a.end_um - a.start_um;
+    const double length2 = dot(axis, axis);
+    if (!arc_a && !arc_b && length2 > 0 && cross(axis, b.end_um - b.start_um) == 0) {
+        const double x = dot(b.start_um - a.start_um, axis);
+        const double y = dot(b.end_um - a.start_um, axis);
+        const double lo = std::max(0.0, std::min(x, y));
+        const double hi = std::min(length2, std::max(x, y));
+        if (hi > lo) {
+            const Vec2 across = b.start_um - a.start_um - axis * (x / length2);
+            const double d = norm(across);
+            if (d > 0) {
+                const Vec2 base = a.start_um + across * (0.5 + (a.width_um - b.width_um) * 0.25 / d);
+                const Vec2 first = base + axis * (lo / length2);
+                const Vec2 last = base + axis * (hi / length2);
+                return {first, (first + last) * 0.5, last};
+            }
+        }
+    }
+    auto piece = [](const KiCadSegment& t, const KiCadArc* arc) {
+        return CopperPiece{0, Shape::capsule(t.start_um, t.end_um, t.width_um * 0.5), arc, {}};
+    };
+    return {gap_position(piece(a, arc_a), piece(b, arc_b))};
+}
+
 bool on_copper_layer(const KiCadSExpr& node) {
     const auto is_copper = [](std::string_view name) { return name.ends_with(".Cu"); };
     if (const auto* layer = node.find("layer"); layer && layer->size() > 1) return is_copper(layer->atom_at(1));

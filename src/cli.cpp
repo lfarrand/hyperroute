@@ -52,6 +52,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/em3d_contract.hpp"
 #include "kr/em3d_regime.hpp"
+#include "kr/fab_price_tier.hpp"
 #include "kr/footprint_gen.hpp"
 #include "kr/fdtd_discontinuity_extract.hpp"
 #include "kr/package_3d.hpp"
@@ -384,6 +385,8 @@ Options:
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --copper-weight OZ     board audit only: read foil and mask from the stackup (auto), or give
                          positive ounces for missing foil. Unknown rows make the audit incomplete.
+  --fab-price-class NAME with --pcb-in alone, list published class limits and crossings as JSON
+                         (precision_standard or eurocircuits_pool, no prices)
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
                          clearances, track width, copper spacing, via ring, copper-to-edge distance,
                          surcharges, width-eroded Gerber connectivity, critical/advisory
@@ -3707,6 +3710,24 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
         if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
+        if (a == "--fab-price-class") {
+            const std::size_t profile = args.front() == a ? 1 : 3;
+            const std::size_t board = profile == 1 ? 3 : 1;
+            if (args.size() != 4 || args[board - 1] != "--pcb-in" || args[profile - 1] != a ||
+                args[board].empty() || args[board].starts_with('-') ||
+                (args[profile] != "precision_standard" && args[profile] != "eurocircuits_pool")) {
+                err << "error: use --pcb-in BOARD --fab-price-class precision_standard|eurocircuits_pool alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto pcb = read_kicad_pcb_file(args[board]);
+                out << fab_price_tier_json(audit_fab_price_tier(pcb, args[profile]));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --fab-price-class: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--certify-gerber-netlist") {
             if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
                 err << "error: use --certify-gerber-netlist with one manifest\n";

@@ -1467,7 +1467,8 @@ TEST_CASE("fab_board_limits: the connect exemption does not extend to other copp
 
 TEST_CASE("fab_board_limits: the StickHub jumper has a 135 um gap", "[fab_board_limits][item373]") {
     for (const char* root : {"/usr/share/kicad/demos", "/usr/local/share/kicad/demos",
-                             "C:/Program Files/KiCad/10.0/share/kicad/demos", "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos"}) {
+                             "C:/Program Files/KiCad/10.0/share/kicad/demos", "/Applications/KiCad/demos",
+                             "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos"}) {
         const auto path = std::filesystem::path(root) / "stickhub/StickHub.kicad_pcb";
         if (!std::filesystem::is_regular_file(path)) continue;
         auto pcb = read_kicad_pcb_file(path.string());
