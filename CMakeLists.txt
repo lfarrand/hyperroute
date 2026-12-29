@@ -163,6 +163,7 @@ add_library(kr_core STATIC
   src/nozzle_pickup_audit.cpp
   src/supplier_placement.cpp
   src/passive_entry_audit.cpp
+  src/dfa_solder_audit.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
   src/part_heights.cpp

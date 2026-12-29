@@ -2391,6 +2391,31 @@ The view transform and its inverse use plot coordinates in micrometers.
 Only numeric geometry enters the script. The page shows input names and audit labels as text.
 The browser makes no network requests.
 
+## Solder process audit (item 608)
+
+`include/kr/dfa_solder_audit.hpp` and `src/dfa_solder_audit.cpp` provide
+`kr::dfa::audit_solder`. Give it the artwork for one face in micrometres and a local
+process profile. Supply the actual land, mask opening and body polygons in board
+coordinates. List all fitted two-terminal passives to check, their connected copper
+and via centres, and each separate paste window. Use the final openings after plot
+operations. Each process value needs a source and a calendar date. Omit unknown
+values. An incomplete check gives a reason and retains any known warnings.
+
+- The web check subtracts the registration tolerance at each opening edge. It gives
+  the limiting pair and each failing pair. Exposure and encroachment use one
+  relative shift between the mask and copper. The distance tests include cutouts.
+- Each straight-wall window uses its own area, perimeter, minimum caliper width
+  and local thickness. A step at the window makes its ratios unknown. Only the
+  paste coverage check adds the areas of disjoint windows on a land.
+- The check for 0201, 0402 and 0603 parts extends the track entry check in item 266.
+  It measures the union of contact intervals on each land perimeter. It compares
+  plane contact, thermal spokes, vias in the land and the permitted perimeter difference.
+- On the wave side, each body casts a shadow downstream. Its length equals the body
+  height divided by the tangent of the specified elevation angle.
+
+`solder_json` and `solder_html` report the inputs, measurements and assembly risks.
+The audit runs offline and does not run during routing.
+
 ## Mask and paste openings (item 446)
 
 `src/aperture_check.cpp` and `src/aperture_check.hpp` compare the native board with four X2 plots.
