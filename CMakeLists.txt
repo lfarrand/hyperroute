@@ -57,6 +57,7 @@ add_library(kr_core STATIC
   src/gerber_zip.hpp
   src/pour_cost.cpp
   src/via_spans.cpp
+  src/hdi_lamination.cpp
   src/via_stubs.cpp
   src/via_transition_synth.cpp
   src/backdrill.cpp
@@ -1136,6 +1137,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_source_files_properties(tests/test_interactive_gloss.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_hdi_lamination.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
