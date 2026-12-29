@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/pex_extract.hpp"
+#include "kr/spice_sim.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -84,12 +86,12 @@ std::string sanitize_spice_port_part(std::string_view raw, std::string_view fall
     return out;
 }
 
-std::string fmt_sci(double v) {
+std::string fmt_sci(double v, int precision = 6) {
     if (!std::isfinite(v)) return "0";
     if (std::abs(v) < 1e-30) return "0";
     std::ostringstream o;
     o.imbue(std::locale::classic());
-    o << std::scientific << std::setprecision(6) << v;
+    o << std::scientific << std::setprecision(precision) << v;
     return o.str();
 }
 
@@ -708,6 +710,222 @@ struct NetBranch {
     std::string inductor_name;
 };
 
+// The sum of the series resistances bounds the effective resistance of any
+// connected pair. Use the larger value for physical DC and the emitted deck.
+double dc_bound(const std::vector<NetBranch>& branches) {
+    double sum = 0.0;
+    for (const auto& b : branches) {
+        if (b.alive) sum += std::max(b.r_ohm, b.r_dc_ohm);
+    }
+    return sum;
+}
+
+using CapMap = std::map<std::pair<std::size_t, std::size_t>, double>;
+
+std::string reduce_rc(std::vector<NetNode>& nodes, std::vector<NetBranch>& branches,
+                      const CapMap& cc, const PexOptions& opt, PexReductionSummary& stats) {
+    stats.r_path_max_ohm = opt.reduce_r_path_max_ohm;
+    stats.dc_bound_before_ohm = dc_bound(branches);
+    std::vector<std::set<std::size_t>> adj(nodes.size());
+    std::vector<bool> fixed(nodes.size());
+    std::set<std::string> keep;
+    for (const auto& name : opt.reduce_protected_nodes) keep.insert(to_lower_ascii(name));
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        const auto& node = nodes[i];
+        fixed[i] = node.is_port || keep.contains(to_lower_ascii(node.spice_name));
+    }
+    for (const auto& [pair, c] : cc) {
+        if (!std::isfinite(c) || c < 0) return "Invalid coupling capacitance";
+        fixed[pair.first] = fixed[pair.second] = true;
+    }
+    const auto connect = [&](std::size_t e) {
+        adj[branches[e].u].insert(e);
+        adj[branches[e].v].insert(e);
+    };
+    const auto remove_edge = [&](std::size_t e) {
+        auto& b = branches[e];
+        adj[b.u].erase(e);
+        adj[b.v].erase(e);
+        b.alive = false;
+    };
+    const auto valid = [](const NetBranch& b) {
+        return b.r_ohm >= kMinEmittedROhm && std::isfinite(b.r_ohm) &&
+               b.r_dc_ohm > 0 && std::isfinite(b.r_dc_ohm) &&
+               b.r_ac_ohm > 0 && std::isfinite(b.r_ac_ohm) &&
+               b.l_h >= 0 && std::isfinite(b.l_h);
+    };
+    for (std::size_t e = 0; e < branches.size(); ++e) {
+        const auto& b = branches[e];
+        if (!b.alive) continue;
+        if (!valid(b)) return "Invalid passive branch before RC reduction";
+        connect(e);
+        if (b.coupled) fixed[b.u] = fixed[b.v] = true;
+    }
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (!adj[i].empty()) keep.erase(to_lower_ascii(nodes[i].spice_name));
+    }
+    if (!keep.empty()) return "Unknown or disconnected protected PEX node: " + *keep.begin();
+
+    // A. A unit port current sends at most one ampere through each
+    // short. Charge each merge once, even across disjoint super-nodes.
+    // A local limit alone would allow repeated losses along one chain.
+    std::vector<double> cost(nodes.size());
+    if (opt.reduce_r_path_max_ohm > 0 && opt.reduce_r_ohm > 0) {
+        for (std::size_t e = 0; e < branches.size(); ++e) {
+            const auto& b = branches[e];
+            if (!b.alive || b.l_h > 0 || b.r_ohm >= opt.reduce_r_ohm ||
+                (fixed[b.u] && fixed[b.v])) continue;
+            const auto victim = fixed[b.v] ? b.u : b.v;
+            const auto target = victim == b.u ? b.v : b.u;
+            const double r = std::max(b.r_dc_ohm, b.r_ohm);
+            const double merged = cost[target] + cost[victim] + r;
+            const double loss = stats.dc_loss_bound_ohm + r;
+            if (merged > opt.reduce_r_path_max_ohm || loss > opt.reduce_r_path_max_ohm) continue;
+
+            remove_edge(e);
+            while (!adj[victim].empty()) {
+                const auto k = *adj[victim].begin();
+                auto& edge = branches[k];
+                remove_edge(k);
+                if (edge.u == victim) edge.u = target;
+                if (edge.v == victim) edge.v = target;
+                if (edge.u != edge.v) {
+                    edge.alive = true;
+                    connect(k);
+                }
+            }
+            nodes[target].c_gnd_f += std::exchange(nodes[victim].c_gnd_f, 0.0);
+            cost[target] = merged;
+            stats.worst_shorted_path_ohm = std::max(stats.worst_shorted_path_ohm, merged);
+            stats.dc_loss_bound_ohm = loss;
+            ++stats.nodes_merged;
+        }
+    }
+
+    // B. Order the live stars by degree, local time constant and node ID.
+    // Only the neighbours of the last eliminated node need a new key.
+    using Key = std::tuple<std::size_t, double, std::size_t>;
+    std::set<Key> pending;
+    const auto key = [&](std::size_t i) -> std::optional<Key> {
+        const auto d = adj[i].size();
+        if (fixed[i] || d == 0 || d > opt.reduce_max_degree) return {};
+        double g = 0;
+        for (auto e : adj[i]) {
+            const auto& b = branches[e];
+            // Two series inductors can be summed. A general RL star
+            // needs a frequency-dependent model and must stay intact.
+            if (b.l_h > 0 && d != 2) return {};
+            g += 1.0 / b.r_ohm;
+        }
+        const double tau = nodes[i].c_gnd_f / g;
+        if (!(tau * 1e12 < opt.reduce_tau_ps && tau * (2 * kPi * opt.f_max_hz) < 1)) return {};
+        return Key{d, tau, i};
+    };
+    if (opt.reduce_tau_ps > 0) {
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            if (const auto k = key(i)) pending.insert(*k);
+        }
+    }
+    while (!pending.empty()) {
+        const auto [degree, tau, i] = *pending.begin();
+        pending.erase(pending.begin());
+        std::vector<NetBranch> arms;
+        std::set<std::size_t> neighbours;
+        double g = 0, g_dc = 0, g_ac = 0;
+        for (auto e : adj[i]) {
+            auto b = branches[e];
+            if (b.v == i) std::swap(b.u, b.v);
+            neighbours.insert(b.v);
+            g += 1.0 / b.r_ohm;
+            g_dc += 1.0 / b.r_dc_ohm;
+            g_ac += 1.0 / b.r_ac_ohm;
+            arms.push_back(std::move(b));
+        }
+        if (neighbours.size() != degree) continue;
+        for (auto v : neighbours) {
+            if (const auto k = key(v)) pending.erase(*k);
+        }
+        while (!adj[i].empty()) remove_edge(*adj[i].begin());
+
+        // The DC Schur complement adds g_a*g_b/G to each pair.
+        // The first-order row sums give C_i*g_a/G at each neighbour.
+        // Keep parallel edges separate. Each star adds at most six edges.
+        for (std::size_t a = 0; a < degree; ++a) {
+            const auto& x = arms[a];
+            nodes[x.v].c_gnd_f += nodes[i].c_gnd_f * ((1.0 / x.r_ohm) / g);
+            for (std::size_t j = a + 1; j < degree; ++j) {
+                const auto& y = arms[j];
+                NetBranch fill;
+                fill.u = x.v;
+                fill.v = y.v;
+                fill.net_name = x.net_name;
+                if (degree == 2) {
+                    fill.r_ohm = x.r_ohm + y.r_ohm;
+                    fill.r_dc_ohm = x.r_dc_ohm + y.r_dc_ohm;
+                    fill.r_ac_ohm = x.r_ac_ohm + y.r_ac_ohm;
+                    fill.l_h = x.l_h + y.l_h;
+                    fill.length_um = x.length_um + y.length_um;
+                    fill.is_via = x.is_via || y.is_via;
+                } else {
+                    fill.r_ohm = x.r_ohm * g * y.r_ohm;
+                    fill.r_dc_ohm = x.r_dc_ohm * g_dc * y.r_dc_ohm;
+                    fill.r_ac_ohm = x.r_ac_ohm * g_ac * y.r_ac_ohm;
+                }
+                if (!valid(fill)) return "Invalid TICER branch";
+                branches.push_back(std::move(fill));
+                connect(branches.size() - 1);
+            }
+        }
+        nodes[i].c_gnd_f = 0;
+        ++stats.nodes_eliminated;
+        stats.max_eliminated_degree = std::max(stats.max_eliminated_degree, degree);
+        for (auto v : neighbours) {
+            if (const auto k = key(v)) pending.insert(*k);
+        }
+    }
+    stats.nodes_collapsed = stats.nodes_merged + stats.nodes_eliminated;
+    stats.dc_bound_after_ohm = std::min(stats.dc_bound_before_ohm, dc_bound(branches));
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (!std::isfinite(nodes[i].c_gnd_f) || nodes[i].c_gnd_f < 0) return "Invalid reduced capacitance";
+        if (fixed[i] && adj[i].empty() && nodes[i].c_gnd_f < kMinEmittedCF)
+            return "RC reduction disconnected " + nodes[i].spice_name;
+    }
+    return {};
+}
+
+// Use one immutable deck for both runs. Item 635 normally rejects a
+// change to any PEX byte. Identify this experiment by the ordered pair
+// of circuit digests. Leave the independent port, stimulus, probe,
+// solver and time checks intact.
+std::string check_reduced_transient(const KiCadPcb& pcb, const PexOptions& opt, PexResult& result) {
+    auto exact = opt;
+    exact.reduce_r_ohm = exact.reduce_tau_ps = 0;
+    exact.reduce_transient_deck.clear();
+    const auto original = extract_pex(pcb, exact);
+    if (!original.ok) return original.error;
+    SpiceOptions settings;
+    try {
+        settings.pex = format_pex_spice_subckt(original);
+        auto a = simulate_transient_record(opt.reduce_transient_deck, settings);
+        settings.pex = format_pex_spice_subckt(result);
+        auto b = simulate_transient_record(opt.reduce_transient_deck, settings);
+        const auto pair = a.circuit + ":" + b.circuit;
+        a.circuit = b.circuit = pair;
+        auto& stats = result.reduction;
+        stats.transient_limit_v = std::max(10e-6, 0.0005 * opt.reduce_full_scale_v);
+        const auto comparison = transient_equivalence_check(
+            a, b, {{}, stats.transient_limit_v, stats.transient_limit_v, {}});
+        if (comparison.verdict != "pass") return "PEX transient " + comparison.verdict + ": " +
+                                                  comparison.first_mismatch;
+        for (const auto& [probe, error] : comparison.errors)
+            stats.transient_peak_v = std::max(stats.transient_peak_v, error.peak_v);
+        stats.transient_checked = true;
+    } catch (const std::exception& e) {
+        return std::string("PEX transient check failed: ") + e.what();
+    }
+    return {};
+}
+
 struct BranchCoupling {
     std::size_t branch_a = 0;
     std::size_t branch_b = 0;
@@ -1193,9 +1411,17 @@ PexResult extract_pex(const KiCadPcb& pcb, const PexOptions& options) {
         return fail("copper_conductivity_s_m must be positive");
     }
     if (!std::isfinite(options.reduce_r_ohm) || options.reduce_r_ohm < 0.0 ||
+        !std::isfinite(options.reduce_r_path_max_ohm) || options.reduce_r_path_max_ohm < 0.0 ||
         !std::isfinite(options.reduce_tau_ps) || options.reduce_tau_ps < 0.0) {
         return fail("RC reduction thresholds must be finite and non-negative");
     }
+
+    if (options.reduce_max_degree < 1 || options.reduce_max_degree > 4)
+        return fail("TICER degree must be from 1 to 4");
+    if (!options.reduce_transient_deck.empty() &&
+        (!(options.reduce_full_scale_v > 0) || !std::isfinite(options.reduce_full_scale_v) ||
+         (options.reduce_tau_ps == 0 && options.reduce_r_ohm == 0)))
+        return fail("A transient check needs RC reduction and a positive finite full scale");
 
     const std::vector<std::string> cu_layers = pcb.copper_layer_names();
     if (cu_layers.empty()) return fail("board has no copper layers");
@@ -1350,6 +1576,8 @@ PexResult extract_pex(const KiCadPcb& pcb, const PexOptions& options) {
     }
 
     if (selected_nets.empty()) {
+        if (!options.reduce_transient_deck.empty() || !options.reduce_protected_nodes.empty())
+            return fail("No PEX network to check");
         res.ok = true;
         res.warnings.push_back("no extractable nets matched selection");
         return res;
@@ -2334,7 +2562,12 @@ PexResult extract_pex(const KiCadPcb& pcb, const PexOptions& options) {
         }
     }
 
-    // 10. Optional opt-in passive RC reduction (R shorting and tau threshold, conserving total C).
+    // 10. Use the same RC model for the reference and the candidate.
+    if (!options.extract_inductance) {
+        for (auto& branch : branches) branch.l_h = 0;
+        couplings.clear();
+        res.model_assumptions.emplace_back("RC model. Inductance and mutual inductance are off.");
+    }
     auto count_cap_stats = [&](std::size_t& n_r, std::size_t& n_c, std::size_t& n_cc, double& tot_c_pf) {
         n_r = 0;
         n_c = 0;
@@ -2366,152 +2599,19 @@ PexResult extract_pex(const KiCadPcb& pcb, const PexOptions& options) {
                     res.reduction.total_c_before_pf);
 
     if (do_reduce) {
-        // Compute total capacitance attached to a node (ground + coupling).
-        auto node_total_c_f = [&](std::size_t nid) -> double {
-            double c = nodes[nid].c_gnd_f;
-            for (const auto& [pair, cf] : cc_map) {
-                if (pair.first == nid || pair.second == nid) c += cf;
-            }
-            return c;
-        };
-
-        // Helper to move or split all capacitance from internal node `victim` to targets with weights.
-        auto redistribute_caps = [&](std::size_t victim, std::size_t t1, double w1, std::size_t t2, double w2) {
-            const double cg = nodes[victim].c_gnd_f;
-            nodes[victim].c_gnd_f = 0.0;
-            if (cg > 0.0) {
-                nodes[t1].c_gnd_f += cg * w1;
-                if (w2 > 0.0) nodes[t2].c_gnd_f += cg * w2;
-            }
-            std::vector<std::pair<std::pair<std::size_t, std::size_t>, double>> move_cc;
-            for (auto it = cc_map.begin(); it != cc_map.end();) {
-                if (it->first.first == victim || it->first.second == victim) {
-                    move_cc.push_back(*it);
-                    it = cc_map.erase(it);
-                } else {
-                    ++it;
-                }
-            }
-            for (const auto& [pair, cf] : move_cc) {
-                const std::size_t other = (pair.first == victim) ? pair.second : pair.first;
-                if (w1 > 0.0) add_cc(t1, other, cf * w1);
-                if (w2 > 0.0) add_cc(t2, other, cf * w2);
-            }
-        };
-
-        bool progress = true;
-        std::size_t guard_iters = 0;
-        const std::size_t max_iters = nodes.size() + branches.size() + 16;
-        while (progress && guard_iters < max_iters) {
-            progress = false;
-            ++guard_iters;
-
-            // Rebuild live adjacency per node.
-            std::vector<std::vector<std::size_t>> adj(nodes.size());
-            for (std::size_t bi = 0; bi < branches.size(); ++bi) {
-                if (!branches[bi].alive) continue;
-                adj[branches[bi].u].push_back(bi);
-                adj[branches[bi].v].push_back(bi);
-            }
-
-            // Pass A: R shorting on uncoupled branches with an internal non-port endpoint.
-            if (options.reduce_r_ohm > 0.0) {
-                for (std::size_t bi = 0; bi < branches.size(); ++bi) {
-                    auto& br = branches[bi];
-                    if (!br.alive || br.coupled || br.r_ohm >= options.reduce_r_ohm) continue;
-                    const bool u_port = nodes[br.u].is_port;
-                    const bool v_port = nodes[br.v].is_port;
-                    if (u_port && v_port) continue;
-                    const std::size_t victim = !v_port ? br.v : br.u;
-                    const std::size_t keeper = (victim == br.v) ? br.u : br.v;
-                    // Do not touch a victim node incident to any coupled branch.
-                    bool touches_coupled = false;
-                    for (std::size_t e : adj[victim]) {
-                        if (branches[e].alive && branches[e].coupled) {
-                            touches_coupled = true;
-                            break;
-                        }
-                    }
-                    if (touches_coupled) continue;
-
-                    // Short `br`: merge `victim` into `keeper`, conserve 100% of capacitance and
-                    // redirect all other live branches from `victim` to `keeper`.
-                    br.alive = false;
-                    redistribute_caps(victim, keeper, 1.0, keeper, 0.0);
-                    for (std::size_t e : adj[victim]) {
-                        if (!branches[e].alive) continue;
-                        if (branches[e].u == victim) branches[e].u = keeper;
-                        if (branches[e].v == victim) branches[e].v = keeper;
-                        if (branches[e].u == branches[e].v) branches[e].alive = false;
-                    }
-                    ++res.reduction.nodes_collapsed;
-                    progress = true;
-                    break;
-                }
-                if (progress) continue;
-            }
-
-            // Pass B: tau-threshold node elimination on degree-1 and degree-2 uncoupled internal nodes.
-            if (options.reduce_tau_ps > 0.0) {
-                for (std::size_t ni = 0; ni < nodes.size(); ++ni) {
-                    if (nodes[ni].is_port || !node_reachable[ni]) continue;
-                    std::vector<std::size_t> inc;
-                    bool has_coupled = false;
-                    for (std::size_t e : adj[ni]) {
-                        if (!branches[e].alive) continue;
-                        if (branches[e].coupled) has_coupled = true;
-                        inc.push_back(e);
-                    }
-                    if (has_coupled || inc.empty() || inc.size() > 2) continue;
-
-                    if (inc.size() == 1) {
-                        const auto& br = branches[inc[0]];
-                        const double c_tot = node_total_c_f(ni);
-                        const double tau_ps = br.r_ohm * c_tot * 1e12;
-                        if (tau_ps < options.reduce_tau_ps) {
-                            const std::size_t keeper = (br.u == ni) ? br.v : br.u;
-                            branches[inc[0]].alive = false;
-                            redistribute_caps(ni, keeper, 1.0, keeper, 0.0);
-                            ++res.reduction.nodes_collapsed;
-                            progress = true;
-                            break;
-                        }
-                    } else if (inc.size() == 2) {
-                        auto& b1 = branches[inc[0]];
-                        auto& b2 = branches[inc[1]];
-                        const std::size_t n1 = (b1.u == ni) ? b1.v : b1.u;
-                        const std::size_t n2 = (b2.u == ni) ? b2.v : b2.u;
-                        if (n1 == n2) continue;
-                        const double r_sum = b1.r_ohm + b2.r_ohm;
-                        const double r_par = (r_sum > 0.0) ? ((b1.r_ohm * b2.r_ohm) / r_sum) : 0.0;
-                        const double c_tot = node_total_c_f(ni);
-                        const double tau_ps = r_par * c_tot * 1e12;
-                        if (tau_ps < options.reduce_tau_ps) {
-                            const double w1 = (r_sum > 0.0) ? (b2.r_ohm / r_sum) : 0.5;
-                            const double w2 = 1.0 - w1;
-                            redistribute_caps(ni, n1, w1, n2, w2);
-                            // Combine series b1 + b2 into b1 and drop b2.
-                            b1.u = n1;
-                            b1.v = n2;
-                            b1.r_ohm += b2.r_ohm;
-                            b1.r_dc_ohm += b2.r_dc_ohm;
-                            b1.r_ac_ohm += b2.r_ac_ohm;
-                            b1.l_h += b2.l_h;
-                            b1.length_um += b2.length_um;
-                            b1.is_via = b1.is_via || b2.is_via;
-                            b2.alive = false;
-                            ++res.reduction.nodes_collapsed;
-                            progress = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+        auto error = reduce_rc(nodes, branches, cc_map, options, res.reduction);
+        if (!error.empty()) return fail(std::move(error));
     }
 
     count_cap_stats(res.reduction.r_after, res.reduction.c_after, res.reduction.cc_after,
                     res.reduction.total_c_after_pf);
+
+    if (do_reduce) {
+        const double before = res.reduction.total_c_before_pf;
+        const double after = res.reduction.total_c_after_pf;
+        if (!std::isfinite(before) || !std::isfinite(after) || std::abs(after - before) > before * 1e-12)
+            return fail("RC reduction changed total capacitance");
+    }
 
     // 11. Emit final deterministic SPICE elements and per-net summaries.
     std::map<std::string, PexNetSummary> net_summaries;
@@ -2589,6 +2689,13 @@ PexResult extract_pex(const KiCadPcb& pcb, const PexOptions& options) {
         res.nets.push_back(std::move(ns));
     }
 
+    if (!options.reduce_transient_deck.empty()) {
+        auto error = check_reduced_transient(pcb, options, res);
+        if (!error.empty()) {
+            res = PexResult{};
+            return fail(std::move(error));
+        }
+    }
     res.ok = true;
     return res;
 }
@@ -2636,20 +2743,23 @@ std::string format_pex_spice_subckt(const PexResult& result) {
     }
     o << "\n";
 
+    // Keep the original deck format unless the caller requests reduction.
+    // Round-trip each reduced element so a print step cannot consume the error budget.
+    const int digits = result.reduction.enabled ? std::numeric_limits<double>::max_digits10 - 1 : 6;
     for (const auto& r : result.resistors) {
-        o << r.name << ' ' << r.node_a << ' ' << r.node_b << ' ' << fmt_sci(r.r_ohm) << "\n";
+        o << r.name << ' ' << r.node_a << ' ' << r.node_b << ' ' << fmt_sci(r.r_ohm, digits) << "\n";
     }
     for (const auto& l : result.inductors) {
-        o << l.name << ' ' << l.node_a << ' ' << l.node_b << ' ' << fmt_sci(l.l_h) << "\n";
+        o << l.name << ' ' << l.node_a << ' ' << l.node_b << ' ' << fmt_sci(l.l_h, digits) << "\n";
     }
     for (const auto& c : result.capacitors) {
         if (!c.is_coupling) {
-            o << c.name << ' ' << c.node_a << ' ' << c.node_b << ' ' << fmt_sci(c.c_f) << "\n";
+            o << c.name << ' ' << c.node_a << ' ' << c.node_b << ' ' << fmt_sci(c.c_f, digits) << "\n";
         }
     }
     for (const auto& c : result.capacitors) {
         if (c.is_coupling) {
-            o << c.name << ' ' << c.node_a << ' ' << c.node_b << ' ' << fmt_sci(c.c_f) << "\n";
+            o << c.name << ' ' << c.node_a << ' ' << c.node_b << ' ' << fmt_sci(c.c_f, digits) << "\n";
         }
     }
     for (const auto& k : result.mutual_inductances) {
@@ -2701,6 +2811,21 @@ std::string format_pex_manifest_json(const PexResult& result) {
     o << "    \"r_threshold_ohm\": " << json_num(result.reduction.r_threshold_ohm, 6) << ",\n";
     o << "    \"tau_threshold_ps\": " << json_num(result.reduction.tau_threshold_ps, 6) << ",\n";
     o << "    \"nodes_collapsed\": " << result.reduction.nodes_collapsed << ",\n";
+    if (result.reduction.enabled) {
+        const auto& r = result.reduction;
+        o << std::setprecision(17)
+          << "    \"nodes_merged\": " << r.nodes_merged << ",\n"
+          << "    \"nodes_eliminated\": " << r.nodes_eliminated << ",\n"
+          << "    \"max_eliminated_degree\": " << r.max_eliminated_degree << ",\n"
+          << "    \"r_path_max_ohm\": " << r.r_path_max_ohm << ",\n"
+          << "    \"worst_shorted_path_ohm\": " << r.worst_shorted_path_ohm << ",\n"
+          << "    \"dc_loss_bound_ohm\": " << r.dc_loss_bound_ohm << ",\n"
+          << "    \"dc_bound_before_ohm\": " << r.dc_bound_before_ohm << ",\n"
+          << "    \"dc_bound_after_ohm\": " << r.dc_bound_after_ohm << ",\n"
+          << "    \"transient_checked\": " << (r.transient_checked ? "true" : "false") << ",\n"
+          << "    \"transient_limit_v\": " << r.transient_limit_v << ",\n"
+          << "    \"transient_peak_v\": " << r.transient_peak_v << ",\n";
+    }
     o << "    \"r_before\": " << result.reduction.r_before << ",\n";
     o << "    \"r_after\": " << result.reduction.r_after << ",\n";
     o << "    \"c_before\": " << result.reduction.c_before << ",\n";
