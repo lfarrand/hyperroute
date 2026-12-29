@@ -194,6 +194,7 @@ add_library(kr_core STATIC
   src/passive_entry_audit.cpp
   src/dfa_solder_audit.cpp
   src/live_process_rules.cpp
+  src/stencil_tooling.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
   src/msl_reflow_audit.cpp
@@ -1204,6 +1205,7 @@ if(KR_BUILD_TESTS)
     add_test(NAME python_em3d_radiation COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_em3d_radiation.py")
   endif()
+  target_sources(kr_tests PRIVATE tests/test_stencil_tooling.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

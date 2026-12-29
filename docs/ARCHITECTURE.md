@@ -4107,6 +4107,40 @@ nanometres. `tests/test_live_process_rules.cpp` compares the complete marker
 set and both differences with `complete_process_rules`, which visits every
 pair without the index.
 
+## Compensated paste tooling (item 680)
+
+`include/kr/stencil_tooling.hpp` and `src/stencil_tooling.cpp` provide
+`kr::StencilToolingGenerator::generate`. Give it a native board with its parsed pad
+records and a reviewed process specification, including its revision and foil thickness.
+All positions use the native board frame in micrometres. The generator selects pads by
+paste layer, applies inherited margins, then looks up the library ID and pad number.
+A face-specific exception keyed by footprint and pad indices takes precedence.
+Unmatched pads keep their original openings. Use an explicit pin-in-paste exception to
+add an opening on a drilled terminal without a paste layer. Specify a coverage ceiling
+above one to permit overprinting.
+
+The process selects passive inner-edge pullbacks, window panes, rounded leads, balls,
+anchors or barrel fill. A pane that would print into a via drill is removed and the
+remaining panes share its area within the web and pullback limits. Barrel fill uses a
+round hole and pin, board thickness and the paste metal volume fraction. It excludes
+fillet volume. A custom pad needs a single solid polygon containing its anchor.
+Unsupported paste graphics and ambiguous geometry block output.
+
+For straight walls the area ratio is open area divided by perimeter times foil thickness.
+Aspect uses the minimum caliper width. The default area floor is 0.66, or 0.60 for a
+nano-coated foil. The powder check allows five particles across, using 45, 38 and 25 µm
+for types 3, 4 and 5. These process assumptions need review by the stencil supplier.
+Step edges must clear the source and plotted openings by at least 3 mm.
+
+The two X2 plots use circle flashes and closed regions on a 1 nm grid. Rounded paths
+use chords with at most 0.02 µm sagitta before rounding. The Gerber reader checks each
+opening in plot order. The generator checks release, coverage, webs and clearances on
+the returned geometry. Either face failing withholds both plots. The JSON report maps
+each face's zero-based plot indices to the source pads, compares volumes at the same
+local thickness and gives a uniform foil ceiling from the release ratios.
+`tests/test_stencil_tooling.cpp` exercises both faces, blocked panes, mirrored passives,
+stepped foil, barrel fill and the refusal cases.
+
 ## Mask and paste openings (item 446)
 
 `src/aperture_check.cpp` and `src/aperture_check.hpp` compare the native board with four X2 plots.
