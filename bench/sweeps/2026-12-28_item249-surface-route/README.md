@@ -52,7 +52,17 @@ PYTHONPATH=tools python3 bench/sweeps/2026-12-28_item249-surface-route/hv.py "$R
 
 ## Default routing
 
-The 29-board comparison is queued on ub-1. The input hashes match the Item 300 record.
+All 8 KiCad demos and 21 KRT boards produced byte-identical sessions with
+`--route-surface` off. [Results](results.json) lists the SHA-256 of each input DSN,
+the reference session and the new session. The reference is the `base_ses_sha256`
+column of [Item 300](../2026-12-26_item300-net-weights/sessions.csv).
+Each input DSN matched that record. This check used the saved project flags,
+the original input and output file names and default router settings.
+It compared the session bytes by hash. It did not repeat DRC on the 29 boards.
+
+The implementation commit is `3923ac2f2` on base `0f631677a`. The functional
+build used the GCC 15 base archive and rebuilt the changed sources and CLI.
+The reference came from the recorded sessions. No new base run was necessary.
 
 ## Verification
 
