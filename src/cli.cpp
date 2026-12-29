@@ -181,6 +181,7 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-out out.json [--floorplan fp.json] [--floorplan-svg out.svg]
              [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
+  hyperroute --explain-rule board.kicad_pcb clearance|track_width LAYER kind:ID [kind:ID]
   hyperroute --pcb-in board.kicad_pcb --test-access fixture.json [--audit-json audit.json] [--report-html audit.html]
   hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
@@ -292,6 +293,7 @@ Options:
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
   --position-csv FILE    check a KiCad position CSV against the selected assembly
   --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
+  --explain-rule BOARD ...  read-only clearance or track_width precedence trace (put first; see README)
   --test-access FILE     report physical probe access per net with a JSON fixture ({} selects the default)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --regulator-feedback FILE  check fitted sense links, dividers and voltage limits
@@ -3735,6 +3737,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return detail::report_doctor(detail::check_host(), out, a == "--doctor=json");
         }
     }
+    if (!args.empty()) {
+        const std::string& a = args.front();
+        if (a == "--explain-rule") return explain_rule_cli(args, out, err);
+    }
     std::string live_board, finished_board;
     bool live_hold = false;
     std::size_t viewer_args = 0;
@@ -6120,9 +6126,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         try {
             test_access = parse_test_access_options(read_file(test_access_file));
             if (!audit_board_flag) {
-                const auto report = audit_test_access(read_kicad_pcb_file(pcb_in), test_access->profile,
-                                                      test_access->do_not_probe, test_access->heights);
-                out << format_test_access_json(report) << '\n';
+                const auto access_report = audit_test_access(read_kicad_pcb_file(pcb_in), test_access->profile,
+                                                             test_access->do_not_probe, test_access->heights);
+                out << format_test_access_json(access_report) << '\n';
                 return kExitOk;
             }
         } catch (const std::exception& e) {

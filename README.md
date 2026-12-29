@@ -882,6 +882,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report, including `passive_entry`, to `FILE` (implies `--audit-board`; never aliases another input or output file). |
 | `--position-csv FILE` | off | Compare a KiCad 10 position CSV with the selected assembly. Supply `--pcb-in` and the adjacent project. |
 | `--position-profile SPEC` | unassessed | Give seven comma-separated fields in order. Use `mm` or `in`, `all` or `front` or `back`, `board` or `drill`, `normal` or `negate` for bottom X, `all` or `smd`, then `include` or `exclude` for through-hole pads and for DNP parts separately. |
+| `--explain-rule BOARD ...` | off | Put first for a read-only JSON precedence trace of `clearance` or `track_width` on a copper layer for `net:`, `pad:`, `track:`, `via:`, or `region:` IDs. See "Explain a rule and review a waiver" above. |
 | `--test-access FILE` | off | Report physical probe access for each net on `--pcb-in`. Give a JSON fixture or `{}` for HyperRoute ICT 100 mil. Read JSON on standard output or use `--audit-json` and `--report-html`. See docs/USER_GUIDE.md. |
 | `--tool-access FILE` | off | Check vertical tool access on one side with explicit body and tool dimensions. Supply the adjacent project. See docs/USER_GUIDE.md. |
 | `--regulator-feedback FILE` | off | Check the sense path and output range for each specified regulator on the selected assembly. Supply the adjacent project and the data sheet limits. See docs/USER_GUIDE.md. |

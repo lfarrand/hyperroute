@@ -818,6 +818,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("position_profile", "--position-profile", "Position CSV Format Profile", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)
             .adv().hint("mm,all,board,normal,all,include,include")
             .desc("Seven comma-separated fields: units,side,origin,bottom-x,smd,through-hole,dnp."));
+    add(SpecBuilder("explain_rule", "--explain-rule", "Explain Rule Precedence", C::FabAssembly, "Rule Audits & Waivers", T::String)
+            .adv().hint("board.kicad_pcb clearance F.Cu net:CLK net:GND")
+            .desc("Standalone read-only rule precedence query for clearance or track_width."));
+    add(SpecBuilder("test_access", "--test-access", "Physical Test Access Fixture JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .adv().filter("Test Access Fixture JSON (*.json)").hint("fixture.json")
+            .desc("Report physical probe access per net on --pcb-in using a named JSON fixture ({} for default)."));
     add(SpecBuilder("tool_access", "--tool-access", "Vertical Tool Access JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
             .adv().filter("Tool Access JSON (*.json)").hint("tools.json")
             .desc("Check vertical assembly tool clearance and ordering on one board side."));
