@@ -110,6 +110,7 @@ add_library(kr_core STATIC
   src/diff_pair_concentric.cpp
   src/diff_pair_inspector.cpp
   src/antenna_detuning.cpp
+  src/fiber_weave.cpp
   src/antenna_feed_audit.cpp
   src/antenna_intent.cpp
   src/antenna_placement.cpp
@@ -1142,6 +1143,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_hdi_lamination.cpp)
   target_sources(kr_tests PRIVATE tests/test_decap_optimizer.cpp)
   target_sources(kr_tests PRIVATE tests/test_monte_carlo_yield.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fiber_weave.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_fiber_weave.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

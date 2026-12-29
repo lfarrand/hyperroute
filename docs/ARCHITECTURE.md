@@ -148,6 +148,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Pair recognition (item 447) | `--list-diff-pairs` uses the native property reader and the name matcher independently. `tools/check_diff_pairs.py` compares their results with KiCad 10.0.9 on temporary boards. The tool checks the scope of each custom gap rule separately. |
 | `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, return-via and trunk/breakout inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan items 58, 368): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, per-width and per-layer length reporting, trunk/breakout/narrow-leg checks, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
 | `diff_channel_audit` | `include/kr/diff_channel_audit.hpp` and `src/diff_channel_audit.cpp` check each differential channel (item 189). The audit follows the P and N pins through series components and each mux state. It checks skew, via balance, polarity, ESD stubs, launch width and reference planes. Both `--inspect-channel` and the board audit use this code. |
+| `fiber_weave` | Item 660. `include/kr/fiber_weave.hpp` and `src/fiber_weave.cpp` estimate pair delay over a periodic ply and preview clearance-checked zig-zags. See [the model limits](#fiber-weave-estimates) and `tests/test_fiber_weave.cpp`. |
 | `protection_audit` | `include/kr/protection_audit.hpp`, `src/protection_audit.cpp` and `src/copper_graph.hpp` check for paths around a series protection switch (item 203). The module builds one contact graph from the pads, tracks, arcs, vias, zone fills and copper graphics of a native board. It adds the part paths from the `protection_checks` plan array. Each contact is certain or possible, so missing data gives `unassessed`. The board audit writes the results to the JSON and HTML reports. |
 | `rigid_flex_audit` | `include/kr/rigid_flex_audit.hpp` and `src/rigid_flex_audit.cpp` read versions 1 and 2 of the rigid-flex sidecar and check stackup layers, bend copper, transition anchors, stiffener margins and coverlay openings (item 514). |
 | `rigid_flex_folds` | `include/kr/rigid_flex_folds.hpp` and `src/rigid_flex_folds.cpp` check ordered folds (item 612). They share the closed convex solid checks in `src/mech_geometry.hpp` and `src/library_mech_audit.cpp` with the static STEP audit. |
@@ -428,6 +429,40 @@ input or certify outlines, rails or artwork polarity.
 For the independent demo check, place the pic_programmer and StickHub boards
 and their KiCad 10.0.9 IPC exports in one directory, using lowercase stems and
 the extensions `.kicad_pcb` and `.net`. Run `kr_tests "[ipc_d356a_live]"` there.
+
+## Fiber weave estimates
+
+Item 660 is a read-only estimate for one ply. The caller supplies both yarn widths,
+the resin and glass Dk, and the fabric origin and warp angle. `nominal_weave` converts
+[example warp and fill counts](https://zbcarbon.com/news/7628-2116-1080-106-fiberglass-cloth-for-pcb/)
+for 106, 1080, 2116 and 7628 and [a 61 by 62 example for 3313](https://www.isola-group.com/wp-content/uploads/Understanding-Laminate-Prepreg-Manufacturing.pdf)
+from threads per inch to pitch. Replace these with the actual construction when known.
+The spread flag alone changes no dimensions. Without yarn geometry the report gives
+only lengths and a delay bound from the material extremes and their stated tolerance.
+
+Each rectangular yarn contributes half the ply thickness. The centreline integral
+splits at every yarn edge and sums length times the square root of local Dk divided
+by the speed of light. With a stack, the three local mixtures use effective Dk and
+differential impedance from the 2D PEX solver. These are uniform cross-sections.
+The model omits transverse field averaging, loss in the delay calculation, bend
+discontinuities and 3D field effects. SCD21 is the ideal matched-line magnitude
+from delay alone. None of these estimates is a measurement.
+
+P and N share the same registration. The signed range, absolute maximum and 95th
+percentile cover the centres of an equal grid over one pitch cell. For legs parallel
+to a yarn, the extrema also probe each distinct transverse registration interval,
+including resin windows narrower than a grid step. Increase the phase count to
+check convergence for oblique runs. A full transverse
+pitch gives identical registration, while half a pitch can put one leg over yarn
+and the other over resin. Panel angles rotate the board relative to the fabric.
+
+For aligned straight runs the preview fits whole triangular cycles between fixed
+ends. It checks every segment against supplied shapes and the opposite leg, and
+retries at smaller amplitudes down to the declared minimum. It checks the impedance
+envelope at the original and closest spacing when a band is supplied. Acceptance
+requires matched lengths and a strict decrease in sampled worst absolute skew.
+No route is applied. A qualified stack, complete board rules and final board DRC
+remain necessary before using a preview.
 
 ## Describe Your Board (item 646)
 
