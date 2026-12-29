@@ -2541,6 +2541,11 @@ item's work can be done on a cloud machine.
 | 698 | New-part library request, review, and release-disposition workflow | CI | library_mech_audit, review_record, tests | 432, 485, 602 | open |
 | 699 | Deterministic-verifier-gated multi-board AI DFM/SI/DRC auto-remediation loop with prompt-injection isolation | CI, PC | ai_worker_client, ai_answer_verifier, drc_refill_repair, tests | 597, 614, 617, 620, 623, 631, 642 | open |
 | 700 | Local editing-history next-command suggestion engine in command palette | CI | gui_app, ai_worker_client, tests | 440, 519, 623, 633 | open |
+| 701 | Flag FDTD radiation bins provisional when late-window DFT power drift exceeds threshold | CI, PC | fdtd_radiation, fdtd_port, tests | 539, 540, 543, 559 | open |
+| 702 | Verify non-pad solder-mask and solder-paste artwork drawn independently of pads | CI | aperture_check, fab_profile_audit, tests | 446, 608 | open |
+| 703 | Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes | CI | fab_profile_audit, zone_fill_check, tests | 108, 325, 329, 373, 414, 598 | open |
+| 704 | Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling | CI | gui_schematic_view, gui_schematic, tests | 419, 421, 450, 454 | open |
+| 705 | Reserve manual reference designator overrides first with compact glyph widening and assembly fallback | CI | designator_placement, gui_app, tests | 197, 337, 450, 655 | open |
 
 ### Order of work
 
@@ -2585,6 +2590,7 @@ stays in the item table.
 | 21 | Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels | 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619 | Phase BW. Deduplicated offline, deterministic capabilities across Altium, KiCad, EasyEDA, LibrePCB, Cadence and Siemens reviews. |
 | 22 | Local AI, neural routing guidance, device selection, and Prompt-to-PCB Studio | 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 641, 642, 643, 644, 645, 646, 647 | Phase BX and Phase BZ (Prompt-to-PCB Studio, items 642 to 647, all done 2026-12-29). Keep advice optional and require independent KiCad ERC/DRC and SPICE checks. |
 | 23 | Multi-regime SPICE solvers and Cross-EDA Parity Round 2 specialist signoff | 635, 636, 637, 638, 639, 640, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700 | Phase BY (635 to 640) and Phase CA (648 to 700, 53 strictly deduplicated open items from Round 2 research reviews). Keep portable FP64 CPU results authoritative and offline verification deterministic. |
+| 24 | FDTD drift gates, non-pad artwork, dual-limit DRC, schematic overview LOD, and manual-first legends | 701, 702, 703, 704, 705 | Phase CB (items 701 to 705, 5 strictly deduplicated open items). Keep production fabrication gates strict and default exports unchanged. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3129,6 +3135,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **699** Deterministic-verifier-gated multi-board AI DFM/SI/DRC auto-remediation loop with prompt-injection isolation (follows 597, 614, 617, 620, 623, 631, 642).
     <!-- 700 -->
     - **700** Local editing-history next-command suggestion engine in command palette (follows 440, 519, 623, 633).
+
+24. **Wave 24.** FDTD drift gates, non-pad artwork, dual-limit DRC, schematic overview LOD, and manual-first legends.
+    <!-- 701 -->
+    - **701** Flag FDTD radiation bins provisional when late-window DFT power drift exceeds threshold (follows 539, 540, 543, 559).
+    <!-- 702 -->
+    - **702** Verify non-pad solder-mask and solder-paste artwork drawn independently of pads (follows 446, 608).
+    <!-- 703 -->
+    - **703** Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes (follows 373, 598).
+    <!-- 704 -->
+    - **704** Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling (follows 419, 421, 450, 454).
+    <!-- 705 -->
+    - **705** Reserve manual reference designator overrides first with compact glyph widening and assembly fallback (follows 450, 655).
 
 <!-- plan_graph: end order -->
 
@@ -3764,6 +3782,19 @@ flowchart LR
     i699["699 Deterministic-verifier-gated multi-board AI DFM/SI/DRC auto-remediation loop with prompt-injection isolation"]
     %% 700
     i700["700 Local editing-history next-command suggestion engine in command palette"]
+  end
+  %% Lane: Phase CB verification and review polish
+  subgraph phase_cb_verification_and_review_polish ["Lane: Phase CB verification and review polish"]
+    %% 701
+    i701["701 Flag FDTD radiation bins provisional when late-window DFT power drift exceeds threshold"]
+    %% 702
+    i702["702 Verify non-pad solder-mask and solder-paste artwork drawn independently of pads"]
+    %% 703
+    i703["703 Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes"]
+    %% 704
+    i704["704 Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling"]
+    %% 705
+    i705["705 Reserve manual reference designator overrides first with compact glyph widening and assembly fallback"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -4456,6 +4487,21 @@ flowchart LR
   %% 700 follows 519
   %% 700 follows 623
   %% 700 follows 633
+  %% 701 follows 539
+  %% 701 follows 540
+  %% 701 follows 543
+  %% 701 follows 559
+  %% 702 follows 446
+  %% 702 follows 608
+  %% 703 follows 373
+  %% 703 follows 598
+  %% 704 follows 419
+  %% 704 follows 421
+  %% 704 follows 450
+  %% 704 follows 454
+  %% 705 follows 450
+  %% 705 follows 655
+  i655 --> i705
 ```
 
 <!-- plan_graph: end graph -->
@@ -4845,6 +4891,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Compliance, PLM and multi-board lifecycle | `src/assembly_variant.cpp`, `tools/release_manifest.py`, `src/multiboard.cpp` | **685**, **686**, **687**, **688**, **689** | Offline environmental compliance and alternates, where-used obsolescence, signed ECO/ReqIF traceability, PLM BOM diff handoff, and multi-board change propagation. |
 | Harness, MCAD and rigid-flex authoring | `src/rigid_flex_folds.cpp`, `src/idx_exchange.cpp`, `src/harness_cut_list.cpp` | **673**, **690**, **691**, **692**, **693**, **694** | Interactive rigid-flex bends, 1:1 nailboard flattening, 3D bundle routing, shield drain verification, interactive MCAD bridge, and parametric enclosure shells. |
 | Co-editing, extensions and AI remediation | `src/gui_app.cpp`, `src/ai_worker_client.cpp`, `src/drc_refill_repair.cpp` | **695**, **696**, **697**, **698**, **699**, **700** | Peer-to-peer co-editing, sandboxed editor extensions, versioned database binding, new-part workflows, verifier-gated AI remediation, and local next-command suggestions. |
+| Phase CB verification and review polish | `src/fdtd_radiation.cpp`, `src/fdtd_port.cpp`, `src/aperture_check.cpp`, `src/fab_profile_audit.cpp`, `src/gui_schematic_view.cpp`, `src/designator_placement.cpp` | **701**, **702**, **703**, **704**, **705** | FDTD late power-drift provisional gate, independent mask/paste artwork check, dual-limit DRC and cached-fill thermal-spoke audit, schematic overview LOD, and manual-first legend reservation. |
 
 ### Scope and dependency record
 
@@ -26854,6 +26901,100 @@ Fifty-three strictly deduplicated offline, deterministic capabilities synthesize
 **Done when.** Top-three recall improves by at least five percentage points on held-out sessions with zero disabled suggestions or automatic actions.
 
 **Kill criterion.** Discard the predictor if the gain misses the bar or any project content leaves the machine.
+
+## Phase CB (Wave 24): FDTD Drift Gates, Non-Pad Artwork, Dual-Limit DRC, Overview LOD, and Manual-First Legends (items 701 to 705)
+
+Five strictly deduplicated offline, deterministic items synthesized from two independent 2026-12-29 deep research updates ([Neon 2026-12-29 notes](research/copperweft-2026-12-29-neon/NOTES.md) and [Codex 2026-12-29 notes](research/copperweft-2026-12-29-codex/NOTES.md)).
+
+### 701. Flag FDTD radiation bins provisional when late-window DFT power drift exceeds threshold
+
+**Status:** open
+
+**Priority / Source.** `P1` (Neon #1 + Codex #2; [Neon 2026-12-29 notes](research/copperweft-2026-12-29-neon/NOTES.md) and [Codex 2026-12-29 notes](research/copperweft-2026-12-29-codex/NOTES.md)).
+
+**Depends on.** 539, 540, 543, 559.
+
+**Why.** Port-voltage decay and end-of-run energy balance can both look acceptable while accepted power, outward Huygens flux, and volumetric dielectric loss are still redistributing inside a resonant cavity or lossy substrate late in a fixed-step FDTD run.
+
+**Scope.** Extend `include/kr/fdtd_radiation.hpp`, `src/fdtd_radiation.cpp`, and `src/fdtd_port.cpp` to integrate volumetric dielectric-loss power in the same Huygens DFT pass, take one synchronized snapshot of accumulated `accepted`, `flux`, and dielectric `loss` DFT powers at the final-1/3 taper boundary with zero 3D field-array duplication, compute per-frequency `power_drift = max(|delta_accepted|, |delta_flux|, |delta_loss|) / final_accepted`, and flag the frequency bin `provisional` when `power_drift` exceeds `2%` (configurable) without altering Yee updates or converged S11/efficiency values. Require independently available loss data at both boundaries or mark the comparison unresolved.
+
+**Tests.** Deterministic unit tests in `tests/test_fdtd_radiation.cpp` checking synchronized port/surface snapshot step alignment, balanced flux/loss redistribution above `2%` flagged `provisional`, constant/settled controls near zero with byte-identical baseline S11/efficiency, synthetic lossy-slab dissipation, resumed-vs-continuous run parity, and `1t == 4t` determinism.
+
+**Done when.** FDTD radiation reports self-consistent volumetric dielectric loss and per-frequency late power drift with zero 3D field-array duplication, flags unsettled bins `provisional` above threshold while preserving converged S11/efficiency, and passes all unit and thread-determinism checks.
+
+**Kill criterion.** Stop or keep experimental if synchronized tail-boundary snapshots alter converged S11/efficiency, grow memory proportionally to 3D grid volume, or fail to flag a seeded duration-sensitive ringing case missed by existing decay/balance checks.
+
+### 702. Verify non-pad solder-mask and solder-paste artwork drawn independently of pads
+
+**Status:** open
+
+**Priority / Source.** `P1` (Codex #1; [Codex 2026-12-29 notes](research/copperweft-2026-12-29-codex/NOTES.md)).
+
+**Depends on.** 446, 608.
+
+**Why.** Footprint-local or board-level mask and paste graphics drawn independently of pads (custom solder-mask windows, non-pad paste stencils, technical-only pads) can leave the affected face unverified or allow missing openings, mask bridges, and aperture errors to escape pad-only audits.
+
+**Scope.** Extend the read-only expected mask/paste opening model and fabrication aperture audit (`src/aperture_check.cpp`, `src/fab_profile_audit.cpp`) to resolve standalone non-pad mask and paste graphics with their own plotting rules, source identity, face, stroke, fill, and transform, auditing clearance, mask-bridge, and aperture-transfer rules independently of pad margins. Distinguish technical-only pads, copper, and unsupported graphics, naming unresolved objects explicitly as `unknown` rather than counting them as matched.
+
+**Tests.** Unit and live KiCad 10.0.9 plot tests covering front and mirrored-back rotated filled polygons, stroked outlines, pad-overlapping graphics, technical-only pads with nonzero inherited margins, injected deletion/translation/resize regressions at two plot precisions, and unsupported text/ambiguous transforms staying `unknown`.
+
+**Done when.** All supported unchanged non-pad mask and paste layers match reference plots at both precisions, every visible injected difference reports the right layer and coordinates, shared areas count once, and unsupported geometry stays `unknown` without tainting other layers.
+
+**Kill criterion.** Stop expanding coverage if any visible deletion passes, an ambiguous layer is certified as clean, or non-pad artwork alters the electrical connectivity model.
+
+### 703. Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes
+
+**Status:** open
+
+**Priority / Source.** `P1` (Neon #2; [Neon 2026-12-29 notes](research/copperweft-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 108, 325, 329, 373, 414, 598.
+
+**Why.** Engineers auditing a board under a stricter production fabrication profile cannot see which violations already break the source project's own rules versus which are fabrication-only tightenings, nor can headless audits count starved thermal-relief spokes on cached filled zones against `min_resolved_spokes` without running KiCad.
+
+**Scope.** Add a deterministic headless dual-limit attribution and cached-fill thermal-spoke audit module (`include/kr/drc_limit_reconcile.hpp`, `src/drc_limit_reconcile.cpp`) wired into `--audit-board` and `--fab-profile` JSON/HTML reports: count thermal spokes on cached zone fills via pad-perimeter crossings with same-net, same-layer island outer/hole edges (deduplicating shared vertices and dividing by 2) plus same-layer same-net track exits, flagging `starved_thermal` below `.kicad_pro` `min_resolved_spokes` while leaving zero-crossing solid/unfilled pads unassessed; evaluate supported constraints against both source-project minima (respecting `.kicad_pro` `rule_severities` warning/ignore flags and bare round NPTH clearances) and production fabrication limits; and emit a per-constraint `limit_comparison` ledger (`project_limit`, `fabrication_limit`, `at_project_limit`, `at_fabrication_limit`, `fabrication_only`) without ever weakening production verdicts or export gates.
+
+**Tests.** C++ unit tests (`tests/test_drc_limit_reconcile.cpp`) and live KiCad 10.0.9 parity tests comparing per-rule counts and coordinates against `kicad-cli pcb drc --all-track-errors --format json` across looser/equal/stricter project limits, severity filters, bare NPTH vs plated pads, 1-vs-2 thermal spokes with track exits, and solid/unfilled controls.
+
+**Done when.** Headless reports emit deterministic `at_project_limit` vs `fabrication_only` attribution deltas and cached-fill `starved_thermal` findings matching KiCad 10.0.9 `--all-track-errors` on all supported fixtures while keeping production fabrication verdicts strictly enforced.
+
+**Kill criterion.** Stop if any project-rule severity filter or looser source limit suppresses a production fabrication failure, or if cached-fill spoke counting produces false positives on solid-connected pads or multi-layer split zones.
+
+### 704. Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling
+
+**Status:** open
+
+**Priority / Source.** `P2` (Neon #3 + Codex #3; [Neon 2026-12-29 notes](research/copperweft-2026-12-29-neon/NOTES.md) and [Codex 2026-12-29 notes](research/copperweft-2026-12-29-codex/NOTES.md)).
+
+**Depends on.** 419, 421, 450, 454.
+
+**Why.** On dense multi-symbol schematics zoomed out to sheet overview scale, overlapping pin names, numbers, and values obscure wire topology and highlighted nets, whereas static schematic exports must stay full-detail by default so automated plot comparisons lose no annotations.
+
+**Scope.** Add deterministic zoom-threshold overview LOD in `include/kr/gui_schematic.hpp` and `src/gui_schematic_view.cpp` (default `< 3.0 px/mm` on sheets with `>= 40` symbols): suppress pin/value sub-labels while preserving full wire geometry, junctions, unconnected markers, and exact pin/symbol hit-testing; thin non-highlighted wires to `1.0 px` while emphasizing highlighted nets; apply deterministic screen-space bounding-box occlusion culling ordered strictly by `Highlight > Selected > Title > Reference > Net` using measured glyph bounds and stable instance identities without moving anchors off their owning objects; disclose hidden detail and restore full detail on zoom-in; and keep static PNG/SVG plot exports full-detail by default with an opt-in `--detail overview` flag.
+
+**Tests.** Deterministic rendering and hit-testing tests (`tests/test_gui_schematic_lod.cpp`) on dense `>= 40`-symbol sheets at overview and zoomed scales checking priority preservation (`Highlight > Selected > Title > Reference > Net`), long names/mirrored units/vertical text, identical pin/symbol picking, unavoidable focused-label conflict disclosure, and byte-identical default full-detail static exports alongside `--detail overview`.
+
+**Done when.** Dense schematics declutter deterministically below the overview threshold with zero overlapping surviving labels, keep highlighted and selected labels readable in every feasible collision case, preserve exact hit-testing and full zoom-in restoration, and leave default static plot exports byte-identical.
+
+**Kill criterion.** Reject the mode if it moves any label anchor, alters document state, picking, or instance identity, drops a highlighted net label in favor of an ordinary label, or changes default static plot output checked by item 454.
+
+### 705. Reserve manual reference designator overrides first with compact glyph widening and assembly fallback
+
+**Status:** open
+
+**Priority / Source.** `P2` (Neon #4; [Neon 2026-12-29 notes](research/copperweft-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 197, 337, 450, 655.
+
+**Why.** Automatic reference designator placement (item 337) does not support per-component manual silkscreen pose overrides shared across 2D, 3D, and Gerber legend output, compact lettering with widened glyph advance to stop ink bridging, single-undo drag coalescing, offscreen-owner viewport visibility, or two-phase manual-first reservation under strict assembly profiles.
+
+**Scope.** Extend `include/kr/designator_placement.hpp`, `src/designator_placement.cpp`, desktop inspector, and legend export to support optional per-component manual reference overrides (board-axis offset, 90-degree rotation, and compact-height mode widening inter-glyph stroke advance below a configurable height threshold so stroke width does not merge adjacent glyphs) using shared 2D/3D/Gerber stroke polylines; coalesce interactive drag edits into one undo step; bypass body-only viewport culling when an offscreen component's manually offset label enters the viewport; and run a deterministic two-phase assembly-profile legend pass that first validates and reserves clearance-legal manual overrides before placing automatic cardinal candidates, emitting a structured relocation/omission ledger for any manual override failing height, stroke-width, mask, drill, or edge limits.
+
+**Tests.** Deterministic unit and GUI interaction tests in `tests/test_designator_placement.cpp` covering manual-first reservation priority, strict assembly-profile relocation and omission logging, positive inter-glyph ink gap after compact stroke inflation, offscreen-owner visible manual labels in 2D/3D, single-undo drag coalescing, lossless persistence, and unchanged default item 337 output on untouched boards.
+
+**Done when.** Manual reference overrides share exact stroke geometry across 2D, 3D, and Gerber legend export, coalesce interactive drags into one undo step, stay visible when the owning part is offscreen, and pass deterministic two-phase manual-first assembly reservation with an explicit relocation/omission ledger.
+
+**Kill criterion.** Stop if compact lettering allows adjacent ink strokes to bridge after stroke-width expansion, if an invalid manual pose bypasses assembly-profile mask/edge clearances, or if untouched boards change existing item 337 default placement outputs.
 
 ## 5. Findings for later stages, and left out on purpose
 

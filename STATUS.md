@@ -4,21 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 700.
+- Items in the plan: 705.
 
 - Done: 584.
 
-- Not done: 116.
+- Not done: 121.
 
 - In progress: 53.
 
-- Open: 62.
+- Open: 67.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
 
-**29 December 2026 (Merge Train 28, local staging).** Merge Train 28 integrates the remaining blitz completions, all six Phase BZ Prompt-to-PCB Studio items (**642 to 647**), five mixed/disjoint GPU training sweeps, the live `ub-5` AMD XDNA 1 / XRT diagnostic sweep, and four Round 2 research archives onto `merge-train-27` (`9f5214c32`). It completes **10 items** (**179** thermal placement closed-loop validation with Spearman `0.9985`/`0.9955` and `0` DRC; **316** two-path bit-identical `macos-arm64` release build with `19/19` matching artifacts; **331** copper-weight/mask/margin routing at `+11` connections, `0` regressions, `0` DRC; **640** multi-regime SPICE & PDN verification harness passing `12/12` live `ngspice 45.2` + `Xyce 7.10.0` comparisons; and all **6/6** Phase BZ Prompt-to-PCB Studio items **642 to 647** verified live on KiCad `10.0.9` + `ngspice 47` at `262/262` connections across `80/80` nets with `0` ERC, `0` DRC, and `0` opens), advances **4 items** in `in progress` (**279** read-only `--preview-conflicts` awaiting Lee's 10-connection review; **280** `--portfolio-pareto` 29-board sweep showing `17/29` multi-choice and `56/56` zero-DRC sessions awaiting Lee's shipping sign-off; **532** indexed `build_class_tests` and `SpatialIndex` cutting class storage `-87.4%` with `29/29` byte-identical routes awaiting exclusive StudyPC M2 timing; and **641** live `ub-5` XDNA 1 / XRT `2.21.75` & `2.26.89` hardware validation confirming Linux Phoenix Vitis AI EP absence with zero silent CPU fallback), adds **Phase CA (Wave 23, items 648 to 700)** with **53 strictly deduplicated open items** synthesized from [Neon Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-neon-2026-12-29/NOTES.md) and [Codex Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-codex-2026-12-29/NOTES.md), adds both Round 2 AI training-source catalogs (`docs/research/ai-training-sources-round2-neon-2026-12-29/` and `docs/research/ai-training-sources-round2-codex-2026-12-29/`), and archives mixed/disjoint GPU training evidence on M5 Max MLX, StudyPC RX 9070 XT DirectML, and `ub-5` RX 7900 XTX ROCm (zero weights or datasets in Git).
+**29 December 2026 (Merge Train 28, local staging).** Merge Train 28 integrates the remaining blitz completions, all six Phase BZ Prompt-to-PCB Studio items (**642 to 647**), five mixed/disjoint GPU training sweeps, the live `ub-5` AMD XDNA 1 / XRT diagnostic sweep, and four Round 2 research archives onto `merge-train-27` (`9f5214c32`). It completes **10 items** (**179** thermal placement closed-loop validation with Spearman `0.9985`/`0.9955` and `0` DRC; **316** two-path bit-identical `macos-arm64` release build with `19/19` matching artifacts; **331** copper-weight/mask/margin routing at `+11` connections, `0` regressions, `0` DRC; **640** multi-regime SPICE & PDN verification harness passing `12/12` live `ngspice 45.2` + `Xyce 7.10.0` comparisons; and all **6/6** Phase BZ Prompt-to-PCB Studio items **642 to 647** verified live on KiCad `10.0.9` + `ngspice 47` at `262/262` connections across `80/80` nets with `0` ERC, `0` DRC, and `0` opens), advances **4 items** in `in progress` (**279** read-only `--preview-conflicts` awaiting Lee's 10-connection review; **280** `--portfolio-pareto` 29-board sweep showing `17/29` multi-choice and `56/56` zero-DRC sessions awaiting Lee's shipping sign-off; **532** indexed `build_class_tests` and `SpatialIndex` cutting class storage `-87.4%` with `29/29` byte-identical routes awaiting exclusive StudyPC M2 timing; and **641** live `ub-5` XDNA 1 / XRT `2.21.75` & `2.26.89` hardware validation confirming Linux Phoenix Vitis AI EP absence with zero silent CPU fallback), adds **Phase CA (Wave 23, items 648 to 700)** with **53 strictly deduplicated open items** synthesized from [Neon Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-neon-2026-12-29/NOTES.md) and [Codex Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-codex-2026-12-29/NOTES.md), adds both Round 2 AI training-source catalogs (`docs/research/ai-training-sources-round2-neon-2026-12-29/` and `docs/research/ai-training-sources-round2-codex-2026-12-29/`), adds **Phase CB (Wave 24, items 701 to 705)** with **5 strictly deduplicated open items** synthesized from two independent 2026-12-29 deep research updates ([Neon notes](docs/research/copperweft-2026-12-29-neon/NOTES.md) and [Codex notes](docs/research/copperweft-2026-12-29-codex/NOTES.md)), and archives mixed/disjoint GPU training evidence on M5 Max MLX, StudyPC RX 9070 XT DirectML, and `ub-5` RX 7900 XTX ROCm (zero weights or datasets in Git).
 
 **29 December 2026 (Merge Train 27).** Merge Train 27 integrates 65 reviewed items and evidence branches onto `origin/main` (`de12c4f`), completes **55 items** (**207**, **258**, **262** closed under kill criterion, **264**, **271**, **273**, **297**, **560**, **561**, **573**, **589**; all **3/3** Phase BV items **595 to 597**; all **22/22** Wave 21 Cross-EDA items **598 to 619**; all **15/15** original Phase BX Local AI items **620 to 634**; and **4/6** Phase BY SPICE items **635 to 638**), bringing the 641-item plan to **574 done**. It adds **Item 641** in Phase BX (Wave 22) for cross-OS AMD XDNA and Intel Core Ultra NPU discovery (`--ai-npus`, live `ub-5` AMD XDNA 1 detected) and ONNX provider qualification, advances **9 items** in `in progress` pending exclusive StudyPC timing, Lee's measurement-boundary confirmation, held-out corpus runs, or physical Windows NPU EP hardware (**135**, **208**, **212**, **217**, **333**, **510**, **546**, **639**, **641**), and adds the Phase BX training-corpus audit (`docs/research/ai-training-circuits-2026-12-29/`), reusable offline model-pack verifier (`tools/ai_model_pack.py`), and three synthetic GPU training and offline replay records on M5 Max MLX, `ub-5` RX 7900 XTX ROCm, and StudyPC RX 9070 XT DirectML (zero weights or datasets in Git; all synthetic candidates kept inactive).
 
@@ -2458,6 +2458,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **699** Deterministic-verifier-gated multi-board AI DFM/SI/DRC auto-remediation loop with prompt-injection isolation (follows 597, 614, 617, 620, 623, 631, 642).
     <!-- 700 -->
     - **700** Local editing-history next-command suggestion engine in command palette (follows 440, 519, 623, 633).
+
+24. **Wave 24.** FDTD drift gates, non-pad artwork, dual-limit DRC, schematic overview LOD, and manual-first legends.
+    <!-- 701 -->
+    - **701** Flag FDTD radiation bins provisional when late-window DFT power drift exceeds threshold (follows 539, 540, 543, 559).
+    <!-- 702 -->
+    - **702** Verify non-pad solder-mask and solder-paste artwork drawn independently of pads (follows 446, 608).
+    <!-- 703 -->
+    - **703** Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes (follows 373, 598).
+    <!-- 704 -->
+    - **704** Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling (follows 419, 421, 450, 454).
+    <!-- 705 -->
+    - **705** Reserve manual reference designator overrides first with compact glyph widening and assembly fallback (follows 450, 655).
 
 <!-- plan_graph: end order -->
 
