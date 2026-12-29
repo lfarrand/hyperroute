@@ -933,6 +933,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_prompt_schematic COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_schematic.py)
   add_test(NAME python_ai_dpo_synthetic COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_dpo_synthetic.py)
   set_tests_properties(python_ai_dpo_synthetic PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_hrpack_registry COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hrpack_registry.py)
   add_test(NAME python_ai_model_pack COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_pack.py)
   # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
   add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
