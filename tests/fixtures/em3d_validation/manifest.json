@@ -34,9 +34,9 @@
     },
     "bridge.cir": {
       "tier": 3,
-      "source": "HyperRoute item 568, reconstruction from item 564 and Note 91 assumptions, revision 1",
+      "source": "HyperRoute item 568, reconstruction from item 564 and Note 91 assumptions, revision 2",
       "license": "Apache-2.0",
-      "sha256": "9d228feaa77a41a82ba3b5b081412301fb23f8555cf72a3cf65b957e589e9e91"
+      "sha256": "3fa415740302933fb103c3a67993627e1d8690f2b142607f58b8611de19b1b54"
     }
   },
   "coupon": {
