@@ -101,6 +101,7 @@ add_library(kr_core STATIC
   src/multiboard.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
+  src/schematic_lod.cpp
   src/dru_rules.cpp
   src/rule_query.cpp
   src/hole_spacing_scope.cpp
@@ -1165,6 +1166,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_protocol_compliance.cpp)
   target_sources(kr_tests PRIVATE tests/test_eco_reqif_governance.cpp)
   target_sources(kr_tests PRIVATE tests/test_sar_prescreen.cpp)
+  target_sources(kr_tests PRIVATE tests/test_schematic_lod.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
