@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 634.
 
-- Done: 512.
+- Done: 519.
 
-- Not done: 122.
+- Not done: 115.
 
-- In progress: 63.
+- In progress: 59.
 
-- Open: 58.
+- Open: 55.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**29 December 2026 (Merge Train 26).** Merge Train 26 lands 7 completed items (**123**, **292**, **384**, **490**, **536**, **541**, **547**), bringing the 634-item plan to **519 done** (pre-run `--estimate` calibrated on `27/29` PC boards in `<= 8.598 ms` and `38/38` measured memory peaks inside `100–125%`, all seven item 384 board-reader/DSN faults closed with KiCad 10.0.9, local Blender assembly import verified to `0.000000 mm`, native Altium `.PcbDoc` and Allegro `.brd` atomic copper writers, RF coupon mesh-vs-VNA uncertainty separation, and KouRoute `0.6.0` 48-board KiCad 10.0.9 referee comparison), advances 12 items in `in progress` (**96**, **146**, **206**, **211** Part 1, **230** kept OFF per kill criterion, **249**, **290**, **295** Phases 3 to 5 persistent private-pipe worker, snapshot cache, cancellation and opt-in KiCad worker client, **405**, **418**, **546**, **587** C++ selection inspector bridge), adds 4 research archives and 40 clean-room open items across Phases BV, BW and BX (items **595 to 634**), renames competitor-named modules (`layout_checks`, `board_workflow_checks`, `BusHeaderSpec`) and removes competitor brand labels from core source and tests while keeping `"FYTA_POWER"` and external benchmark adapters intact, hardens the Windows `test_gui_runner.cpp` sharing-lock teardown check, and registers `test_kicad_roundtrip.py` and `test_mutation.py` in `.github/workflows/ci.yml`.
 
 **29 December 2026. Phase BX (Wave 22, items 620 to 634).** The [research notes](docs/research/local-self-learning-ai-2026-12-29/NOTES.md) identify 15 open items for local AI.
 The plan adds a private worker, device checks and an interactive assistant.
@@ -1923,7 +1925,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 82 -->
     - **82** uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair (in progress).
     <!-- 206 -->
-    - **206** Count waves, searches and phase times on StudyPC for GPU work.
+    - **206** Count waves, searches and phase times on StudyPC for GPU work (in progress).
     <!-- 526 -->
     <!-- 345 -->
     <!-- 421 -->
@@ -1984,7 +1986,6 @@ Beside the waves: item 7 in a separate visible editor session.
     - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count (in progress).
     <!-- 523 -->
     <!-- 123 -->
-    - **123** Pre-run time and memory estimate (`--estimate`) (in progress).
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (in progress).
     <!-- 146 -->
@@ -2011,7 +2012,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 426 -->
     <!-- 275 -->
     <!-- 547 -->
-    - **547** Compare KouRoute on the public boards with KiCad as the referee (in progress).
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
@@ -2083,7 +2083,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
-    - **290** Measure and reduce the cost of custom rules for each search edge.
+    - **290** Measure and reduce the cost of custom rules for each search edge (in progress).
     <!-- 295 -->
     - **295** Keep one engine process for an editor session (in progress; follows 92).
     <!-- 433 -->
@@ -2109,14 +2109,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 273 -->
     - **273** Show the cause and the place of each open connection in the editor (follows 92, 274).
     <!-- 292 -->
-    - **292** Compare the memory estimate with measured peaks (follows 123).
     <!-- 303 -->
     <!-- 316 -->
     - **316** Make the release binaries reproducible (in progress; follows 137).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (in progress; follows 321).
     <!-- 384 -->
-    - **384** Correct seven faults in the board readers and the DSN export (in progress).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (in progress).
     <!-- 422 -->
@@ -2177,7 +2175,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 482 -->
     <!-- 488 -->
     <!-- 490 -->
-    - **490** Open a local assembly scene in Blender (in progress; follows 417, 455).
     <!-- 493 -->
     <!-- 494 -->
     <!-- 496 -->
@@ -2201,9 +2198,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 533 -->
     <!-- 534 -->
     <!-- 536 -->
-    - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files (in progress).
     <!-- 541 -->
-    - **541** Separate mesh error from measurement error on an RF coupon (in progress; follows 540).
     <!-- 545 -->
     <!-- 470 -->
 

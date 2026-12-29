@@ -1950,7 +1950,7 @@ item's work can be done on a cloud machine.
 | 120 | Detour outlier audit and optional re-route gate | VM, PC | router report, router_cleanup, compare_routes | | done 2026-12-21 |
 | 121 | What-if route without optional parts (`--without-parts`, `--without-dnp`) | VM, PC | CLI, board, region_infer, tests | 47 | done 2026-12-21 |
 | 122 | Checked manual pre-routes (`--preroute`) and box rip-up (`--reroute-box`) | CI, VM | existing, routing_plan, CLI, tests | 72 | done 2026-12-21 |
-| 123 | Pre-run time and memory estimate (`--estimate`) | PC | CLI, bench fit tools, PERFORMANCE | 35, 148 | in progress |
+| 123 | Pre-run time and memory estimate (`--estimate`) | PC | CLI, bench fit tools, PERFORMANCE | 35, 148 | done 2026-12-29 |
 | 124 | Assembly heat and screw-access placement audit | CI, VM | board_audit, placement_io, tests | 102 | done 2026-12-20 |
 | 125 | Bus airline crossing count and allow-listed equal-part swap | VM, PC | placer, bus_guidance, placement report, tests | 46, 61, 70 | done 2026-12-20 |
 | 126 | `kicad-pcb-workflow` parity gaps on existing thermal, plane, rule, audit, pre-flight and survey modules | CI, VM, PC | workflow_parity, thermal_dc, dru_rules, power_planes, kicad_pcb, board_audit, audit_report, placer, placement_io, preflight, compare_routes, tests | 42, 45, 46, 47, 49, 65, 67, 68, 71, 92, 93, 98, 102, 104, 108, 112, 115 | done 2026-12-20 |
@@ -2033,7 +2033,7 @@ item's work can be done on a cloud machine.
 | 203 | Check for paths around a series protection switch | CI | kicad_pcb, diff_channel_audit, board_audit, tests | 186, 189 | done 2026-12-22 |
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | done 2026-12-22 |
-| 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report | 5 | open |
+| 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report | 5 | in progress |
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | in progress |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
@@ -2117,9 +2117,9 @@ item's work can be done on a cloud machine.
 | 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | in progress |
 | 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | done 2026-12-25 |
 | 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | done 2026-12-26 |
-| 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps | 374 | open |
+| 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps | 374 | in progress |
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps | 64 | in progress |
-| 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | open |
+| 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | done 2026-12-29 |
 | 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | done 2026-12-26 |
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | in progress |
@@ -2211,7 +2211,7 @@ item's work can be done on a cloud machine.
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | done 2026-12-24 |
 | 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | done 2026-12-24 |
-| 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | in progress |
+| 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | done 2026-12-29 |
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | done 2026-12-25 |
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | done 2026-12-24 |
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | done 2026-12-24 |
@@ -2317,7 +2317,7 @@ item's work can be done on a cloud machine.
 | 487 | Build a panel with tabs or score lines | CI | panel geometry, fabrication checks, tests | 186, 268, 272, 334, 373 | done 2026-12-26 |
 | 488 | Export one checked fabrication package per assembly variant | CI | assembly variants, release manifest, tests | 199, 200, 270, 414, 421 | done 2026-12-28 |
 | 489 | Track manual assembly by board copy and part | CI | visual report, assembly variants, tests | 197, 199, 413 | done 2026-12-26 |
-| 490 | Open a local assembly scene in Blender | CI, PC | scene export, desktop, tests | 286, 378, 413, 417, 455 | in progress |
+| 490 | Open a local assembly scene in Blender | CI, PC | scene export, desktop, tests | 286, 378, 413, 417, 455 | done 2026-12-29 |
 | 491 | Withhold route files when a required connection stays open | CI | CLI, route output, tests | 52, 186, 222, 387 | done 2026-12-26 |
 | 492 | Read EAGLE XML boards through the common input contract | CI | board input, import fixtures, tests | 164, 166, 168 | done 2026-12-26 |
 | 493 | Read EasyEDA Standard boards without an online service | CI | board input, import fixtures, tests | 164, 168, 286 | done 2026-12-28 |
@@ -2363,18 +2363,18 @@ item's work can be done on a cloud machine.
 | 533 | Add PTH barrel currents, strict via-current verdicts, adjacent-plane IPC-2152 modifiers, and outer-layer thermal clearance relaxation | CI, PC | via_current, dc_cases, current_sizing, power_planes | 68, 306 | done 2026-12-28 |
 | 534 | Join collinear pieces in `--widen-kept`, mirror paired vias in `LeadAndFollow`, allow multi-span skew tuning, and expose `PageStats` on `LargePagesReport` | CI, PC | widen_kept, diff_pair_router, diff_pair_tuner, router | 34, 57, 60, 118 | done 2026-12-28 |
 | 535 | Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene | CI, PC | tests, metal.mm, ci.yml, incremental_check | 93, 209, 210, 378 | done 2026-12-28 |
-| 536 | Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files | CI, PC | altium_reader, allegro_reader, cross_format | 168 | in progress |
+| 536 | Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files | CI, PC | altium_reader, allegro_reader, cross_format | 168 | done 2026-12-29 |
 | 537 | Check an antenna and its feed against the reference layout | CI | board audit, PEX | 56, 65, 71, 338, 341, 403 | done 2026-12-28 |
 | 538 | Check that a field mesh preserves the board connections | CI, PC | native board, mesh | 56, 65, 66, 325, 326, 365, 445, 448, 526 | done 2026-12-28 |
 | 539 | Solve the electric and magnetic fields on the CPU | CI, PC | field solver | 538 | done 2026-12-28 |
 | 540 | Measure reflection at a board port with specified losses | CI, PC | field solver, ports | 539 | done 2026-12-28 |
-| 541 | Separate mesh error from measurement error on an RF coupon | CI, PC, Lee | validation, measurements | 59, 540 | in progress |
+| 541 | Separate mesh error from measurement error on an RF coupon | CI, PC, Lee | validation, measurements | 59, 540 | done 2026-12-29 |
 | 542 | Locate reflections and coupling between board ports | CI, PC | field solver, network data | 59, 407, 540 | done 2026-12-28 |
 | 543 | Check radiation against the power through a closed surface | CI, PC | fields, EMC reports | 540 | done 2026-12-28 |
 | 544 | Identify matching parts that control antenna response | CI, PC | fields, part models | 537, 540 | done 2026-12-28 |
 | 545 | Inspect and resume a local field calculation | CI, PC | desktop, field records | 416, 417, 540 | done 2026-12-28 |
 | 546 | Test CPU vector instructions and GPU kernels for field updates | CI, PC | field solver, native GPU | 210, 540 | in progress |
-| 547 | Compare KouRoute on the public boards with KiCad as the referee | CI, PC | other_routers, bench, kicad_roundtrip, benchmark workflow | 113, 238, 286 | in progress |
+| 547 | Compare KouRoute on the public boards with KiCad as the referee | CI, PC | other_routers, bench, kicad_roundtrip, benchmark workflow | 113, 238, 286 | done 2026-12-29 |
 | 548 | Repair new copper from KiCad findings after a refill | CI, PC | kicad_roundtrip, existing, router_repair | 53, 108, 122, 365, 395, 448 | done 2026-12-28 |
 | 549 | Price a via from the congestion history across its span | CI, PC | router_search, router_negotiate | 66, 87, 94 | done 2026-12-28 |
 | 550 | Keep mirrored groups of two-pad parts together during placement | CI, PC | placer, placement_io, placement_rules | 46, 195, 302, 345, 509 | done 2026-12-28 |
@@ -2522,7 +2522,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 82 -->
     - **82** uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair (in progress).
     <!-- 206 -->
-    - **206** Count waves, searches and phase times on StudyPC for GPU work.
+    - **206** Count waves, searches and phase times on StudyPC for GPU work (in progress).
     <!-- 526 -->
     <!-- 345 -->
     <!-- 421 -->
@@ -2583,7 +2583,6 @@ Beside the waves: item 7 in a separate visible editor session.
     - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count (in progress).
     <!-- 523 -->
     <!-- 123 -->
-    - **123** Pre-run time and memory estimate (`--estimate`) (in progress).
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (in progress).
     <!-- 146 -->
@@ -2610,7 +2609,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 426 -->
     <!-- 275 -->
     <!-- 547 -->
-    - **547** Compare KouRoute on the public boards with KiCad as the referee (in progress).
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
@@ -2682,7 +2680,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
-    - **290** Measure and reduce the cost of custom rules for each search edge.
+    - **290** Measure and reduce the cost of custom rules for each search edge (in progress).
     <!-- 295 -->
     - **295** Keep one engine process for an editor session (in progress; follows 92).
     <!-- 433 -->
@@ -2708,14 +2706,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 273 -->
     - **273** Show the cause and the place of each open connection in the editor (follows 92, 274).
     <!-- 292 -->
-    - **292** Compare the memory estimate with measured peaks (follows 123).
     <!-- 303 -->
     <!-- 316 -->
     - **316** Make the release binaries reproducible (in progress; follows 137).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (in progress; follows 321).
     <!-- 384 -->
-    - **384** Correct seven faults in the board readers and the DSN export (in progress).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (in progress).
     <!-- 422 -->
@@ -2776,7 +2772,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 482 -->
     <!-- 488 -->
     <!-- 490 -->
-    - **490** Open a local assembly scene in Blender (in progress; follows 417, 455).
     <!-- 493 -->
     <!-- 494 -->
     <!-- 496 -->
@@ -2800,9 +2795,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 533 -->
     <!-- 534 -->
     <!-- 536 -->
-    - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files (in progress).
     <!-- 541 -->
-    - **541** Separate mesh error from measurement error on an RF coupon (in progress; follows 540).
     <!-- 545 -->
     <!-- 470 -->
 
@@ -3052,23 +3045,20 @@ flowchart LR
   %% Lane: Device profiles
   subgraph device_profiles ["Lane: Device profiles"]
     %% 206
-    i206["206 Count waves, searches and phase times on StudyPC for GPU work"]
+    i206["206 Count waves, searches and phase times on StudyPC for GPU work (in progress)"]
     %% 208
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 297
     i297["297 Add NEON kernels for the exact clearance checks (in progress)"]
   end
   %% Lane: Native geometry
-  subgraph native_geometry ["Lane: Native geometry"]
     %% 526
     %% 377
     %% 373
     %% 384
-    i384["384 Correct seven faults in the board readers and the DSN export (in progress)"]
     %% 370
     %% 514
     %% 582
-  end
   %% Lane: Placement limits
   subgraph placement_limits ["Lane: Placement limits"]
     %% 345
@@ -3164,7 +3154,6 @@ flowchart LR
     %% 453
     %% 442
     %% 490
-    i490["490 Open a local assembly scene in Blender (in progress)"]
     %% 517
   end
   %% Lane: Workbench
@@ -3234,11 +3223,9 @@ flowchart LR
   %% Lane: Scale tests
   subgraph scale_tests ["Lane: Scale tests"]
     %% 123
-    i123["123 Pre-run time and memory estimate (--estimate) (in progress)"]
     %% 232
     i232["232 Route the six large boards without a cap"]
     %% 292
-    i292["292 Compare the memory estimate with measured peaks"]
     %% 294
     i294["294 Measure time and memory up to 46,656 connections"]
     %% 585
@@ -3293,7 +3280,7 @@ flowchart LR
     i207["207 Search contract: one path for each search, independent of the order of expansion (in progress)"]
     %% 367
     %% 290
-    i290["290 Measure and reduce the cost of custom rules for each search edge"]
+    i290["290 Measure and reduce the cost of custom rules for each search edge (in progress)"]
     %% 249
     i249["249 Use the surface distance check when the router accepts a path (in progress)"]
     %% 298
@@ -3342,7 +3329,6 @@ flowchart LR
   %% Lane: Benchmark adapters
   subgraph benchmark_adapters ["Lane: Benchmark adapters"]
     %% 547
-    i547["547 Compare KouRoute on the public boards with KiCad as the referee (in progress)"]
     %% 495
     %% 505
     i505["505 Compare TopoR Lite on the PC with KiCad as the referee (in progress)"]
@@ -3377,7 +3363,6 @@ flowchart LR
     i313["313 Return a routed session to Altium and Allegro through their Specctra import (in progress)"]
     %% 493
     %% 536
-    i536["536 Write routed copper directly to native Altium .PcbDoc and Cadence Allegro .brd files (in progress)"]
     %% 618
     i618["618 Read EasyEDA Pro archives and incremental project records offline through the common input contract"]
   end
@@ -3484,12 +3469,9 @@ flowchart LR
     i619["619 Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots"]
   end
   %% Lane: Field validation
-  subgraph field_validation ["Lane: Field validation"]
     %% 541
-    i541["541 Separate mesh error from measurement error on an RF coupon (in progress)"]
     %% 543
     %% 544
-  end
   %% Lane: Field display
     %% 545
   %% Lane: 3D EM external solvers
@@ -3691,7 +3673,6 @@ flowchart LR
   %% 280 follows 135
   i135 --> i280
   %% 292 follows 123
-  i123 --> i292
   %% 294 follows 81
   i81 --> i294
   %% 294 follows 95
@@ -11298,6 +11279,8 @@ follow-ups are measured on Lee's PC with `0` new DRC and `1t == Nt` determinism.
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 26).** Verified deterministic thermal and DC field agreement (`<= 2.85e-14 °C`) across Windows MSVC 19.52, Linux GCC 15.2, Linux Clang 21.1, and native macOS arm64 Apple Clang 21 with `220/220` plus `27/27` passing tests and `100%` (`23/23`) changed-line coverage ([cross-platform record](../bench/sweeps/2026-12-28_item96-cross-platform/README.md)). Exclusive PC timing and motor classifier follow-ups remain open.
+
 **Partial result (2026-12-17, [PR #276](https://github.com/lfarrand/hyperroute/pull/276)).**
 The [Windows checks](../bench/sweeps/2026-12-17_item96-thermal-placement/README.md)
 cover both 45° slopes, 252003 thermal cells, 251001 DC cells and placement up to 2000 parts.
@@ -12118,7 +12101,9 @@ The [user guide](USER_GUIDE.md#check-manual-copper-and-remove-copper-in-a-box) g
 
 ### 123. Pre-run time and memory estimate (`--estimate`)
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Wired `--estimate` in `src/cli.cpp`, `src/gui_options.cpp`, and `README.md` backed by `include/kr/estimate.hpp`, `src/estimate.cpp`, and `tools/fit_estimate.py` ([estimate record](../bench/sweeps/2026-12-28_item123-estimate/README.md)). Prints fit record IDs, finishes in `<= 8.598 ms` (`<< 1 s`), hits `27/29` PC benchmark wall-time ranges (`>= 26/29`), and satisfies `tools/check_options.py`. Memory peak accuracy is closed in item 292.
 
 **27 December 2026.** The draft is the evidence of work in progress. This revision has no `--estimate` parser in `src/cli.cpp`. Check the implementation before using its predictions in 292.
 
@@ -12732,6 +12717,8 @@ The [first replay](../fuzz/native-board-2026-12-19.txt) covered the 29 public bo
 ### 146. Static analysis, hardened standard library and targeted mutation testing in CI
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Repaired `tests/mutation.py` build configuration and scalar assertion checks (`9/9` killed mutants, `100%`), added `tests/python/test_mutation.py` (`98.15%` coverage, registered in `ci.yml` and `quality.yml`), and verified `3,812` hardened GCC 15 Catch2 cases with `0` assertion failures ([mutation audit](../bench/sweeps/2026-12-28_item146-mutation-quality/README.md)). Live `quality.yml` run on `main` remains open after merge.
 
 **Why.** At the review, CI ran sanitizers and measured coverage. It had no static analysis, standard library assertions or mutation tests. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), ninth and tenth recommendations. Coverage says a line ran; a surviving mutant says no test would notice if it were wrong.
 
@@ -14614,7 +14601,9 @@ Require at least 90% coverage of changed C++ lines. Each kill value is a proposa
 
 ### 206. Count waves, searches and phase times on StudyPC for GPU work
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Added deterministic per-wave net and search census counters (`1t == 4t == 16t`), CLI JSON serialization, `tools/bench_history.py` reader support, and the 6-large-board census sweep ([wave census](../bench/sweeps/2026-12-28_item206-wave-census/README.md)). Private-board and exclusive StudyPC phase-time tables remain open.
 
 **Why.** The [census of 22 December 2026](../bench/sweeps/2026-12-22_gpu-wave-census/README.md) ran on a Mac that was in use.
 It gives counts for two boards only. One worker is busy for 81% to 100% of most negotiation phases, and the cause is not known.
@@ -14802,6 +14791,8 @@ Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
 ### 211. Run the explanation of unrouted pads in the worker pool, then as a GPU batch
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Completed Part 1 worker-pool explanation checks with byte-identical `1t == 4t == 16t == base` reports across all 29 benchmark boards, multi-pad shared-blocker regression coverage, and clean TSan verification ([parallel explain record](../bench/sweeps/2026-12-28_item211-parallel-explain/README.md)). Exclusive StudyPC Part 1 timing and Part 2 evaluation remain open.
 
 **Decision, 26 December 2026.** Lee reopened part 2 with item 207 (decision 50). Part 2 needs the search contract.
 Part 1 can start independently.
@@ -15364,6 +15355,8 @@ Item 127 shows that only 58 pads are walled. The other proofs fail at some other
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 26).** Fixed early-return coverage in `tests/test_bga_power_reserve.cpp`, verified `1t == 4t == 16t` determinism with 16 router workers, and ran the 29-board / 116-run sweep ([BGA reserve record](../bench/sweeps/2026-12-28_item230-bga-power-reserve/README.md)). Because `--bga-power-reserve` did not meet the `+20` clean-connection threshold without retained-pour DRC failures, it stays OFF by default per the kill criterion; exclusive StudyPC records remain open if revisited.
+
 **Why.** The item 130 check lists open `GND` pads inside the arrays U3 on Haasoscope and U4 on OrangeCrab.
 A signal escape can take the via site that a ground pad needs.
 
@@ -15845,6 +15838,8 @@ The report does not know if the defect is still open. A second check has value o
 ### 249. Use the surface distance check when the router accepts a path
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Extended opt-in `--route-surface` to multilayer paths and through vias across voltage domains, verified six KiCad 10.0.9 surface and barrier fixtures with `0` insulation violations, and confirmed byte-identical default sessions on all 29 benchmark boards ([surface route record](../bench/sweeps/2026-12-28_item249-surface-route/README.md)). Private power-board recovery checks and exclusive PC timing remain open.
 
 **26 December 2026.** The option `--route-surface` checks direct routes with two nets and one net per domain.
 The user guide (`docs/USER_GUIDE.md#check-surface-distance-during-a-direct-route`, staged in Merge Train 21) gives the limits.
@@ -16823,7 +16818,9 @@ Each item measures first. An item changes code only where the measurement shows 
 
 ### 290. Measure and reduce the cost of custom rules for each search edge
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Added rule census instrumentation and an opt-in static net-class/layer clearance table (`OFF` by default) in `dru_rules` and `obstacles` with `100%` changed-line coverage and byte-identical ON vs OFF checks across `12,840/12,840` track checks, `21` rule-deck fixtures, and `4` native boards at `1t/4t/16t` ([DRU edge cost record](../bench/sweeps/2026-12-28_item290-dru-edge-cost/README.md)). Exclusive StudyPC M2 timing for the `< 5%` kill criterion remains open.
 
 **Why.** With `--pcb-in`, the router asks `DruRuleEngine` for the clearance of each search edge.
 Pull request #389 records this cost as not measured. A board with many rules can spend most of its time there.
@@ -16875,7 +16872,9 @@ The wide-batch path routes most connections on the large boards, so the profile 
 
 ### 292. Compare the memory estimate with measured peaks
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Refined `include/kr/estimate.hpp`, `src/estimate.cpp`, `tools/fit_estimate.py`, and `tools/bench.py` to model grid and search storage directly and emit peak-vs-estimate comparisons ([memory peak record](../bench/sweeps/2026-12-28_item292-memory-estimate-check/README.md)). All `38/38` measured ordinary-page boards (`29` public at `101.83–121.96%`, `6` large at `102.92–117.87%`, and `video-4x/8x/16x` at `110.27%`, `112.32%`, and `105.97%`) sit inside the required `100–125%` acceptance range with `100%` (`288/288`) changed-line coverage.
 
 **Why.** Item 123 estimates memory before a route starts. Pull request #317 did not compare the estimate with the peak on large boards.
 An estimate that is too low lets a run fail after an hour. An estimate that is too high refuses a run that can complete.
@@ -16942,6 +16941,8 @@ The largest real board in the corpus has fewer connections than a server board.
 ### 295. Keep one engine process for an editor session
 
 **Status:** in progress
+
+**29 December 2026 (Merge Train 26).** Completed **Phases 3, 4, and 5** of the supervised worker roadmap: **Phase 3** (`include/kr/worker_protocol.hpp`, `src/worker_protocol.cpp`, `src/worker_server.cpp`, `include/kr/worker_client.hpp`, `src/worker_client.cpp` for `hyperroute worker --protocol 1` over private inherited pipes), **Phase 4** (verified DSN snapshot caching in `router_session_daemon`, structured progress events, and cooperative mid-route cancellation with `20/20` byte-identical CLI parity and `19/19` warm cache hits), and **Phase 5** (native activity-overlay bridge and opt-in `HYPERROUTE_WORKER=1` KiCad Python plugin client in `kicad_plugin/hyperroute_ipc/worker_client.py` with live 5-warm-route byte-identical parity). Exclusive StudyPC warm-start latency (`< 0.5 s`) and optional Phase 6 shared memory remain open.
 
 **28 December 2026 (Merge Train 25).** Lee approved the six-phase persistent supervised worker roadmap (`hyperroute worker --protocol 1`), private to one owning parent via dedicated inherited OS pipes, keeping lightweight search and display in the GUI and optional Phase 6 shared memory. **Phase 1** (Windows Job Object + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, POSIX `posix_spawn` process-group supervision, macOS `_NSGetExecutablePath` discovery, full Windows UTF-8 CLI argv, bounded log ring, live runner tests) and **Phase 2** (typed `kr.job.v1` / `kr.job-result.v1` contract and `--job-file FILE` CLI/GUI dispatch) are complete. Phases 3 to 6 remain.
 
@@ -19433,7 +19434,9 @@ A user then looks for a fault on the board that is not there. A true violation c
 
 ### 384. Correct seven faults in the board readers and the DSN export
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Protected native mask openings and small holes, verified all seven board-reader and DSN faults with KiCad 10.0.9 on the synthetic fixtures and evidence boards, and confirmed byte-identical DSN/session/expansion parity across all 29 benchmark boards ([closure record](../bench/sweeps/2026-12-28_item384-closure/README.md)).
 
 **Progress (26 December 2026).** Item 327 (`0784a10fb`) corrected the mask expansion for footprint lines without SWIG.
 On a synthetic board, a line on `B.Mask` turns with the footprint through −90°. The board expansion is 50 µm.
@@ -20007,6 +20010,8 @@ See [SPICE simulation](USER_GUIDE.md#spice-simulation) for the models, limits an
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 26).** Verified Vulkan FP64 PEX factor reuse and CPU fallback recovery on AMD Radeon RX 9070 XT, RX 7900 XTX, and Radeon 780M (`4.34e-19 V` max error vs sparse LU, `0.406 mV` vs KLU, CPU stays default, zero new required external dependencies; [SPICE GPU record](../bench/sweeps/2026-12-28_item405-spice-gpu/README.md)). Exclusive PC 2x timing and NVIDIA/Intel GPU hardware checks remain open.
+
 **Why.** Large post-layout `R+C+CC` PEX transient simulations spend 85% to 99% of their runtime in sparse LU factorization and passive assembly, as documented in our [primary-source notes on `ngspice-cuda`](research/ngspice-cuda-2026-12-25/NOTES.md). `kentaroy47/ngspice-cuda` (BSD 3-Clause) targets only NVIDIA GPUs via proprietary CUDA `cuDSS`, whereas HyperRoute targets AMD Radeon, NVIDIA and Intel GPUs (Decision 45).
 
 **Do.**
@@ -20336,6 +20341,8 @@ KiCad 10.0.9 found the same 17 violations before and after the edit.
 ### 418. Search the open board as the user types
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Wired the revision-bound background search index into `gui_board_search` and `gui_app` with query cancellation, stale-result rejection, and identity-based canvas/inspector selection verified functionally across all 29 benchmark boards (`97.78%` coverage). Exclusive StudyPC `100 ms` p95 latency certification remains open.
 
 **Settled (Lee, 2026-12-26).** Confirmed the 100 ms p95 local PCB search target.
 
@@ -21731,7 +21738,9 @@ After a 90° turn of the back connector, only the connector lost its mark.
 
 ### 490. Open a local assembly scene in Blender
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Verified local Blender assembly import (`0.000000 mm` origin error, within `0.01 mm`), part separation and exact transform restoration, missing-model fallback, zero network use, and board protection on rotated-back and duplicate-package fixtures ([Blender assembly record](../bench/sweeps/2026-12-28_item490-blender-assembly/README.md)).
 
 **Why.** A still image cannot separate the parts from the bare board for a design review.
 
@@ -22793,7 +22802,9 @@ Existing C++ tests in `tests/test_native_checkpoint.cpp`, `tests/test_place_rout
 
 ### 536. Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Added `include/kr/native_copper_writer.hpp`, `src/altium_writer.cpp`, `src/allegro_writer.cpp`, `tests/test_native_copper_writer.cpp`, and `docs/CROSS_FORMAT.md` coverage. Writes routed copper atomically to native copies with explicit refusal codes on unsupported binary/ASCII layouts, byte-identical untouched non-copper sections, Specctra `.ses` unchanged, and passing CI read-back connectivity and clearance checks (licensed vendor import remains tracked separately with item 313).
 
 **Why.** Item 168 reads Altium Designer and Cadence Allegro boards and writes Specctra `.ses` sessions, and item 313 checks `.ses` import compatibility, but HyperRoute cannot write routed copper directly back to native `.PcbDoc` or `.brd` files.
 PR `#368` deferred bidirectional native export to a separate plan item.
@@ -22904,7 +22915,9 @@ of moving its boundary before drawing conclusions about the region. Record unsup
 
 ### 541. Separate mesh error from measurement error on an RF coupon
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Added `include/kr/fdtd_uncertainty.hpp`, `src/fdtd_uncertainty.cpp`, and `tests/test_fdtd_uncertainty.cpp` (`194/194`, `100%` changed-line coverage) with reproducible fixture decisions, open-line delay recovery within the frozen limit, withheld claims on over-limit mesh shifts, and `unverified` markers for missing VNA repeats ([RF coupon record](../bench/sweeps/2026-12-28_item541-rf-coupon/README.md)).
 
 **Why.** A change to one mesh line can move the apparent resonance more than a design change.
 
@@ -22988,6 +23001,8 @@ of moving its boundary before drawing conclusions about the region. Record unsup
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 26).** Verified binary64 AVX2, Vulkan, and HIP field-update kernels in `include/kr/fdtd_accel.hpp` and `src/fdtd_accel.cpp` on AMD Radeon RX 9070 XT, RX 7900 XTX, and Radeon 780M (`1.104e-15` to `1.167e-15` max complex S11 error against scalar CPU, `98.9%` coverage, `160` measurements; [FDTD kernel record](../bench/sweeps/2026-12-28_item546-fdtd-kernels/README.md)). Exclusive StudyPC timing and Metal/CUDA/Intel hardware checks remain open.
+
 **Why.** Large three-dimensional grids can exhaust memory bandwidth. The cost depends on grid shape, boundary area and saved fields.
 
 **Do.**
@@ -23015,7 +23030,9 @@ Keep the defaults unchanged during the experiments. Use the PC timing protocol f
 
 ### 547. Compare KouRoute on the public boards with KiCad as the referee
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Completed (2026-12-29, Merge Train 26).** Published live KouRoute `0.6.0` plus KiCad `10.0.9` referee results or explicit exclusions for all `48` public boards (`8` demos, `21` KRT, `19` complex) in `tools/kouroute_bench.py`, `tools/other_routers.py`, and `tests/python/test_kouroute_bench.py` (`23` tests, `98%` coverage; [KouRoute record](../bench/sweeps/2026-12-28_item547-kouroute/README.md)). Workflow integration stays withheld per the kill criterion.
 
 **Why.** KouRoute can route a board without an editor. Its exit code does not tell us if all KiCad checks passed.
 Its published comparison used one board and permitted vias in pads.
@@ -23915,6 +23932,8 @@ The library changes no design file, default report or route.
 ### 587. Explain a circuit match with an offline local language model
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 26).** Wired the strictly read-only private-pipe C++ selection inspector bridge (`include/kr/circuit_advisor_bridge.hpp`, `src/circuit_advisor_bridge.cpp`, `tests/test_circuit_advisor_bridge.cpp`, `96.79%` C++ / `100%` Python coverage) with cross-restart A->B proof and zero network calls. Real local production LLM weights remain open.
 
 **Progress (2026-12-28).** Added verified offline helper contract, approved manifest/license/SHA-256 checks, private-pipe subprocess boundary, and CPU reference model (`tools/local_circuit_llm.py`, `tests/python/test_local_circuit_llm.py`, `98%` coverage). Real local LLM weights and item 441 C++ selection-view integration remain open.
 
