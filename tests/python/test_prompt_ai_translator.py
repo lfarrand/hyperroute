@@ -116,8 +116,10 @@ print(json.dumps(spec))
         self.assertEqual(sum(c["part_id"] == "LED" for c in result["components"]), 3)
         self.assertEqual(resistors(result), [1000] * 3)
         self.assertEqual(len([a for a in spec["assumptions"] if a["field"].endswith("resistance_ohm")]), 3)
-        self.assertFalse(result["verified"])
-        self.assertIn("1000 ohm", result["diagnostics"][0])
+        self.assertTrue(result["verified"])
+        unmatched = offline("3.3V I2C with 1k pull-ups")
+        self.assertFalse(unmatched["verified"])
+        self.assertIn("1000 ohm", unmatched["diagnostics"][0])
         self.assertEqual(resistors(offline("1 kΩ resistor")), [1000])
         self.assertEqual(resistors(offline("4.7k pull-up")), [4700])
         self.assertEqual(resistors(offline("3.3V I2C with 2.2k pull-ups")), [2200, 2200])
@@ -199,7 +201,7 @@ print(json.dumps(spec))
 
     def test_cli(self):
         with mock.patch.object(ai.sys, "stdout", new=mock.Mock(buffer=io.BytesIO())) as out:
-            self.assertEqual(ai.main(["--prompt", "5V LED with 1k resistor", "--worker", "/missing/worker"]), 2)
+            self.assertEqual(ai.main(["--prompt", "3.3V I2C with 1k pull-ups", "--worker", "/missing/worker"]), 2)
             self.assertFalse(json.loads(out.buffer.getvalue())["verified"])
         with mock.patch.object(ai.sys, "stderr", io.StringIO()), self.assertRaises(SystemExit):
             ai.main(["--prompt", "mains"])
