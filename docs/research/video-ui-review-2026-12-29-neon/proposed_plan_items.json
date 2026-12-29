@@ -1,0 +1,252 @@
+[
+  {
+    "slug": "ambient-canvas-floating-hud-and-view-presets",
+    "title": "Add ambient-first collapsible floating inspector HUD, hotkey-labeled view preset matrix, and contextual parameter slotting across desktop and browser canvases",
+    "domain": "Desktop & Browser UI Architecture",
+    "priority": "P0",
+    "video_timestamps": [
+      "00:00.0-00:04.2",
+      "00:07.0-00:08.3",
+      "00:11.5-00:12.2",
+      "00:17.0-00:17.8",
+      "00:20.0-00:21.2"
+    ],
+    "why_it_matters": "Current desktop quick-view (src/gui_quick_canvas.cpp) permanently reserves a multi-row boxed toolbar card above the canvas, and the browser live viewer (src/live_view.cpp) permanently pins a 340 px right sidebar plus a 14-button 3D projection strip, leaving less space for dense PCB inspection and burying view modes. Collapsing chrome to a single corner menu pill and bottom context caption with a floating inspector drawer, a 2x4 hotkey-labeled inspection grid (1-8 plus overlay hotkeys), and zero-scroll contextual parameter slotting keeps >95% of the viewport focused on hardware while making complex workflows immediately discoverable.",
+    "scope": "Implement a shared headless floating-HUD layout and preset state controller (include/kr/gui_hud_presets.hpp, src/gui_hud_presets.cpp) and wire it into hyperroute-gui (src/gui_quick_canvas.cpp, src/gui_app.cpp) and embedded browser viewers (src/live_view.cpp, src/live_scene.cpp): (1) ambient collapsed state showing only a top-left board/menu pill and bottom-left context caption (reclaimable via toolbar, View menu, and keyboard toggle per docs/UI_GUIDELINES.md section 3.3), (2) collapsible floating inspector drawer with semi-translucent dark/light surface and mandatory opaque fallback under Reduce Transparency and High Contrast (docs/UI_GUIDELINES.md section 5.5), (3) compact 2x4 inspection preset matrix displaying inline single-key hotkey prefixes (1 Exploded, 2 Assembled, 3 Copper/Coils, 4 Bottom I/O, 5 Silkscreen, 6 Pads/Finish, 7 Top Logic, 8 Mechanical/Shields) plus full-width overlay triggers (F EM Field, C Cutaway, T Electro-Thermal), with every hotkey guarded when text inputs hold focus, and (4) a single contextual parameter slot that dynamically swaps between mode-relevant controls (Spread, Z-Plane, Zoom, Load Case) and contextual inline toggles (Bare PCB vs Assembly) without vertical drawer jitter.",
+    "tests": "Unit tests for GuiHudPresetState hotkey dispatch, focus-input suppression, contextual slot swapping, and window-bounds clamping; automated ImGui/headless-browser layout verification at 1024x680, 1920x1080, and 200% text scale checking zero clipped labels, >= 12 px interactive text, WCAG 2.2 AA contrast (>= 4.5:1 text, >= 3:1 controls) in Dark, Light, High Contrast, and Reduce Transparency modes, and keyboard-only drawer open/preset/close round-trip.",
+    "done_when": "Both hyperroute-gui and the local browser viewer support ambient collapsed HUD mode (>95% canvas area), hotkey-labeled 1-8 inspection presets, contextual parameter slotting, and full HIG/accessibility compliance with deterministic zero-change impact on routing output.",
+    "kill_criterion": "Stop if translucent HUD chrome drops below 4.5:1 text contrast or lacks a solid opaque fallback when Reduce Transparency is active, if single-key presets intercept typing inside search/filter inputs, if primary actions sit solely on the window bottom edge, or if hidden panels lack both a menu command and keyboard shortcut to restore.",
+    "depends_on": [
+      85,
+      416,
+      440,
+      444,
+      518,
+      519,
+      521,
+      523,
+      646
+    ]
+  },
+  {
+    "slug": "cross-discipline-verification-scorecard-and-release-hold-hud",
+    "title": "Build a unified cross-discipline verification gate scorecard HUD with board-hash staleness guards, revision toggle, and two-tier auto-signed vs release-hold verdict banner",
+    "domain": "Verification Governance & UI",
+    "priority": "P0",
+    "video_timestamps": [
+      "00:02.5-00:04.0",
+      "00:07.0-00:08.0",
+      "00:11.5-00:12.0",
+      "00:17.0-00:17.5",
+      "00:20.0-00:21.0"
+    ],
+    "why_it_matters": "HyperRoute generates rich JSON/HTML outputs across BOM costing, ERC/DRC/parity, SPICE, thermal/DC, 3D EM, DFM/DFA/CPL, and mechanical clearance checks (items 142, 277, 437, 508, 566, 605, 687), while the desktop drawer (item 440) exposes only flat DRC/ERC/Audit counts. Engineers reviewing a board need a single scannable N/M GATES scorecard that surfaces per-domain pass/stale/fail status, flags stale cached physics extractions against the live board SHA-256, compares baseline vs current revisions inline, and explicitly separates automated sign-off from manual manufacturing release holds.",
+    "scope": "Implement a deterministic headless gate-scorecard aggregator (include/kr/verification_scorecard.hpp, src/verification_scorecard.cpp, schema_version = 1 JSON) and dense scorecard UI panels in hyperroute-gui, src/live_view.cpp, and tools/prompt_studio_ui.py: (1) ingest verified local artifacts for up to 7 domains (BOM/Stock, EM/SI, SPICE, ERC/DRC/Parity, DFM/DFA/CPL Audit, Thermal/DC, Mechanical/3D, plus optional Firmware), formatting each as a two-line tabular-numeral row with color-independent status indicator (dot + explicit SIGNED / STALE / FAIL / UNASSESSED badge), (2) bind every gate artifact to the canonical board SHA-256 (item 109/508) and emit an explicit amber staleness warning (Shown board <short-hash> needs extraction) whenever a gate hash disagrees with the currently loaded board revision, (3) provide an inline two-state revision snapshot switcher (Baseline Brief vs Current Live) to compare gate totals without leaving the canvas, and (4) render a two-tier release-readiness banner distinguishing automated pass (ALL AUTO GATES SIGNED) from manual/pending review holds (RELEASE ON HOLD with exact blocking checklist items from items 605/687).",
+    "tests": "Deterministic JSON serialization tests across complete, partial, failing, and stale-hash gate bundles; verify that modifying one track or part in the saved board immediately flips affected EM/thermal/DRC gates from SIGNED to STALE with both board hashes reported; verify that any open manual hold prevents a green release-ready banner even when 7/7 automated gates pass; verify grayscale legibility and keyboard navigation in desktop and browser UI.",
+    "done_when": "All supported verification domains aggregate deterministically into the schema-versioned scorecard with exact SHA-256 staleness detection, inline baseline-vs-live switching, and two-tier release-hold governance across CLI JSON, desktop GUI, live viewer, and Prompt Studio.",
+    "kill_criterion": "Stop if any unrun or stale gate is summarized as SIGNED or PASS, if a board edit leaves cached EM/thermal/DRC gate hashes silently marked current, if automated gate pass overrides an active manual release hold, or if status relies on color alone without explicit text labels.",
+    "depends_on": [
+      142,
+      277,
+      437,
+      440,
+      508,
+      566,
+      605,
+      687
+    ]
+  },
+  {
+    "slug": "interactive-electro-thermal-ir-drop-canvas-hud",
+    "title": "Add interactive on-canvas electro-thermal and IR-drop heatmap overlay with scenario pills, peak hotspot reticle, calibrated colorbar, and revision thermal deltas",
+    "domain": "Thermal & Power Integrity UI",
+    "priority": "P0",
+    "video_timestamps": [
+      "00:12.5-00:15.0"
+    ],
+    "why_it_matters": "Items 45, 117, 150-156, 306, and 477 solve steady-state copper temperatures, named DC load cases, heat paths, and voltage bottlenecks, but output CLI tables and static HTML only. Designers cannot toggle load cases, ambient temperatures, thermal vs IR-drop layers, or hotspot locations interactively on top of the routed 2D/3D board in hyperroute-gui or the live browser viewer.",
+    "scope": "Build an interactive Electro-Thermal & IR-Drop canvas overlay mode (include/kr/gui_thermal_overlay.hpp, src/gui_thermal_overlay.cpp, plus WebGL/Canvas rendering in src/gui_quick_canvas.cpp and src/live_view.cpp): (1) consume deterministic thermal/DC case outputs (items 45, 117, 156, 477) for named load scenarios (e.g., bench, nominal, peak, stress) and multiple ambient temperatures (e.g., 25 C / 45 C), (2) render a perceptually uniform Inferno/Magma scalar field directly over routed copper and footprints with instant switching between Thermal (C) and IR Drop (mV), plus layer checkboxes (Copper composite, per-layer In1.Cu/In2.Cu/F.Cu/B.Cu, Peak max), (3) draw a high-contrast concentric bullseye reticle pinpointing the exact global peak temperature or peak voltage-drop coordinate with hover/click coordinate readout, (4) show a collapsed-drawer floating scenario HUD bar and calibrated 5-stop horizontal colorbar legend, and (5) in the expanded inspector show KPI hero tiles (Peak Copper C, Total Joule Loss W), per-rail tabular voltage-drop breakdown, solver provenance/case ID, and before-vs-after revision thermal deltas across rated and stress cases.",
+    "tests": "Synthetic multi-layer power board fixture with two named DC load cases, two ambient temperatures, and two board revisions (narrow vs widened copper); verify exact peak temperature/coordinate reticle placement within 1 grid cell against thermal_dc output, deterministic colorbar stop formatting, instant switching between Thermal and IR Drop modes, stale-fill warning propagation (item 325), and WCAG contrast + grayscale monotonicity of the perceptual colormap.",
+    "done_when": "Engineers can interactively inspect multi-case thermal and IR-drop fields directly on the 2D/3D board canvas with scenario pills, peak reticle, calibrated colorbar, per-rail table, and revision deltas in both hyperroute-gui and the browser viewer offline.",
+    "kill_criterion": "Stop if unrefilled or stale copper zones render as verified thermal/IR results without an explicit stale banner, if a rainbow/non-monotonic colormap obscures hotspots in grayscale, if simulated temperatures are unlabeled as simulated, or if UI overlay state mutates board geometry or routing determinism.",
+    "depends_on": [
+      45,
+      117,
+      156,
+      306,
+      416,
+      477,
+      521,
+      523
+    ]
+  },
+  {
+    "slug": "dense-tabular-telemetry-tokens-and-prompt-studio-workbench-upgrade",
+    "title": "Wire custom theme presets into desktop GUI, add dense tabular telemetry and colorbar UI tokens, and upgrade Prompt-to-PCB Studio with a live docked verification HUD",
+    "domain": "Design System & Prompt Studio UI",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:02.5-00:04.0",
+      "00:12.5-00:15.0",
+      "00:17.0-00:17.5"
+    ],
+    "why_it_matters": "Item 444 implemented eight theme presets and adjustment sliders in src/gui_theme_custom.cpp, but src/gui_app.cpp still reads only the two-mode gui_theme.cpp tokens. Meanwhile tools/prompt_studio_ui.py (item 646) hides spec, BOM, and DRC/SPICE proof behind four separate tabs with raw JSON dumps and spacious card padding rather than presenting high-density scannable engineering telemetry beside the interactive board preview.",
+    "scope": "Wire src/gui_theme_custom.cpp into src/gui_app.cpp and extend GuiThemeTokens (include/kr/gui_theme.hpp, src/gui_theme.cpp, src/gui_theme_custom.cpp) plus tools/prompt_studio_ui.py with a unified Dense Engineering Telemetry Component Kit: (1) add semantic tokens for atmospheric canvas void/vignette, translucent HUD glass + opaque fallback, warm parameter-control accent, cyan measured-telemetry numerals, signed-banner surface, and standardized perceptual colormap ramps (inferno thermal, turbo EM field, diverging revision delta), all verified >= 4.5:1 WCAG AA across Dark, Light, and High Contrast presets, (2) provide reusable compact ImGui and HTML/CSS primitives for two-line slash-delimited tabular-numeral metric rows, side-by-side KPI hero tiles, calibrated horizontal colorbars, and status dot + label pills, and (3) upgrade tools/prompt_studio_ui.py to show a collapsible/docked live telemetry HUD (stage pipeline, BOM part count and verified-pinout coverage, compact gate scorecard, and two-tier AUTO-VERIFIED / REVIEW HOLD banner) alongside the SVG board preview while preserving all existing API routes, CSRF/CSP security headers, keyboard navigation, and zero-network operation.",
+    "tests": "Automated WCAG contrast tests for every new token across all 8 built-in presets plus Light and High Contrast modes; ImGui theme-wiring tests verifying live preset switching and persistence in GuiApp; Python unittest coverage in tests/python/test_prompt_studio_ui.py verifying new HUD DOM landmarks, ARIA live regions, tabular-nums CSS, CSP compliance, and zero regression on existing generate/edit/undo/preview flows.",
+    "done_when": "Custom theme presets and dense telemetry tokens are active in hyperroute-gui, reusable telemetry/colorbar components pass WCAG AA contrast tests, and Prompt Studio displays live docked gate and BOM telemetry beside the board preview with >= 90% changed-line test coverage.",
+    "kill_criterion": "Stop if any built-in preset fails WCAG 2.2 AA contrast on new telemetry tokens, if Prompt Studio drops CSP/CSRF/loopback isolation or breaks existing API endpoints, or if dense typography violates the >= 12 px interactive text floor of docs/UI_GUIDELINES.md.",
+    "depends_on": [
+      444,
+      521,
+      523,
+      646
+    ]
+  },
+  {
+    "slug": "interactive-3d-em-field-slice-and-linked-waveform-inspector",
+    "title": "Add interactive Z-plane EM field-slice renderer (|B|, |E|, |J| eddy currents), dual synchronized plane viewports, and parameter-synced inline sparkline plots",
+    "domain": "Electromagnetic Visualization & UI",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:02.5-00:04.0",
+      "00:15.5-00:17.5"
+    ],
+    "why_it_matters": "HyperRoute's EM cutout viewer (emViewer in src/live_view.cpp, item 558) displays static copper geometry and port markers only, even though items 515, 539, 560, 561, 562, and 711 produce volumetric electric, magnetic, and surface AC current-density fields. Engineers diagnosing EMI pickup, shield effectiveness, or coil coupling need live interactive Z-slice field maps composited over copper geometry, synchronized upper/lower plane comparisons, and compact inline waveform plots whose cursor tracks the active phase, angle, or frequency scrubber.",
+    "scope": "Define a versioned offline field-slice visualization bundle (kr.em3d.field_slices v1 JSON + binary float32 grid payload, include/kr/em3d_field_slices.hpp, src/em3d_field_slices.cpp) exported from native FDTD (item 539/545), PyPEEC (item 562), and FEM/FDTD adapters (items 560/561), and build interactive canvas rendering in src/live_view.cpp and hyperroute-gui: (1) render scalar field magnitudes (|B|, |Bz|, |E|, surface eddy-current density |J|) composited with adjustable semi-transparent copper trace geometry overlay, (2) interactive Z-plane height slice pill selector across stackup/air-gap planes with exact millimeter elevation labels and calibrated Turbo/Viridis horizontal colorbars (with linear/log toggle and explicit units uT, V/m, A/mm^2), (3) synchronized dual-viewport mode displaying two coupled planes simultaneously (e.g., upper source/stator |Bz| stacked above lower shield/target |J|) locked in pan, zoom, and phase/pose index, and (4) a compact inline multi-curve sparkline widget (reference curve + fitted/limit curve + live glowing cursor dot) bidirectionally synchronized to a continuous parameter slider (phase, mechanical pose, frequency, or time step) and honoring prefers-reduced-motion.",
+    "tests": "Deterministic serialization and round-trip tests on synthetic multi-plane analytical dipole and eddy-current loop grids; verify exact value-to-pixel sampling and colorbar bounds, synchronized dual-viewport pan/zoom/pose lock, bidirectional slider-to-sparkline cursor updates, reduced-motion instant stepping, and clean refusal on corrupted or dimension-mismatched slice payloads.",
+    "done_when": "Multi-plane EM field slices (|B|, |E|, |J|) render accurately over copper geometry with Z-plane selection, synchronized dual viewports, calibrated colorbars, and live parameter-synced sparklines offline.",
+    "kill_criterion": "Stop if field slice coordinates misalign with KiCad Y-down copper geometry, if units or solver frequency/provenance are omitted from the viewport, if log-scale zero values produce NaN/black artifacts, or if animation ignores OS Reduce Motion preferences.",
+    "depends_on": [
+      85,
+      478,
+      515,
+      539,
+      545,
+      558,
+      562,
+      711
+    ]
+  },
+  {
+    "slug": "interactive-multiboard-exploded-stack-ghost-enclosure-and-cutaway",
+    "title": "Add interactive in-app 3D multi-board exploded-stack slider, translucent ghosted enclosure shell, and live 3D housing cutaway section plane",
+    "domain": "3D Mechanical & Multi-Board UI",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:04.5-00:11.5",
+      "00:18.0-00:21.2"
+    ],
+    "why_it_matters": "HyperRoute's interactive 3D viewers (src/live_scene.cpp, src/live_view_3d.cpp, src/gui_quick_canvas.cpp) display only a single rigid board, item 490 requires external Blender for exploded views, and item 614 checks multi-board stack clearances headlessly. Reviewing stacked boards, inter-board headers, connector cutouts, and tight mechanical enclosures requires live in-app exploded-stack animation, translucent ghosted housing shells, and interactive 3D cutaway sectioning.",
+    "scope": "Extend HyperRoute's WebGL2 scene renderer (src/live_scene.cpp) and threaded desktop 3D viewport (item 417) to consume multi-board stack definitions (item 614) and enclosure STEP/GLB meshes (items 443, 517): (1) continuous Spread slider (0% assembled to 100% exploded) translating stacked boards, inter-board connectors/standoffs, and attached electromechanical parts along the stack axis with subtle alignment guide rays while preserving exact assembled mate transforms, (2) translucent/ghosted enclosure shell rendering with adjustable opacity (0%-100%) and depth-sorted Fresnel rim shading so USB/header port cutouts, internal clearances, and seated components remain legible inside the closed case, (3) interactive 3D housing cutaway / axis-aligned or angled section-clip plane (clipping enclosure and fixture shells selectively while keeping internal PCBs intact, with optional capped cross-section fill), and (4) camera preset bindings (1 Exploded, 2 Assembled, C Housing Cutaway) plus instant non-animated snapping under Reduce Motion.",
+    "tests": "Multi-board fixture (2 stacked PCBs + board-to-board header + STEP enclosure shell with port cutouts); verify 0% Spread matches item 614 exact rigid-mate transforms within 0.001 mm, 100% Spread separates sub-assemblies monotonically without altering saved board files, translucent shell renders internal port cutouts without z-fighting, cutaway plane clips enclosure geometry only while leaving internal boards unclipped, and WebGL headless smoke tests pass with zero console errors.",
+    "done_when": "Multi-board assemblies and enclosures render interactively in HyperRoute's own 3D viewer with continuous 0-100% Spread explosion, ghosted translucent housing opacity, and selective 3D cutaway sectioning offline.",
+    "kill_criterion": "Stop if visual Spread offsets leak back into saved .kicad_pcb or item 614 clearance coordinates, if enclosure opacity hides internal copper via broken depth writes, or if cutaway clipping hides active collision markers without explicit indication.",
+    "depends_on": [
+      378,
+      417,
+      443,
+      456,
+      490,
+      517,
+      614
+    ]
+  },
+  {
+    "slug": "cross-revision-physics-delta-and-adversarial-audit-diff",
+    "title": "Compute and display cross-revision parasitic crosstalk, thermal stress, and adversarial audit deltas with cryptographic board-hash freshness checks",
+    "domain": "Verification & Regression Analytics",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:14.5-00:15.0",
+      "00:17.0-00:17.5"
+    ],
+    "why_it_matters": "Items 321 and 413 diff board geometry and item 398 diffs design rules, while parasitic extraction (403), crosstalk (476), thermal/DC (117), and verification matrices (566) evaluate single snapshots only. When iterating on shield planes, trace routing, or copper pours, engineers need quantitative before-vs-after proof (e.g., aggressor-to-victim capacitance and pickup mV reduction factor, stress-case temperature drop, and closed vs regressed hostile-audit findings) anchored to exact board hashes.",
+    "scope": "Implement a deterministic cross-revision physics and audit diff engine (include/kr/physics_revision_diff.hpp, src/physics_revision_diff.cpp, --diff-physics-reports BASELINE CANDIDATE) and companion inspector tab in hyperroute-gui and src/live_view.cpp: (1) align aggressor-to-victim parasitic pairs across two PEX/EM/crosstalk JSON reports (items 403, 476, 558) by canonical net/pin identity, computing delta C_m (fF), delta L_m (nH), delta pickup (mV), and improvement ratio (Nx lower pickup), (2) align named thermal/DC load cases (item 117) across revisions to report peak copper temperature delta (C), Joule loss delta (W), and per-rail IR-drop delta (mV) across rated and stress cases, (3) diff structured adversarial/audit findings (items 277, 412, 566) categorizing each item as improved, regressed, unchanged, newly_added, or unassessed with part/net hover anchors, and (4) verify SHA-256 board digests on both inputs and against the currently displayed board, loudly flagging mismatched hashes or differing solver settings so non-comparable runs cannot produce misleading improvement ratios.",
+    "tests": "Fixture comparing two revisions of a 4-layer board before and after inserting a ground shield layer and widening a power feed; verify exact deterministic fF/mV/ratio/C deltas, explicit regression flagging when one victim worsens while the aggregate improves, refusal to compute a clean improvement ratio when solver frequency/edge-time/ambient settings differ between baseline and candidate, and stale-hash warning when the live board differs from the candidate report hash.",
+    "done_when": "Cross-revision parasitic, thermal/IR, and adversarial audit deltas compute deterministically from versioned JSON reports, reject mismatched solver assumptions, flag stale board hashes, and render cleanly in both CLI/HTML and interactive UI.",
+    "kill_criterion": "Stop if two runs with incompatible edge rates, ambient temperatures, or solver settings are silently diffed as an engineering improvement, if a single-net regression is hidden behind an aggregate improvement badge, or if stale hashes pass silently.",
+    "depends_on": [
+      117,
+      277,
+      403,
+      412,
+      413,
+      476,
+      558,
+      566
+    ]
+  },
+  {
+    "slug": "crystal-oscillator-margin-hotplug-overshoot-and-connector-pin-ampacity-audit",
+    "title": "Audit crystal oscillator negative-resistance margin, per-contact connector and daisy-chain passthrough ampacity, hot-plug cable overshoot, and local silicon errata",
+    "domain": "Circuit & Electrical Reliability Audits",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:14.5-00:15.0",
+      "00:17.0-00:17.5"
+    ],
+    "why_it_matters": "HyperRoute checks crystal placement distance (items 102, 336) but not oscillation startup margin (gm_crit) or drive level; checks trace/via/regulator currents (items 44, 117, 462, 533) but not per-contact connector pin ampacity or daisy-chain passthrough sums; checks MOSFET switching loops (item 564) but not hot-plug cable-inductance input overshoot against low-ESR MLCCs; and has no local silicon-errata checklist bound to fitted MCU part revisions. Each of these failure modes causes silent field failures despite zero DRC/ERC errors.",
+    "scope": "Implement four deterministic, strictly offline electrical robustness checks (include/kr/reliability_preflight_audit.hpp, src/reliability_preflight_audit.cpp, wired into board_audit.cpp and audit_report.cpp): (1) Crystal Oscillator Margin Audit: read crystal ESR, C_L, C_0, f_0, and max drive level plus MCU g_m and stray capacitance from local part-data/sidecar fields, compute critical transconductance g_m_crit = 4 * ESR * (2*pi*f_0)^2 * (C_0 + C_L)^2, safety gain margin (g_m / g_m_crit >= 5x configurable), actual C_L match, and estimated drive power, returning unassessed when parameters are missing; (2) Connector Contact & Daisy-Chain Passthrough Ampacity Audit: sum local board draw plus declared downstream passthrough current across parallel power/ground contacts on each connector footprint (e.g., local + passthrough A divided by active contact count and derated by contact ampacity and ambient temperature), flagging pins exceeding utilization limits; (3) Hot-Plug Cable-Inductance Overshoot Sweep: construct a deterministic ngspice transient deck (item 404/554) modeling user-specified cable inductance/resistance, input MLCC ESR/DC-bias capacitance, and TVS/bulk damping across hot-plug corners to flag peak V_bus exceeding downstream IC abs-max voltage; and (4) Local Silicon-Errata Checklist Binding: evaluate user-supplied offline JSON errata rules keyed by exact MPN/revision against schematic/BOM/netlist facts (required pull-ups, unused-pin strapping, decoupling, or mandatory firmware-workaround flags).",
+    "tests": "Analytical unit tests for crystal g_m_crit (passing >= 5x margin vs failing high-ESR crystal vs unassessed missing ESR), connector passthrough math (single-contact overload vs dual-contact share vs thermal derating), live ngspice hot-plug test proving low-ESR MLCC ringing exceeds 5.25 V without bulk damping and passes with RC/TVS damping, and deterministic silicon-errata rule match/mismatch tests with zero network access.",
+    "done_when": "All four electrical robustness audits run deterministically offline with explicit pass/warn/fail/unassessed verdicts, exact physical formulas or ngspice witnesses, and unified JSON/HTML/scorecard reporting.",
+    "kill_criterion": "Stop if missing crystal ESR, connector pin rating, or cable inductance silently yields pass instead of unassessed, if daisy-chain passthrough current is omitted when declared in the load case, or if errata checks require network access.",
+    "depends_on": [
+      44,
+      117,
+      336,
+      342,
+      404,
+      462,
+      554,
+      564,
+      566
+    ]
+  },
+  {
+    "slug": "planar-inductive-sensor-coil-and-multipose-em-sweep",
+    "title": "Synthesize planar inductive sensor and actuator coil geometries and run multi-pose rigid-body EM coupling, eddy-current, and demodulated angle-error sweeps",
+    "domain": "Electromagnetic Synthesis & Verification",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:02.5-00:08.0",
+      "00:15.5-00:17.5"
+    ],
+    "why_it_matters": "Item 714 covers 13.56 MHz NFC/HF single-loop RFID antenna coils and item 562 runs static single-pose PyPEEC extraction only. Planar PCB inductive rotary/linear encoders, resolvers, and eddy-current actuators require multi-lobe sinusoidal/rosette TX and differential sin/cos RX coil synthesis, patterned conductive target lobes, and multi-pose EM sweeps across mechanical rotation or translation at parameterized air gaps to verify induced EMF, angle error, harmonic distortion, and PWM switching-edge interference before fabrication.",
+    "scope": "Implement a parametric planar inductive coil synthesizer and multi-pose EM sweep orchestrator (include/kr/inductive_sensor_synth.hpp, src/inductive_sensor_synth.cpp, tools/em3d_multipose_sweep.py): (1) generate DRC-clean KiCad 10 multi-layer stator TX excitation rings, differential sin/cos multi-lobe RX rosette/meander windings with balanced layer-crossing via compensation, and conductive target rotor/slider lobe patterns (plus optional ferrite-backing layer metadata), (2) extend the item 558 cutout contract with rigid-body pose transforms (angle_deg or linear_offset_mm and air_gap_mm) to run deterministic multi-pose sweeps (e.g., 12-72 poses exploiting rotational symmetry) via offline PyPEEC (item 562) or Palace (item 560), (3) extract per-pose mutual inductance M_sin(theta), M_cos(theta), induced RX EMF (mVpk), surface eddy-current density |J|, demodulated electrical and mechanical angle error (deg / arcsec), and harmonic error-fit residuals, and (4) optionally couple PWM switching dV/dt and ADC-sampling timing-window parameters to flag switching-edge crosstalk exceeding the angular error budget, exporting pose-indexed field slices and error curves directly to the interactive inspector.",
+    "tests": "Synthesize a 2-layer 4-pole differential sin/cos inductive stator + copper lobe target and verify zero KiCad 10.0.9 DRC violations and balanced via symmetry; run a reduced-symmetry offline multi-pose PyPEEC sweep verifying sinusoidal quadrature orthogonality, monotonic EMF decay with increasing air gap, deterministic angle-error/harmonic-fit JSON output, and explicit refusal when required excitation frequency, conductivity, or air gap is missing.",
+    "done_when": "Planar multi-lobe inductive stator/target geometries synthesize DRC-clean KiCad footprints and deterministic offline multi-pose EM sweeps extract verified EMF, angle-error curves, harmonic fits, and field slices.",
+    "kill_criterion": "Stop if closed-form approximations are reported as verified angular accuracy without full 3D multi-pose EM coupling, if rotational symmetry reduction silently drops asymmetric trace/via crossings without disclosure, or if generated coil copper triggers any KiCad DRC violation.",
+    "depends_on": [
+      558,
+      560,
+      562,
+      611,
+      614,
+      714
+    ]
+  },
+  {
+    "slug": "offline-mcu-firmware-emulation-hardware-cosim-bridge",
+    "title": "Add an offline compiled-firmware CPU emulator co-simulation bridge verifying Flash/RAM budgets, pin-mux consistency, and closed-loop hardware fault latches",
+    "domain": "Hardware-Firmware Co-Verification",
+    "priority": "P2",
+    "video_timestamps": [
+      "00:02.5-00:04.0",
+      "00:07.0-00:08.0",
+      "00:17.0-00:17.5",
+      "00:20.0-00:21.0"
+    ],
+    "why_it_matters": "Item 410 statically compares pin/net maps across revisions, item 460 checks static reset bootstrap resistors, and item 665 bridges simple digital logic gates with SPICE, but none executes actual compiled MCU firmware against the hardware design. Subtle integration bugs—wrong GPIO alternate functions, mis-timed PWM-to-ADC sync triggers, missing protection-latch firmware paths (I^2t overcurrent or brownout), or Flash/RAM overflow—slip past schematic and PCB checks until prototype bring-up.",
+    "scope": "Build an isolated, strictly offline firmware-in-the-loop co-simulation adapter (include/kr/mcu_cosim_bridge.hpp, src/mcu_cosim_bridge.cpp, tools/mcu_cosim_runner.py) backed by a clean-room plugin contract for local open-source ISA emulators (e.g., ARM Cortex-M / RISC-V emulators invoked in a zero-network subprocess): (1) parse compiled ELF/BIN symbol and section tables to check Flash and RAM footprint budgets against the fitted MCU part's memory ratings, (2) cross-check firmware peripheral register initialization (GPIO modes, alternate-function muxes, timer PWM/ADC trigger phase, CAN/SPI/I2C/UART pin assignments) against the native schematic/PCB netlist (items 400, 410), flagging pin conflicts or floating/shorted outputs, (3) execute deterministic time-stepped co-simulation scenarios coupling emulated MCU GPIO/ADC/PWM/DAC registers to behavioral plant/sensor models or bounded SPICE subcircuits (items 404, 665) to verify closed-loop fault latches (e.g., overcurrent I^2t trip time, watchdog reset, sleep-mode leakage state), and (4) emit a deterministic versioned JSON gate summary feeding the verification scorecard with clean unavailable reporting when no local emulator binary is installed.",
+    "tests": "Offline fixture with a tiny synthetic ELF binary and matching KiCad board/schematic: verify exact Flash/RAM byte extraction and overflow failure detection, pin-mux conflict detection when firmware configures an input-only or power-shorted pin as push-pull output, deterministic fault-latch trip-time verification on a scripted overcurrent stimulus, zero network access, and clean unavailable handling when the optional emulator binary is absent.",
+    "done_when": "Compiled firmware binaries verify Flash/RAM budgets, schematic/PCB pin-mux agreement, and scripted closed-loop protection latches deterministically offline through the pluggable emulator bridge, publishing a structured gate report.",
+    "kill_criterion": "Stop if emulator execution introduces wall-clock nondeterminism into verdicts, if unmodeled MCU peripherals are silently treated as verified instead of unassessed, if GPL/proprietary emulator code is statically linked into kr_core, or if missing emulator binaries crash instead of returning clean unavailable status.",
+    "depends_on": [
+      404,
+      410,
+      460,
+      566,
+      665
+    ]
+  }
+]
