@@ -133,6 +133,7 @@ add_library(kr_core STATIC
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
   src/pdn_impedance.cpp
+  src/decap_optimizer.cpp
   src/mlcc_impedance.cpp
   src/mlcc_ripple_loss.cpp
   src/pdn_cavity.cpp
@@ -1138,6 +1139,7 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_interactive_gloss.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_hdi_lamination.cpp)
+  target_sources(kr_tests PRIVATE tests/test_decap_optimizer.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

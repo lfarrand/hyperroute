@@ -167,6 +167,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `mlcc_ripple_loss` | Calculate the ripple loss and body temperature of each fitted capacitor (item 556, `include/kr/mlcc_ripple_loss.hpp`, `src/mlcc_ripple_loss.cpp`). See [Capacitor ripple loss](#capacitor-ripple-loss). |
 | `pdn_cavity` | Optional plane and pulse audit (item 407, `include/kr/pdn_cavity.hpp`, `src/pdn_cavity.cpp`). The contact search in `src/pdn_ports.hpp` and `src/pdn_impedance.cpp` follows tracks and vias to the plane. The solver uses cosine modes for rectangles and a sheet network for other fills. It solves for the uniform voltage and the branch currents at each frequency. The step calculation uses the item 403 rail network. The AC upper limit does not select the pulse mesh. The pulse solver in item 404 composes trapezoidal substeps for each linear part of the pulse. It checks successive grids and reserves a final interval to confirm the return to limits. The normal SPICE command still uses backward Euler. |
 | `pdn_impedance` | Lumped-element supply rail PDN impedance audit (`include/kr/pdn_impedance.hpp`, `src/pdn_impedance.cpp`; plan item 343): builds a complex RLC network per supply rail at each supply pin combining the regulator/VRM (`R_vrm`, `L_vrm`), power/ground plane pair capacitance and spreading inductance, each fitted decoupling capacitor (`C_eff` from Item 342 DC-bias curves when cached, `ESR`, `ESL` from `part_data` or the KYOCERA AVX package table), and track/via mounting inductance (Sierra Circuits via-pair loop equation and microstrip/strip inductance). Sweeps `\|Z(f)\|` from `1 kHz` to the plane quarter-wave lumped limit, attributes each series resonance and parallel anti-resonance peak from branch susceptance, exports SPICE AC netlists, and compares against `Z_target = voltage * ripple / step` only when all three user inputs are supplied. Closed at the item 343 kill criterion as a relative comparison with no pass or fail verdict. |
+| `decap_optimizer` | Item 663. `include/kr/decap_optimizer.hpp` and `src/decap_optimizer.cpp` search approved populations and check the coupled rail at fixed sites. See [Decoupling capacitor populations](#decoupling-capacitor-populations) and `tests/test_decap_optimizer.cpp`. |
 | `sense_tap` | Physical Kelvin sense-tap branch verification, switching quiet-zone envelope checking, and role-aware local decoupling-loop copper-path auditing (`include/kr/sense_tap.hpp`, `src/sense_tap.cpp`; plan item 194): builds a deterministic copper graph over tracks, routed arc chords, vias, pads, and refilled `filled_polygon` pours, verifies that the first physical junction between a sense branch and main load copper sits within `tap_radius_um` of `allowed_tap_pads`, flags `SenseTapViolation` and same-layer or vertical-projection `QuietZoneViolation` findings, enforces router target restriction and keep-away envelopes when active, and measures routed copper plus via-barrel decoupling loop lengths against Euclidean detours. |
 | `bypass_reserve` | Optional trial that reserves both paths of a bypass capacitor before the other nets (`include/kr/bypass_reserve.hpp`, `src/bypass_reserve.cpp`; plan item 205). The ordinary route is the control. For each `decoupling_loops` entry with `reserve_before_routing` that misses its limit, the module routes the two supply pads and the two return pads on a board that has only these two pairs (one thread, 2,000,000 expansions at most). It holds this copper as fixed copper and routes the board again. It keeps the trial only if the loop meets its limit, each compliant loop stays compliant, no connection is lost, the verifier finds no new violation and the locked copper is the same. `routing_plan` and `place_route_loop` supply the function that routes the board. `tools/bypass_refill.py` repeats the checks after KiCad refills the zones. |
 | `current_infer` | Clean-room deterministic circuit-inferred per-connection design current and per-part power dissipation model (`include/kr/current_infer.hpp`, `src/current_infer.cpp`; plan item 44 / Step T3, PR 1 of 2): read-only `KiCadPcb` adapter, prioritized rail-voltage inference (user override, regulator feedback divider with tolerance propagation, fixed regulator nominal, and strict rail-name convention rejecting signal nets), multi-stage upstream limiter propagation (fuses, connectors, regulator limits, inductor saturation, current-sense thresholds), per-branch Prim MST / explicit-tree subtree accumulation with symmetric ground-return conservation, per-part power dissipation, Item 17 `NetCurrentSpec` export (empty when data is absent), and independent ground-truth underestimate audit. |
@@ -1053,6 +1054,42 @@ The DC voltage check in item 342 stays separate.
 For the board model in item 45, prepare one heat source with zero power for each fitted reference.
 Call `apply_mlcc_heat` once. It sets only the capacitor power. Supply copper heat separately.
 Do not add the independent rise estimate to the temperature from the board model.
+
+## Decoupling capacitor populations
+
+`DecapPopulationOptimizer::optimize` takes one `DecapProblem` with absolute impedance
+limits, bias voltages, load ports, a current ramp and coherent RMS phasors at each
+distinct ripple frequency. The caller qualifies the rail model and target over the
+requested band. Leave `qualified` false for relative comparisons such as item 343.
+Invalid inputs, missing bias coverage and temperatures outside the dielectric rating
+raise `std::invalid_argument`. The optimizer makes no board edits.
+
+The model divides plane capacitance among distinct VRM, load and site positions.
+Pairwise spreading resistance and inductance scale with distance. This lumped mesh
+requires calibrated coefficients and a valid frequency band. It does not extract
+cavity geometry. A fitted branch adds the item 343 via pair and pad entry inductance,
+body inductance, series resistance and an optional parallel RL loss section. The same
+passive circuit drives the AC and time calculations. For each bias the sweep checks
+nominal capacitance and every combination of minimum and maximum values. In a corner
+label the integer after the slash is a bit mask, starting at the least significant
+bit in sorted fitted reference order. A set bit selects the maximum.
+
+The log sweep includes every target knot. It bounds the change in each transfer
+impedance between samples using the state matrix resolvent, bisects uncertain
+intervals and refines local extrema. A separate nodal solve checks the complex
+port matrix and harmonic branch currents. The step test drives each port in turn,
+checks every port through the supplied stop time and repeats at finer resolution.
+The droop limit applies to the peak including its interpolation allowance.
+Unresolved intervals, exhausted corner or step budgets and inconsistent rechecks
+exclude that population. `evaluate` runs these checks for a specified assignment.
+
+The search combines greedy changes, exchanges and branch and bound. Empty MPNs
+denote DNP. With stock enforcement enabled, unknown stock counts as zero.
+The JSON report orders feasible alternatives by per-board cost in millionths of
+a currency unit, distinct MPN count and then reference assignment. The first entry
+supplies the patch. An incomplete search retains a lower cost bound for the optimum
+and labels any incumbent feasible. Only a complete search can claim optimality or
+infeasibility. Margins and peaks are model predictions within the supplied band.
 
 ## Part verification and bench checks (item 566)
 
