@@ -68,6 +68,7 @@ add_library(kr_core STATIC
   src/fdtd_uncertainty.cpp
   src/fdtd_multiport_tdr.cpp
   src/fdtd_radiation.cpp
+  src/mimo_coexistence.cpp
   src/fdtd_matching.cpp
   src/rf_matching_synth.cpp
   src/fdtd_checkpoint.cpp
@@ -1101,6 +1102,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_patch_array_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_nfc_coil_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mimo_coexistence.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
