@@ -313,6 +313,7 @@ add_library(kr_core STATIC
   src/sparse_solver_dispatch.cpp
   src/sparse_lu_accelerate.cpp
   src/ibis.cpp
+  src/serdes_com.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/pin_assignment.cpp
@@ -1157,6 +1158,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_schematic_harnesses.cpp)
   target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
   target_sources(kr_tests PRIVATE tests/test_msl_reflow_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_serdes_com.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
