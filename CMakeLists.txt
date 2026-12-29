@@ -204,6 +204,7 @@ add_library(kr_core STATIC
   src/test_access_audit.cpp
   src/bsdl.cpp
   src/dft_coverage.cpp
+  src/fmeda_safety.cpp
   src/test_point_inserter.cpp
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
@@ -1217,6 +1218,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_source_files_properties(tests/test_gerber_x3.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_fmeda_safety.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
