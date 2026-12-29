@@ -4818,6 +4818,25 @@ Only the selected body face supplies height data. The tool writes local reports 
   splice positions. A failed audit withholds all runs. `tests/test_harness_3d_router.cpp` checks
   a measured fork, tangent elbows, protected clearances, bore fit and splice exclusions.
 
+- **Cable shield audit (item 692).** `include/kr/cable_shield_audit.hpp` and `src/cable_shield_audit.cpp`
+  take an independent physical schedule keyed by wire, shield and junction ID. `CableShieldAuditEngine`
+  checks the covered intervals and membership of pair, coax and overall layers against the cable construction.
+  It compares each specified bond, permitted shell or pin and intermediate connection with the inspection
+  evidence. A passing wire check supplies no evidence of shield continuity.
+
+  At 1 MHz and above, or for high-speed and motor-drive service, both ends need a chassis bond.
+  One end may use a parallel RC network if the capacitor carries more current than the bleed resistor
+  at the highest harmonic. Low-frequency precision shields need one DC bond,
+  including any intermediate ground. A single open end beyond one twentieth of a wavelength is flagged
+  separately. The wavelength uses the supplied velocity factor, defaulting to free space.
+  The caller supplies the EMI class limits for optical braid coverage and pigtail length.
+  The additional pigtail reactance at the highest harmonic uses 0.9 nH/mm and `2πfL`.
+  This screening estimate excludes the shield's intrinsic transfer impedance, contact losses and RC parasitics.
+
+  The JSON report and CSV termination schedule list groups in ID order with inspection steps and findings.
+  Missing evidence yields `UNASSESSED`. Known violations take precedence and retain the incomplete findings.
+  `tests/test_cable_shield_audit.cpp` checks the physical fixtures and both formats.
+
 ## DSN interpretation (observed from KiCad 10 exports)
 
 The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
