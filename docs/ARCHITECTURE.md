@@ -1239,6 +1239,56 @@ More than four million candidate index, band and harmonic combinations
 leave the mode search unassessed. This screen gives no shielding rating.
 `tests/test_rf_frontend_audit.cpp` contains the offline fixtures.
 
+## GNSS patches and millimetre-wave arrays (item 716)
+
+`kr::PatchArraySynthesizer` in `include/kr/patch_array_synth.hpp` and
+`src/patch_array_synth.cpp` generates analytical starting geometries on a 1 nm grid.
+Call `synthesize` with a `PatchArraySpec`. Use the finished dielectric height, copper
+thickness, Dk, loss tangent and RMS roughness at the design frequency.
+The output includes a KiCad 10 library footprint, a two-layer test board and an
+`Em3dCutout`. Pass the board bytes and the request to `export_em3d_cutout`.
+The rear pad is continuous ground. The default margin extends a quarter free-space
+wavelength beyond all front copper. Smaller margins and a reported break in the installed
+ground produce warnings. The synthesizer cannot inspect the installed board.
+
+For L1, L2 and L5 the cavity model iterates the square side with both fringing extensions.
+The single feed uses opposite corner cuts with total removed area fraction `1/(2Q)`.
+The quadrature feed uses a branch-line hybrid with 35.36 and 50 ohm arms.
+Terminate its isolation port in 50 ohms. The estimated 3 dB axial-ratio bandwidth
+uses the split-mode approximation for the cuts and the ideal hybrid response limited by
+the estimated VSWR 2 band for the dual feed. Verify handedness, impedance and axial
+ratio at zenith and low elevation in the installed assembly.
+
+For 24, 60 and 77–81 GHz the inset solves `R_edge cos²(π y/L) = 50 ohms`.
+Supply the edge resistance. The series column runs along Y with half-wave links and
+uniform or Dolph–Chebyshev voltage weights mapped linearly to widths. Use a 90 degree
+azimuth for its principal cut. The 2×2 and 4×4 corporate trees use equal T splits,
+70.71 ohm quarter-wave transformers and a half-wave delay at reversed patch feeds.
+The pitch must be strictly below `lambda_min / (1 + sin(max_scan))`.
+Set `upper_hz` for the shortest wavelength. The normalized array factor assumes ideal
+phase control. The passive artwork has no phase shifters. The beam cut samples every
+0.05 degrees and withholds unresolved widths and sidelobes.
+
+`geometry(spec, index)` exports each fabrication corner in `corners`. The first is
+nominal. The next four change finished patch length and trace width by −25, −15,
++15 and +25 µm. Optional Dk corners keep the copper fixed. The cavity drift estimate
+uses the untapered width and omits feed loading. On 0.127 mm dielectric with Dk 3
+these are the estimated shifts in MHz, relative to the rounded nominal length.
+
+| GHz | −25 µm | −15 µm | +15 µm | +25 µm |
+| ---: | ---: | ---: | ---: | ---: |
+| 24 | +164 | +98 | −97 | −161 |
+| 60 | +1009 | +601 | −590 | −976 |
+| 77 | +1656 | +985 | −961 | −1588 |
+| 81 | +1832 | +1089 | −1061 | −1753 |
+
+The Hammerstad roughness multiplier screens conductor loss. The cutout carries
+single-frequency Dk and loss tangent. Supply dispersion and roughness to the solver
+separately. All estimates require full-wave EM verification, including mutual coupling,
+scan mismatch, beam squint, realized gain and process corners.
+`tests/test_patch_array_synth.cpp` checks dimensions, feed geometry, the scan and
+process bounds, footprint copper and the cutout contract.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
