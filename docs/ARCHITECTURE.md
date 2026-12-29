@@ -7404,6 +7404,52 @@ check. On the exclusive PC, use `--benchmark` instead. It discards one warm-up, 
 Each sample includes query embedding and evidence checks. The JSON gives all samples, the nearest-rank
 95th percentile and the result against the 10 ms warm target.
 
+## Offline Watch mode and hardware design review packs (item 775)
+
+`include/kr/ai_watch_review_pack.hpp` and `src/ai_watch_review_pack.cpp`
+provide the editor and worker API. The editor owns an `AiWatchController`.
+Call `edit` with an increasing revision, a logical millisecond tick and the
+bounding box of the old and new geometry. Use the full board for the first
+snapshot or a global rule change. After `debounce_ms` of quiet, move the
+result of `begin_pass` to a worker with the matching immutable board snapshot.
+Each new edit cancels the old pass and retains its dirty area. The worker
+can poll `cancelled()` while gathering candidates. Return the pass to the
+editor for `publish`. Only the current pass can replace results in its area.
+The previous badge remains marked stale until that happens.
+
+Supply all checks whose dependency boxes intersect the merged region.
+Coordinates are in micrometres and thresholds in millimetres. For a capacitor
+and its supply pin, the estimated inductance ratio is current distance divided
+by target distance. This assumes inductance proportional to loop length at
+fixed stackup and return geometry. For a clock or other fast segment, clip
+against the rectangular void in its reference plane and cite the first point
+of entry. Touching an edge alone does not count. The host selects hot and
+sensitive component pairs. Clearance warnings require a decreasing gap still
+at or above the hard minimum.
+
+Only trusted host checks can assign solver or datasheet provenance. The
+confidence floor is inclusive and a datasheet claim requires a file and
+positive page number. Repeated identical submissions count once. Disabled
+rules, object dismissals and logical-time snoozes affect the badge and
+visible list without rerunning the worker.
+
+`export_design_review_pack` produces standalone HTML, review Markdown and
+schema 1 JSON in memory. It sorts each section by complete row except the
+ordered verification ledger. The first predecessor is 64 zeroes. Each event
+digest covers the lowercase predecessor digest, LF and the event bytes.
+The exporter checks the chain and rejects malformed UTF-8 or non-finite
+measurements. The manifest records SHA-256 of each document before its
+integrity footer (the JSON prefix ends after the sections object). The host
+may sign the lowercase ASCII SHA-256 of that manifest with Ed25519.
+`verify_design_review_pack` checks all three byte sequences and footers.
+Supply a verifier bound to a trusted key to require authenticity. An
+unsigned pack provides a consistency check only. The engine reads no files,
+uses no wall clock and makes no network requests.
+
+`tests/test_ai_watch_review_pack.cpp` covers cancellation, geometry, filters,
+deterministic rendering and tampering. With OpenSSL available the tests also
+exercise the callbacks with an Ed25519 key.
+
 ## Local answers about a selection (item 623)
 
 `CircuitAdvisorBridge::answer` uses the item 441 inspector. The assistant is
