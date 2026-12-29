@@ -351,7 +351,7 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
     action("Co-Design Insert", [&] { review.reset(); editing = !editing; });
     if (!note.empty()) ImGui::TextWrapped("%s", note.c_str());
     if (review) {
-        constexpr const char* verdicts[]{"ReadyForHumanReview", "HoldBlockers", "IncompleteUnassessed"};
+        constexpr const char* verdicts[]{"Ready for Human Review", "Hold - Blockers", "Incomplete / Unassessed"};
         constexpr const char* names[]{"Power tree", "Decoupling", "Reset and straps", "Crystal startup",
                                       "Connector current", "Hot plug", "Return continuity", "BOM lifecycle"};
         constexpr const char* levels[]{"Blocker", "Critical", "Warning", "Unassessed", "Pass"};
