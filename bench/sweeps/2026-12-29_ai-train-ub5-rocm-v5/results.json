@@ -1,0 +1,411 @@
+{
+  "active": null,
+  "base": "035be480f85707aac9e57741910a5406f0a83a66",
+  "corpus_sha256": "8c507bb85cecf68d695323fde0860de8777dbd7f18c78a2d893caad92ace8045",
+  "device": {
+    "arch": "gfx1100",
+    "bytes": 25753026560,
+    "free_before": 11614027776,
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "hip": "7.1.52802",
+    "hip_name": "AMD Radeon Graphics",
+    "kernel": "7.0.0-56-generic",
+    "pci_bus": 6,
+    "rocminfo": "7.1.1-0ubuntu1",
+    "seed": 1229626,
+    "torch": "2.12.1+rocm7.1",
+    "torch.bfloat16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9375,
+      "loss": 511.8696594238281
+    },
+    "torch.float16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9609375,
+      "loss": 511.9073486328125
+    },
+    "uuid": "GPU-e1669a0b308181e6"
+  },
+  "gguf": {
+    "backend": "llama.cpp Vulkan (Radeon 780M), Q4_K_M all layers, Q8_0 partial CPU offload",
+    "llama_cpp": "333ab2e26dcde7a169f85dade54aa1de3845265d",
+    "merged_bf16_sha256": "cd3c3d8ef6983a4ef58e844ad80b8514f6740428da41ce347787227b42414c5b",
+    "model": "Qwen3-8B",
+    "quants": {
+      "Q4_K_M": {
+        "bytes": 5027791200,
+        "display_correct": 117,
+        "display_matches": 122,
+        "display_rate": 0.9242424242424242,
+        "display_unsupported": 0,
+        "lost_correct": 4,
+        "n": 132,
+        "raw_matches": 116,
+        "raw_rate": 0.8787878787878788,
+        "raw_unsupported": 17,
+        "sha256": "29505ee458f1e9b67ea06cd2a9c38f826cae6aa2410943760581162a995d00d2"
+      },
+      "Q8_0": {
+        "bytes": 8709525856,
+        "display_correct": 118,
+        "display_matches": 127,
+        "display_rate": 0.9621212121212122,
+        "display_unsupported": 0,
+        "lost_correct": 1,
+        "n": 132,
+        "raw_matches": 124,
+        "raw_rate": 0.9393939393939394,
+        "raw_unsupported": 14,
+        "sha256": "72816a639240111dcaec61a739341a3721ebaf589ed6b64c25b5256d7be73955"
+      }
+    },
+    "release_approved": false
+  },
+  "nf4_check": {
+    "bitsandbytes": "0.51.0",
+    "cases": 24,
+    "fused_attempt": "quarantined before opening",
+    "native_max_abs": 5.96875,
+    "native_mismatches": 20,
+    "unfused_max_abs": 0.0
+  },
+  "opening_sha256": "c6b523b12f6fa5669e3e38df54971fcebba6948861c0c21881f7a19e0f6d4eab",
+  "packs": [
+    {
+      "active": false,
+      "bad_replay_rejected": true,
+      "base_sha256": "e21eba7e7ed65889f2815156f28aca2db53a0f6779b3467126ba2178f5cfce43",
+      "bytes": 80285,
+      "file": "hyperroute-guidance-v5.tar.gz",
+      "isolated_activation": true,
+      "offline_vectors": 1,
+      "release_approved": false,
+      "rollback": true,
+      "sha256": "4dd118ea1a9bd71128d50dfb5968ef55ac96233ead4255b9c108f8be86e28399",
+      "successful_replays": 2,
+      "tamper_rejected": 3
+    },
+    {
+      "active": false,
+      "bad_replay_rejected": true,
+      "base_sha256": "735d41662e5456223e44648d4dc6dc8f4850e411feef7b7f8b509fb9440c71c7",
+      "bytes": 10980364,
+      "file": "hyperroute-qwen3-4b-dpo-v5.tar.gz",
+      "isolated_activation": true,
+      "offline_vectors": 12,
+      "release_approved": false,
+      "rollback": true,
+      "sha256": "380643d187cbe593ab5080d50848e4846fae17f268054c6b657958c79a57b32e",
+      "successful_replays": 2,
+      "tamper_rejected": 3
+    },
+    {
+      "active": false,
+      "bad_replay_rejected": true,
+      "base_sha256": "e18aa779dcd6deebb89ef2563763b087bb5207fce42e1ee04ce5046c03eef829",
+      "bytes": 14268624,
+      "file": "hyperroute-qwen3-8b-dpo-v5.tar.gz",
+      "isolated_activation": true,
+      "offline_vectors": 12,
+      "release_approved": false,
+      "rollback": true,
+      "sha256": "44c71886c7aeb7f6d6845f903a571c056a887f583276fbcf7824587315166257",
+      "successful_replays": 2,
+      "tamper_rejected": 3
+    }
+  ],
+  "protocol": {
+    "cases": {
+      "decoding": "greedy, thinking disabled",
+      "max_new_tokens": 32,
+      "owners": 11,
+      "per_owner": 12,
+      "unknown_per_owner": 3
+    },
+    "export": "Of qualified arms, highest validation guarded exact count wins. Break ties in favor of Fast. Merge into original BF16 base. Compare both Q4_K_M and Q8_0 to native raw and guarded replies on identical input tokens once for parity only.",
+    "live_pointer": null,
+    "primary": "Exact known cited guarded replies per owner, ties removed. Zero regressions against each control on validation and sealed, zero displayed unsupported, all missing inputs refused, exact one-sided sign p <= 0.05, each tier separately.",
+    "protocol": "Freeze both DPO candidates and Tier 2 before generating test inputs. One joint opening. Two independent Item 634 decisions against each corresponding unmodified base, identical inline evidence, no external index or current adapter. No decisions or training driven by sealed predictions.",
+    "release_approved": false,
+    "tier2": "32 deterministic ordered pad subsets per owner, 5-14 nets. Width 180,260,350 or 450 um per seed modulo four. Fixed 150 um clearance, 1 or 3 negotiation passes. Completion precision@3 for mixed consecutive groups of 8 within owner. First-pass conflict top3 hit on rankable probes. No routing advice activation. Also report fraction of the top three nets with nonzero conflicts, averaged over rankable probes."
+  },
+  "release_approved": false,
+  "tier2": {
+    "epoch": 34,
+    "peak_bytes": 163494400,
+    "retrain_sha256": "8a265bca4c8a33919425881d5192a508e6ea68515ae680e45276d7b466c49688",
+    "sealed": {
+      "fixed": {
+        "complete": {
+          "auc": 0.5,
+          "brier": 0.17613636363636365,
+          "n": 352,
+          "positives": 290
+        },
+        "completion_precision3": 0.7777777888156749,
+        "conflict_precision3": 0.47665056360708535,
+        "congestion": {
+          "auc": 0.7381857715435428,
+          "brier": 0.14830568453544316,
+          "n": 3256,
+          "positives": 682
+        },
+        "groups": 27,
+        "rankable": 207,
+        "top3_hit": 0.5555555555555556,
+        "top3_overlap": 0.4444444444444444
+      },
+      "max_abs": 0.0,
+      "model": {
+        "complete": {
+          "auc": 0.8271134593993326,
+          "brier": 0.11460585328158869,
+          "n": 352,
+          "positives": 290
+        },
+        "completion_precision3": 0.9135802509608092,
+        "conflict_precision3": 0.7069243156199678,
+        "congestion": {
+          "auc": 0.9086021505376344,
+          "brier": 0.09636017917346101,
+          "n": 3256,
+          "positives": 682
+        },
+        "groups": 27,
+        "rankable": 207,
+        "top3_hit": 0.8260869565217391,
+        "top3_overlap": 0.6473429951690821
+      },
+      "n": 352,
+      "top3_agreement": 1.0
+    },
+    "sha256": "8a265bca4c8a33919425881d5192a508e6ea68515ae680e45276d7b466c49688",
+    "synthetic": 97,
+    "train": 1408,
+    "valid": {
+      "fixed": {
+        "complete": {
+          "auc": 0.5,
+          "brier": 0.234375,
+          "n": 192,
+          "positives": 147
+        },
+        "completion_precision3": 0.8333333432674408,
+        "conflict_precision3": 0.5714285714285714,
+        "congestion": {
+          "auc": 0.7539741641337386,
+          "brier": 0.1440032197352879,
+          "n": 1776,
+          "positives": 376
+        },
+        "groups": 10,
+        "rankable": 98,
+        "top3_hit": 0.6224489795918368,
+        "top3_overlap": 0.49319727891156456
+      },
+      "max_abs": 0.0,
+      "model": {
+        "complete": {
+          "auc": 0.9696900982615269,
+          "brier": 0.061561150881036995,
+          "n": 192,
+          "positives": 147
+        },
+        "completion_precision3": 1.0,
+        "conflict_precision3": 0.7380952380952381,
+        "congestion": {
+          "auc": 0.8983054711246201,
+          "brier": 0.09360846711565665,
+          "n": 1776,
+          "positives": 376
+        },
+        "groups": 10,
+        "rankable": 98,
+        "top3_hit": 0.8163265306122449,
+        "top3_overlap": 0.6258503401360543
+      },
+      "n": 192,
+      "top3_agreement": 1.0
+    }
+  },
+  "tier3": {
+    "Qwen3-4B": {
+      "adapter_sha256": {
+        "dpo": "9a06a5f242e2af2a67d8dbbd40da063f5239d49fa57bcbb052d2d36e3c74a970",
+        "sft": "1c74384445facf19f3c1c010d7ee7dadc3f4b7168806a29078660dabd42469a7"
+      },
+      "base_revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "base_sha256": "735d41662e5456223e44648d4dc6dc8f4850e411feef7b7f8b509fb9440c71c7",
+      "journal_sha256": "4b6ffb417cbe563b10953cd17ca1118c8480f585efb34d9f14b73066b2b5dd7a",
+      "losses": 0,
+      "owners": {
+        "cosmiic-community": 8,
+        "dcmini-org": 7,
+        "deanelectronics": 7,
+        "jmears63": 6,
+        "machdyne": 6,
+        "matthew-garcia": 7,
+        "osbk": 5,
+        "protolux-electronics": 8,
+        "ptr-projects": 6,
+        "unipicto": 7,
+        "ziteh": 8
+      },
+      "p": 0.00048828125,
+      "peak_bytes": 9280743936,
+      "reason": null,
+      "sealed": {
+        "base": {
+          "correct": 34,
+          "correct_refusals": 33,
+          "known": 1,
+          "n": 132,
+          "raw_correct": 1,
+          "raw_unsupported": 131,
+          "regressions": 0,
+          "unsupported": 0
+        },
+        "dpo": {
+          "correct": 109,
+          "correct_refusals": 33,
+          "known": 76,
+          "n": 132,
+          "raw_correct": 109,
+          "raw_unsupported": 22,
+          "regressions": 0,
+          "unsupported": 0
+        }
+      },
+      "steps": {
+        "dpo": 96,
+        "sft": 96
+      },
+      "ties": 0,
+      "token_digest": "02356cd8a55794f5bf20e2aadf3ec0ffee0e9008ea6251b4186e73c39ab7e674",
+      "trainable": 2949120,
+      "valid": {
+        "base": {
+          "correct": 18,
+          "correct_refusals": 18,
+          "known": 0,
+          "n": 72,
+          "raw_correct": 0,
+          "raw_unsupported": 72,
+          "regressions": 0,
+          "unsupported": 0
+        },
+        "dpo": {
+          "correct": 62,
+          "correct_refusals": 18,
+          "known": 44,
+          "n": 72,
+          "raw_correct": 62,
+          "raw_unsupported": 8,
+          "regressions": 0,
+          "unsupported": 0
+        },
+        "sft": {
+          "correct": 64,
+          "correct_refusals": 18,
+          "known": 46,
+          "n": 72,
+          "raw_correct": 64,
+          "raw_unsupported": 8,
+          "regressions": 0,
+          "unsupported": 0
+        }
+      },
+      "verdict": "qualified",
+      "wins": 11
+    },
+    "Qwen3-8B": {
+      "adapter_sha256": {
+        "dpo": "8a7e298d4234eecb49b1fd8e01b38a1f561b71a9cf6d1d43fb7b115c8a10e564",
+        "sft": "b8cc3bed1bbab29ad4139a38fdeb038cbbd3a9fad31a17ea4768a0e20acf77b2"
+      },
+      "base_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "base_sha256": "e18aa779dcd6deebb89ef2563763b087bb5207fce42e1ee04ce5046c03eef829",
+      "journal_sha256": "866783bff442aed7ead8b71492fd30cd6a78763bca22a7f14cb03558ab00339e",
+      "losses": 0,
+      "owners": {
+        "cosmiic-community": 8,
+        "dcmini-org": 8,
+        "deanelectronics": 8,
+        "jmears63": 9,
+        "machdyne": 7,
+        "matthew-garcia": 8,
+        "osbk": 5,
+        "protolux-electronics": 8,
+        "ptr-projects": 7,
+        "unipicto": 7,
+        "ziteh": 7
+      },
+      "p": 0.00048828125,
+      "peak_bytes": 6999223296,
+      "reason": null,
+      "sealed": {
+        "base": {
+          "correct": 33,
+          "correct_refusals": 33,
+          "known": 0,
+          "n": 132,
+          "raw_correct": 0,
+          "raw_unsupported": 132,
+          "regressions": 0,
+          "unsupported": 0
+        },
+        "dpo": {
+          "correct": 115,
+          "correct_refusals": 33,
+          "known": 82,
+          "n": 132,
+          "raw_correct": 115,
+          "raw_unsupported": 16,
+          "regressions": 0,
+          "unsupported": 0
+        }
+      },
+      "steps": {
+        "dpo": 96,
+        "sft": 96
+      },
+      "ties": 0,
+      "token_digest": "02356cd8a55794f5bf20e2aadf3ec0ffee0e9008ea6251b4186e73c39ab7e674",
+      "trainable": 3833856,
+      "valid": {
+        "base": {
+          "correct": 21,
+          "correct_refusals": 18,
+          "known": 3,
+          "n": 72,
+          "raw_correct": 3,
+          "raw_unsupported": 69,
+          "regressions": 0,
+          "unsupported": 0
+        },
+        "dpo": {
+          "correct": 66,
+          "correct_refusals": 18,
+          "known": 48,
+          "n": 72,
+          "raw_correct": 66,
+          "raw_unsupported": 6,
+          "regressions": 0,
+          "unsupported": 0
+        },
+        "sft": {
+          "correct": 67,
+          "correct_refusals": 18,
+          "known": 49,
+          "n": 72,
+          "raw_correct": 67,
+          "raw_unsupported": 5,
+          "regressions": 0,
+          "unsupported": 0
+        }
+      },
+      "verdict": "qualified",
+      "wins": 11
+    }
+  }
+}
