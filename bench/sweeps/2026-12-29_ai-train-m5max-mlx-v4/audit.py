@@ -22,12 +22,12 @@ def owner(url):
 def sources():
     inventory = consent()
     prior = read(PRIOR/"owner.json")["split"]
-    previous = read(PRIOR/"inventory.json")
+    old_inventory = read(PRIOR/"inventory.json")
     old = read(R/"v2/inventory.json")
-    retired = {owner(previous[k]["url"]) for k in prior["sealed"]}
+    retired = {owner(old_inventory[k]["url"]) for k in prior["sealed"]}
     retired.update(owner(old[k]["url"]) for k in ("motor", "feather", "olimex", "tinytapeout", "hackrf"))
-    training = {owner(previous[k]["url"]) for k in prior["train"]}
-    prior_owners = {owner(v["url"]) for v in previous.values()}
+    training = {owner(old_inventory[k]["url"]) for k in prior["train"]}
+    prior_owners = {owner(v["url"]) for v in old_inventory.values()}
     used = {owner(v["url"]): k for k, v in inventory.items()}
     check(len(used) == len(inventory) == len(set(sum(SPLIT.values(), []))) == 40, "Owner collision")
     check(retired.isdisjoint(used) and set(used[o] for o in training) <= set(SPLIT["train"]), "Retired owner")

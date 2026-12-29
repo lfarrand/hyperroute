@@ -11,7 +11,7 @@ import traceback
 from evidence import (BASES, M, ROOT, S, SPLIT, check, consent, digest, encode, lib, query,
                       read, receipt, resistance, save, sha)
 from data import CHOICES, MISSING, facts, split, spice
-from train import DATA, batches, choices, logits, offline, supervised, validation
+from train import DATA, batches, choices, log_probs, logits, offline, supervised, validation
 import ai_model_qualify as gate
 
 gate.ROOT = ROOT
@@ -65,6 +65,17 @@ def infer(arm, preflight=False):
     expected = selected["valid"] if path else metrics["initial_valid"]
     check(math.isclose(val, expected, abs_tol=1e-5), "Reload disagreement")
     if preflight:
+        if arm.startswith("sft"):
+            references = read(M/"runs"/selected["tag"]/"references.json")
+            check(sha(encode(references)) == metrics["reference_sha256"], "Changed reference")
+            examples = supervised(tok, split("train"), 7)
+            for i in (0, len(examples)//2, len(examples)-1):
+                batch, good = examples[i]
+                chosen, rejected, a, b = references[i]
+                actual = log_probs(model, batch, good, mx.array(rejected))
+                check(good.tolist() == chosen and [z.tolist() for z in actual] == [a, b],
+                      "SFT reference replay mismatch")
+            print("Matched first, middle and last reference batches", arm, flush=True)
         print("Reloaded", arm, val, flush=True)
         return
     # Only prompts cross the worker boundary. Evaluate validation separately to keep padding fixed.
