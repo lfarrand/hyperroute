@@ -6,6 +6,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "kr/dru_rules.hpp"
 #include "kr/interactive_gloss.hpp"
 #include "kr/length_match.hpp"
 #include "kr/ses_writer.hpp"
@@ -50,9 +51,10 @@ struct Fixture {
     }
 
     void walls(double lower, double upper) {
-        const int ground = net("GND");
-        for (double y : {lower, upper})
-            board.fixed_wires.push_back({ground, 0, 200, {{3500, y}, {10500, y}}, true});
+        for (double y : {lower, upper}) {
+            const int shield = net(y == lower ? "LOW" : "HIGH");
+            board.fixed_wires.push_back({shield, 0, 200, {{3500, y}, {10500, y}}, true});
+        }
     }
 };
 
@@ -184,7 +186,7 @@ TEST_CASE("Protected runs and unselected copper survive both operations", "[inte
 TEST_CASE("Retrace widens and narrows in one gesture and respects a rule floor", "[interactive_gloss]") {
     Fixture f;
     const int a = f.net("PWR", 450), b = f.net("SENSE", 100);
-    f.board.nets[b].min_width = 150;
+    f.board.nets[b].min_width = 220;
     f.run(a, 4000);
     f.run(b, 8000, 350);
     InteractiveGlossEngine e(f.board, f.routes);
@@ -197,7 +199,7 @@ TEST_CASE("Retrace widens and narrows in one gesture and respects a rule floor",
     CHECK(preview.tracks[0].before[0].width_um == 200);
     CHECK(preview.tracks[0].after[0].width_um == 450);
     CHECK(preview.tracks[1].before[0].width_um == 350);
-    CHECK(preview.tracks[1].after[0].width_um == 150);
+    CHECK(preview.tracks[1].after[0].width_um == 220);
     CHECK(preview.length_delta_um == 0);
     CHECK(preview.bend_delta == 0);
     CHECK(session(e) == before);
@@ -208,7 +210,7 @@ TEST_CASE("Retrace widens and narrows in one gesture and respects a rule floor",
     REQUIRE(e.undo());
     CHECK(session(e) == before);
     REQUIRE(e.redo());
-    CHECK(e.routes().nets[b].wires.front().width == 150);
+    CHECK(e.routes().nets[b].wires.front().width == 220);
 }
 
 TEST_CASE("Retrace shifts a widened run only as far as needed, retaining leads", "[interactive_gloss]") {
@@ -239,14 +241,16 @@ TEST_CASE("A blocked widening reports both copper gaps and refuses the entire se
     const auto report = e.apply_retrace(both);
     CHECK_FALSE(report.accepted);
     REQUIRE(report.blockers.size() == 2);
+    std::set<int> walls;
     for (const auto& v : report.blockers) {
         CHECK(v.net_a == b);
-        CHECK(v.net_b == 2);
+        walls.insert(v.net_b);
         REQUIRE(v.clearance);
         CHECK(v.clearance->layer == 0);
         CHECK(v.clearance->actual_um == Catch::Approx(50));
         CHECK(v.what.find("clearance") != std::string::npos);
     }
+    CHECK(walls == std::set<int>{2, 3});
     CHECK(session(e) == before);
     CHECK_FALSE(e.undo());
 }
@@ -257,11 +261,14 @@ TEST_CASE("A coupled pair changes width and gap together inside a narrow corrido
     f.run(p, 5000, 200, 200);
     f.run(n, 5700, 200, 200);
     f.walls(4500, 6300);
-    ResolvedPairRules rule;
-    rule.leg_p.net_name = "D_P";
-    rule.leg_n.net_name = "D_N";
-    rule.effective_width_um = 250;
-    rule.effective_gap_um = 550;
+    DiffPairIntent pair;
+    pair.net_p = "D_P";
+    pair.net_n = "D_N";
+    pair.preferred_width_um = 250;
+    pair.preferred_gap_um = 550;
+    auto rule = resolve_diff_pair_rules({}, pair, {}, "F.Cu");
+    REQUIRE(rule.ok);
+    REQUIRE(rule.effective_gap_um == 550);
     GlossSelection both;
     both.nets = {n, p};
     ProtectedIntent intent;
@@ -299,6 +306,91 @@ TEST_CASE("A coupled pair changes width and gap together inside a narrow corrido
         CHECK_FALSE(report.blockers.empty());
         CHECK(session(e) == before);
     }
+    SECTION("Anchored leads cannot silently violate the new gap") {
+        f.board.pads.clear();
+        f.board.nets[p].pads.clear();
+        f.board.nets[n].pads.clear();
+        InteractiveGlossEngine e(f.board, f.routes, {}, intent, nullptr, {rule});
+        const auto report = e.apply_retrace(both);
+        CHECK_FALSE(report.accepted);
+        REQUIRE_FALSE(report.blockers.empty());
+        CHECK(report.blockers.front().what.find("pair gap") != std::string::npos);
+        REQUIRE(report.blockers.front().clearance);
+        CHECK(report.blockers.front().clearance->actual_um == 450);
+    }
+}
+
+TEST_CASE("Retrace honors a new compiled class width on existing copper", "[interactive_gloss]") {
+    const auto pcb = read_kicad_pcb(R"pcb((kicad_pcb (version 20260206)
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (net 0 "") (net 1 "BUS")
+      (segment (start 2 5) (end 12 5) (width 0.2) (layer "F.Cu") (net 1))
+    ))pcb");
+    KiCadDesignRules rules;
+    KiCadNetClass spec;
+    spec.name = "Power";
+    spec.track_width_um = 450;
+    spec.clearance_um = 200;
+    rules.net_classes.push_back(spec);
+    rules.netclass_assignments = {{"BUS", {"Power"}}};
+    const auto compiled = DruRuleEngine::compile(pcb, rules, {});
+    REQUIRE(compiled.ok());
+    const int n = compiled.net_index("BUS");
+    REQUIRE(n >= 0);
+    Fixture f;
+    while (static_cast<int>(f.board.nets.size()) < n) f.net("spare");
+    REQUIRE(f.net("BUS") == n);
+    f.board.fixed_wires.push_back({n, 0, 200, {{2000, 5000}, {12000, 5000}}, false});
+    RouterOptions options;
+    options.dru_engine = &compiled;
+    InteractiveGlossEngine e(f.board, f.routes, options);
+    const auto report = e.apply_retrace(select_net(n));
+    REQUIRE(report.accepted);
+    REQUIRE(report.tracks.size() == 1);
+    CHECK(report.tracks[0].after[0].width_um == 450);
+    CHECK(e.routes().fixed_wire_removed[0] == 1);
+    REQUIRE(e.undo());
+    CHECK(e.routes().fixed_wire_removed.empty());
+}
+
+TEST_CASE("Gloss preserves an already straight free-angle run", "[interactive_gloss]") {
+    Fixture f;
+    const int n = f.net("DATA");
+    f.routes.nets[n].wires.push_back({0, 200, {{2000, 3000}, {10000, 6000}}});
+    InteractiveGlossEngine e(f.board, f.routes);
+    CHECK_FALSE(e.apply_gloss(select_net(n)).accepted);
+    CHECK_FALSE(e.undo());
+}
+
+TEST_CASE("Gloss follows selected imported pieces in either direction and keeps unrelated indices safe",
+          "[interactive_gloss]") {
+    Fixture f;
+    const int n = f.net("BUS");
+    f.pad(n, {2000, 5000});
+    f.pad(n, {12000, 5000});
+    f.routes.nets[n].wires = {
+        {0, 200, {{5000, 6000}, {5000, 5000}}},
+        {0, 200, {{2000, 5000}, {2000, 7500}}},
+        {0, 200, {{5000, 5000}, {2000, 5000}}}};
+    f.board.fixed_wires = {
+        {n, 0, 200, {{8000, 6000}, {5000, 6000}}},
+        {n, 0, 200, {{8000, 5000}, {8000, 6000}}},
+        {n, 0, 200, {{12000, 5000}, {8000, 5000}}}};
+    GlossSelection selection;
+    selection.tracks = {{n, 0}, {n, 2}, {n, 0, true}, {n, 1, true}, {n, 2, true}};
+    InteractiveGlossEngine e(f.board, f.routes);
+    const auto before = session(e);
+    const auto report = e.apply_gloss(selection);
+    REQUIRE(report.accepted);
+    CHECK(report.bend_delta == -4);
+    CHECK(report.length_delta_um == -2000);
+    REQUIRE(report.tracks.size() == 5);
+    CHECK(report.tracks.front().after.empty());
+    REQUIRE(e.routes().nets[n].wires.size() == 2);
+    CHECK(e.routes().nets[n].wires[0].pts.back().y == 7500);
+    verified(e, n);
+    REQUIRE(e.undo());
+    CHECK(session(e) == before);
 }
 
 TEST_CASE("Retrace applies a same-span drill rule while retaining locked vias", "[interactive_gloss]") {
