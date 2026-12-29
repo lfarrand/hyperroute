@@ -134,6 +134,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `schematic_sweeps` | Schematic probe and parameter sweeps (`include/kr/schematic_sweeps.hpp`, `src/schematic_sweeps.cpp`, item 478). The JSON sidecar stores the tabs, pin or net selectors, cursors and SI trial values. SHA-256 covers the root name, all sheet names and bytes, and the SPICE model bytes. Each trial changes one component in a private copy. The runner measures full samples and uses the SPICE peak filter for the SVG overlay. A failed trial has no traces. If the inputs change, the runner and the exporters reject the old data. |
 | `external_spice_adapter` | Optional serial Xyce reference (item 637, `include/kr/external_spice_adapter.hpp`, `src/external_spice_adapter.cpp`). The compiler shares numeric device cards with the ngspice writer. The adapter adds one analysis and a fixed print list. It runs each external process in a private directory without network access. It checks the table against the requested probes, sweep and solution summary before measurement. The report compares full samples with native and, when available, ngspice. Transients use item 635 before plot reduction. |
 | `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. The engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
+| `mixed_signal_cosim` | [Mixed-signal transients](#mixed-signal-transients-item-665) couple four-state logic to the analog solver (`include/kr/mixed_signal_cosim.hpp`, `src/mixed_signal_cosim.cpp`, `tests/test_mixed_signal_cosim.cpp`). |
 | `spice_regime_bench` | [Offline solver verification](#offline-solver-verification) (item 640). The standalone tool in `src/spice_regime_main.cpp` links the `kr_spice_regimes` library (`include/kr/spice_regime_bench.hpp`, `src/spice_regime_bench.cpp`, `src/spice_regime_checks.hpp`). The synthetic circuits live in `tests/spice_regime_fixtures.hpp`. |
 | `sparse_lu` | Portable CPU solver for linear SPICE circuits (item 572, `src/sparse_lu.hpp`, `src/sparse_lu.cpp`). Above 1,024 unknowns, the native solver uses compressed sparse columns and real or complex FP64 factors. Each circuit keeps its column order until the pattern changes and its factors until a coefficient changes. The solver checks each solution against the original equations and uses the ordinary transpose for noise. The limits are 250,000 rows with ground, 4 million distinct stamp positions and 4 million additional factor entries. The reports give peak nonzero and fill counts and totals for analyses, factorizations, solves and retries. |
 | `sparse_sweep_diag` | Offline sparse circuit diagnostics (item 590, `include/kr/sparse_sweep_diag.hpp`, `src/sparse_sweep_diag.cpp`, `tests/test_sparse_sweep_diag.cpp`). See [Sparse circuit sweeps](#sparse-circuit-sweeps). |
@@ -2433,6 +2434,41 @@ causality. Ppk uses sample standard deviation. Cpk estimates within-process
 sigma from the average successive moving range divided by 1.12838 for
 independent draws. Undefined indices are null, as are both indices for
 importance and corner samples.
+
+## Mixed-signal transients (item 665)
+
+Call `MixedSignalCoSimulator::run` with a circuit, stop time and maximum
+analog step. Times are integer femtoseconds. Specify a positive supply and
+one initial voltage per analog node, starting with ground at index zero.
+Use simple ASCII identifiers for digital nets. Stimuli with different driver
+numbers can share a net. A batch of simultaneous changes resolves before
+any gate reads its inputs. Zero-delay outputs arrive in the next delta
+cycle. The simulator rejects ambiguous updates to one driver and stops on
+a delta, event, sample or solver limit.
+
+The input bridge holds the last binary value between thresholds, or drives
+X there if hysteresis is disabled. A slow edge drives X on the first tick
+past the configured time limit. The `slow_edge` fault warns of potential
+metastability and input shoot-through. Output pins use a linear voltage ramp and
+a state-dependent series resistance. X drives the midpoint of the rails
+with the mean on-resistance. Z leaves the specified leakage resistance to
+the low rail. A released open-drain net at the end of a run needs a path
+through resistors or inductors to a positive bias or a high driver.
+
+The sparse MNA solve uses variable-step BDF2 with backward Euler restarts.
+The device models cover RLC branches, resistive supplies, Shockley diodes
+and square-law MOS channels without body effects. The solver stops at
+digital events, ramp ends and input deadlines. If a trial ends in another
+threshold region, bisection locates the first changed tick using the same
+accepted history. Choose a step short enough to resolve excursions that
+could start and finish within one step.
+
+VCD records every digital delta in order. JSON includes the settled node
+voltages at each accepted time and the timing and electrical faults.
+The optional ngspice deck replays pin voltage and conductance as PWL
+sources and adds XSPICE threshold monitors. This independently checks the
+analog response to the recorded switching sequence. The native loop owns
+the feedback decisions. The library launches no external process.
 
 ## Compare two transient runs (item 635)
 
