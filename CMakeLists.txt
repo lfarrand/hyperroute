@@ -107,6 +107,7 @@ add_library(kr_core STATIC
   src/diff_pair_router.cpp
   src/diff_pair_concentric.cpp
   src/diff_pair_inspector.cpp
+  src/antenna_detuning.cpp
   src/antenna_feed_audit.cpp
   src/antenna_intent.cpp
   src/antenna_placement.cpp
@@ -1124,6 +1125,7 @@ if(KR_BUILD_TESTS)
     set_tests_properties(python_wire_antenna_nec2 PROPERTIES
                          ENVIRONMENT "KR_WIRE_ANTENNA=$<TARGET_FILE:kr_wire_antenna>")
   endif()
+  target_sources(kr_tests PRIVATE tests/test_antenna_detuning.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
