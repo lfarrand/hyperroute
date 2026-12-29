@@ -163,6 +163,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `protection_audit` | `include/kr/protection_audit.hpp`, `src/protection_audit.cpp` and `src/copper_graph.hpp` check for paths around a series protection switch (item 203). The module builds one contact graph from the pads, tracks, arcs, vias, zone fills and copper graphics of a native board. It adds the part paths from the `protection_checks` plan array. Each contact is certain or possible, so missing data gives `unassessed`. The board audit writes the results to the JSON and HTML reports. |
 | `rigid_flex_audit` | `include/kr/rigid_flex_audit.hpp` and `src/rigid_flex_audit.cpp` read versions 1 and 2 of the rigid-flex sidecar and check stackup layers, bend copper, transition anchors, stiffener margins and coverlay openings (item 514). |
 | `rigid_flex_folds` | `include/kr/rigid_flex_folds.hpp` and `src/rigid_flex_folds.cpp` check ordered folds (item 612). They share the closed convex solid checks in `src/mech_geometry.hpp` and `src/library_mech_audit.cpp` with the static STEP audit. |
+| `rigid_flex_fold` | `include/kr/rigid_flex_fold.hpp` and `src/rigid_flex_fold.cpp` implement the headless bend editor, folded mesh preview and design checks (item 673). `tests/test_rigid_flex_fold.cpp` compares poses with the ordered audit. |
 | `ground_join_audit` | `include/kr/ground_join_audit.hpp` and `src/ground_join_audit.cpp` check where separate ground nets join (item 344). The module reuses the physical copper contact graph and path search in `src/copper_graph.hpp` from item 203. It detects net ties, fitted low-impedance parts below the stated limit, mounting holes that connect a shield, and direct copper shorts across the base assembly and each board variant. With a `ground_joins` plan entry, it reports missing joins (`ground_join.missing`), extra or unpermitted joins (`ground_join.extra`) and unassessed cases (`ground_join.unassessed`). Without a plan entry, it lists the joins and gives no verdict. For each signal between two ground nets, it reports the distance to the nearest join. |
 | `diff_pair_tuner` | Deterministic local differential-pair skew tuner (`include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`; plan item 60): leaves in-budget pairs untouched, evaluates local sparse excursions, broad trombones, and dense/remote controls against exact copper clearance, area, impedance, uncertainty, and Step D4-calibrated EM-effective skew and mode-conversion heuristics outside A*, and preserves tuned spans through native cleanup via `(locked yes)` and board metadata. |
 | `current_sizing` | Per-layer copper-weight and IPC-2152 steady-state ampacity estimator (`include/kr/current_sizing.hpp`, `src/current_sizing.cpp`; plan item 17 / Step W2): resolves layer copper thickness from `KiCadStackup` with explicit fallback flagging, evaluates the conservative IPC-2152 Universal Chart model and the item 17 empirical fit with resistive loss (`I²ρ/(w·t)`) and SES tick-ceiling width floors, and estimates via-barrel, thermal-spoke, pour-neck ampacity and plane-vs-trace preference. |
@@ -1150,6 +1151,52 @@ round usable kits down. Scrap is unused laminate area per sheet including
 rails. Setup is paid once. Cutting cost uses full score lengths or perimeter
 less the retained bridges. `json` records the baseline and frontier with
 zero-based sheet and design indices. `svg` draws a checked layout.
+
+## Interactive rigid-flex bends (item 673)
+
+Give `RigidFlexFoldEngine` a flat `FoldBoard` and an ordered array of `FoldBend`
+records. All dimensions, including the planar points and copper shapes, are in
+millimetres. Use unique identifiers made of ASCII letters, digits, dots, hyphens
+or underscores. Supply one strictly convex outline per rigid island and flex
+bridge. The outlines must have disjoint interiors. A bridge shares an edge with
+each of its two islands. The named root and directed links form one tree.
+Supply each component box in flat coordinates with its mounting island, and
+each stiffener with its bridge, island, material and Z range.
+
+Copy `bends()`, move the line origin, edit its radius, direction, signed angle
+or fraction, or reorder the array. Pass the result to `edit()` once per gesture.
+Undo and redo restore the ordered records together. `save()` writes versioned
+hinge records at round-trip precision. `reload()` validates them against the
+same flat board and topology before committing an edit. Fabrication geometry
+is never rewritten.
+
+The axis and positive rotation follow item 612. Supply the neutral height
+relative to the stackup midplane, including asymmetric copper and coverlay.
+At each fraction the arc consumes radius times absolute current angle in
+radians. `map()` bends each point up to that length, then applies the exit
+tangent and the rigid transforms of its ancestors. `preview()` and `sequence()`
+share this calculation. The latter starts flat and applies the edited fractions
+in order. Meshes split at tangent lines and at most every five degrees on the
+arc. OBJ uses one-based faces, vertex RGB and copper lines. JSON uses local
+zero-based triangles and ordered vertices for copper paths.
+
+Rigid islands, mounted boxes and planar stiffeners on different islands use
+bounding boxes followed by the same signed solid clearance test as item 612,
+with triangular faces. Enclosure planes also check the extrema of
+the curved skins between mesh vertices.
+The result includes the closest pair and every contact at or below the selected
+gap. Flexible skins are excluded from solid pairs. Use item 612 for swept
+intervals between poses. Invalid geometry or membership, an arc that cannot
+fit, a deforming stiffener or an unresolved solid raises `std::invalid_argument`.
+Withhold the preview on these errors.
+
+`audit()` checks the full designed arc even when the slider is flat. The
+IPC-2223E bend profile uses 10 times flex thickness for one or two static
+layers, 20 for more static layers and 100 for dynamic flex. It checks vias,
+surface pads, component footprints, sharp trace turns, a 15 degree tolerance
+from perpendicular, overlapping parallel runs on opposite layers and 0.5 mm
+of stiffener overlap past the transition. Review findings before fabrication.
+These checks cover the supplied design features and do not predict fatigue life.
 
 ## Production panel and assembly files (item 619)
 
