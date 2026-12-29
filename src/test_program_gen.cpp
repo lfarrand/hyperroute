@@ -8,6 +8,7 @@
 #include "test_fixture.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -44,7 +45,8 @@ void validate(const TestProgramProfile& p, const std::set<std::string>& nets) {
                      p.shaft_radius_um, p.continuity_max_ohm, p.isolation_min_ohm})
         if (!std::isfinite(v) || v <= 0) throw std::invalid_argument("Invalid probe or electrical limit");
     if (!std::isfinite(p.edge_um) || p.edge_um < 0 || !std::isfinite(p.adjacency_um) || p.adjacency_um < 0 ||
-        p.cone_half_angle_deg >= 90 || p.tip_radius_um > p.shaft_radius_um || p.channels > 4)
+        p.cone_half_angle_deg >= 90 || p.tip_radius_um > p.shaft_radius_um ||
+        p.pitch_um < 2 * p.shaft_radius_um || (p.method == ProbeMethod::FlyingProbe && p.channels > 4))
         throw std::invalid_argument("Invalid fixture geometry or channel count");
     for (const auto& [side, boxes] : p.keepouts_um)
         for (const auto& b : boxes)
@@ -58,7 +60,8 @@ void validate(const TestProgramProfile& p, const std::set<std::string>& nets) {
     for (const auto& r : p.rails) {
         if (!nets.contains(r.supply) || !nets.contains(r.return_net) || r.supply == r.return_net ||
             !supplies.insert(r.supply).second || !std::isfinite(r.min_ohm) || r.min_ohm <= 0 ||
-            !std::isfinite(r.nominal_v) || r.nominal_v == 0 || !(r.tolerance_pct >= 0 && r.tolerance_pct < 100))
+            r.nominal_v == 0 || !(r.tolerance_pct >= 0 && r.tolerance_pct < 100) ||
+            !std::isfinite(r.nominal_v * (1 + r.tolerance_pct / 100)))
             throw std::invalid_argument("Unknown or invalid rail " + r.supply);
     }
     for (const auto& name : p.energized_nodes)
@@ -102,8 +105,8 @@ void audit(const KiCadPcb& pcb, const TestProgramProfile& p, ElectricalTestProgr
         }
         const auto h = heights.parts.at(i).mm;
         if (!h) out.warnings.push_back("Assumed shaft clearance " + fp.reference);
-        bodies.push_back({fp.layer, shape, h ? std::min(p.shaft_radius_um, p.tip_radius_um + *h * 1000 * slope)
-                                            : p.shaft_radius_um});
+        const auto radius = h ? std::min(p.shaft_radius_um, p.tip_radius_um + *h * 1000 * slope) : p.shaft_radius_um;
+        bodies.push_back({part.side == PlacementSide::Front ? "F.Cu" : "B.Cu", shape, radius});
     }
     const auto check = [&](const TestContact& t, double drill) -> std::string {
         if (p.do_not_probe.contains(t.net) || p.unavailable_sites.contains(t.site)) return "unavailable";
@@ -180,6 +183,10 @@ void audit(const KiCadPcb& pcb, const TestProgramProfile& p, ElectricalTestProgr
                 v.drill_um, margin(&pcb.root.items.at(v.top_level_index), "solder_mask_margin", global));
         }
     }
+    std::map<std::string, std::string> site_nets;
+    for (const auto& t : out.contacts)
+        if (site_nets.emplace(t.site, t.net).first->second != t.net)
+            throw std::invalid_argument("Ambiguous contact " + t.site);
     std::sort(out.contacts.begin(), out.contacts.end(), [](const auto& a, const auto& b) {
         return std::tie(a.net, a.side, a.kind, a.site, a.position_um.x, a.position_um.y) <
                std::tie(b.net, b.side, b.kind, b.site, b.position_um.x, b.position_um.y);
@@ -212,6 +219,10 @@ Sites primary(const Contacts& c, double pitch, const std::string& side) {
     std::set<std::string> seen;
     Sites pins;
     for (const auto& [seed, sites] : choices) {
+        if (!conflicts.contains(seed)) {
+            pins.push_back(sites.front());
+            continue;
+        }
         if (!seen.insert(seed).second) continue;
         Names group{seed};
         for (std::size_t i = 0; i < group.size(); ++i)
@@ -314,7 +325,8 @@ std::set<TestNetPair> neighbors(const KiCadPcb& pcb, const TestProgramProfile& p
     for (const auto& arc : pcb.arcs)
         for (const auto& t : arc.chords(true)) track(t);
     for (const auto& zone : pcb.zones)
-        for (const auto& fill : zone.filled_polygons) add(zone.net_name, fill.layer, Shape::polygon(fill.pts_um));
+        for (const auto& fill : zone.filled_polygons)
+            add(fill.net_name.empty() ? zone.net_name : fill.net_name, fill.layer, Shape::polygon(fill.pts_um));
 
     std::set<TestNetPair> pairs;
     for (auto& [layer, objects] : layers) {
@@ -453,6 +465,7 @@ double tolerance(const KiCadPcb& pcb, const KiCadFootprint& fp, const TestProgra
         if (prop->size() >= 3 && prop->atom_at(1) == "Tolerance") text = prop->atom_at(2);
     const auto end = text.find('%');
     if (end == std::string::npos) return fp.reference.front() == 'R' ? 5 : 10;
+    if (!end) throw std::invalid_argument("Missing tolerance on " + fp.reference);
     const auto start = text.find_last_not_of("0123456789.", end - 1) + 1;
     double pct = 0;
     const auto result = std::from_chars(text.data() + start, text.data() + end, pct);
@@ -505,8 +518,17 @@ void components(const KiCadPcb& pcb, const Scheduler& scheduler) {
         if (type == 'D') {
             const auto& a = first.pads[0];
             const auto& b = first.pads[1];
-            const bool forward = a.pin_function == "A" || b.pin_function == "K" ||
-                (a.pin_function.empty() && b.pin_function.empty() && a.pad_number == "2");
+            bool forward = a.pin_function == "A" || b.pin_function == "K";
+            const bool reverse = b.pin_function == "A" || a.pin_function == "K";
+            if (!forward && !reverse && a.pin_function.empty() && b.pin_function.empty() &&
+                ordered(a.pad_number, b.pad_number) == TestNetPair{"1", "2"}) {
+                forward = a.pad_number == "2";
+                out.warnings.push_back("Assumed cathode on pin 1 of " + first.reference);
+            } else if (forward == reverse) {
+                s.reason = "unknown_polarity";
+            }
+            if (!p.diode_drop_v.contains(first.reference))
+                out.warnings.push_back("Assumed 0.7 V forward drop on " + first.reference);
             s.from = forward ? a.net_name : b.net_name;
             s.to = forward ? b.net_name : a.net_name;
         }
@@ -535,11 +557,10 @@ void components(const KiCadPcb& pcb, const Scheduler& scheduler) {
             s.maximum = parallel(high);
             if (!std::isfinite(*s.nominal) || !std::isfinite(*s.minimum) || !std::isfinite(*s.maximum))
                 throw std::invalid_argument("Nonfinite component limits");
-            if (scheduler.connect(s)) {
+            if (scheduler.connect(s) && !shunt(graph, s).empty()) {
                 s.connections.clear();
-                for (unsigned count = 0; count <= 2; ++count)
-                    if (guard(graph, scheduler, s, count)) break;
-                if (s.connections.empty()) s.reason = "unguardable_shunt";
+                if (!guard(graph, scheduler, s, 1) && !guard(graph, scheduler, s, 2))
+                    s.reason = "unguardable_shunt";
             }
         }
         for (const auto& ref : s.references)
@@ -589,7 +610,9 @@ ElectricalTestProgram ElectricalTestProgramGenerator::generate(const KiCadPcb& p
         scheduler.connect(s);
     }
     components(pcb, scheduler);
-    bool blocked = false;
+    bool blocked = std::any_of(out.steps.begin(), out.steps.end(), [](const auto& s) {
+        return (s.operation == "isolation" || s.operation == "continuity") && !s.reason.empty();
+    });
     for (const auto& rail : p.rails) {
         auto& s = out.steps.emplace_back();
         s.operation = "pre_power";
@@ -606,7 +629,7 @@ ElectricalTestProgram ElectricalTestProgramGenerator::generate(const KiCadPcb& p
         s.to = rail.return_net;
         s.unit = "V";
         s.nominal = rail.nominal_v;
-        const auto delta = std::abs(rail.nominal_v) * rail.tolerance_pct / 100;
+        const auto delta = std::abs(rail.nominal_v) * (rail.tolerance_pct / 100);
         s.minimum = rail.nominal_v - delta;
         s.maximum = rail.nominal_v + delta;
         if (blocked) s.reason = "pre_power_incomplete";
@@ -626,7 +649,8 @@ TestReplay ElectricalTestProgramGenerator::replay(const ElectricalTestProgram& p
         const auto& s = program.steps[i];
         if (!s.reason.empty()) {
             result.unscheduled.push_back(i);
-            if (s.operation == "pre_power") result.power_blocked = true;
+            if (s.operation == "pre_power" || s.operation == "continuity" || s.operation == "isolation")
+                result.power_blocked = true;
             continue;
         }
         if (s.operation == "voltage" && result.power_blocked) {
@@ -641,8 +665,12 @@ TestReplay ElectricalTestProgramGenerator::replay(const ElectricalTestProgram& p
         for (std::size_t j = 0; j < queue.size(); ++j)
             for (const auto& n : bridges[queue[j]])
                 if (reached.insert(n).second) queue.push_back(n);
-        const bool connected = reached.contains(b.net) && !faults.open_sites.contains(a.site) &&
-                               !faults.open_sites.contains(b.site);
+        const bool lifted = faults.open_sites.contains(a.site) || faults.open_sites.contains(b.site);
+        const bool connected = reached.contains(b.net) && !lifted;
+        if (s.operation == "pre_power" && lifted) {
+            result.power_blocked = true;
+            result.unscheduled.push_back(i);
+        }
         if (s.operation == "continuity") {
             if (!connected) result.opens.push_back(i);
         } else if (connected) {

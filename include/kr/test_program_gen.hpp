@@ -20,9 +20,13 @@ using TestNetPair = std::pair<std::string, std::string>;
 
 struct TestRail {
     std::string supply, return_net;
-    double min_ohm, nominal_v, tolerance_pct;
+    double min_ohm = 0, nominal_v = 0, tolerance_pct = 0;
 };
 
+// Coordinates and clearances are in board micrometres (Y down). Diameter
+// measures the exposed outer land. Pitch applies on each face separately.
+// Limit assumptions for review: 5% R, 10% C/L/D, 0.7 V forward drop. A
+// profile override takes precedence over a percentage on the footprint.
 struct TestProgramProfile {
     ProbeMethod method = ProbeMethod::ICT;
     double diameter_um = 800, pitch_um = 1270, edge_um = 1000;
@@ -45,8 +49,8 @@ struct TestProgramProfile {
 struct TestContact {
     std::string net, site, side;
     Vec2 position_um;
-    double diameter_um;
-    ContactKind kind;
+    double diameter_um = 0;
+    ContactKind kind = ContactKind::TestPad;
     std::string rejection;  // Empty for an available contact.
     std::size_t pin = 0;    // One-based for a fixed fixture.
 };
@@ -71,7 +75,9 @@ struct ElectricalTestProgram {
     std::vector<ElectricalTestStep> steps;
     std::map<std::string, std::string> component_status;
     std::vector<std::string> inaccessible, warnings;
-    std::size_t nets = 0, fixture_pins = 0, pins_50_mil = 0, pins_75_mil = 0, pins_100_mil = 0;
+    std::size_t nets = 0, fixture_pins = 0;
+    // Largest standard spring-pin pitch that fits each pin's nearest neighbor.
+    std::size_t pins_50_mil = 0, pins_75_mil = 0, pins_100_mil = 0;
     bool dual_sided = false;
     double nodal_pct = 0, component_pct = 0;  // Component numerator includes full tests only.
     std::string json() const;

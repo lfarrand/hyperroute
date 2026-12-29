@@ -194,4 +194,153 @@ TEST_CASE("Lumped limits and coverage count individual fitted references", "[tes
     p.energized_nodes.insert("A");
     CHECK_THROWS_AS(Generator::generate(pcb, p), std::invalid_argument);
 }
+
+TEST_CASE("Passive coupon replay and a removed pin retain unscheduled pairs", "[test_program_gen]") {
+    const auto pcb = coupon(points(6) + point(7, 1, 34) + point(8, 1, 38) + part("R1", "1k", 1, 2), 6);
+    TestProgramProfile p;
+    p.continuity_pairs.emplace_back("TP7.1", "TP8.1");
+    p.isolation_pairs.emplace_back("A", "B");
+    p.rails.push_back({"VDD", "GND", 20, 5, 5});
+    const auto plan = Generator::generate(pcb, p);
+    const auto clean = Generator::replay(plan, {});
+    CHECK(clean.opens.empty());
+    CHECK(clean.shorts.empty());
+    CHECK_FALSE(clean.power_blocked);
+    CHECK(clean.unscheduled.empty());
+    const auto replay = Generator::replay(plan, {{"TP7.1"}, {{"B", "A"}}});
+    REQUIRE(replay.opens.size() == 2);
+    REQUIRE(replay.shorts.size() == 1);
+    CHECK(plan.steps[replay.shorts.front()].operation == "isolation");
+    CHECK(replay.power_blocked);
+    REQUIRE(replay.unscheduled.size() == 1);
+    CHECK(plan.steps[replay.unscheduled.front()].operation == "voltage");
+    const auto lifted = Generator::replay(plan, {{"TP5.1"}, {}});
+    CHECK(lifted.power_blocked);
+    CHECK(lifted.unscheduled.size() == 2);
+    p.unavailable_sites.insert("TP7.1");
+    const auto changed = Generator::generate(pcb, p);
+    CHECK(changed.fixture_pins + 1 == plan.fixture_pins);
+    const auto missing = Generator::replay(changed, {});
+    REQUIRE(missing.unscheduled.size() == 2);
+    CHECK(missing.power_blocked);
+    const auto& s = changed.steps[missing.unscheduled.front()];
+    CHECK(s.from_site == "TP7.1");
+    CHECK(s.to_site == "TP8.1");
+    CHECK(s.reason == "fixture_change");
+    CHECK(s.connections.empty());
+    CHECK(changed.csv().find("fixture_change") != std::string::npos);
+}
+
+TEST_CASE("Flying heads can move between pairs but cannot collide", "[test_program_gen]") {
+    auto p = TestProgramProfile::flying_probe();
+    const auto close = coupon(point(1, 1, 5, "B", 0.4) + point(2, 2, 5.55, "B", 0.4), 2);
+    const auto fail = Generator::generate(close, p);
+    CHECK(fail.nodal_pct == 100);
+    CHECK(fail.fixture_pins == 0);
+    CHECK(step(fail, "isolation").reason == "fixture_change");
+    const auto spare = coupon(point(1, 1, 5, "B", 0.4) + point(2, 2, 5.55, "B", 0.4) +
+                              point(3, 1, 9), 2);
+    const auto plan = Generator::generate(spare, p);
+    const auto& s = step(plan, "isolation");
+    REQUIRE(s.connections.size() == 2);
+    CHECK(plan.contacts.at(s.connections[0].contact).site == "TP3.1");
+    p.channels = 1;
+    const auto limited = Generator::generate(spare, p);
+    CHECK(step(limited, "isolation").reason == "insufficient_channels");
+}
+
+TEST_CASE("Same-layer copper adjacency includes routed spans and excludes distant nets", "[test_program_gen]") {
+    auto pcb = coupon(points(6) + R"(
+        (segment (start 10 30) (end 30 30) (width 0.2) (layer F.Cu) (net 1))
+        (segment (start 10 30.7) (end 30 30.7) (width 0.2) (layer F.Cu) (net 2))
+        (segment (start 10 30) (end 30 30) (width 0.2) (layer B.Cu) (net 3))
+        (arc (start 40 30) (mid 41 31) (end 42 30) (width 0.2) (layer F.Cu) (net 4)))", 6);
+    auto& fill = pcb.zones.emplace_back().filled_polygons.emplace_back();
+    fill.net_name = "C";
+    fill.layer = "F.Cu";
+    fill.pts_um = {{40000, 31300}, {42000, 31300}, {41000, 32600}};
+    const auto plan = Generator::generate(pcb);
+    std::set<TestNetPair> pairs;
+    for (const auto& s : plan.steps)
+        if (s.operation == "isolation") pairs.emplace(s.from, s.to);
+    CHECK(pairs.contains({"A", "B"}));
+    CHECK(pairs.contains({"C", "D"}));
+    CHECK(pairs.contains({"GND", "VDD"}));
+    CHECK(pairs == std::set<TestNetPair>{{"A", "B"}, {"C", "D"}, {"GND", "VDD"}});
+}
+
+TEST_CASE("Guard paths can route around a missing intermediate contact", "[test_program_gen]") {
+    const auto pcb = coupon(points(4) + part("R1", "100", 1, 2) + part("R2", "300", 2, 1) +
+                            part("R3", "1k", 1, 3) + part("R4", "1k", 3, 4) + part("R5", "1k", 4, 2));
+    TestProgramProfile p;
+    p.do_not_probe.insert("C");
+    const auto plan = Generator::generate(pcb, p);
+    const auto& s = step(plan, "resistance", "R1");
+    CHECK(s.guard_nets == std::vector<std::string>{"D"});
+    CHECK_THAT(s.nominal.value(), WithinRel(75.0, 1e-12));
+    CHECK_THAT(s.minimum.value(), WithinRel(71.25, 1e-12));
+    CHECK_THAT(s.maximum.value(), WithinRel(78.75, 1e-12));
+    const auto mixed = Generator::generate(coupon(points(4) + part("C1", "1uF", 1, 2) +
+         part("R1", "1k", 1, 2) + part("L1", "unknown", 3, 4)));
+    CHECK(mixed.component_status.at("R1") == "unguardable_parallel");
+    CHECK(mixed.component_status.at("L1") == "unknown_value");
+    CHECK(mixed.component_pct == 0);
+}
+
+TEST_CASE("Invalid profile and unknown power or contact names fail closed", "[test_program_gen]") {
+    const auto board = coupon(points(2), 2);
+    TestProgramProfile p;
+    p.rails.push_back({"Unknown", "B", 100, 1, 5});
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.pitch_um = 0;
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.cone_half_angle_deg = 90;
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.keepouts_um["bad"].push_back({0, 0, 1, 1});
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.isolation_pairs.emplace_back("A", "missing");
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.continuity_pairs.emplace_back("TP1.1", "TP2.1");
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.tolerance_pct["R1"] = -1;
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    p = {};
+    p.diode_drop_v["D1"] = 0;
+    CHECK_THROWS_AS(Generator::generate(board, p), std::invalid_argument);
+    CHECK_THROWS_AS(Generator::generate(coupon(part("R1", "1k 100%", 1, 2))), std::invalid_argument);
+}
+
+TEST_CASE("Diode polarity needs a known pin convention", "[test_program_gen]") {
+    auto pcb = coupon(points(2) + part("D1", "signal", 1, 2), 2);
+    auto& pads = pcb.footprints.back().pads;
+    pads[0].pin_function = "A";
+    pads[1].pin_function = "K";
+    const auto known = Generator::generate(pcb);
+    CHECK(step(known, "diode_forward").from == "A");
+    CHECK(step(known, "diode_forward").nominal == 0.7);
+    pads[1].pin_function = "A";
+    const auto ambiguous = Generator::generate(pcb);
+    CHECK(step(ambiguous, "diode_forward").reason == "unknown_polarity");
+    CHECK(ambiguous.component_pct == 0);
+}
+
+TEST_CASE("Native board program is reproducible on both fixture types", "[test_program_gen]") {
+    const auto pcb = read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/bench/corpus/krt/cap_chain.kicad_pcb");
+    for (auto p : {TestProgramProfile{}, TestProgramProfile::flying_probe()}) {
+        p.isolation_pairs.emplace_back("DPA_P", "DPA_N");
+        const auto program = Generator::generate(pcb, p);
+        CHECK(program.nets == 4);
+        CHECK(program.nodal_pct == 100);
+        CHECK(step(program, "isolation").connections.size() == 2);
+        CHECK(program.json() == Generator::generate(pcb, p).json());
+        CHECK(program.csv() == Generator::generate(pcb, p).csv());
+    }
+}
+
 }  // namespace
