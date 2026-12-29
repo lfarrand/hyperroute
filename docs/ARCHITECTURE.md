@@ -110,6 +110,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. Both engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
 | `sparse_lu` | Portable CPU solver for linear SPICE circuits (item 572, `src/sparse_lu.hpp`, `src/sparse_lu.cpp`). Above 1,024 unknowns, the native solver uses compressed sparse columns and real or complex FP64 factors. Each circuit keeps its column order until the pattern changes and its factors until a coefficient changes. The solver checks each solution against the original equations and uses the ordinary transpose for noise. The limits are 250,000 rows with ground, 4 million distinct stamp positions and 4 million additional factor entries. The reports give peak nonzero and fill counts and totals for analyses, factorizations, solves and retries. |
 | `sparse_sweep_diag` | Offline sparse circuit diagnostics (item 590, `include/kr/sparse_sweep_diag.hpp`, `src/sparse_sweep_diag.cpp`, `tests/test_sparse_sweep_diag.cpp`). See [Sparse circuit sweeps](#sparse-circuit-sweeps). |
+| `sparse_solver_dispatch` | Offline sparse LU selection (item 636, `src/sparse_solver_dispatch.hpp`, `src/sparse_solver_dispatch.cpp`). The [complete job comparison](#sparse-job-comparison) checks the dimension, requested reuse and estimated fill before a trial. |
 | `sparse_lu_accelerate` | Optional comparison for item 573 (`src/sparse_lu_accelerate.hpp`, `src/sparse_lu_accelerate.cpp`). `KR_SPICE_ACCELERATE` defaults to `OFF`. The trial requires the macOS 15.5 SDK and runtime for LU with threshold partial pivots. It accepts the library order, AMD or METIS. MT-METIS and both Hungarian options require 26.0. The combined Hungarian option repeats symbolic analysis for each change of coefficients. The report gives phase times and peak minimum factor and workspace sizes in bytes. The fill count is unavailable. The comparison checks each column against the original equations and discards all trial data on failure. It always returns the portable solution. The normal simulator uses only the portable solver for sparse circuits. The [Apple comparison tests](../bench/sweeps/2026-12-29_item573-apple-accelerate/README.md) run the same sample loop with independent transient histories and check the probe assertions. No timing enters a simulator report or selects a solver. |
 | `ibis` | Local IBIS models (`src/ibis.hpp`, `src/ibis.cpp`, item 480). The reader checks each pin and corner. The native transient solver adds the package and die capacitance at each selected PEX port. It solves the piecewise linear I/V equations at each step and checks the residual with the actual currents. |
 | `routing_plan` | Declarative versioned JSON routing plan schema and headless multi-stage pipeline orchestrator (`include/kr/routing_plan.hpp`, `src/routing_plan.cpp`; plan item 72): strict RFC 8259 JSON parser with unknown-key rejection, canonical deterministic serializer, step-level improvement gate with automatic pre-stage `RouteResult` rollback, single consolidated verdict/JSON report, and built-in/injectable stage adapters. |
@@ -353,6 +354,42 @@ One complex FP64 response per changed row requires 268,632,064 bytes.
 The extracted circuit changed 802 of 1,205 rows on the first step and zero rows on the next 1,999 steps.
 These counts give little reason to try a low-rank update on these two sweeps.
 The row count only bounds the rank. A single resistor change affected two rows in the reference circuit and merits a separate trial.
+
+### Sparse job comparison
+
+`detail::compare_sparse_job` in `src/sparse_sweep_diag.cpp` compares a complete
+linear circuit job with the portable sparse solver. It uses the same parse,
+grid, assembly, measurement and report code in `src/spice_sim.cpp` for each
+solver. Each trial starts with its own history. Both solvers check the
+original equations. A transient trial must also pass
+`transient_equivalence_check` on all samples, including any requested
+threshold windows. The caller always receives the portable result.
+
+The four policies are portable, fixed candidate, dimension only and structure
+with reuse. The last policy starts with 128 rows, a fill ratio of 2 and one
+additional right side. These are experimental settings. Set each threshold
+to zero to disable that check. Use the requested grid to count repeated
+right sides in a DC sweep or full steps after the first transient step.
+Exclude the initial operating point and a short final step. If a required
+fact is missing, record `unknown` and use the portable result.
+
+Check the dimension before symbolic analysis. For each new pattern, the
+symbolic estimate counts the diagonal once and both sides of the filled
+symmetric pattern. It visits columns in index order, defers columns with
+more than 32 entries and visits ground last. A walk up the elimination tree
+counts each earlier neighbor once per row. Stop at four million additional
+entries. Divide the estimate by the original nonzero count before numeric
+factorization. The estimate excludes numerical pivot changes. The trial also
+checks the local minimum factor and workspace sizes against the byte budget
+(256 MiB by default). Combined scaling and ordering cannot supply this
+checkpoint and is unavailable to a gated trial.
+
+The [offline experiment](../bench/sweeps/2026-12-29_item636-supernodal-gate/README.md)
+records input bytes, parts, assemblies, right sides, symbolic probes,
+analyses, factorizations, solves, checks and output samples. It stores
+estimated value bytes separately from actual portable fill. Native storage
+sizes and phase times go in a separate local record. Neither elapsed time
+nor an observed factor reuse count selects a backend.
 
 ## Private worker protocol
 

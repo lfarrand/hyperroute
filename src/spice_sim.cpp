@@ -3,10 +3,8 @@
 #include "kr/spice_sim.hpp"
 #include "ibis.hpp"
 #include "sparse_lu.hpp"
-#ifdef KR_SPICE_ACCELERATE
 #include "sparse_lu_accelerate.hpp"
 #include <chrono>
-#endif
 
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
@@ -754,17 +752,18 @@ void native_steps(const Circuit& c, SpiceResult& result, auto solve) {
 }
 
 template<class T>
-void sparse_steps(const Circuit& c, SpiceResult& result, auto solve) {
+void sparse_steps(const Circuit& c, SpiceResult& result, auto solve, detail::CircuitTrial* trial = nullptr) {
     SparseCircuit<T> circuit;
     native_steps(c, result, [&](Complex s, bool restamp, Vector& b, const Vector&, double, std::size_t i) {
+        if (trial) trial->assemble(restamp);
         return circuit.solve(c, s, restamp, b, i, solve);
     });
 }
 
 template<class T>
-SpiceSparseStats portable_steps(const Circuit& c, SpiceResult& result) {
+SpiceSparseStats portable_steps(const Circuit& c, SpiceResult& result, detail::CircuitTrial* trial = nullptr) {
     SpiceSparseLU<T> lu;
-    sparse_steps<T>(c, result, [&](const auto&... args) { return lu.solve(args...); });
+    sparse_steps<T>(c, result, [&](const auto&... args) { return lu.solve(args...); }, trial);
     return lu.stats();
 }
 
@@ -1392,44 +1391,59 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     result.json = json.str();
     result.html = html.str() + (result.passed ? "<strong>PASS</strong>\n" : "<strong>FAIL</strong>\n");
 }
+TransientRecord transient_record(const Circuit& c, std::string_view deck, const SpiceOptions& options,
+                                 const std::vector<SpiceProbe>& probes, std::vector<double> axis,
+                                 const Stats& stats);
 }  // namespace
 
-#ifdef KR_SPICE_ACCELERATE
-detail::CircuitTrial detail::trial_spice_lu(std::string_view deck, const SpiceOptions& options,
-                                            const AccelerateOptions* accelerate) {
+void detail::run_spice_trial(CircuitTrial& trial, std::string_view deck, const SpiceOptions& options,
+                             const AccelerateOptions* accelerate) {
     using Clock = std::chrono::steady_clock;
+    const auto input = Clock::now();
     const auto c = compile(deck, options);
     require(options.engine == "native" && options.tune.empty() && c.buffers.empty() && !c.optional_analysis(),
             "Expected a linear native circuit");
-    CircuitTrial trial;
+    const auto setup = Clock::now();
+    trial.parse_seconds = std::chrono::duration<double>(setup-input).count();
+    trial.bytes = deck.size() + options.pex.size() + options.ibis.size();
     trial.rows = c.size;
+    trial.parts = c.parts.size();
     auto& wave = trial.wave;
     wave.axis = grid(c);
     for (const auto& node : c.probes) wave.probes.push_back({node, {}, {}});
     reserve_samples(wave, wave.axis.size());
+    trial.plan(c.mode, c.step, c.stop);
     auto run = [&]<class T>() {
         if (!accelerate) {
-            trial.portable = portable_steps<T>(c, wave);
+            trial.portable = portable_steps<T>(c, wave, &trial);
             return;
         }
-        with_accelerate<T>(*accelerate, trial.stats, [&](const StepSolver<T>& solve) {
+        auto config = *accelerate;
+        config.planned_reuse = trial.planned_reuse;
+        with_accelerate<T>(config, trial.stats, [&](const StepSolver<T>& solve) {
             sparse_steps<T>(c, wave, [&](const auto& a, auto rhs, auto sample, const auto& rows, bool transpose) {
                 return solve({a, std::move(rhs), sample, rows, transpose});
-            });
+            }, &trial);
         });
     };
     const auto start = Clock::now();
+    trial.setup_seconds = std::chrono::duration<double>(start-setup).count();
     if (c.mode == "ac" || c.mode == "noise") run.operator()<Complex>();
     else run.operator()<double>();
     trial.seconds = std::chrono::duration<double>(Clock::now()-start).count();
+    const auto output = Clock::now();
     for (auto& probe : wave.probes) measure(c, wave.axis, probe);
-    for (const auto& limit : c.limits) {
-        const double value = assertion_value(wave, limit);
-        wave.passed &= limit.low <= value && value <= limit.high;
-    }
-    return trial;
+    Stats stats;
+    stats.solver = accelerate ? "accelerate" : "sparse-lu";
+    stats.sparse = trial.portable;
+    stats.factors = accelerate ? trial.stats.factorizations : trial.portable.factorizations;
+    stats.worst = accelerate ? trial.stats.worst : trial.portable.worst;
+    stats.accepted = wave.axis.size();
+    reports(c, options, deck, stats, wave);
+    if (c.mode == "tran") trial.record = transient_record(c, deck, options, wave.probes, wave.axis, stats);
+    trial.output_samples = wave.axis.size()*wave.probes.size();
+    trial.output_seconds = std::chrono::duration<double>(Clock::now()-output).count();
 }
-#endif
 
 SpiceWaveform::SpiceWaveform(std::span<const double> x, std::span<const double> y, bool log_x)
     : axis(x), real(y), log_axis(log_x) {
@@ -1662,6 +1676,15 @@ TransientRecord simulate_transient_record(std::string_view deck, const SpiceOpti
     check_spice_options(options);
     const auto c = compile(deck, options);
     require(c.mode == "tran" && options.tune.empty(), "Specify a fixed transient experiment");
+    Stats stats;
+    auto raw = solve_samples(c, options, stats);
+    return transient_record(c, deck, options, raw.probes, std::move(raw.axis), stats);
+}
+
+namespace {
+TransientRecord transient_record(const Circuit& c, std::string_view deck, const SpiceOptions& options,
+                                 const std::vector<SpiceProbe>& probes, std::vector<double> axis,
+                                 const Stats& stats) {
     TransientRecord run;
     run.requested.insert(c.probes.begin(), c.probes.end());
     run.start_s = c.start;
@@ -1709,13 +1732,11 @@ TransientRecord simulate_transient_record(std::string_view deck, const SpiceOpti
     run.port_map = input_sha256(ports);
     run.stimulus = input_sha256(stimulus);
 
-    Stats stats;
-    auto raw = solve_samples(c, options, stats);
     run.version = stats.version;
     run.solver = stats.solver;
     run.accepted_points = stats.accepted;
-    run.time_s = std::move(raw.axis);
-    for (const auto& probe : raw.probes) {
+    run.time_s = std::move(axis);
+    for (const auto& probe : probes) {
         auto& values = run.volts[probe.node];
         values.reserve(probe.samples.size());
         for (auto v : probe.samples) {
@@ -1726,7 +1747,6 @@ TransientRecord simulate_transient_record(std::string_view deck, const SpiceOpti
     return run;
 }
 
-namespace {
 std::string invalid_record(const TransientRecord& r) {
     if (r.circuit.empty() || r.models.empty() || r.port_map.empty() || r.stimulus.empty() ||
         r.initial_state.empty() || r.start_procedure.empty() || r.engine.empty() ||

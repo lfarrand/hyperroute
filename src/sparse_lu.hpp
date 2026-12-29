@@ -16,7 +16,7 @@ struct SpiceSparseStats {
     std::size_t nonzeros{}, fill{}, analyses{}, factorizations{}, solves{}, retries{};
     double worst{};
     // Only the optional comparison build collects these. Never put them in a report.
-    double symbolic_seconds{}, numeric_seconds{}, solve_seconds{};
+    double symbolic_seconds{}, numeric_seconds{}, solve_seconds{}, verify_seconds{};
 };
 
 // Accumulate duplicate stamps in deck order. Store rows in ascending order

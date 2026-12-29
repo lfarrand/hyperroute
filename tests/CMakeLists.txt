@@ -286,6 +286,7 @@ add_executable(kr_tests
   test_spice_gpu.cpp
   test_sparse_lu.cpp
   test_sparse_sweep_diag.cpp
+  test_sparse_solver_dispatch.cpp
   test_sparse_lu_accelerate.cpp
   test_ibis.cpp
   test_canvas_focus_notes.cpp
@@ -373,11 +374,17 @@ if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE
       else()
         set(setting --unset=VECLIB_MAXIMUM_THREADS)
       endif()
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "${setting}" KR_ACCELERATE_REPORT=1 "${exe}" "[lu_parity]"
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "${setting}" KR_ACCELERATE_REPORT=1 "${exe}" "[lu_parity],[item636]"
                       OUTPUT_VARIABLE log RESULT_VARIABLE status)
       if(NOT status STREQUAL "0")
         message(FATAL_ERROR "${log}")
       endif()
+      # The native storage estimates and clocks are local to the process.
+      string(REGEX MATCHALL "SPARSE_JOB [^\n]*,\"local\":" decisions "${log}")
+      if(NOT decisions OR (DEFINED expected AND NOT decisions STREQUAL expected))
+        message(FATAL_ERROR "Sparse job records are missing or differ between processes")
+      endif()
+      set(expected "${decisions}")
       string(REGEX MATCHALL "LU trial[ 0-9]+" bits "${log}")
       if(NOT bits)
         message(STATUS "Accelerate sparse LU unavailable")

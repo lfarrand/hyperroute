@@ -2,8 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/sparse_sweep_diag.hpp"
 #include "sparse_lu.hpp"
+#include "sparse_lu_accelerate.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -534,3 +536,195 @@ std::string SparseSweepDiagnostics<T>::distribution() const {
 template class SparseSweepDiagnostics<double>;
 template class SparseSweepDiagnostics<std::complex<double>>;
 }  // namespace kr
+
+namespace kr::detail {
+namespace {
+using Clock = std::chrono::steady_clock;
+
+double elapsed(Clock::time_point start) {
+    return std::chrono::duration<double>(Clock::now()-start).count();
+}
+
+std::string_view rejection(AccelerateStatus status, const AccelerateStats& stats) {
+    switch (status) {
+    case AccelerateStatus::memory_limit: return "memory_limit";
+    case AccelerateStatus::gated: return stats.decision.reason;
+    case AccelerateStatus::unavailable: return "unavailable";
+    case AccelerateStatus::allocation: return "allocation";
+    case AccelerateStatus::factor: return "factor";
+    case AccelerateStatus::solve: return "solve";
+    case AccelerateStatus::nonfinite: return "nonfinite";
+    case AccelerateStatus::residual: return "residual";
+    case AccelerateStatus::mismatch: return "mismatch";
+    case AccelerateStatus::accepted: return "none";
+    }
+    return "unknown";
+}
+
+bool equivalent(const CircuitTrial& cpu, const CircuitTrial& trial,
+                const std::vector<TransientWindow>& windows) {
+    const auto& a = cpu.wave;
+    const auto& b = trial.wave;
+    if (a.passed != b.passed || a.axis != b.axis || a.probes.size() != b.probes.size()) return false;
+    for (std::size_t p = 0; p < a.probes.size(); ++p) {
+        const auto& x = a.probes[p];
+        const auto& y = b.probes[p];
+        if (x.node != y.node || x.samples.size() != y.samples.size()) return false;
+        for (std::size_t i = 0; i < x.samples.size(); ++i)
+            if (!(std::abs(x.samples[i]-y.samples[i]) <= 1e-9 + 1e-6*std::abs(x.samples[i]))) return false;
+    }
+    if (!cpu.record) return windows.empty();
+    const TransientLimits limits{{TransientDifference::solver}, .001, .005, windows};
+    return trial.record && transient_equivalence_check(*cpu.record, *trial.record, limits).verdict == "pass";
+}
+
+void counters(std::ostream& out, const CircuitTrial& t, bool reference) {
+    const auto& s = t.stats;
+    const auto& p = t.portable;
+    out << "{\"input_parse_bytes\":" << t.bytes << ",\"setup_parts\":" << t.parts
+        << ",\"stamp_assembly\":" << t.assemblies << ",\"rhs\":" << t.rhs_count
+        << ",\"probes\":" << s.probes << ",\"symbolic_estimates\":" << s.estimates
+        << ",\"symbolic\":" << (reference ? p.analyses : s.analyses)
+        << ",\"numeric\":" << (reference ? p.factorizations : s.factorizations)
+        << ",\"solve\":" << (reference ? p.solves : s.solves)
+        << ",\"verify\":" << (reference ? p.solves : s.verified)
+        << ",\"output_samples\":" << t.output_samples << ",\"actual_fill\":";
+    if (reference) out << p.fill;
+    else out << "null";
+    out << '}';
+}
+
+// Residual sample-loop time includes excitation, CSC construction, packing
+// and probe collection. These observations never enter a dispatch decision.
+void local_times(std::ostream& out, const CircuitTrial& t, bool reference) {
+    if (!t.bytes) {
+        out << "null";
+        return;
+    }
+    const auto& s = t.stats;
+    const auto& p = t.portable;
+    const double symbolic = reference ? p.symbolic_seconds : s.symbolic_seconds;
+    const double numeric = reference ? p.numeric_seconds : s.numeric_seconds;
+    const double solve = reference ? p.solve_seconds : s.solve_seconds;
+    const double verify = reference ? p.verify_seconds : s.verify_seconds;
+#ifndef KR_SPICE_ACCELERATE
+    // Normal portable builds compile out LU phase clocks.
+    if (reference) {
+        out << "{\"input_parse\":" << t.parse_seconds << ",\"setup\":" << t.setup_seconds
+            << ",\"sample_loop\":" << t.seconds << ",\"output\":" << t.output_seconds
+            << ",\"dominant\":null,\"total\":" << t.total_seconds << '}';
+        return;
+    }
+#endif
+    const auto lu = symbolic + numeric + solve + s.probe_seconds;
+    const auto assembly = std::max(0., t.seconds - lu - verify);
+    const auto peak = std::max({t.parse_seconds, t.setup_seconds, assembly, lu, verify, t.output_seconds});
+    const auto phase = peak == t.parse_seconds ? "parse" : peak == t.setup_seconds ? "setup" :
+                       peak == assembly ? "stamp" : peak == lu ? "lu" : peak == verify ? "verify" : "output";
+    out << "{\"input_parse\":" << t.parse_seconds << ",\"setup\":" << t.setup_seconds
+        << ",\"stamp_assembly\":" << assembly << ",\"probe\":" << s.probe_seconds
+        << ",\"symbolic\":" << symbolic << ",\"numeric\":" << numeric << ",\"solve\":" << solve
+        << ",\"verify\":" << verify << ",\"output\":" << t.output_seconds
+        << ",\"dominant\":\"" << phase << "\",\"total\":" << t.total_seconds << '}';
+}
+}  // namespace
+
+void CircuitTrial::plan(std::string_view mode, double dt, double end) {
+    // The first transient solve is DC. A final short step has its own
+    // matrix. No future factor, pivot, value or observed reuse is read.
+    const auto intervals = wave.axis.size()-1;
+    if (mode == "dc") planned_reuse = intervals;
+    if (mode == "tran" && intervals > 1) {
+        const bool shortened = wave.axis.back() == end && end < static_cast<double>(intervals)*dt;
+        planned_reuse = intervals-1-static_cast<std::size_t>(shortened);
+    }
+}
+
+CircuitTrial trial_spice_lu(std::string_view deck, const SpiceOptions& options,
+                            const AccelerateOptions* accelerate) {
+    CircuitTrial t;
+    const auto start = Clock::now();
+    run_spice_trial(t, deck, options, accelerate);
+    t.total_seconds = elapsed(start);
+    return t;
+}
+
+SparseJob compare_sparse_job(std::string_view deck, SparsePolicy policy, SparseGate gate,
+                             const SpiceOptions& options, const std::vector<TransientWindow>& windows) {
+    SparseJob job;
+    CircuitTrial attempt;
+    const auto start = Clock::now();
+    if (policy == SparsePolicy::fixed || policy == SparsePolicy::portable) gate.min_n = 0;
+    if (policy != SparsePolicy::structure) {
+        gate.min_fill = 0;
+        gate.min_reuse = 0;
+    }
+    if (policy != SparsePolicy::portable) {
+        AccelerateOptions backend;
+        backend.gate = gate;
+        try {
+            run_spice_trial(attempt, deck, options, &backend);
+        } catch (AccelerateStatus status) {
+            job.fallback = rejection(status, attempt.stats);
+        } catch (const std::bad_alloc&) {
+            job.fallback = "allocation";
+        }
+        attempt.total_seconds = elapsed(start);
+        if (job.fallback != "none") {
+            attempt.seconds = std::max(0., attempt.total_seconds-attempt.parse_seconds-attempt.setup_seconds);
+            attempt.wave = {};
+            attempt.record.reset();
+        }
+        job.attempt_seconds = attempt.total_seconds;
+        job.candidate = attempt.stats;
+    }
+    // Always start a fresh portable job. Include it in the checked cost,
+    // even when the trial succeeded. Do not return any trial samples.
+    job.reference = trial_spice_lu(deck, options, nullptr);
+    const auto& cpu = job.reference;
+    if (policy != SparsePolicy::portable && job.fallback == "none") {
+        const auto verify = Clock::now();
+        if (!equivalent(cpu, attempt, windows)) job.fallback = "mismatch";
+        job.comparison_seconds = elapsed(verify);
+    }
+    job.total_seconds = elapsed(start);
+
+    constexpr std::array names{"portable", "fixed", "dimension", "structure"};
+    auto out = json();
+    const auto& d = attempt.stats.decision;
+    out << "{\"policy\":\"" << names.at(static_cast<std::size_t>(policy))
+        << "\",\"min_n\":" << gate.min_n << ",\"min_fill\":";
+    if (std::isfinite(gate.min_fill)) out << gate.min_fill;
+    else out << "null";
+    out << ",\"min_reuse\":" << gate.min_reuse << ",\"max_bytes\":" << gate.max_bytes
+        << ",\"n\":" << cpu.rows << ",\"nnz\":" << cpu.portable.nonzeros
+        << ",\"planned_reuse\":" << cpu.planned_reuse << ",\"gate\":\"" << d.reason
+        << "\",\"fallback\":\"" << job.fallback << "\",\"estimated_factor_elements\":";
+    if (d.elements) out << *d.elements;
+    else out << "null";
+    out << ",\"estimated_factor_bytes\":";
+    if (d.elements) out << *d.elements * attempt.stats.element_bytes;
+    else out << "null";
+    out << ",\"estimate_nnz\":" << d.nnz << ",\"fill_est\":";
+    if (d.elements) out << static_cast<double>(*d.elements)/static_cast<double>(d.nnz);
+    else out << "null";
+    out << ",\"reference\":";
+    counters(out, cpu, true);
+    out << ",\"attempt\":";
+    counters(out, attempt, false);
+    out << '}';
+    job.digest = out.str();
+
+    auto times = json();
+    times << "{\"slot\":\"in use\",\"native_factor_bytes\":" << attempt.stats.factor_bytes
+          << ",\"native_workspace_bytes\":" << attempt.stats.workspace_bytes
+          << ",\"seconds\":{\"reference\":";
+    local_times(times, cpu, true);
+    times << ",\"attempt\":";
+    local_times(times, attempt, false);
+    times << ",\"comparison\":" << job.comparison_seconds << ",\"checked_total\":" << job.total_seconds
+          << "}}";
+    job.timings = times.str();
+    return job;
+}
+}  // namespace kr::detail

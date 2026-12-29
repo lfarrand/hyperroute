@@ -197,6 +197,7 @@ std::vector<T> SpiceSparseLU<T>::solve(const SpiceCsc<T>& a, const std::vector<T
                 PhaseTimer timer(stats_.solve_seconds);
                 x = substitute(rhs, transpose);
             }
+            PhaseTimer verify(stats_.verify_seconds);
             auto delta = rhs;
             std::vector<double> scale(n);
             for (std::size_t i = 0; i < n; ++i) {
