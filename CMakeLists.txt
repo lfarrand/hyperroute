@@ -51,6 +51,7 @@ add_library(kr_core STATIC
   src/easyeda_reader.cpp
   src/easyeda_pro_reader.cpp
   src/gerber_reader.cpp
+  src/gerber_x3.cpp
   src/aperture_check.cpp
   src/non_pad_aperture_verify.cpp
   src/gerber_view.cpp
@@ -1212,6 +1213,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
   target_sources(kr_tests PRIVATE tests/test_silk_refdes_placer.cpp)
   target_sources(kr_tests PRIVATE tests/test_smt_feeder_planner.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gerber_x3.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_gerber_x3.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
