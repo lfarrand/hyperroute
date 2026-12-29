@@ -389,6 +389,7 @@ add_library(kr_core STATIC
   src/scene_2d.cpp
   src/scene_2d_js.cpp
   src/live_view_3d.cpp
+  src/assembly_view_3d.cpp
   src/live_scene.cpp
   src/scene_export.cpp
   src/scene_worker.cpp
@@ -1283,6 +1284,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_gui_telemetry_tokens.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_provenance_ledger.cpp)
+  target_sources(kr_tests PRIVATE tests/test_assembly_view_3d.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
