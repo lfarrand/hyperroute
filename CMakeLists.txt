@@ -248,6 +248,7 @@ add_library(kr_core STATIC
   src/isolation_slots.cpp
   src/copper_overlap.cpp
   src/audit_report.cpp
+  src/verification_scorecard.cpp
   src/conflict_sat.cpp
   src/unrouted_explain.cpp
   src/unrouted_explain_pool.cpp
@@ -1245,6 +1246,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
   target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
+  target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
