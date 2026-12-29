@@ -7723,7 +7723,7 @@ pass their SHA-256 to `apply`. The host checks revision and bytes again and stag
 one `GuiCommand`. Undo and redo use the same document history. The in-memory audit
 records the manifest digest and board digests for each preview and history change.
 
-## Native inference worker (item 755)
+## Native inference worker (items 755 and 762)
 
 `hyperroute-ai-worker` is a separate executable. The host uses
 `kr::ai_worker_proto::NativeWorkerClient` in `include/kr/ai_native_worker_protocol.hpp`
@@ -7734,15 +7734,19 @@ the per-project grants above. The caller owns consent, selects trusted model dig
 and must check the active board before accepting an answer.
 
 Each line is a UTF-8 JSON object of at most 1 MiB, with `protocol_version` 1, a
-string `id` and an `op` (request) or `event` (reply). Use one reader. A read timeout
-returns an empty optional and keeps partial bytes. Drain each stream before the next
-job. Writes are synchronous. Destruction stops and reaps a leftover child.
+string `id` and an `op` (request) or `event` (reply). Requests also accept
+`request_id`. If both are given they must agree. Replies use `id`. Use one reader.
+A read timeout returns an empty optional and keeps partial bytes. Drain each
+stream before the next job. Writes are synchronous. Destruction stops and reaps a leftover child.
 
 | Request | Fields and reply |
 | --- | --- |
-| `probe_capabilities` | `capabilities` gives the two compiled runtime flags, available `devices`, `fixture`, `sandbox_enforced` and `locality`. |
-| `load_model` | Give a single GGUF `pack_path`, its lowercase `sha256`, `backend` (auto, cpu, metal, vulkan, rocm or cuda), `context_size` per sequence and `kv_slots`. The `loaded` reply identifies the backend. Optional `draft_model_path` requires `draft_sha256`. The worker verifies and holds the draft weights. Decoding uses the main model only. |
-| `infer_stream` | Send a nonempty `id`, `board_sha256`, `prompt`, optional GBNF `grammar` and `max_tokens`. Greedy decoding fixes temperature and seed at zero. Concatenate `token` text through `done`, which reports `generated_tokens`, `kv_cache_hit`, `reused_tokens` and `cancelled`. |
+| `probe_capabilities` | `capabilities` gives the compiled `llamacpp`, `mtmd` and `onnxruntime` flags, available `devices`, `fixture`, `sandbox_enforced` and `locality`. |
+| `load_model` | Give a single GGUF `pack_path`, its lowercase `sha256`, `backend` (auto, cpu, metal, vulkan, rocm or cuda), `context_size` per sequence and `kv_slots`. The `loaded` reply identifies the backend. Optional `draft_model_path` requires `draft_sha256`. The worker verifies both files and checks token IDs and rollback support before replacing the model. |
+| `prewarm_board` | Give a nonempty ID, `board_sha256`, `prefix_text` and optionally `slot_id` (only 0). A successful `done` reports `prewarmed`. |
+| `infer_stream` | Send a nonempty `id`, `board_sha256`, `prompt`, optional GBNF `grammar`, `max_tokens` and `speculative_k` (default 4, range 0–16). Greedy decoding fixes temperature and seed at zero. Concatenate `token` text through `done`, which reports `generated_tokens`, `kv_cache_hit`, `reused_tokens` and `cancelled`. |
+| `load_vision` | After loading the text model, give a local `mmproj_path` and the trusted lowercase `expected_sha256`. A failed replacement leaves vision unloaded. |
+| `infer_vision` | Give an ID, `board_sha256`, `roi_bounds_mm` as [left, top, right, bottom] in increasing coordinates, `geometry_context`, `prompt`, `max_tokens` and one image as described below. Uses the same token stream and optional grammar. |
 | `cancel` | Repeat the active stream ID. Its terminal `done` acknowledges cancellation. An unknown ID gives `not_active`. |
 | `onnx_score` | Give `pack_path`, `sha256` and a flat `features` array. A single-threaded session takes one FP32 tensor of shape [1,N] and returns one finite FP32 `score`. The self-contained model is limited to 256 MiB. |
 | `self_test` | Three deterministic checks cover SHA-256 and framing, JSON grounded in the input digest, and refusal of a missing prompt. These checks need no weights. The reply includes sandbox status. |
@@ -7772,7 +7776,58 @@ logits. Slots rotate when full and a successful load resets them.
 `tests/test_ai_native_worker.cpp` starts the real executable. Only the explicit
 `--fixture-mode` switch enables the in-memory test engine. It counts prompt bytes,
 emits Unicode characters, and accepts a single quoted literal as the GBNF root.
-It cannot load real weights.
+It cannot load real weights. Fixture drafts `fixture`, `fixture-partial` and
+`fixture-zero` exercise agreement, a mismatch at the second proposal and a
+mismatch at every proposal. Fixture vision checks the digest and raw image
+shape, then returns zero tokens. It makes no visual observations.
+
+### Board context and generation (item 762)
+
+The host assembles the board summary, rules and bound datasheet text into
+`prefix_text`, including the separator before the question. Send the question
+alone in `prompt`. The worker tokenizes these separately, adding special tokens
+only to the prefix. It fills slot 0 on the inference thread in both models.
+One question with a distinct ID for the same digest can wait behind a prewarm.
+The reader still accepts cancellation. A successful first question reports
+`prewarmed`, `kv_cache_hit` and the number of prefix tokens actually retained.
+Only the question needs evaluation. Ordinary slots keep their matching-prefix
+policy. A different board or replacement prewarm drops the prepared slot.
+Cancelling prefill clears it before reporting `prewarm_cancelled` and cancels
+any waiting question. A failed prefill cannot authorize a hit.
+
+With draft weights and a positive `speculative_k`, each round proposes up to
+that many tokens. The target evaluates the pending input and proposal prefix in
+one logical batch. A one-token physical microbatch keeps the target on the
+same arithmetic path as greedy decoding. Only the target sampler advances the
+grammar. On disagreement the worker emits the target choice and removes the
+unverified suffix from both KV sequences. Recurrent and hybrid models without
+this rollback path cannot be used for speculation. Set `speculative_k` to 0
+for target-only generation.
+
+`done` reports `speculative_enabled`, `speculative_draft_tokens` (including
+discarded proposals), `speculative_accepted_tokens` (emitted matches) and
+`speculative_acceptance_rate` (matches divided by proposals, zero for none).
+`tokens_per_sec` divides generated model tokens by worker time including
+prompt processing and streaming. It is request telemetry, not a speed claim.
+
+### Local images (item 762)
+
+The optional projector path requires a matching llama.cpp and libmtmd build.
+For the worker target define `KR_HAS_LLAMACPP_MTMD`, expose `mtmd-helper.h`
+and link `libmtmd` in addition to the llama.cpp libraries. The current CMake
+option enables only llama.cpp. Check the `mtmd` flag before loading a projector.
+Without the runtime or a loaded projector, vision returns `vision_unavailable`.
+Reloading the text model also drops its projector.
+
+Use `image_path` for a PNG, or give `image_width` and `image_height` with
+either a raw RGBA file in `image_path` or inline hexadecimal RGBA in `rgba_hex`.
+Raw pixels are row-major, eight bits per channel. The encoder uses RGB.
+Paths must name regular local files, with no parent traversal or final symlink.
+The caller selects the files and grants access. The byte limit is 16 MiB,
+each side is at most 4096 pixels and the area at most 4,194,304 pixels.
+Inline input also fits the 1 MiB line limit. The worker checks PNG dimensions
+and chunk checksums before decoding, passes the bitmap and question as separate parts and evaluates
+the image embeddings in a fresh context. No image KV enters a board slot.
 
 ## Check a local circuit adapter (item 588)
 

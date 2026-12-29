@@ -5,6 +5,7 @@
 #include "strict_json.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <charconv>
 #include <cstdint>
@@ -246,6 +247,7 @@ struct Fixture {
             for (std::size_t i = 0; i < r.prefix_text.size(); i += 128) {
                 if (stream.cancel) return;
                 prefix.append(r.prefix_text, i, 128);
+                std::this_thread::yield();
             }
             slots.front() = {r.board_sha256, std::move(prefix), r.prefix_text.size()};
             stream.done.prewarmed = true;
@@ -254,7 +256,7 @@ struct Fixture {
 
         auto output = fixture_output(r);
         auto& slot = slots[select_slot(slots, next, r.board_sha256)];
-        auto warm = slot.warm;
+        auto warm = slot.board == r.board_sha256 ? slot.warm : 0;
         auto input = slot.tokens.substr(0, warm) + r.prompt;
         require(input.size() + r.max_tokens <= static_cast<std::size_t>(context), "context_exceeded");
         stream.done.reused_tokens = slot.reusable(r.board_sha256, input);
@@ -268,6 +270,8 @@ struct Fixture {
             target.push_back(std::string_view(output).substr(start, i - start));
         }
         stream.done.speculative_enabled = !draft.empty() && r.speculative_k > 0;
+        // The fixture's draft history includes unverified tokens until rollback.
+        std::vector<std::string_view> history;
         while (!stream.cancel && static_cast<std::size_t>(stream.done.generated_tokens) < target.size()) {
             auto begin = static_cast<std::size_t>(stream.done.generated_tokens);
             std::vector<std::string_view> proposals;
@@ -275,22 +279,31 @@ struct Fixture {
                 auto count = std::min(target.size() - begin, static_cast<std::size_t>(r.speculative_k));
                 for (std::size_t i = 0; i < count; ++i) {
                     bool miss = draft == "fixture-zero" || (draft == "fixture-partial" && i == 1);
-                    proposals.push_back(miss ? std::string_view{} : target[begin + i]);
+                    auto predicted = target.at(history.size());
+                    if (miss) predicted = predicted == "?" ? "!" : "?";
+                    history.push_back(predicted);
+                    proposals.push_back(predicted);
                 }
             }
             verify(stream, proposals, [&](std::size_t i) { return target[begin + i]; },
                    [&](std::string_view token) {
+                       if (stream.done.speculative_enabled)
+                           history[static_cast<std::size_t>(stream.done.generated_tokens)] = token;
                        stream.token(std::string(token));
                        return true;
                    });
+            if (stream.done.speculative_enabled)
+                history.resize(static_cast<std::size_t>(stream.done.generated_tokens));
         }
     }
 };
 
 std::filesystem::path local_file(const std::string& path) {
     auto file = std::filesystem::path(std::u8string(path.begin(), path.end()));
-    require(!path.empty() && !path.starts_with("//") && !path.starts_with("\\\\") &&
-                std::find(file.begin(), file.end(), "..") == file.end(), "invalid_path");
+    auto normalized = path;
+    std::replace(normalized.begin(), normalized.end(), '\\', '/');
+    require(!normalized.empty() && !normalized.starts_with("//") &&
+                ("/" + normalized + "/").find("/../") == std::string::npos, "invalid_path");
     std::error_code ec;
     require(std::filesystem::is_regular_file(std::filesystem::symlink_status(file, ec)), "invalid_path");
     return file;
@@ -312,6 +325,45 @@ struct Image {
     bool png;
 };
 
+std::uint32_t png_word(std::string_view bytes, std::size_t offset) {
+    std::uint32_t n = 0;
+    for (std::size_t i = 0; i < 4; ++i)
+        n = (n << 8) | static_cast<unsigned char>(bytes[offset + i]);
+    return n;
+}
+
+// The runtime decoder can ignore PNG checksums. Check every chunk before
+// handing it any bytes, including the dimensions used to bound allocation.
+void check_png(std::string_view bytes) {
+    static constexpr auto table = [] {
+        std::array<std::uint32_t, 256> values{};
+        for (std::uint32_t i = 0; i < values.size(); ++i) {
+            auto crc = i;
+            for (int bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320U : 0U);
+            values[i] = crc;
+        }
+        return values;
+    }();
+    bool data = false;
+    for (std::size_t offset = 8; offset < bytes.size();) {
+        auto remaining = bytes.size() - offset;
+        require(remaining >= 12, "invalid_image");
+        auto length = png_word(bytes, offset);
+        require(length <= remaining - 12, "invalid_image");
+        auto type = bytes.substr(offset + 4, 4);
+        require((type == "IHDR") == (offset == 8) &&
+                    (type == "IEND") == (remaining == 12) && type != "acTL", "invalid_image");
+        if (type == "IDAT" && length) data = true;
+        std::uint32_t crc = 0xffffffffU;
+        for (char c : bytes.substr(offset + 4, length + 4))
+            crc = table[(crc ^ static_cast<unsigned char>(c)) & 255U] ^ (crc >> 8);
+        require(~crc == png_word(bytes, offset + 8 + length), "invalid_image");
+        offset += length + 12;
+    }
+    require(data, "invalid_image");
+}
+
 Image read_image(const Request& r) {
     constexpr std::size_t limit = 16 * 1024 * 1024;
     require(r.image_path.empty() != r.rgba_hex.empty(), "invalid_image");
@@ -319,19 +371,13 @@ Image read_image(const Request& r) {
     if (!r.image_path.empty()) {
         image.data = bounded_file(r.image_path, limit);
         if (!image.width && !image.height) {
-            auto word = [&](std::size_t offset) {
-                std::uint32_t n = 0;
-                for (std::size_t i = 0; i < 4; ++i)
-                    n = (n << 8) | static_cast<unsigned char>(image.data[offset + i]);
-                return n;
-            };
             require(image.data.size() >= 45 && image.data.starts_with("\x89PNG\r\n\x1a\n") &&
-                        word(8) == 13 && image.data.compare(12, 4, "IHDR") == 0 &&
+                        png_word(image.data, 8) == 13 && image.data.compare(12, 4, "IHDR") == 0 &&
                         image.data.ends_with(std::string_view("\0\0\0\0IEND\xae\x42\x60\x82", 12)),
                     "invalid_image");
             image.png = true;
-            image.width = word(16);
-            image.height = word(20);
+            image.width = png_word(image.data, 16);
+            image.height = png_word(image.data, 20);
         }
     } else {
         require(r.rgba_hex.size() % 2 == 0, "invalid_image");
@@ -344,7 +390,10 @@ Image read_image(const Request& r) {
     }
     require(image.width && image.height && image.width <= 4096 && image.height <= 4096 &&
                 image.width * image.height <= limit / 4, "invalid_dimensions");
-    require(image.png || image.data.size() == image.width * image.height * 4, "invalid_image");
+    if (image.png)
+        check_png(image.data);
+    else
+        require(image.data.size() == image.width * image.height * 4, "invalid_image");
     return image;
 }
 
@@ -681,7 +730,7 @@ struct Model {
         auto index = warming ? 0 : select_slot(slots, next, r.board_sha256);
         auto seq = static_cast<llama_seq_id>(index);
         auto& slot = slots[index];
-        auto warm = slot.warm;
+        auto warm = slot.board == r.board_sha256 ? slot.warm : 0;
         const auto& text = warming ? r.prefix_text : r.prompt;
         require(!text.empty(), "missing_input");
         Tokens prompt(static_cast<std::size_t>(context));
@@ -807,8 +856,9 @@ struct Model {
             mtmd_input_chunks_init(), mtmd_input_chunks_free);
         require(chunks && !mtmd_tokenize_from_parts(projector.get(), chunks.get(), parts, 2, true),
                 "vision_tokenize_failed");
-        require(mtmd_helper_get_n_tokens(chunks.get()) <= static_cast<std::size_t>(context - r.max_tokens)
-                    && r.max_tokens < context, "context_exceeded");
+        require(r.max_tokens < context &&
+                    mtmd_helper_get_n_tokens(chunks.get()) <= static_cast<std::size_t>(context - r.max_tokens),
+                "context_exceeded");
         if (stream.cancel) return;
         // Embeddings never enter a text slot, including on decode failure.
         Decoder decoder;
@@ -1034,6 +1084,7 @@ class Session {
     Engine engine;
     std::mutex state;
     std::string active, warming_board;
+    std::optional<Request> waiting;
     std::atomic<bool> cancel{false};
     std::thread thread;
 
@@ -1049,7 +1100,7 @@ class Session {
             stream.done.event = Event::error;
             stream.done.error = "inference_failed";
         }
-        std::lock_guard lock(state);
+        std::unique_lock lock(state);
         auto& done = stream.done;
         if (r.op == Operation::prewarm_board && (cancel || done.event == Event::error)) {
             try {
@@ -1067,10 +1118,28 @@ class Session {
             done.speculative_acceptance_rate = static_cast<double>(done.speculative_accepted_tokens) /
                                                done.speculative_draft_tokens;
         warming_board.clear();
-        stream.done.cancelled = cancel;
-        stream.done.kv_cache_hit = stream.done.reused_tokens > 0;
+        done.cancelled = cancel;
+        done.kv_cache_hit = done.reused_tokens > 0;
         active.clear();
-        emit(stream.done);
+        emit(done);
+        if (waiting) {
+            if (done.cancelled || done.event == Event::error) {
+                cancel_waiting();
+            } else {
+                auto question = std::move(*waiting);
+                waiting.reset();
+                active = question.id;
+                lock.unlock();
+                infer(question); // Only a text question can wait, never another prewarm.
+            }
+        }
+    }
+
+    void cancel_waiting() {
+        auto out = reply(*waiting, Event::done);
+        out.cancelled = true;
+        waiting.reset();
+        emit(out);
     }
 
   public:
@@ -1089,13 +1158,23 @@ class Session {
         }
         std::unique_lock lock(state);
         if (r.op == Operation::cancel) {
+            if (waiting && r.id == waiting->id) {
+                cancel_waiting();
+                return true;
+            }
             require(active == r.id, "not_active");
             cancel = true;
             return true; // Single terminal done event for the cancelled request.
         }
         if (!warming_board.empty() && !r.board_sha256.empty()) {
-            // Finish the matching prefix before answering, or supersede it.
-            if (r.op == Operation::prewarm_board || warming_board != r.board_sha256) cancel = true;
+            // Keep reading cancellation requests while a matching question waits.
+            if (r.op == Operation::infer_stream && warming_board == r.board_sha256) {
+                require(!waiting && active != r.id, "busy");
+                waiting = r;
+                return true;
+            }
+            // Never let a superseded prefix publish after the new job starts.
+            cancel = true;
             lock.unlock();
             thread.join();
             lock.lock();
@@ -1104,8 +1183,8 @@ class Session {
         if (thread.joinable()) thread.join();
         if (!r.board_sha256.empty()) {
             cancel = false;
-            if (r.op == Operation::prewarm_board) warming_board = r.board_sha256;
             thread = std::thread(&Session::infer, this, r);
+            if (r.op == Operation::prewarm_board) warming_board = r.board_sha256;
             active = r.id;
         } else {
             emit(engine.handle(r));
