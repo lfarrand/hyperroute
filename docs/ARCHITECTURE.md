@@ -1999,6 +1999,98 @@ designs the fixture supplies the bottom cut separately for both signal barrels.
 The analytical screen leaves compliance indeterminate. Full-wave extraction of the actual
 geometry, passivity and causality checks, and board DRC are separate steps.
 
+## Whole-board radiation and polarized fields (item 711)
+
+`include/kr/em3d_radiation.hpp` and `src/em3d_radiation.cpp` provide
+`export_em3d_radiation(pcb, scene)`. The outer `kr.em3d.cutout` version 2
+contains a complete v1 `board` with its original hashes. The exporter takes the
+bounds of all closed straight Edge.Cuts contours and rejects excluded copper.
+The contour rings give the actual substrate and voids. Curved board edges are
+unsupported. The board frame is right-handed with Y and depth increasing down.
+All dimensions in the package are integer nanometers. The C++ scene takes
+micrometers, hertz, ohms, henries, farads and conductivity in S/m.
+
+Give each port a unique name and two explicit copper points. A custom surface
+pad and a point on a non-island fill can form a pair. Facing copper surfaces
+define a vertical gap. Coplanar points must be on facing edges. The signed
+normal points into the device and the width spans the remaining axis.
+Passive parallel RLC loads have separate terminals. Both solvers retain the
+other drives as terminated ports. The material values apply throughout the
+declared sweep. Masks are uniform plies. Objects are explicit finite boxes
+with a dielectric or a conducting net. Supply the actual conductor contact
+geometry, including the bond to the sheet for a conducting post. The air box
+surrounds the whole assembly by at least a quarter free-space wavelength at
+the lowest frequency. The coarse pitch and its half define the two meshes.
+
+Run `tools/em3d_radiation.py` offline in a new output directory.
+
+```sh
+python tools/em3d_radiation.py scene.json run --solver openems --theta-intervals 36 --phi-count 72
+python tools/em3d_radiation.py abc.json fem-run --solver palace --adaptive-tol 0.001
+```
+
+* The openEMS 0.37 Python bindings and binary run outside the router.
+  The adapter uses finite sheets, a center-frequency dielectric conductivity
+  fit, a modulated Gaussian, and PML_8 on all sides. It checks for at least
+  70 dB energy decay after the pulse. The six NF2FF faces enclose the geometry
+  inside the absorbing layers. This path accepts Cartesian lumped and balanced
+  gaps meeting the sheets. It refuses multiple rings and modal launches.
+* Palace v0.20.0 uses finite-conductivity surfaces, 1 W time-averaged incident
+  power, and order 1 or 2 Absorbing boundaries. PML is unavailable. The Gmsh
+  path fragments the substrate, voids, copper and lumped sheets, checks
+  tetrahedra and contact areas, and refines each launch. For microstrip or
+  coaxial WavePort drives, supply `--modal-meshes DIR` with `coarse/mesh.msh`
+  and `fine/mesh.msh`. These are externally prepared ASCII MSH 2.2 meshes
+  in mm with depth zero at the top of the assembly. Domain 1 is air, followed
+  by the dielectric plies. Surface 1 encloses the air box. Subsequent surface
+  attributes follow sorted conductor nets, then ports in scene order.
+  Modal meshes require one-sided planar faces and a closed conducting rim
+  contacting signal and return. Mixed internal and modal ports are unsupported.
+  The optional adaptive sweep is checked against a direct sweep.
+  The reader rotates the Cartesian vectors from `farfield-rE.csv` and uses
+  the single Cartesian pole vector for every basis at that pole. It checks
+  accepted power against S11 using delivered current for a lumped port or
+  inward power flux for a wave port.
+
+Each drive writes a `kr.em3d.far_field` v1 `fields.json` file on each mesh.
+`read_em3d_far_field` reads peak complex rE in volts under exp(+jwt), with
+the outgoing propagation phase removed. Each sample holds theta and phi
+components as real and imaginary pairs. Theta runs from +Z to -Z, including
+both poles. Phi runs from +X towards +Y without repeating the seam. Phi
+varies fastest. The origin is in meters. `PolarizedHuygens` accepts the same
+consecutive Yee frames as `FdtdHuygens`, uses its enclosure checks, and
+retains the two tangential field pairs at a chosen frequency. Supply the
+same phase origin in meters on each drive. Its transform includes the
+-jk/(4 pi) amplitude and phase factor and the peak DFT normalization.
+`solve_polarized_fdtd` streams every requested frequency during one native
+port solve. It divides the phasors by the complex incident power wave and
+rejects a truncated, weak or inconsistent port.
+
+`far_field_metrics` integrates piecewise constant intensity with exact
+solid-angle cell weights. The XZ and YZ cuts assume X co-polarization.
+Ludwig-3 uses that same reference. RHCP uses (E_theta + j E_phi)/sqrt(2).
+Nulls have no handedness or axial ratio. A linear field has infinite axial
+ratio. Directivity uses radiated power, IEEE gain uses radiation efficiency,
+and realized gain includes mismatch. All gains are linear. `impedance_bands`
+interpolates reflection magnitude and keeps each contiguous interval.
+`uwb_response` takes a complex transfer function and incident spectrum on a
+uniform frequency grid. It returns the baseband impulse, adjacent-bin group
+delays, their range and the maximum normalized correlation over discrete
+circular lags. Choose a frequency step with less than pi radians of phase
+advance per bin to avoid delay aliasing.
+
+The mesh checks allow 1% resonance movement, 0.02 complex reflection change,
+0.5 dB peak realized-gain change and 5% flux and port-power residuals.
+A single frequency checks that point only. Exit 0 means the mesh checks
+passed. Exit 1 means unresolved and 2 means unavailable. The mesh report
+records each comparison. Imported bins start uncalibrated. Set the loss
+budget including other loads, power resolution, independent calibration
+status and the result of `radiation_converged` before claiming efficiency or
+gain. Missing evidence, non-passivity, excess radiation or failed balance
+withhold gain. The analytic checks in `tests/test_em3d_radiation.cpp` and
+adapter tests in `tests/python/test_em3d_radiation.py` establish numerical
+controls. They do not provide a chamber calibration.
+
 ## Simulation triage and sweep budget (item 565)
 
 `include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.
