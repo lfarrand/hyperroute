@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+
+#include <chrono>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace kr::ai_worker_proto {
+
+inline constexpr int protocol_version = 1;
+inline constexpr std::size_t max_line = 1 << 20;
+
+enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown };
+enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
+
+struct Request {
+    Operation op = Operation::probe_capabilities;
+    std::string id, pack_path, sha256, draft_model_path, draft_sha256;
+    std::string backend = "auto";
+    int context_size = 4096, kv_slots = 1;
+    std::string board_sha256, prompt, grammar;
+    int max_tokens = 256;
+    std::vector<float> features;
+};
+
+struct Response {
+    Event event = Event::error;
+    std::string id, error, token, backend, locality;
+    bool sandbox_enforced = false, fixture = false, llamacpp = false, onnxruntime = false;
+    std::vector<std::string> devices;
+    bool runtime_ok = false, grounded_json = false, missing_input_refused = false;
+    bool kv_cache_hit = false, cancelled = false;
+    int reused_tokens = 0, generated_tokens = 0;
+    float score = 0;
+};
+
+// One UTF-8 JSON object, without the line terminator. Invalid frames throw.
+std::string encode(const Request&);
+std::string encode(const Response&);
+Request decode_request(std::string_view);
+Response decode_response(std::string_view);
+
+class NativeWorkerClient {
+public:
+    explicit NativeWorkerClient(const std::filesystem::path& executable, bool fixture = false);
+    ~NativeWorkerClient();
+    NativeWorkerClient(const NativeWorkerClient&) = delete;
+    NativeWorkerClient& operator=(const NativeWorkerClient&) = delete;
+
+    void send(const Request&);
+    void send_line(std::string_view);
+    // One reader. A timeout preserves any partial frame. EOF and I/O failures throw.
+    std::optional<Response> read(std::chrono::milliseconds timeout);
+    // Send shutdown after draining the stream. Reap, returning false on timeout or failure.
+    bool shutdown(std::chrono::milliseconds timeout = std::chrono::seconds(5));
+
+private:
+    struct Process;
+    std::unique_ptr<Process> child_;
+};
+}  // namespace kr::ai_worker_proto

@@ -1,0 +1,547 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/ai_native_worker_protocol.hpp"
+#include "strict_json.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <limits>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <userenv.h>
+#else
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
+#include <poll.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace kr::ai_worker_proto {
+namespace {
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+using Value = detail::JsonValue;
+using Kind = Value::Kind;
+constexpr std::array ops{"probe_capabilities","load_model","infer_stream","cancel","onnx_score","self_test","shutdown"};
+constexpr std::array events{"capabilities","loaded","token","done","score","self_test","shutdown","error"};
+
+void check(bool ok) {
+    if (!ok) throw std::invalid_argument("Invalid native worker frame");
+}
+
+void io(bool ok) {
+    if (!ok) throw std::runtime_error("Native worker transport failed");
+}
+
+template<class T, std::size_t N>
+T lookup(const std::array<const char*, N>& names, const std::string& name) {
+    auto it = std::find(names.begin(),names.end(),name);
+    check(it != names.end());
+    return static_cast<T>(it - names.begin());
+}
+
+bool utf8(std::string_view s) {
+    for (std::size_t i = 0; i < s.size();) {
+        unsigned c = static_cast<unsigned char>(s[i++]);
+        if (c < 128) continue;
+        if (c < 194 || c > 244) return false;
+        int n = c < 224 ? 1 : c < 240 ? 2 : 3;
+        unsigned cp = c & (63U >> n);
+        for (int j=0; j<n; ++j) {
+            if (i == s.size()) return false;
+            unsigned b = static_cast<unsigned char>(s[i++]);
+            if ((b & 192U) != 128) return false;
+            cp = (cp << 6) | (b & 63U);
+        }
+        if ((n == 2 && cp < 2048) || (n == 3 && cp < 65536) ||
+            (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff) return false;
+    }
+    return true;
+}
+
+std::string quote(std::string_view text) {
+    check(utf8(text));
+    std::string out = "\"";
+    for (char c : text) {
+        const auto u = static_cast<unsigned char>(c);
+        if (u < 32) {
+            constexpr char hex[]="0123456789abcdef";
+            out += "\\u00";
+            out += hex[u >> 4];
+            out += hex[u & 15];
+        } else {
+            if (c == '"' || c == '\\') out += '\\';
+            out += c;
+        }
+    }
+    out += '"';
+    return out;
+}
+
+std::string number(float f) {
+    check(std::isfinite(f));
+    char buf[64];
+    auto result=std::to_chars(buf,buf+sizeof(buf),f);
+    check(result.ec == std::errc{});
+    return {buf,result.ptr};
+}
+
+struct Frame {
+    Value root;
+    explicit Frame(std::string_view line) {
+        std::string error;
+        check(line.size() <= max_line && line.find('\n') == line.npos && utf8(line) &&
+              detail::StrictJsonParser(line).parse(root,error));
+        integer("protocol_version",protocol_version,protocol_version);
+    }
+    const Value& field(const char* key,Kind kind) const {
+        auto it=root.obj_val.find(key);
+        check(it != root.obj_val.end() && it->second.kind == kind);
+        return it->second;
+    }
+    std::string str(const char* key, const char* fallback=nullptr) const {
+        if (fallback && !root.obj_val.contains(key)) return fallback;
+        auto& s=field(key,Kind::String).str_val;
+        check(s.find('\0') == s.npos);
+        return s;
+    }
+    int integer(const char* key,int low,int high,int fallback=-1) const {
+        if (fallback>=0 && !root.obj_val.contains(key)) return fallback;
+        auto& v=field(key,Kind::Number);
+        check(v.is_int && v.int_val>=low && v.int_val<=high);
+        return static_cast<int>(v.int_val);
+    }
+    bool flag(const char* key) const {return field(key,Kind::Bool).bool_val;}
+};
+
+float fp32(const Value& v) {
+    check(v.kind == Kind::Number && std::abs(v.num_val)<=std::numeric_limits<float>::max());
+    return static_cast<float>(v.num_val);
+}
+
+std::string start(const std::string& id) {
+    check(id.size() <= 128);
+    return "{\"protocol_version\":" + std::to_string(protocol_version) + ",\"id\":" + quote(id);
+}
+std::string finish(std::string out) {
+    check(out.size()<max_line);
+    out+='}';
+    return out;
+}
+const char* boolean(bool b) { return b ? "true" : "false"; }
+} // namespace
+
+std::string encode(const Request& r) {
+    auto out=start(r.id)+",\"op\":"+quote(ops.at(static_cast<std::size_t>(r.op)));
+    if (r.op==Operation::load_model || r.op==Operation::onnx_score)
+        out+=",\"pack_path\":"+quote(r.pack_path)+",\"sha256\":"+quote(r.sha256);
+    if (r.op==Operation::load_model) {
+        out+=",\"backend\":"+quote(r.backend)+",\"context_size\":"+std::to_string(r.context_size)
+            +",\"kv_slots\":"+std::to_string(r.kv_slots)+",\"draft_model_path\":"+quote(r.draft_model_path)
+            +",\"draft_sha256\":"+quote(r.draft_sha256);
+    } else if (r.op==Operation::infer_stream) {
+        out+=",\"board_sha256\":"+quote(r.board_sha256)+",\"prompt\":"+quote(r.prompt)
+            +",\"grammar\":"+quote(r.grammar)+",\"max_tokens\":"+std::to_string(r.max_tokens)
+            +",\"temperature\":0,\"seed\":0";
+    } else if (r.op==Operation::onnx_score) {
+        out+=",\"features\":[";
+        for (auto f:r.features) {
+            if(out.back()!='[') out+=',';
+            out+=number(f);
+        }
+        out+=']';
+    }
+    return finish(std::move(out));
+}
+
+Request decode_request(std::string_view line) {
+    Frame f(line);
+    Request r;
+    r.op=lookup<Operation>(ops,f.str("op"));
+    r.id=f.str("id","");
+    check(r.id.size()<=128);
+    if (r.op==Operation::load_model || r.op==Operation::onnx_score) {
+        r.pack_path=f.str("pack_path","");
+        r.sha256=f.str("sha256","");
+    }
+    if (r.op==Operation::load_model) {
+        r.backend=f.str("backend","auto");
+        r.context_size=f.integer("context_size",32,131072,r.context_size);
+        r.kv_slots=f.integer("kv_slots",1,16,r.kv_slots);
+        check(r.kv_slots*r.context_size<=262144);
+        r.draft_model_path=f.str("draft_model_path","");
+        r.draft_sha256=f.str("draft_sha256","");
+    } else if (r.op==Operation::infer_stream) {
+        r.board_sha256=f.str("board_sha256");
+        r.prompt=f.str("prompt","");
+        r.grammar=f.str("grammar","");
+        r.max_tokens=f.integer("max_tokens",1,32768,r.max_tokens);
+        check(!r.id.empty() && r.board_sha256.size()==64 &&
+              r.board_sha256.find_first_not_of("0123456789abcdef")==std::string::npos &&
+              r.grammar.size()<=65536);
+        if (f.root.obj_val.contains("temperature")) check(f.field("temperature",Kind::Number).num_val==0);
+        f.integer("seed",0,0,0);
+    } else if (r.op==Operation::cancel) {
+        check(!r.id.empty());
+    } else if (r.op==Operation::onnx_score && f.root.obj_val.contains("features")) {
+        const auto& a=f.field("features",Kind::Array).arr_val;
+        check(a.size()<=65536);
+        for (const auto& v:a) r.features.push_back(fp32(v));
+    }
+    return r;
+}
+
+std::string encode(const Response& r) {
+    auto out=start(r.id)+",\"event\":"+quote(events.at(static_cast<std::size_t>(r.event)));
+    if (r.event==Event::capabilities || r.event==Event::self_test) {
+        out+=",\"sandbox_enforced\":";
+        out+=boolean(r.sandbox_enforced);
+        out+=",\"fixture\":";
+        out+=boolean(r.fixture);
+        out+=",\"locality\":"+quote(r.locality);
+    }
+    switch (r.event) {
+    case Event::capabilities:
+        out+=",\"llamacpp\":";
+        out+=boolean(r.llamacpp);
+        out+=",\"onnxruntime\":";
+        out+=boolean(r.onnxruntime);
+        out+=",\"devices\":[";
+        for(const auto& d:r.devices) {
+            if(out.back()!='[') out+=',';
+            out+=quote(d);
+        }
+        out+=']';
+        break;
+    case Event::self_test:
+        out+=",\"runtime_ok\":";
+        out+=boolean(r.runtime_ok);
+        out+=",\"grounded_json\":";
+        out+=boolean(r.grounded_json);
+        out+=",\"missing_input_refused\":";
+        out+=boolean(r.missing_input_refused);
+        break;
+    case Event::done:
+        out+=",\"kv_cache_hit\":";
+        out+=boolean(r.kv_cache_hit);
+        out+=",\"cancelled\":";
+        out+=boolean(r.cancelled);
+        out+=",\"reused_tokens\":"+std::to_string(r.reused_tokens)+",\"generated_tokens\":"+std::to_string(r.generated_tokens);
+        break;
+    case Event::token: out+=",\"token\":"+quote(r.token); break;
+    case Event::score: out+=",\"score\":"+number(r.score); break;
+    case Event::error: out+=",\"error\":"+quote(r.error); break;
+    case Event::loaded: out+=",\"backend\":"+quote(r.backend); break;
+    case Event::shutdown: break;
+    }
+    return finish(std::move(out));
+}
+
+Response decode_response(std::string_view line) {
+    Frame f(line);
+    Response r;
+    r.event=lookup<Event>(events,f.str("event"));
+    r.id=f.str("id");
+    check(r.id.size()<=128);
+    if(r.event==Event::capabilities || r.event==Event::self_test) {
+        r.sandbox_enforced=f.flag("sandbox_enforced");
+        r.fixture=f.flag("fixture");
+        r.locality=f.str("locality");
+    }
+    switch(r.event) {
+    case Event::capabilities:
+        r.llamacpp=f.flag("llamacpp");
+        r.onnxruntime=f.flag("onnxruntime");
+        for(const auto& v:f.field("devices",Kind::Array).arr_val) {
+            check(v.kind==Kind::String);
+            r.devices.push_back(v.str_val);
+        }
+        break;
+    case Event::self_test:
+        r.runtime_ok=f.flag("runtime_ok");
+        r.grounded_json=f.flag("grounded_json");
+        r.missing_input_refused=f.flag("missing_input_refused");
+        break;
+    case Event::done:
+        r.kv_cache_hit=f.flag("kv_cache_hit");
+        r.cancelled=f.flag("cancelled");
+        r.reused_tokens=f.integer("reused_tokens",0,131072);
+        r.generated_tokens=f.integer("generated_tokens",0,32768);
+        check(r.kv_cache_hit==(r.reused_tokens>0));
+        break;
+    case Event::token: r.token=f.str("token"); break;
+    case Event::loaded: r.backend=f.str("backend"); break;
+    case Event::score: r.score=fp32(f.field("score",Kind::Number)); break;
+    case Event::error: r.error=f.str("error"); break;
+    case Event::shutdown: break;
+    }
+    return r;
+}
+
+namespace {
+#ifdef _WIN32
+using Pipe = HANDLE;
+constexpr Pipe invalid = nullptr;
+#else
+using Pipe = int;
+constexpr Pipe invalid = -1;
+#endif
+struct Endpoint {
+    Pipe value = invalid;
+    Endpoint() = default;
+    Endpoint(const Endpoint&) = delete;
+    Endpoint& operator=(const Endpoint&) = delete;
+    ~Endpoint() { close(); }
+    void close() {
+        if (value == invalid) return;
+#ifdef _WIN32
+        CloseHandle(value);
+#else
+        ::close(value);
+#endif
+        value = invalid;
+    }
+};
+
+
+#ifndef _WIN32
+void channel(Endpoint& parent, Endpoint& child) {
+    int ends[2];
+    io(socketpair(AF_UNIX,SOCK_STREAM,0,ends)==0);
+    parent.value=ends[0];
+    child.value=ends[1];
+    for (auto* end:{&parent,&child}) {
+        if (end->value<3) {
+            int copy=fcntl(end->value,F_DUPFD_CLOEXEC,3);
+            io(copy>=0);
+            end->close();
+            end->value=copy;
+        }
+        io(fcntl(end->value,F_SETFD,FD_CLOEXEC)==0);
+    }
+}
+#endif
+} // namespace
+
+struct NativeWorkerClient::Process {
+    Endpoint requests, replies;
+    std::string pending;
+    std::mutex write_mutex;
+#ifdef _WIN32
+    Endpoint job, process;
+    Process(const std::filesystem::path& path,bool fixture) {
+        Endpoint input, output;
+        io(CreatePipe(&input.value, &requests.value, nullptr, 0) != 0);
+        io(CreatePipe(&replies.value, &output.value, nullptr, 0) != 0);
+        HANDLE handles[]{input.value, output.value};
+        for (auto h : handles) io(SetHandleInformation(h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT));
+
+        job.value = CreateJobObjectW(nullptr, nullptr);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+            JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        limits.ProcessMemoryLimit = static_cast<SIZE_T>(16ULL << 30);
+        io(SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof(limits)));
+
+        // No network capabilities. Attach the job at creation, with no unowned interval.
+        SECURITY_CAPABILITIES sandbox{};
+        HRESULT profile_hr = CreateAppContainerProfile(
+            L"HyperRoute.NativeAI", L"HyperRoute.NativeAI", L"HyperRoute.NativeAI",
+            nullptr, 0, &sandbox.AppContainerSid);
+        if (profile_hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+            profile_hr = DeriveAppContainerSidFromAppContainerName(L"HyperRoute.NativeAI", &sandbox.AppContainerSid);
+        }
+        io(SUCCEEDED(profile_hr));
+        std::unique_ptr<void, decltype(&FreeSid)> sid(sandbox.AppContainerSid, FreeSid);
+        SIZE_T size = 0;
+        InitializeProcThreadAttributeList(nullptr, 3, 0, &size);
+        std::vector<unsigned char> storage(size);
+        auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+        io(InitializeProcThreadAttributeList(list, 3, 0, &size));
+        std::unique_ptr<std::remove_pointer_t<decltype(list)>, decltype(&DeleteProcThreadAttributeList)>
+            guard(list, DeleteProcThreadAttributeList);
+        io(UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                          handles, sizeof(handles), nullptr, nullptr));
+        io(UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                                          &job.value, sizeof(job.value), nullptr, nullptr));
+        io(UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+                                          &sandbox, sizeof(sandbox), nullptr, nullptr));
+        STARTUPINFOEXW start{};
+        start.StartupInfo.cb = static_cast<DWORD>(sizeof(start));
+        start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        start.StartupInfo.hStdInput = input.value;
+        start.StartupInfo.hStdOutput = output.value;
+        start.lpAttributeList = list;
+        PROCESS_INFORMATION pi{};
+        // Windows AppContainer process creation rewrites LOCALAPPDATA and requires
+        // SystemRoot in a custom environment block; keep all host variables out.
+        std::wstring sysroot(MAX_PATH, L'\0');
+        const UINT syslen = GetWindowsDirectoryW(sysroot.data(), static_cast<UINT>(sysroot.size()));
+        io(syslen > 0 && syslen < sysroot.size());
+        sysroot.resize(syslen);
+        std::wstring environment = L"LOCALAPPDATA=" + sysroot + L'\0' + L"SystemRoot=" + sysroot + L'\0';
+        environment.push_back(L'\0');
+        std::wstring command = L"hyperroute-ai-worker --sandbox";
+        if (fixture) command += L" --fixture-mode";
+        io(CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, TRUE,
+                               CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                               environment.data(), path.parent_path().c_str(), &start.StartupInfo, &pi));
+        CloseHandle(pi.hThread);
+        process.value = pi.hProcess;
+    }
+    ~Process() {
+        if (WaitForSingleObject(process.value,0)==WAIT_TIMEOUT) {
+            TerminateJobObject(job.value,1);
+            WaitForSingleObject(process.value,INFINITE);
+        }
+    }
+    bool wait(Clock::time_point deadline) {
+        auto ms=std::chrono::ceil<std::chrono::milliseconds>(deadline-Clock::now());
+        DWORD code{};
+        return WaitForSingleObject(process.value,static_cast<DWORD>(std::max(0ms,ms).count()))==WAIT_OBJECT_0 &&
+               GetExitCodeProcess(process.value,&code) && code==0;
+    }
+#else
+    pid_t pid=-1;
+    Process(const std::filesystem::path& path,bool fixture) {
+        Endpoint input,output;
+        channel(requests,input);
+        channel(replies,output);
+        posix_spawn_file_actions_t actions;
+        io(posix_spawn_file_actions_init(&actions)==0);
+        struct Actions {
+            posix_spawn_file_actions_t& value;
+            ~Actions(){posix_spawn_file_actions_destroy(&value);}
+        } a{actions};
+        posix_spawnattr_t attr;
+        io(posix_spawnattr_init(&attr)==0);
+        struct Attributes {
+            posix_spawnattr_t& value;
+            ~Attributes(){posix_spawnattr_destroy(&value);}
+        } b{attr};
+        io(posix_spawn_file_actions_adddup2(&actions,input.value,STDIN_FILENO)==0);
+        io(posix_spawn_file_actions_adddup2(&actions,output.value,STDOUT_FILENO)==0);
+        io(posix_spawn_file_actions_addopen(&actions,STDERR_FILENO,"/dev/null",O_WRONLY,0)==0);
+#ifdef __APPLE__
+        io(posix_spawnattr_setflags(&attr,POSIX_SPAWN_CLOEXEC_DEFAULT)==0);
+#else
+        io(posix_spawn_file_actions_addclosefrom_np(&actions,3)==0);
+#endif
+        char name[]="hyperroute-ai-worker", sandbox[]="--sandbox", mode[]="--fixture-mode";
+        char* argv[]={name,sandbox,fixture?mode:nullptr,nullptr};
+        char* env[]={nullptr};
+        io(posix_spawn(&pid,path.c_str(),&actions,&attr,argv,env)==0);
+    }
+    ~Process() {
+        if (pid>0) {
+            kill(pid,SIGKILL);
+            while (waitpid(pid,nullptr,0)<0 && errno==EINTR) {}
+        }
+    }
+    bool wait(Clock::time_point deadline) {
+        do {
+            int status=0;
+            const auto res=waitpid(pid,&status,WNOHANG);
+            if(res==pid) {
+                pid=-1;
+                return WIFEXITED(status) && WEXITSTATUS(status)==0;
+            }
+            if(res<0 && errno!=EINTR) {
+                if(errno==ECHILD) pid=-1;
+                return false;
+            }
+            std::this_thread::sleep_for(1ms);
+        } while(Clock::now()<deadline);
+        return false;
+    }
+#endif
+};
+
+NativeWorkerClient::NativeWorkerClient(const std::filesystem::path& path,bool fixture)
+    :child_(std::make_unique<Process>(std::filesystem::absolute(path),fixture)) {}
+NativeWorkerClient::~NativeWorkerClient()=default;
+
+void NativeWorkerClient::send(const Request& r) {send_line(encode(r));}
+void NativeWorkerClient::send_line(std::string_view line) {
+    io(child_!=nullptr);
+    check(line.size()<=max_line && line.find_first_of("\r\n")==line.npos);
+    std::lock_guard lock(child_->write_mutex);
+    std::string data(line);
+    data+='\n';
+    for(std::size_t off=0;off<data.size();) {
+#ifdef _WIN32
+        DWORD n{};
+        io(WriteFile(child_->requests.value,data.data()+off,static_cast<DWORD>(data.size()-off),&n,nullptr) && n);
+#else
+        auto n=::send(child_->requests.value,data.data()+off,data.size()-off,MSG_NOSIGNAL);
+        if(n<0 && errno==EINTR) continue;
+        io(n>0);
+#endif
+        off+=static_cast<std::size_t>(n);
+    }
+}
+
+std::optional<Response> NativeWorkerClient::read(std::chrono::milliseconds timeout) {
+    io(child_!=nullptr);
+    const auto deadline=Clock::now()+std::clamp(timeout,0ms,std::chrono::milliseconds(86400000));
+    auto& data=child_->pending;
+    auto pipe=child_->replies.value;
+    for(;;) {
+        auto end=data.find('\n');
+        if(end!=data.npos) {
+            auto line=data.substr(0,end);
+            data.erase(0,end+1);
+            return decode_response(line);
+        }
+        check(data.size()<=max_line);
+        auto remaining=std::chrono::ceil<std::chrono::milliseconds>(deadline-Clock::now());
+        if(remaining<=0ms) return std::nullopt;
+        char buf[8192];
+#ifdef _WIN32
+        DWORD avail{},n{};
+        io(PeekNamedPipe(pipe,nullptr,0,nullptr,&avail,nullptr));
+        if(!avail) {
+            std::this_thread::sleep_for(1ms);
+            continue;
+        }
+        io(ReadFile(pipe,buf,std::min<DWORD>(avail,sizeof(buf)),&n,nullptr) && n);
+#else
+        pollfd p{pipe,POLLIN,0};
+        int ready=poll(&p,1,static_cast<int>(remaining.count()));
+        if(ready<0 && errno==EINTR) continue;
+        io(ready>=0);
+        if(!ready) return std::nullopt;
+        auto n=::read(pipe,buf,sizeof(buf));
+        if(n<0 && errno==EINTR) continue;
+        io(n>0);
+#endif
+        data.append(buf,static_cast<std::size_t>(n));
+    }
+}
+
+bool NativeWorkerClient::shutdown(std::chrono::milliseconds timeout) {
+    if(!child_) return true;
+    timeout=std::clamp(timeout,0ms,std::chrono::milliseconds(86400000));
+    auto deadline=Clock::now()+timeout;
+    Request r;
+    r.op=Operation::shutdown;
+    send(r);
+    auto reply=read(timeout);
+    bool ok=reply && reply->event==Event::shutdown && child_->wait(deadline);
+    child_.reset();
+    return ok;
+}
+} // namespace kr::ai_worker_proto
