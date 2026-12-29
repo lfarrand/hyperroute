@@ -738,6 +738,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("min_inside_radius_mm", "--min-inside-radius-mm", "Min Inside Corner Radius", C::FabAssembly, "Fabrication Limits", T::Double)
             .adv().unit("mm").def_dbl(0.25, 0.0, 1000.0, true)
             .desc("Advisory minimum routed inside corner radius on outlines, slots, and cutouts."));
+    add(SpecBuilder("assembler_profile", "--assembler-profile", "Assembler Package Gap Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
+            .adv().choices({"", "jlcpcb-smd"}, "")
+            .desc("Check same-side package gaps and decoupling conflicts (advisory; implies --audit-board)."));
     add(SpecBuilder("solder_heat_near_mm", "--solder-heat-near-mm", "Solder Heat Sink Clearance", C::FabAssembly, "Fabrication Limits", T::Double)
             .adv().unit("mm").def_dbl(2.7, 0.0, 1000.0)
             .desc("Min clearance from small SMT parts to heavy thermal pads (0 = off; implies --audit-board)."));
