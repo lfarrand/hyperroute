@@ -629,6 +629,67 @@ contact over its bounding box. Model package resistance in the heat source. Resu
 simulations without measurement validation. `tests/test_board_cavities_inlays.cpp` checks
 the closed-form resistances and the solver heat balance.
 
+## Legacy ASCII board import (item 683)
+
+`LegacyAsciiPcbImporter::parse` takes bytes and a profile. The API is in
+`include/kr/legacy_ascii_pcb_import.hpp`, the two readers and native writer in
+`src/legacy_ascii_pcb_import.cpp`, and independent four-layer examples in
+`tests/test_legacy_ascii_pcb_import.cpp`. A successful result owns a native board.
+`board->serialize()` gives the board file and `report_json()` gives a line-numbered
+conversion report, including on failure.
+
+Both profiles use printable ASCII, whitespace-separated fields and double quotes
+around names containing spaces. Coordinates have Y up. The writer negates Y and
+keeps rotations in degrees. Decimal digits are scaled as integers, with one rounding
+to the nearest nm (ties away from zero). Units are MIL or MILS, DECIMIL (0.1 mil),
+METRIC or MM, INCH or INCHES, UM, and BASIC (1/1,500,000 mm). Layers 1 through N
+run from front to back. The default is two layers. A declared stack has 2 to 32
+layers and an even count.
+
+- **LegacySectionAsciiPcb** (`.asc`). Start with `*PCB*` and `*UNITS* unit`, or
+  give the units in a leading versioned database banner. Numeric `UNITS` in that
+  case selects display units. `MAXIMUMLAYER` sets N. A `*PARTDECAL*` header gives
+  name, M/I, zero origin, counts of drawings, terminals and stacks, then zero text
+  and label counts. Coordinates use the file units. Level 27 line drawings precede
+  `T x y labelX labelY pin` and `PAD pin count` records. Pin 0 selects the default
+  stack. R and S are round and square. RF and OF give angle, length and zero offset,
+  with an optional RF corner radius. Drilled stacks have identical -2, -1 and 0
+  copper and a plated round drill. `*VIA*` gives name, drill and three round rows.
+  `*PARTTYPE*` maps types to decals without implicit pins. `*PART*` rows give
+  reference, type or decal, X, Y, angle, glue and mirror. Glue locks the placement.
+  Mirroring negates local X before rotation.
+- Under `*CONNECTION*` (or separate `*NET*` and `*ROUTE*` sections), `*SIGNAL* name`
+  introduces reference.pin lists and polylines. Vertices give X, Y, outgoing layer,
+  width, flags and optional through via. The supported flags are 0, 1536, 768 and
+  256 with a via. Layer 65 with flag 768 ends a polyline. `*LINES*` accepts single
+  CLOSED board outlines and full keepouts. `*POUR*` accepts one straight-sided
+  POUROUT POLY per named area with its net and minimum width. These are editable
+  solid zones with 0.2 mm clearance. Refill before DRC. `*MISC*` accepts title,
+  date and author. `*END*` is mandatory.
+- **GenCad14Ascii** (`.cad`). Paired dollar sections start with HEADER and
+  `GENCAD 1.4`. BOARD accepts LINE and counterclockwise ARC (start, end, centre)
+  for half turns and axis-aligned quarter turns. PADS supports centred CIRCLE,
+  RECTANGLE, OVAL and ROUNDRECT. PADSTACKS accepts a top land or the same drilled
+  land on every layer. Complete stacks can supply sparse INNER-n identifiers in
+  numeric order when the header omits LAYERS. SHAPES defines PINs and line art.
+  COMPONENTS places them using PLACE, LAYER, ROTATION and SHAPE. MIRRORX FLIP
+  reflects local Y. DEVICES carries part and package metadata. SIGNALS lists NODEs.
+  TRACKS names widths. ROUTES selects a signal, width and layer for LINEs and
+  through VIAs. Width and layer persist across route changes. ENDROUTES is required.
+
+The report distinguishes exact records, approximations with bounds, omitted
+non-electrical data and blocking electrical loss. Unsupported copper, ambiguous
+stacks, unknown records, conflicting assignments and incomplete records return
+no board. The reader reopens the serialized board and compares the complete
+(reference, pin) to net mapping, including unassigned pins, the net set and counts
+of segments, vias and zones. This proves assignment preservation. Physical opens,
+clearance and polygon validity still need board DRC.
+
+Limits are 4 MiB, 50,000 lines, 4,096 bytes per line, 256 fields per line, 256
+bytes per field, 400,000 tokens, 25,000 signal nodes, 10,000 points per polygon,
+25,000 expanded objects and 12 MiB of native output. Input coordinates are limited
+to ±1,000 mm. A nonzero dimension that rounds to zero blocks conversion.
+
 ## Describe Your Board (item 646)
 
 Run `python3 tools/prompt_studio_ui.py --browser` or choose **Describe Your Board** in the
