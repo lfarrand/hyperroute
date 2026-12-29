@@ -1,0 +1,28 @@
+Discover BRAND-NEW, high-signal, permissively licensed open-hardware repositories, hardware-as-code module libraries, and engineering design-review / ERC-DRC-fix / natural-language-to-PCB specification sources suitable for training a local AI assistant in circuit design review (Tier 3 LoRA/DPO) and Prompt-to-PCB synthesis (natural-language requirements to verified KiCad schematic and layout) as of 29 December 2026.
+
+STRICT LICENSING FILTER:
+Only approve candidates whose ACTUAL design files, hardware modules, documentation, or issue/review artifacts intended for training are under permissive licenses allowing commercial training and commercial weight redistribution: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, CC0-1.0, 0BSD, CERN-OHL-P-2.0, SHL-2.1, or CC-BY-4.0.
+Explicitly check and warn about license splits (e.g., code is MIT/Apache-2.0 while docs/wiki/issues are CC-BY-SA or unlicensed; GitHub issue comments default to GitHub ToS without an explicit repo contribution license unless stated!). Distinguish clearly between what can be ingested directly vs what requires clean-room rewriting.
+
+DEDUPLICATION (DO NOT REPEAT ALREADY-AUDITED ROUND 1 SOURCES):
+Exclude: GlasgowEmbedded/glasgow, antmicro/usb-c-power-adapter, antmicro/sodimm-ddr5-tester, antmicro/poe-usb-c-pd-converter, antmicro/jetson-nano-baseboard, antmicro/ddr5-testbed, feastorg/KiCad-Simulation-Examples, NXP-Robotics/MR-ESC-MCXA-AM32, NXP-Robotics/mr_mcxn_t1_hub, greatscottgadgets/urti-mainboard, greatscottgadgets/hackrf, OLIMEX/ESP32-DevKit-LiPo, shurik179/personal-robotics-motor-controller, analogdevicesinc/education_tools, KiCad/kicad-source-mirror demos, beagleboard/beagleconnect-freedom, Protocentral/protocentral_sensything_hardware, emard/ulx3s, PCSmithy/pcs_bldc, sparkfun/SparkFun-KiCad-Libraries.
+
+TARGET HIGH-SIGNAL SOURCES (discover 25+ concrete candidates with exact URLs):
+1. Richly Documented Open-Hardware Projects (Spec + Design Calculations + KiCad Board + Revision Changelog/Errata):
+   - Projects whose READMEs, docs/ folders, design-notes Markdown, or bring-up/errata logs explain WHY specific components, topologies, power budgets, stackups, impedance targets, and layout fixes were chosen across Rev A -> Rev B -> Rev C (giving natural NL-spec -> schematic/PCB pairs AND bug-fix / DRC-fix / design-review before-and-after pairs!).
+   - Examples to investigate and verify licenses on: PX4 / Pixhawk Hardware (PX4/PX4-Autopilot hardware, pixhawk/Hardware, Holybro/PX4 FMUv6X/FMUv6C), Bitcraze Crazyflie hardware, Antmicro open-hardware catalog (rich READMEs + block diagrams + KiCad + CI DRC checks), Sinara/M-Labs/Quartiq (e.g., Stabilizer, Kasli-SoC, Booster), Open-Hardware aerospace/robotics/instrumentation (e.g., mjbots moteus, LibreSolar, ThunderScope, HaasoscopePro, PocketPD, OpenFlexure/Open-lab instruments, Starling/Dronecode, ArduPilot, Open-Qwiic/SparkFun permissive boards with schematics + hookup guides, Soldered/Olimex Apache boards, TinyTapeout carrier boards, Framework Computer / System76 / Oxide Computer / OpenTitan / Open Compute Project (OCP) open hardware specs & KiCad boards!).
+2. Hardware-as-Code & Parametric Circuit Block Libraries (Ideal for Prompt-to-PCB & Structured Netlist Synthesis):
+   - Open-source parametric PCB/schematic libraries with rich docstrings, constraints, interfaces, and verified KiCad/netlist outputs under MIT / Apache-2.0 / BSD:
+     - atopile packages (atopile/packages, atopile/atopile standard library & community MIT/Apache modules),
+     - tscircuit (tscircuit/tscircuit, tscircuit examples/circuits/registry MIT boards),
+     - SKiDL / KiCad-Python / PolymorphicBlocks / edg (UC Berkeley Embedded Device Generation `ucb-bar/edg` / `PolymorphicBlocks` — check license and rich hierarchical block specs + KiCad generation!),
+     - Diode / PCBdl / Zenith / JITX open libraries / KiBot / KiCost / KiCad-Design-Rule / ERC-DRC linting rulebooks (e.g., permissive design-review checklists, KiCad DRC/ERC test fixtures with intentional faults + fixes!).
+3. Permissive PCB Design-Review Checklists, Hardware Engineering Handbooks & ERC/DRC Test Suites:
+   - CC-BY-4.0 / CC0-1.0 / MIT / Apache-2.0 hardware design review guides, open textbooks/notes on PCB layout, SI/PI, EMC, and power design (excluding CC-BY-SA and All Rights Reserved vendor app notes!), plus open-source KiCad DRC/ERC regression test suites (e.g., KiCad QA tests if permissive vs GPL — verify exact license!) or permissive automated schematic/PCB review tools with structured rule libraries and example failing/passing boards.
+
+For each candidate provide:
+- Exact URL, LICENSE file URL, verified SPDX license per artifact type (KiCad files, code/HDL, Markdown docs/calculations, errata/changelogs)
+- What training signal it uniquely provides (Prompt-to-PCB spec-to-board pair, Rev A->B errata/bug-fix DPO pair, parametric circuit block synthesis, or structured design-review reasoning)
+- Exact traps, exclusions, or license caveats.
+
+Use primary evidence throughout. Write a detailed Markdown report with full public URLs, no local paths and no trailing spaces.

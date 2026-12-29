@@ -1,0 +1,20 @@
+Discover BRAND-NEW, legally redistributable, commercial-weight-safe open-source SPICE corpora, behavioral circuit libraries, open-silicon/PDK analog circuit blocks, and 2024 to 2026 ML datasets for PCB routing, placement, DRC, schematic comprehension, netlist reasoning, and prompt-to-circuit synthesis as of 29 December 2026.
+
+STRICT LICENSING FILTER:
+Only mark a source as safe for commercial model weights when BOTH the packaging/scripts AND the underlying circuit/PCB/netlist data are covered by permissive licenses: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, CC0-1.0, 0BSD, CERN-OHL-P-2.0, SHL-2.1, or CC-BY-4.0.
+Explicitly flag and reject: NC licenses (CC-BY-NC, MITNC, EXAONE NC, academic-only), GPL/AGPL/LGPL, CC-BY-SA, IEEE DataPort / Zenodo / Figshare / Hugging Face records with missing or restricted data licenses, and scraped corpora where upstream GitHub/OSHWHub/EasyEDA/textbook circuit rights were not cleared. Never trust a Hugging Face YAML metadata tag without checking the actual LICENSE file and data provenance.
+
+DEDUPLICATION (DO NOT REPEAT THESE ALREADY-AUDITED SOURCES):
+Exclude: ngspice/ngspice examples/measure, feastorg/KiCad-Simulation-Examples, yogvidwankhede/SpiceBench, Weize-Lin/OpenYield, UMN-EDA/BeGAN-benchmarks, WoshiMayou/NetlistBench, Li-Yueting/SGAnalog, xz-group/AnalogGenie, JianGao666/AnalogGenie, circuitnet/CircuitNet, SKLP-EDA-LAB/CircuitNet3.0, digailab/PCB-Bench, PCBench/PCBench, aspdac-submission-pcb-layout/PCBBenchmarks, caileihh/Irregular-PCBBenchmark, YaSuo-Cao/CoRoNet-PCB-Benchmarks, Xyce/Xyce_Regression, symbench/spice-datasets, LGAI-Research/PCBWorld, LGAI-Research/CADET, ADI2005/spice-circuits-finetune-v2, ADI2005/spice-circuits-finetune-v3, pphilip/analog-circuits-sky130, Hzou9/PCBSchemaGen-Benchmarks, bshada/open-schematics, BenchPCNP v2 (Figshare 30020125).
+
+TARGET DOMAINS (discover 30+ concrete candidates across Hugging Face, GitHub, Zenodo, IEEE DataPort, arXiv-linked code/data):
+1. Open-Source SPICE Testbenches, Analog/Power/RF Circuit Libraries & Open-Silicon Analog Blocks:
+   - Permissive SPICE simulation suites and benchmark collections (e.g., SkyWater sky130_fd_sc / sky130_ef_ip / caravel / chipfoundry / efabless / IHP-Open-PDK / GF180MCU / IIC-OSIC-TOOLS / OpenFASOC / ALIGN-analog-layout / MAGICAL / AnalogGym / OCB / CktGNN / Masala-CHAI / AutoCkt / Bag / OpenAnalog / TinyTapeout analog Apache-2.0 templates & projects).
+   - Permissive power-electronics, audio, RF, filter, and discrete-circuit SPICE testbench repositories on GitHub (e.g., PySpice examples, QSPICE/ngspice permissive collections, SKiDL / tscircuit / atopile / JITX / PCBdl open circuit module libraries under MIT/Apache-2.0!).
+2. 2024 to 2026 PCB Routing, Placement, Congestion, DRC, Schematic-Comprehension & Prompt-to-Circuit Datasets:
+   - Search Hugging Face Datasets, GitHub, Zenodo, Figshare, Kaggle, and 2024-2026 papers (DAC, ICCAD, ASPDAC, DATE, NeurIPS, ICLR, ICML, AAAI, TCAD, TODAES, arXiv) for new PCB and circuit datasets:
+     - PCB placement/routing/congestion datasets (e.g., GraphPlace, DeepPCB-layout, RouteBench, PCB-Layout-Dataset, KiCad-dataset, OpenPCB, KiCad-PCB-Graph, Eagle/KiCad routing benchmarks, Specctra DSN/SES collections, FastPCB, PCB-DRL, GridRoute, OrthoRoute, etc.).
+     - Schematic comprehension, netlist reasoning, SPICE/circuit synthesis & Prompt-to-PCB datasets (e.g., CircuitSensei, Masala-CHAI, AnalogCoder, Artisan, LaMAGIC, CktGen, EE-Bench, ElectroBench, Hardware-Bench, CircuitEval, Schematic-QA, KiCad-LLM, Atopile/tscircuit/SKiDL datasets, Multimodal PCB/Schematic benchmarks).
+   - For EVERY dataset found, report: exact repo/dataset URL, exact LICENSE file URL, provenance of underlying circuits (synthetic vs open-source vs scraped), file format (KiCad, DSN/SES, SPICE .sp/.cir, JSONL, Parquet, GraphML), item count with units, and clear commercial-weight verdict (Safe / Hold / Reject).
+
+Use primary evidence throughout. Write a detailed Markdown report with full public URLs, no local paths and no trailing spaces.

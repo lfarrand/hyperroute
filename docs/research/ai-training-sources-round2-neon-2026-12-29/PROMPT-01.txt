@@ -1,0 +1,24 @@
+Discover BRAND-NEW, high-engineering-caliber, permissively licensed open-source hardware PCB and schematic repositories (KiCad 6 to 10 preferred, plus well-documented KiCad 5 projects) suitable for training commercial-weight AI models (retrieval, neural placement/routing/congestion guidance, circuit-advisor LoRA/DPO, and prompt-to-PCB synthesis) as of 29 December 2026.
+
+STRICT LICENSING FILTER:
+Only recommend as approved candidates repositories whose ACTUAL hardware design files (.kicad_sch, .kicad_pcb) are covered by permissive licenses allowing commercial training and commercial redistribution of trained model weights: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, CC0-1.0, 0BSD, CERN-OHL-P-2.0, SHL-2.1 (Solderpad 2.1), or CC-BY-4.0.
+Explicitly identify and separate traps: CERN-OHL-W-2.0, CERN-OHL-S-2.0, CERN-OHL-1.2, GPL/AGPL/LGPL, CC-BY-SA, CC-BY-NC, TAPR OHL, missing LICENSE files, or repos where MIT/Apache covers only firmware while hardware is copyleft/unlicensed. Never rely on a GitHub license badge alone; cite the exact LICENSE/README clause and hardware directory path.
+
+DEDUPLICATION (DO NOT REPEAT THESE ALREADY-AUDITED REPOSITORIES):
+Exclude: GlasgowEmbedded/glasgow, antmicro/usb-c-power-adapter, antmicro/sodimm-ddr5-tester, antmicro/poe-usb-c-pd-converter, antmicro/jetson-nano-baseboard, antmicro/ddr5-testbed, feastorg/KiCad-Simulation-Examples, NXP-Robotics/MR-ESC-MCXA-AM32, NXP-Robotics/mr_mcxn_t1_hub, CogniPilot/spinali_mcxn_t1_hub, greatscottgadgets/urti-mainboard, greatscottgadgets/hackrf, OLIMEX/ESP32-DevKit-LiPo, shurik179/personal-robotics-motor-controller, analogdevicesinc/education_tools, analogdevicesinc/m1k-cad, KiCad/kicad-source-mirror demos, beagleboard/beagleconnect-freedom, beagleboard/beaglebone-black, Protocentral/protocentral_sensything_hardware, emard/ulx3s, PCSmithy/pcs_bldc, sparkfun/SparkFun-KiCad-Libraries, adafruit/Adafruit-DS3231-Precision-RTC-Breakout-PCB, SatNOGS rotator controller, MNT Reform.
+
+TARGET UNDERREPRESENTED DOMAINS (discover 35+ concrete candidates with exact GitHub/GitLab/OHWR URLs):
+1. Power Electronics, Motor Control, BMS & Isolation:
+   - Buck, boost, buck-boost, LLC, GaN half-bridge, USB-PD PPS, PoE++, solar MPPT (e.g., LibreSolar Apache/CC-BY checks, OwnTech, OpenInverter checks), active loads, programmable bench PSUs (e.g., EEZ BB3 / DIB license checks, PocketPD, OpenPSU), BMS (e.g., foxBMS, LibreSolar BMS, enNOID, dieBieMS), motor controllers & FOC/servo drives (e.g., mjbots moteus Apache-2.0, SimpleFOC hardware boards, ODrive hardware license check, VESC hardware license check, Antmicro/CogniPilot/PX4/Pixhawk FMUv6X/FMUv6C/FMUv5X hardware, CubePilot, ArduPilot open hardware, Crazyflie Bitcraze).
+2. Precision Analog, Mixed-Signal & Test/Measurement Instrumentation:
+   - Oscilloscopes (e.g., EEWeb/EEVblog/EEV/EEV-style, EEVBlog, ThunderScope / EEV, Haasoscope / HaasoscopePro, Scoppy, Pico-based), VNAs (e.g., LibreVNA license check, NanoVNA license check, OpenVNA), SMUs & precision lab meters (e.g., OpenSMU, uCurrent, CurrentRanger, Joulescope, Otii), low-noise preamps, 24-bit ADC/DAC & thermocouple/strain-gauge AFE (e.g., Sinara / ARTIQ / M-Labs / Quartiq / Kasli / Stabilizer / Booster / Urukul / Zotino / Mirny / Pounder / Phaser — verify exact CERN-OHL-P vs S vs MIT/Apache on each Sinara repo!), CERN OHWR / White Rabbit permissive boards, open-source audio DAC/amp/DSP (e.g., FreeDSP, AudioMoth, Bela, ProtoCentral permissive boards).
+3. RF, High-Speed Digital & Multi-Layer (4 to 12+ Layer) Boards:
+   - DDR4/DDR5, PCIe, 10GbE/25GbE/SFP+, MIPI CSI/DSI, USB4/Thunderbolt, FPGA SoMs & carriers (e.g., other Antmicro high-speed Apache-2.0 boards beyond the 5 excluded ones such as PCIe/10GbE/SDI/MIPI/Zynq/Kintex/PolarFire/Artix/Versal/USB4/CM5/RPi/RISC-V carriers; LiteX / Enjoy-Digital / ButterStick / OrangeCrab / IceBreaker / Cynthion / Luna / LimeSDR / BladeRF / CaribouLite / Pluto / KrakenSDR / USRP / OpenWifi / LibreSDR), GNSS/RTK, LoRa/BLE/Wi-Fi (e.g., Meshtastic/RAK/Nordic/SparkFun/Olimex Apache boards), open satellite/CubeSat/aerospace hardware (e.g., Libre Space Foundation / SatNOGS permissive checks, PyCubed, OreSat, PSAS, OpenLST, Stanford/MIT CubeSat boards).
+
+For each candidate provide:
+- Exact repository URL and subdirectory containing .kicad_sch and .kicad_pcb files (and KiCad version / layer count / sheet count if known)
+- Exact LICENSE file URL and verified SPDX license for the hardware files (distinguishing hardware vs firmware vs docs vs third-party libraries)
+- Engineering caliber summary (circuit blocks, layer stackup, notable design practices)
+- Explicit trap/exclusion notes where a famous project fails the permissive filter (so we document why it was rejected).
+
+Use primary evidence throughout. Write a detailed Markdown report with full public URLs, no local paths and no trailing spaces.
