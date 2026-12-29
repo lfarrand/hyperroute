@@ -345,6 +345,7 @@ add_library(kr_core STATIC
   src/routing_plan.cpp
   src/native_plan.cpp
   src/native_checkpoint.cpp
+  src/native_pdf_datasheet.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
   src/stackup_dispersion.cpp
@@ -1340,6 +1341,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_hrpack_bundle.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_prompt_refiner.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_first_run_qa.cpp)
+  target_sources(kr_tests PRIVATE tests/test_native_pdf_datasheet.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
