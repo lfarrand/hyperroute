@@ -25,6 +25,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
 #include "fixtures.hpp"
+#include "kicad_drc.hpp"
 #include "route_checks.hpp"
 
 using Catch::Approx;
@@ -1187,6 +1188,19 @@ TEST_CASE("PlaceRouteLoop: thermal runaway, copper-check errors, and write-back 
     CHECK_FALSE(ccr.all_passed);
     CHECK(ccr.checked_count == 2);
     CHECK(ccr.failed_count == 2);
+    REQUIRE(ccr.unmet.size() == 2);
+    CHECK(ccr.unmet[0].target == "NO_SUCH_NET");
+    CHECK(ccr.unmet[1].unit == "count");
+    CHECK(ccr.unmet[1].delta_value == 1);
+
+    // A complete router count alone does not establish a conducting path.
+    for (auto& net : empty_route.nets) net.connections_routed = net.connections;
+    const auto disconnected = check_routed_copper_currents(
+        empty_board, empty_route, pcb.stackup, empty_tdc, empty_rep,
+        {{"+12V", 2.0, 10.0, 25.0, "", ""}});
+    REQUIRE(disconnected.unmet.size() == 1);
+    CHECK(disconnected.unmet[0].unit == "A");
+    CHECK(disconnected.unmet[0].delta_value == 2);
 
     // Also verify a single 300 um via carrying 1.8 A is caught by both min-cut & via-barrel checks.
     {
@@ -2941,4 +2955,153 @@ TEST_CASE("PlaceRouteLoop: Item 352 shared/empty refs, graphics, locked dup, mis
             CHECK(out_pb.inside_outline({p.x_um, p.y_um}));
         }
     }
+}
+
+namespace {
+std::string power_fixture() {
+    std::ifstream in(std::filesystem::path(KR_SOURCE_DIR) / "tests/fixtures/item179-power.kicad_pcb");
+    REQUIRE(in.good());
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+PlaceRouteLoopOptions power_options() {
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::All;
+    opt.initial_current_sizing = false;
+    opt.enable_current_inference = false;
+    opt.thermal_placement_options.thermal_weight = 50;
+    opt.part_thermal_specs = {{"R1", 0.2, 25, 100, 5, {}, {}}, {"R2", 0.1, 25, 100, 5, {}, {}}};
+    opt.net_currents = {{"A", 2, 10, 25, "", ""}, {"A_RET", 2, 10, 25, "", ""},
+                        {"B", 0.75, 10, 25, "", ""}, {"B_RET", 0.75, 10, 25, "", ""}};
+    return opt;
+}
+}  // namespace
+
+TEST_CASE("Zero dissipation preserves the non-thermal board through copper correction",
+          "[place_route_loop][item179]") {
+    auto opt = power_options();
+    for (auto& p : opt.part_thermal_specs) p.power_w = 0;
+    const auto thermal = run_place_route_verify_loop_from_text(power_fixture(), opt);
+    REQUIRE(thermal.verdict == LoopVerdict::Converged);
+    REQUIRE(thermal.rounds_run > 1);
+    CHECK(thermal.rounds.front().correction_action == CorrectionAction::WidenAndReroute);
+    CHECK(thermal.rounds.back().placement_legal);
+    verify_all_nets_clean_and_connected(thermal, opt);
+    opt.thermal_placement_options.thermal_weight = 0;
+    const auto plain = run_place_route_verify_loop_from_text(power_fixture(), opt);
+    CHECK(plain.verdict == LoopVerdict::Converged);
+    REQUIRE_FALSE(thermal.final_pcb_text.empty());
+    CHECK(thermal.final_pcb_text == plain.final_pcb_text);
+}
+
+TEST_CASE("Doubling copper increases capacity and reduces Joule rise on identical tracks",
+          "[place_route_loop][item179]") {
+    auto opt = power_options();
+    opt.placement_mode = PlacementMode::Off;
+    opt.part_thermal_specs.clear();
+    for (auto& e : opt.net_currents) e.current_a = 0.25;
+    auto text = power_fixture();
+    const auto thin = run_place_route_verify_loop_from_text(text, opt);
+    for (int i = 0; i < 2; ++i) {
+        const auto pos = text.find("0.035");
+        REQUIRE(pos != std::string::npos);
+        text.replace(pos, 5, "0.070");
+    }
+    const auto thick = run_place_route_verify_loop_from_text(text, opt);
+    for (const auto* result : {&thin, &thick}) {
+        REQUIRE(result->verdict == LoopVerdict::Converged);
+        REQUIRE(result->rounds_run == 1);
+        REQUIRE(result->rounds[0].copper_checks.entries.size() == 4);
+        verify_all_nets_clean_and_connected(*result, opt);
+    }
+    CHECK(thick.rounds[0].total_length_mm == thin.rounds[0].total_length_mm);
+    for (size_t i = 0; i < 4; ++i) {
+        const auto& a = thin.rounds[0].copper_checks.entries[i];
+        const auto& b = thick.rounds[0].copper_checks.entries[i];
+        REQUIRE(a.net == b.net);
+        CHECK(a.min_routed_width_um == b.min_routed_width_um);
+        CHECK(b.min_segment_ampacity_a > a.min_segment_ampacity_a);
+        CHECK(b.copper_temp_rise_c < a.copper_temp_rise_c);
+    }
+}
+
+TEST_CASE("An impossible voltage budget retains its millivolt deficit at the round limit",
+          "[place_route_loop][item179]") {
+    auto opt = power_options();
+    opt.placement_mode = PlacementMode::Off;
+    opt.max_rounds = 2;
+    opt.net_constraints.push_back({"A", 0.00001, {}});
+    opt.max_trace_width_um = 1800;
+    const auto res = run_place_route_verify_loop_from_text(power_fixture(), opt);
+    REQUIRE(res.verdict == LoopVerdict::Uncorrectable);
+    CHECK(res.recommended_exit_code != 0);
+    REQUIRE(res.rounds.size() == 2);
+    CHECK(res.rounds.front().correction_action == CorrectionAction::WidenAndReroute);
+    CHECK(res.rounds.back().correction_action == CorrectionAction::None);
+    CHECK(res.rounds.back().correction_reason == "max_rounds exhausted with unmet requirements");
+    REQUIRE_FALSE(res.unmet_requirements.empty());
+    const auto& miss = res.unmet_requirements.front();
+    CHECK(miss.target == "A");
+    CHECK(miss.unit == "mV");
+    CHECK(miss.limit_value == Approx(0.01));
+    CHECK(miss.actual_value == Approx(1000 * res.rounds.back().copper_checks.entries.at(0).voltage_drop_v));
+    CHECK(miss.delta_value == Approx(miss.actual_value - miss.limit_value));
+    CHECK(miss.delta_value > 0);
+    const auto repeat = run_place_route_verify_loop_from_text(power_fixture(), opt);
+    CHECK(format_place_route_loop_json(res) == format_place_route_loop_json(repeat));
+    verify_all_nets_clean_and_connected(res, opt);
+}
+
+TEST_CASE("Closed-loop routing lands on a fully rounded pad inside its rectangular envelope",
+          "[place_route_loop][item179]") {
+    auto text = power_fixture();
+    const auto pos = text.find("smd rect");
+    REQUIRE(pos != std::string::npos);
+    text.replace(pos, 8, "smd roundrect (roundrect_rratio 0.5)");
+    text.replace(text.find("(size 2 2)"), 10, "(size 3 2)");
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::Off;
+    const auto res = run_place_route_verify_loop_from_text(text, opt);
+    REQUIRE(res.verdict == LoopVerdict::Converged);
+    const auto pcb = read_kicad_pcb(res.final_pcb_text);
+    const auto checked = build_verifier_board_from_kicad_pcb(pcb, res.final_placement, nullptr);
+    CHECK(checked.pads.at(0).copper.at(0).shape.kind == Shape::Kind::Capsule);
+    CHECK(res.final_router_board.pads.at(0).copper.at(0).shape.kind == Shape::Kind::Capsule);
+    CHECK(krtest::copper_connected(checked, res.final_route_result, checked.net_index("A")));
+    verify_all_nets_clean_and_connected(res, opt);
+}
+
+TEST_CASE("Corrected branches retain capacity in KiCad's refilled board", "[place_route_loop][item179]") {
+    const auto opt = power_options();
+    const auto res = run_place_route_verify_loop_from_text(power_fixture(), opt);
+    REQUIRE(res.verdict == LoopVerdict::Converged);
+    CHECK(res.rounds.back().placement_legal);
+    CHECK(res.rounds.back().placement_violations == 0);
+    CHECK(res.rounds.back().copper_checks.passed_count == 4);
+    CHECK(res.unmet_requirements.empty());
+    verify_all_nets_clean_and_connected(res, opt);
+    if (!krtest::require_live_kicad()) return;
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("kr-refill-" +
+        std::to_string(reinterpret_cast<std::uintptr_t>(&res)));
+    REQUIRE(fs::create_directory(dir));
+    const auto board = dir / "power.kicad_pcb";
+    REQUIRE((std::ofstream(board) << res.final_pcb_text).good());
+    const auto report = dir / "report.json";
+    REQUIRE(krtest::run_cmd_quiet("kicad-cli pcb drc --refill-zones --save-board --severity-error "
+        "--exit-code-violations --format json -o \"" + report.string() + "\" \"" + board.string() + "\"") == 0);
+    std::ifstream in(board);
+    const auto pcb = read_kicad_pcb(std::string{std::istreambuf_iterator<char>(in), {}});
+    REQUIRE(pcb.zones.size() == 1);
+    CHECK_FALSE(pcb.zones[0].filled_polygons.empty());
+    for (const auto& spec : opt.net_currents) {
+        const auto segments = pcb.segments_on_net(spec.net);
+        REQUIRE_FALSE(segments.empty());
+        for (const auto* seg : segments) {
+            const auto cap = ampacity_for_layer_a(seg->width_um, pcb.stackup, seg->layer, true);
+            REQUIRE(cap.resolved);
+            CHECK(cap.current_a >= spec.current_a);
+        }
+    }
+    fs::remove_all(dir);
 }

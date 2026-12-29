@@ -2549,10 +2549,9 @@ ThermalRankingCorrelationResult evaluate_kernel_ranking_correlation(
                             snap_to_grid(rx, domain.x0, grid_um),
                             snap_to_grid(ry, domain.y0, grid_um),
                         };
-                        if (!quick_courtyard_screen(cand, oi, domain, placer_options)) {
-                            continue;
-                        }
-                        if (verify_placement_legality(cand, floorplan, placer_options, &board).ok) {
+                        // Restore even a quick rejection on the last attempt.
+                        if (quick_courtyard_screen(cand, oi, domain, placer_options) &&
+                            verify_placement_legality(cand, floorplan, placer_options, &board).ok) {
                             break;
                         }
                         cand.parts[oi].pos_um = saved;

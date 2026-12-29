@@ -160,12 +160,24 @@ struct CopperCurrentCheckEntry {
     std::string failure_reason;
 };
 
+struct PlaceRouteLoopUnmetRequirement {
+    std::string kind;    // from unmet_requirement_kind_name()
+    std::string target;  // part reference, net name, or board scope
+    std::string detail;
+    double actual_value = 0.0;
+    double limit_value = 0.0;
+    double delta_value = 0.0;
+    std::string unit;    // "um", "A", "C", "mV", "count"
+};
+
 struct CopperCurrentCheckResult {
     bool all_passed = true;
     int checked_count = 0;
     int passed_count = 0;
     int failed_count = 0;
     std::vector<CopperCurrentCheckEntry> entries;
+    // One shortfall per failed check, with its own measurement and unit.
+    std::vector<PlaceRouteLoopUnmetRequirement> unmet;
 };
 
 // ---------------------------------------------------------------------------
@@ -199,16 +211,6 @@ enum class UnmetRequirementKind {
 };
 
 const char* unmet_requirement_kind_name(UnmetRequirementKind kind);
-
-struct PlaceRouteLoopUnmetRequirement {
-    std::string kind;    // from unmet_requirement_kind_name()
-    std::string target;  // part reference, net name, or board scope
-    std::string detail;
-    double actual_value = 0.0;
-    double limit_value = 0.0;
-    double delta_value = 0.0;
-    std::string unit;    // "um", "A", "C", "mV", "count"
-};
 
 struct LoopRoundRecord {
     int round = 0;  // 1-based
