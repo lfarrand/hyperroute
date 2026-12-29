@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
-#include <limits>
+#include <iterator>
 #include <locale>
 #include <numbers>
 #include <sstream>
@@ -34,7 +34,10 @@ void measure(Report& r, const std::string& name, Number value, Number limit = {}
     if (!valid(value)) {
         r.findings.push_back({name, "unassessed", {}, limit, {}});
     } else if (limit) {
-        const double margin = minimum ? *value - *limit : *limit - *value;
+        double margin = minimum ? *value - *limit : *limit - *value;
+        // Subtracting MHz endpoints (e.g. 868.6 - 868.3) can move an
+        // exactly fitting channel below zero by a fraction of a microhertz.
+        if (std::abs(margin) < 1e-12) margin = 0;
         r.findings.push_back({name, margin < 0 ? "risk" : "within_mask", value, limit, margin});
     } else {
         r.findings.push_back({name, "estimate", value, {}, {}});
@@ -143,7 +146,7 @@ UwbMask uwb_mask(Profile profile, double f) {
         if (f <= 10600) return {-65, -25};
         return {-85, -45};
     }
-    // 15.521(e) applies the tighter limit at a boundary.
+    // 15.521(d) applies the tighter limit at a boundary.
     const bool indoor = profile == Profile::fcc_517_indoor;
     if (f <= 1610) return {-75.3, 0};
     if (f <= 1990) return {indoor ? -53.3 : -63.3, 0};
@@ -187,7 +190,7 @@ void regional(const Input& i, Report& r) {
     if (!positive(f)) return note(r, "frequency_mhz");
     measure(r, "frequency_mhz", f);
     const auto p = i.profile;
-    if (p == Profile::unspecified) return note(r, "profile");
+    if (r.profile == "unspecified") return note(r, "profile");
     if (p == Profile::fcc_517_indoor || p == Profile::fcc_519_handheld || p == Profile::en_302_065_generic)
         return uwb(i, r);
     if (!valid(i.conducted_dbm)) note(r, "transmitter_conducted_dbm");
@@ -229,7 +232,10 @@ void grant_review(const Input& i, Report& r) {
         }
     };
     compare("record", !g.dated_grant_id.empty(), false);
-    compare("antenna_type", g.grant_antenna_type != RfAntenna::unknown && i.antenna_type != RfAntenna::unknown,
+    const auto known_type = [](RfAntenna type) {
+        return type >= RfAntenna::PCB_IFA && type <= RfAntenna::Patch;
+    };
+    compare("antenna_type", known_type(g.grant_antenna_type) && known_type(i.antenna_type),
             i.antenna_type != g.grant_antenna_type);
     compare("gain", valid(g.grant_max_gain_dbi) && valid(i.peak_realized_gain_dbi),
             i.peak_realized_gain_dbi > g.grant_max_gain_dbi);
@@ -325,6 +331,8 @@ void ota(const Input& i, Report& r) {
 
     // Chamber thresholds already include installed losses and desense.
     if (o.active_rx_test_id.empty()) note(r, "active_rx_test_id");
+    if (!valid(o.rx_sensitivity_dbm)) note(r, "rx_sensitivity_dbm");
+    if (!nonnegative(o.desense_db)) note(r, "desense_db");
     const auto active = o.active_rx_test_id.empty() ? Number{} : sphere(o.active_eis_mw, true);
     measure(r, "measured_tis_dbm", active ? Number(db(*active)) : Number{});
     Number threshold;
@@ -335,7 +343,7 @@ void ota(const Input& i, Report& r) {
     if (!threshold || !positive(i.frequency_mhz) || !nonnegative(i.insertion_loss_db) ||
         !valid(o.peer_eirp_dbm) || !valid(o.rx_directional_gain_dbi) || !positive(o.distance_m) ||
         *o.distance_m < 1 || !positive(o.path_exponent) || !nonnegative(o.extra_loss_db) ||
-        !nonnegative(o.required_margin_db) || o.service == RfService::unspecified)
+        !nonnegative(o.required_margin_db) || r.service == "unspecified")
         return note(r, "directional_link");
     // Friis at 1 m followed by log-distance attenuation. Directional
     // realized gain replaces the sphere average for this particular link.
@@ -358,8 +366,10 @@ RfRegulatoryOtaReport RfRegulatoryOtaScreener::screen(const Input& i) {
     };
     constexpr const char* services[] = {"unspecified", "BLE", "Wi-Fi", "LoRa", "LTE-M", "NB-IoT", "GNSS"};
     Report r;
-    r.profile = profiles[static_cast<unsigned>(i.profile)];
-    r.service = services[static_cast<unsigned>(i.ota.service)];
+    const auto profile = static_cast<unsigned>(i.profile);
+    const auto service = static_cast<unsigned>(i.ota.service);
+    r.profile = profiles[profile < std::size(profiles) ? profile : 0];
+    r.service = services[service < std::size(services) ? service : 0];
     r.dated_evidence_id = i.dated_evidence_id;
     r.operating_state = i.operating_state;
     r.dated_grant_id = i.grant.dated_grant_id;
@@ -371,8 +381,11 @@ RfRegulatoryOtaReport RfRegulatoryOtaScreener::screen(const Input& i) {
     if (i.dated_evidence_id.empty()) note(r, "dated_evidence_id");
     if (i.operating_state.empty()) note(r, "operating_state");
     regional(i, r);
-    if (i.profile == Profile::fcc_247_dts || i.profile == Profile::fcc_247_fhss || i.profile == Profile::fcc_249) {
+    const bool part_15_c = i.profile == Profile::fcc_247_dts || i.profile == Profile::fcc_247_fhss ||
+                           i.profile == Profile::fcc_249;
+    if (part_15_c || i.profile == Profile::fcc_517_indoor || i.profile == Profile::fcc_519_handheld)
         grant_review(i, r);
+    if (part_15_c) {
         for (std::size_t n = 0; n < i.harmonics.size(); ++n)
             emission(r, "h" + std::to_string(n + 2) + "_", i.frequency_mhz * (n + 2), i.harmonics[n],
                      i.profile == Profile::fcc_249);

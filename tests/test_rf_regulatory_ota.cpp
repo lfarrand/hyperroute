@@ -102,6 +102,12 @@ TEST_CASE("European mean power, measured PSD and dipole-referenced sub-bands", "
         CHECK(get(r, "erp_dbm").limit.value() == Approx(10 * std::log10(f == 869.5 ? 500 : 25)));
         CHECK(get(r, "duty_percent").limit == (f < 865 || f == 869 ? 0.1 : f == 869.5 ? 10 : 1));
     }
+    i.frequency_mhz = 868.3;
+    i.occupied_mhz = 0.6;
+    CHECK(get(screen(i), "occupied_mhz").margin == 0);
+    i.occupied_mhz = 0.600001;
+    CHECK(get(screen(i), "occupied_mhz").status == "risk");
+    i.frequency_mhz = 869.8;
     i.conducted_dbm = 0;
     CHECK(get(screen(i), "erp_dbm").limit.value() == Approx(10 * std::log10(5)));
     i.frequency_mhz = 868.65;
@@ -205,6 +211,11 @@ TEST_CASE("KDB 996369 review never hides antenna, drawing or host departures", "
     CHECK(screen(i).grant_review == host);
     i.grant.co_located_tx_allowed = true;
     CHECK(screen(i).grant_review == "PERMISSIVE_REUSE_ELIGIBLE");
+    i.profile = P::fcc_519_handheld;
+    i.frequency_mhz = 6500;
+    i.host.ground_plane = "altered";
+    CHECK(screen(i).grant_review == change);
+    i.host = i.grant.approved;
     i.grant.grant_max_gain_dbi.reset();
     CHECK(screen(i).grant_review == "unassessed");
 }
@@ -230,6 +241,11 @@ TEST_CASE("Only measured source bins contribute to FCC harmonic and edge risks",
     CHECK(get(r, "edge_1_eirp_dbm").status == "risk");
     CHECK(get(r, "edge_2_eirp_dbm").status == "within_mask");
     CHECK(get(r, "edge_3_detector").status == "unassessed");
+    const double floor = 20 * std::log10(500.) - 95.23;
+    i.harmonics[0] = {floor, 0, 0};
+    CHECK(get(screen(i), "h2_field_dbuv_m_3m").margin == 0);
+    i.harmonics[0].conducted_dbm = floor + 0.001;
+    CHECK(get(screen(i), "h2_field_dbuv_m_3m").status == "risk");
     i.frequency_mhz = 2400;
     CHECK(get(screen(i), "h3_restricted_band").status == "outside");
     i.harmonics = {};
@@ -338,6 +354,13 @@ TEST_CASE("Offline reports keep gaps, labels and escaped evidence deterministic"
     CHECK(root.obj_val.at("disclaimer").str_val == "NOT_ACCREDITED_CERTIFICATION_LAB_TESTING_REQUIRED");
     CHECK(root.obj_val.at("operating_state").str_val == i.operating_state);
     CHECK(root.obj_val.at("lab_cases").arr_val.size() == 4);
+    i.profile = static_cast<P>(-1);
+    i.ota.service = static_cast<RfService>(1000);
+    const auto unknown = screen(i);
+    CHECK(get(unknown, "profile").status == "unassessed");
+    CHECK(unknown.service == "unspecified");
+    CHECK(get(unknown, "desense_db").status == "unassessed");
+    CHECK(get(unknown, "rx_sensitivity_dbm").status == "unassessed");
     const auto empty = screen({});
     CHECK(get(empty, "dated_evidence_id").status == "unassessed");
     CHECK(get(empty, "frequency_mhz").status == "unassessed");
