@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/parametric_enclosure.hpp"
 
+#include "kr/placement_io.hpp"
 #include "aperture_check.hpp"
 #include "board_shapes.hpp"
 
@@ -87,11 +88,17 @@ Loop perimeter(const KiCadPcb& board) {
     for (const auto& ring : rings) {
         if (&ring == &*outer) continue;
         for (auto p : ring) require(point_in_polygon(p, *outer), "Multiple board outlines");
-        for (size_t i = 0; i < ring.size(); ++i)
-            for (size_t j = 0; j < outer->size(); ++j)
-                require(!segments_intersect(ring[i], ring[(i + 1) % ring.size()], (*outer)[j],
-                                            (*outer)[(j + 1) % outer->size()]),
-                        "Crossing board outlines");
+    }
+    for (size_t k = 0; k < rings.size(); ++k) {
+        const auto& ring = rings[k];
+        for (size_t l = 0; l < k; ++l) {
+            const auto& other = rings[l];
+            for (size_t i = 0; i < ring.size(); ++i)
+                for (size_t j = 0; j < other.size(); ++j)
+                    require(!segments_intersect(ring[i], ring[(i + 1) % ring.size()], other[j],
+                                                other[(j + 1) % other.size()]),
+                            "Crossing board outlines");
+        }
     }
     Loop p;
     for (size_t i = 0; i < outer->size(); ++i) {
@@ -191,7 +198,7 @@ void cap(EnclosureMesh& m, Loop p, double z, bool up) {
     while (p.size() >= 3) {
         size_t i = cursor % p.size();
         auto a = p[(i + p.size() - 1) % p.size()], b = p[i], c = p[(i + 1) % p.size()];
-        bool ear = cross(b - a, c - b) > eps * eps;
+        bool ear = cross(b - a, c - b) > 1e-12;
         if (ear)
             for (auto v : p) {
                 if (norm(v - a) < eps || norm(v - b) < eps || norm(v - c) < eps) continue;
@@ -246,13 +253,6 @@ struct Body {
     double wall_overlap = 0;
 };
 
-std::string property(const KiCadPcb& pcb, const KiCadFootprint& fp, std::string_view key) {
-    if (fp.top_level_index < pcb.root.size())
-        for (auto node : pcb.root.items[fp.top_level_index].find_all("property"))
-            if (node->atom_at(1) == key) return node->atom_at(2);
-    return {};
-}
-
 template <typename... Args> void dimensions(const std::string& value, const std::string& ref, Args&... args) {
     std::istringstream in(value);
     in.imbue(std::locale::classic());
@@ -260,10 +260,19 @@ template <typename... Args> void dimensions(const std::string& value, const std:
             "Missing or invalid enclosure dimensions for " + ref);
 }
 
-void mount(ParametricEnclosure& result, const KiCadFootprint& fp, const Options& o, const Loop& inner) {
+bool mount(ParametricEnclosure& result, const KiCadFootprint& fp, const PlacementPart& part, const Options& o,
+           const Loop& inner) {
+    const bool marked = part.fields.contains("EnclosureMount") && part.fields.at("EnclosureMount") == "yes";
+    // A mounting footprint may have several small stitching drills around
+    // the screw. They do not receive inserts. Keep annotated ports as parts.
+    if (!marked && (part.fields.contains("EnclosurePort") || o.ports.contains(fp.reference) ||
+                    part.fields.contains("EnclosureBody") || o.bodies.contains(fp.reference) ||
+                    part.fields.contains("Height")))
+        return false;
     size_t before = result.bosses.size();
-    for (const auto& pad : fp.pads) {
-        if (pad.drill_um == 0) continue;
+    for (size_t i = 0; i < fp.pads.size(); ++i) {
+        const auto& pad = fp.pads[i];
+        if (marked ? pad.drill_um < 2000 : !is_mounting_hole_placement_pad(part, part.pads.at(i))) continue;
         double d = pad.drill_um * .001;
         require(!pad.drill_is_oval && d >= 2 && d <= 5, "Unsupported mounting drill on " + fp.reference);
         size_t size = d < 2.5 ? 0 : d < 3 ? 1 : d < 4 ? 2 : 3;
@@ -281,7 +290,9 @@ void mount(ParametricEnclosure& result, const KiCadFootprint& fp, const Options&
                     "Overlapping bosses on " + fp.reference);
         result.bosses.push_back({fp.reference, pad.pad_number, screws[size], centre, d, od, pilot, 0});
     }
-    require(result.bosses.size() > before, "Missing mounting drill on " + fp.reference);
+    bool found = result.bosses.size() > before;
+    require(found || !marked, "Missing mounting drill on " + fp.reference);
+    return found;
 }
 
 struct Port {
@@ -294,27 +305,37 @@ std::vector<Body> populate(ParametricEnclosure& r, const KiCadPcb& board, const 
     std::set<std::string> refs;
     std::vector<Body> bodies;
     double height = o.standoff_mm;
+    auto placement = extract_placement_board(board);
+    std::map<size_t, const PlacementPart*> by_index;
+    for (const auto& part : placement.parts) by_index.emplace(part.top_level_index, &part);
     for (const auto& fp : board.footprints) {
         const auto& ref = fp.reference;
-        bool mounting = fp.library_id.find("MountingHole") != std::string::npos ||
-                        property(board, fp, "EnclosureMount") == "yes" ||
-                        (fp.pads.size() == 1 && fp.pads.front().pad_type == "np_thru_hole" &&
-                         fp.pads.front().drill_um >= 2000);
-        if (mounting) {
-            mount(r, fp, o, inner);
-            continue;
+        // A caller can also supply footprints created in memory without an AST node.
+        PlacementPart added;
+        auto native = by_index.find(fp.top_level_index);
+        if (native == by_index.end()) {
+            added.reference = ref;
+            added.footprint = fp.library_id;
+            for (const auto& pad : fp.pads) {
+                auto& p = added.pads.emplace_back();
+                p.drill_um = pad.drill_um;
+                p.pad_type = pad.pad_type.empty() && pad.drill_um > 0 ? "thru_hole" : pad.pad_type;
+                p.net_name = pad.net_name;
+            }
         }
+        const auto& part = native == by_index.end() ? added : *native->second;
+        if (mount(r, fp, part, o, inner)) continue;
         if (fp.dnp) continue;
         require(!ref.empty() && refs.insert(ref).second, "Missing or duplicate reference " + ref);
         bool back = fp.layer == "B.Cu";
         require(back || fp.layer == "F.Cu", "Invalid component side " + ref);
-        auto port = property(board, fp, "EnclosurePort");
+        auto port = part.fields.find("EnclosurePort");
         if (o.ports.contains(ref))
             pending.push_back({&fp, o.ports.at(ref)});
-        else if (!port.empty()) {
+        else if (port != part.fields.end()) {
             PortEnvelope e;
             std::string name;
-            dimensions(port, ref, name, e.width_mm, e.height_mm, e.centre_above_face_mm, e.plug_depth_mm,
+            dimensions(port->second, ref, name, e.width_mm, e.height_mm, e.centre_above_face_mm, e.plug_depth_mm,
                        e.overhang_mm);
             auto it = std::find(ports.begin(), ports.end(), name);
             require(it != ports.end(), "Unknown connector " + ref);
@@ -324,8 +345,19 @@ std::vector<Body> populate(ParametricEnclosure& r, const KiCadPcb& board, const 
         EnclosureBody body;
         if (o.bodies.contains(ref))
             body = o.bodies.at(ref);
-        else
-            dimensions(property(board, fp, "EnclosureBody"), ref, body.width_mm, body.depth_mm, body.height_mm);
+        else if (auto dims = part.fields.find("EnclosureBody"); dims != part.fields.end())
+            dimensions(dims->second, ref, body.width_mm, body.depth_mm, body.height_mm);
+        else {
+            auto box = part.local_body_um;
+            auto h = part.fields.find("Height");
+            require(!box.empty() && h != part.fields.end(), "Missing body envelope " + ref);
+            auto value = h->second;
+            if (value.ends_with("mm")) value.resize(value.size() - 2);
+            dimensions(value, ref, body.height_mm);
+            body.width_mm = (box.x1 - box.x0) * .001;
+            body.depth_mm = (box.y1 - box.y0) * .001;
+            body.offset_mm = {(box.x1 + box.x0) * .0005, (box.y1 + box.y0) * .0005};
+        }
         require(positive(body.width_mm) && positive(body.depth_mm) && positive(body.height_mm) &&
                     std::isfinite(norm(body.offset_mm)) && std::isfinite(norm(fp.position_um)) &&
                     std::isfinite(fp.rotation_deg),
@@ -398,7 +430,9 @@ std::vector<Cut> openings(ParametricEnclosure& r, const Stations& s, const Optio
         auto t = unit(b.origin - a.origin), n = right(t);
         double z =
             fp->layer == "B.Cu" ? r.pcb_bottom_mm - e.centre_above_face_mm : r.pcb_top_mm + e.centre_above_face_mm;
-        double recess = vent ? 0 : std::clamp(outer - e.overhang_mm, 0.0, o.wall_thickness_mm - o.min_wall_mm);
+        double recess = vent || e.shoulder_mm <= eps
+                            ? 0
+                            : std::clamp(outer - e.overhang_mm, 0.0, o.wall_thickness_mm - o.min_wall_mm);
         double margin = recess > eps ? e.shoulder_mm : 0;
         for (int slot = 0; slot < e.slots; ++slot) {
             double x = dot(pos - a.origin, t) + (slot - (e.slots - 1) * .5) * e.pitch_mm;
@@ -438,8 +472,10 @@ std::vector<Cut> openings(ParametricEnclosure& r, const Stations& s, const Optio
 
 void ordered(std::vector<double>& values) {
     std::sort(values.begin(), values.end());
-    values.erase(std::unique(values.begin(), values.end(), [](double a, double b) { return b - a < eps; }),
-                 values.end());
+    size_t count = 0;
+    for (double v : values)
+        if (!count || v - values[count - 1] >= eps) values[count++] = v;
+    values.resize(count);
 }
 
 // Subdivide only at feature planes. Adjacent wall cells share their complete
@@ -473,8 +509,10 @@ std::vector<Strip> strips(const Stations& s, const std::vector<Cut>& cuts) {
 
 // Intersect the rotated body with each occupied convex wall prism. Report
 // penetration along the wall normal, independent of radial subdivisions.
-void audit_wall(Body& body, const Loop& cell, double low, double high) {
+void audit_wall(Body& body, const std::array<Vec2, 4>& cell, double low, double high) {
     if (body.high <= low + eps || body.low >= high - eps) return;
+    const Vec2 n = right(unit(cell[1] - cell[0]));
+    double depth = std::numeric_limits<double>::infinity();
     auto separated = [&](Vec2 axis) {
         double lo = 1e300, hi = -1e300;
         for (Vec2 p : body.corners) {
@@ -486,14 +524,18 @@ void audit_wall(Body& body, const Loop& cell, double low, double high) {
             a = std::min(a, dot(p, axis));
             b = std::max(b, dot(p, axis));
         }
+        // Translate the body inwards until the first separating axis
+        // clears. Its deepest corner may already be inside a port.
+        double speed = dot(axis, n);
+        if (speed > eps) depth = std::min(depth, (hi - a) / speed);
+        if (speed < -eps) depth = std::min(depth, (b - lo) / -speed);
         return hi <= a + eps || lo >= b - eps;
     };
     for (size_t i = 0; i < 4; ++i)
         if (separated(right(unit(cell[(i + 1) % 4] - cell[i]))) ||
             separated(right(unit(body.corners[(i + 1) % 4] - body.corners[i]))))
             return;
-    Vec2 n = right(unit(cell[1] - cell[0]));
-    for (auto p : body.corners) body.wall_overlap = std::max(body.wall_overlap, dot(p - cell[0], n));
+    body.wall_overlap = std::max(body.wall_overlap, depth);
 }
 
 void shells(ParametricEnclosure& result, const Options& o, const Stations& s, const std::vector<Cut>& cuts,
@@ -683,6 +725,7 @@ std::ostringstream stream() {
 Point face_normal(const EnclosureTriangle& triangle) {
     auto n = normal(triangle);
     double d = length(n);
+    require(d > 0 && std::isfinite(d), "Degenerate export triangle");
     for (auto& x : n) x /= d;
     return n;
 }
