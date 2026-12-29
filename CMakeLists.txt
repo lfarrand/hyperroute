@@ -94,6 +94,7 @@ add_library(kr_core STATIC
   src/select_similar.cpp
   src/circuit_advisor_bridge.cpp
   src/ai_answer_verifier.cpp
+  src/ai_remediation_loop.cpp
   src/library_mech_audit.cpp
   src/idx_exchange.cpp
   src/idx_review.cpp
@@ -1182,6 +1183,10 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_property(SOURCE tests/test_plm_bom_reconcile.cpp TARGET_DIRECTORY kr_tests
                  APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_remediation_loop.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_ai_remediation_loop.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
