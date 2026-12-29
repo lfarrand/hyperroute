@@ -2198,6 +2198,14 @@ Only the selected body face supplies height data. The tool writes local reports 
   A change to the digest gives the wire a new key. A tab with an old key cannot restore a mark.
   Each check box writes only its own mark. Other tabs read the changes on a storage event.
 
+- **Harness cut list (item 617).** `src/harness_cut_list_main.cpp` reads the cable report and the
+  [dimensioned bundle](USER_GUIDE.md#calculate-a-harness-cut-list) offline.
+  `include/kr/harness_cut_list.hpp` and `src/harness_cut_list.cpp` check the wire IDs, pins and local nets
+  against a passing report from item 457. Each wire has its own path through the bundle.
+  The calculation adds each branch length once per conductor and splits the cuts at splices.
+  It checks integer sums before it writes the JSON and CSV lists. Both formats give the allowance sources,
+  stock by type and part counts. Wire names and part numbers determine the row order within each group.
+
 ## DSN interpretation (observed from KiCad 10 exports)
 
 The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for

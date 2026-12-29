@@ -4582,6 +4582,79 @@ Each check box saves only its own mark. Other tabs for the same file can still c
 If a tab shows an old connection, the checklist disables its check box. Reload the file to see the new connection.
 If the browser cannot save marks, the page shows a warning. Marks in that tab can disappear on reload.
 
+## Calculate a harness cut list
+
+Use the [cable check](#check-a-cable-between-assemblies) to make a new report after each change.
+Use dimensions from the harness drawing and the end preparation instructions.
+Do not measure the diagram on the checklist.
+
+For this example, save the module and wire list as `harness.json`.
+
+```json
+{
+  "modules": {"A": {"1": {}, "2": {}}, "B": {"1": {}}, "C": {"1": {}}},
+  "wires": {
+    "w1": {"from": "A.1", "to": "B.1"},
+    "w2": {"from": "A.2", "to": "C.1"}
+  }
+}
+```
+
+Save the physical dimensions as `bundle.json`. Use integer millimetres (`mm`) or micrometres (`um`) throughout.
+Use a positive length for each branch. Give all allowances, including zeros.
+The end `source` identifies the instruction for both the strip and crimp allowances.
+Give both references there if the instructions come from different documents.
+The `loop_source` identifies the drawing for the service loop.
+
+```json
+{
+  "units": "mm",
+  "branches": {
+    "trunk": {"from": "A", "to": "fork", "length": 100},
+    "left": {"from": "fork", "to": "B", "length": 20},
+    "right": {"from": "fork", "to": "C", "length": 30}
+  },
+  "ends": {
+    "A.1": {"node": "A", "net": null, "part": "T1"},
+    "A.2": {"node": "A", "net": null, "part": "T1"},
+    "B.1": {"node": "B", "net": null, "part": "T2"},
+    "C.1": {"node": "C", "net": null, "part": "T2"}
+  },
+  "wires": {
+    "w1": [{
+      "type": "Cu", "path": ["trunk", "left"], "loop": 0, "loop_source": "D1",
+      "from": {"id": "A.1", "strip": 2, "crimp": 3, "source": "S1"},
+      "to": {"id": "B.1", "strip": 4, "crimp": 1, "source": "S2"}
+    }],
+    "w2": [{
+      "type": "Cu", "path": ["trunk", "right"], "loop": 0, "loop_source": "D1",
+      "from": {"id": "A.2", "strip": 2, "crimp": 3, "source": "S1"},
+      "to": {"id": "C.1", "strip": 4, "crimp": 1, "source": "S2"}
+    }]
+  }
+}
+```
+
+Give each checked wire once. List its segments in order from the checked start pin to the checked end pin.
+For each board pin, give the local net name from the report. Use `null` for a pad without a net or a module pin.
+A path can use a branch in either direction. Keep the path continuous. Do not visit a node twice on one wire.
+
+For an inline splice, add an entry such as `"S": {"node": "fork", "splice": "SP1"}` to `ends`.
+End one segment at `S` and start the next at `S`. Give each segment its own type, path and allowances.
+For a splice that joins several wires, use one module pin in the cable manifest.
+Use that pin name as the splice ID in `ends`. The list counts each splice once and each terminal per conductor end.
+
+```sh
+python3 tools/cable_check.py harness.json --router build/hyperroute > cable.json
+build/kr_harness_cut_list cable.json bundle.json json > cuts.json
+build/kr_harness_cut_list cable.json bundle.json csv > cuts.csv
+```
+
+The cut length is the sum of the branch lengths, the service loop and the strip and crimp allowances at both ends.
+The example gives 130 mm and 140 mm. Get 270 mm of Cu wire, two T1 terminals and two T2 terminals.
+In the CSV file, `quantity` gives a length for each cut and stock row and a part count for each terminal and splice row.
+A failed check, missing dimension or invalid path gives exit code 2 and no list. Discard any old output.
+
 ## Check an assembly variant
 
 Update the board from the schematic in KiCad 10. Save the board and the project together.

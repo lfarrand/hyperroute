@@ -43,6 +43,7 @@ add_executable(kr_tests
   test_circuit_advisor_bridge.cpp
   test_library_mech_audit.cpp
   test_plug_cable_transit.cpp
+  test_harness_cut_list.cpp
   test_multi_layout_project.cpp
   test_schematic_lint.cpp
   test_copperhead.cpp
@@ -326,7 +327,7 @@ if(MINGW)
 endif()
 set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
-add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute kr_backdrill)
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute kr_backdrill kr_harness_cut_list)
 set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -761,7 +762,8 @@ if(Python3_Interpreter_FOUND)
   # klayout skip without it and run in `.github/workflows/netlist-gate.yml`.
   add_test(NAME python_netlist_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_netlist_check.py)
   add_test(NAME python_cable_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cable_check.py)
-  set_tests_properties(python_cable_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  set_tests_properties(python_cable_check PROPERTIES ENVIRONMENT
+    "KR_ROUTER=$<TARGET_FILE:hyperroute>;KR_HARNESS_CUT_LIST=$<TARGET_FILE:kr_harness_cut_list>")
   add_test(NAME python_cable_assembly COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cable_assembly.py)
   set_tests_properties(python_cable_assembly PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.

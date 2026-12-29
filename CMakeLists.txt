@@ -83,6 +83,7 @@ add_library(kr_core STATIC
   src/circuit_advisor_bridge.cpp
   src/library_mech_audit.cpp
   src/plug_cable_transit.cpp
+  src/harness_cut_list.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
   src/dru_rules.cpp
@@ -597,6 +598,15 @@ if(MSVC)
   target_compile_options(kr_backdrill PRIVATE /W4 /permissive- /utf-8)
   if(KR_WERROR)
     target_compile_options(kr_backdrill PRIVATE /WX)
+  endif()
+endif()
+
+add_executable(kr_harness_cut_list src/harness_cut_list_main.cpp)
+kr_link_core(kr_harness_cut_list)
+if(MSVC)
+  target_compile_options(kr_harness_cut_list PRIVATE /W4 /permissive- /utf-8)
+  if(KR_WERROR)
+    target_compile_options(kr_harness_cut_list PRIVATE /WX)
   endif()
 endif()
 
