@@ -109,6 +109,7 @@ void GuiApp::initialize(const GuiFonts& fonts,
     fonts_ = fonts;
     persist_prefs_ = persist_prefs;
     prefs_path_ = prefs_path_override.empty() ? gui_default_prefs_path() : prefs_path_override;
+    local_ai_.initialize(gui_path(prefs_path_));
     system_theme_ = gui_detect_system_theme();
 
     if (persist_prefs_) {
@@ -460,7 +461,8 @@ void GuiApp::render_frame() {
     const bool zoom_mod = io.KeyCtrl;
 #endif
     if (zoom_mod) {
-        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) local_ai_.toggle();
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
             focus_search_next_frame_ = true;
         }
         if (ImGui::IsKeyPressed(ImGuiKey_Equal, true) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, true)) {
@@ -651,6 +653,25 @@ void GuiApp::render_frame() {
         render_import_cli_modal();
     }
 
+    if (local_ai_.open() && app_mode_ == GuiAppMode::QuickStart && quick_view_.scene.loaded &&
+        !document_.dirty() && !document_.preview() && document_.path() != fs::absolute(gui_path(quick_view_.scene.file_path)) &&
+        (board_path_input_ != quick_view_.scene.file_path || document_error_.empty())) {
+        board_path_input_ = quick_view_.scene.file_path;
+        document_action([&] { document_.open(gui_path(board_path_input_)); }, true);
+    }
+    const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
+    const auto revision = document_.revision();
+    local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
+    if (document_.revision() != revision) {
+        board_hit_.reset();
+        pcb_.load(document_.snapshot(), false);
+        board_search_.load(document_.snapshot());
+    }
+    if (local_ai_.wants_board()) {
+        app_mode_ = GuiAppMode::AllOptions;
+        board_view_ = true;
+    }
+
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
         ImDrawList* fg = ImGui::GetForegroundDrawList();
@@ -699,7 +720,7 @@ float GuiApp::compute_quick_header_height(float width, int& rows) const {
         rows = 0;
         return frame_h + pad_y * 2;
     }
-    if (brand_w + gap_md + mode_w + gap_md + right_w <= inner_w) {
+    if (brand_w + gap_md + mode_w + gap_md + right_w + local_ai_.header_width() <= inner_w) {
         rows = 1;
         return single_h;
     }
@@ -744,6 +765,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         }
         ImGui::SameLine();
         if (ImGui::Button(label)) reset_ui_zoom(true);
+        local_ai_.header(ImGui::GetItemRectMax().x - origin.x + gap_sm, pad_y, active_theme_id_, true);
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
@@ -842,19 +864,22 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
 
     if (rows == 1) {
         const float ctrl_y = std::round((header_h - frame_h) * 0.5f);
-        const float right_x = width - pad_x - right_w;
+        const float right_x = width - pad_x - right_w - local_ai_.header_width();
         const float mode_x = std::clamp(std::round((width - mode_w) * 0.5f),
                                         brand_end_x,
                                         std::max(brand_end_x, right_x - mode_w - gap_md));
         draw_mode_switch(mode_x, ctrl_y);
-        draw_theme_and_zoom(right_x, ctrl_y);
+        local_ai_.header(right_x, ctrl_y, active_theme_id_);
+        draw_theme_and_zoom(width - pad_x - right_w, ctrl_y);
     } else if (rows == 2) {
+        local_ai_.header(brand_end_x, pad_y, active_theme_id_);
         const float row2_y = pad_y + std::max(icon_sz, frame_h) + row_gap;
         draw_mode_switch(pad_x, row2_y);
         draw_theme_and_zoom(std::max(pad_x + mode_w + gap_md, width - pad_x - right_w), row2_y);
     } else {
         const float row2_y = pad_y + std::max(icon_sz, frame_h) + row_gap;
         const float row3_y = row2_y + frame_h + row_gap;
+        local_ai_.header(brand_end_x, pad_y, active_theme_id_);
         draw_mode_switch(pad_x, row2_y);
         draw_theme_and_zoom(pad_x, row3_y);
     }
@@ -892,11 +917,13 @@ float GuiApp::compute_header_height(float width, float sidebar_w, bool& two_row)
     const float right_tools_w = calc_button_width("Import CLI") + calc_button_width("Load") +
                                 calc_button_width("Save") + calc_button_width("Reset") + gap_sm * 3.0f;
     const float min_search_w = std::round(140.0f * s);
-    const float needed_w = brand_end_x + min_search_w + chips_w + gap_md + right_tools_w + pad_x;
+    const float needed_w = brand_end_x + local_ai_.header_width() + min_search_w + chips_w + gap_md + right_tools_w + pad_x;
     (void)sidebar_w;
     two_row = (needed_w > width);
     if (!two_row) return row_h;
-    if (width < 780 * s && width < pad_x * 2 + w_mode_back + gap_md + right_tools_w)
+    const float left = width < 780 * s ? pad_x + w_mode_back + gap_md * 2 + calc_button_width("View")
+                                       : brand_end_x + local_ai_.header_width();
+    if (width < left + right_tools_w + pad_x)
         return frame_h * 3 + std::round(36.0f * s);
     return std::round(10.0f * s) + frame_h + std::round(8.0f * s) + frame_h + std::round(10.0f * s);
 }
@@ -951,7 +978,9 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
     ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_secondary));
     if (ImGui::Button("Quick Start", ImVec2(qs_btn_w, 0.0f))) app_mode_ = GuiAppMode::QuickStart;
     ImGui::PopStyleColor(2);
-    const float brand_end_x = qs_btn_x + qs_btn_w + gap_md;
+    const float ai_x = qs_btn_x + qs_btn_w + gap_md;
+    local_ai_.header(ai_x, row1_ctrl_y, active_theme_id_, compact);
+    const float brand_end_x = ai_x + (compact ? calc_button_width("View") + gap_md : local_ai_.header_width());
 
     // Pre-measure right toolbar buttons dynamically so Reset never clips off the right edge.
     const float w_import = calc_button_width("Import CLI");
@@ -1029,7 +1058,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
             focus_search_next_frame_ = false;
         }
         ImGui::SetNextItemWidth(search_w);
-        if (ImGui::InputTextWithHint("##GlobalSearch", search_w > 180 * s ? "Search options (Ctrl+K)" : "Search", &search_query_)) {
+        if (ImGui::InputTextWithHint("##GlobalSearch", search_w > 180 * s ? "Search options (Ctrl+F)" : "Search", &search_query_)) {
             board_view_ = false;
         }
 
@@ -1084,7 +1113,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
         draw_search_and_chips(search_x, row1_ctrl_y, right_start_x - gap_md);
         draw_right_toolbar(std::max(brand_end_x, right_start_x), row1_ctrl_y);
     } else {
-        const bool wrap = compact && right_start_x < brand_end_x;
+        const bool wrap = right_start_x < brand_end_x;
         const float row2_y = pad_y + frame_h + std::round(8.0f * s);
         draw_right_toolbar(wrap ? pad_x : std::max(brand_end_x, right_start_x), wrap ? row2_y : row1_ctrl_y);
         draw_search_and_chips(pad_x, wrap ? row2_y + frame_h + std::round(8.0f * s) : row2_y, width - pad_x);
@@ -1623,7 +1652,8 @@ void GuiApp::render_canvas(float width, float height) {
             pcb_.zoom(pixel, io.MouseWheel);
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
-        if (ImGui::IsItemClicked() && !pcb_.value_pending()) {
+        const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
+        if (!lasso && ImGui::IsItemClicked() && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1688,6 +1718,7 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
+        local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
     }
     ImGui::EndChild();
