@@ -2983,8 +2983,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     // Plan item 207: with Contract, NodeRec::g holds the bits of an integer cost (search_contract.hpp).
     const SearchContract rule = opt_.search_contract;
     const uint32_t straight_u = detail::cost_units(static_cast<float>(min_lscale));
-    const uint32_t diagonal_u =
-        std::min(detail::cost_units(static_cast<float>(kSqrt2) * static_cast<float>(min_lscale)), 2 * straight_u);
+    const uint32_t diagonal_u = std::min(detail::cost_units(static_cast<float>(kSqrt2) * static_cast<float>(min_lscale)),
+                                         detail::add_cost(straight_u, straight_u));
     const uint32_t via_lb_u = layer_via_lb ? detail::cost_units(via_lb_f) : 0;
     const bool hist_nonneg_c = opt_.hist_increment >= 0.0;
     const bool no_vias_c = cx.forbid_vias || nl_ <= 1 || (!partial_vias_active_ && p.via < 0);
@@ -3026,11 +3026,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
     }
     [[maybe_unused]] auto box_units = [&](int l, int x, int y) -> uint32_t {
-        const uint32_t dx = static_cast<uint32_t>(x < tx0 ? tx0 - x : (x > tx1 ? x - tx1 : 0));
-        const uint32_t dy = static_cast<uint32_t>(y < ty0 ? ty0 - y : (y > ty1 ? y - ty1 : 0));
-        const uint32_t mn = std::min(dx, dy), mx = std::max(dx, dy);
+        const uint32_t planar =
+            detail::aniso_box_octile_units(x, y, tx0, ty0, tx1, ty1, straight_u, straight_u, diagonal_u);
         const uint32_t lv = l < 64 && !(goal_layers & (uint64_t{1} << l)) ? via_lb_u : 0;
-        return (mx - mn) * straight_u + mn * diagonal_u + lv;
+        return detail::add_cost(planar, lv);
     };
     [[maybe_unused]] auto tight_box_units = [&](int l, int x, int y) -> uint32_t {
         if (no_vias_c) {
@@ -3696,7 +3695,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     const bool seen = Paged ? (nr_ptr != nullptr && nr_ptr->seen == sgen) : (nr_ptr->seen == sgen);
                     if constexpr (Contract) {
                         // An equal cost is not skipped: the tie rule decides.
-                        if (seen && detail::add_cost(gn_u, detail::cost_units(step) + bend_units[d]) > units_of(*nr_ptr)) continue;
+                        const uint32_t least = detail::add_cost(detail::cost_units(step), bend_units[d]);
+                        if (seen && detail::add_cost(gn_u, least) > units_of(*nr_ptr)) continue;
                     } else if (seen) {
                         if (hist_nonneg && gn + (step + bend) >= nr_ptr->g) continue;
                         if (gn + (step * (1.0f + hist_arr[nb]) + bend) >= nr_ptr->g) continue;
@@ -3861,7 +3861,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     const bool seen = Paged ? (nr_ptr != nullptr && nr_ptr->seen == cx.search_gen)
                                             : (nr_ptr->seen == cx.search_gen);
                     if constexpr (Contract) {
-                        const uint32_t least = detail::cost_units(dir_row[static_cast<std::size_t>(d)]) + bend_units[d];
+                        const uint32_t least =
+                            detail::add_cost(detail::cost_units(dir_row[static_cast<std::size_t>(d)]), bend_units[d]);
                         if (seen && detail::add_cost(gn_u, least) > units_of(*nr_ptr)) continue;
                     } else if (seen) {
                         const float step = dir_row[static_cast<std::size_t>(d)];
@@ -6656,7 +6657,7 @@ int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>&
     const NetPlan& p = plans_[net];
     const int cl = cnx_ * cny_;
     const uint32_t pass = static_cast<uint32_t>(cf_);
-    const uint32_t step_u[2] = {detail::kUnitsPerCell, detail::cost_units(static_cast<float>(kSqrt2))};
+    constexpr uint32_t step_u[2] = {detail::kUnitsPerCell, detail::kDiagUnits};
     const uint32_t via_w = detail::cost_units(static_cast<float>(cur_via_cost(cx) / cf_));
     const int gx0 = static_cast<int>(goals.x0), gy0 = static_cast<int>(goals.y0);
     const int gx1 = static_cast<int>(goals.x1), gy1 = static_cast<int>(goals.y1);
@@ -6666,21 +6667,22 @@ int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>&
     auto units_of = [&cx](int c) { return std::bit_cast<uint32_t>(cx.cgcost[static_cast<std::size_t>(c)]); };
     auto box_units = [&](int c) {
         const int X = c % cnx_, Y = (c % cl) / cnx_;
-        const uint32_t dx = static_cast<uint32_t>(std::max({0, gx0 - X, X - gx1}));
-        const uint32_t dy = static_cast<uint32_t>(std::max({0, gy0 - Y, Y - gy1}));
-        return (std::max(dx, dy) - std::min(dx, dy)) * step_u[0] + std::min(dx, dy) * step_u[1];
+        return detail::box_octile_units(X, Y, gx0, gy0, gx1, gy1);
     };
     auto put = [&](int c, uint32_t g, int parent) {
         const std::size_t u = static_cast<std::size_t>(c);
         const bool seen = cx.cseen[u] == cx.cseen_gen;
         if (seen && (g > units_of(c) || (g == units_of(c) && parent >= cx.cparent[u]))) return;
+        // At saturation, another step has the same cost. Two cells could then name each
+        // other as parents. Keep unreachable cells out of the path and the heap.
+        const uint32_t f = detail::add_cost(g, opt_.contract_no_bound ? 0 : box_units(c));
+        if (f == detail::kNoCost) return;
         const bool lower = !seen || g < units_of(c);
         cx.cseen[u] = cx.cseen_gen;
         cx.cgcost[u] = std::bit_cast<float>(g);
         cx.cparent[u] = parent;
         if (!lower) return;
-        const uint32_t h = opt_.contract_no_bound ? 0 : box_units(c);
-        open.push((static_cast<uint64_t>(detail::add_cost(g, h)) << 32) | (static_cast<uint32_t>(c) ^ flip));
+        open.push((static_cast<uint64_t>(f) << 32) | (static_cast<uint32_t>(c) ^ flip));
     };
     uint32_t base = detail::kNoCost;
     for (int t : pad_terms) {

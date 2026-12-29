@@ -73,20 +73,21 @@ RouteResult check_one_result(const Board& b, RouterOptions o) {
     RouteResult first;
     std::string ses;
     for (bool no_bound : {false, true})
-        for (bool reverse : {false, true})
+        for (bool reverse : {false, true}) {
+            long long nodes = 0;
             for (bool paged : {false, true})
                 for (int threads : {1, 4, 16}) {
-                    // The thread count and the memory have no relation to the bound: test them in one order.
-                    if ((no_bound != reverse) && (paged || threads != 4)) continue;
                     CAPTURE(no_bound, reverse, paged, threads);
                     o.contract_no_bound = no_bound;
                     o.contract_reverse_heap = reverse;
                     o.force_paged_scratch = paged;
                     o.threads = threads;
                     RouteResult r = route_board(b, o);
+                    check_sound(b, r, o);
+                    if (!paged && threads == 1) nodes = r.work.contract_nodes;
+                    else CHECK(r.work.contract_nodes == nodes);
                     if (ses.empty()) {
                         ses = session_of(b, r);
-                        check_sound(b, r, o);
                         CHECK(r.work.contract_nodes > 0);
                         first = std::move(r);
                         continue;
@@ -94,9 +95,10 @@ RouteResult check_one_result(const Board& b, RouterOptions o) {
                     CHECK(session_of(b, r) == ses);
                     CHECK(r.expansions == first.expansions);
                     CHECK(r.searches == first.searches);
-                    // The bound is not the same one: it changed the work, but not the result.
+                    // With no bound these boards visit more cells for the same path.
                     if (no_bound) CHECK(r.work.contract_nodes > first.work.contract_nodes);
                 }
+        }
     return first;
 }
 
@@ -503,6 +505,35 @@ TEST_CASE("search contract: one path of many with the least cost", "[search_cont
     CHECK(bends(straight) <= bends(index));
 }
 
+TEST_CASE("search contract: the smallest index puts the horizontal steps next to the target", "[search_contract]") {
+    // Each pad has one terminal. Ten horizontal and ten diagonal steps give 184756 shortest paths.
+    // From the lower left target, the cell to the right has a smaller index than the one above it.
+    BoardSpec s;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.extra_library = "    (image Point (pin Tiny 1 0 0))\n    (padstack Tiny (shape (circle F.Cu 60)) (attach off))\n";
+    s.comps = {{"Point", "U1", 2500, 2500}, {"Point", "U2", 4500, 3500}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = contract_options(SearchContract::Index);
+    o.grid_um = 100;
+    o.bend_cost = 0;
+    o.cleanup = false;
+    const RouteResult r = check_one_result(b, o);
+    REQUIRE(r.connections_routed == 1);
+    REQUIRE(r.nets.at(0).wires.size() == 1);
+    const auto& points = r.nets[0].wires[0].pts;
+    REQUIRE(points.size() == 3);
+    CHECK(points[0].x == 4500);
+    CHECK(points[0].y == 3500);
+    CHECK(points[1].x == 3500);
+    CHECK(points[1].y == 2500);
+    CHECK(points[2].x == 2500);
+    CHECK(points[2].y == 2500);
+    CHECK(r.expansions == detail::path_charge(21, 1000));
+}
+
 TEST_CASE("search contract: a full board has one result for each tie rule", "[search_contract]") {
     const Board b = busy_board();
     for (SearchContract rule : {SearchContract::Index, SearchContract::Straight}) {
@@ -538,6 +569,36 @@ TEST_CASE("search contract: the coarse corridor of a large window has one result
     for (const std::string& note : r.notes)
         hit |= note.starts_with("coarse-grid corridors: ") && !note.starts_with("coarse-grid corridors: 0 ");
     CHECK(hit);
+}
+
+TEST_CASE("search contract: a saturated via cannot join the two layers of a corridor", "[search_contract]") {
+    BoardSpec s;
+    s.w = s.h = 21000;
+    s.width = 200;
+    s.extra_library = "    (image Back (pin BT 1 0 0))\n    (padstack BT (shape (circle B.Cu 60)) (attach off))\n";
+    s.comps = {{"SMD1", "U1", 2500, 2500}, {"Back", "U2", 18500, 18500}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = contract_options(SearchContract::Index);
+    o.grid_um = 40;
+    o.max_iterations = 1;
+    o.repair_rounds = 0;
+    // Even on the coarse grid, a via costs more than the largest finite label.
+    o.via_cost = 800000000;
+    const RouteResult r = check_one_result(b, o);
+    REQUIRE(r.connections == 1);
+    CHECK(r.connections_routed == 0);
+    CHECK(r.nets.at(0).wires.empty());
+    CHECK(via_count(r) == 0);
+    long long coarse = 0;
+    for (const auto& ph : r.phases) coarse += ph.coarse_expansions;
+    CHECK(coarse > 0);
+
+    o.via_cost = 10;
+    const RouteResult finite = route_board(b, o);
+    REQUIRE(finite.connections_routed == 1);
+    CHECK(via_count(finite) == 1);
+    check_sound(b, finite, o);
 }
 
 TEST_CASE("search contract: the test switches do nothing when it is off", "[search_contract]") {
@@ -865,18 +926,6 @@ TEST_CASE("search contract: two-stage coarse and fine bounds keep 1t, 4t, and 16
     CHECK(ref.connections == 6);
     CHECK(ref.connections_routed == 5);
     check_sound(b, ref, o);
-
-    // Stage 1 and Stage 2 plus kSpecCounts accounting must keep contract_nodes equal across threads.
-    for (int threads : {1, 4, 16}) {
-        CAPTURE(threads);
-        RouterOptions t = o;
-        t.threads = threads;
-        const RouteResult r = route_board(b, t);
-        CHECK(session_of(b, r) == session_of(b, ref));
-        CHECK(r.expansions == ref.expansions);
-        CHECK(r.searches == ref.searches);
-        CHECK(r.work.contract_nodes == ref.work.contract_nodes);
-    }
 
     // Coarse Stage 1 alone (Stage 2 off) must still give the exact same session and charge.
     RouterOptions coarse_only = o;

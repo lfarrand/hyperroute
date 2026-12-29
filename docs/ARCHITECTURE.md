@@ -2479,24 +2479,31 @@ epoch loop (`K = 32` pops/shard within `min_f + 1.5`, canonical `0..7` shard inb
 admissible `global_min_key > best_goal_key` stopping bound, and thread-count-independent
 `1t == 4t == 8t == 32t` determinism).
 
-With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
-expansion does not decide the path. It stays off: even with exact integer backward distances (plan
-item 372, [record](../bench/sweeps/2026-12-25_item372-search-contract-bound/README.md)), it still
-expands 1.21 times the forward cells of `main` on the 29 boards at 4 threads (down from 2.07 times),
-and some boards lose connections ([item 207 record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)). Costs are integers, 128
-units for one straight step. Each cell has one label: its cost, its direction and the cell before
-it. The label is the best offer from the cells before it, each with its final label. A rule decides
-between equal offers: the smaller cell index (`index`), or first the step without a bend
-(`straight`). Of the target cells with the least cost, the search takes the smallest cell index. A
-bend price depends on the direction in the label of the cell before. Thus this is the least cost for
-one label in each cell, not for each pair of cell and direction.
+The optional search contract (plan item 207, `src/search_contract.hpp`) selects one path for
+each search. The [board results](../bench/sweeps/2026-12-28_item207-search-contract-work/README.md)
+compare the work of `--search-contract straight` with the default search. The default stays
+`off` pending the StudyPC timing run and Lee's decision.
 
-The search expands cells in the order of (bound, cost), with a consistent lower bound. Then each
-label is final when its cell is expanded, and the order of equal cells has no effect. The search
-throws an error if a final label would change. For the same reason it does not use the coarse
-`4 x 4` distances, which are not consistent. After 32,768 cells, it runs `FineBackwardHeuristic::build_units`
-(`src/heuristic.hpp`) in exact 32-bit integer units (`kNoCost` as unreachable) with no 4,096-cell stop,
-using saturating addition (`add_cost`) and exact octile bounds (`box_octile_units`, `unsettled_bound_units`).
+A straight step has a base cost of 128 integer units. Each cell keeps one label with the
+cost, the direction and the previous cell. The search selects the cheapest offer from a
+previous cell with a final label. For equal costs, `index` takes the previous cell with the
+smaller index. The `straight` rule first prefers a step without a bend, then uses the same
+index rule. For equal target costs, both rules take the smallest target index. The cost of a
+bend depends on the previous direction. The minimum applies to the model with one label per
+cell. This model discards other directions of arrival at that cell.
+
+The search expands cells in order of bound, then cost. Each step has a positive cost and the
+bound is consistent. Thus each label is final when the search expands its cell. The search
+reports an error if a later offer would change a final label. Both the fine search and the
+coarse corridor search discard an offer when the cost plus its lower bound reaches `kNoCost`.
+This value means unreachable. If two adjacent cells could keep that value, each could name
+the other as its parent.
+
+When backward guidance is available, the contract can reuse a compatible distance table.
+Otherwise, after 8,192 forward expansions it can build a coarse bound with four triangles per
+grid square (`CoarseTriangleHeuristic`, at most 4,096 coarse expansions). After 32,768 forward
+expansions it can build the fine bound (`FineBackwardHeuristic::build_units`). Both stages use
+integer units and the search cost limit. See `src/heuristic.hpp` and `src/router_search.cpp`.
 
 A budget cannot count expanded cells, because that count depends on the order. A search that finds
 a path of `L` cells has a charge of `L + L * L / 4` cells, and not more than the cells in its window.
