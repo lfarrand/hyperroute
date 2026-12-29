@@ -116,6 +116,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `pin_audit` | `src/pin_audit.hpp` and `src/pin_audit.cpp` resolve plan constraints to net-local pad indices. In `src/router_search.cpp`, each chain load targets the preceding pad. A star targets its hub. A tee targets the inside of the trunk. After rollback, the runner checks the final track and via graph. It measures each unique path using track widths, adjacent dielectric plies and copper-centre via spans. The runner takes the native stackup or the original router options. It uses the microstrip formula in `src/length_match.cpp` and the TEM stripline estimate, or reports one warning and uses the old FR4 rates and equal spacing. Both plan formats share the constraint reader and writer. A loop or missing path prevents a clean verdict. |
 | `antenna_intent` | `include/kr/antenna_intent.hpp` and `src/antenna_intent.cpp` define installed radiator requirements and an append-only evidence ledger (item 706). See [Installed antennas](#installed-antennas). |
 | `antenna_feed_audit` | `include/kr/antenna_feed_audit.hpp` and `src/antenna_feed_audit.cpp` check the layout and feed of an antenna (item 537). Call `audit_antenna_feed` with a local rule, a board edge, named ground nets and the pads in feed order. The rule uses the antenna pad as its origin. On the back, reflect X and reverse the layer order before rotation. Compare filled ground, forbidden copper and the mounting offset. Check straight outer traces above a continuous return with the board impedance model and an independent two-dimensional electrostatic calculation. The report gives both mesh results and their difference in ohms. It does not give antenna gain. |
+| `antenna_placement` | `include/kr/antenna_placement.hpp` and `src/antenna_placement.cpp` check part-specific antenna sites, copper and mechanical clearances at 1 nm resolution (item 707). `AntennaPlacementChecker` enumerates supplied origins on both faces at quarter turns. Its report lists violations and KiCad rule areas. `reserve` inserts the areas on a copy and checks the fills, DRC and opens before returning it. See [Antenna placement](#antenna-placement). |
 | `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports optional passive RC reduction (item 638), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
 | `spice_gpu` | Experimental Class D PEX transient analysis (item 405). `include/kr/spice_gpu.hpp` and `src/spice_gpu.cpp` prepare the sparse matrix and check each probe against CPU replay. `src/spice_gpu_internal.hpp` defines the solver interface. The optional backends in `experiments/native_gpu/` use `spice.cmake`, `spice_vulkan.cpp`, `spice.comp` and `spice_cudss.cpp`. |
 | `receiver_noise_inspect` | `include/kr/receiver_noise_inspect.hpp` and `src/receiver_noise_inspect.cpp` account for the copper on two traces, check the reference plane and use PEX and SPICE to calculate the noise at the quiet input (item 476). |
@@ -950,6 +951,40 @@ A violation or a confirmed circuit fault prevents power-up.
 `next_card(board, report, checks, passed)` rebuilds the plan from the original inputs.
 Each operator record in `passed` must give the current `ledger_sha256`, the next consecutive `step` from 1 and `passed: true`.
 The tool cannot verify physical actions or control instruments.
+
+## Antenna placement
+
+Supply an `AntennaConstraint` or use `parse_antenna_constraint` with schema version 1. The JSON keys
+match the C++ members, with `schema_version` set to 1, enum names as strings, points as `[x,y]`
+and rectangles as `[x0,y0,x1,y1]`. Dimensions are integer nm. For example, a part with an
+all-layer clearance at a corner can specify
+
+```json
+{"schema_version":1,"reference":"ANT1","part":"Ceramic","policy":"AllLayerCopperVoid",
+ "mount":"Corner","element":[0,0,4000000,2000000],"turns_mask":15,"allow_back":true,
+ "max_overhang":0,"max_setback":100000,"lateral_tolerance":0,
+ "height":1000000,"side_gap":1000000,"vertical_gap":2000000}
+```
+
+The drawing uses local −Y for the radiation direction. Back placement reflects X and reverses
+the copper stack before rotation. The caller supplies a rectangular board, thickness and named
+world-space boxes for components and mechanical obstacles. The part family supplies no implicit
+clearances. Additional rectangular tiles can reserve stepped regions on individual layers.
+Only an explicit UUID, net and layer can exempt a feed, short or radiator. KiCad rule areas
+always exclude pours. Where a contact needs an exception, the checker enforces that category
+on the routed copy because the zone cannot exempt a single UUID.
+
+A patch needs its full rectangle plus margin on the given reference layer. A counterpoise
+uses its own rectangle, with length along local Y. Each required rectangle must lie in a single
+non-island fill on the named ground net that also contains the return point. This deliberately
+refuses a return assembled from separate fills. The checker measures intrusion and missing
+ground by the smallest whole-nm inset that clears the offending region. Contact at a limit
+passes. The JSON report is a geometric screen. It makes no prediction of radiation performance.
+
+Call `legal_sites` for the supplied candidate origins, `check` after moving parts or routing,
+and `reserve` for a checked board copy. For copper zones the latter runs two KiCad refills and
+requires stable geometry. Use `KR_TEST_ZONE_REFILL=1` for the live test in
+`tests/test_antenna_placement.cpp`. The library has no automatic CLI or placer hook.
 
 ## Via grids, RF fences and planar copper (item 611)
 
