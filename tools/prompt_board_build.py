@@ -177,7 +177,9 @@ class Part:
         else:
             # Reserve the silk legend inside the courtyard, even after rotation.
             self.rx = max(self.sx + .2, .36*len(self.ref) + .65)
-            self.ry = self.sy + (1.3 if p.connector else 1.45)
+            # Lowercase descenders can reach the reference on the next line.
+            self.legend_gap = 1.4 if re.search("[gjpqy]", self.value) else 1.1
+            self.ry = self.sy + (self.legend_gap + .2 if p.connector else 1.45)
 
 
 class PlacementError(ValueError):
@@ -551,7 +553,7 @@ def _footprint(pos, nets, uid):
     name = p.name.split(":")[-1]
     attr = "through_hole" if any(a.drill for a in pkg.pads) else "smd"
     ref_y = -p.sy-.75+p.shift
-    value_y = ref_y-1.1 if pkg.connector else p.sy+.75
+    value_y = ref_y-p.legend_gap if pkg.connector else p.sy+.75
     lines = [f'(footprint {_quote(name)} (layer "F.Cu") {ident("root")} '
              f'(at {_xy(pos.x, pos.y)} {rot})',
              label("Reference", p.ref, ref_y, not p.hole),

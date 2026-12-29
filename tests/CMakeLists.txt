@@ -877,6 +877,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_tutorial PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_prompt_to_pcb COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_to_pcb.py)
   set_tests_properties(python_prompt_to_pcb PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_prompt_end_to_end COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_end_to_end.py)
+  set_tests_properties(python_prompt_end_to_end PROPERTIES TIMEOUT 600 ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 283: repeatable benchmark records and byte-identical session verification.
   add_test(NAME python_bench_repeat COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bench_repeat.py)
   set_tests_properties(python_bench_repeat PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

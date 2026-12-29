@@ -5602,10 +5602,16 @@ by `verify_schematic(out_dir, run_erc=True, run_spice=True)`. For example, this 
 The compiler owns prompt interpretation and safety review. Synthesis rejects a refused board
 before creating files. Unknown blocks, unverified pin overrides, incompatible supplies and
 ambiguous regulator stages fail closed. The power path is USB-C or a centre-positive barrel
-jack, then optional buck and LDO stages. A screw terminal supplies a board without a jack
-or exposes the final rail when a jack is present. The templates use the MCU's internal
-oscillator, SWD on PA13/PA14 and I2C on PB6/PB7. The RC output feeds the non-inverting
-amplifier when both blocks are present. Component choices still need engineering review.
+jack, then optional buck and LDO stages. A single voltage immediately before an LDO
+names its output. The compiler records the assumed 5 V input for review. On power boards
+a screw terminal supplies a board without a jack or exposes the final rail with a jack.
+On signal and driver boards it serves the filter, amplifier, motor or relay contacts.
+The RC output feeds the non-inverting amplifier when both blocks are present.
+
+The MCU uses its internal oscillator, SWD on PA13/PA14 and I2C on PB6/PB7. An explicit
+GPIO header replaces the default full breakout. Unused pins are marked no-connect.
+With a reset button and no MCU, the last signal pin exposes reset. Component choices
+still need engineering review.
 
 `VERIFIED_PART_CATALOG` records KiCad 10.0.9 symbol sources and local footprint pad
 centres in mm. Compare pin numbers, types and package drawings to the named library parts
@@ -5628,6 +5634,18 @@ RC cutoff from AC magnitude and measures DC gain, fixed-drop LED current, LDO he
 and buck feedback voltage. Without ngspice it uses the analytical values. These checks
 omit switching dynamics, tolerances and thermal limits. A pass never grants fabrication
 approval. The live tests compare KiCad's exported pins, classes and footprints to the JSON.
+
+## Live prompt qualification (item 647)
+
+`tests/python/test_prompt_end_to_end.py` checks the compiler, catalog and placement
+together. Set `KR_ROUTER` to the built executable and put KiCad 10 and ngspice on PATH
+for the native CLI, saved copper, revision and Studio HTTP checks. The live CI job
+sets `KR_REQUIRE_LIVE=1` to fail if a tool is missing. Studio uses the schematic
+report's part digests only for the matching netlist. An unsupported MCU family,
+explicitly unknown custom block or empty block list gives an `unverified_placeholder`
+in the pipeline report and stops before synthesis.
+The [ten cases](../bench/sweeps/2026-12-29_item647-prompt-to-pcb-10prompts/README.md)
+include the limits of the electrical checks and the exact repeatability comparison.
 
 ## Release packages (item 137)
 

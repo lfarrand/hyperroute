@@ -99,8 +99,14 @@ def _details(result, files):
     parts = read("netlist.json").get("components") or result.get("bom") or read("bom.json")
     if isinstance(parts, dict):
         parts = parts.get("parts", parts.get("items", []))
+    checks = read("schematic_report.json")
+    catalog = set()
+    netlist_hash = next((f["sha256"] for f in files if Path(f["path"]).name == "netlist.json"), None)
+    if netlist_hash and checks.get("digests", {}).get("netlist.json") == netlist_hash:
+        catalog = {p["part_id"] for p in checks.get("verified_parts", []) if p.get("sha256")}
     bom = [dict(p, pinout=p.get("pinout", p.get("pins")),
-                verified=p.get("verified", p.get("catalog_verified")) is True and not p.get("unverified_placeholder"))
+                verified=p.get("verified", p.get("catalog_verified", p.get("part_id") in catalog)) is True
+                and not p.get("unverified_placeholder"))
            for p in parts]
     return dict(spec=spec, bom=bom, assumptions=result.get("assumptions", spec.get("assumptions", [])),
                 questions=result.get("clarifying_questions", result.get("questions", spec.get("clarifying_questions", []))))

@@ -275,6 +275,19 @@ def _build(text, folder, previous, in_place, router, cli, run_drc, run_spice, pr
     if safety["status"] == "refused":
         row["status"] = report["status"] = "refused"
         return
+    # Keep unresolved requests visible on later edits, even when the brief
+    # also contains a supported block. Never substitute the catalog MCU.
+    requests = [spec.get("prompt", text), *spec.get("edits_applied", [])]
+    unknown = next((s for s in requests if re.search(
+        r"\b(?:unknown|custom|unverified)\b[^,.;]*\b(?:part|block|chip|ic|module|component|mcu)\b",
+        s, re.I)), None)
+    unsupported = any(b["kind"] == "mcu_breakout" and b["params"].get("family", "STM32") != "STM32"
+                      for b in spec.get("blocks", []))
+    if compiler and (unknown or unsupported or not spec.get("blocks")):
+        row["status"] = report["status"] = "incomplete"
+        report["unverified_placeholder"] = dict(description=unknown or text, verified=False)
+        warnings.append("Unverified part or block. Supply a verified catalog entry before synthesis.")
+        return
     review = safety["status"] != "ok"
     if review:
         row["status"] = "needs_review"

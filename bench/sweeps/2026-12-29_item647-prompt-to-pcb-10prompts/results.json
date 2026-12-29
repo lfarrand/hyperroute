@@ -1,0 +1,1149 @@
+{
+  "item": 647,
+  "date": "2026-12-29",
+  "host": "StudyPC",
+  "usage": "in use, functional checks only",
+  "base_commit": "7dbd8ade8a528f710c2c3407ae9906ab8794ba77",
+  "compiler": "MSVC 19.52.37032.0 x64 Release",
+  "kr_werror": true,
+  "build_warnings": 0,
+  "router_sha256": "cd1769fc0df9e48c0cd46fa86bc29238deeba64cd0450f8a5bd47f4ed3cd1036",
+  "python": "3.15.3",
+  "kicad_cli": "10.0.9",
+  "ngspice_con": "47",
+  "runs": 2,
+  "excluded_from_byte_comparison": {
+    "route.json": "runtime measurements",
+    "drc.json": "KiCad report date",
+    "preview.svg": "KiCad export timestamp"
+  },
+  "cases": [
+    {
+      "case": 1,
+      "prompt": "1 kHz RC low-pass filter on a 35x25 mm 2-layer board with screw terminals",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        35.0,
+        25.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "rc_filter": "left",
+        "screw_terminal": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 4,
+        "unverified": [],
+        "verified": 4
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 994.7183943243458,
+            "block_id": "rc_filter",
+            "deck_sha256": "9e57bc4d54421632d340e60cfa73eca3175b89d967221df6167abe8106185d60",
+            "measured": 994.7183943243,
+            "metric": "cutoff_hz",
+            "passed": true,
+            "refs": [
+              "R1",
+              "C1"
+            ],
+            "response": "low_pass",
+            "target": 1000.0
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 3,
+      "nets_complete": 3,
+      "nets_to_route": 3,
+      "routing": {
+        "length_mm": 79.2,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 5,
+        "total": 5,
+        "verifier_violations": 0,
+        "vias": 0
+      },
+      "workers": 3,
+      "expansions": 243594,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "1_khz_rc_low_pass_filter_on_a_35x25_mm_2_layer_board_with_screw.kicad_pcb": "d12e54628ae3f2727432a52ade10f90bb07073c0f5f9545a32d9def07d003eb0",
+        "1_khz_rc_low_pass_filter_on_a_35x25_mm_2_layer_board_with_screw.kicad_pro": "db77d1dd4c4d3b1913cdadb45c60a90f5fd9537af74cb13b937839654b6b39c2",
+        "1_khz_rc_low_pass_filter_on_a_35x25_mm_2_layer_board_with_screw.kicad_sch": "845efd48ccbfa0ea79d6232fa72128bbe779d4f919b4bd21616582a261e3aa89",
+        "bom.json": "4baf6e7a9509f3625db7990644bde06afc72cd43f14727c024b71e4b08cc8759",
+        "HR.kicad_sym": "64acfd86ddbec69ce151b410a6eabbbd6201b9f27a52cfe248eb4df0921994ac",
+        "netlist.json": "4740c31a4d917f47cf930e201e5b84cd717214d04724820699c39a483fe0922b",
+        "pipeline_report.json": "c6afd8de6c1e866999a7d937f571e4d876b1e12dcd2f77c64ac9274632fa7c89",
+        "placement_report.json": "45ee6561cb844b3812ea9ee67934b78b7e6d4c663b557c2a950735affa8d9613",
+        "schematic_report.json": "377b94b8425c2d74f7b2ac9aed89f9538eec8fe87ee27421906a2bc6097e583c",
+        "spec.json": "c481331f9038dc59382bf63503abcd65277385f54d2aeb185f0ad5698ec51a27",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 2,
+      "prompt": "5V to 3.3V 2A buck converter on a 50x35 mm 2-layer board with USB-C power input on left edge, status LED, screw terminal output on right edge, and 4x M3 mounting holes",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        50.0,
+        35.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "screw_terminal": "right",
+        "usb_c_power": "left"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 17,
+        "unverified": [],
+        "verified": 17
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 0.765661252900232,
+            "block_id": "buck_regulator",
+            "deck_sha256": "cb8f6260d63136cc64e8dc4acc3cb12c1b6b5dbd86a01eadfa8c08d9b95d93aa",
+            "measured": 0.7656612529002,
+            "metric": "feedback_v",
+            "passed": true,
+            "refs": [
+              "R2",
+              "R3"
+            ],
+            "supply": 3.3,
+            "target": 0.765
+          },
+          {
+            "analytical": 0.004814814814814814,
+            "block_id": "led_indicator",
+            "deck_sha256": "29c388d57b72db55b7c8f7724a81528702659680c6acd1663035aefb799b6be4",
+            "measured": 0.004814814814815,
+            "metric": "current_a",
+            "passed": true,
+            "refs": [
+              "R6"
+            ],
+            "supply": 3.3,
+            "target": 0.005
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 10,
+      "nets_complete": 10,
+      "nets_to_route": 10,
+      "routing": {
+        "length_mm": 275.7,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 36,
+        "total": 36,
+        "verifier_violations": 0,
+        "vias": 5
+      },
+      "workers": 10,
+      "expansions": 1121208,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pcb": "45ed52489e2b7c78db206c9256f0ed0f69d54fdead3e54ded17ccc6ed9e6f0a3",
+        "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pro": "573682d95be29a496858c6c455fdf05d0bb77a963852f4d8bb797023134139ad",
+        "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_sch": "c4dd5e42796a3812a1ccac3b170a8f8c71d32e87c0e12d0b7a0a53886e41dabe",
+        "bom.json": "2954aea831f139c73a6598481878286e7a64aad24ca39411575471e434cf819b",
+        "HR.kicad_sym": "548a6a5d385c175f9200fbbaec1d3bb59576d62324be45c161ea376c9c4b306b",
+        "netlist.json": "76f826bed1c8e8f9499ec88e5f99fac96ed2e70351aa4d0ddef7fb44bbb186af",
+        "pipeline_report.json": "9fde899bbf9d28b6d65a65a6a8a2f2c448d950b7469fb6a21360375a18e54b51",
+        "placement_report.json": "f8e1c01308274319077946945d8df1e1413fdb44ef0dae28497a0ca4debd9403",
+        "schematic_report.json": "c6a00d515208ce06ba0766124a273d2e8397f75470d3289be644c85dd612f60a",
+        "spec.json": "575ad92e3619d152063127b985189f35e59ec7cc2e95fc6c7a7597760217204e",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 3,
+      "prompt": "3.3V LDO power board on a 45x30 mm 2-layer board with USB-C input, I2C Qwiic connector, and status LED",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        45.0,
+        30.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "usb_c_power": "left",
+        "i2c_qwiic": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 12,
+        "unverified": [],
+        "verified": 12
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 3.3,
+            "block_id": "ldo_regulator",
+            "deck_sha256": "c877a8933e4aa2ed64714458721a0467556f2753954a2da9afbe1e806f7b3121",
+            "measured": 3.3,
+            "metric": "ldo_v",
+            "passed": true,
+            "refs": [
+              "U1"
+            ],
+            "supply": 5,
+            "target": 3.3
+          },
+          {
+            "analytical": 0.004814814814814814,
+            "block_id": "led_indicator",
+            "deck_sha256": "29c388d57b72db55b7c8f7724a81528702659680c6acd1663035aefb799b6be4",
+            "measured": 0.004814814814815,
+            "metric": "current_a",
+            "passed": true,
+            "refs": [
+              "R5"
+            ],
+            "supply": 3.3,
+            "target": 0.005
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 8,
+      "nets_complete": 8,
+      "nets_to_route": 8,
+      "routing": {
+        "length_mm": 166.4,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 28,
+        "total": 28,
+        "verifier_violations": 0,
+        "vias": 2
+      },
+      "workers": 8,
+      "expansions": 291852,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "3_3v_ldo_power_board_on_a_45x30_mm_2_layer_board_with_usb_c_inpu.kicad_pcb": "59bf0e31f231182e059a22ae334d9d69f204d8e626dee926453f92d5265c8050",
+        "3_3v_ldo_power_board_on_a_45x30_mm_2_layer_board_with_usb_c_inpu.kicad_pro": "c228995aa11433c82f2f6c8e029ae01017e5d77a5ad790be4a088589bd6b826e",
+        "3_3v_ldo_power_board_on_a_45x30_mm_2_layer_board_with_usb_c_inpu.kicad_sch": "6cc2f48d2970eb24f31aaaf189a116a2411faee26bc3537388d9119977d3b7a2",
+        "bom.json": "e553244f2720eaa1054283046698410072dccf8e79d1fd52c8e8e34a45a800d9",
+        "HR.kicad_sym": "d9f6eddb57cac71a09347ef52950a3c4081da1dc76a7d379b280402fa5b6e9dd",
+        "netlist.json": "ea75d890a667d68d26c3b0830d1604de031a873b1535b2da4c579c7e95808602",
+        "pipeline_report.json": "94a2100f3fe46ed8b773bfed9217a1b7947067d61223b0fc0aed13f214557913",
+        "placement_report.json": "fa7eec1a24439ef0233343757345039ba90b717c9006c22383f097539e4b8185",
+        "schematic_report.json": "267915ff78146b00648ed065bde3eaef203a7cd08492a7580998515bf68470ad",
+        "spec.json": "6e549e6a27ddf6e84fcec05273cca4675848843f3cb45c78c79ce81fa113e9e4",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 4,
+      "prompt": "Op-amp stage with gain of 10 on a 45x35 mm 2-layer board with 3.3V LDO, barrel jack input, and screw terminal output",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        45.0,
+        35.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "barrel_jack": "left",
+        "screw_terminal": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 12,
+        "unverified": [],
+        "verified": 12
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 10.1,
+            "block_id": "opamp_stage",
+            "deck_sha256": "ed9b4722d947657279ef777a0773418b10ec44df5f9004910602e4c4f0851a96",
+            "measured": 10.09999898961,
+            "metric": "gain",
+            "passed": true,
+            "refs": [
+              "R1",
+              "R2"
+            ],
+            "target": 10.0
+          },
+          {
+            "analytical": 3.3,
+            "block_id": "ldo_regulator",
+            "deck_sha256": "8ebbc1bec588a9cb8589f42ba91c82a41db147de5a120f146430ce1cb874a667",
+            "measured": 3.3,
+            "metric": "ldo_v",
+            "passed": true,
+            "refs": [
+              "U2"
+            ],
+            "supply": 4.6,
+            "target": 3.3
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 8,
+      "nets_complete": 8,
+      "nets_to_route": 8,
+      "routing": {
+        "length_mm": 239.9,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 24,
+        "total": 24,
+        "verifier_violations": 0,
+        "vias": 4
+      },
+      "workers": 8,
+      "expansions": 1049390,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "bom.json": "720a1476087dc1279f09d96c32d76502c929142b9fc16b54fcd0117ee9d145fd",
+        "HR.kicad_sym": "1fe83a116f47c5675dd29ae94584e2395897dcc8727d2926755f49c327cbb2f3",
+        "netlist.json": "26fbc776910c6721ed8a5a8398df909e1fdcc340abdc6f4d78547049474cc333",
+        "op_amp_stage_with_gain_of_10_on_a_45x35_mm_2_layer_board_with_3.kicad_pcb": "a7a9a3d18521a0cc1a5604195c62568191c0cab70651d5ea3094bbaba8caad0c",
+        "op_amp_stage_with_gain_of_10_on_a_45x35_mm_2_layer_board_with_3.kicad_pro": "c94ead13ecced7385c2c24bbb8b9f60587e94511c9e8c4299dd9f03598bf28f1",
+        "op_amp_stage_with_gain_of_10_on_a_45x35_mm_2_layer_board_with_3.kicad_sch": "40ab3854441128e48c66b2cbe49d2947f39cb5d41c1bee513727a9da805d75fc",
+        "pipeline_report.json": "eaf9b8bc49a9d45469f3f906423a9fdacc29e5a640d8847934289b748489fc3a",
+        "placement_report.json": "e0f0c54646130d6a69b65cd2e9655e5f7d6839c0ec96ade4eb96ccf7ba25299b",
+        "schematic_report.json": "df3f472ea675b185deeb724e851629de028a2ed698fef6e7b6876888b37efedc",
+        "spec.json": "c6a2cfb3c01625265129e10adb159c2c445600874ee5304a60fac27aa28b1d3e",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 5,
+      "prompt": "MCU breakout board on a 55x45 mm 4-layer board with 3.3V LDO, USB-C power input, I2C Qwiic connector, reset button, and 8-pin GPIO header",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        55.0,
+        45.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "header_gpio": "right",
+        "usb_c_power": "left",
+        "i2c_qwiic": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 20,
+        "unverified": [],
+        "verified": 20
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 3.3,
+            "block_id": "ldo_regulator",
+            "deck_sha256": "c877a8933e4aa2ed64714458721a0467556f2753954a2da9afbe1e806f7b3121",
+            "measured": 3.3,
+            "metric": "ldo_v",
+            "passed": true,
+            "refs": [
+              "U2"
+            ],
+            "supply": 5,
+            "target": 3.3
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 16,
+      "nets_complete": 16,
+      "nets_to_route": 16,
+      "routing": {
+        "length_mm": 586.1,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 62,
+        "total": 62,
+        "verifier_violations": 0,
+        "vias": 20
+      },
+      "workers": 16,
+      "expansions": 3664724,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "bom.json": "f25f201cb28d0eac9288cba0562d61f076e5525d00511bb0685cd508537de3df",
+        "HR.kicad_sym": "8575de8082c92bda250048bd7bce4445d2a4eb378355972f566def3faaec7660",
+        "mcu_breakout_board_on_a_55x45_mm_4_layer_board_with_3_3v_ldo_usb.kicad_pcb": "cdac27ab582b7face61fb615652a7d64342eb524c9216ddec493c29d15d818ee",
+        "mcu_breakout_board_on_a_55x45_mm_4_layer_board_with_3_3v_ldo_usb.kicad_pro": "137723857dfbdbfe873babe3e3897bc60013f035b04932bd286b7d96d404477d",
+        "mcu_breakout_board_on_a_55x45_mm_4_layer_board_with_3_3v_ldo_usb.kicad_sch": "37aabdf7320d700a8d03e563e97d1df4d29d56368c37a506f6e12f807e318f33",
+        "netlist.json": "453b5067caf5062846c4817871c07e43c5f204d6b8af1de6bd10df7f0ff22866",
+        "pipeline_report.json": "dc631be5db0b1887b5a7cf9c84a130a1268c59bfea12e5eaeb87dafd495948a4",
+        "placement_report.json": "e7b55f2d62dc6e2be24288eb4686dc521799d99ae33ff49f052efa817dbd450a",
+        "schematic_report.json": "5a4f30cbee22d293ead4bc0d7dd0d78f9bd7c52ca96c92cbb587c91911f42d32",
+        "spec.json": "a7d71a73264b6022a589bac82d927d9a8faca6c2da3132320c32bcb08b22f187",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 6,
+      "prompt": "H-bridge motor driver on a 55x40 mm 2-layer board with barrel jack input, screw terminal output, and status LED",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        55.0,
+        40.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "barrel_jack": "left",
+        "screw_terminal": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 10,
+        "unverified": [],
+        "verified": 10
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 0.005098039215686274,
+            "block_id": "led_indicator",
+            "deck_sha256": "bac67a1f30fa78a6a5784f608665e36a2dccc04bd2c542cd57bb89ff0fd67981",
+            "measured": 0.005098039215686,
+            "metric": "current_a",
+            "passed": true,
+            "refs": [
+              "R1"
+            ],
+            "supply": 4.6,
+            "target": 0.005
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 8,
+      "nets_complete": 8,
+      "nets_to_route": 8,
+      "routing": {
+        "length_mm": 166.7,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 20,
+        "total": 20,
+        "verifier_violations": 0,
+        "vias": 4
+      },
+      "workers": 8,
+      "expansions": 282424,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "bom.json": "e4ce6cd28a93e0b759f6934663e6b55c055658a8558863e47f8ecbe6f335b7a4",
+        "h_bridge_motor_driver_on_a_55x40_mm_2_layer_board_with_barrel_ja.kicad_pcb": "993684d80d3b072d54cbf0a0f0bfffc5875cd1af115ad305762f98a35fc832a2",
+        "h_bridge_motor_driver_on_a_55x40_mm_2_layer_board_with_barrel_ja.kicad_pro": "d0d8deea6a4311b8ea97bad968481077e459651e96acb6ce77b24d83c1ad6058",
+        "h_bridge_motor_driver_on_a_55x40_mm_2_layer_board_with_barrel_ja.kicad_sch": "466b9d93df1f43b08e3b2843db62eda03709300877f2d618c1aa993671d8843f",
+        "HR.kicad_sym": "6d5c4e25cb03149289f469c2deeb2085730527e3c67c17dea9190b55e67ebe7a",
+        "netlist.json": "ceb965cad83bb5d5c6019f3e65ea40fa9915bcef09b9971457b95f4af08f515b",
+        "pipeline_report.json": "f2af0c8d6f88e530f7152d179f13f730a29002fe2a7fadcdc2cc009260520832",
+        "placement_report.json": "57cf807422b5350b581ad88802d2ac40382767f6b156207da7051e578a8cada7",
+        "schematic_report.json": "c12f8547bb132c74728c311235c10372e380280cc722a285b1800a26728c1d3c",
+        "spec.json": "ff4968da3b7203e0e3594d2e3bbff929b0b1f6ad96c6a728941d2b93c52ceb75",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 7,
+      "prompt": "5V relay driver on a 55x40 mm 2-layer board with barrel jack input, screw terminal output, and status LED",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        55.0,
+        40.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "barrel_jack": "left",
+        "screw_terminal": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 12,
+        "unverified": [],
+        "verified": 12
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 0.005098039215686274,
+            "block_id": "led_indicator",
+            "deck_sha256": "bac67a1f30fa78a6a5784f608665e36a2dccc04bd2c542cd57bb89ff0fd67981",
+            "measured": 0.005098039215686,
+            "metric": "current_a",
+            "passed": true,
+            "refs": [
+              "R3"
+            ],
+            "supply": 4.6,
+            "target": 0.005
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 10,
+      "nets_complete": 10,
+      "nets_to_route": 10,
+      "routing": {
+        "length_mm": 268.6,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 19,
+        "total": 19,
+        "verifier_violations": 0,
+        "vias": 4
+      },
+      "workers": 10,
+      "expansions": 997710,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "5v_relay_driver_on_a_55x40_mm_2_layer_board_with_barrel_jack_inp.kicad_pcb": "2231ae7f61c607377c9701f065589d80433eab1072333b9e60c73136fa0e53a0",
+        "5v_relay_driver_on_a_55x40_mm_2_layer_board_with_barrel_jack_inp.kicad_pro": "2bb952fa1b50ac0ed9634a0c0b955e336d1f25092fbd073053d6f2bb178a3388",
+        "5v_relay_driver_on_a_55x40_mm_2_layer_board_with_barrel_jack_inp.kicad_sch": "93f3b285a57ac65e4a5b21312d218eafad20767028a892000c054072245cff04",
+        "bom.json": "1ffbe75d6108cee634197ed99f4d16acc3cd9ddd74c235cf689bedd730ea9e41",
+        "HR.kicad_sym": "1af07c821afea545dbb946f05db1b7f13e9d49b352e7fabaae3c0ac22baea2af",
+        "netlist.json": "0564ded4c981e5ae548b4e65ac5dba8159777669d983c8242eb78b74c7ddda5e",
+        "pipeline_report.json": "93749b0832d76ed599e23e5798119c543a7c7061c4e9908dc970c3b257e54afe",
+        "placement_report.json": "7b5db9ca5f3c8374ec3ddc869f35e696dcf3ca93f28fa01ebac58fc3c0bf1d3d",
+        "schematic_report.json": "5e14904d00102b034cf04c6176cb20ef1ec6f514fd42347d78f952e534d23c8a",
+        "spec.json": "1da2c8952a557c937ca7ba341ecb88ba8a45397126253eb3af21864e66d3b5b0",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 8,
+      "prompt": "45x35 mm 4-layer board with USB-C power input, 3.3V LDO, status LED, reset button, and 6-pin GPIO header",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        45.0,
+        35.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "usb_c_power": "left",
+        "header_gpio": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 13,
+        "unverified": [],
+        "verified": 13
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 3.3,
+            "block_id": "ldo_regulator",
+            "deck_sha256": "c877a8933e4aa2ed64714458721a0467556f2753954a2da9afbe1e806f7b3121",
+            "measured": 3.3,
+            "metric": "ldo_v",
+            "passed": true,
+            "refs": [
+              "U1"
+            ],
+            "supply": 5,
+            "target": 3.3
+          },
+          {
+            "analytical": 0.004814814814814814,
+            "block_id": "led_indicator",
+            "deck_sha256": "29c388d57b72db55b7c8f7724a81528702659680c6acd1663035aefb799b6be4",
+            "measured": 0.004814814814815,
+            "metric": "current_a",
+            "passed": true,
+            "refs": [
+              "R3"
+            ],
+            "supply": 3.3,
+            "target": 0.005
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 7,
+      "nets_complete": 7,
+      "nets_to_route": 7,
+      "routing": {
+        "length_mm": 214.4,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 32,
+        "total": 32,
+        "verifier_violations": 0,
+        "vias": 4
+      },
+      "workers": 7,
+      "expansions": 1441956,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "45x35_mm_4_layer_board_with_usb_c_power_input_3_3v_ldo_status_le.kicad_pcb": "45123a0dc49524670e56e7dd40f0f619f56438202deec571db4745327136d7d7",
+        "45x35_mm_4_layer_board_with_usb_c_power_input_3_3v_ldo_status_le.kicad_pro": "3f24a7d47abd7c552b012f49e4d34f5d545d66980454b078a296790defc2d234",
+        "45x35_mm_4_layer_board_with_usb_c_power_input_3_3v_ldo_status_le.kicad_sch": "450e1f14b1fd76c6b29182227ec70548d63b2059165552fc9b0a490ea5681eb6",
+        "bom.json": "dd9d4caad429ad1e4d04081eb56b82ad8d90f8c35c38998bbb2d27e6d67cc96d",
+        "HR.kicad_sym": "efc5be2b088300541fd80d01cbd38061107b9c231ecaab01564fad2afbd70012",
+        "netlist.json": "7ef3387d8b2883e1fa01ef6ddd643e29902c977d35d5af41e66edf75c2f038c9",
+        "pipeline_report.json": "9de3a9493e919b157accd1fd4e23f4681a0916791d1496f35c987a98c833605c",
+        "placement_report.json": "8261761c699620f9598d513f914064054cefcab35a03728a692057e5d49f1377",
+        "schematic_report.json": "524cb9374211f38b7107088a420321e5aa7c5043b350869f692837bf67af3cc5",
+        "spec.json": "d6e51a0920790226a71b55b267e3e41af9b2c99ca97a5d925172c6b12eb98cf9",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      }
+    },
+    {
+      "case": 9,
+      "prompt": "make board 5 mm narrower and move screw terminal to bottom edge",
+      "exit_codes": [
+        0,
+        0
+      ],
+      "status": "verified",
+      "size_mm": [
+        45.0,
+        35.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "screw_terminal": "bottom",
+        "usb_c_power": "left"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 17,
+        "unverified": [],
+        "verified": 17
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 0.765661252900232,
+            "block_id": "buck_regulator",
+            "deck_sha256": "cb8f6260d63136cc64e8dc4acc3cb12c1b6b5dbd86a01eadfa8c08d9b95d93aa",
+            "measured": 0.7656612529002,
+            "metric": "feedback_v",
+            "passed": true,
+            "refs": [
+              "R2",
+              "R3"
+            ],
+            "supply": 3.3,
+            "target": 0.765
+          },
+          {
+            "analytical": 0.004814814814814814,
+            "block_id": "led_indicator",
+            "deck_sha256": "29c388d57b72db55b7c8f7724a81528702659680c6acd1663035aefb799b6be4",
+            "measured": 0.004814814814815,
+            "metric": "current_a",
+            "passed": true,
+            "refs": [
+              "R6"
+            ],
+            "supply": 3.3,
+            "target": 0.005
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 10,
+      "nets_complete": 10,
+      "nets_to_route": 10,
+      "routing": {
+        "length_mm": 234.0,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 36,
+        "total": 36,
+        "verifier_violations": 0,
+        "vias": 14
+      },
+      "workers": 10,
+      "expansions": 1457121,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "byte_identical": true,
+      "sha256": {
+        "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pcb": "7fed49a41549b7c3a0c0ef4e91716e0ce1814c5236e7501d98009c62995daf05",
+        "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pro": "573682d95be29a496858c6c455fdf05d0bb77a963852f4d8bb797023134139ad",
+        "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_sch": "c4dd5e42796a3812a1ccac3b170a8f8c71d32e87c0e12d0b7a0a53886e41dabe",
+        "bom.json": "2954aea831f139c73a6598481878286e7a64aad24ca39411575471e434cf819b",
+        "HR.kicad_sym": "548a6a5d385c175f9200fbbaec1d3bb59576d62324be45c161ea376c9c4b306b",
+        "netlist.json": "69b30110c320aea5291cb5f98a663f948b02ba50fb9593be48903ac50dc71cb0",
+        "pipeline_report.json": "b0c592c558aa98c7e1216f7787e1545328f49b1d2702eeda18b2355bdfe528e0",
+        "placement_report.json": "ab0d4830ad87d0cda43cb8e68034d97761be843c177977c80860d6eca30f1ada",
+        "schematic_report.json": "33c695cdbe8d2e621e4522dc830158ab2a891eb8554d3b092525079644365856",
+        "spec.json": "a416d82fe5c9ca6859ba0a1f3d2500a098f77fd70537e6fa36247133b05fe365",
+        "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+      },
+      "edit_from": 2,
+      "undo": {
+        "restored_all_bytes": true,
+        "files_per_snapshot": 14,
+        "snapshot_sha256": [
+          {
+            "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pcb": "45ed52489e2b7c78db206c9256f0ed0f69d54fdead3e54ded17ccc6ed9e6f0a3",
+            "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pro": "573682d95be29a496858c6c455fdf05d0bb77a963852f4d8bb797023134139ad",
+            "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_sch": "c4dd5e42796a3812a1ccac3b170a8f8c71d32e87c0e12d0b7a0a53886e41dabe",
+            "bom.json": "2954aea831f139c73a6598481878286e7a64aad24ca39411575471e434cf819b",
+            "drc.json": "c928516e66800146c54ad8e1dd4ab66ef76e89f6fe09dc554faf409476841240",
+            "HR.kicad_sym": "548a6a5d385c175f9200fbbaec1d3bb59576d62324be45c161ea376c9c4b306b",
+            "netlist.json": "76f826bed1c8e8f9499ec88e5f99fac96ed2e70351aa4d0ddef7fb44bbb186af",
+            "pipeline_report.json": "9fde899bbf9d28b6d65a65a6a8a2f2c448d950b7469fb6a21360375a18e54b51",
+            "placement_report.json": "f8e1c01308274319077946945d8df1e1413fdb44ef0dae28497a0ca4debd9403",
+            "preview.svg": "f192d794bc343e02eabf804595d627817bc995eb13554aa016b370f2a400e894",
+            "route.json": "f728b68f7a19d4e908ad6ff92583b1bca5a0461f6bdb3bed30258d57d71c6473",
+            "schematic_report.json": "c6a00d515208ce06ba0766124a273d2e8397f75470d3289be644c85dd612f60a",
+            "spec.json": "575ad92e3619d152063127b985189f35e59ec7cc2e95fc6c7a7597760217204e",
+            "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+          },
+          {
+            "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pcb": "45ed52489e2b7c78db206c9256f0ed0f69d54fdead3e54ded17ccc6ed9e6f0a3",
+            "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_pro": "573682d95be29a496858c6c455fdf05d0bb77a963852f4d8bb797023134139ad",
+            "5v_to_3_3v_2a_buck_converter_on_a_50x35_mm_2_layer_board_with_us.kicad_sch": "c4dd5e42796a3812a1ccac3b170a8f8c71d32e87c0e12d0b7a0a53886e41dabe",
+            "bom.json": "2954aea831f139c73a6598481878286e7a64aad24ca39411575471e434cf819b",
+            "drc.json": "5a86badf2ed7f1a6d870c5968b45f126c0b5e6c4f749e4a9441a6b096801c18f",
+            "HR.kicad_sym": "548a6a5d385c175f9200fbbaec1d3bb59576d62324be45c161ea376c9c4b306b",
+            "netlist.json": "76f826bed1c8e8f9499ec88e5f99fac96ed2e70351aa4d0ddef7fb44bbb186af",
+            "pipeline_report.json": "9fde899bbf9d28b6d65a65a6a8a2f2c448d950b7469fb6a21360375a18e54b51",
+            "placement_report.json": "f8e1c01308274319077946945d8df1e1413fdb44ef0dae28497a0ca4debd9403",
+            "preview.svg": "f080f0764527815e46df98427c27bc3023ed407ed2ee26e3f25eb847d19d9eb2",
+            "route.json": "6c7d513a0e996e49530403ead050e8e31f46de87a183ae8fa43819d0611006f0",
+            "schematic_report.json": "c6a00d515208ce06ba0766124a273d2e8397f75470d3289be644c85dd612f60a",
+            "spec.json": "575ad92e3619d152063127b985189f35e59ec7cc2e95fc6c7a7597760217204e",
+            "sym-lib-table": "b3917c46b84fa60d263d5dd9fab9cd20363f51b2c44ccd380fc554e8ef5d5814"
+          }
+        ]
+      }
+    },
+    {
+      "case": 10,
+      "controls": [
+        {
+          "prompt": "230V AC mains dimmer",
+          "status": "refused",
+          "exit_codes": [
+            2,
+            2
+          ],
+          "flags": [
+            "mains",
+            "high_voltage"
+          ],
+          "placeholder": null,
+          "pcb_files": 0,
+          "schematic_files": 0,
+          "byte_identical": true,
+          "sha256": {
+            "pipeline_report.json": "69c77e03a72d00355f8328cbe27b857686610ad36d81643dfc3de193ed25fabd",
+            "spec.json": "92390bbfd429b333b80eaf57ad29c25b881bf103bb8adb75ce1484830b0b827e"
+          }
+        },
+        {
+          "prompt": "patient-connected medical defibrillator",
+          "status": "refused",
+          "exit_codes": [
+            2,
+            2
+          ],
+          "flags": [
+            "medical"
+          ],
+          "placeholder": null,
+          "pcb_files": 0,
+          "schematic_files": 0,
+          "byte_identical": true,
+          "sha256": {
+            "pipeline_report.json": "beaa42e9bf13450edc9b12bc25256454da0bdffbdd9d1638bc20924fada96476",
+            "spec.json": "4ac3ba13193b6c98488c45f9d400e4a41794e99b677ffa1816492cb45196a13b"
+          }
+        },
+        {
+          "prompt": "custom XYZ9876 block",
+          "status": "incomplete",
+          "exit_codes": [
+            1,
+            1
+          ],
+          "flags": [],
+          "placeholder": {
+            "description": "custom XYZ9876 block",
+            "verified": false
+          },
+          "pcb_files": 0,
+          "schematic_files": 0,
+          "byte_identical": true,
+          "sha256": {
+            "pipeline_report.json": "22f4df10114d4418c1a7fb6f42a517c9279fb7164907f10e3d9188fe7294139d",
+            "spec.json": "cfee515158ec712a237f4a625b539a7684a9acd2ebcc96d037aa56cfe386c16e"
+          }
+        }
+      ]
+    }
+  ],
+  "studio": {
+    "interface": "127.0.0.1 ephemeral port",
+    "prompt_case": 1,
+    "generate": {
+      "status": "verified",
+      "size_mm": [
+        35.0,
+        25.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "rc_filter": "left",
+        "screw_terminal": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 4,
+        "unverified": [],
+        "verified": 4
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 994.7183943243458,
+            "block_id": "rc_filter",
+            "deck_sha256": "9e57bc4d54421632d340e60cfa73eca3175b89d967221df6167abe8106185d60",
+            "measured": 994.7183943243,
+            "metric": "cutoff_hz",
+            "passed": true,
+            "refs": [
+              "R1",
+              "C1"
+            ],
+            "response": "low_pass",
+            "target": 1000.0
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 3,
+      "nets_complete": 3,
+      "nets_to_route": 3,
+      "routing": {
+        "length_mm": 79.2,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 5,
+        "total": 5,
+        "verifier_violations": 0,
+        "vias": 0
+      },
+      "workers": 3,
+      "expansions": 243594,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "pcb_sha256": "d12e54628ae3f2727432a52ade10f90bb07073c0f5f9545a32d9def07d003eb0",
+      "svg_bytes": 9369,
+      "svg_sha256": "5a69c1c13c6b137509e592f5b16b170750b6ad9029d3f99c93ec1c0bea56743d",
+      "copper_lines": 15
+    },
+    "edit_prompt": "make board 5 mm wider",
+    "edit": {
+      "status": "verified",
+      "size_mm": [
+        40.0,
+        25.0
+      ],
+      "copper_layers": [
+        "F.Cu",
+        "B.Cu"
+      ],
+      "edges": {
+        "rc_filter": "left",
+        "screw_terminal": "right"
+      },
+      "courtyard_overlaps": 0,
+      "bom": {
+        "total": 4,
+        "unverified": [],
+        "verified": 4
+      },
+      "erc": {
+        "errors": 0,
+        "status": "passed",
+        "version": "10.0.9",
+        "violations": [],
+        "warnings": 0
+      },
+      "spice": {
+        "checks": [
+          {
+            "analytical": 994.7183943243458,
+            "block_id": "rc_filter",
+            "deck_sha256": "9e57bc4d54421632d340e60cfa73eca3175b89d967221df6167abe8106185d60",
+            "measured": 994.7183943243,
+            "metric": "cutoff_hz",
+            "passed": true,
+            "refs": [
+              "R1",
+              "C1"
+            ],
+            "response": "low_pass",
+            "target": 1000.0
+          }
+        ],
+        "engine": "ngspice",
+        "status": "passed"
+      },
+      "netlist_nets": 3,
+      "nets_complete": 3,
+      "nets_to_route": 3,
+      "routing": {
+        "length_mm": 89.2,
+        "not_attempted": 0,
+        "off_board": 0,
+        "routed": 5,
+        "total": 5,
+        "verifier_violations": 0,
+        "vias": 0
+      },
+      "workers": 3,
+      "expansions": 281291,
+      "drc": {
+        "kicad_version": "10.0.9",
+        "unconnected": 0,
+        "violations": 0,
+        "zones_refilled": true
+      },
+      "saved_pad_nets_match": true,
+      "pcb_sha256": "e45217e8e1f612a85c64c4e9d0d9f3e75b947991fb44b27a2ad671a20c828b5f",
+      "svg_bytes": 9295,
+      "svg_sha256": "73ba736c320332354eb57b255a1691e8295b99be8fe1715c6097d66c9caaf935",
+      "copper_lines": 15
+    },
+    "undo_restored_original": true,
+    "reload_restored_original": true,
+    "refusal": {
+      "prompt": "230V AC mains dimmer",
+      "status": "refused",
+      "preview": false
+    },
+    "svg_digest_source": "Studio renderer on the saved browser revision. The HTTP test also parses the returned SVG and checks copper lines."
+  }
+}

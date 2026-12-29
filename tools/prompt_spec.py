@@ -389,6 +389,11 @@ def _rails(spec, text, initial):
     if initial:
         _add_rail(spec, "GND", 0, 0)
         _assume(spec, "rails.GND.voltage_v", 0, "Common reference for all rails.")
+        # A voltage qualifying the regulator names its output, not the jack.
+        if len(volts) == 1 and re.match(r"\s*(?:ldo|low[ -]dropout|linear regulator)\b",
+                                        text[_VOLT.search(text).end():]):
+            volts.insert(0, 5)
+            _assume(spec, "rails.VIN.voltage_v", 5, "Provisional supply for the stated LDO output.")
         if not volts:
             volts = [5]
             _assume(spec, "rails.VIN.voltage_v", 5, "Provisional low-voltage supply. Confirm before use.")

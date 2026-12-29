@@ -153,7 +153,7 @@ def _number(value, low, high):
 
 
 def _identifier(name):
-    _require(isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,62}", name),
+    _require(isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}", name),
              "Invalid identifier")
     return name
 
@@ -220,14 +220,36 @@ class _Board:
         _require(not (self.kinds["barrel_jack"] and self.kinds["usb_c_power"]),
                  "Multiple input sources")
         self._resolve_rails(blocks, rails, spec)
+        # Bind an explicit terminal to the functional output instead of
+        # adding a second connector across the supply.
+        self.filter_terminals = bool(self.kinds["rc_filter"] and not (self.kinds["opamp_stage"] or self.stages))
+        outputs = sum(self.kinds[k] for k in ("opamp_stage", "hbridge_driver", "relay_driver"))
+        self.terminal = None
+        if self.kinds["screw_terminal"] and (outputs or self.filter_terminals):
+            _require(outputs + self.filter_terminals == self.kinds["screw_terminal"] == 1,
+                     "Ambiguous output terminal")
+            self.terminal = next((key, p) for key, (k, p) in blocks.items() if k == "screw_terminal")
         for index, (key, (kind, params)) in enumerate(blocks.items(), 1):
             self.key = key
             self.edge = params.get("edge_preference", params.get("edge"))
             _require(self.edge in (None, "left", "right", "top", "bottom", "interior", "any"),
                      "Invalid edge")
-            self._expand(kind, params, f"B{index}_")
+            if kind != "screw_terminal" or not self.terminal:
+                self._expand(kind, params, f"B{index}_")
+        if self.kinds["header_gpio"]:
+            # An explicit header replaces the full breakout. Mark unused
+            # MCU and header pins as NC rather than inventing signal nets.
+            uses = Counter(net for c in self.components for net in c["connections"].values())
+            for c in self.components:
+                for pin, net in c["connections"].items():
+                    if net and net.startswith(("GPIO", "SDA", "SCL")) and uses[net] == 1:
+                        c["connections"][pin] = None
+                        for pad in c["pads"]:
+                            if pad["number"] == pin:
+                                pad["net"] = None
+        terminal_supply = self.kinds["screw_terminal"] and not self.terminal
         if not (self.kinds["usb_c_power"] or self.kinds["barrel_jack"] or
-                self.kinds["screw_terminal"] or self.kinds["header_gpio"] and not self.stages):
+                terminal_supply or self.kinds["header_gpio"] and not self.stages):
             if any(self.vin in c["connections"].values() for c in self.components):
                 self.key = next(c["block_id"] for c in self.components
                                 if self.vin in c["connections"].values())
@@ -269,7 +291,7 @@ class _Board:
             self.voltage = _number(default if supply is None else supply, 1.8, 17)
         self.power.update([self.vin, self.rail])
 
-    def add(self, part_id, nets, value=None, nominal=None):
+    def add(self, part_id, nets, value=None, nominal=None, *, block_id=None, edge=None):
         _require(part_id in VERIFIED_PART_CATALOG, f"Unverified part {part_id}")
         part = VERIFIED_PART_CATALOG[part_id]
         _require(len(nets) == len(part["pins"]), "Pin count mismatch")
@@ -278,12 +300,21 @@ class _Board:
         ref = prefix + str(self.counts[prefix])
         connections = {pin["number"]: net for pin, net in zip(part["pins"], nets)}
         self.components.append(dict(
-            ref=ref, block_id=self.key, part_id=part_id, value=value or part["value"],
+            ref=ref, block_id=block_id or self.key, part_id=part_id, value=value or part["value"],
             nominal=nominal, footprint=part["footprint"], package=part["package"],
             rating=part["rating"], pins=[pin.copy() for pin in part["pins"]], connections=connections,
             pads=[dict(pad, net=connections.get(pad["number"])) for pad in part["pads"]],
-            edge_preference=(self.edge or "interior") if prefix in ("J", "SW") else None))
+            edge_preference=(edge or self.edge or "interior") if prefix in ("J", "SW") else None))
         return ref
+
+    def output(self, default, nets, label):
+        if not self.terminal:
+            return self.add(default, nets, label)
+        key, params = self.terminal
+        _require(params.get("pins", params.get("pin_count", len(nets))) == len(nets),
+                 "Wrong terminal size for output")
+        edge = params.get("edge_preference") or params.get("edge") or "interior"
+        return self.add(f"Terminal{len(nets)}", nets, label, block_id=key, edge=edge)
 
     def resistor(self, a, b, ohms):
         return self.add("R", [a, b], _value(ohms, ""), ohms)
@@ -312,6 +343,8 @@ class _Board:
             _require(type(n) is int and 2 <= n <= (40 if header else 16), "Invalid connector size")
             signals = [f"GPIO{i}" for i in range(n - 2)]
             if header:
+                if signals and self.kinds["button_reset"] and not self.kinds["mcu_breakout"]:
+                    signals[-1] = "NRST"
                 self.add(f"Header{n}", [gnd, rail, *signals])
             else:
                 # Without an input jack the terminal supplies the board.
@@ -345,8 +378,12 @@ class _Board:
             hz = _number(p.get("cutoff_hz", 1000), 1, 1e6)
             c = _e24(1 / (math.tau * hz * 10000))
             r = _e24(1 / (math.tau * hz * c))
-            self.add("Header2", ["IN", gnd], "Input")
-            self.add("Header2", ["FILTER", gnd], "Filtered")
+            if self.terminal and self.filter_terminals:
+                self.add("Terminal2", ["IN", gnd], "Input", edge="left")
+                self.output("Header2", ["FILTER", gnd], "Filtered")
+            else:
+                self.add("Header2", ["IN", gnd], "Input")
+                self.add("Header2", ["FILTER", gnd], "Filtered")
             response = p.get("response", "low_pass")
             _require(response in ("low_pass", "high_pass"), "Invalid RC response")
             if response == "high_pass":
@@ -361,7 +398,7 @@ class _Board:
             if src == "IN":
                 self.add("Header2", [src, gnd], "Input")
             self.add("MCP6002", ["OUT", "INV", src, gnd, gnd, "SPARE", "SPARE", rail])
-            self.add("Header2", ["OUT", gnd], "Output")
+            self.output("Header2", ["OUT", gnd], "Output")
             self.cap(rail, 100e-9)
             feedback = self.resistor("OUT", "INV", _e24((gain - 1) * 10000) if gain > 1 else 0)
             self.check("gain", gain, [feedback, self.resistor("INV", gnd, 10000)])
@@ -385,7 +422,8 @@ class _Board:
             for c in (100e-9, 100e-9, 100e-9, 4.7e-6):
                 self.cap(rail, c)
             self.add("Header5", [rail, "SWDIO", gnd, "SWCLK", "NRST"], "SWD")
-            self.add("Header25", [gnd, rail, *gpio, "SCL", "SDA"], "GPIO")
+            if not self.kinds["header_gpio"]:
+                self.add("Header25", [gnd, rail, *gpio, "SCL", "SDA"], "GPIO")
         elif kind == "i2c_qwiic":
             _require(self.voltage == 3.3, "Qwiic requires 3.3 V")
             self.add("Qwiic", [gnd, rail, "SDA", "SCL"])
@@ -402,7 +440,7 @@ class _Board:
             self.add("DRV8837", [rail, a, b, gnd, "GPIO1", "GPIO0", rail, rail, gnd])
             self.cap(rail, 47e-6)
             self.cap(rail, 100e-9)
-            self.add("Terminal2", [a, b], "Motor")
+            self.output("Terminal2", [a, b], "Motor")
             self.add("Header3", [gnd, "GPIO0", "GPIO1"], "Control")
         elif kind == "relay_driver":
             _number(self.voltage, 4.5, 5.5)
@@ -414,7 +452,7 @@ class _Board:
             self.add("SS14", [rail, coil])
             contacts = [local + name for name in ("COM", "NO", "NC")]
             self.add("G5LE-1-DC5", [contacts[0], coil, *contacts[1:], rail])
-            self.add("Terminal3", contacts, "Contacts")
+            self.output("Terminal3", contacts, "Contacts")
             self.add("Header2", [gnd, "GPIO0"], "Control")
         else:
             raise ValueError(f"Unverified block kind {kind}")
