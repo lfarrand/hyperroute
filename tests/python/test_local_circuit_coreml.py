@@ -81,7 +81,8 @@ def fake_modules():
     ct = NS(__version__=ml.CONVERTER, converters=NS(mil=NS(Builder=Builder)),
             precision=NS(FLOAT32="float32"), target=NS(macOS15=15),
             ComputeUnit=NS(**{unit: unit for unit in ml.UNITS}), convert=convert,
-            models=NS(utils=NS(compile_model=compile_model), CompiledMLModel=load))
+            models=NS(utils=NS(compile_model=compile_model), CompiledMLModel=load,
+                      MLModel=NS(get_available_compute_devices=lambda: [Builder()])))
     def asarray(rows, dtype):
         fmt = {"float16": "e", "float32": "f"}[dtype]
         return [[struct.unpack(fmt, struct.pack(fmt, x))[0] for x in row] for row in rows]
@@ -93,7 +94,8 @@ def fake_modules():
 
 def simulated(folder, **job):
     # Use the same stream format as the interpreter boundary.
-    return dict(ml._native(json.loads(ml._json(job)), Path(folder)), peak_rss_bytes=12345)
+    return dict(ml._native(json.loads(ml._json(job)), Path(folder)),
+                peak_rss_bytes=12345, network_attempts=0)
 
 
 class Host(unittest.TestCase):
@@ -132,15 +134,29 @@ class Host(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"coremltools": None}):
             self.assertIn("coremltools", self.worker({"task": "probe"})["reason"])
 
+    def test_probe_requires_native_devices_even_when_wrappers_import(self):
+        with mock.patch.dict(sys.modules, fake_modules()):
+            model = sys.modules["coremltools"].models.MLModel
+            self.assertEqual(self.worker({"task": "probe"})["available_devices"], ["Builder"])
+            model.get_available_compute_devices = mock.Mock(side_effect=AttributeError("missing proxy"))
+            report = self.worker({"task": "probe"})
+            self.assertEqual(report["status"], "unavailable")
+            self.assertIn("Missing native", report["reason"])
+            model.get_available_compute_devices = lambda: []
+            self.assertEqual(self.worker({"task": "probe"})["status"], "unavailable")
+
     def test_failed_probe_and_network_attempt(self):
         with mock.patch.object(ml.platform, "system", return_value="Darwin"), \
                 mock.patch.object(ml.platform, "mac_ver", return_value=("26.0",)), \
                 mock.patch.object(ml.platform, "machine", return_value="arm64"), \
                 mock.patch.object(ml, "_system", return_value="unknown"), \
-                mock.patch.object(subprocess, "run", return_value=NS(stdout=b'{"network_attempts":1}')):
-            host = ml.availability()
-            self.assertEqual(host["status"], "unavailable")
-            self.assertIn("network attempt", host["reason"])
+                mock.patch.object(subprocess, "run") as run:
+            for count in (1, False, 0.0, None):
+                with self.subTest(count=count):
+                    run.return_value = NS(stdout=ml._json(dict(network_attempts=count)))
+                    host = ml.availability()
+                    self.assertEqual(host["status"], "unavailable")
+                    self.assertIn("network attempt", host["reason"])
 
     def worker(self, job):
         output = io.BytesIO()
@@ -231,6 +247,9 @@ class Comparison(unittest.TestCase):
             self.assertEqual(row["pins"]["weights"], self.case.model.model.sha256)
             self.assertEqual(row["pins"]["tokenizer"], self.case.model.tokenizer.sha256)
             self.assertEqual(row["peak_rss_bytes"], 12345)
+            self.assertEqual(row["conversion_peak_rss_bytes"], 12345)
+            self.assertEqual(row["conversion_network_attempts"], 0)
+            self.assertEqual(row["prediction_network_attempts"], 0)
             self.assertGreater(row["package"]["bytes"], 0)
         self.assertEqual(snapshot(self.case.b, self.case.library), before)
 
@@ -260,6 +279,13 @@ class Comparison(unittest.TestCase):
             self.assertNotIn("private note", str(job))
 
     def test_unverified_output_or_lost_answer_discards_both_replies(self):
+        self.check_rounded_tie(self.matrix)
+
+    @unittest.skipUnless(os.environ.get("KR_REQUIRE_COREML") == "1", "Needs native Apple silicon")
+    def test_native_rounded_tie_discards_both_replies(self):
+        self.check_rounded_tie(self.compare)
+
+    def check_rounded_tie(self, compare):
         # A smaller index wins a rounded tie. The CPU and float32 still prefer "compare".
         words = self.case.model.tokenizer.read("words")
         triples = self.case.model.model.read("trigrams")
@@ -268,7 +294,7 @@ class Comparison(unittest.TestCase):
         path = self.case.model.model.path
         path.write_bytes(ml._json(dict(version=1, license=ml.cpu.LICENSE, trigrams=triples)))
         self.case.model = self.case.model._replace(model=fixture.approve(path))
-        report = self.matrix()
+        report = compare()
         self.assertEqual(report["status"], "unknown")
         self.assertEqual([r["refusals"] for r in report["variants"]], [0] * 4 + [1] * 4)
         self.assertEqual(report["evidence"], self.reader.query(*self.selection))
@@ -301,6 +327,7 @@ class Comparison(unittest.TestCase):
         self.host["units"] = ["CPU_ONLY"]
         report = self.matrix(refuse)
         self.assertEqual(report["variants"][1]["reason"], "Unsupported compute units")
+        self.assertEqual(report["variants"][1]["prediction_network_attempts"], "unknown")
         self.assertEqual(report["variants"][-1]["reason"], "unsupported operation: linear")
         self.assertNotIn("with_example", report)
         self.case.model.tokenizer.path.write_bytes(b"changed")
@@ -362,9 +389,23 @@ class Comparison(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("KR_REQUIRE_COREML") == "1", "Needs native Apple silicon")
     def test_native_matrix(self):
+        before = snapshot(self.case.b, self.case.library)
+        control = self.case.explain()
         report = self.compare()
         self.assertEqual(report["status"], "verified", report)
-        self.assertEqual(len(report["variants"]), 8)
+        self.assertEqual(snapshot(self.case.b, self.case.library), before)
+        self.assertTrue(report["host"]["available_devices"])
+        self.assertEqual(report["host"]["network_attempts"], 0)
+        for arm in ml.ARMS:
+            self.assertEqual(report[arm], control[arm])
+        self.assertCountEqual(
+            [(r["pins"]["weight_precision"], r["requested_units"]) for r in report["variants"]],
+            [(p, u) for p in ml.PRECISIONS for u in ml.UNITS])
+        for row in report["variants"]:
+            self.assertEqual((row["verified"], row["refusals"]), (2, 0))
+            self.assertEqual(row["conversion_network_attempts"], 0)
+            self.assertEqual(row["prediction_network_attempts"], 0)
+            self.assertEqual(row["observed_devices"], "unknown")
 
 
 if __name__ == "__main__":

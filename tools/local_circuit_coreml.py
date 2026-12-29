@@ -34,7 +34,8 @@ def _run(folder, **job):
                          stderr=subprocess.DEVNULL, check=True, timeout=120)
     _require(len(run.stdout) <= cpu.MAX_PIPE, "Oversize helper response")
     result = json.loads(run.stdout, object_pairs_hook=cpu._unique)
-    _require(isinstance(result, dict) and result.get("network_attempts") == 0,
+    _require(isinstance(result, dict) and type(result.get("network_attempts")) is int
+             and result["network_attempts"] == 0,
              "Missing offline check or network attempt")
     return result
 
@@ -167,7 +168,14 @@ def _native(job, folder):
     _require(callable(MLComputePlan.load_from_path) and callable(ct.models.utils.compile_model)
              and callable(ct.models.CompiledMLModel), "Missing compute plan or compiled model support")
     if job["task"] == "probe":
+        # The Python wrappers can still import when libcoremlpython fails to load.
+        try:
+            devices = ct.models.MLModel.get_available_compute_devices()
+        except AttributeError as exc:
+            raise ValueError("Missing native Core ML device support") from exc
+        _require(devices, "No available Core ML devices")
         return dict(status="available", converter=ct.__version__,
+                    available_devices=sorted(type(device).__name__ for device in devices),
                     units=[name for name in UNITS if hasattr(ct.ComputeUnit, name)])
     precision = job["precision"]
     package = folder / (precision + ".mlpackage")
@@ -222,6 +230,9 @@ def _matrix(folder, host, model, control, rows, check_current):
         for unit in UNITS:
             row = dict(pins=pins, requested_units=unit, compute_plan=UNKNOWN, observed_devices=UNKNOWN,
                        package=build.get("package", UNKNOWN), compiled=build.get("compiled", UNKNOWN),
+                       conversion_peak_rss_bytes=build.get("peak_rss_bytes", UNKNOWN),
+                       conversion_network_attempts=build.get("network_attempts", UNKNOWN),
+                       prediction_network_attempts=UNKNOWN,
                        peak_rss_bytes=UNKNOWN, status="refused", verified=0, refusals=2)
             rows.append(row)
             if "reason" in build or unit not in host["units"]:
@@ -231,6 +242,7 @@ def _matrix(folder, host, model, control, rows, check_current):
                           contexts=contexts, prompts=prompts, compiled=build["compiled"])
             check_current()
             row.update(peak_rss_bytes=result.get("peak_rss_bytes", UNKNOWN),
+                       prediction_network_attempts=result.get("network_attempts", UNKNOWN),
                        compute_plan=result.get("compute_plan", UNKNOWN))
             if "reason" in result:
                 row["reason"] = result["reason"]

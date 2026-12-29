@@ -1,0 +1,903 @@
+{
+  "item": 589,
+  "date": "2026-12-29",
+  "base_commit": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+  "source_sha256": {
+    "tools/local_circuit_compare.py": "33e69384c78f8739f5908ea0d7ec680f9d9842914046b3cb0f4b0784699c37aa",
+    "tools/local_circuit_coreml.py": "ec96c2e053db293a0b60d4d661a35975bbe3e5a94c7388cf5134a9a805980e2f",
+    "tools/local_circuit_llm.py": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724"
+  },
+  "environment": {
+    "model": "MacBookPro18,2",
+    "chip": "Apple M1 Max",
+    "arch": "arm64",
+    "performance_cores": 8,
+    "efficiency_cores": 2,
+    "ram_bytes": 68719476736,
+    "macos": "27.3.1",
+    "os_build": "26C91",
+    "darwin": "27.3.0",
+    "developer_tools": "Command Line Tools",
+    "macos_sdk": "26.2",
+    "sdk_build": "25C56",
+    "clang": "17.0.0 (clang-1700.6.3.2)",
+    "power": "AC",
+    "powermode": 0,
+    "usage": "in use",
+    "default_python": "3.15.3",
+    "venv_python": "3.12.14",
+    "packages": {
+      "attrs": "26.1.0",
+      "cattrs": "26.2.1",
+      "coremltools": "8.3.0",
+      "mpmath": "1.3.0",
+      "numpy": "1.26.4",
+      "packaging": "26.4",
+      "protobuf": "7.37.1",
+      "pyaml": "26.7.0",
+      "pyyaml": "6.0.5",
+      "sympy": "1.14.0",
+      "tqdm": "4.70.2",
+      "typing-extensions": "4.16.0"
+    }
+  },
+  "offline": {
+    "sandbox": "(version 1)(allow default)(deny network* (with message \"item589-coreml-m1max\"))",
+    "sandbox_log_start_utc": "2026-12-29T11:28:36Z",
+    "sandbox_log_end_utc": "2026-12-29T11:29:30Z",
+    "tagged_network_denials": 0,
+    "python_worker_network_attempts": 0
+  },
+  "model_format": "mlprogram",
+  "fixture": "Item 587 synthetic divider, two concurrent projects",
+  "runs": [
+    {
+      "project": "B",
+      "authority": {
+        "route_hashes": {
+          "default.ses": "3f3af1ecebbd1410ab417ec0d27bbfcb5d340e177ae159b59fc8626c2dfd9175",
+          "default.route.json": "845e91831319e89c4d656bdb80c278ac09a7230d61e5dfd2e1b1fbb436ac8917"
+        },
+        "verdicts": {
+          "adc input range": "pass"
+        }
+      },
+      "files_unchanged": true,
+      "cpu_answer_sha256": {
+        "without_example": "f2e4a391f0d8c344ff1ec54472c82ebde047de9f08b184a7f9667ee0ddc769ed",
+        "with_example": "1671931f779f5bb72a2c4f528f09bb3090062d9bf086fbd2f3719a6e5ab9c052"
+      },
+      "status": "verified",
+      "host": {
+        "os": "Darwin",
+        "version": "27.3.1",
+        "chip": "Apple M1 Max",
+        "sdk": "26.2",
+        "status": "available",
+        "available_devices": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice",
+          "MLNeuralEngineComputeDevice"
+        ],
+        "converter": "8.3.0",
+        "network_attempts": 0,
+        "peak_rss_bytes": 100712448,
+        "units": [
+          "CPU_ONLY",
+          "CPU_AND_GPU",
+          "CPU_AND_NE",
+          "ALL"
+        ]
+      },
+      "authority_sha256": "e7b135a2f7791380fe11ade23f6ace628ec2499f4ad207c12df60cc929570ba6",
+      "control_verified": 2,
+      "variants": [
+        {
+          "requested_units": "CPU_ONLY",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105234432,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_ONLY"
+        },
+        {
+          "requested_units": "CPU_AND_GPU",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 106201088,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_AND_GPU"
+        },
+        {
+          "requested_units": "CPU_AND_NE",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 107249664,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_AND_NE"
+        },
+        {
+          "requested_units": "ALL",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 108314624,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/ALL"
+        },
+        {
+          "requested_units": "CPU_ONLY",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105332736,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_ONLY"
+        },
+        {
+          "requested_units": "CPU_AND_GPU",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 106741760,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_AND_GPU"
+        },
+        {
+          "requested_units": "CPU_AND_NE",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 107429888,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_AND_NE"
+        },
+        {
+          "requested_units": "ALL",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 108167168,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/ALL"
+        }
+      ],
+      "builds": {
+        "float32": {
+          "pins": {
+            "weights": "6fbabf4beb280ea4139873356b148bef20c47b07343445bb0469e301747a05f7",
+            "tokenizer": "9567a2dfc7c48115613b91201d6a21144b29bd7f7eea47219904c9d9d260ec27",
+            "runtime": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724",
+            "converter": "8.3.0",
+            "minimum_macos": 15,
+            "input_shape": [
+              1,
+              15
+            ],
+            "output_shape": [
+              1,
+              14
+            ],
+            "io_precision": "float32",
+            "weight_precision": "float32"
+          },
+          "package": {
+            "bytes": 2616,
+            "sha256": "e0fa5e0400c6e659cbdd81ec132bc6a6d6be6dd20e67e4c653caa0f6d1c8ec9c"
+          },
+          "compiled": {
+            "bytes": 2473,
+            "sha256": "1c223afb4674d1981eb618b1563fae40a35697c880fc2848d6b3ce7aaa9b9015"
+          },
+          "conversion_peak_rss_bytes": 105447424,
+          "conversion_network_attempts": 0
+        },
+        "float16": {
+          "pins": {
+            "weights": "6fbabf4beb280ea4139873356b148bef20c47b07343445bb0469e301747a05f7",
+            "tokenizer": "9567a2dfc7c48115613b91201d6a21144b29bd7f7eea47219904c9d9d260ec27",
+            "runtime": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724",
+            "converter": "8.3.0",
+            "minimum_macos": 15,
+            "input_shape": [
+              1,
+              15
+            ],
+            "output_shape": [
+              1,
+              14
+            ],
+            "io_precision": "float32",
+            "weight_precision": "float16"
+          },
+          "package": {
+            "bytes": 2562,
+            "sha256": "17a8602856a986179ef80a7ad519ae178166834751fe6a373f7b0eadcc87a752"
+          },
+          "compiled": {
+            "bytes": 2414,
+            "sha256": "0f7565527531425d317c315b4867d25d44316fc3f3d7f26f63fc349df4f36df7"
+          },
+          "conversion_peak_rss_bytes": 105824256,
+          "conversion_network_attempts": 0
+        }
+      }
+    },
+    {
+      "project": "C",
+      "authority": {
+        "route_hashes": {
+          "default.ses": "3f3af1ecebbd1410ab417ec0d27bbfcb5d340e177ae159b59fc8626c2dfd9175",
+          "default.route.json": "845e91831319e89c4d656bdb80c278ac09a7230d61e5dfd2e1b1fbb436ac8917"
+        },
+        "verdicts": {
+          "adc input range": "pass"
+        }
+      },
+      "files_unchanged": true,
+      "cpu_answer_sha256": {
+        "without_example": "9ab1d06eb50fb2eafea6a0c6d2d92632905c242913f291097b6119a15029d573",
+        "with_example": "cb72af3e65c005d91295b0d446263ef751400d9ea0672119c63666d7c1c5f730"
+      },
+      "status": "verified",
+      "host": {
+        "os": "Darwin",
+        "version": "27.3.1",
+        "chip": "Apple M1 Max",
+        "sdk": "26.2",
+        "status": "available",
+        "available_devices": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice",
+          "MLNeuralEngineComputeDevice"
+        ],
+        "converter": "8.3.0",
+        "network_attempts": 0,
+        "peak_rss_bytes": 100909056,
+        "units": [
+          "CPU_ONLY",
+          "CPU_AND_GPU",
+          "CPU_AND_NE",
+          "ALL"
+        ]
+      },
+      "authority_sha256": "e7b135a2f7791380fe11ade23f6ace628ec2499f4ad207c12df60cc929570ba6",
+      "control_verified": 2,
+      "variants": [
+        {
+          "requested_units": "CPU_ONLY",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105431040,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_ONLY"
+        },
+        {
+          "requested_units": "CPU_AND_GPU",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105955328,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_AND_GPU"
+        },
+        {
+          "requested_units": "CPU_AND_NE",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 106823680,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_AND_NE"
+        },
+        {
+          "requested_units": "ALL",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 108134400,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/ALL"
+        },
+        {
+          "requested_units": "CPU_ONLY",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105676800,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_ONLY"
+        },
+        {
+          "requested_units": "CPU_AND_GPU",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 106545152,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_AND_GPU"
+        },
+        {
+          "requested_units": "CPU_AND_NE",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 107511808,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_AND_NE"
+        },
+        {
+          "requested_units": "ALL",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 108544000,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/ALL"
+        }
+      ],
+      "builds": {
+        "float32": {
+          "pins": {
+            "weights": "6fbabf4beb280ea4139873356b148bef20c47b07343445bb0469e301747a05f7",
+            "tokenizer": "9567a2dfc7c48115613b91201d6a21144b29bd7f7eea47219904c9d9d260ec27",
+            "runtime": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724",
+            "converter": "8.3.0",
+            "minimum_macos": 15,
+            "input_shape": [
+              1,
+              15
+            ],
+            "output_shape": [
+              1,
+              14
+            ],
+            "io_precision": "float32",
+            "weight_precision": "float32"
+          },
+          "package": {
+            "bytes": 2616,
+            "sha256": "c168aada5da4c40d834038fab070129015cb4dae571031677a1fd1dcf6655c10"
+          },
+          "compiled": {
+            "bytes": 2473,
+            "sha256": "6d7a6228989855ff4256f36b4114bd0fa088f2fa215b1101c2fd1c9d9312895f"
+          },
+          "conversion_peak_rss_bytes": 105693184,
+          "conversion_network_attempts": 0
+        },
+        "float16": {
+          "pins": {
+            "weights": "6fbabf4beb280ea4139873356b148bef20c47b07343445bb0469e301747a05f7",
+            "tokenizer": "9567a2dfc7c48115613b91201d6a21144b29bd7f7eea47219904c9d9d260ec27",
+            "runtime": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724",
+            "converter": "8.3.0",
+            "minimum_macos": 15,
+            "input_shape": [
+              1,
+              15
+            ],
+            "output_shape": [
+              1,
+              14
+            ],
+            "io_precision": "float32",
+            "weight_precision": "float16"
+          },
+          "package": {
+            "bytes": 2562,
+            "sha256": "97c008d8368ead44ea61fa9142a4382e2244f12156cba0a8907c866b2d1e037d"
+          },
+          "compiled": {
+            "bytes": 2414,
+            "sha256": "4721f341c5e552adb3b8f1ac7c9fd26f2717e1db0643407464b7102e81c1a7b4"
+          },
+          "conversion_peak_rss_bytes": 105791488,
+          "conversion_network_attempts": 0
+        }
+      }
+    }
+  ],
+  "negative_controls": {
+    "corrupt_cache": {
+      "network_attempts": 0,
+      "peak_rss_bytes": 96731136,
+      "reason": "Corrupt compiled cache",
+      "status": "unavailable"
+    },
+    "rounded_tie": {
+      "status": "unknown",
+      "host": {
+        "os": "Darwin",
+        "version": "27.3.1",
+        "chip": "Apple M1 Max",
+        "sdk": "26.2",
+        "status": "available",
+        "available_devices": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice",
+          "MLNeuralEngineComputeDevice"
+        ],
+        "converter": "8.3.0",
+        "network_attempts": 0,
+        "peak_rss_bytes": 100614144,
+        "units": [
+          "CPU_ONLY",
+          "CPU_AND_GPU",
+          "CPU_AND_NE",
+          "ALL"
+        ]
+      },
+      "variants": [
+        {
+          "requested_units": "CPU_ONLY",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105070592,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_ONLY"
+        },
+        {
+          "requested_units": "CPU_AND_GPU",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 106790912,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_AND_GPU"
+        },
+        {
+          "requested_units": "CPU_AND_NE",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 107216896,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/CPU_AND_NE"
+        },
+        {
+          "requested_units": "ALL",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 108445696,
+          "status": "verified",
+          "verified": 2,
+          "refusals": 0,
+          "weight_precision": "float32",
+          "compute_plan_id": "float32/ALL"
+        },
+        {
+          "requested_units": "CPU_ONLY",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 105807872,
+          "status": "refused",
+          "verified": 1,
+          "refusals": 1,
+          "reason": "Lost or changed verified answer",
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_ONLY"
+        },
+        {
+          "requested_units": "CPU_AND_GPU",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 106364928,
+          "status": "refused",
+          "verified": 1,
+          "refusals": 1,
+          "reason": "Lost or changed verified answer",
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_AND_GPU"
+        },
+        {
+          "requested_units": "CPU_AND_NE",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 107085824,
+          "status": "refused",
+          "verified": 1,
+          "refusals": 1,
+          "reason": "Lost or changed verified answer",
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/CPU_AND_NE"
+        },
+        {
+          "requested_units": "ALL",
+          "observed_devices": "unknown",
+          "prediction_network_attempts": 0,
+          "peak_rss_bytes": 108445696,
+          "status": "refused",
+          "verified": 1,
+          "refusals": 1,
+          "reason": "Lost or changed verified answer",
+          "weight_precision": "float16",
+          "compute_plan_id": "float16/ALL"
+        }
+      ],
+      "control_verified": 2,
+      "authority_sha256": "e7b135a2f7791380fe11ade23f6ace628ec2499f4ad207c12df60cc929570ba6",
+      "evidence_retained": true,
+      "answers_released": 0,
+      "files_unchanged": true,
+      "builds": {
+        "float32": {
+          "pins": {
+            "weights": "ed13b131372c31457950f4e0dc4ad18429f6442ef25700f620061574f7016bac",
+            "tokenizer": "9567a2dfc7c48115613b91201d6a21144b29bd7f7eea47219904c9d9d260ec27",
+            "runtime": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724",
+            "converter": "8.3.0",
+            "minimum_macos": 15,
+            "input_shape": [
+              1,
+              15
+            ],
+            "output_shape": [
+              1,
+              14
+            ],
+            "io_precision": "float32",
+            "weight_precision": "float32"
+          },
+          "package": {
+            "bytes": 2616,
+            "sha256": "7b791eb0833136c81fa4ce73cbcf3cc9ff9a6e550d9dc7a1ebfbae859ff76e57"
+          },
+          "compiled": {
+            "bytes": 2473,
+            "sha256": "00de5c4d96c5da87079f8cf0877a7825fcf45b37df418a9ef2a7576d77ecb410"
+          },
+          "conversion_peak_rss_bytes": 104939520,
+          "conversion_network_attempts": 0
+        },
+        "float16": {
+          "pins": {
+            "weights": "ed13b131372c31457950f4e0dc4ad18429f6442ef25700f620061574f7016bac",
+            "tokenizer": "9567a2dfc7c48115613b91201d6a21144b29bd7f7eea47219904c9d9d260ec27",
+            "runtime": "852aeba15f13ee46a7b0ddb808ad5f6ab796934a8536994b4b30f109c393b724",
+            "converter": "8.3.0",
+            "minimum_macos": 15,
+            "input_shape": [
+              1,
+              15
+            ],
+            "output_shape": [
+              1,
+              14
+            ],
+            "io_precision": "float32",
+            "weight_precision": "float16"
+          },
+          "package": {
+            "bytes": 2562,
+            "sha256": "258e9a8aaafa1373deb408e139d16608a5738e5c7b977a6e5c2f49ca47a193e0"
+          },
+          "compiled": {
+            "bytes": 2414,
+            "sha256": "8480f28c1439c64c4aea196031db511e42031fa211b70e6cf85c3ec258396b8f"
+          },
+          "conversion_peak_rss_bytes": 105512960,
+          "conversion_network_attempts": 0
+        }
+      }
+    },
+    "missing_package": {
+      "os": "Darwin",
+      "version": "27.3.1",
+      "chip": "Apple M1 Max",
+      "sdk": "26.2",
+      "status": "unavailable",
+      "network_attempts": 0,
+      "peak_rss_bytes": 22675456,
+      "reason": "No module named 'coremltools'"
+    },
+    "disabled_native_binding": {
+      "method": "Block coremltools.libcoremlpython in sys.modules before importing coremltools 8.3.0",
+      "original_probe": "available",
+      "new_probe_error": "Missing native Core ML device support"
+    }
+  },
+  "compute_plans": {
+    "float32/CPU_ONLY": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      }
+    ],
+    "float32/CPU_AND_GPU": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      }
+    ],
+    "float32/CPU_AND_NE": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      }
+    ],
+    "float32/ALL": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      }
+    ],
+    "float16/CPU_ONLY": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      }
+    ],
+    "float16/CPU_AND_GPU": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      }
+    ],
+    "float16/CPU_AND_NE": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLNeuralEngineComputeDevice"
+        ]
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice"
+        ]
+      }
+    ],
+    "float16/ALL": [
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      },
+      {
+        "operation": "ios18.linear",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice",
+          "MLNeuralEngineComputeDevice"
+        ]
+      },
+      {
+        "operation": "const",
+        "preferred": "unknown",
+        "supported": "unknown"
+      },
+      {
+        "operation": "ios18.cast",
+        "preferred": "MLCPUComputeDevice",
+        "supported": [
+          "MLCPUComputeDevice",
+          "MLGPUComputeDevice"
+        ]
+      }
+    ]
+  }
+}

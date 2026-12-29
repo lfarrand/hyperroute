@@ -3802,6 +3802,7 @@ No driver, model or converter is downloaded. The router and plugins do not load 
 | macOS before 15 | Use the portable CPU model. The comparison returns `unsupported_os`. |
 | Intel Mac | The comparison requires Apple silicon. |
 | Apple silicon, macOS 15 or 26 | Probe the local installation. Both native runs are pending. |
+| Apple M1 Max, macOS 27.3.1 | [All eight configurations matched the CPU control](../bench/sweeps/2026-12-29_item589-coreml-m1max/README.md) on two synthetic projects. |
 
 Use the approved `cpu` and selection from item 587. Supply a trusted function that reads all
 current session hashes and all reference verdicts again at each call. For example,
@@ -3836,8 +3837,11 @@ weight and unit combination. It decodes the two prompts in sequence with fresh w
 Only the model data and prompt words reach prediction. The process exits and the folder is
 removed at the end of the comparison. No project shares a decoder or a cache.
 
-Each row records package bytes, prediction process peak resident bytes, verified answers
-and refusals. Compare `CPU_ONLY`, `CPU_AND_GPU`, `CPU_AND_NE` and `ALL` separately.
+The probe asks the native runtime for available devices. The Python wrappers can load even
+when the native binding is missing. Each row records package bytes, peak resident bytes
+and Python network attempts for the conversion and prediction processes, verified answers
+and refusals. Rows for one precision share a conversion. Compare `CPU_ONLY`, `CPU_AND_GPU`,
+`CPU_AND_NE` and `ALL` separately.
 The compute plan lists expected devices per operation. Actual execution stays `unknown`
 without a device trace. A request for the Neural Engine cannot prove its use.
 Decision 48 gives no speed exception for Core ML.
