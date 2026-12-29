@@ -103,6 +103,7 @@ add_library(kr_core STATIC
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
   src/harness_3d_router.cpp
+  src/cable_shield_audit.cpp
   src/multiboard.cpp
   src/package_codesign.cpp
   src/multi_layout_project.cpp
@@ -1241,6 +1242,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
   target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
+  target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
