@@ -229,6 +229,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `plm_bom_reconcile` | Item 688. `include/kr/plm_bom_reconcile.hpp` and `src/plm_bom_reconcile.cpp` compare the approved BOM, released export and engineering candidate offline. A persistent line ID survives part renames. The JSON change order records all three input hashes, production conflicts and reviewer decisions. The CSV lists only changes against the released BOM and unresolved holds. Neither output writes to a product system. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
 | `assembly_stock` | `include/kr/assembly_stock.hpp` and `src/assembly_stock.cpp` allocate local stock for one order (item 615). See [Assembly stock](#assembly-stock). |
+| `where_used_eol` | `include/kr/where_used_eol.hpp` and `src/where_used_eol.cpp` trace lifecycle notices to frozen assemblies and stage reversible replacement proposals (item 686). See [Portfolio part impact](#portfolio-part-impact). |
 | `assembly_checklist` | `tools/assembly_checklist.py` checks the board hash against the assembly audit (item 489). It joins fitted parts to the geometry from `tools/visual_report.py` by UUID and instance path. The exporter embeds both sides in `tools/assembly_checklist.html`. Each browser record and JSON backup identifies the design, variant and physical copy. Each mark identifies the part, its position, side, angle and pads. |
 | `pick_and_place_audit` | Item 200 uses `include/kr/pick_and_place_audit.hpp` and `src/pick_and_place_audit.cpp` to compare the KiCad CSV with the selected assembly. Both assembly checks use `src/assembly_csv.hpp`. The position check reads the original decimal tokens at the footprint anchor. Integer arithmetic keeps the half-digit limit exact in both units. Each mismatch links to the item 170 witness for the footprint when the reference is unique. |
 | `nozzle_pickup_audit` | Item 596 uses `include/kr/nozzle_pickup_audit.hpp` and `src/nozzle_pickup_audit.cpp`. The position reader shares the displacement from the anchor through `src/position_samples.hpp`. The separate contact report checks the entire nozzle disk against the local package profile. |
@@ -793,6 +794,58 @@ batch. An invalid entry rejects the entire batch. Each digest covers the three
 input hashes and the line ID. A new review must use the latest decisions for
 those inputs. Only the manifest's `ready_for_plm_import` releases the whole
 order, including the final check for duplicate references across chosen lines.
+
+## Portfolio part impact
+
+Supply one `ProjectSnapshot` per board revision with a unique project ID,
+owner, release stage and affected certifications. Populate its lines directly
+or call `add_variant` for each consistent `AssemblyVariantReport`. The import
+binds the board, project and BOM digests, takes the footprint from the assembly
+and retains DNP references. Supply the component revision, IPN, package, approved
+alternates and design limits locally. Quantities are component counts for the
+year and the build. Each variant and reference pair must be unique.
+
+`WhereUsedIndex` lists primary and alternate uses, including DNP. Lookup folds
+ASCII case and trims outer spaces while preserving suffixes, punctuation and
+internal spaces. Part revisions match exactly. The SHA-256 baseline covers all
+snapshot fields in canonical order. Both the analyzer and the planner compare
+the entire current portfolio against the index before processing any notices.
+
+Pass local CSV text and an explicit ISO calendar date to
+`ObsolescenceImpactAnalyzer::analyze`. For example, this correction narrows
+the affected build dates to January.
+
+```csv
+id,version,issued,manufacturer,mpn,revision,from,through,status,last_time_buy_date,evidence
+N7,1,2026-02-01,Maker,IC-47,B,,,EOL,,bulletin-7
+N7,2,2026-02-10,Maker,IC-47,B,2026-01-01,2026-01-31,EOL,,bulletin-7b
+```
+
+Use globally unique notice IDs. The highest positive version issued by the
+analysis date replaces all earlier versions of that ID. Identical repeats
+coalesce. Conflicting copies fail the import. Blank revision means all revisions.
+Build dates use inclusive bounds, with either end optional. Unknown status,
+missing evidence, ambiguous manufacturer or uncertain applicability produces
+an unassessed review. Only confirmed affected projects and populated lines
+contribute to totals. Count each line once even if several sources are affected.
+
+An unopposed `ACTIVE` notice for another approved source mitigates exposure.
+Without one, `EOL`, `OBSOLETE` and expired or urgent `LTB` are critical.
+An LTB date today or up to 30 days away is urgent, 31–90 days is soon, and
+later dates are monitored. A `PDN` without a buying deadline is critical and
+a dated one uses the same urgency tiers as `LTB`. Other LTBs, `NRND`, `PCN_DIE_SHRINK` and
+`PCN_PACKAGE_CHANGE` are high risk without coverage. The report lists notice
+evidence, owners and certifications in JSON and summarizes the affected builds
+in Markdown and HTML, ordered by severity, project, variant and reference.
+
+`ReplacementPropagationPlanner::stage` checks each affected position against
+the proposed part's pin map, package, footprint, courtyard, ratings, assembly
+limits and required RoHS, REACH and AEC-Q declarations. A candidate needs
+active lifecycle evidence. A failed check blocks the whole project proposal.
+Promoting an existing alternate removes its redundant approval. `ProjectEco`
+records both part identities and both snapshot digests. `preview` returns a
+copy, verifies the input and output digests in either direction and never writes
+a release. The caller retains approval authority. See `tests/test_where_used_eol.cpp`.
 
 ## Ordered rigid-flex folds (item 612)
 

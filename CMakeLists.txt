@@ -187,6 +187,7 @@ add_library(kr_core STATIC
   src/plm_bom_reconcile.cpp
   src/variant_cost.cpp
   src/assembly_stock.cpp
+  src/where_used_eol.cpp
   src/pick_and_place_audit.cpp
   src/nozzle_pickup_audit.cpp
   src/supplier_placement.cpp
@@ -1195,6 +1196,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_component_derating.cpp)
+  target_sources(kr_tests PRIVATE tests/test_where_used_eol.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
