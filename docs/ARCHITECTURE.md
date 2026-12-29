@@ -3309,6 +3309,80 @@ to 0.055 times the vacuum speed divided by the cell length (13.49 to
 16.49 GHz). The limit is 1% in amplitude for both 12 and 20 absorber cells.
 This test does not establish the reflection level for a board.
 
+## Offline tissue absorption and SAR screening (item 720)
+
+`kr::SarPreScreener::screen` in [sar_prescreen.cpp](../src/sar_prescreen.cpp)
+takes a simultaneous portable configuration in [sar_prescreen.hpp](../include/kr/sar_prescreen.hpp).
+Every result carries `unvalidated_prescreen_only: true`,
+`certification_status: "UNVALIDATED_PRESCREEN_NOT_FOR_REGULATORY_SUBMISSION"`.
+Accredited lab SAR testing is mandatory for compliance. No safety determination
+follows from an exclusion candidate or a positive margin.
+
+Use the highest conducted on-state power at the antenna feed. The screen adds
+the upper tune-up tolerance in dB before converting to mW and applying the
+source duty cycle. Specify the minimum separation, including zero for contact.
+The portable screen covers 300 to 6000 MHz and 0 to 200 mm. It rejects other
+inputs. It supplies no high-frequency power-density estimate.
+
+- [KDB 447498 D01 v06](https://manualzilla.com/doc/5739730/447498-d01-general-rf-exposure-guidance-v06)
+  sections 4.3.1 and 4.3.2 use the 5 mm floor, rounded standalone comparison
+  and a frequency-dependent increment beyond 50 mm. The sum of unrounded
+  power fractions is diagnostic. Simultaneous exclusion uses the sum of
+  standalone SAR fractions, then the worst pairwise SPLSR if necessary.
+  Supply independent reported SAR for non-excluded radios. The analytical
+  estimates for excluded radios never become field results. Supply peak
+  coordinates in one frame, using the closest projected feed or centre
+  locations for estimates. The screen cannot infer these from body spacing.
+- D04 uses the 1 mW and portable Pth routes of
+  [47 CFR 1.1307(b)(3)](https://www.law.cornell.edu/cfr/text/47/1.1307).
+  Pth uses the larger of ERP and conducted power. The simultaneous Pth
+  sum never mixes in 1 mW exclusions. Multiple 1 mW sources require a
+  minimum 20 mm gap between radiating structures unless the sum is below
+  1 mW. No D01 rounding or distance floor
+  applies to D04.
+- [RSS-102 issue 6](https://ised-isde.canada.ca/site/spectrum-management-telecommunications/en/devices-and-equipment/radio-equipment-standards/radio-standards-specifications-rss/rss-102-radio-frequency-rf-exposure-compliance-radiocommunication-apparatus-all-frequency-bands)
+  section 6.3 uses the larger of conducted power and EIRP. The standalone
+  screen interpolates Table 11 in frequency through 5800 MHz and takes the
+  lower distance column between entries. Missing gain leaves comparisons
+  that require radiated power unresolved. A JSON null means unavailable.
+  These screens do not cover implants or controlled-use exceptions.
+
+Each transmitter may borrow a Cartesian internal field grid from a linear
+full-wave solution. The caller supplies identifiers for geometry and pose,
+and for independent field validation including convergence. These identify
+external evidence and do not verify its contents. Use the same feed plane,
+frequency and liquid as the solve. The head and body profiles use the
+[IEC/IEEE 62209-1528:2020 Table 2 medium](https://device.report/m/e8f1ecd176cd4fd3ce56972f042deab1fc655176688d0fb730b846d70087a310.pdf#page=16).
+The separate [KDB 865664 D01 legacy body profile](https://manuals.plus/m/86d6be8259ee6735a34a2b8edb48d48eceb48d774d98dcff3ab6d4b0183e26ae.pdf#page=22)
+ends at 5800 MHz. Linear interpolation against log frequency is a modelling
+choice. The optional conductivity grid allows varying loss at fixed density
+1000 kg/m³. Zero conductivity marks air.
+
+For peak phasors the local SAR is σ times the sum of squared component
+magnitudes divided by twice the density. RMS phasors omit the factor of two.
+Scale by average to reference conducted power once. Integrate over tissue
+mass for absorbed watts. Missing grids yield only `analytical_bound_only`.
+An installed pattern cannot supply internal fields.
+
+The numerical search integrates axis-aligned 10 mm and ∛10000 mm cubes over
+piecewise constant voxels. Separable line sums include fractional end cells
+on either side. Between successive face crossings the integral is multilinear,
+so checking their combinations covers all translations, including shifts
+towards the interior. A truncated cube never counts as a smaller mass.
+Boundary flags record clipping at the hottest cell or rejected air overlaps.
+Suppress a mass if it spans fewer than two cells on any axis, no full tissue
+cube covers the hottest sample, or its exponential reference check fails.
+The [fixtures](../tests/test_sar_prescreen.cpp) also exercise uniform fields
+and a refined corner hotspot. They bound numerical integration error on
+these examples only. They do not validate a laboratory scan, anatomical
+model or regulatory peak search.
+
+Margins subtract the peak in W/kg from the
+[FCC 1 g reference](https://www.law.cornell.edu/cfr/text/47/1.1310) of 1.6,
+the [ICNIRP 10 g head and torso reference](https://www.icnirp.org/cms/upload/publications/ICNIRPrfgdl2020.pdf)
+of 2 or the 10 g extremity reference of 4. Individual grids describe individual
+radios. The screen never combines their peaks into a composite field.
+
 ## Field kernel comparison (item 546)
 
 Use `run_fdtd` or `run_fdtd_port` for these experiments. The default is the
