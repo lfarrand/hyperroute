@@ -137,9 +137,15 @@ def report():
         steps = metrics.pop("steps")
         check(metrics["base"] == metrics["base_after"] == lib.EXPECTED[metrics["model"]], "Base change")
         training[run] = dict(metrics, updates=len(steps), log_sha256=digest(M/"runs"/run/"metrics.json"))
+    sources = {}
+    for key, records in read(M/"screen.json").items():
+        entry = read(M/"trees"/key/"meta.json")
+        sources[key] = dict(url=entry["url"], revision=entry["revision"], license=entry["license"],
+                            notice=entry["notice"], notice_sha256=entry["files"][entry["notice"]],
+                            boards=records)
     save(M/"results.json", dict(id=ID, release_approved=False, active=False,
          pins=dict(audits=AUDITS, source=VERIFIER), dataset=read(M/"dataset.json"),
-         screening=read(M/"screen.json"), bases={k: lib.base_info(k) for k in BASES},
+         screening=sources, bases={k: lib.base_info(k) for k in BASES},
          training=training, runtime=lib.environment(), frozen=read(E/"frozen.json"),
          gate_plan=read(E/"plan.json"), gate=read(E/"gate.json"), scores=read(E/"scores.json"),
          verification=read(M/"verified.json")))
