@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
+#include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/worker_protocol.hpp"
@@ -493,6 +494,8 @@ Options:
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --require-complete     save the session and board only if all required pads connect and checks pass
                          (DSN routing only, incompatible with --checkpoint)
+  --estimate             print grid size, peak memory and StudyPC time range without routing
+                         (writes JSON to --report FILE if given)
   --checkpoint           atomically write the best routed session so far to --output after escape
                          and whenever a negotiation/endgame/cleanup pass improves the score;
                          with --plan or --autoroute and --pcb-in/--pcb-out, atomically write the
@@ -3787,6 +3790,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool place_rounds_set = false;
     bool autoroute = false;
     bool require_complete = false;
+    bool estimate_only = false;
     bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
@@ -5071,6 +5075,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             require_complete = true;
             continue;
         }
+        if (a == "--estimate") {
+            estimate_only = true;
+            continue;
+        }
         if (a == "--checkpoint") {
             opt.checkpoint = true;
             continue;
@@ -6159,7 +6167,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     if (require_complete) {
         const bool native_route_paths = input.empty() && !pcb_in.empty() && !pcb_out.empty();
-        if ((!native_route_paths && (input.empty() || output.empty())) || opt.checkpoint || !resume_file.empty() ||
+        if ((!native_route_paths && (input.empty() || output.empty())) || estimate_only || opt.checkpoint || !resume_file.empty() ||
             !swap_was_is_file.empty() || no_verify_against_input || !eco_in_file.empty() ||
             !native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
             !gen_footprint_spec.empty() || !cross_format_report.empty() || !extract_pex_file.empty() ||
@@ -8995,8 +9003,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
 
-    const bool native_pcb_only = input.empty() && !pcb_in.empty() && !pcb_out.empty();
-    if (!native_pcb_only && (input.empty() || output.empty())) {
+    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
+    if (!native_pcb_only && (input.empty() || (!estimate_only && output.empty()))) {
         err << "error: --input and --output are required. See --help.\n";
         return kExitUsage;
     }
@@ -9642,6 +9650,26 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                               via_protection_label(new_via) + ", and profile " + fab_profile->id +
                               (fab_profile->offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
                               (fab_profile->via_protection_confirmed ? "" : " (no dated source confirms this)");
+        }
+    }
+    if (estimate_only) {
+        try {
+            const RouteResourceEstimate est = estimate_route_resources(board, opt);
+            const std::string json = estimate_json(est);
+            if (!report.empty()) {
+                if (!check_no_path_alias(report, "--report", route_protected_inputs, err)) return kExitUsage;
+                std::string werr;
+                if (!write_file_atomic(fs::path(report), json + "\n", &werr)) {
+                    err << "error: " << werr << "\n";
+                    return fail("output.write", report, werr);
+                }
+                if (job) job->artifacts["report"] = report;
+            }
+            out << estimate_text(est);
+            return kExitOk;
+        } catch (const std::exception& e) {
+            err << "error: --estimate: " << e.what() << "\n";
+            return fail("input.invalid", primary_input, e.what());
         }
     }
     std::unique_ptr<detail::CompleteRoute> complete;

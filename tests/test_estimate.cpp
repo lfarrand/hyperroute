@@ -2,12 +2,18 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <locale>
+#include <sstream>
 #include <stdexcept>
 
 #include "fixtures.hpp"
+#include "gui_options.hpp"
+#include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/estimate.hpp"
 #include "kr/router.hpp"
@@ -141,4 +147,75 @@ TEST_CASE("Estimate output has stable decimals and names the fit records", "[est
     REQUIRE(text.find("pc/0038, krt-boards/0032") != std::string::npos);
     e.seconds.high = std::numeric_limits<double>::infinity();
     REQUIRE_THROWS_AS(kr::estimate_json(e), std::invalid_argument);
+}
+
+TEST_CASE("CLI --estimate prints text and JSON without routing", "[estimate]") {
+    namespace fs = std::filesystem;
+    static std::atomic<std::uint64_t> seq{0};
+    const fs::path dir = fs::temp_directory_path() /
+        ("kr-est-cli-" + std::to_string(++seq) + "-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    REQUIRE(fs::create_directory(dir));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(path, ec);
+        }
+    } cleanup{dir};
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "A", 3000, 5000}, {"TP1", "B", 15000, 5000}};
+    spec.nets = {{"track", {"A-1", "B-1"}}};
+    const fs::path dsn = dir / "board.dsn";
+    const fs::path rep = dir / "estimate.json";
+    {
+        std::ofstream f(dsn, std::ios::binary);
+        f << krtest::make_dsn(spec);
+        REQUIRE(f.good());
+    }
+
+    std::ostringstream out, err;
+    const int rc = kr::run_cli({"--input", dsn.string(), "--estimate", "--report", rep.string()}, out, err);
+    INFO(err.str());
+    REQUIRE(rc == kr::kExitOk);
+    CHECK(out.str().find("pc/0038, krt-boards/0032") != std::string::npos);
+    CHECK(out.str().find("1 connections") != std::string::npos);
+    REQUIRE(fs::exists(rep));
+    const std::string rep_bytes = kr::read_file(rep.string());
+    CHECK(rep_bytes.find(R"("records":["pc/0038","krt-boards/0032"])") != std::string::npos);
+    CHECK(rep_bytes.find(R"("connections":1)") != std::string::npos);
+
+    // Native --pcb-in --estimate works without --pcb-out.
+    const fs::path pcb = dir / "board.kicad_pcb";
+    {
+        std::ofstream f(pcb, std::ios::binary);
+        f << "(kicad_pcb (version 20260206) (layers (0 F.Cu signal) (2 B.Cu signal)) (net 1 SIG)"
+             " (gr_rect (start 0 0) (end 40 40) (layer Edge.Cuts))"
+             " (footprint R (layer F.Cu) (at 10 20) (property \"Reference\" \"R1\")"
+             "  (pad \"1\" smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1 \"SIG\")))"
+             " (footprint R (layer F.Cu) (at 30 20) (property \"Reference\" \"R2\")"
+             "  (pad \"1\" smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1 \"SIG\"))))";
+        REQUIRE(f.good());
+    }
+    out.str("");
+    err.str("");
+    const int rc_pcb = kr::run_cli({"--pcb-in", pcb.string(), "--estimate"}, out, err);
+    INFO(err.str());
+    REQUIRE(rc_pcb == kr::kExitOk);
+    CHECK(out.str().find("pc/0038, krt-boards/0032") != std::string::npos);
+
+    // Rejects --estimate without input, with --require-complete, or aliasing --report to input.
+    out.str("");
+    err.str("");
+    CHECK(kr::run_cli({"--estimate"}, out, err) == kr::kExitUsage);
+    CHECK(kr::run_cli({"--input", dsn.string(), "--estimate", "--report", dsn.string()}, out, err) == kr::kExitUsage);
+    CHECK(kr::run_cli({"--input", dsn.string(), "--output", (dir / "out.ses").string(),
+                       "--estimate", "--require-complete"}, out, err) == kr::kExitUsage);
+
+    kr::GuiOptionState gui_state;
+    gui_state.set_bool("estimate", true);
+    gui_state.set_string("input", dsn.string());
+    CHECK(kr::gui_validate_state(gui_state).empty());
+    gui_state.set_string("input", "");
+    CHECK_FALSE(kr::gui_validate_state(gui_state).empty());
 }

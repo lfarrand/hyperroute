@@ -213,6 +213,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Emit machine-readable JSON progress lines on stderr at each pass and stage."));
     add(SpecBuilder("require_complete", "--require-complete", "Require a Complete Route", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Save the session and board only if all required pads connect and the checks pass."));
+    add(SpecBuilder("estimate", "--estimate", "Pre-Run Resource Estimate", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
+            .desc("Estimate grid size, peak memory and StudyPC time range without routing."));
     add(SpecBuilder("checkpoint", "--checkpoint", "Save Best-So-Far Checkpoints", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Atomically write the best session so far to --output whenever a pass improves the score."));
     add(SpecBuilder("initial_session", "--initial-session", "Resume Initial Session", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
@@ -1836,13 +1838,16 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  !state.value("without_parts").list_val.empty() ||
                                  state.value("without_dnp").bool_val;
 
+    const bool estimate_mode = state.value("estimate").bool_val;
     if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
-        if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
+        if (estimate_mode && input.empty() && pcb_in.empty()) {
+            add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");
+        } else if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+        } else if (!estimate_mode && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
                    !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");
