@@ -2453,6 +2453,24 @@ files without KiCad.
   `tools/pin_table.cpp` calls `import_pin_table` in `src/schematic_writer.cpp` to validate CSV
   rows against the footprint and datasheet count before the writer emits a symbol.
 
+- **Linked design blocks (item 604).** `tools/block_manifest.py` derives schema 1 of
+  `kr_block.json` from an item 602 snapshot. It maps UUIDs with UUIDv5 in the namespace
+  of the master and full sheet path. It applies exact quarter turns to relative coordinates.
+  `tools/design_block.py` gives each instance its own sheet, local net prefix, scoped
+  rules and reference map. The three inputs to the preview are the accepted records
+  in `kr_links.json`, the current project and the proposed revision. It checks the
+  accepted records against the saved master before selecting objects by UUID.
+  The board editor replaces only those spans. The input project stays intact.
+  `tools/block_check.cpp` calls `check_design_block` in `include/kr/design_block.hpp`
+  and `src/design_block.cpp`. It joins the schematic writer and native board model by
+  path and pin. It checks pad placement, net membership and the same `copper_connected`
+  function as the router tests in `include/kr/copper_connected.hpp`.
+  KiCad checks the exported netlist, parity, opens and DRC after refill. A second
+  comparison checks the nets of foreign tracks and vias and the filled polygons
+  outside the block. One directory rename publishes the verified project and
+  its inverse. `tests/test_design_block.cpp` and `tests/python/test_design_block.py`
+  cover the native checks, repeated channels and the hierarchical demo.
+
 ## Imported component models (item 455)
 
 `tools/model_check.py` reads a local OBJ mesh and one footprint with the parser in `tools/kicad_noswig.py`.

@@ -375,7 +375,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target hyperroute kr_backdrill kr_harness_cut_list kr_pin_table kr_local_board_check hyperroute-ai kr_ai_python kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
+          cmake --build build --target hyperroute kr_backdrill kr_harness_cut_list kr_pin_table kr_block_check kr_local_board_check kr_multiboard hyperroute-ai kr_ai_python kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
       # Run outside CTest too, so excluding Python from build-test cannot silence this check.
       - name: Check Python test discovery
         env:
@@ -442,6 +442,8 @@ jobs:
           KR_AI_WORKER: ${{ github.workspace }}/build/hyperroute-ai
           KR_AI_BINDING: ${{ github.workspace }}/build/libkr_ai_python.so
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
+          KR_BLOCK_CHECK: ${{ github.workspace }}/build/kr_block_check
+          KR_MULTIBOARD: ${{ github.workspace }}/build/kr_multiboard
           KR_SHEET_SCENE: ${{ github.workspace }}/build/tests/kr_sheet_plot_scene
           KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
           KR_REQUIRE_LIVE: "1"
@@ -586,6 +588,7 @@ jobs:
           run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
           run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
           run_bg test_cable_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_check.py || rc=1'
+          run_bg test_multiboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_multiboard.py || rc=1'
           run_bg test_assembly_checklist 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_assembly_checklist.py || rc=1'
           run_bg test_cable_assembly 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_assembly.py || rc=1'
           run_bg test_native_declaration_order 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_declaration_order.py || rc=1'
@@ -605,6 +608,7 @@ jobs:
           run_bg test_gerber_netlist_cert 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gerber_netlist_cert.py || rc=1'
           run_bg test_gerber_pad_locator 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gerber_pad_locator.py || rc=1'
           run_bg test_job_copper_diff 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_job_copper_diff.py || rc=1'
+          run_bg test_design_block 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_design_block.py || rc=1'
           run_bg test_semantic_design_merge 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_semantic_design_merge.py || rc=1'
           run_bg test_zone_fill_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_fill_check.py || rc=1'
           run_bg test_protected_areas 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_protected_areas.py || rc=1'

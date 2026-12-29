@@ -35,6 +35,7 @@ add_executable(kr_tests
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp
   test_zone_refill_preview.cpp
+  test_design_block.cpp
   test_schematic_writer.cpp
   test_schematic_arrange.cpp
   test_schematic_editor.cpp
@@ -742,6 +743,8 @@ if(Python3_Interpreter_FOUND)
   kr_link_core(kr_sheet_plot_scene)
   add_test(NAME python_sheet_plot_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_sheet_plot_compare.py)
   set_tests_properties(python_sheet_plot_compare PROPERTIES ENVIRONMENT "KR_SHEET_SCENE=$<TARGET_FILE:kr_sheet_plot_scene>")
+  add_test(NAME python_design_block COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_block.py)
+  set_tests_properties(python_design_block PROPERTIES ENVIRONMENT "KR_BLOCK_CHECK=$<TARGET_FILE:kr_block_check>")
   add_test(NAME python_library_snapshot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_library_snapshot.py)
   set_tests_properties(python_library_snapshot PROPERTIES ENVIRONMENT "KR_PIN_TABLE=$<TARGET_FILE:kr_pin_table>")
   add_test(NAME python_project_save_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_project_save_check.py)

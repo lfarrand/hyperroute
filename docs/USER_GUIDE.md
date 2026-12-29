@@ -762,6 +762,84 @@ python3 tools/library_snapshot.py update snapshots candidate/unit.kicad_pcb --ap
    `approval` value. The tool checks both revisions again before it switches `CURRENT`.
    To go back, preview and approve the board in the previous revision as the candidate.
 
+### Synchronize a linked design block
+
+Build the `kr_block_check` target. Put it on the search path or set
+`KR_BLOCK_CHECK` to the executable. Install KiCad 10.0.9. Save and close the projects.
+All commands use local files.
+
+Prepare a one-sheet master with one symbol per footprint. Use the project library
+manifest above. Connect each numbered pin to a named net. Use local labels for
+internal nets and hierarchical labels for boundary ports. Give each label a simple
+name with letters, digits, underscores or hyphens. Use explicit net class assignments.
+A local custom rule can set a minimum track width, clearance or via diameter in mm.
+Give it one condition of the form `A.NetName == '/IN'`. The command refuses global
+labels, power symbols and rules that it cannot limit to the instance.
+
+Use a separate block store. The first command freezes the master and writes schema 1
+of `kr_block.json`. The origin is the point in mm that will move to the target position.
+
+```bash
+python3 tools/design_block.py capture blocks kr_block.json --master filter/filter.kicad_pcb --origin 10 10
+```
+
+Prepare empty child sheets on the target board project. A repeated empty sheet can
+share one file. Each parent must have a unique path. Install the same local symbol,
+footprint and model files and library tables. Keep each sheet name unique among
+its siblings. Make one entry per target in `targets.json`. For example, the master
+has two parts and one input port. The parent sheet has a pin named IN connected
+to a label named INPUT1.
+
+```json
+[
+  {
+    "path": "/00000000-0000-4000-8000-000000000200/00000000-0000-4000-8000-000000000221",
+    "at": [25, 20],
+    "rotation": 90,
+    "mirror": false,
+    "references": {"U1": "U711", "U2": "U712"},
+    "ports": {
+      "IN": {"pin": "00000000-0000-4000-8000-000000000241", "name": "IN", "net": "/INPUT1"}
+    }
+  }
+]
+```
+
+Start the path with the root UUID. Append each sheet symbol UUID down to the leaf.
+Use the UUID of the parent pin in `pin`. Supply all ports, pin names, net names and
+reference mappings. Each channel must have its own nets and references.
+Set `rotation` to 0, 90, 180 or 270 degrees counterclockwise. Mirroring reverses
+local Y and swaps front and back before rotation. The tool refuses internal layer
+mirrors and unsupported asymmetric pad geometry.
+
+```bash
+python3 tools/design_block.py preview blocks kr_block.json host/host.kicad_pcb targets.json
+python3 tools/design_block.py apply blocks kr_block.json host/host.kicad_pcb targets.json PATH APPROVAL first
+python3 tools/design_block.py undo first UNDO restored
+```
+
+1. Review the changes and conflicts for each path. An `override` keeps a local
+   change. A `conflict` stops that instance. Resolve it in the project or master
+   and preview again. The preview writes no project files.
+2. Replace `PATH` and `APPROVAL` with the selected path and its approval digest.
+   Apply checks the inputs and reruns the native checks and KiCad. It publishes
+   the checked design and local dependencies under `first/project` in one rename.
+   Use a new output directory for each transaction. Keep the returned undo token.
+3. Preview the next channel against `first/project/host.kicad_pcb`. An approval
+   applies to one exact input project. Keep `kr_links.json` with the result.
+4. To undo, substitute the token for `UNDO`. The tool verifies the published files
+   and writes the exact prior project files under `restored/project`. The input,
+   published project and other channels stay intact.
+5. To propagate an edit, save the changed master. Capture a new manifest with
+   `--base kr_block.json` and the same origin. Use the new manifest in preview
+   and apply. Keep the store and all prior manifests. Update in revision order.
+
+The native check requires a path of tracks, arcs and vias between the pads.
+A zone alone cannot complete that path. KiCad refills zones in a private copy.
+The output keeps the zone outlines and teardrop settings. Refill before fabrication.
+A change to an unrelated pour, a new DRC finding, an open connection or a parity
+finding stops the transaction.
+
 ### Import a CSV pin table
 
 Build the `kr_pin_table` target. Supply a symbol name, CSV file, footprint and datasheet pin count.

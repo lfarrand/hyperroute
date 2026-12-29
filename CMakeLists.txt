@@ -76,6 +76,7 @@ add_library(kr_core STATIC
   src/kicad_pcb_stream.cpp
   src/zone_refill_preview.cpp
   src/schematic_writer.cpp
+  src/design_block.cpp
   src/schematic_arrange.cpp
   src/schematic_editor.cpp
   src/sync_sch_pcb_workflow.cpp
@@ -670,6 +671,8 @@ if(MSVC)
   endif()
 endif()
 
+add_executable(kr_block_check tools/block_check.cpp)
+kr_link_core(kr_block_check)
 add_executable(kr_pin_table tools/pin_table.cpp)
 kr_link_core(kr_pin_table)
 if(MSVC)

@@ -153,6 +153,12 @@ Use `update snapshots candidate/unit.kicad_pcb` to preview a complete update.
 The user guide gives the manifest, approval and rollback steps. It also shows how to
 use `kr_pin_table` to make a KiCad 10 symbol from a CSV file and a footprint.
 
+### Synchronize repeated circuit blocks
+
+Build `kr_block_check`. Use `tools/design_block.py` to capture a local circuit,
+preview each sheet instance and apply one checked update at a time. The user
+guide describes the port map, library snapshot, KiCad checks and undo token.
+
 ### Check a component model
 
 Use the OBJ mesh of a local model and a map of its terminal faces.
