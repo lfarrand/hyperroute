@@ -164,7 +164,9 @@ def verify(anchor):
 def report():
     scores = read(EVAL / "scores.json")
     compact = compact_scores()
-    paired = {}
+    paired, audit = {}, {}
+    rows = split("sealed_holdout")
+    check(all("usb" not in r["prompt"].casefold() for r in rows), "Unexpected source reference")
     for arm in ARMS:
         base = "base15" if arm in ("control", "base15") else "base4"
         old = scores[base]["sealed"]["cases"]
@@ -176,8 +178,19 @@ def report():
             change = int(b["correct"])-int(a["correct"])
             record[{1: "wins", -1: "losses", 0: "ties"}[change]] += 1
         paired[arm] = counts
+        raw = read(EVAL / (arm+".json"))["answers"]
+        check(all(sha(raw[c["id"]].encode()) == c["reply"] for c in new), "Replay log changed")
+        # Post-hoc diagnostics on saved strings only. Never rerun a sealed prompt.
+        audit[arm] = dict(
+            usb_substring=sum("usb" in raw[key(r)].casefold() for r in rows),
+            unknown_prefix=sum(raw[key(r)].strip().startswith("UNKNOWN") for r in rows
+                               if r["task"] == "unknown"),
+            numeric_wins=sum(b["numeric"] and b["value"] and not a["value"]
+                             for a, b in zip(old, new, strict=True)),
+            numeric_losses=sum(b["numeric"] and a["value"] and not b["value"]
+                               for a, b in zip(old, new, strict=True)))
     save(M / "results.json", dict(verified=read(M / "verified.json"), gate=read(EVAL / "gate.json"),
-        plan=read(EVAL / "plan.json"), frozen=read(EVAL / "freeze.json"), scores=compact, paired=paired,
+        plan=read(EVAL / "plan.json"), frozen=read(EVAL / "freeze.json"), scores=compact, paired=paired, post_hoc=audit,
         models={name: lib.base_info(name) for name in BASES}, training={k: trial(k) for k in TRIALS},
         environment=lib.environment(), dataset=source_record(), pins=lib.PINS,
         release_approved=False, timing="non-exclusive M5 Max diagnostic"))
