@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
 
+#include "fixtures.hpp"
 #include "gui_runner.hpp"
 #include "kr/worker_client.hpp"
 #include "strict_json.hpp"
@@ -267,6 +268,294 @@ TEST_CASE("Worker drains noisy diagnostics without mixing them into frames", "[w
     CHECK(client.stderr_tail().find("end-marker") != std::string::npos);
     CHECK(client.stdout_tail().size() <= 65536);
     CHECK(client.stderr_tail().size() <= 65536);
+}
+
+DocumentRoute document_route(const Workspace& files, const Document& doc) {
+    DocumentRoute route;
+    route.document = doc;
+    route.session = gui_path_text(files.session);
+    route.report = gui_path_text(files.report);
+    return route;
+}
+
+detail::JsonValue read_report(const Workspace& files) {
+    detail::JsonValue root;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(read_job_file(files.report)).parse(root, error));
+    return root;
+}
+
+// Remove both CLI files before submitting the corresponding worker request.
+DocumentResult compare_fresh(const Workspace& files, WorkerClient& client, const DocumentRoute& route,
+                             WorkerClient::DocumentCallback progress = {}) {
+    auto job = files.job();
+    if (!route.only_nets.empty()) job.args.insert(job.args.end(), {"--only-nets", route.only_nets.front()});
+    GuiProcessRunner cli;
+    REQUIRE(cli.start(KR_WORKER_CLI, job.args, *job.working_dir));
+    const auto limit = Clock::now() + 30s;
+    while (cli.is_running() && Clock::now() < limit) std::this_thread::sleep_for(5ms);
+    REQUIRE(cli.snapshot().status == GuiRunStatus::Finished);
+    REQUIRE(cli.snapshot().exit_code == kExitOk);
+    const auto ses = read_job_file(files.session);
+    const auto fresh = read_report(files);
+    REQUIRE(fs::remove(files.session));
+    REQUIRE(fs::remove(files.report));
+
+    const auto result = client.route_document(route, std::move(progress));
+    INFO(result.error);
+    REQUIRE(result.status == JobStatus::Ok);
+    CHECK(result.exit_code == cli.snapshot().exit_code);
+    CHECK(result.document == route.document);
+    CHECK(result.artifacts.at("session") == route.session);
+    CHECK(result.artifacts.at("report") == route.report);
+    CHECK(result.connections == fresh.obj_val.at("connections").int_val);
+    CHECK(result.connections_routed == fresh.obj_val.at("connections_routed").int_val);
+    CHECK(result.expansions == fresh.obj_val.at("expansions").int_val);
+    CHECK(result.expansions > 0);
+    CHECK(read_job_file(files.session) == ses);
+    CHECK(read_report(files).obj_val.at("expansions").int_val == result.expansions);
+    return result;
+}
+
+TEST_CASE("Twenty document routes match twenty new CLI processes with a slow reader", "[worker_protocol]") {
+    Workspace files;
+    WorkerClient client(KR_WORKER_CLI);
+    client.start();
+    const auto pid = client.process_id();
+    const auto opened = client.open_document(gui_path_text(files.source));
+    REQUIRE(opened.status == JobStatus::Ok);
+    REQUIRE_FALSE(opened.document.document_id.empty());
+    CHECK(opened.document.revision > 0);
+    CHECK(opened.fingerprint.size() == 64);
+    CHECK_FALSE(opened.board_cache_hit);
+    auto route = document_route(files, opened.document);
+    for (int i = 0; i < 20; ++i) {
+        CAPTURE(i);
+        if (i % 2) route.only_nets = {"/SIG"};
+        else route.only_nets.clear();
+        Id events = 0;
+        const auto result = compare_fresh(files, client, route, [&](const DocumentProgress& p) {
+            CHECK(p.id == i + 2);
+            CHECK(p.revision == opened.document.revision);
+            CHECK(p.sequence > events);
+            CHECK_FALSE(p.phase.empty());
+            CHECK(p.routed <= p.total);
+            CHECK(p.total > 0);
+            CHECK(p.expansions > 0);
+            events = p.sequence;
+            if (i == 10) std::this_thread::sleep_for(100ms);
+        });
+        CHECK(events > 0);
+        CHECK(client.process_id() == pid);
+        CHECK(result.fingerprint == opened.fingerprint);
+        CHECK(result.board_cache_hit);
+        CHECK(result.grid_cache_hit == (i > 0));
+    }
+    CHECK(client.close_document(opened.document).status == JobStatus::Ok);
+    CHECK(client.route_document(route).status == JobStatus::Error);
+    client.shutdown();
+}
+
+TEST_CASE("Open compares the entire snapshot including companions and rule floors", "[worker_protocol]") {
+    Workspace files;
+    WorkerClient client(KR_WORKER_CLI);
+    client.start();
+    const auto path = gui_path_text(files.source);
+    auto previous = client.open_document(path);
+    REQUIRE(previous.status == JobStatus::Ok);
+    REQUIRE(client.route_document(document_route(files, previous.document)).status == JobStatus::Ok);
+    const auto same = client.open_document(path);
+    REQUIRE(same.board_cache_hit);
+    CHECK(same.fingerprint == previous.fingerprint);
+    CHECK(same.document.document_id != previous.document.document_id);
+    CHECK(client.route_document(document_route(files, same.document)).grid_cache_hit);
+
+    const auto reopen = [&](Rules rules = {}) {
+        const auto next = client.open_document(path, rules);
+        INFO(next.error);
+        REQUIRE(next.status == JobStatus::Ok);
+        CHECK(next.fingerprint != previous.fingerprint);
+        CHECK_FALSE(next.board_cache_hit);
+        CHECK(client.route_document(document_route(files, previous.document)).status == JobStatus::Error);
+        const auto first = client.route_document(document_route(files, next.document));
+        REQUIRE(first.status == JobStatus::Ok);
+        CHECK_FALSE(first.grid_cache_hit);
+        previous = next;
+    };
+    const auto time = fs::last_write_time(files.source);
+    auto bytes = read_job_file(files.source);
+    bytes.replace(bytes.find("16000 -8500"), 5, "17000");
+    std::ofstream(files.source, std::ios::binary) << bytes;
+    fs::last_write_time(files.source, time);
+    const auto changed = client.route_document(document_route(files, previous.document));
+    REQUIRE(changed.status == JobStatus::Error);
+    CHECK(changed.error.find("changed") != std::string::npos);
+    reopen();
+    const auto project = fs::path(files.source).replace_extension(".kicad_pro");
+    std::ofstream(project) << "{}";
+    reopen();
+    std::ofstream(project) << "{ }";
+    reopen();
+    const auto dru = fs::path(files.source).replace_extension(".kicad_dru");
+    std::ofstream(dru) << "(version 1)";
+    reopen();
+    std::ofstream(dru) << "(version 1)\n";
+    reopen();
+    Rules rules;
+    rules.min_clearance_um = 210.5;
+    reopen(rules);
+    rules.edge_clearance_um += 1;
+    reopen(rules);
+    rules.hole_clearance_um += 1;
+    reopen(rules);
+    rules.hole_to_hole_um += 1;
+    reopen(rules);
+}
+
+TEST_CASE("Document grid reuse depends on selection geometry and successful publication", "[worker_protocol]") {
+    Workspace files;
+    krtest::BoardSpec board;
+    board.comps = {{"SMD1", "U1", 3000, 3000}, {"SMD1", "U2", 17000, 7000},
+                   {"SMD1", "U3", 3000, 7000}, {"SMD1", "U4", 17000, 3000}};
+    board.nets = {{"A", {"U1-1", "U2-1"}}, {"B", {"U3-1", "U4-1"}}};
+    board.classes = "    (class power B (rule (width 600) (clearance 300)))\n";
+    std::ofstream(files.source, std::ios::binary) << krtest::make_dsn(board);
+    WorkerClient client(KR_WORKER_CLI);
+    client.start();
+    const auto opened = client.open_document(gui_path_text(files.source));
+    REQUIRE(opened.status == JobStatus::Ok);
+    auto narrow = document_route(files, opened.document);
+    narrow.only_nets = {"A"};
+    auto wide = narrow;
+    wide.only_nets = {"B"};
+    CHECK_FALSE(compare_fresh(files, client, narrow).grid_cache_hit);
+    auto failed = wide;
+    failed.session = gui_path_text(files.dir / "missing" / "session.ses");
+    CHECK(client.route_document(failed).status == JobStatus::Error);
+    CHECK(compare_fresh(files, client, narrow).grid_cache_hit);
+    CHECK_FALSE(compare_fresh(files, client, wide).grid_cache_hit);
+    CHECK(compare_fresh(files, client, wide).grid_cache_hit);
+}
+
+TEST_CASE("Document errors and FIFO eviction do not end the worker", "[worker_protocol]") {
+    Workspace files;
+    WorkerClient client(KR_WORKER_CLI);
+    client.start();
+    const auto path = gui_path_text(files.source);
+    CHECK(client.open_document(path + ".missing").status == JobStatus::Error);
+    const auto first = client.open_document(path);
+    REQUIRE(first.status == JobStatus::Ok);
+    auto route = document_route(files, first.document);
+    ++route.document.revision;
+    CHECK(client.route_document(route).error.find("Stale") != std::string::npos);
+    CHECK(client.close_document(route.document).status == JobStatus::Error);
+    route.document.document_id = "unknown";
+    CHECK(client.route_document(route).error.find("Unknown") != std::string::npos);
+    route.document = first.document;
+    route.only_nets = {"missing"};
+    CHECK(client.route_document(route).error.find("Unknown net") != std::string::npos);
+    route.only_nets.clear();
+    route.report = route.session;
+    CHECK(client.route_document(route).status == JobStatus::Error);
+    route.report = path;
+    CHECK(client.route_document(route).status == JobStatus::Error);
+    route.report.clear();
+    CHECK(client.route_document(route).status == JobStatus::Error);
+    route.report = gui_path_text(files.dir / "missing" / "report.json");
+    const auto failed = client.route_document(route);
+    CHECK(failed.status == JobStatus::Error);
+    CHECK(failed.artifacts.at("session") == route.session);
+    CHECK_FALSE(failed.artifacts.contains("report"));
+    REQUIRE(fs::remove(files.session));
+    std::vector<Document> handles{first.document};
+    for (std::size_t i = 1; i <= max_documents; ++i) {
+        const auto file = files.dir / (std::to_string(i) + ".dsn");
+        std::ofstream(file, std::ios::binary) << read_job_file(files.source) << std::string(i, ' ');
+        const auto opened = client.open_document(gui_path_text(file));
+        REQUIRE(opened.status == JobStatus::Ok);
+        REQUIRE_FALSE(opened.board_cache_hit);
+        handles.push_back(opened.document);
+    }
+    CHECK(client.route_document(document_route(files, first.document)).status == JobStatus::Error);
+    for (std::size_t i = 1; i < handles.size(); ++i)
+        CHECK(client.close_document(handles[i]).status == JobStatus::Ok);
+    CHECK_FALSE(client.open_document(path).board_cache_hit);
+    client.ping();
+}
+
+TEST_CASE("Cancel after a negotiation pass preserves the worker and the next route", "[worker_protocol]") {
+    Workspace files;
+    // Impossible crossings on one layer keep negotiation active after pass one.
+    krtest::BoardSpec board;
+    board.layers = 1;
+    board.with_via = false;
+    board.w = 30000;
+    board.h = 30000;
+    for (int i = 0; i < 12; ++i) {
+        const auto n = std::to_string(i);
+        board.comps.push_back({"SMD1", "L" + n, 2000, 3000.0 + 2000 * i});
+        board.comps.push_back({"SMD1", "R" + n, 28000, 25000.0 - 2000 * i});
+        board.nets.push_back({"N" + n, {"L" + n + "-1", "R" + n + "-1"}});
+    }
+    std::ofstream(files.source, std::ios::binary) << krtest::make_dsn(board);
+    WorkerClient client(KR_WORKER_CLI);
+    client.start();
+    const auto pid = client.process_id();
+    const auto opened = client.open_document(gui_path_text(files.source));
+    REQUIRE(opened.status == JobStatus::Ok);
+    auto route = document_route(files, opened.document);
+    bool cancelled = false;
+    const auto stopped = client.route_document(route, [&](const DocumentProgress& p) {
+        if (!cancelled && p.phase == "negotiate" && p.pass > 0 && p.expansions > 0) {
+            CHECK(p.total == 12);
+            CHECK(p.nets_in_conflict > 0);
+            client.cancel(p.id + 1);
+            client.cancel(p.id);
+            cancelled = true;
+        }
+    });
+    REQUIRE(cancelled);
+    REQUIRE(stopped.status == JobStatus::Cancelled);
+    CHECK(stopped.exit_code == kExitPartial);
+    CHECK(stopped.artifacts.empty());
+    CHECK_FALSE(fs::exists(files.session));
+    CHECK_FALSE(fs::exists(files.report));
+    REQUIRE(client.is_alive());
+    route.only_nets = {"N0"};
+    const auto next = compare_fresh(files, client, route);
+    CHECK_FALSE(next.grid_cache_hit);
+    CHECK(client.process_id() == pid);
+    route.only_nets.clear();
+    route.max_expansions = 100;
+    const auto partial = client.route_document(route);
+    CHECK(partial.status == JobStatus::Partial);
+    CHECK(partial.exit_code == kExitPartial);
+    CHECK(partial.connections > partial.connections_routed);
+    CHECK(partial.artifacts.size() == 2);
+}
+
+TEST_CASE("Document frames reject malformed rules and identifiers, and accept legacy hello", "[worker_protocol]") {
+    Message hello(Kind::Hello);
+    hello.documents = false;
+    CHECK_FALSE(decode(encode(hello)).documents);
+    Message open(Kind::OpenDocument, 1);
+    open.path = "input.dsn";
+    open.rules.edge_clearance_um = -1;
+    CHECK_THROWS_AS(encode(open), std::invalid_argument);
+    open.rules = {};
+    open.path = std::string("bad\0path", 8);
+    CHECK_THROWS_AS(encode(open), std::invalid_argument);
+    open.path = "\xff";
+    CHECK_THROWS_AS(encode(open), std::invalid_argument);
+    Message route(Kind::RouteDocument, 1);
+    route.route.document = {"doc", 42};
+    route.route.only_nets = {"a", "b"};
+    const auto bytes = encode(route);
+    CHECK(decode(bytes).route.only_nets == route.route.only_nets);
+    route.route.document.document_id = std::string(129, 'x');
+    CHECK_THROWS_AS(encode(route), std::invalid_argument);
+    CHECK_THROWS_AS(decode(std::string(bytes).replace(bytes.find("42"), 2, "-1")), std::invalid_argument);
+    CHECK_THROWS_AS(decode(std::string(bytes).insert(1, R"("unknown":1,)")), std::invalid_argument);
 }
 
 void expect_exit(WorkerClient& client) {

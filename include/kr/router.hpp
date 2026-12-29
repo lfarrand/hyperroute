@@ -126,6 +126,8 @@ struct Progress {
     int pass = 0;          // negotiation pass (1-based), 0 outside negotiation
     int nets_in_conflict = 0;
     double seconds = 0;    // since routing started
+    int routed = 0, total = 0;  // provisional until final connectivity verification
+    long long expansions = 0;
 };
 
 // Plan item 33, count 3: order in which a net's pads join its growing tree (measurement option;

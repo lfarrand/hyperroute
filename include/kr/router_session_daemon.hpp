@@ -10,6 +10,8 @@
 
 namespace kr {
 struct Board;
+struct RouterOptions;
+struct RouteResult;
 
 enum class SessionExit { EndOfInput, Shutdown, Idle, BrokenPipe };
 
@@ -44,5 +46,6 @@ struct SessionGridRequest {
 
 // Null outside the synchronous route_board call or for a derived board.
 SessionGridRequest* session_grid_for(const Board* board);
+RouteResult route_with_session_grid(SessionGridRequest& grid, const RouterOptions& options);
 }  // namespace detail
 }  // namespace kr

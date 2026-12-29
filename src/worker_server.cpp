@@ -2,13 +2,25 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/worker_protocol.hpp"
 
+#include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router_session_daemon.hpp"
+#include "kr/rule_coverage.hpp"
+#include "kr/ses_writer.hpp"
 
+#include <algorithm>
 #include <charconv>
+#include <condition_variable>
+#include <deque>
 #include <future>
+#include <memory>
 #include <mutex>
+#include <random>
+#include <sstream>
 #include <system_error>
 #include <thread>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -122,9 +134,250 @@ JobResult run(const JobRequest& job, std::ostream& out, std::ostream& err) {
     return result;
 }
 
-void process(const Message& request, Pipe events, std::ostream& out, std::ostream& err) {
+namespace fs = std::filesystem;
+using namespace std::chrono_literals;
+
+// A single-slot mailbox. Only the event thread touches the pipe. Even a
+// blocked write can leave at most one newer sample waiting on the router.
+struct ProgressMailbox {
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::optional<Progress> latest;
+    bool done = false;
+
+    void publish(const Progress& p) {
+        std::lock_guard lock(mutex);
+        latest = p;
+        ready.notify_one();
+    }
+
+    void finish() {
+        std::lock_guard lock(mutex);
+        done = true;
+        ready.notify_one();
+    }
+
+    void send(const Message& request, Pipe events) {
+        Id sequence = 0;
+        auto next = Clock::now();
+        for (;;) {
+            std::unique_lock lock(mutex);
+            ready.wait_until(lock, next, [&] { return done; });
+            ready.wait_for(lock, 1s, [&] { return done || latest; });
+            if (done && !latest) return;
+            auto sample = std::exchange(latest, std::nullopt);
+            lock.unlock();
+            Message event(sample ? Kind::Progress : Kind::Heartbeat, request.id, ++sequence);
+            if (sample) {
+                event.progress = DocumentProgress{request.id, sequence, request.route.document.revision,
+                                                  sample->phase, sample->pass, sample->nets_in_conflict,
+                                                  sample->routed, sample->total, sample->expansions};
+            }
+            write_frame(events, encode(event));
+            next = Clock::now() + 25ms;
+        }
+    }
+};
+
+fs::path companion(fs::path path, const char* extension) {
+    return path.replace_extension(extension);
+}
+
+struct Snapshot {
+    std::string dsn;
+    std::optional<std::string> project, dru;
+    Rules rules;
+    bool operator==(const Snapshot&) const = default;
+
+    std::string fingerprint() const {
+        // Fixed-width component hashes. Absence differs from an empty file.
+        return input_sha256(input_sha256(dsn) + (project ? "+" + input_sha256(*project) : "-") +
+                            (dru ? "+" + input_sha256(*dru) : "-") + serialize_rules(rules));
+    }
+
+    RouterOptions options() const {
+        RouterOptions opt;
+        opt.min_clearance_um = rules.min_clearance_um;
+        opt.edge_clearance_um = rules.edge_clearance_um;
+        opt.hole_clearance_um = rules.hole_clearance_um;
+        opt.hole_to_hole_um = rules.hole_to_hole_um;
+        return opt;
+    }
+};
+
+Snapshot read_snapshot(const fs::path& path, Rules rules) {
+    const auto optional_file = [&](const char* extension) -> std::optional<std::string> {
+        const auto file = companion(path, extension);
+        if (!fs::exists(file)) return std::nullopt;
+        return read_file(file.string());
+    };
+    return {read_file(path.string()), optional_file(".kicad_pro"), optional_file(".kicad_dru"), rules};
+}
+
+struct CachedBoard {
+    const Snapshot source;
+    const std::string fingerprint;
+    const Board board;
+    detail::SessionGrid grid;
+
+    CachedBoard(Snapshot snapshot, std::string digest, std::ostream& err)
+        : source(std::move(snapshot)), fingerprint(std::move(digest)), board(read_dsn(source.dsn)) {
+        require_routing_input(board);
+        // Match the CLI DSN path. Project minima and custom rules which
+        // cannot reach this board are diagnostics, not silent overrides.
+        const auto opt = source.options();
+        if (source.project) {
+            const auto rules = parse_kicad_project_rules(*source.project);
+            for (const auto& c : find_net_class_below_minimum(board, rules, opt)) err << "warning: " << c.message << '\n';
+        }
+        if (source.dru) {
+            const auto report = analyze_dsn_custom_rules(*source.dru, board, opt);
+            for (const auto& msg : report.messages) err << "warning: " << msg << '\n';
+        }
+    }
+};
+
+struct Entry {
+    Document document;
+    fs::path path;
+    std::shared_ptr<CachedBoard> cache;
+};
+
+void publish(DocumentResult& result, const char* key, const std::string& path, std::string_view bytes) {
+    std::string error;
+    if (!write_file_atomic(path, bytes, &error, nullptr, false)) throw std::runtime_error(error);
+    result.artifacts.emplace(key, path);
+}
+
+struct Documents {
+    // FIFO includes handles, even when several share the same snapshot.
+    // Each distinct board owns at most one grid (RouterOptions::max_cells).
+    std::deque<Entry> entries;
+    const std::string prefix = std::to_string(std::random_device{}()) + "-" + std::to_string(std::random_device{}());
+
+    void open(const Message& request, DocumentResult& result, std::ostream& err) {
+        const auto path = fs::absolute(request.path);
+        auto snapshot = read_snapshot(path, request.rules);
+        result.fingerprint = snapshot.fingerprint();
+        std::shared_ptr<CachedBoard> cache;
+        for (const auto& e : entries) {
+            if (e.cache->fingerprint == result.fingerprint && e.cache->source == snapshot) {
+                cache = e.cache;
+                result.board_cache_hit = true;
+                break;
+            }
+        }
+        if (!cache) cache = std::make_shared<CachedBoard>(std::move(snapshot), result.fingerprint, err);
+        if (stop_requested()) throw std::runtime_error("cancelled");
+        result.document = {prefix + "-" + std::to_string(request.id), request.id};
+        std::erase_if(entries, [&](const Entry& e) { return e.path == path && e.cache != cache; });
+        entries.push_back({result.document, path, std::move(cache)});
+        if (entries.size() > max_documents) entries.pop_front();
+    }
+
+    void validate_outputs(const DocumentRoute& route) const {
+        const auto output = [](const std::string& path) {
+            if (path.empty()) throw std::invalid_argument("Missing document output path");
+            const auto file = fs::weakly_canonical(fs::absolute(path));
+            if (fs::exists(file) && !fs::is_regular_file(file)) throw std::invalid_argument("Invalid output file");
+            return file;
+        };
+        const auto session = output(route.session);
+        const auto report = output(route.report);
+        const auto same = [](const fs::path& a, const fs::path& b) {
+            return a == b || (fs::exists(a) && fs::exists(b) && fs::equivalent(a, b));
+        };
+        if (same(session, report)) throw std::invalid_argument("Session and report paths overlap");
+        for (const auto& e : entries) {
+            for (const auto& path : {e.path, companion(e.path, ".kicad_pro"), companion(e.path, ".kicad_dru")})
+                if (same(session, path) || same(report, path)) throw std::invalid_argument("Output aliases an input");
+        }
+    }
+
+    void route(const Entry& entry, const DocumentRoute& request, DocumentResult& result,
+               ProgressMailbox& progress) const {
+        auto& cache = *entry.cache;
+        if (read_snapshot(entry.path, cache.source.rules) != cache.source)
+            throw std::invalid_argument("Document changed. Open it again.");
+        validate_outputs(request);
+        auto opt = cache.source.options();
+        opt.only_nets = request.only_nets;
+        opt.threads = request.threads;
+        opt.max_expansions = request.max_expansions;
+        for (const auto& name : opt.only_nets)
+            if (cache.board.net_index(name) < 0) throw std::invalid_argument("Unknown net " + name);
+        result.board_cache_hit = true;
+        opt.cancel = stop_requested;
+        opt.cancel_poll_ms = 10;
+        opt.progress = [&](const Progress& p) { progress.publish(p); };
+        detail::SessionGridRequest grid{&cache.board, cache.grid, {}};
+        const auto routed = detail::route_with_session_grid(grid, opt);
+        result.grid_cache_hit = grid.hit;
+        result.connections = routed.connections;
+        result.connections_routed = routed.connections_routed;
+        result.expansions = routed.expansions;
+        if (stop_requested()) throw std::runtime_error("cancelled");
+        std::ostringstream session;
+        write_ses(session, cache.board, routed, fs::path(request.session).filename().string(),
+                  entry.path.filename().string());
+        if (routed.connections_routed < routed.connections || !cache.board.pins_not_found.empty()) {
+            result.status = JobStatus::Partial;
+            result.exit_code = kExitPartial;
+        }
+        // Publication is the commit point. A late cancel cannot retract a file.
+        if (stop_requested()) throw std::runtime_error("cancelled");
+        publish(result, "session", request.session, session.view());
+        auto report = result;
+        report.artifacts.emplace("report", request.report);
+        publish(result, "report", request.report, serialize_document_result(report) + "\n");
+        if (!grid.replacement.cells.empty() && !routed.stopped_early) cache.grid = std::move(grid.replacement);
+    }
+
+    DocumentResult run(const Message& request, ProgressMailbox& progress, std::ostream& err) {
+        DocumentResult result;
+        result.document = request.route.document;
+        try {
+            if (request.kind == Kind::OpenDocument) {
+                open(request, result, err);
+            } else {
+                auto entry = std::find_if(entries.begin(), entries.end(), [&](const Entry& e) {
+                    return e.document.document_id == result.document.document_id;
+                });
+                if (entry == entries.end()) throw std::invalid_argument("Unknown document ID");
+                if (entry->document != result.document) throw std::invalid_argument("Stale document revision");
+                result.fingerprint = entry->cache->fingerprint;
+                if (request.kind == Kind::CloseDocument) entries.erase(entry);
+                else route(*entry, request.route, result, progress);
+            }
+        } catch (const std::exception& e) {
+            const bool cancelled = stop_requested() && result.artifacts.empty();
+            result.status = cancelled ? JobStatus::Cancelled : JobStatus::Error;
+            result.exit_code = cancelled ? kExitPartial : kExitError;
+            result.error = cancelled ? "cancelled" : e.what();
+        }
+        return result;
+    }
+};
+
+void process(const Message& request, Pipe events, Documents& documents, std::ostream& out, std::ostream& err) {
     Message reply(Kind::Result, request.id);
-    if (request.kind == Kind::RunJob) {
+    if (request.kind == Kind::OpenDocument || request.kind == Kind::RouteDocument || request.kind == Kind::CloseDocument) {
+        ProgressMailbox progress;
+        auto task = std::async(std::launch::async, [&] {
+            struct Finish {
+                ProgressMailbox& mailbox;
+                ~Finish() { mailbox.finish(); }
+            } finish{progress};
+            return documents.run(request, progress, err);
+        });
+        try {
+            progress.send(request, events);
+            reply.document_result = task.get();
+        } catch (...) {
+            request_stop();
+            throw;
+        }
+    } else if (request.kind == Kind::RunJob) {
         Id sequence = 1;
         write_frame(events, encode(Message(Kind::Progress, request.id, sequence)));
         auto task = std::async(std::launch::async, [&] { return run(request.job, out, err); });
@@ -141,10 +394,18 @@ void process(const Message& request, Pipe events, std::ostream& out, std::ostrea
     try {
         bytes = encode(reply);
     } catch (const std::logic_error& e) {
-        reply.result = JobResult{};
-        reply.result.status = JobStatus::Error;
-        reply.result.exit_code = kExitError;
-        reply.result.error = e.what();
+        if (reply.document_result) {
+            auto& result = reply.document_result.emplace();
+            result.document = request.route.document;
+            result.status = JobStatus::Error;
+            result.exit_code = kExitError;
+            result.error = e.what();
+        } else {
+            reply.result = JobResult{};
+            reply.result.status = JobStatus::Error;
+            reply.result.exit_code = kExitError;
+            reply.result.error = e.what();
+        }
         bytes = encode(reply);
     }
     write_frame(events, bytes);
@@ -184,14 +445,18 @@ int serve(const std::vector<std::string>& args, std::ostream& out, std::ostream&
         const auto token = control.closed.get_token();
         auto hello = read_frame(requests, token);
         if (!hello) return kExitOk;
-        if (decode(*hello).kind != Kind::Hello) throw std::invalid_argument("Expected worker hello");
-        write_frame(events, encode(Message(Kind::Ready)));
+        auto handshake = decode(*hello);
+        if (handshake.kind != Kind::Hello) throw std::invalid_argument("Expected worker hello");
+        handshake.kind = Kind::Ready;
+        write_frame(events, encode(handshake));
+        Documents documents;
         while (auto frame = read_frame(requests, token)) {
             const auto request = decode(*frame);
-            if (request.kind != Kind::Ping && request.kind != Kind::RunJob && request.kind != Kind::Shutdown)
+            if (request.kind != Kind::Ping && request.kind != Kind::RunJob && request.kind != Kind::Shutdown &&
+                request.kind != Kind::OpenDocument && request.kind != Kind::CloseDocument && request.kind != Kind::RouteDocument)
                 throw std::invalid_argument("Expected worker request");
             control.begin(request.id);
-            process(request, events, out, err);
+            process(request, events, documents, out, err);
             control.finish();
             if (request.kind == Kind::Shutdown) break;
         }

@@ -3031,6 +3031,13 @@ private:
         pr.phase = phase;
         pr.pass = pass;
         pr.nets_in_conflict = conflicts;
+        pr.expansions = work_now().expansions;
+        for (std::size_t i = 0; i < plans_.size() && i < states_.size(); ++i) {
+            const auto& plan = plans_[i];
+            if (!plan.routable) continue;
+            pr.total += plan.fanout ? plan.fanout_count : std::max(0, plan.on_board - 1);
+            pr.routed += states_[i].routed;
+        }
         pr.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count();
         opt_.progress(pr);
     }

@@ -213,8 +213,7 @@ std::string route(Json& request, std::unique_ptr<Cache>& cache, Input& input) {
     detail::SessionGridRequest grid{&entry.board, entry.grid, {}};
     opt.cancel = [&input] { return input.cancel(); };
     opt.cancel_poll_ms = 10;
-    RouteScope scope(grid);
-    const auto result = route_board(entry.board, opt);
+    const auto result = detail::route_with_session_grid(grid, opt);
     if (input.cancel()) return R"({"ok":false,"error":"cancelled"})";
     std::ostringstream ses;
     write_ses(ses, entry.board, result, session, design);
@@ -233,6 +232,11 @@ std::string route(Json& request, std::unique_ptr<Cache>& cache, Input& input) {
 
 detail::SessionGridRequest* detail::session_grid_for(const Board* board) {
     return active && active->board == board ? active : nullptr;
+}
+
+RouteResult detail::route_with_session_grid(SessionGridRequest& grid, const RouterOptions& options) {
+    RouteScope scope(grid);
+    return route_board(*grid.board, options);
 }
 
 SessionExit run_router_session(std::istream& in, std::ostream& out, int idle_timeout_ms) {

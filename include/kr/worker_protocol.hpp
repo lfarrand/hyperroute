@@ -24,7 +24,50 @@ std::optional<std::string> read_frame(Pipe pipe, std::stop_token stop = {},
                                       Clock::time_point deadline = Clock::time_point::max());
 void write_frame(Pipe pipe, std::string_view bytes);
 
-enum class Kind { Hello, Ready, Ping, RunJob, Shutdown, Progress, Heartbeat, Result, Cancel };
+enum class Kind { Hello, Ready, Ping, RunJob, Shutdown, Progress, Heartbeat, Result, Cancel,
+                  OpenDocument, CloseDocument, RouteDocument };
+
+inline constexpr std::size_t max_documents = 4;
+
+struct Document {
+    std::string document_id;
+    Id revision = 0;
+    bool operator==(const Document&) const = default;
+};
+
+// Same rule floors and units as the DSN session. A change requires a new open.
+struct Rules {
+    double min_clearance_um = 0, edge_clearance_um = 500, hole_clearance_um = 250, hole_to_hole_um = 250;
+    bool operator==(const Rules&) const = default;
+};
+
+struct DocumentRoute {
+    Document document;
+    std::string session, report;
+    std::vector<std::string> only_nets;
+    int threads = 1;
+    Id max_expansions = 0;
+};
+
+struct DocumentProgress {
+    Id id, sequence, revision;
+    std::string phase;
+    Id pass, nets_in_conflict, routed, total, expansions;
+};
+
+struct DocumentResult {
+    Document document;
+    std::string fingerprint;
+    JobStatus status = JobStatus::Ok;
+    int exit_code = kExitOk;
+    std::string error;
+    Id connections = 0, connections_routed = 0, expansions = 0;
+    bool board_cache_hit = false, grid_cache_hit = false;
+    std::map<std::string, std::string> artifacts;
+};
+
+std::string serialize_rules(const Rules& rules);
+std::string serialize_document_result(const DocumentResult& result);
 
 struct Message {
     Kind kind;
@@ -32,6 +75,12 @@ struct Message {
     Id sequence = 0;
     JobRequest job;
     JobResult result;
+    std::string path;
+    Rules rules;
+    DocumentRoute route;
+    std::optional<DocumentProgress> progress;
+    std::optional<DocumentResult> document_result;
+    bool documents = true;  // Echo the original capability list for a Phase 3 owner.
 
     explicit Message(Kind type, Id number = 0, Id seq = 0) : kind(type), id(number), sequence(seq) {}
 };

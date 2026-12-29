@@ -382,6 +382,21 @@ Call `shutdown()` for a normal exit. If the parent closes the control pipe, the 
 A transport failure raises `kr::WorkerError`. Call `start()` again for a new worker.
 Check the output files before you repeat an interrupted job. The client never repeats a job automatically.
 
+#### Route an open DSN
+
+1. Call `open_document(path, rules)` with a UTF-8 DSN path. Keep the returned `document` with its ID and revision.
+   The optional `kr::worker::Rules` sets the minimum, edge, hole and hole-to-hole clearances in micrometres.
+   As in the CLI DSN mode, check the diagnostic stream for project minima and custom rules that the DSN cannot carry.
+2. Set `document`, `session` and `report` in a `kr::worker::DocumentRoute`. Use separate output paths.
+   Leave `only_nets` empty for the whole board. The default is one thread. A positive `max_expansions` requires one thread.
+3. Call `route_document(route, callback)`. Each progress sample gives the request ID, revision, sequence,
+   phase, pass, conflicts, provisional connection counts and expansions. The worker can skip intermediate samples.
+   Use `cancel(sample.id)` to stop the active request. A stop before publication leaves both output files unchanged.
+4. Check the result for `ok`, `partial`, `cancelled` or `error`. The JSON report gives the same counts,
+   fingerprint and cache hits. The result lists each file that the worker published, even if the next write failed.
+5. Call `close_document(document)` when you finish. Open the DSN again after an input or rule change,
+   a worker restart or eviction. The worker retains at most four open handles and evicts the oldest first.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.

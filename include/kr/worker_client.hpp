@@ -29,6 +29,10 @@ public:
     bool is_alive() const;
     void ping();
     JobResult run_job(const JobRequest& request, ProgressCallback progress = {});
+    using DocumentCallback = std::function<void(const worker::DocumentProgress&)>;
+    worker::DocumentResult open_document(std::string path, worker::Rules rules = {});
+    worker::DocumentResult close_document(worker::Document document);
+    worker::DocumentResult route_document(worker::DocumentRoute route, DocumentCallback progress = {});
     void cancel(worker::Id id);
     void shutdown();
 

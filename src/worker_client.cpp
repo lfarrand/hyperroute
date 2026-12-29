@@ -289,12 +289,14 @@ struct WorkerClient::Impl {
         return decode(*frame);
     }
 
-    JobResult call(Message request, const ProgressCallback& progress = {}) {
+    Message call(Message request, const ProgressCallback& progress = {}, const DocumentCallback& document_progress = {}) {
         if (!process.pid) throw WorkerError("Worker is not running");
         request.id = last + 1;
         const auto bytes = encode(request);
         try {
-            const bool job = request.kind == Kind::RunJob;
+            const bool route = request.kind == Kind::RouteDocument;
+            const bool document = route || request.kind == Kind::OpenDocument || request.kind == Kind::CloseDocument;
+            const bool job = request.kind == Kind::RunJob || route || request.kind == Kind::OpenDocument;
             {
                 std::lock_guard lock(control_mutex);
                 ++last;
@@ -306,13 +308,23 @@ struct WorkerClient::Impl {
                 auto reply = receive(Clock::now() + (job ? 15s : 5s));
                 if (reply.id != last) throw WorkerError("Unexpected worker reply ID");
                 if (reply.kind == Kind::Result) {
+                    if (reply.document_result.has_value() != document ||
+                        (document && request.kind != Kind::OpenDocument &&
+                         reply.document_result->document != request.route.document))
+                        throw WorkerError("Unexpected document result");
                     std::lock_guard lock(control_mutex);
                     cancellable = 0;
-                    return std::move(reply.result);
+                    return reply;
                 }
                 if (!job || (reply.kind != Kind::Progress && reply.kind != Kind::Heartbeat) ||
                     reply.sequence != ++sequence) throw WorkerError("Unexpected worker event");
-                if (progress) progress(last, sequence, reply.kind == Kind::Progress ? "progress" : "heartbeat");
+                if (reply.progress) {
+                    if (!route || reply.progress->revision != request.route.document.revision)
+                        throw WorkerError("Unexpected document progress");
+                    if (document_progress) document_progress(*reply.progress);
+                } else if (progress) {
+                    progress(last, sequence, reply.kind == Kind::Progress ? "progress" : "heartbeat");
+                }
             }
         } catch (const std::exception& e) {
             fail(e);
@@ -352,7 +364,26 @@ void WorkerClient::ping() { impl_->call(Message(Kind::Ping)); }
 JobResult WorkerClient::run_job(const JobRequest& request, ProgressCallback progress) {
     Message message(Kind::RunJob);
     message.job = request;
-    return impl_->call(std::move(message), progress);
+    return impl_->call(std::move(message), progress).result;
+}
+
+worker::DocumentResult WorkerClient::open_document(std::string path, worker::Rules rules) {
+    Message message(Kind::OpenDocument);
+    message.path = std::move(path);
+    message.rules = rules;
+    return impl_->call(std::move(message)).document_result.value();
+}
+
+worker::DocumentResult WorkerClient::close_document(worker::Document document) {
+    Message message(Kind::CloseDocument);
+    message.route.document = std::move(document);
+    return impl_->call(std::move(message)).document_result.value();
+}
+
+worker::DocumentResult WorkerClient::route_document(worker::DocumentRoute route, DocumentCallback progress) {
+    Message message(Kind::RouteDocument);
+    message.route = std::move(route);
+    return impl_->call(std::move(message), {}, progress).document_result.value();
 }
 
 void WorkerClient::cancel(Id id) {
