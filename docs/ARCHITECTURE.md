@@ -219,6 +219,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `antipad_sliver_audit` | Read-only post-refill plane-slot and same-net etching-sliver audit (`include/kr/antipad_sliver_audit.hpp`, `src/antipad_sliver_audit.cpp`; plan item 191). It checks refilled reference-plane polygons (or exact via, PTH and NPTH antipad unions where fills are absent) for merged multi-hole antipad slots and flags adjacent-layer traces that cross them (`merged_plane_antipad_slot`). It also finds sub-minimum non-overlapping same-net copper gaps (`same_net_etch_sliver`) while excluding connected joints, bridging copper and filled pours, and formats deterministic JSON and HTML sections. |
 | `parallel_runs` | Read-only parallel-run and backward-coupling audit (`include/kr/parallel_runs.hpp`, `src/parallel_runs.cpp`; plan item 338). It measures total parallel length per net pair by layer, gap and height above the reference plane for same-layer tracks, arcs, diagonals and adjacent-layer overlaps, noting when a reference plane sits between adjacent layers. It estimates saturated backward coupling (`Kb = 0.25 * (kC + kL)`) with a 2D quasi-TEM electrostatic Method of Moments model when a stackup and reference plane exist, evaluates up to four `(gap, length)` limits per net class (`--max-parallel`) and plan rules (`parallel_runs`), and exempts differential pairs and length groups by default. |
 | `regulator_feedback` | Item 461 adds a separate check in `include/kr/regulator_feedback.hpp` and `src/regulator_feedback.cpp`. The check joins the selected assembly to the board by footprint index. It traces the fitted pins and uses the resistance parser from `current_infer`. The check uses explicit data sheet limits. The nominal rail estimate and the router do not participate. |
+| `eco_reqif_governance` | Item 687. `include/kr/eco_reqif_governance.hpp` and `src/eco_reqif_governance.cpp` check signed change approvals and ReqIF coverage for each assembly. `tests/test_eco_reqif_governance.cpp` exercises both offline. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
 | `compliance_audit` | Item 685. `include/kr/compliance_audit.hpp` and `src/compliance_audit.cpp` screen dated declarations for fitted parts and compare alternate ratings. See `tests/test_compliance_audit.cpp` for XML and JSON examples. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
@@ -656,6 +657,37 @@ leave both requirements empty and set `omit_capacitor_checks` on the requirement
 Each parameter and evidence category has a separate result.
 The output supports engineering review and makes no legal certification or
 change to the assembly.
+
+## Change approval and requirement coverage (item 687)
+
+`EcoApprovalLedger` holds one change and its successive revisions. Supply trusted signer names,
+Ed25519 public keys and roles separately from the audit file. Sign the bytes from `payload`
+with the matching seed or an offline signer. Each required role gets one vote. Distinct signers
+are counted by public key so an alias cannot vote twice. Pass fresh file and design hashes to
+`edit` after every change. It retains the old proposal and signatures as `STALE_EDITED`, even
+on a revert. Reordering change items alone leaves approvals current. `audit_json` numbers
+revisions from one. The caller protects the trust list, private keys and stored history.
+
+`ReqIfTraceabilityEngine::create` writes a scalar OMG ReqIF 1.2 exchange. The schema uses the
+20110401 namespace and fixes `REQ-IF-VERSION` to `1.0`. Supply the creation time in UTC.
+`parse` retains the identifiers, hierarchy and relation direction for re-export through `xml()`.
+It accepts UTF-8, the default namespace and scalar string, integer, real, date and boolean values.
+It limits input to 4 MiB, 50,000 elements, 48 levels and 64 attributes per element. DTDs,
+custom entities, rich text and enumeration values are outside this profile.
+
+Use the attribute definition names `Text`, `Revision`, `Limit`, `Unit` and `Variants`.
+An empty variant list applies everywhere. Otherwise list assembly IDs separated by commas.
+Link a requirement in either direction to objects of type `Design` and `Check`. Their long names
+are the exact build keys, for example `Net:VCC`, `RefDes:U1`, `Layer:F.Cu`, `Variant:A`,
+`Rule:clearance`, `SPICE` or `IPC-D-356A`. `linked_requirements` looks up either key.
+
+For each applicable check supply one evidence record from the verifier. The caller computes
+the board, schematic and available report SHA-256 values from the current files. Coverage checks
+these against the record, the requirement revision and its digest at verification time.
+Neither XML nor an absent report can establish a pass. A waiver needs a compliance officer's
+signature over `waiver_payload()`, a rationale and a future expiry. Times are UTC Unix seconds.
+`coverage` returns individual reasons and `json()` counts each status per variant. A current
+failure takes precedence over stale evidence, then unresolved checks, signed waivers and passes.
 
 ## Assembly stock
 
