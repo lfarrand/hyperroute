@@ -47,9 +47,12 @@ def _run(prompt, output_dir, **kwargs):
 
 
 def _check_file(folder, path):
-    # No links, including links in intermediate directories or a replaced revision.
-    if (path.resolve() != path or folder not in path.parents or not path.is_file()
-            or path.stat().st_nlink != 1):
+    # No links inside the revision folder, including intermediate directories or a replaced revision.
+    root = folder.resolve()
+    resolved = path.resolve()
+    rel = path.relative_to(folder) if folder in path.parents else None
+    if (rel is None or resolved != root.joinpath(*rel.parts) or root not in resolved.parents
+            or path.is_symlink() or not resolved.is_file() or resolved.stat().st_nlink != 1):
         raise ValueError("Unsafe generated file")
 
 
