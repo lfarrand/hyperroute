@@ -24,6 +24,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
 | `gerber_drill.hpp` | Item 595. Check file and tool plating and layer spans in both drill readers. |
 | `gerber_netlist_cert.cpp`, `gerber_netlist_cert.hpp` | Items 506 and 595. Read metric plots and drill files in integer nm. Compare the two copper bounds with the schematic pins. Give contact points and separating planes for an independent check. |
+| `ipc_d356a.cpp`, `ipc_d356a.hpp` | Item 675. Write metric IPC-D-356A bare-board sites and read metric or inch records. Compare a panel test netlist with transformed golden boards, including net identity, drill spans and mask access. This check covers the supplied sites only. It does not derive connectivity from artwork. |
 | `easyeda_pro_reader.cpp`, `easyeda_pro_reader.hpp` | Item 618. Offline V2 archive and V3 log inspection, revision selection, footprint placement and per-record loss audit through `BoardInput`. |
 | `easyeda_reader.cpp`, `easyeda_reader.hpp` | Item 493. Clean-room offline reader for EasyEDA Standard PCB JSON documents (`docType` `"3"`). Identifies the document type before conversion, rejects EasyEDA Pro archives/JSON and schematic documents, resolves local embedded `LIB` packages, 10-mil coordinate scale, layers, slotted pads, tracks, arcs, vias, pours and plane cutouts without network access, reports unknown shapes, unresolved remote library parts and missing rules, and enforces inspection-only mode until the common Item 164 contract confirms routing eligibility. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, preserved drill cut boundaries (`G85` and `M15`..`M16`/`M17`, item 399), attribute conflict detection, and Item 164 eligibility checks. |
@@ -394,6 +395,34 @@ host. Conflicting measurements fail. Network measurements cover match only. Radi
 needs chamber data. Analytical and full-wave results remain predictions. This check
 covers declared RF requirements only and confers no regulatory approval.
 `tests/test_antenna_intent.cpp` includes a KiCad refill test enabled by `KR_TEST_ZONE_REFILL`.
+
+## Bare-board test sites (item 675)
+
+`export_ipc_d356a` writes 80-column IPC-D-356A records on a 1 µm grid, with Y up
+from the auxiliary origin. It reads pad openings from the source layer lists and
+resolves each via's protection against the board defaults. An isolated site has
+an empty net in memory. The writer reserves `N/C` for these sites and uses
+`NNAME` for longer names, names with spaces and names that would collide with
+reserved codes. It rejects names that do not fit a single parameter record.
+
+`parse_ipc_d356a` reads this subset and inch records in 0.0001 inch units.
+It stores integer nm. A 307 record gives the drill and inclusive layer range.
+Blind vias also need a matching 027 surface record. A comment gives the copper
+layer count, which defaults to two if absent. A 367 slot must match the
+unplated opening. Offset drills and plated slots are outside the writer's subset.
+
+`verify_panel_cam_equivalence` takes a panel netlist and one golden netlist per
+instance. Each panel net must identify a separate connected island named
+`instance/local-net`. References and pins keep their local names. A reflection
+negates X and exchanges faces before a counterclockwise quarter-turn and
+translation. The audit reverses these operations and consumes one exact golden
+site per observation, including repeated pads. No tolerance applies. A pass
+depends on the input connectivity. It cannot detect copper absent from the
+input or certify outlines, rails or artwork polarity.
+
+For the independent demo check, place the pic_programmer and StickHub boards
+and their KiCad 10.0.9 IPC exports in one directory, using lowercase stems and
+the extensions `.kicad_pcb` and `.net`. Run `kr_tests "[ipc_d356a_live]"` there.
 
 ## Describe Your Board (item 646)
 
