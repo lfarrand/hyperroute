@@ -187,6 +187,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `movable_fills` | The zone fills that KiCad can fill again (`include/kr/movable_fills.hpp`, `src/movable_fills.cpp`; plan item 386). `diff_pair_tuner` and `length_match` do not use such a fill as an obstacle. They refuse a shape that cuts a fill into two parts, and the report names each zone that needs a new fill. The fill of a locked zone and the fills of `zone_fill_is_fixed()` stay obstacles. |
 | `xsignal` | Item 408 defines named paths in `include/kr/xsignal.hpp` and `src/xsignal.cpp`. The module finds paths through two-pin parts and four-pin common-mode chokes. It reads and writes board properties and routes differential pairs one section at a time. The router, tuner and audit use the same `StackupDelayModel` for tracks and via barrels. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan items 69 and 366): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; driver-to-receiver copper-graph path measurement across two-pad series parts with branch-exclusive tuning that leaves shared trunks and other branches unchanged and uses the physical stackup delay model of item 312 for time limits; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. Item 408 adds `tune_xsignals`. It can add meanders on both sides of a series part. |
+| `protocol_compliance` | Item 652 adds offline DDR timing and serial channel screens in `include/kr/protocol_compliance.hpp` and `src/protocol_compliance.cpp`. See `tests/test_protocol_compliance.cpp` for synthetic measurements and expected margins. |
 | `strobe_offset_match` | Item 571 adds an optional native API for one byte lane (`include/kr/strobe_offset_match.hpp`, `src/strobe_offset_match.cpp`). The matcher measures a reference net or the mean of a pair. It checks pair skew and the total uncoupled length separately. The signed error in mm or ps is data minus reference minus offset. The reference stays fixed unless the caller permits an increase. The longest data path sets the minimum increase. The matcher sets both targets once, adds copper only where necessary, then reads the native board again. If a check fails, the caller gets the original board and the reason. |
 | `trapezoid_serpentine` | Item 497. The optional C++ interface in `include/kr/trapezoid_serpentine.hpp` and `src/trapezoid_serpentine.cpp` fits one straight connection or a pair along the first edge of a convex window. It tries up to 32 turns at the start, middle and end. It checks the 1 nm copper for clearance, continuity, turn gap, pair limits and target tolerance. Delay uses the physical stackup. On a miss, the report gives the longest legal trial and each leg's shortfall. The original routes stay intact. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
@@ -496,6 +497,89 @@ Review `cam_losses` before release. The footprint uses the finished diameter.
 The manifest preserves the tool diameter, barrel and tolerance contract,
 selective internal land removal, thermal counts and angles, and machining
 details that the board editor or CAM attributes may omit.
+
+## Protocol compliance kits (item 652)
+
+Each kit checks one interface type offline. The result is an engineering screen.
+A pass covers the declared inputs and limits only. It cannot establish laboratory
+certification. The standard revision identifies the interface. Each limit group
+also names the revision and table that supplied its values. Keep those citations
+with a mask or receiver model when replacing the board allocations with limits
+from a qualified channel or device specification.
+
+Use `protocol_compliance_kits()` to enumerate templates. Save a populated kit
+with `format_protocol_kit_json` and read it with `parse_protocol_kit_json`.
+The schema uses the public field names and explicit units. Version 1 rejects
+unknown keys, duplicate keys and invalid numbers. A missing measurement can
+be omitted or written as `null`. Call `check_protocol_kit` and use
+`format_protocol_report_json` or `format_protocol_report_html` for the result.
+A known failure takes precedence over an unassessed sibling window or channel
+check. Examine individual results for gaps in the evidence.
+
+For DDR4, DDR5 and LPDDR5, supply extracted crossings for both directions and
+command/address at every declared rank, corner and ODT/VrefDQ state. Read
+timing comes from the controller receiver and write timing from the memory
+receiver. The caller supplies the speed bin and receiver tables. Use a unique
+path name for each bit. The flight time includes PCB copper and series delay,
+both package pins and the traversed via barrels. Keep these contributions separate
+when importing xSignal results. `protocol_path` requires explicit pin delays and
+a resolved xSignal. `protocol_channel` imports signed pair skew and the impedance
+extreme furthest from the target. Each capture describes one sampled eye in a
+common launch time frame. For LPDDR5 supply the effective data strobe and
+clock alignment for the selected WCK mode.
+
+The sample is the reference crossing plus its flight time and the candidate
+tap. The opening and closing crossings include the data path flight time.
+Setup consumes the time from opening to sample and hold consumes the time
+from sample to closing. The slower of the data and reference slew rates
+selects the receiver derating row. Both sides lose the SSN timing penalty
+and the absolute threshold shift divided by data slew. Voltage headroom
+is the smaller distance to the two rails after the SSN voltage penalty.
+Supply a separate measured eye for each termination. The checker does not
+infer waveform changes from a resistance alone.
+
+Within a state and direction, intersect the bit windows over every rank and
+corner. Write taps also move DQS relative to the local CK crossing. CA uses
+its own tIS and tIH against CK and a fixed zero offset. The legal tap with
+the greatest minimum timing margin wins, with ties going to the earlier tap.
+A failing result still shows the best attempted tap. The passing tap list
+describes timing only. Voltage has a separate limiting check. Missing timing,
+thresholds or training evidence withholds the window. The worst-check
+indices refer to the window's zero-based check array. They identify the overall
+timing constraint, the worst bit timing and the worst voltage margin separately.
+
+### Table PC1. Board screen v1
+
+These are project design allocations for example channels. The USB4 receiver
+mask has a separate normative source below. F is the upper test frequency in GHz per
+lane. At F/2 the insertion loss ceiling is 65% of the value at F and the return
+loss floor is 2 dB higher. Losses are positive magnitudes. Between knots the
+mask is linear in dB. Measure every knot and retain interior samples to check
+resonances. The screen makes no claim about unsampled frequencies. Use the
+worst pairwise measurements within a C-PHY trio. COM requires an external
+result for the two listed backplane profiles.
+
+| Profile | F | Max IL dB | Min RL dB | Max skew ps | Differential Ω | Max stub mm | Max coupling dB | Min COM dB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| PCIe Gen3 | 4 | 20 | 10 | 5 | 85 ± 8.5 | 0.5 | -30 | — |
+| PCIe Gen4 | 8 | 28 | 10 | 3 | 85 ± 8.5 | 0.3 | -32 | — |
+| PCIe Gen5 | 16 | 36 | 10 | 2 | 85 ± 8.5 | 0.2 | -35 | — |
+| PCIe Gen6 | 16 | 32 | 12 | 1 | 85 ± 8.5 | 0.15 | -38 | — |
+| 10GBASE-KR | 5.15625 | 24 | 10 | 5 | 100 ± 10 | 0.5 | -30 | — |
+| 25GBASE-KR | 12.890625 | 30 | 10 | 2 | 100 ± 10 | 0.25 | -35 | 3 |
+| 100GBASE-KR4 | 12.890625 | 30 | 10 | 2 | 100 ± 10 | 0.25 | -35 | 3 |
+| USB4 Gen3 | 10 | 7.5 | Table 3-9 | 3 | 85 ± 8.5 | 0.3 | -32 | — |
+| DisplayPort UHBR20 | 10 | 18 | 10 | 3 | 100 ± 10 | 0.3 | -32 | — |
+| MIPI D-PHY | 2.25 | 6 | 12 | 5 | 100 ± 10 | 0.5 | -30 | — |
+| MIPI C-PHY | 2.25 | 6 | 12 | 5 | 100 ± 10 | 0.5 | -30 | — |
+
+For USB4 Gen3 use the [USB4 2.0 specification, November 2025](https://www.usb.org/document-library/usb4r-specification-v20).
+Section 3.1.1.1 recommends 7.5 dB at 10 GHz for the router assembly including
+the receptacle, trace, package and die load. The half-frequency allocation
+is local. For return loss use receiver SDD11 at TP3' with a 42.5 Ω single-ended
+reference and set `return_plane` to `TP3'`. Table 3-9 and section 3.1.4.1.1
+supply the equation in place of linear interpolation. The checker applies it
+to all supplied points above 0.05 GHz through 12 GHz.
 
 ## Describe Your Board (item 646)
 

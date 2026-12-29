@@ -148,6 +148,7 @@ add_library(kr_core STATIC
   src/xsignal.cpp
   src/length_match.cpp
   src/strobe_offset_match.cpp
+  src/protocol_compliance.cpp
   src/trapezoid_serpentine.cpp
   src/movable_fills.cpp
   src/channel_arrays.cpp
@@ -1159,6 +1160,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
   target_sources(kr_tests PRIVATE tests/test_msl_reflow_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_serdes_com.cpp)
+  target_sources(kr_tests PRIVATE tests/test_protocol_compliance.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
