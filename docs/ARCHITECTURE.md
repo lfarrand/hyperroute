@@ -4246,6 +4246,66 @@ Invalid evidence scores 0. The example digest sorts equal scores. A tie for firs
 selection, stale evidence or missing limits gives `unknown`. A `match` identifies a prior example.
 It does not establish electrical safety. See `tests/python/test_circuit_memory.py` for the divider fixture.
 
+## Find approved examples by similarity (item 624)
+
+`tools/ai_hybrid_retrieval.py` extends `CircuitMemory`. Give the source project both read and write
+consent. After approval, add the example to the local search with its item 586 key. Use stable project
+and family identifiers across machines and revisions. The host supplies these identifiers.
+
+```python
+from ai_hybrid_retrieval import HybridRetrieval
+
+writer = HybridRetrieval(library, project_a, allow_read=["lab"], allow_write=["lab"])
+writer.index("lab", key, project_id="input-stage", family="controller", kind="verified_fix")
+reader = HybridRetrieval(library, project_b, allow_read=["lab"])
+selection = ("facts.json", "design.sch", ["R99", "R10"])
+report = reader.search(*selection, text="protect ADC input")
+if report["status"] == "match" and reader.replay(report, *selection, text="protect ADC input"):
+    print(report["candidates"][0]["source_id"])
+```
+
+The default kind is `subcircuit`. For `datasheet` and `application_note`, supply a project-relative
+`document` and a one-based `page`. The approved evidence must equal a full line on that page.
+The item 481 reader accepts a local PDF or UTF-8 text with form feeds between pages.
+For `review`, give the item 412 review JSON file and use `page` for the one-based note number.
+The note must have disposition `approved` and a current component, pad or net in the selection.
+The citation retains the document digest, quotation and review anchor. Include the applicable
+DRC, SPICE, SI, thermal and EMC results in the facts file's `checks`. The caller supplies these
+results. Retrieval runs no solver and grants no permission to edit.
+
+The SQLite table links each example to its family, project ID and citation. Revocation, deletion
+and supersession remove the link in the same transaction. A query scans the permitted approvals
+and checks source, revision and document digests before scoring. For a sealed evaluation, supply
+`sealed_family` on each search and replay. This excludes that family, the current project and copies
+of its revision. Vectors and file reads are shared only within one query.
+
+Scores use integer thousandths. The graph score is 1000 for the same canonical graph. Otherwise
+it is half the Dice similarity of net neighbourhoods with part, pin and net roles, pin numbers,
+polarity and external connections. Text uses the Jaccard similarity of ASCII words. The 64 integer
+coordinates sum fixed signs from the SHA-256 digests of the variant, part values, units, fit and
+supply limits. The vector score is the positive part of cosine similarity. The hybrid score gives
+90% to the weighted scores (graph 5, vector 3, text 2) and 10% to the mean reciprocal rank.
+Equal scores share a rank. The final tie break hashes the record and metadata with the stable
+project ID in place of the local path.
+
+Search checks the first `k` results (default five) against the exact graph. It drops different
+structures and weighted scores below 650. An empty result gives `no_match`. Unavailable evidence,
+a tie for first place or electrical differences in the first result give `unknown`. Each candidate
+has the source record, object map, differences, scores and ranks. `verified` means the stored
+facts agree with the selection. Replay recomputes the report on the CPU with current grants.
+
+The synthetic test in `tests/python/test_ai_hybrid_retrieval.py` uses eight renamed divider queries
+and 56 examples. Hybrid search returned a verified match in the first five results for all eight
+queries. Graph and vector search each did so for five queries. Text search found none. Restart
+gave the same counts. After one revocation the counts were seven, five, four and zero respectively. These counts apply
+only to the fixture.
+
+Use `python3 tests/python/test_ai_hybrid_retrieval.py --check-fixture` for the untimed 1,000-example
+check. On the exclusive PC, use `--benchmark` instead. It discards one warm-up, then measures
+20 first queries in fresh interpreters and 100 repeat queries. It leaves OS file caches intact.
+Each sample includes query embedding and evidence checks. The JSON gives all samples, the nearest-rank
+95th percentile and the result against the 10 ms warm target.
+
 ## Offline advice for a circuit selection (item 587)
 
 The optional item 441 adapter (`include/kr/circuit_advisor_bridge.hpp`,
