@@ -509,6 +509,14 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
+  add_test(NAME python_package_ai_runtime COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_package_ai_runtime.py)
+  set_tests_properties(python_package_ai_runtime PROPERTIES TIMEOUT 180 ENVIRONMENT
+    "KR_NATIVE_WORKER=$<TARGET_FILE:hyperroute-ai-worker>;KR_AI_MANIFEST=${CMAKE_BINARY_DIR}/ai_runtime_manifest.json")
+  if(WIN32)
+    set_property(TEST python_package_ai_runtime APPEND PROPERTY ENVIRONMENT
+      "KR_AI_PROBE=$<TARGET_FILE:kr_ai_package_probe>")
+  endif()
   add_test(NAME python_ai_worker COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_worker.py)
   set_tests_properties(python_ai_worker PROPERTIES TIMEOUT 90 ENVIRONMENT
