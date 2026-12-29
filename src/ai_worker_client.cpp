@@ -224,6 +224,9 @@ struct Child {
     }
 #else
     pid_t pid{};
+#ifndef __linux__
+    std::string temp_executable;
+#endif
     void launch(const fs::path& path, const std::string& hash) {
         const auto bytes = verified(path, hash, binary_limit);
         Endpoint input, output, image;
@@ -232,17 +235,15 @@ struct Child {
         // Execute only the approved bytes, even if the original path is replaced.
 #ifdef __linux__
         image.value = memfd_create("hyperroute-ai", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        require(image.value >= 0);
         const char* executable = "/proc/self/fd/3";
 #else
         char temp[] = "/private/tmp/hyperroute-ai.XXXXXX";
         image.value = mkstemp(temp);
-        struct Temp {
-            const char* name;
-            ~Temp() { unlink(name); }
-        } temp_guard{temp};
-        const char* executable = temp;
-#endif
         require(image.value >= 0);
+        temp_executable = temp;
+        const char* executable = temp_executable.c_str();
+#endif
         for (std::size_t pos = 0; pos < bytes.size();) {
             const auto count = write(image.value, bytes.data() + pos, bytes.size() - pos);
             require(count > 0);
@@ -309,6 +310,10 @@ struct Child {
             stop();
             while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
         }
+#ifndef __linux__
+        // Keep the copied binary linked until exit so Apple Silicon code signing stays valid.
+        if (!temp_executable.empty()) unlink(temp_executable.c_str());
+#endif
     }
 #endif
 };

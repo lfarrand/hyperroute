@@ -75,8 +75,13 @@ bool confine(kr::worker::Pipe input, kr::worker::Pipe output) {
            GetFileType(input) == FILE_TYPE_PIPE && GetFileType(output) == FILE_TYPE_PIPE;
 #else
     struct stat info{};
+    const rlimit zero{};
+    if (fstat(input, &info) || !S_ISFIFO(info.st_mode) || fstat(output, &info) ||
+        !S_ISFIFO(info.st_mode) || setrlimit(RLIMIT_CORE, &zero))
+        return false;
+#ifdef __linux__
     rlim_t limit = kr::ai::memory_limit;
-#if defined(__linux__) && (defined(KR_AI_ASAN) || defined(__SANITIZE_ADDRESS__))
+#if defined(KR_AI_ASAN) || defined(__SANITIZE_ADDRESS__)
     // ASan reserves its shadow address range before main. Bound additional
     // mappings in instrumented builds. Production uses the absolute limit.
     auto* stats = std::fopen("/proc/self/statm", "r");
@@ -88,15 +93,14 @@ bool confine(kr::worker::Pipe input, kr::worker::Pipe output) {
     limit += pages * static_cast<rlim_t>(sysconf(_SC_PAGESIZE));
 #endif
     const rlimit memory{limit, limit};
-    const rlimit zero{};
-    if (fstat(input, &info) || !S_ISFIFO(info.st_mode) || fstat(output, &info) ||
-        !S_ISFIFO(info.st_mode) || setrlimit(RLIMIT_CORE, &zero) || setrlimit(RLIMIT_AS, &memory))
-        return false;
-#ifdef __linux__
+    if (setrlimit(RLIMIT_AS, &memory)) return false;
     const auto parent = getppid();
     close(3);  // The sealed executable.
     return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && getppid() == parent && restrict_calls();
 #elif defined(__APPLE__)
+    // Apple Silicon reserves the shared cache in virtual address space, so RLIMIT_AS
+    // fails with EINVAL below hundreds of GiB. Limit file writes and confine syscalls.
+    if (setrlimit(RLIMIT_FSIZE, &zero)) return false;
     // This API is deprecated. Refuse to start if the host no longer supplies it.
     using Init = int (*)(const char*, std::uint64_t, char**);
     const auto init = reinterpret_cast<Init>(dlsym(RTLD_DEFAULT, "sandbox_init"));

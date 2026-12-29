@@ -207,8 +207,13 @@ TEST_CASE("595 Limit barrels and cuts to the declared copper layers", "[gerber-c
     const std::string extra = "layer C\nlayer D\n";
     const std::string blind = ";DRILL_SPAN=1-2\n;#@! TF.FileFunction,Plated,1,2,Blind\n"
                               ";#@! TA.AperFunction,Plated,Blind,ViaDrill\n";
+    const std::string kicad_blind = ";#@! TF.FileFunction,Plated,1,2,Blind\n"
+                                    ";#@! TA.AperFunction,Plated,Buried,ViaDrill\n";
     const std::string outside = "pin 1 0 0 A 1 N\npin 3 4000000 0 B 1 N\n";
     CHECK(drill_case("pth holes.drl", blind + hit, across, extra).verdict == V::Certified);
+    CHECK(drill_case("pth holes.drl 1 2", kicad_blind + hit, across, extra).verdict == V::Certified);
+    CHECK(drill_case("pth holes.drl 1 4", ";#@! TF.FileFunction,Plated,1,4,PTH\n"
+                     ";#@! TA.AperFunction,Plated,Buried,ViaDrill\n" + hit, across, extra).verdict == V::Inconclusive);
     CHECK(drill_case("pth holes.drl 1 2", blind + hit, outside, extra).verdict == V::Failed);
     CHECK(drill_case("pth holes.drl 1 4", blind + hit, across, extra).verdict == V::Inconclusive);
     CHECK(drill_case("pth holes.drl 2 3", ";#@! TF.FileFunction,Plated,2,3,Buried\n" + hit,

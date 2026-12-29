@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zlib
@@ -108,7 +109,8 @@ def create(metadata, public):
     approved = metadata.pop("public_sha256")
     files = {}
     public = Path(public).resolve(strict=True)
-    require("private" not in {part.casefold() for part in public.parts})
+    parts = public.parts[2:] if sys.platform == "darwin" and public.parts[:2] == ("/", "private") else public.parts
+    require("private" not in {part.casefold() for part in parts})
     for path in public.iterdir():
         require(path.is_file() and not path.is_symlink() and path.stat().st_nlink == 1
                 and path.name in set(NOTICES).union(*PAYLOAD.values()) and path.stat().st_size <= LIMIT)

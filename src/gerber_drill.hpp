@@ -63,7 +63,7 @@ struct DrillHeader {
         }
     }
 
-    void qualifiers(Text fields, Text kind, int line) {
+    void qualifiers(Text fields, Text kind, int line, bool aperture = false) {
         while (!fields.empty()) {
             auto value = field(fields);
             while (value.starts_with(' ') || value.starts_with('\t')) value.remove_prefix(1);
@@ -75,8 +75,11 @@ struct DrillHeader {
                 (value == "BACKDRILL" && !first))
                 reject(line, "Invalid drill layer span");
             if (value == "BLIND" || value == "BURIED") {
-                if (!first || (layers && (value == "BLIND" ? (first == 1) == (last == layers)
-                                                            : first == 1 || last == layers)))
+                // KiCad 10 writes TA.AperFunction,Plated,Buried,ViaDrill on both blind and buried drill files.
+                const bool invalid = value == "BLIND"
+                    ? (first == 1) == (last == layers)
+                    : (aperture ? (first == 1 && last == layers) : (first == 1 || last == layers));
+                if (!first || (layers && invalid))
                     reject(line, "Invalid drill layer span");
             }
         }
@@ -104,7 +107,7 @@ struct DrillHeader {
             attribute = next;
             attribute_line = line;
             if (body || attribute.empty() || attribute == "mixed") reject(line, "Unknown drill plating");
-            qualifiers(s, attribute, line);
+            qualifiers(s, attribute, line, true);
         } else if (key == "TF.FILEFUNCTION") {
             if (body || function_line) reject(line, "Ambiguous drill file function");
             function_line = line;

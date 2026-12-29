@@ -58,10 +58,15 @@ def _require(condition, reason):
         raise ValueError(reason)
 
 
+def _is_macos_root_link(path):
+    return sys.platform == "darwin" and path in (Path("/var"), Path("/tmp"), Path("/etc"))
+
+
 def _local(path):
     path = Path(path)
     _require(path.is_absolute() and not path.as_posix().startswith("//")
-             and not any(p.is_symlink() or getattr(p, "is_junction", lambda: False)()
+             and not any((p.is_symlink() and not _is_macos_root_link(p))
+                         or getattr(p, "is_junction", lambda: False)()
                          for p in (path, *path.parents)), "Expected an absolute local path")
     return path
 
@@ -331,8 +336,9 @@ def run(model, target, payload, *, runtime=None):
                 raise FileNotFoundError("Requires macOS 15 or later")
         packet = json.dumps([row, payload], allow_nan=False).encode()
         _require(len(packet) <= LIMIT, "Oversize input")
-        with tempfile.TemporaryDirectory() as work:
-            folder = Path(work)
+        with tempfile.TemporaryDirectory() as work_raw:
+            folder = Path(work_raw).resolve()
+            work = str(folder)
             _snapshot(model, folder / ("model." + kind))
             if runtime is not None:
                 source = _approved(runtime)

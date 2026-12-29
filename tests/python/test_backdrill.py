@@ -45,7 +45,7 @@ class Backdrill(unittest.TestCase):
             self.skipTest("Requires kicad-cli and pcbnew")
         import pcbnew
         self.assertEqual(subprocess.check_output([cli, "version"], text=True).strip(), "10.0.9")
-        self.assertEqual(pcbnew.GetBuildVersion(), "10.0.9")
+        self.assertEqual(pcbnew.GetBuildVersion().split("-")[0], "10.0.9")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "result.kicad_pcb"
             source = Path(tmp) / BOARD.name
