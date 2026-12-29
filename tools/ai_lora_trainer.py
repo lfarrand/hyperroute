@@ -152,7 +152,7 @@ def _assets(memory, job):
 def _dataset(memory, job):
     """Use the same physical checks, revocations and split keys as item 588."""
     ids = {e.key for e in job.examples}
-    rows = ev._read_examples(memory, ids, required=True)
+    rows = ev.cert.read_facts(memory, ids, required=True)
     _require(rows.keys() == ids, "Missing, revoked or unverified source")
     keys, labels, families = set(), [], set()
     for e in job.examples:
