@@ -1,0 +1,187 @@
+{
+  "base": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "kicad": "10.0.9",
+  "machine_state": "in use",
+  "unstripped_demo_refused": true,
+  "reuse-target": {
+    "input_sha256": "64ee4a4afc0cc18e47bfb367932d6b741545c7003bdd661fb647b43bdf72a073",
+    "baseline": {
+      "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+      "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439",
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_routed": 3,
+      "connections": 3,
+      "vias": 0,
+      "total_length_mm": 31.576,
+      "expansions": 21123,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "portable_default": {
+      "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+      "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439"
+    },
+    "metal_build_default": {
+      "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+      "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439"
+    },
+    "portable_grid": {
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "0152cf0b841f4ad560907378e083ecc8e2430e04b3a6b45d3718f9aeb9e27837",
+      "gpu_placement": {
+        "device": "CPU",
+        "driver": "none",
+        "variant": "cpu-grid-lse",
+        "fallback_reason": "This build does not include GPU placement.",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 7,
+        "routed_connections": 3,
+        "total_connections": 3,
+        "vias": 0,
+        "wirelength_um": 40501.21933088198,
+        "error": ""
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_routed": 3,
+      "connections": 3,
+      "vias": 0,
+      "total_length_mm": 40.5012,
+      "expansions": 1878,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "metal_1": {
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "1b780f9329553c5b10715391ff3e6134250303885ca92801746c7ed4a36a1e19",
+      "gpu_placement": {
+        "device": "Apple M5 Max",
+        "driver": "Version 27.3 (Build 26C62)",
+        "variant": "metal-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 7,
+        "routed_connections": 3,
+        "total_connections": 3,
+        "vias": 0,
+        "wirelength_um": 40501.21933088198,
+        "error": ""
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_routed": 3,
+      "connections": 3,
+      "vias": 0,
+      "total_length_mm": 40.5012,
+      "expansions": 1878,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "metal_2": {
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "1b780f9329553c5b10715391ff3e6134250303885ca92801746c7ed4a36a1e19"
+    },
+    "metal_3": {
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "1b780f9329553c5b10715391ff3e6134250303885ca92801746c7ed4a36a1e19"
+    },
+    "metal_four_threads": {
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "1b780f9329553c5b10715391ff3e6134250303885ca92801746c7ed4a36a1e19"
+    }
+  },
+  "ecc83-pp": {
+    "input_sha256": "b265ccde5067df023f198150e9b25dc96eea8dd7d092bc0e27dcfec9d24bee8e",
+    "baseline": {
+      "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+      "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a",
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_routed": 20,
+      "connections": 20,
+      "vias": 1,
+      "total_length_mm": 276.0231,
+      "expansions": 224752,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "portable_default": {
+      "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+      "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a"
+    },
+    "metal_build_default": {
+      "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+      "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a"
+    },
+    "portable_grid": {
+      "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+      "report_sha256": "9d4de07f0f1d80fb0215335903fe661b4ca842284063b42694968667c2de28f5",
+      "gpu_placement": {
+        "device": "CPU",
+        "driver": "none",
+        "variant": "cpu-grid-lse",
+        "fallback_reason": "This build does not include GPU placement.",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 4,
+        "routed_connections": 20,
+        "total_connections": 20,
+        "vias": 0,
+        "wirelength_um": 285569.95833955414,
+        "error": ""
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_routed": 20,
+      "connections": 20,
+      "vias": 0,
+      "total_length_mm": 285.57,
+      "expansions": 100801,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "metal_1": {
+      "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+      "report_sha256": "b0e1af90d35a2d317dd591dde595b58e80af1138297f47a5183088c0c9d3f4ce",
+      "gpu_placement": {
+        "device": "Apple M5 Max",
+        "driver": "Version 27.3 (Build 26C62)",
+        "variant": "metal-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 4,
+        "routed_connections": 20,
+        "total_connections": 20,
+        "vias": 0,
+        "wirelength_um": 285569.95833955414,
+        "error": ""
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_routed": 20,
+      "connections": 20,
+      "vias": 0,
+      "total_length_mm": 285.57,
+      "expansions": 100801,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "metal_2": {
+      "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+      "report_sha256": "b0e1af90d35a2d317dd591dde595b58e80af1138297f47a5183088c0c9d3f4ce"
+    },
+    "metal_3": {
+      "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+      "report_sha256": "b0e1af90d35a2d317dd591dde595b58e80af1138297f47a5183088c0c9d3f4ce"
+    },
+    "metal_four_threads": {
+      "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+      "report_sha256": "b0e1af90d35a2d317dd591dde595b58e80af1138297f47a5183088c0c9d3f4ce"
+    }
+  }
+}

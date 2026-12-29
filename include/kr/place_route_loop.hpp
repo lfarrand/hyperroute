@@ -36,6 +36,7 @@
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
+#include "kr/gpu_placer.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/layout_copper.hpp"
@@ -347,6 +348,7 @@ struct PlaceRouteLoopOptions {
     int max_parallel_vias_per_transition = 8;
     // Loops with reserve_before_routing get a trial on each legal placement (item 205).
     std::vector<DecouplingLoopSpec> decoupling_loops;
+    bool gpu_placer = false;  // Route one round for each legal grid start.
 };
 
 struct ParallelViaEscalationResult {
@@ -427,6 +429,7 @@ struct PlaceRouteLoopResult {
     std::vector<std::string> notes;  // "code: message" for each via protection type that final_pcb_text loses.
 
     std::optional<PlaceRouteLoopComparison> comparison;
+    std::optional<GpuPlacerResult> gpu_placement;
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
     std::optional<PlacementRuleAreaReport> rule_areas;  // set when the board has active placement rule areas
     std::string floorplan_svg;  // Input poses. Excluded from the loop report.

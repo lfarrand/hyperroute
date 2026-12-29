@@ -574,6 +574,7 @@ Options:
   --check-heights FILE   Check the part heights against a JSON plan. Write JSON to standard output.
   --place-heights FILE   With --place missing|all, keep tall parts and parts of unknown height out of restricted areas.
   --place-only           run placement and legality checks without routing or thermal solve
+  --placer-gpu           route eight grid starts for one round and keep the best legal route
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
                          copper or placement rule of the .kicad_dru file is not applied in full
   --place-weights MODE   net weights for --place: inferred (default) or uniform
@@ -3804,6 +3805,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool rule_areas_set = false;
     bool place_only = false;
     bool fast_legalize = false;
+    bool placer_gpu = false;
     bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
     std::string place_weights_mode = "inferred";
@@ -3983,7 +3985,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             check_floorplan_conflict = a;
         if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
-            a != "--threads" && a != "--place" && a != "--place-only" && a != "--rule-areas" &&
+            a != "--threads" && a != "--place" && a != "--place-only" && a != "--placer-gpu" && a != "--rule-areas" &&
             a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
             a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
@@ -5381,6 +5383,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             layout_templates_file = args[++i];
             continue;
         }
+        if (a == "--placer-gpu") {
+            placer_gpu = true;
+            continue;
+        }
         if (a == "--place-only") {
             place_only = true;
             continue;
@@ -6106,6 +6112,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (placer_gpu) {
+        if (place_only || !reuse_file.empty() || !layout_templates_file.empty() || opt.time_limit_s > 0 ||
+            (place_rounds_set && place_rounds != 1) ||
+            (place_mode == PlacementMode::Off && (place_set || floorplan_file.empty()))) {
+            err << "error: --placer-gpu requires --place missing|all or --floorplan and one routing round"
+                   " without a time limit, --place-only, --reuse-layout or --layout-templates.\n";
+            return kExitUsage;
+        }
+        place_rounds = 1;
     }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
@@ -8212,6 +8228,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         lopt.placement_mode = place_mode;
         lopt.rule_areas_mode = rule_areas_mode;
         lopt.max_rounds = place_rounds;
+        lopt.gpu_placer = placer_gpu;
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
         lopt.net_weight_trial = net_weight_trial;
@@ -8420,6 +8437,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail("operation.failed", pcb_in, e.what());
         }
 
+        if (lres.gpu_placement && !lres.gpu_placement->fallback_reason.empty())
+            err << "note: " << lres.gpu_placement->fallback_reason << " Used the CPU grid placer.\n";
         if (lres.verdict == LoopVerdict::InvalidInput) {
             err << "error: placement loop: " << lres.error << "\n";
             return fail("input.invalid", pcb_in, lres.error);

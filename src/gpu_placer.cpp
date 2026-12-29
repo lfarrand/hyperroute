@@ -1,9 +1,10 @@
-#include "kr/gpu_placer.hpp"
+#include "gpu_placer_internal.hpp"
 
 #include "kr/floorplan_check.hpp"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -17,19 +18,7 @@
 namespace kr {
 namespace {
 
-// Use board-local coordinates in um. Each record has the layout of a shader vec4.
-// Keep all indices below 2^24 so that a float can store each index exactly.
-struct Record {
-    float x, y, z, w;
-};
-
-struct Step {
-    unsigned count, input, output;
-    float gamma, density_weight, step, width, height;
-};
-static_assert(sizeof(Record) == 16 && sizeof(Step) == 32);
-
-using Data = std::vector<Record>;
+using namespace grid_placement;
 
 float narrow(double value) {
     if (!std::isfinite(value) || std::abs(value) > std::numeric_limits<float>::max())
@@ -159,15 +148,6 @@ void reference_step(Data& data, const Step& s, unsigned start) {
             pos.y = std::clamp(pos.y - s.step * gy / divisor, 0.f, s.height);
         }
         data[s.output + start * s.count + i] = pos;
-    }
-}
-
-template<class Dispatch>
-void iterate(Step& step, int iterations, Dispatch dispatch) {
-    for (int i = 0; i < iterations; ++i) {
-        step.step = std::min(step.width, step.height) / (16.f + 4.f * i);
-        dispatch(step);
-        std::swap(step.input, step.output);
     }
 }
 
@@ -305,11 +285,16 @@ std::string quote(std::string_view text) {
 }  // namespace
 
 std::string GpuPlacerResult::to_json() const {
+    char length[64];
+    const auto end = std::to_chars(length, length + sizeof(length), score.wirelength_um).ptr;
     return "{\"device\":" + quote(device) + ",\"driver\":" + quote(driver) +
            ",\"variant\":" + quote(variant) + ",\"fallback_reason\":" + quote(fallback_reason) +
+           ",\"starts\":" + std::to_string(starts) +
            ",\"scored\":" + std::to_string(scored) + ",\"selected_start\":" +
            (board ? std::to_string(selected_start) : "null") + ",\"routed_connections\":" +
-           std::to_string(score.routed_connections) + ",\"error\":" + quote(error) + "}";
+           std::to_string(score.routed_connections) + ",\"total_connections\":" +
+           std::to_string(score.total_connections) + ",\"vias\":" + std::to_string(score.vias) +
+           ",\"wirelength_um\":" + std::string(length, end) + ",\"error\":" + quote(error) + "}";
 }
 
 GpuPlacerResult place_board_gpu(const PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -336,14 +321,18 @@ GpuPlacerResult place_board_gpu(const PlacerBoard& board, const FloorplanSpec& f
         return result;
     }
     if (!options.cpu_reference) {
-#ifdef KR_GPU_PLACER
+#if defined(KR_GPU_PLACER) || defined(KR_METAL_PLACER)
         try {
+#ifdef KR_METAL_PLACER
+            metal(data, step, options, result);
+#else
             vulkan(data, step, options, result);
+#endif
         } catch (const std::runtime_error& e) {
             result.fallback_reason = e.what();
         }
 #else
-        result.fallback_reason = "This build does not include Vulkan placement.";
+        result.fallback_reason = "This build does not include GPU placement.";
 #endif
     }
     if (options.cpu_reference || !result.fallback_reason.empty()) {
@@ -352,6 +341,7 @@ GpuPlacerResult place_board_gpu(const PlacerBoard& board, const FloorplanSpec& f
         });
     }
 
+    result.starts = options.starts;
     const auto bounds = board.outline_bbox();
     const auto movable = classify_movable_mask(board, opt.mode, &floorplan);
     for (unsigned k = 0; k < options.starts; ++k) {
@@ -376,6 +366,7 @@ GpuPlacerResult place_board_gpu(const PlacerBoard& board, const FloorplanSpec& f
             result.board = std::move(candidate);
             result.selected_start = k;
             result.score = score;
+            if (options.keep_route) options.keep_route();
         }
     }
     if (!result.board) result.error = "No start passed the placement and routing checks.";

@@ -232,6 +232,70 @@ void verify_all_nets_clean_and_connected(const PlaceRouteLoopResult& res, const 
 
 }  // namespace
 
+TEST_CASE("Grid placement keeps the winning copper and repeats across router thread counts", "[gpu_placer]") {
+    const auto pcb = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb");
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::All;
+    options.max_rounds = 1;
+    options.gpu_placer = true;
+    std::string output, report;
+    for (int threads : {1, 4, 1}) {
+        options.threads = threads;
+        const auto result = run_place_route_verify_loop(pcb, options);
+        INFO(result.error);
+        REQUIRE(result.gpu_placement);
+        const auto& grid = *result.gpu_placement;
+        INFO(grid.to_json());
+        REQUIRE(grid.board);
+        CHECK(grid.starts == 8);
+        CHECK(grid.scored == grid.starts);
+        REQUIRE(result.rounds.size() == 1);
+        const auto& round = result.rounds.front();
+        CHECK(round.placement_legal);
+        CHECK(round.placement_violations == 0);
+        CHECK(grid.score.routed_connections == round.connections_routed);
+        CHECK(grid.score.total_connections == round.connections);
+        CHECK(grid.score.vias == round.vias);
+        CHECK(grid.score.wirelength_um == round.total_length_mm * 1000.0);
+        verify_all_nets_clean_and_connected(result, options);
+        REQUIRE_FALSE(result.final_pcb_text.empty());
+        const auto json = format_place_route_loop_json(result);
+        CHECK_THAT(json, ContainsSubstring(grid.to_json()));
+        if (output.empty()) {
+            output = result.final_pcb_text;
+            report = json;
+        }
+        CHECK(result.final_pcb_text == output);
+        CHECK(json == report);
+    }
+}
+
+TEST_CASE("Grid placement refuses unverified pours and invalid trials", "[gpu_placer]") {
+    auto pcb = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb");
+    PlaceRouteLoopOptions options;
+    options.gpu_placer = true;
+    options.max_rounds = 1;
+    SECTION("Multiple rounds") { options.max_rounds = 2; }
+    SECTION("Automatic copper") { options.enable_auto_planes = true; }
+    SECTION("Explicit plane") { options.router_options.plane_specs.push_back("GND:B.Cu"); }
+    SECTION("Existing copper pour") { pcb.zones.emplace_back().layers = {"B.Cu"}; }
+    SECTION("No legal grid position") { options.placer_options.outline_margin_um = 50000; }
+    const auto result = run_place_route_verify_loop(pcb, options);
+    CHECK(result.verdict == LoopVerdict::InvalidInput);
+    CHECK_FALSE(result.error.empty());
+    CHECK(result.final_pcb_text.empty());
+}
+
+TEST_CASE("The grid command needs a routed placement", "[gpu_placer]") {
+    std::ostringstream out, err;
+    CHECK(run_cli({"--placer-gpu"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--placer-gpu", "--place", "all", "--place-only"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--placer-gpu", "--place", "all", "--place-rounds", "2"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--placer-gpu", "--place", "missing", "--pcb-in",
+                   KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb"}, out, err) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring("routed=3/3"));
+}
+
 TEST_CASE("A trial rejects output files and invalid expansion limits", "[placement-trial]") {
     std::ostringstream out, err;
     CHECK(run_cli({"--placement-trial", "0"}, out, err) == kExitUsage);

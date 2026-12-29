@@ -573,6 +573,16 @@ hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb --reuse-variant k
 parts and `--floorplan` for constraints. Check legality and the simulated
 temperatures in the placement report. Verify thermal limits with a full solve.
 
+To try GPU placement, configure with `-DKR_METAL_PLACER=ON` on macOS or
+`-DKR_GPU_PLACER=ON` for Vulkan. Select only one backend. Add `--placer-gpu`
+to the first command above. The CPU checks the hard rules and courtyards of
+each start. It routes each legal placement once and keeps the best verified
+route by connections, vias and length. Check `gpu_placement` in the report
+for the device, driver, variant, start counts and score. If the device is
+unavailable, the CPU runs the grid search and reports the reason. A different
+device or driver can give a different placement. Without this option, the
+usual CPU placer runs.
+
 For a movable connector, the placer selects the nearest edge from the block
 region and turns an asymmetric mating face out. Use the optional `connectors`
 array in the floorplan to set the edge and angle or disable the rule.
@@ -1030,6 +1040,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--rule-areas MODE` | `soft` | Use active KiCad placement rule areas (`sheet` including child sheets, `component_class`, and `group`) as block regions with their polygon and board side: `off`, `soft` (default), or `hard` (plan item 348). Explicit `--floorplan` blocks have priority. Reports duplicate sources, areas without matching parts, and undersized areas. |
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |
 | `--place-report FILE` | | Write the deterministic JSON report to `FILE` atomically. For `--reuse-layout`, the report gives the revision delta. For `--place-only`, it gives the placer JSON report. For `--place missing\|all` or `--floorplan`, it gives the closed-loop result with simulated temperatures. |
+| `--placer-gpu` | off | Try eight grid starts with `--place missing\|all` or `--floorplan`. Use one routing round. Omit copper pours, automatic planes, time limits, `--place-only`, `--reuse-layout` and `--layout-templates`. |
 | `--place-only` | off | With `--place missing\|all` or `--floorplan`, run placement and legality checks without routing or thermal simulation. |
 | `--stop-on-ignored-rule` | off | With `--pcb-in` and placement, routing or an audit, stop before the job if it does not apply a copper or placement rule of the `.kicad_dru` file in full. Without this option, the job writes a warning for each such rule. |
 | `--bypass-loops FILE` | | With `--place missing\|all` or `--floorplan`, read `decoupling_loops` from a routing plan or a JSON file (plan item 205). On each legal placement, try each loop that sets `reserve_before_routing` and misses its limit. Keep the ordinary route if the trial fails a check. Do not use this option with `--place-only`. |
