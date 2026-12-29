@@ -1760,6 +1760,59 @@ solves, and the bytes for the main arena and stamp arrays. These counts
 exclude solver factors, nested strings, input attachments and reports.
 Pass a `TransientRecord` to `run` to check all samples before plot reduction.
 
+## Parametric yield (item 664)
+
+Use `MonteCarloYieldEngine` in `include/kr/monte_carlo_yield.hpp` and
+`src/monte_carlo_yield.cpp`. Supply a seed, run count, ordered parameters and
+inclusive metric limits. Keep the experiment and the returned ledger together.
+`sample` records the actual double values and weights. `replay` takes those
+rows directly, in order, so another evaluator can check the same population.
+`run` does both. Each evaluation retains its status, metrics and diagnostic.
+
+Each row represents one assembly. Parts with the same nonempty lot name
+share one random quantile on that row. The next row draws fresh lots.
+Independent device quantiles vary by reference. A group replaces its device
+quantiles with correlated normal scores using a Cholesky factor. Specify a
+symmetric positive definite correlation matrix with unit diagonal. These
+are correlations before truncation or marginal conversion. Use a shared lot
+and zero device variation for perfect tracking.
+
+Specify absolute SI scales. Gaussian truncation is symmetric in units of the
+untruncated sigma. Uniform and symmetric triangular scales are standard
+deviations. Discrete bins give signed multiples of the scale and explicit
+probabilities that sum to one. Add the two scaled offsets to nominal.
+For log-normal values the scales are in natural log units. Multiply the
+median by the exponential of the combined offset.
+
+The native evaluator substitutes numeric values for `{reference}` in a fixed
+SPICE deck and reads signed samples, magnitudes or half-power bandwidth
+from named probes. Use a divider, RC or RLC network, or controlled sources
+for a linear amplifier or feedback regulator. Put acceptance limits in the
+experiment. The external option runs the isolated ngspice batch adapter.
+Set `KR_TEST_NGSPICE=1` to include the live comparison in
+`tests/test_monte_carlo_yield.cpp`. A custom evaluator can return a timeout
+status. The evaluator owns its deadline. Exceptions, unsuccessful solves,
+missing metrics and nonfinite outputs censor the entire row.
+
+Point yield covers converged rows. Conservative yield divides the weight of
+passing rows by the weight of **all** rows. Only independent trials get
+two-sided Clopper-Pearson intervals at 95% and 99%, counting censored trials
+as failures. Latin hypercube and digitally shifted Sobol draws are dependent.
+Sobol accepts up to ten independent device and lot dimensions combined.
+Importance sampling mixes equal shares of nominal draws and draws with one
+random dimension in its outer deciles. Both yields use normalized likelihood
+weights. Corner stress checks the 0.1 and 99.9 percentiles. Its pass fraction
+does not estimate a production probability.
+
+JSON and HTML show per-metric histograms and Spearman correlations on the
+raw converged rows. Rank by the stronger absolute association of failure
+with the input or its deviation from nominal, breaking ties by output
+correlation. Constant ranks score zero. These associations do not prove
+causality. Ppk uses sample standard deviation. Cpk estimates within-process
+sigma from the average successive moving range divided by 1.12838 for
+independent draws. Undefined indices are null, as are both indices for
+importance and corner samples.
+
 ## Compare two transient runs (item 635)
 
 Use `simulate_transient_record` in `include/kr/spice_sim.hpp` to keep all samples
