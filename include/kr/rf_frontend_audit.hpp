@@ -32,7 +32,8 @@ struct RfStage {
     // Include shunts in the characterised feed. Supply passive NF explicitly.
     std::optional<double> gain_db, nf_db, iip3_dbm;
     std::optional<double> isolation_db;  // Worst case to any other throw or band.
-    std::string ground_pad;             // Exposed pad or nearest return pad.
+    std::optional<double> blocker_gain_db;  // Transfer at the specified blocker frequency.
+    std::string ground_pad;                 // Exposed pad or nearest return pad.
     std::vector<std::string> tracks, mate_tracks;  // Segment UUIDs in signal order.
     struct Shunt {
         std::string signal_pad, ground_pad;
@@ -46,6 +47,8 @@ struct RfBranch {
     RfTerminal source, sink;
     double frequency_hz = 0;
     bool transmit = false;
+    struct Blocker { double frequency_hz, input_dbm; };
+    std::optional<Blocker> blocker = std::nullopt;
 };
 
 struct RfGround {
@@ -71,7 +74,10 @@ struct RfFinding {
 
 struct RfBranchBudget {
     std::string state;
+    double frequency_hz = 0;
+    bool transmit = false;
     std::vector<std::string> path;
+    std::optional<double> blocker_hz, first_lna_blocker_dbm;
     std::optional<double> gain_db, nf_total_db, iip3_dbm;
     std::optional<double> tx_loss_db;  // Sum of passive insertion losses, excluding PA/LNA.
     std::vector<RfFinding> findings;

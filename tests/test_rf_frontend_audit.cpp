@@ -140,6 +140,25 @@ TEST_CASE("Friis and coherent input intercept distinguish pre- and post-LNA loss
     CHECK(reversed.branches[0].iip3_dbm.value() == Approx(-10 * std::log10(0.1 + 10.0 / 100)));
 }
 
+TEST_CASE("Only rejection before the LNA reduces the incident blocker", "[rf_frontend]") {
+    Board board;
+    board.receiver();
+    board.rf.branches[0].blocker = RfBranch::Blocker{6.2e9, -10};
+    CHECK(has(board.findings(), "blocker_gain_db", true));
+    auto& stages = board.rf.stages;
+    stages[0].blocker_gain_db = -40;
+    const auto filtered = board.audit();
+    REQUIRE(filtered.passed());
+    CHECK(filtered.branches[0].first_lna_blocker_dbm.value() == -50);
+    valid_json(filtered.json());
+    std::swap(stages[0].in, stages[1].in);
+    std::swap(stages[0].out, stages[1].out);
+    CHECK(board.audit().branches[0].first_lna_blocker_dbm.value() == -10);
+    stages[1].kind = Kind::Pa;
+    stages[1].blocker_gain_db = 10;
+    CHECK(has(board.findings(), "first_lna", true));
+}
+
 TEST_CASE("State selects each throw and shared FEM exactly once", "[rf_frontend]") {
     Board board;
     board.pad("tx", {0,0});
@@ -418,6 +437,7 @@ TEST_CASE("Notch mechanical clearances and slot length are independent", "[rf_fr
 TEST_CASE("Exact loaded TE101 and TE110 modes at 5.8 GHz", "[rf_frontend]") {
     Enclosure e;
     e.can.harmonics = 1;
+    e.can.bands = {{"line", 5.8e9, 5.8e9}};
     const double edge = 299792458e6 / (2 * 5.8e9) * std::sqrt(2.0);
     e.can.frame_um.x1 = edge;
     e.can.height_um = edge;

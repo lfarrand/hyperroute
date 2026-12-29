@@ -1167,7 +1167,9 @@ Adjacent port impedances are compared across the joint. In linear units,
 add `(F - 1) / G_before` to an initial noise factor of one and
 `G_before / IIP3_mW` to the reciprocal input intercept. This assumes
 uncorrelated noise and coherent third-order products. TX loss sums passive
-losses only. Missing inputs leave affected results null with an unassessed
+losses only. For a receive blocker, supply its incident power and frequency.
+Apply only the gains at that frequency before the first LNA to estimate
+the blocker power at its input. Missing inputs leave affected results null with an unassessed
 finding. These scalar estimates exclude mismatch and compression.
 
 Give `ShieldCanAuditor::audit` the frame centreline rectangle, lid height,

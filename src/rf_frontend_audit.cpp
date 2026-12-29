@@ -268,8 +268,9 @@ struct Layout {
             }
         } else if (s.kind == Kind::Saw || s.kind == Kind::Baw || s.kind == Kind::LowPass || splitter(s.kind)) {
             double gap = norm(a->position_um - b->position_um);
-            for (const auto& x : pcb.segments_on_net(a->net_name))
-                for (const auto& y : pcb.segments_on_net(b->net_name))
+            const auto outputs = pcb.segments_on_net(b->net_name);
+            for (const auto* x : pcb.segments_on_net(a->net_name))
+                for (const auto* y : outputs)
                     if (x->layer == y->layer)
                         gap = std::min(gap, dist_segment_segment(x->start_um, x->end_um, y->start_um, y->end_um)
                                               - (x->width_um + y->width_um) / 2);
@@ -282,6 +283,12 @@ struct Layout {
 RfBranchBudget trace(const KiCadPcb& pcb, const RfFrontend& rules, const RfBranch& branch) {
     RfBranchBudget b;
     b.state = branch.state;
+    b.frequency_hz = branch.frequency_hz;
+    b.transmit = branch.transmit;
+    if (branch.blocker) {
+        require(!branch.transmit && positive(branch.blocker->frequency_hz) && std::isfinite(branch.blocker->input_dbm));
+        b.blocker_hz = branch.blocker->frequency_hz;
+    }
     std::map<RfTerminal, std::vector<const RfStage*>> outgoing;
     for (const auto& s : rules.stages)
         if (s.states.empty() || std::find(s.states.begin(), s.states.end(), b.state) != s.states.end())
@@ -315,6 +322,22 @@ RfBranchBudget trace(const KiCadPcb& pcb, const RfFrontend& rules, const RfBranc
         layout.stage(*s);
     }
     cascade(path, branch.transmit, b);
+    // The in-band loss of a filter is not its rejection at a blocker.
+    if (branch.blocker) {
+        double power = branch.blocker->input_dbm;
+        for (auto* s : path) {
+            if (s->kind == Kind::Lna) {
+                b.first_lna_blocker_dbm = power;
+                break;
+            }
+            if (!s->blocker_gain_db || !std::isfinite(power + *s->blocker_gain_db)) {
+                missing(b.findings, "blocker_gain_db", s->id);
+                return b;
+            }
+            power += *s->blocker_gain_db;
+        }
+        if (!b.first_lna_blocker_dbm) missing(b.findings, "first_lna", b.state);
+    }
     return b;
 }
 
@@ -339,6 +362,8 @@ double perimeter_gap(const KiCadPcb& pcb, const ShieldCan& can, double x, double
 void modes(const ShieldCan& can, double x, double y, double highest, ShieldCanReport& r) {
     const double k = c_um_s / (2 * std::sqrt(can.cavity_er));
     const double max_hz = highest * can.harmonics;
+    // A band may be one line. Allow for rounding the dimensions and square root.
+    constexpr double tol = 8 * std::numeric_limits<double>::epsilon();
     // Include one index beyond the bound so rounding cannot drop a band edge.
     auto count = [&](double size) { return std::ceil(max_hz * size / k) + 1; };
     const double nx = count(x), ny = count(y), nz = count(can.height_um);
@@ -353,10 +378,10 @@ void modes(const ShieldCan& can, double x, double y, double highest, ShieldCanRe
                 if (!te && !tm) continue;
                 const double a = m / x, b = n / y, d = p / can.height_um;
                 const double hz = k * std::sqrt(a * a + b * b + d * d);
-                if (hz > max_hz) continue;
+                if (hz > max_hz * (1 + tol)) continue;
                 for (const auto& band : can.bands) {
                     for (unsigned h = 1; h <= can.harmonics; ++h) {
-                        if (hz < band.low_hz * h || hz > band.high_hz * h) continue;
+                        if (hz < band.low_hz * h * (1 - tol) || hz > band.high_hz * h * (1 + tol)) continue;
                         if (te) r.hits.push_back({CavityFamily::TE, m, n, p, hz, band.id, h});
                         if (tm) r.hits.push_back({CavityFamily::TM, m, n, p, hz, band.id, h});
                         warn(r.findings, "cavity_hz", band.id, hz);
@@ -481,10 +506,13 @@ std::string RfFrontendReport::json() const {
     auto o = json_stream();
     o << R"({"passed":)" << std::boolalpha << passed() << R"(,"branches":)";
     array(o, branches, [&](const auto& b) {
-        o << R"({"state":)" << quote(b.state) << R"(,"path":)";
+        o << R"({"state":)" << quote(b.state) << R"(,"frequency_hz":)" << number(b.frequency_hz)
+          << R"(,"transmit":)" << b.transmit << R"(,"path":)";
         array(o, b.path, [&](const auto& id) { o << quote(id); });
         o << R"(,"gain_db":)" << number(b.gain_db) << R"(,"nf_total_db":)" << number(b.nf_total_db)
           << R"(,"iip3_dbm":)" << number(b.iip3_dbm) << R"(,"tx_loss_db":)" << number(b.tx_loss_db)
+          << R"(,"blocker_hz":)" << number(b.blocker_hz)
+          << R"(,"first_lna_blocker_dbm":)" << number(b.first_lna_blocker_dbm)
           << R"(,"findings":)";
         issues(o, b.findings);
         o << '}';
