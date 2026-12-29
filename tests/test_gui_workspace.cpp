@@ -122,6 +122,35 @@ TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes 
     CHECK_FALSE(view.dirty());
 }
 
+TEST_CASE_METHOD(Workspace, "Compact Quick Start keeps dirty schematic close confirmation", "[gui_workspace]") {
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    frame();
+    frame();
+    click(795, 26);
+    const auto active = [&](std::string_view name) -> ImGuiWindow* {
+        for (auto* window : context->Windows)
+            if (window->Active && std::string_view(window->Name).find(name) != std::string_view::npos)
+                return window;
+        return nullptr;
+    };
+    auto* canvas = active("##EditSheet");
+    REQUIRE(canvas);
+    const auto center = canvas->InnerRect.GetCenter();
+    io.AddKeyEvent(ImGuiKey_A, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_A, false);
+    frame();
+    click(center.x, center.y);
+    io.DisplaySize = {1024, 680};
+    app.set_ui_zoom(2.0f, false, false);
+    frame();
+    REQUIRE(active("##EditSheet"));
+    REQUIRE_FALSE(app.confirm_close());
+    frame();
+    frame();
+    REQUIRE(active("Unsaved schematic"));
+}
+
 TEST_CASE_METHOD(Workspace, "Zoomed previews keep load errors and the selected X-Ray theme", "[gui_workspace]") {
     const float zoom = GENERATE(2.0f, 2.5f);
     io.DisplaySize = {1024, 700};
@@ -149,6 +178,38 @@ TEST_CASE_METHOD(Workspace, "Zoomed previews keep load errors and the selected X
     app.set_quick_split_mode(kr::GuiQuickSplitMode::Split2D3D);
     frame();
     CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+}
+
+TEST_CASE_METHOD(Workspace, "Keyboard activation reaches a boolean in compact search", "[gui_workspace]") {
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.DisplaySize = {1024, 680};
+    io.FontGlobalScale = 2;
+    app.set_ui_zoom(2, false, false);
+    app.set_search_query("--verbose");
+    frame();
+    frame();
+    ImGuiWindow* card = nullptr;
+    for (auto* child : context->Windows)
+        if (child->Active && std::string_view(child->Name).find("##SearchResultsCard") != std::string_view::npos)
+            card = child;
+    REQUIRE(card);
+    REQUIRE(card->InnerRect.GetWidth() > 0);
+    const auto id = ImHashStr("##Toggle", 0, ImHashStr("verbose", 0, card->ID));
+    ImGui::SetNavWindow(card);
+    ImGui::SetNavCursorVisible(true);
+    ImGui::SetNavID(id, ImGuiNavLayer_Main, card->NavRootFocusScopeId, ImRect());
+    frame();
+    REQUIRE(context->NavId == id);
+    REQUIRE(context->NavIdIsAlive);
+    REQUIRE(context->NavCursorVisible);
+    for (auto key : {ImGuiKey_Space, ImGuiKey_Enter}) {
+        const bool before = app.state().value("verbose").bool_val;
+        io.AddKeyEvent(key, true);
+        frame();
+        io.AddKeyEvent(key, false);
+        frame();
+        CHECK(app.state().value("verbose").bool_val != before);
+    }
 }
 
 TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {
@@ -183,6 +244,21 @@ TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the point
     wheel(700, 450, 1);   // 2D
     CHECK(view.active() == 2);
     CHECK(view.camera().scale > scale);
+    for (const auto button : {ImGuiMouseButton_Right, ImGuiMouseButton_Left}) {
+        const auto before = view.camera().center;
+        if (button == ImGuiMouseButton_Left) io.AddKeyEvent(ImGuiKey_Space, true);
+        io.AddMouseButtonEvent(button, true);
+        frame();
+        io.AddMousePosEvent(750, 470);
+        frame();
+        io.AddMouseButtonEvent(button, false);
+        io.AddKeyEvent(ImGuiKey_Space, false);
+        frame();
+        CHECK(view.camera().center.x < before.x);
+        CHECK(view.selected());
+        io.AddMousePosEvent(700, 450);
+        frame();
+    }
     click(1166, 108);     // Front copper check box
     CHECK_FALSE(view.visible(0));
     CHECK_FALSE(view.selected());

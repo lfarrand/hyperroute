@@ -70,7 +70,7 @@ float calc_combo_width(const char* const* items, int count, float min_w = 0.0f) 
 }
 
 bool read_text_file(const std::string& path, std::string& out, std::string& error) {
-    std::ifstream in(fs::path(path), std::ios::binary);
+    std::ifstream in(gui_path(path), std::ios::binary);
     if (!in) {
         error = "Cannot open file '" + path + "'";
         return false;
@@ -82,7 +82,7 @@ bool read_text_file(const std::string& path, std::string& out, std::string& erro
 }
 
 bool write_text_file(const std::string& path, const std::string& content, std::string& error) {
-    std::ofstream out(fs::path(path), std::ios::binary | std::ios::trunc);
+    std::ofstream out(gui_path(path), std::ios::binary | std::ios::trunc);
     if (!out) {
         error = "Cannot write file '" + path + "'";
         return false;
@@ -235,6 +235,10 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
     col[ImGuiCol_Button] = to_imvec4(tokens_.button_bg);
     col[ImGuiCol_ButtonHovered] = to_imvec4(tokens_.button_hover_bg);
     col[ImGuiCol_ButtonActive] = to_imvec4(tokens_.button_active_bg);
+    col[ImGuiCol_Tab] = col[ImGuiCol_TabDimmed] = col[ImGuiCol_Button];
+    col[ImGuiCol_TabHovered] = col[ImGuiCol_ButtonHovered];
+    col[ImGuiCol_TabSelected] = col[ImGuiCol_TabDimmedSelected] = to_imvec4(tokens_.accent_subtle_bg);
+    col[ImGuiCol_TabSelectedOverline] = col[ImGuiCol_TabDimmedSelectedOverline] = to_imvec4(tokens_.accent_primary);
     col[ImGuiCol_Header] = to_imvec4(tokens_.accent_subtle_bg);
     col[ImGuiCol_HeaderHovered] = to_imvec4(tokens_.button_hover_bg);
     col[ImGuiCol_HeaderActive] = to_imvec4(tokens_.accent_subtle_bg);
@@ -264,6 +268,7 @@ bool GuiApp::show_xray(const std::string& net) {
 }
 
 bool GuiApp::open_quick_board(const std::string& path) {
+    quick_view_.preview_error.clear();
     const bool ok = gui_quick_open_board(path, state_, quick_view_.scene, quick_view_.filter, quick_view_.sync);
     xray().sync(quick_view_.scene, state_.value("pcb_out").str_val);
     xray().view.dark = active_theme_id_ == GuiThemeId::Dark;
@@ -291,7 +296,7 @@ std::string GuiApp::take_pending_export_png() {
 
 void GuiApp::notify_export_png_result(bool ok, const std::string& path, const std::string& error) {
     if (ok) {
-        toast_message_ = "Exported PNG: " + fs::path(path).filename().string();
+        toast_message_ = "Exported PNG: " + gui_path_text(gui_path(path).filename());
         toast_until_time_ = ImGui::GetTime() + 3.5;
     } else {
         toast_message_ = "Export failed: " + error;
@@ -302,7 +307,7 @@ void GuiApp::notify_export_png_result(bool ok, const std::string& path, const st
 bool GuiApp::trigger_run() {
     if (runner_.is_running()) return false;
     const auto issues = gui_validate_state(state_);
-    if (gui_has_validation_errors(issues)) {
+    if (gui_build_cli_args(state_).empty() || gui_has_validation_errors(issues)) {
         toast_message_ = "Fix validation errors before running HyperRoute.";
         toast_until_time_ = ImGui::GetTime() + 4.0;
         return false;
@@ -430,12 +435,11 @@ bool GuiApp::draw_toggle_switch(const char* id, bool* value) const {
     const float knob_inset = std::max(2.0f, 3.2f * s);
 
     ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton(id, ImVec2(width, height));
-    bool changed = false;
-    if (ImGui::IsItemClicked()) {
-        *value = !(*value);
-        changed = true;
-    }
+    const bool changed = ImGui::InvisibleButton(id, ImVec2(width, height), ImGuiButtonFlags_EnableNav);
+    if (changed) *value = !*value;
+    if (ImGui::IsItemFocused())
+        ImGui::GetWindowDrawList()->AddRect({p.x - 3*s, p.y - 3*s}, {p.x + width + 3*s, p.y + height + 3*s},
+                                            to_imu32(tokens_.focus_ring), radius + 3*s, 0, 2*s);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -560,10 +564,8 @@ void GuiApp::render_frame() {
             const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
             JobRequest request;
             request.args = std::move(route_args);
-            if (runner_.start_job(bin, request)) {
-                toast_message_ = "Routing started for " + quick_view_.scene.file_name;
-                toast_until_time_ = ImGui::GetTime() + 3.0;
-            } else {
+            toast_message_.clear();
+            if (!runner_.start_job(bin, request, true)) {
                 toast_message_ = runner_.snapshot().status_detail;
                 toast_until_time_ = ImGui::GetTime() + 4.0;
             }
@@ -594,8 +596,8 @@ void GuiApp::render_frame() {
         cb.on_export_layers_png = [this]() {
             std::string initial;
             if (!quick_view_.scene.file_path.empty()) {
-                const fs::path p(quick_view_.scene.file_path);
-                initial = (p.parent_path() / (p.stem().string() + "_layers.png")).string();
+                const auto p = gui_path(quick_view_.scene.file_path);
+                initial = gui_path_text(p.parent_path() / gui_path(gui_path_text(p.stem()) + "_layers.png"));
             }
             std::string out_path;
             if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export Multi-Layer Copper Preview PNG",
@@ -608,8 +610,9 @@ void GuiApp::render_frame() {
         gui_render_quick_start_body(quick_view_, tokens_, fonts_, s, total_w, body_h,
                                     prefs_.recent_inputs, runner_.snapshot(), cb);
     } else {
-        const float min_dock_h = std::min(std::round(165.0f * s), body_h * 0.45f);
-        const float max_dock_h = std::max(min_dock_h, body_h - std::round(160.0f * s));
+        const bool compact = body_h < 580 * s;
+        const float min_dock_h = std::min(std::round(165.0f * s), body_h * 0.24f);
+        const float max_dock_h = compact ? body_h * 0.30f : std::max(min_dock_h, body_h - 160 * s);
         float dock_h = std::clamp(std::round(dock_height_ * s), min_dock_h, max_dock_h);
 
         // Main split: Sidebar (left) | Workspace + Bottom Dock (right)
@@ -658,7 +661,7 @@ void GuiApp::render_frame() {
         const ImVec2 pad(std::round(16.0f * s), std::round(9.0f * s));
         const ImVec2 box_sz(ts.x + pad.x * 2.0f, ts.y + pad.y * 2.0f);
         const ImVec2 p0(vp->WorkPos.x + total_w - box_sz.x - std::round(20.0f * s),
-                        vp->WorkPos.y + header_h + std::round(14.0f * s));
+                        vp->WorkPos.y + header_h + body_h * 0.55f);
         const ImVec2 p1(p0.x + box_sz.x, p0.y + box_sz.y);
         const float toast_r = std::round(8.0f * s);
         fg->AddRectFilled(p0, p1, to_imu32(tokens_.status_info_bg), toast_r);
@@ -688,7 +691,7 @@ float GuiApp::compute_quick_header_height(float width, int& rows) const {
     const float brand_w = icon_sz + std::round(10.0f * s) + title_sz.x + std::round(8.0f * s) + ver_sz.x;
 
     const float mode_w = calc_button_width("Quick Start") + calc_button_width("All Options") +
-                         calc_button_width("Schematic editor");
+                         calc_button_width("Schematic Editor");
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
     const float right_w = calc_button_width("Dark") + calc_button_width("Light") +
@@ -733,6 +736,17 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         char label[32];
         std::snprintf(label, sizeof(label), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
         ImGui::SetCursorPos({pad_x, pad_y});
+        draw_brand_icon(dl, ImGui::GetCursorScreenPos(), frame_h);
+        ImGui::Dummy({frame_h, frame_h});
+        ImGui::SameLine();
+        if (width >= 630 * s) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("HyperRoute");
+            ImGui::SameLine();
+        }
+        // Keep the popup in this same child and ID scope across zoom changes.
+        schematic_.render(tokens_);
+        ImGui::SameLine();
         if (ImGui::Button("All Options")) app_mode_ = GuiAppMode::AllOptions;
         ImGui::SameLine();
         if (ImGui::Button("Theme")) ImGui::OpenPopup("Theme menu");
@@ -742,8 +756,10 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
             if (ImGui::MenuItem("Auto")) set_theme_mode(GuiThemeMode::System);
             ImGui::EndPopup();
         }
-        ImGui::SameLine();
-        if (ImGui::Button(label)) reset_ui_zoom(true);
+        if (ImGui::GetItemRectMax().x + calc_button_width(label) + gap_sm <= origin.x + width - pad_x) {
+            ImGui::SameLine();
+            if (ImGui::Button(label)) reset_ui_zoom(true);
+        }
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
@@ -778,7 +794,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
 
     const float w_qs = calc_button_width("Quick Start");
     const float w_ao = calc_button_width("All Options");
-    const float mode_w = w_qs + w_ao + calc_button_width("Schematic editor");
+    const float mode_w = w_qs + w_ao + calc_button_width("Schematic Editor");
 
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
@@ -988,7 +1004,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
                     state_ = std::move(loaded);
                     gui_prefs_record_recent(prefs_.recent_presets, picked);
                     save_prefs_if_enabled();
-                    toast_message_ = "Loaded preset from " + fs::path(picked).filename().string();
+                    toast_message_ = "Loaded preset from " + gui_path_text(gui_path(picked).filename());
                 } else {
                     toast_message_ = "Preset error: " + err;
                 }
@@ -1004,7 +1020,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
                 if (write_text_file(picked, gui_serialize_preset_json(state_), err)) {
                     gui_prefs_record_recent(prefs_.recent_presets, picked);
                     save_prefs_if_enabled();
-                    toast_message_ = "Saved preset to " + fs::path(picked).filename().string();
+                    toast_message_ = "Saved preset to " + gui_path_text(gui_path(picked).filename());
                 } else {
                     toast_message_ = "Save error: " + err;
                 }
@@ -1164,8 +1180,12 @@ void GuiApp::render_sidebar(float width, float height) {
         }
 
         const ImU32 icon_col = to_imu32(selected ? tokens_.accent_subtle_fg : tokens_.text_secondary);
-        draw_category_icon(rdl, cat, ImVec2(row_pos.x + std::round(17.0f * s), row_pos.y + row_h * 0.5f),
-                           6.2f * s, icon_col);
+        const ImVec2 center(row_pos.x + std::round(17*s), row_pos.y + row_h * 0.5f);
+        if (local) {
+            rdl->AddRect({center.x - 7*s, center.y - 6*s}, {center.x + 7*s, center.y + 6*s}, icon_col, 2*s, 0, s);
+            for (float dx : {-4.f, 0.f, 4.f})
+                rdl->AddCircleFilled({center.x + dx*s, center.y - 2*s}, 1.2f*s, icon_col);
+        } else draw_category_icon(rdl, cat, center, 6.2f * s, icon_col);
 
         float right_limit = row_pos.x + row_w - std::round(6.0f * s);
         if (mod_cnt > 0) {
@@ -1182,7 +1202,7 @@ void GuiApp::render_sidebar(float width, float height) {
             right_limit = bx - std::round(4.0f * s);
         }
 
-        const char* label = local ? "Local board" : gui_category_label(cat);
+        const char* label = local ? "Local Board" : gui_category_label(cat);
         ImFont* label_font = selected && fonts_.bold ? fonts_.bold : fonts_.regular;
         const ImU32 text_col = to_imu32(selected ? tokens_.accent_subtle_fg : tokens_.text_primary);
         const ImVec2 ts = label_font ? label_font->CalcTextSizeA(label_font->FontSize, FLT_MAX, 0.0f, label)
@@ -1322,14 +1342,14 @@ void GuiApp::render_sidebar(float width, float height) {
     ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
     {
         std::error_code ec;
-        const bool bin_ok = !router_binary_.empty() && fs::is_regular_file(router_binary_, ec);
-        const std::string bin_name = router_binary_.empty() ? "hyperroute" : fs::path(router_binary_).filename().string();
+        const bool bin_ok = !router_binary_.empty() && fs::is_regular_file(gui_path(router_binary_), ec);
+        const std::string bin_name = router_binary_.empty() ? "hyperroute" : gui_path_text(gui_path(router_binary_).filename());
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(7.0f * s), std::round(3.0f * s)));
         const float locate_w = calc_button_width("Locate");
         const float text_max_w = std::max(40.0f, inner_w - locate_w - std::round(6.0f * s));
         const ImVec2 cli_pos = ImGui::GetCursorScreenPos();
         ImDrawList* cdl = ImGui::GetWindowDrawList();
-        const std::string cli_lbl = std::string("CLI: ") + bin_name + (bin_ok ? "" : fs::path(router_binary_).has_parent_path() ? " (missing)" : " (PATH)");
+        const std::string cli_lbl = std::string("CLI: ") + bin_name + (bin_ok ? "" : gui_path(router_binary_).has_parent_path() ? " (missing)" : " (PATH)");
         cdl->PushClipRect(cli_pos, ImVec2(cli_pos.x + text_max_w, cli_pos.y + frame_h), true);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(to_imvec4(bin_ok ? tokens_.status_ok_fg : tokens_.status_warn_fg), "%s", cli_lbl.c_str());
@@ -1448,6 +1468,8 @@ void GuiApp::render_board_search() {
     if (ImGui::InputTextWithHint("##BoardSearch",
             "Search board  |  cat:pin layer:F.Cu net:GND x:0mm..25mm y:0mil..500mil", &board_query_)) {
         BoardSearchQuery query;
+        board_hit_.reset();
+        pcb_.clear_selection();
         query.text = board_query_;
         board_search_.search(std::move(query));
     }
@@ -1608,7 +1630,7 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::Button("Fit")) pcb_.fit();
     ImGui::SameLine(0, 10);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Wheel to zoom  /  Middle drag to pan");
+    ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
     ImGui::Dummy(ImVec2(0, 6));
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
@@ -1618,12 +1640,14 @@ void GuiApp::render_canvas(float width, float height) {
         pcb_.resize({size.x, size.y});
         const auto& io = ImGui::GetIO();
         const Vec2 pixel{io.MousePos.x - origin.x, io.MousePos.y - origin.y};
-        ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
+        ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
         if (ImGui::IsItemHovered() && io.MouseWheel && !ImGui::IsAnyItemActive())
             pcb_.zoom(pixel, io.MouseWheel);
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle))
+        if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
+            ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+            (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
-        if (ImGui::IsItemClicked() && !pcb_.value_pending()) {
+        if (ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1798,7 +1822,7 @@ void GuiApp::render_workspace(float width, float height) {
     ImGui::PushTextWrapPos(0);
     if (fonts_.title) ImGui::PushFont(fonts_.title);
     if (searching) {
-        ImGui::Text("Search Results (%zu matches)", matches.size());
+        ImGui::Text("Search Results (%zu %s)", matches.size(), matches.size() == 1 ? "match" : "matches");
     } else if (modified_only_) {
         ImGui::Text("%s - Modified Options (%zu)", gui_category_label(active_category_), matches.size());
     } else {
@@ -1806,14 +1830,16 @@ void GuiApp::render_workspace(float width, float height) {
     }
     if (fonts_.title) ImGui::PopFont();
 
-    ImGui::TextColored(to_imvec4(tokens_.text_secondary), "%s",
+    const bool short_view = height < 325 * s;
+    if (!short_view) ImGui::TextColored(to_imvec4(tokens_.text_secondary), "%s",
                        searching ? "Instant fuzzy search across all CLI options, flags, groups, and units."
                                  : gui_category_description(active_category_));
     ImGui::PopTextWrapPos();
     ImGui::Dummy(ImVec2(0, std::round(6.0f * s)));
 
     // Inline Validation Banner
-    if (!issues.empty()) {
+    if (!issues.empty() && (!short_view || !option_errors.empty() ||
+        ImGui::CollapsingHeader("Setup Checklist"))) {
         std::size_t err_cnt = 0;
         std::size_t warn_cnt = 0;
         for (const auto& iss : issues) {
@@ -1839,9 +1865,13 @@ void GuiApp::render_workspace(float width, float height) {
         for (std::size_t k = 0; k < show_n; ++k) {
             const auto& iss = issues[k];
             const GuiColor& line_col = (iss.severity == GuiIssueSeverity::Error) ? tokens_.status_error_fg : tokens_.status_warn_fg;
-            ImGui::TextColored(to_imvec4(line_col), "  - %s", iss.message.c_str());
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(to_imvec4(line_col), "- %s", iss.message.c_str());
+            ImGui::PopTextWrapPos();
             if (!iss.option_id.empty()) {
-                ImGui::SameLine(0.0f, std::round(10.0f * s));
+                if (ImGui::GetItemRectMax().x + calc_button_width("Jump") + 12*s <
+                    ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+                    ImGui::SameLine(0, 10*s);
                 char jmp[48];
                 std::snprintf(jmp, sizeof(jmp), "Jump##ValJump_%zu", k);
                 if (ImGui::SmallButton(jmp)) {
@@ -1959,10 +1989,11 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
         avail_w * 0.54f,
         std::max(std::round(170.0f * s),
                  std::round(90.0f * s) + browse_w + add_w + reset_btn_w + gap_sm * 2.0f));
-    const float left_w = std::max(std::round(140.0f * s),
-                                  std::min(avail_w * 0.56f, avail_w - col_gap - min_right_w));
-    const float right_x = left_w + col_gap;
-    const float right_w = std::max(std::round(120.0f * s), avail_w - right_x);
+    const bool stacked = avail_w < 460 * s;
+    const float left_w = stacked ? avail_w : std::min(avail_w * 0.56f, avail_w - col_gap - min_right_w);
+    const float start_x = ImGui::GetCursorPosX();
+    const float right_x = stacked ? start_x : start_x + left_w + col_gap;
+    const float right_w = avail_w - (right_x - start_x);
 
     const float row_start_y = ImGui::GetCursorPosY();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2048,7 +2079,7 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
     const float left_end_y = ImGui::GetCursorPosY();
 
     // Right column: Interactive typed control + Reset ghost button
-    ImGui::SetCursorPos(ImVec2(right_x, row_start_y + std::round(2.0f * s)));
+    ImGui::SetCursorPos(ImVec2(right_x, (stacked ? left_end_y : row_start_y) + 2*s));
     ImGui::BeginGroup();
 
     const float ctrl_w = std::max(std::round(80.0f * s), right_w - reset_btn_w - (modified ? gap_sm : 0.0f));
@@ -2206,10 +2237,10 @@ void GuiApp::render_execution_dock(float width, float height) {
 
     const GuiRunSnapshot snap = runner_.snapshot();
     const auto cli_args = gui_build_cli_args(state_);
-    const std::string bin_display = router_binary_.empty() ? "hyperroute" : fs::path(router_binary_).filename().string();
+    const std::string bin_display = router_binary_.empty() ? "hyperroute" : gui_path_text(gui_path(router_binary_).filename());
     const std::string cmd_str = gui_format_cli_command(bin_display, cli_args, shell_style_);
     const auto issues = gui_validate_state(state_);
-    const bool has_errors = gui_has_validation_errors(issues);
+    const bool has_errors = cli_args.empty() || gui_has_validation_errors(issues);
 
     // Top Action Bar inside Execution Dock
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2299,10 +2330,12 @@ void GuiApp::render_execution_dock(float width, float height) {
             toast_until_time_ = ImGui::GetTime() + 2.5;
         }
 
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Copy the command for the current options.");
+
         // Quick open HTML report button (when report_html exists)
         std::error_code ec;
         const std::string& html_out = state_.value("report_html").str_val;
-        const bool html_ready = !html_out.empty() && fs::is_regular_file(html_out, ec);
+        const bool html_ready = !html_out.empty() && fs::is_regular_file(gui_path(html_out), ec);
         const float w_html = calc_button_width("Open HTML");
         place_dock_item(w_html, gap_sm);
         ImGui::BeginDisabled(!html_ready);
@@ -2373,7 +2406,8 @@ void GuiApp::render_execution_dock(float width, float height) {
         ImGui::PopStyleColor(5);
         ImGui::EndDisabled();
         if (has_errors && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("Resolve validation errors in the banner above before running.");
+            ImGui::SetTooltip("%s", cli_args.empty() ? "Choose a board or configure a command first." :
+                              "Resolve validation errors in the banner above before running.");
         }
     }
 
@@ -2385,9 +2419,12 @@ void GuiApp::render_execution_dock(float width, float height) {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, to_imvec4(tokens_.code_bg));
         ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_code));
         if (fonts_.mono) ImGui::PushFont(fonts_.mono);
-        std::string readonly_cmd = cmd_str;
+        std::string readonly_cmd = snap.status == GuiRunStatus::Idle ? cmd_str :
+            gui_format_cli_command(snap.binary, snap.executed_args, shell_style_);
         ImGui::SetNextItemWidth(dock_inner_w);
         ImGui::InputText("##LiveCmdPreview", &readonly_cmd, ImGuiInputTextFlags_ReadOnly);
+        if (snap.status != GuiRunStatus::Idle && ImGui::IsItemHovered())
+            ImGui::SetTooltip("Last job arguments. Clear Log to preview the current options.");
         if (fonts_.mono) ImGui::PopFont();
         ImGui::PopStyleColor(2);
 
@@ -2402,6 +2439,12 @@ void GuiApp::render_execution_dock(float width, float height) {
                       ImGuiChildFlags_Border | ImGuiChildFlags_AlwaysUseWindowPadding);
     if (fonts_.mono) ImGui::PushFont(fonts_.mono);
     ImGui::PushTextWrapPos(0.0f);
+    if (snap.status != GuiRunStatus::Idle) {
+        ImGui::TextWrapped("Executed: %s", gui_format_cli_command(snap.binary, snap.launch_args, shell_style_).c_str());
+        if (snap.launch_args != snap.executed_args)
+            ImGui::TextWrapped("Job arguments: %s", gui_format_cli_command(snap.binary, snap.executed_args, shell_style_).c_str());
+        if (!snap.published_output.empty()) ImGui::TextWrapped("Saved: %s", snap.published_output.c_str());
+    }
     if (snap.lines.empty()) {
         ImGui::TextColored(to_imvec4(tokens_.text_muted),
                            "Ready. Configure options above or pick a Quick Preset, then click Run HyperRoute.");

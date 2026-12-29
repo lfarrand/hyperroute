@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_schematic.hpp"
+#include "gui_runner.hpp"
 
 #include "kr/kicad_pcb.hpp"
 
@@ -425,7 +426,7 @@ struct Hierarchy {
             if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
                 throw std::runtime_error("Cannot read " + utf8(file.filename()));
         }
-        const auto root = parse_kicad_sexpr(memory ? memory->at(real.generic_string()) : bytes);
+        const auto root = parse_kicad_sexpr(memory ? memory->at(gui_generic_path(real)) : bytes);
         if (root.head() != "kicad_sch") throw std::runtime_error("Expected a KiCad schematic.");
         if (!index) {
             const auto id = uuid_key(field(root, "uuid"));
@@ -485,12 +486,12 @@ void Viewer::open(const fs::path& file) {
 void Viewer::open_memory(const std::string& root, const std::map<std::string, std::string>& files) {
     Hierarchy tree;
     tree.memory = &files;
-    tree.project = fs::path(root).stem().string();
+    tree.project = utf8(gui_path(root).stem());
     tree.sheets.emplace_back().name = tree.project;
-    tree.load(root, 0);
+    tree.load(gui_path(root), 0);
     // Save As can change the root name without changing any instance UUID.
-    if (!sheets_.empty() && sheets_.front().path == tree.sheets.front().path) file_ = root;
-    replace(root, std::move(tree.sheets));
+    if (!sheets_.empty() && sheets_.front().path == tree.sheets.front().path) file_ = gui_path(root);
+    replace(gui_path(root), std::move(tree.sheets));
 }
 
 void Viewer::replace(const fs::path& file, std::vector<Sheet> sheets) {

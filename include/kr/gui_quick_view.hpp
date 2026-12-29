@@ -14,7 +14,8 @@ namespace kr {
 
 struct KiCadPcb;
 // Read-only geometry for the three preview modes. Routing still uses the original file.
-KiCadPcb gui_preview_board(std::string_view text, std::string_view filename = {});
+bool gui_is_dsn(std::string_view path);
+KiCadPcb gui_preview_board(std::string_view text, std::string_view filename = {}, std::string_view session = {});
 
 struct GuiVec2 {
     float x = 0.0f;
@@ -115,6 +116,8 @@ struct GuiQuickBoardScene {
     std::vector<std::vector<GuiVec2>> outline_polygons_mm;
     std::vector<GuiEdgeLine> outline_edges_mm;
 
+    struct PourTriangle { int layer; GuiVec2 a, b, c; };
+    std::vector<PourTriangle> pours;
     std::vector<GuiQuickTrack> tracks;
     std::vector<GuiQuickPad> pads;
     std::vector<GuiQuickVia> vias;
@@ -143,6 +146,7 @@ struct GuiLayerFilter {
     std::vector<bool> copper_visible;
     bool show_pads = true;
     bool show_vias = true;
+    bool show_pours = true;
     bool show_parts = true;
     bool show_refs = true;
 
@@ -158,6 +162,8 @@ struct GuiQuickBoardSync {
     bool load_failed = false;
     std::string load_error;
 };
+
+bool gui_preview_session(GuiQuickBoardScene& scene, const std::string& session, std::string& error);
 
 std::string gui_default_routed_pcb_path(const std::string& pcb_in_path);
 

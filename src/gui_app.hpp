@@ -53,6 +53,14 @@ public:
     const GuiThemeTokens& tokens() const { return tokens_; }
 
     // Programmatic helpers for automated self-test and screenshot capture.
+    std::string font_paths() const {
+        auto paths = quick_view_.scene.file_path + board_path_input_ + gui_path_text(schematic_.editor().path());
+        for (const auto& path : prefs_.recent_inputs) paths += path;
+        for (const auto& path : prefs_.recent_presets) paths += path;
+        // Typing ASCII into a path field must not rebuild the font atlas.
+        std::erase_if(paths, [](unsigned char c) { return c < 128; });
+        return paths;
+    }
     GuiOptionState& state() { return state_; }
     const GuiPcb& pcb() const { return pcb_; }
     const auto& board_hit() const { return board_hit_; }

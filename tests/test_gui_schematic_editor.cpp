@@ -60,6 +60,18 @@ struct Workspace {
     }
 };
 
+TEST_CASE_METHOD(Workspace, "Built-in symbols have their own library identity on Unicode paths", "[gui_schematic_editor]") {
+    place("Device:R", {50.8, 50.8});
+    const auto target = dir / u8"\u96fb\u8def.kicad_sch";
+    e.save_as(target);
+    e.open(target);
+    REQUIRE(e.objects().size() == 1);
+    CHECK(e.objects().front().reference == "R1");
+    const auto& contents = e.document().files().begin()->second;
+    CHECK(contents.find("HyperRoute:R") != std::string::npos);
+    CHECK(contents.find("Device:R") == std::string::npos);
+}
+
 TEST_CASE_METHOD(Workspace, "Schematic palette creates named, rotated and mirrored parts", "[gui_schematic_editor]") {
     CHECK_FALSE(e.dirty());
     CHECK(e.document().files().begin()->second.find("20260306") != std::string::npos);

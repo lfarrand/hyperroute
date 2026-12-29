@@ -42,7 +42,8 @@ struct Response {
 // One UTF-8 JSON object, without the line terminator. Invalid frames throw.
 std::string encode(const Request&);
 std::string encode(const Response&);
-Request decode_request(std::string_view);
+Request decode_request(std::string_view, std::string* request_id = nullptr,
+                       bool* unknown_operation = nullptr);
 Response decode_response(std::string_view);
 
 class NativeWorkerClient {

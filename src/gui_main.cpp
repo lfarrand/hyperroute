@@ -32,6 +32,9 @@
 #include <dwmapi.h>
 #include <tchar.h>
 #include <windows.h>
+#include <shellapi.h>
+#include <clocale>
+#include <memory>
 
 #include "backends/imgui_impl_dx11.h"
 #include "backends/imgui_impl_win32.h"
@@ -53,6 +56,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct GuiLaunchArgs {
+    bool explicit_size = false;
     int width = 1440;
     int height = 920;
     int exit_after_frames = 0;
@@ -162,8 +166,10 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
         } else if (a == "--router") {
             if (!need_val(out.router_binary)) return false;
         } else if (a == "--width") {
+            out.explicit_size = true;
             if (!integer(out.width, 800, 3840)) return false;
         } else if (a == "--height") {
+            out.explicit_size = true;
             if (!integer(out.height, 600, 2160)) return false;
         } else if (a == "--exit-after-frames") {
             if (!integer(out.exit_after_frames, 1, INT_MAX)) return false;
@@ -198,7 +204,7 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
     return true;
 }
 
-kr::GuiFonts load_system_fonts(float scale) {
+kr::GuiFonts load_system_fonts(float scale, [[maybe_unused]] const std::string& paths = {}) {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
 
@@ -265,9 +271,33 @@ kr::GuiFonts load_system_fonts(float scale) {
     const float title_px = std::round(21.0f * scale);
     const float mono_px = std::round(13.5f * scale);
 
+    // ImGui 1.91 bakes the atlas up front. Merge only the glyphs used
+    // in filenames so an ASCII-only launch never loads a CJK font.
+#ifdef _WIN32
+    static ImVector<ImWchar> ranges;
+    ranges.clear();
+    if (std::any_of(paths.begin(), paths.end(), [](unsigned char c) { return c >= 128; })) {
+        ImFontGlyphRangesBuilder builder;
+        builder.AddText(paths.c_str());
+        builder.BuildRanges(&ranges);
+    }
+#endif
+    auto merge_paths = [&]([[maybe_unused]] float size) {
+#ifdef _WIN32
+        if (ranges.empty()) return;
+        ImFontConfig fallback;
+        fallback.MergeMode = true;
+        fallback.OversampleH = fallback.OversampleV = 1;
+        for (const auto* font : {"C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/msyh.ttc",
+                                 "C:/Windows/Fonts/YuGothM.ttc", "C:/Windows/Fonts/malgun.ttf"})
+            if (first_existing({font})) io.Fonts->AddFontFromFileTTF(font, size, &fallback, ranges.Data);
+#endif
+    };
     if (sans_reg) {
         fonts.regular = io.Fonts->AddFontFromFileTTF(sans_reg, base_px, &cfg);
+        merge_paths(base_px);
         fonts.bold = io.Fonts->AddFontFromFileTTF(sans_bold ? sans_bold : sans_reg, base_px, &cfg);
+        merge_paths(base_px);
         fonts.title = io.Fonts->AddFontFromFileTTF(sans_bold ? sans_bold : sans_reg, title_px, &cfg);
     } else {
         fonts.regular = io.Fonts->AddFontDefault();
@@ -276,6 +306,7 @@ kr::GuiFonts load_system_fonts(float scale) {
     }
     if (mono_reg) {
         fonts.mono = io.Fonts->AddFontFromFileTTF(mono_reg, mono_px, &cfg);
+        merge_paths(mono_px);
     } else {
         fonts.mono = fonts.regular;
     }
@@ -369,17 +400,17 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         app.set_show_advanced(true);
         app.set_modified_only(false);
         if (!args.demo_board.empty()) {
-            const std::string ext = fs::path(args.demo_board).extension().string();
-            const fs::path out_dir = fs::path(task.output_path).parent_path();
+            const std::string ext = kr::gui_path_text(kr::gui_path(args.demo_board).extension());
+            const fs::path out_dir = kr::gui_path(task.output_path).parent_path();
             if (ext == ".kicad_pcb" || ext == ".hr") {
                 st.set_string("pcb_in", args.demo_board);
                 st.set_bool("audit_board", true);
-                st.set_string("audit_json", (out_dir / "gui_demo_audit.json").string());
-                st.set_string("report_html", (out_dir / "gui_demo_audit.html").string());
+                st.set_string("audit_json", kr::gui_path_text(out_dir / "gui_demo_audit.json"));
+                st.set_string("report_html", kr::gui_path_text(out_dir / "gui_demo_audit.html"));
                 app.set_category(kr::GuiCategory::AuditsSignoff);
             } else {
                 st.set_string("input", args.demo_board);
-                st.set_string("output", (out_dir / "gui_demo_out.ses").string());
+                st.set_string("output", kr::gui_path_text(out_dir / "gui_demo_out.ses"));
                 st.set_bool("verbose", true);
                 app.set_category(kr::GuiCategory::QuickStart);
             }
@@ -575,13 +606,29 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     RECT wr{0, 0, args.width, args.height};
     AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
-    const int win_w = wr.right - wr.left;
-    const int win_h = wr.bottom - wr.top;
+    int win_w = wr.right - wr.left;
+    int win_h = wr.bottom - wr.top;
+    int x = CW_USEDEFAULT, y = CW_USEDEFAULT;
+    if (!args.automated_mode() && !args.explicit_size) {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        if (GetMonitorInfoW(monitor, &info)) {
+            const float scale = ImGui_ImplWin32_GetDpiScaleForMonitor(monitor);
+            const auto& work = info.rcWork;
+            win_w = std::min<int>(work.right - work.left, static_cast<int>(win_w * scale));
+            win_h = std::min<int>(work.bottom - work.top, static_cast<int>(win_h * scale));
+            x = work.left + (work.right - work.left - win_w) / 2;
+            y = work.top + (work.bottom - work.top - win_h) / 2;
+        }
+    }
     const std::wstring title = L"HyperRoute Desktop GUI";
 
     HWND hwnd = CreateWindowExW(
         0, wc.lpszClassName, title.c_str(), WS_OVERLAPPEDWINDOW,
-        CW_USEDEFAULT, CW_USEDEFAULT, win_w, win_h,
+        x, y, win_w, win_h,
         nullptr, nullptr, wc.hInstance, nullptr);
     if (!hwnd) {
         if (icon_big) DestroyIcon(icon_big);
@@ -627,7 +674,8 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         : std::clamp(ImGui_ImplWin32_GetDpiScaleForHwnd(hwnd), 1.0f, 2.5f);
     app.set_dpi_scale(dpi_scale);
     float loaded_font_scale = dpi_scale * app.ui_zoom();
-    app.set_fonts(load_system_fonts(loaded_font_scale));
+    std::string font_paths = args.demo_board + app.font_paths();
+    app.set_fonts(load_system_fonts(loaded_font_scale, font_paths));
 
     auto captures = build_capture_queue(args);
     std::size_t capture_idx = 0;
@@ -654,9 +702,11 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         drain_pending_zoom_wheel(app);
 
         const float target_font_scale = dpi_scale * app.ui_zoom();
-        if (std::fabs(target_font_scale - loaded_font_scale) > 0.001f) {
+        const auto next_paths = args.demo_board + app.font_paths();
+        if (std::fabs(target_font_scale - loaded_font_scale) > 0.001f || next_paths != font_paths) {
+            font_paths = next_paths;
             ImGui_ImplDX11_InvalidateDeviceObjects();
-            const kr::GuiFonts rebuilt = load_system_fonts(target_font_scale);
+            const kr::GuiFonts rebuilt = load_system_fonts(target_font_scale, font_paths);
             loaded_font_scale = target_font_scale;
             app.set_fonts(rebuilt);
         }
@@ -971,6 +1021,19 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    const std::unique_ptr<wchar_t*[], decltype(&LocalFree)> wide(
+        CommandLineToArgvW(GetCommandLineW(), &argc), &LocalFree);
+    if (!wide || !std::setlocale(LC_CTYPE, ".UTF8")) {
+        std::cerr << "Cannot read Windows arguments as UTF-8.\n";
+        return 64;
+    }
+    std::vector<std::string> utf8;
+    for (int i = 0; i < argc; ++i) utf8.push_back(kr::gui_path_text(wide[i]));
+    std::vector<char*> pointers;
+    for (auto& arg : utf8) pointers.push_back(arg.data());
+    argv = pointers.data();
+#endif
     GuiLaunchArgs args;
     if (!parse_gui_launch_args(argc, argv, args)) return 64;
     if (args.print_help) {

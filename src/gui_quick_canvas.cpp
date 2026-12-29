@@ -36,11 +36,11 @@ float q_btn_w(const char* label, float min_w = 0.0f) {
 }
 
 bool q_is_native_pcb(const std::string& path) {
-    std::string ext = fs::path(path).extension().string();
+    std::string ext = gui_path_text(gui_path(path).extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) {
         return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch);
     });
-    return ext == ".hr" || ext == ".kicad_pcb";
+    return ext == ".dsn" || ext == ".hr" || ext == ".kicad_pcb";
 }
 
 bool q_zoom_mod_held(const ImGuiIO& io) {
@@ -165,6 +165,20 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     for (int lyr = num_layers - 1; lyr >= 0; --lyr) {
         if (!filter.is_copper_visible(lyr)) continue;
         const ImU32 col = q_layer_u32(gui_copper_layer_color(scene.copper_layers[static_cast<std::size_t>(lyr)], lyr));
+        if (filter.show_pours) {
+            const auto project = [&](GuiVec2 point) {
+                const auto p = qstate.cam2d.world_to_screen(point.x, point.y, cv_x, cv_y, cv_w, cv_h);
+                return ImVec2(p.x, p.y);
+            };
+            // The triangles share edges. Antialiasing each edge separately leaves seams.
+            const auto flags = dl->Flags;
+            dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+            for (const auto& tri : scene.pours)
+                if (tri.layer == lyr)
+                    dl->AddTriangleFilled(project(tri.a), project(tri.b), project(tri.c),
+                                          (col & ~IM_COL32_A_MASK) | (90u << IM_COL32_A_SHIFT));
+            dl->Flags = flags;
+        }
         for (const auto& tr : scene.tracks) {
             if (tr.layer_idx != lyr) continue;
             const GuiVec2 a = qstate.cam2d.world_to_screen(tr.x1, tr.y1, cv_x, cv_y, cv_w, cv_h);
@@ -529,8 +543,8 @@ void gui_render_quick_start_body(
             ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
 
             for (std::size_t i = 0; i < recent_pcbs.size(); ++i) {
-                const fs::path rp(recent_pcbs[i]);
-                const std::string lbl = rp.filename().string() + "##RecentBoard_" + std::to_string(i);
+                const auto rp = gui_path(recent_pcbs[i]);
+                const std::string lbl = gui_path_text(rp.filename()) + "##RecentBoard_" + std::to_string(i);
                 ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.card_elevated_bg));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.button_hover_bg));
                 ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.border_subtle));
@@ -567,33 +581,6 @@ void gui_render_quick_start_body(
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(2);
-    } else if (qstate.split_mode == GuiQuickSplitMode::Xray &&
-               (avail_w < 780 * s || avail_h < 365 * s)) {
-        // Keep the camera in reach even with large UI fonts.
-        ImGui::SetNextItemWidth(q_btn_w("X-Ray") + ImGui::GetFrameHeight());
-        if (ImGui::BeginCombo("##XrayView", "X-Ray")) {
-            if (ImGui::Selectable("2D + 3D")) qstate.split_mode = GuiQuickSplitMode::Split2D3D;
-            if (ImGui::Selectable("2D Only")) qstate.split_mode = GuiQuickSplitMode::Only2D;
-            if (ImGui::Selectable("3D Only")) qstate.split_mode = GuiQuickSplitMode::Only3D;
-            if (ImGui::Selectable("Layers")) {
-                qstate.split_mode = GuiQuickSplitMode::Layers;
-                qstate.layer_grid.needs_fit = true;
-            }
-            if (ImGui::Selectable("All Options") && cb.on_switch_all_options) cb.on_switch_all_options();
-            if (ImGui::Selectable("Open Another...") && cb.on_pick_board) cb.on_pick_board();
-            qstate.needs_fit = true;
-            ImGui::EndCombo();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Controls")) ImGui::OpenPopup("##XrayTools");
-        ImGui::SameLine();
-        if (ImGui::Button("Fit")) qstate.xray.view.needs_fit = true;
-        ImGui::SetNextWindowSizeConstraints({avail_w, 0}, {avail_w, ImGui::GetIO().DisplaySize.y * 0.9f});
-        if (ImGui::BeginPopup("##XrayTools")) {
-            qstate.xray.controls(s);
-            ImGui::EndPopup();
-        }
-        qstate.xray.draw(avail_w, ImGui::GetContentRegionAvail().y);
     } else {
         // Loaded board workspace: compact board bar + layer bar + 2D/3D split canvases + optional run status strip
         const float gap_sm = std::round(6.0f * s);
@@ -605,7 +592,8 @@ void gui_render_quick_start_body(
         ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.border_default));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(14.0f * s), std::round(10.0f * s)));
         const bool compact = avail_w < 780 * s || avail_h < 365 * s;
-        const float bar_h = compact ? 2 * ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y + 20 * s : 0;
+        const float rows = qstate.expanded ? 5.0f : 2.0f;
+        const float bar_h = compact ? std::min(avail_h * 0.55f, rows * ImGui::GetFrameHeightWithSpacing() + 20*s) : 0;
         ImGui::BeginChild("##QuickBoardBar", ImVec2(avail_w, bar_h),
                           compact ? ImGuiChildFlags_Border : ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY);
 
@@ -621,7 +609,36 @@ void gui_render_quick_start_body(
         if (fonts.bold) ImGui::PushFont(fonts.bold);
         ImGui::TextColored(q_imvec4(tokens.text_primary), "%s", scene.file_name.c_str());
         if (fonts.bold) ImGui::PopFont();
-
+        const bool running = (run_snap.status == GuiRunStatus::Running);
+        const char* route_lbl = running ? "Stop Routing" : "Route Board";
+        if (fonts.bold) ImGui::PushFont(fonts.bold);
+        const float w_route = q_btn_w(route_lbl) + std::round(8.0f * s);
+        if (fonts.bold) ImGui::PopFont();
+        flow_item(w_route, gap_md);
+        if (running) {
+            ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.status_error_fg));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.status_error_border));
+            ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(tokens.text_on_accent));
+            ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.status_error_border));
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            if (ImGui::Button(route_lbl, ImVec2(w_route, 0.0f)) && cb.on_stop_run) cb.on_stop_run();
+            if (fonts.bold) ImGui::PopFont();
+            ImGui::PopStyleColor(4);
+        } else {
+            ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.accent_primary));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.accent_primary_hover));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, q_imvec4(tokens.accent_primary_active));
+            ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(tokens.text_on_accent));
+            ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.accent_primary));
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            if (ImGui::Button(route_lbl, ImVec2(w_route, 0.0f)) && cb.on_route_board) cb.on_route_board();
+            if (fonts.bold) ImGui::PopFont();
+            ImGui::PopStyleColor(5);
+        }
+        if (compact) {
+            flow_item(q_btn_w("Stats / Layers"), gap_sm);
+            if (ImGui::Button(qstate.expanded ? "Collapse" : "Stats / Layers")) qstate.expanded = !qstate.expanded;
+        }
         const float w_open = q_btn_w("Open Another...");
         flow_item(w_open, gap_md);
         if (ImGui::Button("Open Another...", ImVec2(w_open, 0.0f)) && cb.on_pick_board) {
@@ -678,34 +695,7 @@ void gui_render_quick_start_body(
             }
         }
 
-        const bool running = (run_snap.status == GuiRunStatus::Running);
-        const char* route_lbl = running ? "Stop Routing" : "Route Board";
-        if (fonts.bold) ImGui::PushFont(fonts.bold);
-        const float w_route = q_btn_w(route_lbl) + std::round(8.0f * s);
-        if (fonts.bold) ImGui::PopFont();
-        flow_item(w_route, gap_md);
-        if (running) {
-            ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.status_error_fg));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.status_error_border));
-            ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(tokens.text_on_accent));
-            ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.status_error_border));
-            if (fonts.bold) ImGui::PushFont(fonts.bold);
-            if (ImGui::Button(route_lbl, ImVec2(w_route, 0.0f)) && cb.on_stop_run) cb.on_stop_run();
-            if (fonts.bold) ImGui::PopFont();
-            ImGui::PopStyleColor(4);
-        } else {
-            ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.accent_primary));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.accent_primary_hover));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, q_imvec4(tokens.accent_primary_active));
-            ImGui::PushStyleColor(ImGuiCol_Text, q_imvec4(tokens.text_on_accent));
-            ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.accent_primary));
-            if (fonts.bold) ImGui::PushFont(fonts.bold);
-            if (ImGui::Button(route_lbl, ImVec2(w_route, 0.0f)) && cb.on_route_board) cb.on_route_board();
-            if (fonts.bold) ImGui::PopFont();
-            ImGui::PopStyleColor(5);
-        }
-
-        ImGui::BeginDisabled(scene.file_path.ends_with(".dsn"));
+        ImGui::BeginDisabled(gui_is_dsn(scene.file_path));
         const char* webgl_lbl = run_snap.live_viewer_url.empty() ? "Open WebGL 3D" : "Open Live URL";
         const float w_webgl = q_btn_w(webgl_lbl);
         flow_item(w_webgl, gap_sm);
@@ -779,6 +769,7 @@ void gui_render_quick_start_body(
             };
             toggle_chip("Pads##QuickChip", qstate.filter.show_pads);
             toggle_chip("Vias##QuickChip", qstate.filter.show_vias);
+            if (!scene.pours.empty()) toggle_chip("Pours##QuickChip", qstate.filter.show_pours);
             toggle_chip("Parts##QuickChip", qstate.filter.show_parts);
             toggle_chip("Refs##QuickChip", qstate.filter.show_refs);
             ImGui::PopStyleVar();
@@ -798,12 +789,12 @@ void gui_render_quick_start_body(
 
         ImGui::Dummy(ImVec2(0, std::round(10.0f * s)));
 
-        const bool show_run_strip = (run_snap.status != GuiRunStatus::Idle);
-        const float strip_h = show_run_strip
-            ? (std::max(std::round(42.0f * s), ImGui::GetFrameHeight() + std::round(18.0f * s)))
-            : 0.0f;
+        const bool show_run_strip = run_snap.status != GuiRunStatus::Idle && run_snap.route_input == scene.file_path;
+        const bool routed = show_run_strip && !run_snap.published_output.empty();
+        const float strip_h = show_run_strip ? ImGui::GetFrameHeight() + 20*s +
+            (routed ? ImGui::GetFrameHeightWithSpacing() : 0) : 0;
         const float strip_gap = show_run_strip ? std::round(10.0f * s) : 0.0f;
-        const float min_canvas_h = compact ? 270.0f : std::round(220.0f * std::min(s, 1.5f));
+        const float min_canvas_h = compact ? 100.0f : std::round(180.0f * std::min(s, 1.5f));
         const float canvas_h = std::max(min_canvas_h,
                                         ImGui::GetContentRegionAvail().y - strip_h - strip_gap);
 
@@ -880,6 +871,22 @@ void gui_render_quick_start_body(
             ImGui::SameLine(log_x - ImGui::GetWindowPos().x);
             if (ImGui::Button("View Full Log", ImVec2(w_log, 0.0f)) && cb.on_switch_all_options) {
                 cb.on_switch_all_options();
+            }
+            if (routed) {
+                const auto& output = run_snap.published_output;
+                if (ImGui::Button("View Routed Board")) {
+                    qstate.preview_error.clear();
+                    if (gui_is_dsn(scene.file_path)) {
+                        if (gui_preview_session(qstate.scene, output, qstate.preview_error)) {
+                            qstate.split_mode = GuiQuickSplitMode::Split2D3D;
+                            qstate.needs_fit = true;
+                        }
+                    } else if (cb.on_open_board_path) cb.on_open_board_path(output);
+                }
+                ImGui::SameLine();
+                const auto& message = qstate.preview_error.empty() ? output : qstate.preview_error;
+                ImGui::TextUnformatted(message.c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", message.c_str());
             }
             ImGui::EndChild();
             ImGui::PopStyleVar();

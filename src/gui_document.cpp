@@ -4,6 +4,7 @@
 #include "kr/gui_schematic_view.hpp"
 
 #include "file_set.hpp"
+#include "gui_runner.hpp"
 #include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/hr_format.hpp"
@@ -39,14 +40,14 @@ fs::path board_path(const fs::path& path) {
 std::optional<std::string> read_file(const fs::path& path) {
     const auto status = fs::symlink_status(path);
     if (!fs::exists(status)) return std::nullopt;
-    if (!fs::is_regular_file(status)) throw std::runtime_error("Expected a regular file at " + path.string());
+    if (!fs::is_regular_file(status)) throw std::runtime_error("Expected a regular file at " + gui_path_text(path));
     std::ifstream in(path, std::ios::binary);
     const auto size = fs::file_size(path);
     if (path.extension() == ".hr" && size > HrReadLimits{}.file_bytes) throw HrError("hr.size: file too large");
     std::string bytes(size, '\0');
     if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())) ||
         in.peek() != std::char_traits<char>::eof() || in.bad()) {
-        throw std::runtime_error("Cannot read " + path.string());
+        throw std::runtime_error("Cannot read " + gui_path_text(path));
     }
     return bytes;
 }
@@ -99,7 +100,7 @@ struct Target {
     void check() const {
         const auto bytes = read_file(path);
         if (before ? !bytes || *bytes != *before : bytes.has_value()) {
-            throw std::runtime_error("The file changed outside the document or already exists. " + path.string());
+            throw std::runtime_error("The file changed outside the document or already exists. " + gui_path_text(path));
         }
     }
 
@@ -205,7 +206,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
             if (scratch.empty()) {
                 auto path = file.path;
                 path += ".save";
-                if (!fs::create_directory(path)) throw std::runtime_error("Check the save directory " + path.string());
+                if (!fs::create_directory(path)) throw std::runtime_error("Check the save directory " + gui_path_text(path));
                 scratch = std::move(path);
 #ifndef _WIN32
                 fs::permissions(scratch, fs::perms::owner_all);
@@ -222,7 +223,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
                 std::ofstream out(file.replacement, std::ios::binary);
                 out.write(file.after->data(), static_cast<std::streamsize>(file.after->size()));
                 out.close();
-                if (!out) throw std::runtime_error("Cannot write " + file.replacement.string());
+                if (!out) throw std::runtime_error("Cannot write " + gui_path_text(file.replacement));
             }
         }
         for (auto& file : files) {
@@ -233,7 +234,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
                 const auto perms = fs::status(file.path).permissions();
                 constexpr auto writable = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
                 if ((perms & writable) == fs::perms::none) {
-                    throw std::runtime_error("The file is read-only. " + file.path.string());
+                    throw std::runtime_error("The file is read-only. " + gui_path_text(file.path));
                 }
                 if (!try_link(link_file, file.path, file.backup)) {
                     fs::copy_file(file.path, file.backup, fs::copy_options::overwrite_existing);
@@ -257,10 +258,10 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
             std::error_code ec;
             if (it->before) fs::rename(it->backup, it->path, ec);
             else fs::remove(it->path, ec);
-            if (ec) failures += " " + it->path.string() + " " + ec.message();
+            if (ec) failures += " " + gui_path_text(it->path) + " " + ec.message();
         }
         if (!failures.empty()) {
-            for (const auto& [parent, scratch] : directories) failures += " Check " + scratch.string();
+            for (const auto& [parent, scratch] : directories) failures += " Check " + gui_path_text(scratch);
             throw std::runtime_error(std::string(error.what()) + " Restore failed." + failures);
         }
         clean();
@@ -292,7 +293,7 @@ void detail::publish_files(std::span<const FileUpdate> files, const std::functio
 void GuiDocument::open(const fs::path& board) {
     auto path = board_path(board);
     auto bytes = read_file(path);
-    if (!bytes) throw std::runtime_error("Cannot find " + path.string());
+    if (!bytes) throw std::runtime_error("Cannot find " + gui_path_text(path));
     std::string binary;
     if (path.extension() == ".hr") {
         binary = std::move(*bytes);

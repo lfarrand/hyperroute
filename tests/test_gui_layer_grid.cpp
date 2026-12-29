@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "kr/gui_layer_grid.hpp"
+#include "kr/gui_quick_view.hpp"
 
 namespace fs = std::filesystem;
 
@@ -167,6 +168,18 @@ TEST_CASE("Multi-layer copper stackup order for 2, 4, 6, and 8 layers", "[gui_la
         REQUIRE(kr::gui_load_layer_grid_text(build_8layer_reference_pcb(), "eight.kicad_pcb", sc, err));
         REQUIRE(sc.loaded);
         REQUIRE(sc.layers.size() == 8);
+        kr::GuiQuickBoardScene quick;
+        REQUIRE(kr::gui_load_quick_board_text(build_8layer_reference_pcb(), "eight.kicad_pcb", quick, err));
+        REQUIRE_FALSE(quick.pours.empty());
+        kr::GuiLayerFilter filter;
+        kr::GuiCamera3D camera;
+        camera.fit(quick, kr::GuiCamera3DPreset::Iso, 800, 600);
+        const auto count = [&] {
+            return kr::gui_build_3d_scene_items(quick, filter, camera, 0, 0, 800, 600).size();
+        };
+        const auto visible = count();
+        filter.show_pours = false;
+        CHECK(count() < visible);
         const std::vector<std::string> expected_names = {
             "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"
         };
