@@ -148,6 +148,7 @@ add_library(kr_core STATIC
   src/assembly_variant.cpp
   src/variant_cost.cpp
   src/pick_and_place_audit.cpp
+  src/nozzle_pickup_audit.cpp
   src/passive_entry_audit.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp

@@ -186,6 +186,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
 | `assembly_checklist` | `tools/assembly_checklist.py` checks the board hash against the assembly audit (item 489). It joins fitted parts to the geometry from `tools/visual_report.py` by UUID and instance path. The exporter embeds both sides in `tools/assembly_checklist.html`. Each browser record and JSON backup identifies the design, variant and physical copy. Each mark identifies the part, its position, side, angle and pads. |
 | `pick_and_place_audit` | Item 200 uses `include/kr/pick_and_place_audit.hpp` and `src/pick_and_place_audit.cpp` to compare the KiCad CSV with the selected assembly. Both assembly checks use `src/assembly_csv.hpp`. The position check reads the original decimal tokens at the footprint anchor. Integer arithmetic keeps the half-digit limit exact in both units. Each mismatch links to the item 170 witness for the footprint when the reference is unique. |
+| `nozzle_pickup_audit` | Item 596 uses `include/kr/nozzle_pickup_audit.hpp` and `src/nozzle_pickup_audit.cpp`. The position reader shares the displacement from the anchor through `src/position_samples.hpp`. The separate contact report checks the entire nozzle disk against the local package profile. |
 | `open_pin_audit` | Item 379 uses `include/kr/open_pin_audit.hpp` and `src/open_pin_audit.cpp` to find each pin of a fitted part that has no other pin on its net. It groups the pads of one footprint by number and reads the pin type that KiCad saves in the board. It lists typed pads without numbers separately. With an assembly list, it uses only the fitted parts for the check and the connections. An open input is a finding, an open pin that can drive is a note, and a board without pin types gives `not_run`. The result does not change the verdict. |
 | `panel` | Item 268. `include/kr/panel.hpp` and `src/panel.cpp` use one panel profile for the placer, the router and the board audit. The profile gives a separate area for parts and copper at each score line, tab or cutting disc line (item 334). The two engines use Y up. The audit uses the KiCad board frame with Y down. |
 | `tools/panel_build.py` | Item 487. The separate panel tool uses the parser in `kicad_noswig.py`. It checks the cut envelope in nanometers and translates each circuit in the KiCad frame. It replaces the source outlines with one panel outline. It reverses each translation and identity change on the panel text. It compares all circuit fields and checks temporary copies with KiCad before export. |
@@ -1114,6 +1115,49 @@ rail or bulk output capacitor when no shunt capacitor to ground is present on th
 switch node. IC-to-IC `PHASE` logic control inputs without power inductors, power
 semiconductors, capacitors, load connectors, or switch pin functions classify as
 `control_or_enable` rather than `switching_node`.
+
+## Nozzle contact at the pickup point (item 596)
+
+Call `audit_nozzle_pickup()` with the board, the selected assembly, the position CSV
+and its seven-field profile from item 200, and a local JSON object. Use the full
+package name from the variant as the key. This synthetic example describes a
+connector with one flat area and a hole. Use integer micrometres for all dimensions.
+The absolute value of each dimension must be at most 100 000 000 micrometres.
+
+```json
+{
+  "Lib:Plug": {
+    "flat_um": {"rect": [1000, -600, 2000, 600]},
+    "excluded_um": [{"circle": [1850, 0, 100]}],
+    "radius_um": 300,
+    "tolerance_um": 100,
+    "machine_offset_um": [1500, 0]
+  }
+}
+```
+
+Use `rect` for [left, top, right, bottom] or `circle` for [X, Y, radius].
+Measure from the footprint anchor on the unflipped package with Y down.
+Include all holes, voids, raised features and uneven surfaces in `excluded_um`.
+Use an empty array if the surface has no exclusions. Set the offset to [0, 0]
+if the machine applies no correction. Use a positive nozzle radius and a
+nonnegative radial placement tolerance.
+
+The offset uses the position file axes, even for inch exports. The check adds
+the offset once. It converts the CSV displacement and offset to board axes
+with the declared bottom X convention. It then reverses the footprint rotation
+and the local Y flip on the back. A position mismatch in X or Y can therefore
+give a valid contact. A missing row, duplicate, wrong side, wrong package,
+rotation outside the export precision or incomplete profile gives `unassessed`.
+The check skips DNP parts and parts outside the export selection.
+
+Read `format_nozzle_pickup_json()` for the source row, local pickup point and
+limiting boundary. Row 0 means there is no source row. Exclusions start at 1.
+The signed margin is the least clearance to the flat area boundary and each
+exclusion, less the nozzle radius and tolerance. Zero permits contact.
+In the example, pickup at [1500, 0] gives 350 - 100 - 300 - 100 = -150 micrometres.
+The pad center is the mean of the local pad positions. It has no effect on the result.
+The check leaves the board and the position and vertical access reports unchanged.
 
 ## Assembly placement audit (item 124)
 

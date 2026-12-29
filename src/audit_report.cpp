@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/audit_report.hpp"
 #include "kr/layout_checks.hpp"
+#include "kr/nozzle_pickup_audit.hpp"
 #include "kr/version.hpp"
 
 #include <algorithm>
@@ -2259,6 +2260,39 @@ std::string format_assembly_variant_json(const AssemblyVariantReport& report) {
         o << "{\"code\":" << json_escape(assembly_issue_code_name(f.issue))
           << ",\"object_id\":" << json_escape(f.object_id) << ",\"reference\":" << json_escape(f.reference)
           << ",\"row\":" << f.row << ",\"message\":" << json_escape(f.message) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
+std::string format_nozzle_pickup_json(const NozzlePickupReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(17) << "{\"status\":" << json_escape(report.status)
+      << ",\"reason\":" << json_escape(report.reason)
+      << ",\"variant\":" << json_escape(report.variant)
+      << ",\"position_profile\":" << json_escape(report.position_profile)
+      << ",\"csv_sha256\":" << json_escape(report.csv_sha256)
+      << ",\"profiles_sha256\":" << json_escape(report.profiles_sha256) << ",\"findings\":[";
+    auto point = [&](const std::optional<Vec2>& p) {
+        if (p) o << '[' << p->x << ',' << p->y << ']';
+        else o << "null";
+    };
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"reference\":" << json_escape(f.reference) << ",\"object_id\":" << json_escape(f.object_id)
+          << ",\"package\":" << json_escape(f.package) << ",\"row\":" << f.row
+          << ",\"status\":" << json_escape(f.status) << ",\"reason\":" << json_escape(f.reason)
+          << ",\"pickup_um\":";
+        point(f.pickup_um);
+        o << ",\"pad_center_um\":";
+        point(f.pad_center_um);
+        o << ",\"margin_um\":";
+        if (f.margin_um) o << *f.margin_um;
+        else o << "null";
+        o << '}';
     }
     o << "]}";
     return o.str();

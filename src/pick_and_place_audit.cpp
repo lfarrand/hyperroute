@@ -3,6 +3,7 @@
 #include "kr/pick_and_place_audit.hpp"
 
 #include "assembly_csv.hpp"
+#include "position_samples.hpp"
 #include "kr/board_input.hpp"
 #include "kr/finding_witness.hpp"
 
@@ -109,6 +110,11 @@ std::string exclusion(const AssemblyPart& p, const KiCadSExpr& node, const Profi
 
 PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVariantReport& assembly,
                                         const PickAndPlaceOptions& options) {
+    return detail::check_positions(pcb, assembly, options, nullptr);
+}
+
+PickAndPlaceReport detail::check_positions(const KiCadPcb& pcb, const AssemblyVariantReport& assembly,
+                                            const PickAndPlaceOptions& options, PositionSamples* samples) {
     PickAndPlaceReport result;
     result.profile = options.profile;
     result.csv_sha256 = input_sha256(options.csv);
@@ -186,7 +192,10 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         if (ref.empty() || (entry.part->layer != "F.Cu" && entry.part->layer != "B.Cu")) {
             add(Issue::Unassessed, entry.part, ref, 0, "Missing board reference or side");
             entry = {};
-        } else ++result.expected;
+        } else {
+            ++result.expected;
+            if (samples && !entry.part->dnp) (*samples)[ref].part = entry.part;
+        }
     }
     std::set<std::string> seen;
     bool complete = true;
@@ -219,6 +228,11 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         if (package.empty()) fault(Issue::Unassessed, "Missing board package");
         else if (row[2] != package) fault(Issue::Package, "Expected " + package + ", got " + row[2]);
         const bool back = part->layer == "B.Cu";
+        auto* sample = samples && !part->dnp ? &samples->at(ref) : nullptr;
+        if (sample) {
+            sample->row = i + 1;
+            sample->negate_x = back && profile->negate;
+        }
         const std::string side = back ? "bottom" : "top";
         if (row[6] != side) fault(Issue::Side, "Expected " + side + ", got " + row[6]);
 
@@ -244,6 +258,10 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
                 delta %= turn;
                 if (delta > turn / 2) delta -= turn;
                 if (delta < -turn / 2) delta += turn;
+            }
+            if (sample && !rotation) {
+                auto& axis = issue == Issue::X ? sample->displacement_um.x : sample->displacement_um.y;
+                axis = static_cast<double>(delta) / 1e7;
             }
             const auto limit = scale * printed->step / 2;
             if (delta < -limit || delta > limit)
