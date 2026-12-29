@@ -2759,6 +2759,65 @@ sources and adds XSPICE threshold monitors. This independently checks the
 analog response to the recorded switching sequence. The native loop owns
 the feedback decisions. The library launches no external process.
 
+## Compare physics and audit reports across revisions (item 729)
+
+`PhysicsRevisionDiffEngine::compare` in `include/kr/physics_revision_diff.hpp` and
+`src/physics_revision_diff.cpp` takes two JSON strings, the SHA-256 of the displayed
+board and an optional pickup resolution floor in mV (default zero). The caller
+computes the hashes from board bytes. The engine validates their format and
+compares all 64 hex digits. It keeps the baseline and candidate results intact
+when the display changes. A different displayed hash, failed candidate extraction
+or failed candidate physics row sets `displayed_board_needs_extraction`.
+
+Each input is a versioned snapshot. Use the same reviewed net, conductor, load
+and finding identifiers on both sides. For example, a producer can supply
+
+```json
+{
+  "schema_version": 1,
+  "board_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "settings": {
+    "frequency_MHz": 100, "edge_time_ns": 1, "delay_ns": 0.2,
+    "stimulus_V": 3.3, "ambient_C": 25, "model": "field", "extraction_scope": "board"
+  },
+  "pairs": [
+    {"aggressor_net": "TX", "victim_net": "RX", "ref_conductor": "GND",
+     "C_fF": 70, "L_nH": 2, "pickup_mV": 19.02}
+  ],
+  "load_cases": [
+    {"name": "stress", "net": "VDD", "T_peak_C": 90, "joule_W": 2.5, "ir_mV": 150}
+  ],
+  "findings": [
+    {"id": "clearance", "part": "U1", "net": "VDD", "severity": "warning"}
+  ]
+}
+```
+
+A row's `settings` override individual report settings. Pairs require frequency
+(Hz, kHz, MHz or GHz), edge or rise time and delay (ns or ps), stimulus (V, mV
+or uV) and extraction scope. Load cases require ambient temperature and scope.
+The engine compares every supplied setting, including the model. A difference
+on either side yields `INCOMPARABLE_SETTINGS` with the differing keys and no
+deltas or ratio. Use `ok: false` on a failed report or row. A missing section
+leaves its items unassessed. An empty array explicitly reports no items.
+Duplicate identities, unknown fields, ambiguous units and malformed data raise
+`std::invalid_argument`.
+
+Match pairs by directed endpoints and reference. Use fF or pF for C, nH or uH
+for L, uV, mV or V for pickup and IR drop, and mW or W for Joule loss. Supply
+nonnegative magnitudes. Load and audit keys include any supplied net and part.
+Finding severity increases from `pass` through `info`, `warning`, `error` and
+`critical`. Use `unassessed` or `incomparable` for checks without a comparable
+verdict. A removed finding alone cannot establish a pass.
+
+The returned `PhysicsRevisionDiff` exports `json()`, `text()` and offline `html()`.
+Deltas subtract baseline from candidate. Any increase in a measured magnitude,
+peak temperature or severity puts that item first with the other regressions.
+Partial measurements retain common deltas but cannot earn an improvement.
+The pickup ratio divides baseline by candidate. A zero or sub-floor candidate
+gives a null ratio and `below_resolution_floor`. The HTML links each net and
+part to its index of affected rows. See `tests/test_physics_revision_diff.cpp`.
+
 ## Compare two transient runs (item 635)
 
 Use `simulate_transient_record` in `include/kr/spice_sim.hpp` to keep all samples
