@@ -1,0 +1,36 @@
+Discover BRAND-NEW, high-authority, PUBLIC-DOMAIN and PERMISSIVELY LICENSED engineering handbooks, technical standards, RF/EMC/reliability guides, and open-license electrical engineering textbooks/worked problem sets suitable for commercial AI training (Tier 1 retrieval + Tier 3 multi-hop circuit/layout/SI/EMC/thermal/DFM reasoning & analytical verification) as of 29 December 2026.
+
+STRICT LICENSING FILTER:
+Only approve documents/corpora that are legally clear for commercial training and commercial redistribution of trained model weights:
+- US Federal Government Public Domain works prepared by US federal employees as part of official duties (17 U.S.C. section 105: NASA, NIST, DoD/MIL-HDBK/MIL-STD, FCC, FAA, DOE national lab works explicitly marked public domain or unlimited distribution with no contractor copyright claim!),
+- CC0-1.0 / 0BSD / MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / CC-BY-4.0.
+CRITICAL LICENSING TRAPS TO CHECK AND QUARANTINE:
+- Many NASA NTRS / DOE OSTI / DTIC documents are contractor-authored or IEEE-copyrighted reprints ("Copyright © IEEE" or university copyright — NOT US Gov public domain!). Verify authorship/rights notice!
+- MIT OpenCourseWare (OCW) is CC-BY-NC-SA-4.0 (Non-Commercial + Share-Alike) -> MUST BE QUARANTINED!
+- LibreTexts books vary wildly: James Fiore's books and Michael Steer's Microwave and RF Design are often CC-BY-NC-SA -> CHECK EACH BOOK'S EXACT LICENSE and quarantine NC/SA books!
+- All About Circuits (Tony Kuphaldt) uses Design Science License (copyleft) -> QUARANTINE!
+- Wikibooks / Wikipedia are CC-BY-SA -> QUARANTINE!
+- Commercial standards (IPC-2221, IPC-2152, IEC 62368, CISPR 32, IEEE Std) are copyrighted -> EXCLUDE!
+
+MANDATORY DEDUPLICATION:
+Exclude: azonenberg/pcb-checklist, badboyrio/pcb-design-review-checklist, Jakob Kastelic embd.cc checklist, nicschn93/MLC4P, commercial semiconductor vendor app notes (TI, ADI, ST, Infineon, NXP, Microchip, Renesas, onsemi, MPS, Wurth), and all Round 1/2 GitHub repos.
+
+TARGET CORPORA (discover 30+ concrete, live-verifiable documents/collections with exact URLs/IDs):
+1. NASA Public-Domain Avionics, PCB, Thermal, EEE Derating & EMC Handbooks (NTRS / standards.nasa.gov / nepp.nasa.gov):
+   - Exact NASA Technical Standards, Handbooks, and Technical Memoranda authored by NASA civil servants with verified public-domain / unlimited-release status (e.g., NASA-STD-8739.1 / 8739.6 workmanship, NASA-HDBK-4001 / 4002B charging/ESD, NASA-STD-4003 / 4005, EEE-INST-002 parts selection/screening/derating, Goddard/MSFC/JPL PCB design, thermal analysis, spacecraft EMC, and tin-whisker / high-voltage / space-charge / power-electronics guidelines). Verify exact NTRS ID or standards.nasa.gov URL and check for contractor copyright caveats!
+2. US DoD Public-Domain Reliability, EMC, Grounding & Power-Supply Design Handbooks (ASSIST / QuickSearch / EverySpec):
+   - Exact Distribution Statement A ("Approved for public release; distribution is unlimited") US Government handbooks (e.g., MIL-HDBK-217F Notice 2 reliability prediction, MIL-HDBK-338B electronic reliability design handbook, MIL-HDBK-419A grounding/bonding/shielding, MIL-HDBK-241B design guide for EMI reduction in power supplies, MIL-HDBK-235/237/253/454, MIL-STD-461G test methods, MIL-HDBK-251 thermal design). Provide official ASSIST / DTIC / archive URLs and verify public-domain status.
+3. NIST RF, EMC, Metrology & High-Speed Interconnect Technical Notes / Special Publications (nvlpubs.nist.gov / tsapps.nist.gov):
+   - Exact NIST Technical Notes (TN), Special Publications (SP), and Monographs by NIST staff on VNA calibration/uncertainty, reverberation chambers, EMC near-field measurements, microstrip/coplanar-waveguide permittivity and loss metrology, ESD testing, and precision electrical measurements.
+4. FCC KDB Public Guidance, OET Bulletins & FAA/NTIA RF/EMC Technical Reports:
+   - Exact FCC OET Knowledge Database (KDB) publications and OET Bulletins (e.g., KDB 996369 modular transmitters, KDB 558074 DTS/BLE/Wi-Fi measurements, KDB 447498 RF exposure, OET Bulletin 63/65, Part 15 unintentional radiator guidance) and NTIA/ITS RF propagation/spectrum engineering reports (US Gov public domain).
+5. True Permissive (CC-BY-4.0 / CC0 / MIT / Apache-2.0 / BSD) EE Textbooks, Open Courseware & Worked Problem Sets:
+   - Specifically hunt for genuinely CC-BY-4.0 / CC0 / MIT / Apache-2.0 (NOT NC, NOT SA!) open-access electronics, circuit analysis, analog/RF, power electronics, signal integrity, EMC, and PCB design textbooks, university lecture notes, Jupyter notebooks, and worked analytical problem sets (e.g., OpenStax CC-BY-4.0 physics/E&M textbooks, TU Delft Open / ETH Zurich / Open Book Publishers / DOAB / OAPEN / GitHub CC-BY-4.0 or MIT EE courseware, open worked-solution circuit notebooks with symbolic/SPICE verification).
+
+For EVERY candidate provide:
+- Exact official URL (standards.nasa.gov, ntrs.nasa.gov, nvlpubs.nist.gov, quicksearch.dla.mil, apps.fcc.gov, OpenStax/DOAB/GitHub/DOI)
+- Exact verified legal/license basis (17 U.S.C. section 105 public domain + Distribution Statement A vs CC-BY-4.0 / MIT / Apache-2.0) and any contractor/third-party copyright caveats to strip
+- Engineering domain coverage (derating, creepage/clearance, EMC/grounding, SI/VNA, thermal, worked analytical derivations) and training role (Tier 1 RAG vs Tier 3 reasoning/tool-calling)
+- Explicit quarantine list of famous educational/gov resources that fail the permissive filter (MIT OCW, Fiore/Steer NC-SA LibreTexts, Kuphaldt DSL, IEEE-copyrighted NTRS papers, IPC commercial standards).
+
+Use primary evidence throughout. Write a detailed Markdown report with full public URLs, no local paths, and no trailing spaces.
