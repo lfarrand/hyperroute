@@ -103,6 +103,7 @@ add_library(kr_core STATIC
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
   src/multiboard.cpp
+  src/package_codesign.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
   src/schematic_lod.cpp
@@ -1229,6 +1230,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_legacy_ascii_pcb_import.cpp)
   target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
   target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
+  target_sources(kr_tests PRIVATE tests/test_package_codesign.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
