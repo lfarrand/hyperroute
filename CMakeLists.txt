@@ -135,6 +135,7 @@ add_library(kr_core STATIC
   src/part_data.cpp
   src/board_cavities_inlays.cpp
   src/thermal_airflow.cpp
+  src/ecxml_thermal_cfd.cpp
   src/thermal_contacts.cpp
   src/interval_verify.cpp
   src/thermal_dc.cpp
@@ -1231,6 +1232,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
   target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
   target_sources(kr_tests PRIVATE tests/test_package_codesign.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ecxml_thermal_cfd.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
