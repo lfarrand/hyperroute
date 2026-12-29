@@ -332,6 +332,7 @@ add_library(kr_core STATIC
   src/local_ai_model_manager.cpp
   src/ai_native_runtime.cpp
   src/ai_npu.cpp
+  src/ai_moe_offload_planner.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
   src/rf_copper.cpp
@@ -1420,6 +1421,10 @@ if(KR_BUILD_TESTS)
       PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_kv_offload_manager.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_moe_offload_planner.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ai_moe_offload_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
