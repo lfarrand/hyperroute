@@ -974,12 +974,15 @@ Only an explicit UUID, net and layer can exempt a feed, short or radiator. KiCad
 always exclude pours. Where a contact needs an exception, the checker enforces that category
 on the routed copy because the zone cannot exempt a single UUID.
 
-A patch needs its full rectangle plus margin on the given reference layer. A counterpoise
+A patch needs its full rectangle plus margin on the given reference layer. A slot clears only
+the reference layer and requires a connected frame of ground of width `margin` on every side.
+A single-layer clearance follows the mounting face. A counterpoise
 uses its own rectangle, with length along local Y. Each required rectangle must lie in a single
 non-island fill on the named ground net that also contains the return point. This deliberately
 refuses a return assembled from separate fills. The checker measures intrusion and missing
 ground by the smallest whole-nm inset that clears the offending region. Contact at a limit
-passes. The JSON report is a geometric screen. It makes no prediction of radiation performance.
+passes. If the enclosing chords of an arc cannot prove it clear or a pad shape is unsupported,
+the checker reports that object as unassessed and refuses the site. The JSON report is a geometric screen. It makes no prediction of radiation performance.
 
 Call `legal_sites` for the supplied candidate origins, `check` after moving parts or routing,
 and `reserve` for a checked board copy. For copper zones the latter runs two KiCad refills and
