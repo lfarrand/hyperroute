@@ -197,6 +197,7 @@ add_library(kr_core STATIC
   src/pick_and_place_audit.cpp
   src/nozzle_pickup_audit.cpp
   src/supplier_placement.cpp
+  src/supplier_dfm_loop.cpp
   src/passive_entry_audit.cpp
   src/dfa_solder_audit.cpp
   src/live_process_rules.cpp
@@ -1250,6 +1251,11 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
   target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)
   target_sources(kr_tests PRIVATE tests/test_gui_thermal_overlay.cpp)
+  target_sources(kr_tests PRIVATE tests/test_supplier_dfm_loop.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_supplier_dfm_loop.cpp TARGET_DIRECTORY kr_tests
+                 APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
