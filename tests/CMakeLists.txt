@@ -614,6 +614,7 @@ if(Python3_Interpreter_FOUND)
   # messages skip where it is not installed.
   add_test(NAME python_ipc_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ipc_plugin.py)
   add_test(NAME python_prompt_studio_ui COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_studio_ui.py)
+  add_test(NAME python_prompt_rf_blocks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_rf_blocks.py)
   add_test(NAME python_ordered_selection COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ordered_selection.py)
   # Plan item 278: draw a User.* guide path in the editor and route along it with corridor preview and departure reporting.
   add_test(NAME python_guide_path COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_guide_path.py)
