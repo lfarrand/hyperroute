@@ -285,11 +285,11 @@ SourceRisk assess(const Notices& notices, const PartIdentity& part, bool alterna
         else if (key(n.evidence).empty()) reason = "evidence";
         if (!n.from.empty() || !n.through.empty()) {
             const auto build = date(line.build_date);
-            const auto first = date(n.from), last = date(n.through);
-            if ((!n.from.empty() && !first) || (!n.through.empty() && !last) ||
-                (first && last && *first > *last)) reason = "notice_range";
+            const auto first = date(n.from), until = date(n.through);
+            if ((!n.from.empty() && !first) || (!n.through.empty() && !until) ||
+                (first && until && *first > *until)) reason = "notice_range";
             else if (!build) reason = "build_date";
-            else if ((first && *build < *first) || (last && *build > *last)) continue;
+            else if ((first && *build < *first) || (until && *build > *until)) continue;
         }
         if (reason.empty()) {
             if (n.status == "ACTIVE") {

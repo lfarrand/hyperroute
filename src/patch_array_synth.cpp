@@ -51,7 +51,7 @@ Strip strip(const PatchSubstrate& s, double lambda, double impedance) {
         else hi = w;
     }
     const Nm w = std::llround(hi);
-    const double guided = lambda / std::sqrt(effective(w));
+    const double guided = lambda / std::sqrt(effective(static_cast<double>(w)));
     return {w, std::llround(guided / 4), std::llround(guided / 2)};
 }
 
@@ -324,7 +324,7 @@ PatchArrayDesign PatchArraySynthesizer::build(const PatchArraySpec& s, std::size
              (f == 24000000000 || f == 60000000000 || (f >= 77000000000 && f <= 81000000000))),
             "Unsupported frequency or feed");
     auto sub = s.substrate;
-    const double h = sub.height_nm;
+    const double h = static_cast<double>(sub.height_nm);
     require(h >= 10000 && h <= 10000000 && sub.copper_nm > 0 && sub.copper_nm < h &&
             sub.dk_tolerance >= 0 && sub.er - sub.dk_tolerance > 1 && sub.er + sub.dk_tolerance <= 25 &&
             sub.loss_tangent >= 0 && sub.loss_tangent < 1 && sub.roughness_rms_um >= 0 &&

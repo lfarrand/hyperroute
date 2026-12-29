@@ -44,6 +44,14 @@ struct UnitProject {
     Bom bom;
     std::map<std::string, Bom> variants;
     bool operator==(const UnitProject&) const = default;
+    friend void swap(UnitProject& a, UnitProject& b) noexcept {
+        a.root_file.swap(b.root_file);
+        a.sheets.swap(b.sheets);
+        a.pcb.swap(b.pcb);
+        a.packages.swap(b.packages);
+        a.bom.swap(b.bom);
+        a.variants.swap(b.variants);
+    }
 };
 
 struct UnitPinMove {

@@ -354,7 +354,8 @@ void replace_revision(UnitProject& target, const UnitProject& expected, const Un
     require(target == expected, "Stale project revision");
     auto next = replacement;
     static_assert(std::is_nothrow_swappable_v<UnitProject>);
-    std::swap(target, next);
+    using std::swap;
+    swap(target, next);
 }
 
 const UnitSlot& slot_of(const UnitProject& project, const Gate& gate) {

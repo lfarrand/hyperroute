@@ -23,6 +23,10 @@ void require(bool ok, const char* reason) {
     if (!ok) throw std::invalid_argument(reason);
 }
 
+bool between(Nm x, Nm low, Nm high) {
+    return x >= low && x <= high;
+}
+
 bool between(double x, double low, double high) {
     return x >= low && x <= high;
 }

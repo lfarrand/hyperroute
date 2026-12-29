@@ -528,7 +528,9 @@ PcbAntenna PcbAntennaSynthesizer::synthesize(const PcbAntennaSpec& p) {
     // Enclose all radiating currents in a free-space sphere. Compare the
     // requested fractional bandwidth to the single-mode 1/Q scale only.
     const auto square = [](double v) { return v * v; };
-    const double diameter = std::sqrt(square(width) + square(depth) + square(p.board_nm));
+    const double diameter = std::sqrt(square(static_cast<double>(width)) +
+                                      square(static_cast<double>(depth)) +
+                                      square(static_cast<double>(p.board_nm)));
     for (std::size_t i = 0; i < p.bands.size(); ++i) {
         const auto b = p.bands[i];
         auto& screen = out.screens[i];
