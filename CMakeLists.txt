@@ -211,6 +211,7 @@ add_library(kr_core STATIC
   src/layout_template.cpp
   src/designator_placement.cpp
   src/floorplan_svg.cpp
+  src/ai_routability.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp

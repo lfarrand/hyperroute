@@ -275,6 +275,7 @@ add_executable(kr_tests
   test_wave_replay.cpp
   test_thermal_placement.cpp
   test_place_route_loop.cpp
+  test_ai_routability.cpp
   test_route_connection.cpp
   test_input_referee.cpp
   test_zone_signature.cpp

@@ -231,6 +231,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `approved_floorplan` | The draft generator and review gate (`include/kr/approved_floorplan.hpp`, `src/approved_floorplan.cpp`, item 511) use the native board. Each part joins the nearest anchor. A search on a 64 by 64 grid connects anchors that share two or more signal nets. It avoids large parts and estimates one via per net at each end. Plane strips use whole cells inside the outline, clear of cutouts and keepouts. They exclude nets that end in `_SENSE` or `_EN`. If no layer has type power, the draft uses the first inner layer or the bottom layer. All coordinates are in micrometres with positive Y down. The reader rebuilds the items and checks their IDs, geometry, board SHA-256, obstacle fingerprint and optional DSN SHA-256. The CLI requires the export for a route. The review file records decisions. It does not authenticate the reviewer. |
 | `block_floorplan` | Interactive functional-block floorplan editor, advisory area estimator, reference-circuit matcher, and private-copy placement and route preview engine (`include/kr/block_floorplan.hpp`, `src/block_floorplan.cpp`; plan item 428). Loads `--floorplan-out` JSON, splits and joins groups, estimates block area and shape separately from hard constraints (`estimate_only = true`), guards drag and resize edits against locked parts, outlines, cutouts, keepouts and placement rule areas, reports exact Item 388 template sources and every pin or net deviation without accepting a wrong pin map, runs placement and route previews on private copies, and saves or reloads selected groups deterministically. |
 | `floorplan_signals` | `include/kr/floorplan_signals.hpp` and `src/floorplan_signals.cpp` group shared signal nets by pair of input part indices (item 349). The bus clusters of each pair give separate buses. Other shared signals form one more bus per pair. Only electrical copper pads enter package extents, group positions, pin lists and power pin checks. Region roles, rail names and power pin types exclude supply nets. The report and SVG use the same groups. These groups add no placement cost. |
+| `ai_routability` | Item 627. [Local pre-route estimates](#local-pre-route-estimates) from `include/kr/ai_routability.hpp` and `src/ai_routability.cpp`. Only an explicit caller trains or queries the models. |
 | `floorplan_svg` | Read-only preview of the input board (`src/floorplan_svg.cpp`). The placement loop and the preview use the same current, part power and region calculations. The renderer joins parts by input index and converts Y-up fences to Y-down board coordinates. |
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130) and bare-board obstacle attributions (plan item 229). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. For each bare-board proof, `explain_bare_board_obstacles()` in `src/router_repair.cpp` finds an inclusion-minimal set of static objects or rules whose removal opens a bare-board path and classifies each object as `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`. |
 | `unrouted_explain_pool` | `src/unrouted_explain_pool.cpp` runs pad searches with private worker marks and merges the results in net order. `include/kr/unrouted_explain_pool.hpp` describes batches of equal search windows. |
@@ -499,6 +500,85 @@ distinct fitted part before the minimum order and pack rounding. The subtotal
 includes one feeder fee for an extended part, even if both sides use it.
 Add setup once per fitted side. Each selected quote must have the catalog date.
 A stale or unknown snapshot or incomplete calculation gives no total.
+
+## Local pre-route estimates
+
+Call `kr::routability::predict` on the current DSN board after rule floors. Supply the expansion
+budget, the local model bytes and their separately approved SHA-256 digest. Omit the last two
+arguments for the fixed estimate. The caller must check project consent and the approved
+runtime, rules and checker manifest before use. The library reads no files and starts no workers.
+No placement, routing or verification path calls it. A prediction cannot certify a route.
+
+Each copper layer has 64 tiles. The first tile is at the lower left of the outline box.
+Count pins per square millimetre. Spread each net's half-perimeter wire length times its
+width plus twice its clearance over the tiles in its bounding box and the copper layers.
+Use whole tiles for a straight net. Approximate obstacles with clipped boxes and cap the
+blocked fraction at one. Include existing via spans, wires and keepouts. A package with four
+or more pads supplies an escape estimate from nearest pad pitch. These are coarse features.
+Overlapping boxes can count the same area twice. The estimate cannot resolve a narrow slot.
+
+The CPU reference uses ordered binary64 operations. A tile has seven channels, a four-neighbour
+mean on its layer and a mean over nets that connect its pads. The board pools peaks.
+The two controls use peak pin density and peak fixed demand. The boosted trees fit residuals
+with 12 stumps. The raster network learns centre and surround weights. The graph network also
+learns weights for messages through the nets. Two further fits remove the net messages or
+the spatial neighbourhood. Each network uses six shared filters and 64 full passes in digest
+order, with fixed initial weights. Separate fits predict a board failure and tile conflicts.
+
+Use `compare` with disjoint training and evaluation families. Supply one permission per use,
+a digest of each input with its rules and settings, and the matching outcome from the authorized
+export. Freeze the feature digest before routing. The comparison and the SVG reject stale features.
+Supply only measured outcomes at the same expansion budget.
+Leave missing counts and incomplete conflict cells absent. A known failure has at least one
+open connection, residual overflow or new DRC error. All three counts must be known.
+Use complete negotiation passes for hotspot labels. A conflict that the endgame clears
+does not count as final overflow. Keep the demand map if the training tiles lack either class.
+The comparison returns weights for separate review. It cannot approve or install a model.
+
+The primary score is the mean of family Brier scores for failure, including the demand
+fallback on abstentions. Lower is better. Compare each candidate with the better of the two
+controls on the same boards. Require predictions in at least two independent families.
+Report every board with a higher loss by input digest. The other metrics use measured targets.
+Board calibration excludes abstentions and gives the Brier score, ten-bin expected calibration
+error, rank correlation with ties and abstention rate. Tile precision and recall use the displayed
+map at a threshold of 0.5. Report each family and each size group below or above 100 pads,
+with 100 in the larger group. Leave undefined metrics empty.
+
+A missing or invalid model, a different budget, fewer than two connected nets, a feature peak
+or net count outside the training bounds, or a risk within 0.05 of 0.5 leaves the clean
+probability unknown. Keep the demand map and risk in that case. `floorplan_svg` shows the
+selected layer, pads, map source and probability or unknown. The model format binds the
+feature schema by SHA-256. Never use a digest from the model itself as approval.
+
+### Synthetic checks for item 627
+
+Run `kr_tests "[ai-routability]"` to repeat the trials in `tests/test_ai_routability.cpp`.
+These are routing experiments on synthetic inputs. No private item 626 examples were available.
+Use one routing thread, a 100 micrometre grid, two negotiation passes and a limit of 500,000
+expansions. Check final connections, track overlaps and clearance. All boards have fewer
+than 100 pads and one routing layer. The table gives the primary Brier score on 29 December 2026.
+
+| Fit and held-out layouts | Pins | Demand | GBDT | CNN | GNN | No edges | No raster |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Mixed fit, five branch, elbow and crossing boards | .2400 | .0696 | .2640 | .1507 | .1150 | .1507 | .1094 |
+| Parallel pairs, four chain and fan boards | .3400 | .0457 | .0261 | .0654 | .0776 | .0654 | .0766 |
+| Added slanted pairs, same four boards | .3400 | .0457 | .0012 | .0820 | .1065 | .0820 | .1021 |
+| Same enlarged fit, four unseen tapped rail and staggered connector boards | .3400 | .0402 | .0012 | .0819 | .1059 | .0819 | .1021 |
+
+On the mixed set, the trees lost to demand on all five boards. The CNN and the fit without
+edges lost on both branch and both elbow boards. Both abstained on the crossing.
+The GNN and the fit without raster neighbours lost on the two blocked boards and abstained
+on the other three. Pins lost on the two blocked boards. No method found a true hotspot
+at the 0.5 threshold. The crossing had conflicts in negotiation but finished clean.
+
+The parallel fit abstained on both fan boards. One covered family was insufficient.
+All neural fits lost on both chain boards. After adding slanted pairs, the repeated test
+only checks coverage. On both sets with the enlarged fit, all neural fits lost on every board.
+Pins lost on both blocked layouts and the open-channel fan in the chain and fan set, and on
+the two blocked layouts in the last set. The trees had no losses on the channel sets.
+On the unseen layouts, the trees gave a calibration error of .0344, rank correlation of 1
+and zero abstentions. These cases test a full-height wall. They do not establish accuracy on
+other barriers or private boards. Keep the control pending an independent authorized comparison.
 
 ## Sparse circuit sweeps
 
