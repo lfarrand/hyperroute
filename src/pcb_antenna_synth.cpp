@@ -396,7 +396,7 @@ std::string footprint(const Layout& layout, const PcbAntennaSpec& p, bool placed
         s << "\n (zone (net \"\") (layer \"" << name << "\") (hatch edge 0.5)"
           << " (connect_pads (clearance 0)) (min_thickness 0.1)"
           << " (keepout (tracks not_allowed) (vias not_allowed) (pads " << (block_pads ? "not_allowed" : "allowed")
-          << ") (copperpour not_allowed) (footprints allowed)) (polygon " << points(poly) << "))";
+          << ") (copperpour not_allowed) (footprints not_allowed)) (polygon " << points(poly) << "))";
     };
     const auto region = rect(layout.left, layout.top, layout.right, 0);
     for (int i = 0; i < p.layers; ++i) {
@@ -434,6 +434,52 @@ std::string coupon(const Layout& layout, const PcbAntennaSpec& p, Point lo, Poin
       << ") (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\"))\n"
       << footprint(layout, p, true) << ")\n";
     return s.str();
+}
+
+// KiCad sorts pads, layers and rule areas, assigns UUIDs and omits
+// trailing decimal zeroes. Preserve polygon winding and every grid digit.
+std::string feature(const KiCadSExpr& node) {
+    const auto& key = node.head();
+    std::vector<std::string> fields;
+    for (std::size_t i = 1; i < node.size(); ++i) {
+        const auto& child = node.items[i];
+        if (child.is_list) {
+            const auto& name = child.head();
+            if (name == "uuid") continue;
+            if (key == "pad" && name == "remove_unused_layers" && child.atom_at(1) == "no") continue;
+            if (key == "zone" && (name == "fill" || name == "placement" ||
+                                (name == "net" && child.atom_at(1).empty()))) continue;
+            fields.push_back(feature(child));
+        } else {
+            auto value = child.atom;
+            if ((key == "xy" || key == "at" || key == "size" || key == "drill") &&
+                value.find('.') != std::string::npos) {
+                while (value.back() == '0') value.pop_back();
+                if (value.back() == '.') value.pop_back();
+            }
+            fields.push_back(quote_kicad_string(value));
+        }
+    }
+    if (key == "layers" || key == "zone") std::sort(fields.begin(), fields.end());
+    std::string result = "(" + key;
+    for (const auto& field : fields) result += " " + field;
+    return result + ")";
+}
+
+std::vector<std::string> features(const KiCadSExpr& root) {
+    std::vector<std::string> fields;
+    for (const auto& item : root.items) {
+        const auto& k = item.head();
+        if (k == "property") {
+            if (item.atom_at(1) == "kr_verification" || item.atom_at(1) == "Reference")
+                fields.push_back(item.atom_at(1) + "=" + item.atom_at(2));
+        } else if (k == "pad" || k == "zone" || k == "net_tie_pad_groups" || k == "layer" ||
+                   k == "at" || k.starts_with("fp_") || k == "filled_polygon") {
+            fields.push_back(feature(item));
+        }
+    }
+    std::sort(fields.begin(), fields.end());
+    return fields;
 }
 
 }  // namespace
@@ -510,8 +556,21 @@ PcbAntennaSpec PcbAntennaSynthesizer::parameters(std::string_view mod) {
 }
 
 void PcbAntennaSynthesizer::verify(std::string_view mod) {
-    const auto expected = synthesize(parameters(mod));
-    require(mod == expected.kicad_mod, "antenna.footprint_changed");
+    const auto root = parse_kicad_sexpr(mod);
+    const bool placed = root.head() == "kicad_pcb";
+    if (placed) {
+        require(root.find_all("footprint").size() == 1, "antenna.coupon");
+        for (const auto& item : root.items) {
+            const auto& key = item.head();
+            require(key != "zone" && key != "segment" && key != "arc" && key != "via" &&
+                    (!key.starts_with("gr_") || (item.find("layer") && item.find("layer")->atom_at(1) == "Edge.Cuts")),
+                    "antenna.foreign_copper");
+        }
+    }
+    const auto& fp = placed ? *root.find("footprint") : root;
+    const auto expected = synthesize(parameters(mod.substr(fp.byte_start, fp.byte_end - fp.byte_start)));
+    const auto original = parse_kicad_sexpr(placed ? expected.coupon : expected.kicad_mod);
+    require(features(fp) == features(placed ? *original.find("footprint") : original), "antenna.footprint_changed");
 }
 
 }  // namespace kr

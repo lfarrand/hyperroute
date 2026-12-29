@@ -66,10 +66,11 @@ class PcbAntennaSynthesizer {
 public:
     // Throws std::invalid_argument for unsupported stacks, bands or geometry.
     static PcbAntenna synthesize(const PcbAntennaSpec&);
-    // Read the editable property for regeneration. Verify the unplaced library
-    // footprint separately before relying on its original geometry.
+    // Read the editable property for regeneration.
     static PcbAntennaSpec parameters(std::string_view kicad_mod);
-    static void verify(std::string_view kicad_mod);
+    // Check copper, voids, ties and terminals against the metadata after
+    // saving the library footprint or refilling the standalone coupon.
+    static void verify(std::string_view footprint_or_coupon);
 };
 
 }  // namespace kr
