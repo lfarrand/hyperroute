@@ -8,6 +8,7 @@ import subprocess
 
 from evidence import (M, SPLIT, INVENTORY, OWNER, check, consent, digest, encode,
                       lib, read, resistance, save, sha)
+from stage import R, PRIOR
 import ai_dpo_synthetic as synth
 
 SEED = 412292026
@@ -110,6 +111,34 @@ def generated(i):
                     choices, choices[0], row["verifier_sha256"], random.Random(SEED+i), seed=row["seed"])
 
 
+def circuit_id(row):
+    # Ignore answer order and the problem wrapper. Different RNG seeds can collide.
+    return sha(row["prompt"].split(" Choose the computed value")[0].encode())
+
+
+def previous():
+    seen = set()
+    for folder in (R/"smoke", R/"mixed", R/"v2", PRIOR):
+        for line in (folder/"train.jsonl").read_bytes().splitlines():
+            row = json.loads(line)
+            if row.get("task") == "synthetic" or row.get("source_kind") == "synthetic_verified":
+                seen.add(circuit_id(row))
+    return seen
+
+
+def fresh():
+    seen = previous()
+    i = 0
+    while True:
+        row = generated(i)
+        i += 1
+        key = circuit_id(row)
+        if key in seen:
+            continue
+        seen.add(key)
+        yield row
+
+
 def split(which):
     path = M/FILES[which]
     check(digest(path) == read(M/"dataset.json")["splits"][which]["sha256"], "Data changed")
@@ -138,16 +167,15 @@ def build():
             rng = random.Random(SEED)
             rng.shuffle(other)
             records = []
-            i = 0
+            stream = fresh()
             while other or ant:
                 batch = [ant.pop()] if ant else []
                 while other and len(batch) < 6:
                     batch.append(other.pop())
                 if len(batch) == 6:
-                    batch.append(generated(i))
+                    batch.append(next(stream))
                 rng.shuffle(batch)
                 records.extend(batch)
-                i += 1
         for row in records:
             check(row["prompt"] not in seen, "Duplicate prompt "+row["family"]+" "+row["task"])
             seen.add(row["prompt"])
