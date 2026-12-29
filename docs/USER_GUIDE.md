@@ -1008,6 +1008,25 @@ What to expect:
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 
+#### Preview one open connection
+
+Set `HYPERROUTE_ARGS="--preview-conflicts DATA"` before starting KiCad,
+using the exact net name in place of `DATA`. Choose **Route unrouted**.
+The IPC plugin shows a dashed path. Match each numbered mark to the
+blocking object, layer and position in millimetres in the table.
+**Close** leaves the editor untouched. This also holds with
+`HYPERROUTE_PREVIEW=0`. Clear the option before routing again.
+
+The preview starts at the first on-board pad and ends at the first pad
+in another disconnected group on that net, in board order. It minimizes
+the number of additional verifier findings on a small grid, then path
+length, step count and node order. Each axis includes both pad coordinates,
+their midpoint, and offsets of 1, 4 and 16 routing pitches in both directions
+from each pad. A conflict on this grid does not prove that the board has
+no legal route. The search handles straight tracks and through vias. If
+the rules or geometry are unsupported, the preview gives a reason.
+Even a draft with zero conflicts has no Apply command.
+
 #### Draw a guide path in KiCad
 
 Use **HyperRoute: Route guided net** to sketch a preferred route on a non-copper layer:

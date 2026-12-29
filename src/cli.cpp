@@ -6,6 +6,7 @@
 #include "kr/native_board_model.hpp"
 #include "kr/worker_protocol.hpp"
 #include "kr/ai_route_trace.hpp"
+#include "kr/conflict_path_preview.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -532,6 +533,8 @@ Options:
   --gnd-conegotiate      move bottom-layer GND copper to connect open pads (default off)
   --core-grow            double the window of each bounded UNSAT core until a verified route exists,
                          the window limit is reached, or the bare board has no path (default off)
+  --preview-conflicts NET  show one open connection and its conflicts in --report FILE.json
+                         (display only, never added to the session or board)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
@@ -1267,6 +1270,79 @@ std::string json_str(const std::string& s) {
     }
     o << '"';
     return o.str();
+}
+
+// Build the overlay only while formatting the report, after the copper writers.
+// A diagnostic failure must neither replace the legal result nor publish an unchecked path.
+std::string conflict_preview_json(const Board& board, const RouteResult& result, const RouterOptions& opt,
+                                  const std::string& name) {
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17) << "{\"apply_allowed\":false,\"net\":" << json_str(name);
+    auto unavailable = [&](const std::string& reason) {
+        return json.str() + ",\"reason\":" + json_str(reason) + "}";
+    };
+    const int net = board.net_index(name);
+    if (net < 0) return unavailable("Unknown net");
+    if (result.nets.at(net).complete()) return unavailable("No open connection");
+
+    const auto groups = detail::joined_pad_groups(board, result);
+    ConflictPathGrid grid{-1, -1, {}, {}};
+    for (int pad : board.nets[net].pads) {
+        if (groups.at(pad) < 0) continue;
+        if (grid.source_pad < 0) grid.source_pad = pad;
+        else if (groups[pad] != groups[grid.source_pad]) {
+            grid.target_pad = pad;
+            break;
+        }
+    }
+    if (grid.target_pad < 0) return unavailable("No disconnected pad groups");
+    const auto& from = board.pads[grid.source_pad];
+    const auto& to = board.pads[grid.target_pad];
+    // Bound the full-run search independently of board size. The engine adds
+    // both terminals to the axes and sorts and deduplicates the coordinates.
+    auto axis = [&](double a, double b) {
+        std::vector<double> points{(a + b) / 2};
+        for (double centre : {a, b})
+            for (int offset : {-16, -4, -1, 1, 4, 16})
+                points.push_back(centre + offset * result.grid_um);
+        return points;
+    };
+    grid.x_um = axis(from.pos.x, to.pos.x);
+    grid.y_um = axis(from.pos.y, to.pos.y);
+    ConflictPathPreview draft;
+    try {
+        draft = preview_conflict_path(board, result, grid, opt);
+    } catch (const std::logic_error& e) {
+        return unavailable(e.what());
+    }
+    if (draft.path.empty()) return unavailable("No path on the preview grid");
+
+    auto location = [&](Vec2 point, int layer) {
+        json << "\"x_um\":" << point.x << ",\"y_um\":" << point.y
+             << ",\"layer\":" << json_str(board.layers.at(layer).name);
+    };
+    json << ",\"source\":" << json_str(from.ref + "-" + from.pin)
+         << ",\"target\":" << json_str(to.ref + "-" + to.pin) << ",\"path\":[";
+    const char* sep = "";
+    for (const auto& v : draft.path) {
+        json << sep << "{";
+        location(v.position, v.layer);
+        json << "}";
+        sep = ",";
+    }
+    json << "],\"conflict_count\":" << draft.markers.size() << ",\"markers\":[";
+    constexpr const char* kinds[] = {"clearance", "short", "keepout", "hole", "edge"};
+    sep = "";
+    for (const auto& m : draft.markers) {
+        json << sep << "{";
+        location(m.position, m.layer);
+        json << ",\"kind\":" << json_str(kinds[static_cast<int>(m.kind)])
+             << ",\"object\":" << json_str(m.object) << ",\"id\":" << json_str(m.id)
+             << ",\"net\":" << (m.net < 0 ? "null" : json_str(board.nets.at(m.net).name)) << "}";
+        sep = ",";
+    }
+    return json.str() + "]}";
 }
 
 int check_heights(const KiCadPcb& pcb, const HeightPlan& plan, std::ostream& out) {
@@ -3870,6 +3946,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<ReuseVariant> reuse_variant;
     std::string preroute_file, box_spec;
     std::string record_wave_file, replay_wave_file;
+    std::string preview_net;
     std::string conflict_replay_file;
     std::optional<grid_router::AiRouteTrace> route_trace;
     WaveCapture wave_capture;
@@ -5286,6 +5363,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (a == "--core-grow") {
             opt.core_grow = true;
+            continue;
+        }
+        if (a == "--preview-conflicts") {
+            if (!preview_net.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: --preview-conflicts needs one net name\n";
+                return kExitUsage;
+            }
+            preview_net = args[++i];
             continue;
         }
         if (a == "--explain-unrouted") {
@@ -9214,6 +9299,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
 
+    if (!preview_net.empty() && (estimate_only || to_lower_ascii(fs::path(report).extension().string()) != ".json")) {
+        err << "error: --preview-conflicts requires routing with --report FILE.json\n";
+        return kExitUsage;
+    }
     const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
     if (!native_pcb_only && (input.empty() || (!estimate_only && output.empty()))) {
         err << "error: --input and --output are required. See --help.\n";
@@ -10920,6 +11009,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
             r << (cg.entries.empty() ? "" : "\n  ") << "]}";
         }
+        if (!preview_net.empty())
+            r << ",\n  \"conflict_preview\": " << conflict_preview_json(board, res, opt, preview_net);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

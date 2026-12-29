@@ -67,6 +67,9 @@ class LogUi:
         for row in rows:
             self.write(" | ".join(row))
 
+    def conflict_preview(self, scene):
+        self.table(scene["title"], scene["columns"], scene["rows"], None)
+
     def preview(self, controller):
         """Log the full preview summary and discard safely (no interactive Apply without a window)."""
         self.write(controller.format_summary(recheck_live=True))
@@ -229,6 +232,29 @@ def _draw_preview_scene(wx, dc, scene, width, height):
     dashed = getattr(wx, "PENSTYLE_SHORT_DASH", 103)
     dc.SetBackground(wx.Brush(wx.Colour(22, 24, 29)))
     dc.Clear()
+
+    if "conflict_path" in scene:
+        path = scene["conflict_path"]
+        dc.SetPen(wx.Pen(wx.Colour(34, 211, 238), 3, dashed))
+        dc.SetBrush(wx.TRANSPARENT_BRUSH)
+        for a, b in zip(path, path[1:]):
+            start = pt(a["x_mm"], a["y_mm"])
+            if a["layer"] == b["layer"]:
+                dc.DrawLine(*start, *pt(b["x_mm"], b["y_mm"]))
+            else:
+                dc.DrawCircle(*start, 5)
+        dc.SetPen(wx.Pen(wx.Colour(255, 45, 85), 2, solid))
+        dc.SetTextForeground(wx.Colour(255, 255, 255))
+        labels = {}
+        for i, marker in enumerate(scene["markers"], 1):
+            pixel = pt(marker["x_mm"], marker["y_mm"])
+            labels.setdefault(pixel, []).append(str(i))
+        for (x, y), numbers in labels.items():
+            dc.DrawCircle(x, y, 7)
+            label = ", ".join(numbers)
+            dx = 5 if x < width / 2 else -dc.GetTextExtent(label)[0] - 5
+            dc.DrawText(label, x + dx, y - 17)
+        return
 
     def draw_tracks(items, rgb, width_px=2, style=solid):
         if not items:
@@ -424,6 +450,24 @@ class WxUi:
         sizer.Add(dialog.CreateButtonSizer(wx.CLOSE), 0, wx.EXPAND | wx.ALL, 8)
         dialog.SetSizer(sizer)
         dialog.Bind(wx.EVT_BUTTON, lambda event: dialog.EndModal(wx.ID_CLOSE), id=wx.ID_CLOSE)
+        dialog.ShowModal()
+        dialog.Destroy()
+
+    def conflict_preview(self, scene):
+        """Display only. This dialog never receives a board or a commit controller."""
+        wx = self.wx
+        dialog = wx.Dialog(None, title=scene["title"], size=(900, 560),
+                           style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP)
+        root = wx.BoxSizer(wx.VERTICAL)
+        canvas = wx.Panel(dialog, size=(800, 320))
+        canvas.Bind(wx.EVT_PAINT, lambda event: _draw_preview_scene(
+            wx, wx.PaintDC(canvas), scene, *canvas.GetClientSize()))
+        root.Add(canvas, 2, wx.EXPAND | wx.ALL, 8)
+        listing = wx.ListCtrl(dialog, style=wx.LC_REPORT)
+        _fill_list(wx, listing, scene["columns"], scene["rows"])
+        root.Add(listing, 1, wx.EXPAND | wx.ALL, 8)
+        root.Add(wx.Button(dialog, wx.ID_CANCEL, "Close"), 0, wx.ALL, 8)
+        dialog.SetSizer(root)
         dialog.ShowModal()
         dialog.Destroy()
 

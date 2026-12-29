@@ -440,6 +440,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("pass_rollback", "--pass-rollback", "Rollback Exploding Passes", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .neg("--no-pass-rollback").def_bool(true).adv()
             .desc("Track the best negotiation pass, roll back exploding passes while keeping history, and settle the best snapshot at endgame (default on)."));
+    add(SpecBuilder("preview_conflicts", "--preview-conflicts", "Preview Conflicts on Net", C::RoutingSearch, "Repair, Recovery & Cleanup", T::String)
+            .adv().hint("NET")
+            .desc("Show a read-only path for one open connection in the JSON report. Never writes the path to copper."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 
@@ -1751,6 +1754,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const std::string& pcb_out = state.value("pcb_out").str_val;
     const std::string& report = state.value("report").str_val;
 
+    if (!state.value("preview_conflicts").str_val.empty() &&
+        (state.value("estimate").bool_val || ascii_lower(fs::path(report).extension().string()) != ".json"))
+        add_err("report", "--preview-conflicts requires routing with --report FILE.json");
     if (!pcb_out.empty() && pcb_in.empty()) {
         add_err("pcb_out", "--pcb-out requires --pcb-in");
     }

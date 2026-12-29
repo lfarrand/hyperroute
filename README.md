@@ -396,6 +396,16 @@ hyperroute --input board.dsn --initial-session best.ses --output resumed.ses --r
    the DSN's net-owned wiring. Copper absent from a partial session can disappear.
    Keep a copy of the original.
 
+To see a possible path for an open connection on `DATA`, add
+`--preview-conflicts DATA --report route.json` to a routing command. The
+`conflict_preview` object gives the two pins, path vertices, conflict count and
+markers in board micrometres (Y up). Each marker names the object, ID, layer,
+net and rule. If no draft is available, the object gives the reason.
+The draft always has `apply_allowed: false`, even with zero conflicts.
+The KiCad IPC plugin shows the path and a numbered list of conflicts when
+you set `HYPERROUTE_ARGS="--preview-conflicts DATA"`. Close the preview
+and clear the option to resume normal routing.
+
 For incremental edits, select nets with `--only-nets DPA_P,DPA_N` or components
 with `--only-parts J1 --drop-dangling`. Use `--reroute-nets DPA_P` to rip up that
 net first. Use `--protect-nets "DPA*"` to keep the DPA nets unchanged. The
@@ -1028,6 +1038,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--repair-bar-locked` | off | In repair, the copper of the nets already moved, and of the net that started the repair, is barred to the search of the next net moved: it goes round them instead of crossing them and being undone. |
 | `--query-point NET@X,Y,LAYER` | | Check a track of the net width at X,Y. List each obstacle, its clearance and the shortfall in µm. |
 | `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
+| `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never adds the draft to the session or board. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |
 | `--gpu-escape-macros` | off | Give the first search pass BGA escape paths and preferred signal layers. Keep the escape planner on. Build with `-DKR_GPU_ESCAPE_MACROS=ON` for HIP on a discrete `gfx1201` GPU. The CPU checks each score and selects each path. Without HIP or a compatible GPU, the CPU calculates all scores. The JSON report gives the device, fallback reason and batch counts. |
 | `--escape-planner`, `--no-escape-planner` | on | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. Default on (Step C9, plan item 15); `--no-escape-planner` turns it off. |

@@ -534,6 +534,18 @@ def run(
         with open(report_path, encoding="utf-8") as f:
             report = json.load(f)
         report["rule_notes"] = rule_notes
+        # Stop before session conversion, including when ordinary previews are disabled.
+        if "--preview-conflicts" in act_args or route_preview.is_conflict_preview(report):
+            progress.close()
+            progress = None
+            draft = report.get("conflict_preview")
+            if not isinstance(draft, dict):
+                raise Problem("The router returned no conflict preview. The board is unchanged.")
+            if "reason" in draft:
+                ui.info(draft["reason"])
+            else:
+                ui.conflict_preview(route_preview.conflict_scene(draft))
+            return code
         if action == "explain_unrouted":
             progress.close()
             progress = None
@@ -701,6 +713,8 @@ def run_multi_candidate_preview(
 ):
     """Route multiple named candidate configurations on one board copy and compare them side by
     side in a single preview session before applying at most one candidate in one undo step."""
+    if "--preview-conflicts" in rt.split_command(env.get("HYPERROUTE_ARGS", "")):
+        raise Problem("Run the read-only conflict preview separately from candidate comparison.")
     if not candidate_specs:
         raise Problem("At least one routing candidate is required for comparison.")
     router = rt.find_router(HERE, env)
@@ -764,6 +778,8 @@ def run_multi_candidate_preview(
                 raise Problem("Candidate %s failed with code %d.\n\n%s" % (label, code, err[-1000:]))
             with open(report_path, encoding="utf-8") as f:
                 report = json.load(f)
+            if "--preview-conflicts" in act_args or route_preview.is_conflict_preview(report):
+                raise Problem("A read-only conflict preview cannot be a routing candidate.")
             with open(ses, encoding="utf-8") as f:
                 ses_text = f.read()
             changes = session_copper.changes(dsn_text, ses_text)

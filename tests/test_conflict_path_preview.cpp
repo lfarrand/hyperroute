@@ -94,6 +94,38 @@ TEST_CASE("Conflict preview prefers one conflict to a shorter path with two", "[
     CHECK(std::abs(m.position.x - 2700) < 1e-6);
 }
 
+TEST_CASE("Conflict preview takes one longer crossing over a direct track and pad", "[conflict_preview]") {
+    Board b = fixture();
+    b.pads.push_back({"U3", "7", 1, {2000, 0}, {{0, Shape::circle({2000, 0}, 150)}}});
+    b.nets[1].pads.push_back(2);
+    RouteResult r;
+    r.nets.resize(2);
+    r.nets[1].wires.push_back({0, 100, {{4000, -500}, {4000, 500}}});
+    r.nets[1].wires.push_back({0, 100, {{3000, 1500}, {3000, 2500}}});
+    const auto direct = preview_conflict_path(b, r, straight);
+    check_path(b, r, direct);
+    REQUIRE(direct.markers.size() == 2);
+    CHECK(direct.markers[0].object == "U3-7");
+    CHECK(direct.markers[0].id == "pad/2");
+    CHECK(direct.markers[0].position.x == 2000);
+    CHECK(direct.markers[1].object == "BUS track 0/0");
+    CHECK(direct.markers[1].position.x == 4000);
+    for (int threads : {1, 4, 8, 1}) {
+        RouterOptions options;
+        options.threads = threads;
+        const auto detour = preview_conflict_path(b, r, {0, 1, {}, {2000}}, options);
+        check_path(b, r, detour);
+        REQUIRE(detour.path.size() == 4);
+        REQUIRE(detour.markers.size() == 1);
+        const auto& m = detour.markers[0];
+        CHECK(m.object == "BUS track 1/0");
+        CHECK(m.net == 1);
+        CHECK(m.kind == Kind::Short);
+        CHECK(m.position.x == 3000);
+        CHECK(m.position.y == 2000);
+    }
+}
+
 TEST_CASE("Conflict preview names each pin and distinguishes a short from a clearance", "[conflict_preview]") {
     Board b = fixture();
     b.pads.push_back({"U5", "1", 1, {2500, 0}, {{0, Shape::circle({2500, 0}, 150)}}});
@@ -120,7 +152,7 @@ TEST_CASE("Conflict preview breaks equal ties by node and uses 45 degree runs", 
     const auto blocked = preview_conflict_path(b, {}, straight);
     REQUIRE(blocked.markers.size() == 1);
     CHECK(blocked.markers[0].object == "keepout 0");
-    for (auto rows : {std::vector<double>{1000, -1000, 1000}, std::vector<double>{-1000, 1000}}) {
+    for (const auto& rows : {std::vector<double>{1000, -1000, 1000}, std::vector<double>{-1000, 1000}}) {
         const auto p = preview_conflict_path(b, {}, {0, 1, {5000, 1000}, rows});
         check_path(b, {}, p);
         REQUIRE(p.path.size() == 4);

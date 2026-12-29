@@ -342,9 +342,13 @@ ConflictPathPreview preview_conflict_path(const Board& board, const RouteResult&
             result.path.push_back(b);
         }
         if (known != tracked.size()) continue;
-        const auto baseline = verify_routes(board, routed, options).size();
-        if (verify_routes(board, trial, options).size() != baseline + result.markers.size())
-            throw std::logic_error("Preview markers disagree with the exact verifier");
+        // A missing marker on one blocking net cannot cancel an extra one on another.
+        std::map<std::pair<int, int>, int> delta;
+        for (const auto& v : verify_routes(board, trial, options)) ++delta[std::minmax(v.net_a, v.net_b)];
+        for (const auto& v : verify_routes(board, routed, options)) --delta[std::minmax(v.net_a, v.net_b)];
+        for (const auto& m : result.markers) --delta[std::minmax(net, m.net)];
+        for (const auto& entry : delta)
+            if (entry.second != 0) throw std::logic_error("Preview markers disagree with the exact verifier");
         return result;
     }
 }

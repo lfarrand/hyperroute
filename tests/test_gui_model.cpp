@@ -96,6 +96,18 @@ TEST_CASE("GUI option catalog covers 100% of CLI options with zero drift", "[gui
     }
 }
 
+TEST_CASE("GUI conflict preview requires a separate JSON report", "[gui_model][conflict_preview]") {
+    kr::GuiOptionState state;
+    state.set_string("input", "test.dsn");
+    state.set_string("output", "test.ses");
+    state.set_string("preview_conflicts", "A");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("report", "test.kicad_pcb");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("report", "test.json");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}
+
 TEST_CASE("Local blocker repair keeps the order of the pad requests", "[gui_model][item236]") {
     const auto* spec = kr::gui_find_option_by_flag("--local-blocker-repair");
     REQUIRE(spec != nullptr);
