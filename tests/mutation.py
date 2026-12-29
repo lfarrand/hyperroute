@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 
 
 VIA = "Via scans include the squared distance limit"
+# The via test labels the scalar oracle separately from the active SIMD backend.
+SCALAR_SECTION = "reference"
 MARGIN = "routed copper keeps the routed margin from routed copper, the full margin from pads"
 ZERO_GAP = "verifier rejects touching copper even at zero clearance"
 SEG_INTERSECT = "segments_intersect agrees in all eight orders and rejects disjoint boxes"
@@ -23,12 +25,13 @@ MUTATIONS = (
      "if (p.x < x) inside = true;", "polygon containment", None),
     ("verify.cpp", "d < need - tol || d <= kZeroGap",
      "d > need - tol || d <= kZeroGap", MARGIN, None),
+    # Ignore the tolerance without leaving an unused parameter under -Werror.
     ("verify.cpp", "d < need - tol || d <= kZeroGap",
-     "d < need || d <= kZeroGap", MARGIN, None),
+     "(static_cast<void>(tol), d < need) || d <= kZeroGap", MARGIN, None),
     ("verify.cpp", "d < need - tol || d <= kZeroGap",
      "d < need - tol", ZERO_GAP, None),
     ("exact_copper_simd.cpp", VIA_PREFIX + "if (box_d2 > q.hi_box_d2)",
-     VIA_PREFIX + "if (box_d2 >= q.hi_box_d2)", VIA, "scalar"),
+     VIA_PREFIX + "if (box_d2 >= q.hi_box_d2)", VIA, SCALAR_SECTION),
     ("exact_copper_simd_avx2.cpp", "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32))",
      "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32 - 1))", VIA, "avx2"),
     ("exact_copper_simd_avx512.cpp", "T::cmp_le(m, d2, T::set1(q.hi_box_d2_32))",
@@ -74,7 +77,7 @@ def measure(source, build):
         if result != "passed":
             raise RuntimeError(f"Unchanged test failed: {case}")
         baseline[case] = sections
-    if "scalar" not in baseline[VIA]:
+    if SCALAR_SECTION not in baseline[VIA]:
         raise RuntimeError("The baseline did not run the scalar via check")
 
     killed = survived = skipped = 0
@@ -112,7 +115,9 @@ def main():
         source, build = Path(work) / "source", Path(work) / "build"
         source.mkdir()
         shutil.copyfile(root / "CMakeLists.txt", source / "CMakeLists.txt")
-        for folder in ("include", "src", "tests"):
+        # CMake generates version and troubleshooting headers and also configures
+        # fuzz and pin-permutation targets when building only kr_tests.
+        for folder in ("cmake", "docs/troubleshooting", "fuzz", "include", "src", "tests", "tools"):
             shutil.copytree(root / folder, source / folder)
         subprocess.run(["cmake", "-S", source, "-B", build, "-G", "Ninja",
                         "-DCMAKE_BUILD_TYPE=Release"], check=True)
