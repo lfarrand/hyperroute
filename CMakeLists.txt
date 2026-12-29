@@ -141,6 +141,7 @@ add_library(kr_core STATIC
   src/dc_drop_bottleneck.cpp
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
+  src/component_derating.cpp
   src/pdn_impedance.cpp
   src/decap_optimizer.cpp
   src/mlcc_impedance.cpp
@@ -1193,6 +1194,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_component_derating.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

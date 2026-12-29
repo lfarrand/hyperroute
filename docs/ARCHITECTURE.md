@@ -2210,6 +2210,55 @@ edges across probes and the states at both ends of each window. A sample pair
 that spans part of a window must meet its gap limit. Otherwise the verdict is
 `inconclusive`. Only `pass` confirms equivalence under the specified limits.
 
+## Component stress and derating (item 666)
+
+Use `ComponentStressDeratingAnalyzer::analyze` in `include/kr/component_derating.hpp`
+and `src/component_derating.cpp` with one `ComponentMission` per fitted reference.
+Unfitted entries are skipped. Supply terminal voltage and current on a common
+time grid in seconds. Each sample holds until the next timestamp. The final
+sample counts for instantaneous peaks and contributes no energy. Set
+`current_leaves_positive_terminal` for an outward current probe. Energy uses
+the signed product with passive current convention. RMS and AC ripple RMS
+use interval durations, with the time-weighted mean removed for ripple.
+
+Set `loss_w` for devices that store or deliver energy. Otherwise the thermal
+screen uses the magnitude of terminal power. A scalar thermal resistance
+applies the steady rise at each sample, relative to ambient for JA or an
+explicit case temperature for JC. Foster stages start at ambient and update
+each rise by the fraction `1 - exp(-dt / tau)` of its remaining step. A Cauer
+ladder of up to 32 stages uses the same recurrence after diagonalizing the
+thermal conductance matrix scaled by the node heat capacities. The report
+keeps the trajectory and earliest sampled temperature peak. Capacitor life
+uses the peak core temperature and doubles per 10 °C below rated temperature
+within the declared prediction range.
+
+Choose commercial/industrial, automotive or high-reliability policy defaults
+with `derating_policy`. The fractions and temperature margins are adjustable
+engineering assumptions. The profile names imply no AEC-Q qualification or
+ECSS compliance. All classes require a maximum temperature and one thermal
+model. Supply the following additional data in `StressRatings`.
+
+- Resistors use working voltage and power. Above the ambient knee, allowed
+  power falls linearly to zero at the maximum temperature.
+- MLCCs use peak terminal voltage including ripple and AC RMS current.
+  Polarized capacitors use working voltage, surge current and rated life.
+  A declared surge voltage also requires a maximum excursion duration.
+  Reverse bias requires a separate reverse voltage rating.
+- MOSFETs, BJTs and diodes use peak voltage, current, power and a pulse SOA
+  envelope. Each contiguous nonzero power pulse uses its peak over its full
+  width. Limits interpolate in log power and log time. Width margin is the
+  permitted duration minus the measured duration where the inverse exists.
+- ICs and regulators use input voltage and a separate clamp current probe
+  and limit. Inductors use peak saturation and RMS current limits.
+
+Optional rolling energy limits apply to the integral of absolute terminal
+power. Each window visits both sample edges and edges shifted by the window
+width. Checks retain the worst interval and first policy and absolute
+crossings. Missing inputs and unsupported curve ranges give `UNASSESSED`.
+Known violations remain visible. `format_component_stress_json` orders parts
+by reference and findings by severity, reference and metric. Analytic pulse,
+thermal and fail-closed cases are in `tests/test_component_derating.cpp`.
+
 ## Switching stress (item 564)
 
 `sweep_switching_stress` in `include/kr/switching_stress.hpp` and
