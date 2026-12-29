@@ -43,6 +43,34 @@ def rows(selected=None):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_recorded_selection_excludes_higher_scores_with_drc(self):
+        calibration = sweep.stage(sweep.PROTOCOL.parent)
+        result = calibration["result"]
+        self.assertEqual(result["selected"], "half:ground_rail")
+        self.assertEqual(result["new_drc"]["half:ground_rail"], 0)
+        self.assertEqual(result["new_drc"]["equal"], 0)
+        self.assertGreater(result["new_drc"][HALF], 0)
+        scores = result["mean_routed_fraction"]
+        self.assertGreater(sweep.Fraction(scores[HALF]), sweep.Fraction(scores["half:ground_rail"]))
+
+    def test_recorded_holdout_cannot_authorize_a_default(self):
+        out = sweep.PROTOCOL.parent
+        calibration = sweep.stage(out)
+        check = json.loads((out / "check.json").read_bytes())
+        self.assertEqual(check["calibration"], sweep.digest(out / "calibration.json"))
+        self.assertEqual(check["binary"], calibration["binary"])
+        sweep.validate(check["rows"], calibration["result"]["selected"], partial=True)
+        self.assertNotIn("result", check)
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            sweep.stage(out, calibration=calibration)
+        mixer = {r["arm"]: r for r in check["rows"] if r["board"] == sweep.PLAN["check"][1]}
+        self.assertGreater(mixer["equal"]["new_drc"], 0)
+        for replay in json.loads((out / "mixer-drc.json").read_bytes()):
+            row = mixer[replay["arm"]]
+            self.assertEqual(replay["placed"], row["placed"])
+            self.assertEqual(replay["session"], row["session"])
+            self.assertEqual(sum(replay["new"].values()), row["new_drc"])
+
     def test_split_and_roles(self):
         training, check = map(set, (sweep.PLAN["calibration"], sweep.PLAN["check"]))
         self.assertEqual((len(training), len(check)), (4, 4))
@@ -152,6 +180,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual(*run.call_args_list)
             self.assertEqual(run.call_args.kwargs["weights"], HALF)
+            self.assertEqual(run.call_args.kwargs["timeout"], 600)
             run.side_effect = [good, dict(good, placed_pcb_text=self.source + " ")]
             with self.assertRaisesRegex(ValueError, "repeat"):
                 sweep.place(self.router, HALF, trial)
@@ -165,14 +194,33 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sweep.place(self.router, HALF, trial)
 
-    def test_only_unchanged_legacy_fixed_findings_can_survive_exit_three(self):
+    def test_interf_u_requires_clean_placement_and_replay(self):
         source = _make_board(parts=[dict(ref="R1", x=10, y=15),
                                     dict(ref="BUS1", x=0, y=5, locked=True),
                                     dict(ref="P1", x=0, y=10, locked=True)])
         prepared, _, meta = sweep.demo.prepare_withheld_trial_board(source, trial_mode="all")
         trial = (Path("interf_u.kicad_pro"), source, prepared, meta, "all")
-        findings = sweep.FIXED["interf_u"]
-        self.assertEqual([v["part_a"] for v in findings], ["BUS1", "P1"])
+        old = next(b for b in json.loads(sweep.PRIOR.read_bytes())["boards"] if b["board"] == "interf_u")
+        legacy = old["trials"]["all"]["candidates"]["inferred_s1"]["placer_summary"]["preexisting_fixed_violations"]
+        data = rows()
+        first = next(row for row in data if row["board"] == "interf_u/interf_u")
+        for findings in (legacy[:1], legacy):
+            report = dict(ok=False, error="", seed=1, legality=dict(ok=False, violations=findings),
+                          movable_parts=1, placed_parts=1, unplaced_parts=[])
+            run = dict(exit_code=3, stdout=f"weights={HALF},", stderr="", placed_pcb_text=source, placer_report=report)
+            with patch.object(sweep.demo, "run_hyperroute_place_only", return_value=run):
+                with self.assertRaisesRegex(ValueError, "placement failed"):
+                    sweep.place(self.router, HALF, trial)
+            first["fixed_findings"] = findings
+            with self.assertRaisesRegex(ValueError, "placement check"):
+                sweep.validate(data)
+
+    def test_only_unchanged_video_fixed_findings_can_survive_exit_three(self):
+        findings = sweep.FIXED["video"]
+        source = _make_board(parts=[dict(ref="R1", x=10, y=15)] + [
+            dict(ref=v["part_a"], x=0, y=5 + i * 5, locked=True) for i, v in enumerate(findings)])
+        prepared, _, meta = sweep.demo.prepare_withheld_trial_board(source, trial_mode="all")
+        trial = (Path("video.kicad_pro"), source, prepared, meta, "all")
         report = dict(ok=False, error="", seed=1, legality=dict(ok=False, violations=findings),
                       movable_parts=1, placed_parts=1, unplaced_parts=[])
         run = dict(exit_code=3, stdout=f"weights={HALF},", stderr="", placed_pcb_text=source, placer_report=report)

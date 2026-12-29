@@ -922,6 +922,12 @@ RouteResult GridRouter::run(long long test_budget) {
         core_grow_pass(res);
         check_maps();
     }
+    if (!opt_.local_blockers.empty() && !out_of_time() && !live_stop_requested()) {
+        phase("local blocker repair");
+        progress("local blocker repair");
+        local_blocker_repair_pass(res);
+        check_maps();
+    }
     // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
     // copper after pull-tight (zero cost on default runs).
     std::vector<std::vector<std::vector<Vec2>>> pre_smooth;
@@ -1557,7 +1563,7 @@ void GridRouter::close_phase_profile() {
     for (const auto& c : disk_classes_) m.grid_bytes += bytes(c.val);
     m.heuristic_bytes = bytes(h_stat_kind_, h_stat_via_);
     for (auto& cx : ctx_) {
-        m.heuristic_bytes += cx.heur.table_bytes() + cx.fheur.table_bytes() + bytes(cx.hterm_sq);
+        m.heuristic_bytes += cx.heur.table_bytes() + cx.cheur.table_bytes() + cx.fheur.table_bytes() + bytes(cx.hterm_sq);
         m.scratch_bytes += cx.nodes.storage_bytes() + cx.sites.storage_bytes() + cx.via_meta.storage_bytes() +
                             cx.forbid.storage_bytes() + cx.occ_memo[0].storage_bytes() + cx.occ_memo[1].storage_bytes() +
                             bytes(cx.cgcost, cx.cparent, cx.cseen, cx.cgoal, cx.corr, cx.layer_pref,
@@ -1641,7 +1647,7 @@ void GridRouter::phase(const std::string& next) {
     }
     const bool count_attempts = next == "endgame" || next == "second chance" || next == "repair" ||
                                 next == "cleanup second chance" || next == "post-via recovery" ||
-                                next == "conflict repair" || next == "core grow";
+                                next == "conflict repair" || next == "core grow" || next == "local blocker repair";
     if (count_attempts) phase_open_.connection_attempts.emplace();
     for (auto& cx : ctx_) cx.count_attempts = count_attempts;
     if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())

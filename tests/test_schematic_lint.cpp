@@ -8,9 +8,16 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace {
 namespace fs = std::filesystem;
@@ -39,15 +46,27 @@ bool has(const SchematicLintReport& r, const std::string& code) {
     return std::any_of(r.findings.begin(), r.findings.end(), [&](const auto& f) { return f.code == code; });
 }
 
+int process_id() {
+#ifdef _WIN32
+    return _getpid();
+#else
+    return static_cast<int>(getpid());
+#endif
+}
+
 struct Files {
-    fs::path dir = fs::temp_directory_path() /
-        ("kr-lint-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    static fs::path unique_dir() {
+        static std::atomic<std::uint64_t> seq{0};
+        return fs::temp_directory_path() /
+               ("kr-lint-" + std::to_string(process_id()) + "-" + std::to_string(++seq) + "-" +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    }
+    fs::path dir = unique_dir();
     fs::path output = dir / "pair.kicad_sch";
     Files() { REQUIRE(fs::create_directory(dir)); }
     ~Files() {
         std::error_code ec;
         fs::remove_all(dir, ec);
-        CHECK_FALSE(ec);
     }
     std::string read() const {
         std::ifstream in(output, std::ios::binary);

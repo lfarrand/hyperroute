@@ -11,7 +11,10 @@
 #include <vector>
 
 namespace kr {
+struct Board;
 struct Progress;
+struct RouteResult;
+struct RouterOptions;
 
 namespace grid_router {
 class GridRouter;
@@ -31,6 +34,9 @@ public:
 
     ConflictReplay(std::string_view board_sha256, std::string_view rules_sha256,
                    std::size_t limit = max_cells);
+
+    // One CLI route. Bind the options digest to the prepared item 209 grid.
+    RouteResult route(const Board& board, const RouterOptions& options);
 
     // Call from the progress function of one GridRouter on its routing thread.
     void observe(const GridRouter& router, const Progress& progress);

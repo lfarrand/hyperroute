@@ -3825,19 +3825,11 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
 
     // Temporary edges and splits die with the layer. Bound this workspace by
     // the remaining package allowance and charge retained vertices (including
-    // unconnected flashes) to the package. No layer can reset the input cap.
-    int next_island_id = 0;
-    for (int li = 0; li < copper_count; ++li) {
-        auto it_cl = copper_by_index.find(li);
-        if (it_cl == copper_by_index.end()) continue;
-        const GerberLayerData& ld = res.layers[it_cl->second];
-        if (ld.file_polarity_negative && res.profile_outlines_um.empty()) {
-            facts.states[F::Geometry] = S::Unsupported;
-            add_issue(F::Geometry, S::Unsupported, ld.path, "Negative polarity layer requires a valid board profile");
-            continue;
-        }
+    // unconnected flashes) to the package.
+    const auto prepare_layer = [&](std::size_t index, InputBudget& remaining) {
+        const auto& ld = res.layers[index];
         std::vector<PolyOp> poly_ops;
-        InputBudget polygons = budget;
+        InputBudget polygons = remaining;
         if (ld.file_polarity_negative && !res.profile_outlines_um.empty()) {
             PolyOp base;
             base.polarity = GerberPolarity::Dark;
@@ -3861,12 +3853,48 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
             poly_ops.push_back(std::move(po));
         }
 
-        InputBudget workspace = budget;
+        InputBudget workspace = remaining;
         auto layer_islands = compute_surviving_islands(poly_ops, workspace);
         for (const auto& island : layer_islands) {
-            budget.expand(island.outer.size(), 1);
-            for (const auto& ring : island.holes) budget.expand(ring.size(), 1);
+            remaining.expand(island.outer.size(), 1);
+            for (const auto& ring : island.holes) remaining.expand(ring.size(), 1);
         }
+        return layer_islands;
+    };
+
+    // Process dense layers first while their temporary edges fit. Operation
+    // count is an estimate. If it overestimates the wrong layer, release the
+    // trial and try the original stack order once with the same input cap.
+    std::vector<std::size_t> stack;
+    for (const auto& [li, index] : copper_by_index)
+        if (li < copper_count && (!res.layers[index].file_polarity_negative || !res.profile_outlines_um.empty()))
+            stack.push_back(index);
+    auto order = stack;
+    std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) {
+        return res.layers[a].ops.size() > res.layers[b].ops.size();
+    });
+    std::vector<std::vector<IslandResult>> by_layer(res.layers.size());
+    try {
+        auto remaining = budget;
+        for (const auto index : order) by_layer[index] = prepare_layer(index, remaining);
+    } catch (const std::length_error&) {
+        if (order == stack) throw;
+        by_layer.clear();
+        by_layer.resize(res.layers.size());
+        for (const auto index : stack) by_layer[index] = prepare_layer(index, budget);
+    }
+
+    // Assign island IDs and report issues in stack order.
+    int next_island_id = 0;
+    for (const auto& [li, index] : copper_by_index) {
+        if (li >= copper_count) continue;
+        const auto& ld = res.layers[index];
+        if (ld.file_polarity_negative && res.profile_outlines_um.empty()) {
+            facts.states[F::Geometry] = S::Unsupported;
+            add_issue(F::Geometry, S::Unsupported, ld.path, "Negative polarity layer requires a valid board profile");
+            continue;
+        }
+        auto& layer_islands = by_layer[index];
         // Canonical sort of islands within a layer.
         std::sort(layer_islands.begin(), layer_islands.end(), [](const IslandResult& a, const IslandResult& b) {
             if (std::fabs(a.bbox.x0 - b.bbox.x0) > kWeldEpsUm) return a.bbox.x0 < b.bbox.x0;
@@ -4665,8 +4693,9 @@ std::string detail::plot_json_string(std::string_view text) {
     return out.str();
 }
 
-static std::string format_gerber_inspection(const GerberReadResult& res, const FabProfileAuditReport& fab_profile) {
+static std::string format_gerber_inspection(const GerberReadResult& res, const FabCapabilityProfile* selected) {
     const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
+    const auto fab_profile = detail::audit_gerber_with_connectivity(res, phys, selected);
 
     std::vector<int> island_to_group(res.islands.size(), -1);
     for (const auto& g : phys.physical_groups) {
@@ -4890,11 +4919,11 @@ static std::string format_gerber_inspection(const GerberReadResult& res, const F
 }
 
 std::string gerber_inspect_json(const GerberReadResult& res) {
-    return format_gerber_inspection(res, audit_gerber_fab_profile(res));
+    return format_gerber_inspection(res, nullptr);
 }
 
 std::string gerber_inspect_json(const GerberReadResult& res, const FabCapabilityProfile& profile) {
-    return format_gerber_inspection(res, audit_gerber_fab_profile(res, profile));
+    return format_gerber_inspection(res, &profile);
 }
 
 }  // namespace kr

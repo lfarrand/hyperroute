@@ -234,6 +234,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("board_facts", "--board-facts", "Board Facts Git Summary", C::QuickStart, "Standalone Utilities", T::FilePath)
             .adv().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
             .desc("Print a deterministic text summary of a KiCad board for Git diffing (standalone mode)."));
+    add(SpecBuilder("job_file", "--job-file", "Job Request", C::QuickStart, "Standalone Utilities", T::FilePath)
+            .adv().filter("Job JSON (*.json)")
+            .desc("Run one kr.job.v1 request. Use this option alone."));
     add(SpecBuilder("version", "--version", "Print CLI Version", C::QuickStart, "Standalone Utilities", T::BoolFlag)
             .adv()
             .desc("Print the HyperRoute version string and exit."));
@@ -395,6 +398,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("repair_bar_locked", "--repair-bar-locked", "Bar Locked Nets In Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Keep repair searches from crossing nets already relocated in the same repair step."));
+    add(SpecBuilder("local_blocker_repair", "--local-blocker-repair", "Local Blocker Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::RepeatableList)
+            .adv().hint("U3-B15=ECP5_VREF")
+            .desc("Give one PAD=NET pair for each blocker. The router must connect all affected nets."));
     add(SpecBuilder("conflict_repair", "--conflict-repair", "Joint SAT Conflict Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Run joint multi-net conflict-zone repair on 5 to 20 nets after cleanup."));
     add(SpecBuilder("post_smooth_recovery", "--post-smooth-recovery", "Recover Clear Paths", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
@@ -904,6 +910,9 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().def_int(40000000, 0.0, 9.0e18)
             .desc("With --no-wide-batch, limit expansions per conflict removed (0 = disabled)."));
 
+    add(SpecBuilder("conflict_replay", "--conflict-replay", "Save Negotiation Conflicts", C::AdvancedPerf, "Wave Replay & Profiling", T::FilePath)
+            .adv().out_path().filter("JSON (*.json)").hint("conflicts.json")
+            .desc("Save conflict locations for offline review of one DSN route without a time limit."));
     add(SpecBuilder("record_wave", "--record-wave", "Record Negotiation Wave File", C::AdvancedPerf, "Wave Replay & Profiling", T::FilePath)
             .adv().out_path().filter("Wave File (*.bin;*.wave)").hint("wave1.bin")
             .desc("Write frozen occupancy maps, searches, and results of one wave to FILE."));
@@ -1574,6 +1583,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         issues.push_back({GuiIssueSeverity::Warning, std::move(id), std::move(msg)});
     };
 
+    if (!state.value("job_file").str_val.empty()) {
+        if (gui_build_cli_args(state).size() != 2) add_err("job_file", "Use --job-file alone");
+        return issues;
+    }
     const auto& catalog = gui_option_catalog();
     for (const auto& spec : catalog) {
         const auto& val = state.value(spec.id);
@@ -1829,7 +1842,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op) {
+        } else if (!audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+                   !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");
             }

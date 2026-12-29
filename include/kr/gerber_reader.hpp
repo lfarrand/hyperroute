@@ -366,6 +366,13 @@ GerberReadResult read_gerber_directory(const std::string& dir_path, const std::s
 // any design netlist or X2/X3 net labels to merge islands.
 GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadResult& res);
 
+namespace detail {
+// Inspection already needs physical connectivity for the group and drill tables.
+FabProfileAuditReport audit_gerber_with_connectivity(const GerberReadResult& res,
+                                                     const GerberPhysicalConnectivity& phys,
+                                                     const FabCapabilityProfile* profile);
+}  // namespace detail
+
 // Serialize GerberReadResult, physical islands/groups, and fabrication profile audit
 // (width-eroded connectivity, hole-class clearances, copper spacing, surcharges)
 // to deterministic schema_version=1 JSON.

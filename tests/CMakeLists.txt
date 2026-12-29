@@ -9,6 +9,7 @@ add_executable(kr_tests
   test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
+  test_native_board_model.cpp
   test_cross_format.cpp
   test_native_order.cpp
   test_allegro_reader.cpp
@@ -129,6 +130,7 @@ add_executable(kr_tests
   test_ses_writer.cpp
   test_ses_import_compat.cpp
   test_cli.cpp
+  test_job_spec.cpp
   test_smooth.cpp
   test_route_quality.cpp
   test_route_tidy.cpp
@@ -268,6 +270,8 @@ add_executable(kr_tests
   test_em3d_regime.cpp
   test_em3d_pad_cutout.cpp
   test_em3d_verify.cpp
+  test_em3d_macromodel.cpp
+  test_switching_stress.cpp
   test_spice_sim.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
@@ -294,6 +298,7 @@ add_executable(kr_tests
   test_gui_model.cpp
   test_gui_schematic.cpp
   test_gui_quick_view.cpp
+  test_gui_runner.cpp
   test_scene_worker.cpp
   test_board_search.cpp
   test_studio_render.cpp
@@ -308,7 +313,9 @@ target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
-add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header)
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute)
+set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
@@ -388,18 +395,19 @@ if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE
 endif()
 
 if(KR_BUILD_GUI)
-  add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp
+  add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
+  target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS)
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)
   endif()
-  add_dependencies(kr_gui_tests kr_version_header)
+  add_dependencies(kr_gui_tests kr_version_header hyperroute)
   catch_discover_tests(kr_gui_tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 endif()
 
@@ -411,6 +419,8 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
@@ -482,6 +492,8 @@ if(Python3_Interpreter_FOUND)
   # Complex public KiCad 10 corpus: provenance, licences, SHA-256s, and screening table integrity.
   add_test(NAME python_corpus_complex COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_complex.py)
   add_test(NAME python_corpus_power COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_power.py)
+  add_test(NAME python_em3d_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_validation.py)
+  set_tests_properties(python_em3d_validation PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Item 282: deterministic hard-region cutter, provenance hashes, and first record checks.
   add_test(NAME python_hard_regions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hard_regions.py)
   add_test(NAME python_copperhead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead.py)
@@ -629,6 +641,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_part_archive_import COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_part_archive_import.py)
   add_test(NAME python_layout_template COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_template.py)
   add_test(NAME python_physics_verify_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_physics_verify_matrix.py)
+  add_test(NAME python_em3d_openems COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_openems.py)
   # Plan item 326: zone cutouts compared with KiCad DRC, zone fill and the DSN of pcbnew.
   add_test(NAME python_zone_cutouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_zone_cutouts.py)
   set_tests_properties(python_zone_cutouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -705,6 +718,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_other_routers_238 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_other_routers_238.py)
   # Plan item 495: external Kelvin adapter, rule/source guards, network isolation, and status classification.
   add_test(NAME python_kelvin_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kelvin_adapter.py)
+  add_test(NAME python_em3d_palace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace.py)
   add_test(NAME python_topor_lite_adapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_topor_lite_adapter.py)
   # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
@@ -763,6 +777,8 @@ if(Python3_Interpreter_FOUND)
   # Plan item 248: compare HyperRoute surface creepage checks with KiCad 10.0.9 DRC at each limit.
   add_test(NAME python_creepage_kicad_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_creepage_kicad_compare.py)
   set_tests_properties(python_creepage_kicad_compare PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 562: offline PyPEEC adapter and optional live loop checks.
+  add_test(NAME python_em3d_pypeec COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_pypeec.py)
   # Plan item 316: deterministic release packaging, comparator, and workflow contract checks.
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
   add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
@@ -796,4 +812,15 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
   set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_local_circuit_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_llm.py)
+  add_test(NAME python_local_circuit_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_eval.py)
+  set_tests_properties(python_local_circuit_eval PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  add_test(NAME python_local_circuit_coreml COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_coreml.py)
+  add_test(NAME python_local_circuit_gpu COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_gpu.py)
+  foreach(backend vulkan cuda)
+    if(TARGET kr_advice_${backend})
+      string(TOUPPER "${backend}" unit)
+      set_property(TEST python_local_circuit_gpu APPEND PROPERTY ENVIRONMENT
+        "KR_ADVICE_${unit}=$<TARGET_FILE:kr_advice_${backend}>")
+    endif()
+  endforeach()
 endif()

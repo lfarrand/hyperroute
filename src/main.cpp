@@ -7,7 +7,9 @@
 #include "kr/cli.hpp"
 
 #ifdef _WIN32
+#include <clocale>
 #include <filesystem>
+#include <memory>
 #include <windows.h>
 #include <shellapi.h>
 #endif
@@ -19,30 +21,26 @@
 #endif
 
 int main(int argc, char** argv) {
-    std::vector<std::string> args(argv + 1, argv + argc);
+    std::vector<std::string> args;
 #ifdef _WIN32
-    // The narrow CRT argument can lose characters in viewer and triage paths.
-    // Keep the existing encoding of every other option.
-    const bool triage = !args.empty() && (args.front() == "--sim-triage" ||
-        (args.size() >= 3 && args.front() == "--pcb-in" && args[2] == "--sim-triage"));
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (!triage && args[i - 1] != "--live-board") continue;
-        int count = 0;
-        auto** wide = CommandLineToArgvW(GetCommandLineW(), &count);
-        if (!wide || count != argc) {
-            if (wide) LocalFree(wide);
-            std::cerr << "Cannot read the file name.\n";
+    int count = 0;
+    const std::unique_ptr<wchar_t*[], decltype(&LocalFree)> wide(
+        CommandLineToArgvW(GetCommandLineW(), &count), &LocalFree);
+    if (wide) {
+        // Narrow file streams must interpret these bytes the same way. Leave
+        // numeric formatting and parsing in the C locale.
+        if (!std::setlocale(LC_CTYPE, ".UTF8")) {
+            std::cerr << "Cannot select UTF-8 for command-line paths.\n";
             return kr::kExitUsage;
         }
-        const auto convert = [&](int index) {
-            const auto bytes = std::filesystem::path(wide[index + 1]).u8string();
-            args[index].assign(bytes.begin(), bytes.end());
-        };
-        convert(i);
-        if (triage && args.size() >= 4) convert(3);
-        LocalFree(wide);
-        break;
-    }
+        for (int i = 1; i < count; ++i) {
+            const auto bytes = std::filesystem::path(wide[i]).u8string();
+            args.emplace_back(bytes.begin(), bytes.end());
+        }
+    } else
 #endif
+    {
+        args.assign(argv + 1, argv + argc);
+    }
     return kr::run_cli(args, std::cout, std::cerr);
 }

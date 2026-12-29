@@ -105,6 +105,11 @@ the C++ router and the vendor modules available on that host. AMD GPUs use HIP t
 Build commands, SDK selection and hardware checks are in experiments/native_gpu/README.md.
 The `gpu` object of `--report` gives the device, the driver and the variant that the router used.
 
+For offline circuit advice on Windows and Linux, `-DKR_ADVICE_VULKAN=ON` builds
+`kr_advice_vulkan` and `-DKR_ADVICE_CUDA=ON` builds `kr_advice_cuda`. Both are optional.
+These separate tools compare the approved word model with the portable CPU control.
+See docs/ARCHITECTURE.md for the SDK requirements, Python API and checks.
+
 ## Route a sample board
 
 From the repository root, use Python 3 with KiCad 10.0.9's `pcbnew` module and
@@ -253,6 +258,18 @@ The project's design rules go with the board: its board-wide minimums, and its c
 drops (see the [user guide](docs/USER_GUIDE.md#custom-design-rules)).
 
 The saved file keeps the unrouted version until you save again.
+
+### Run a job from a file
+
+Use `hyperroute --job-file request.json` alone. Put each argument in a separate UTF-8 string.
+Omit the program name. This example writes a session, a route report and a terminal result.
+
+```json
+{"schema":"kr.job.v1","v":1,"args":["--input","board.dsn","--output","board.ses","--report","route.json"],"result_path":"result.json"}
+```
+
+The optional `result_path` must name a new file. The CLI writes the `kr.job-result.v1` object
+atomically. Each JSON file has a 1 MiB limit. See "Job files" in docs/USER_GUIDE.md.
 
 ### Keep the router open for an editor session
 
@@ -912,6 +929,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--partial-negotiation` | | Each negotiation pass reroutes only the conflicting connections of a net in conflict, keeping its clean ones. Better on StickHub (231/233 vs 217) and interf_u (+7), much worse on the dense 4-layer video board (965 vs 1349 in 600 s), so it is off by default. |
 | `--converge LIST` | none | Experiments of plan item 28, off by default; each changes the routes. A comma-separated list of: `order` (after the first pass, the nets in conflict longest are routed first), `handoff=N` (stop negotiating once at most N nets are in conflict and let the endgame settle them), `tail-partial=N` (a pass of at most N nets reroutes only their conflicting connections), `big-partial=N` (in every pass after the first, a net of at least N connections reroutes only its conflicting connections), `two-phase` (once conflicts stop falling, the present cost grows slower and history faster), `spread` (after a pass without progress, history is also added over the footprint round each conflict), `decay` (a history step that shrinks with the pass and the conflict left), `soft-margin` (sharing is priced on the wider margin map). What each did on the 8 demos is in docs/PERFORMANCE.md. |
 | `--repair-rounds N` | 3 | Rip-up repair after the endgame: each incomplete net takes its least-conflicting path and the nets in its way are rerouted around it; kept only if the board then routes more, conflict-free. 0 turns it off. |
+| `--local-blocker-repair PAD=NET` | off | Give a pad and the net that blocks its exit, for example `U3-B15=ECP5_VREF`. Repeat the option for each blocker. The router tries the pad first. It keeps a change only if all affected nets are complete and pass the clearance check. See `local_blocker_repair` in the JSON report. |
 | `--conflict-repair` | off | After cleanup, the router tries joint repair in groups of 5 to 20 nets. Each new assignment must increase the connection count and pass exact clearance and copper connectivity checks. The `conflict_repair` report gives the work and the result, and `unrouted_details` adds `scoped_core` data for open connections. |
 | `--post-smooth-recovery` | off | After pull-tight, try direct routes and local gaps to connect open pads. The `clear_path_recovery` report gives the results. |
 | `--gnd-conegotiate` | off | Try to move a GND track on the bottom layer to connect an open signal. Keep all previous pad connections. See `gnd_conegotiate` in the report. |
@@ -988,6 +1006,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--reroute-box NET@X0,Y0,X1,Y1` | off | Route only NET. Remove unlocked segments with both ends strictly inside the box and unlocked vias with centres strictly inside. Use increasing limits in DSN micrometres. |
 | `--reroute-nets LIST` | | Remove these nets' existing copper and route them afresh (comma-separated, repeatable, or `@FILE`). They are routed even when `--only-nets` or `--only-parts` leave them out. |
 | `--drop-dangling` | | Remove existing copper of the nets being routed that no longer reaches a pad, such as the tracks a moved part leaves behind: back from each loose end to the first junction (a pad, a pour of the net, or copper joining two or more others), and copper islands. The session leaves it out; the report lists it per net (`removed_copper`). |
+| `--conflict-replay FILE` | off | Save the conflict locations for one DSN route without a time limit. Use a separate JSON file for offline review with `tools/conflict_replay.py`. The file holds up to 65,536 cells across 4,096 passes and identifies incomplete passes. It contains no session copper. |
 | `--record-wave FILE` | | For developers of search kernels: write one wave of negotiation to a file. The file has the occupancy and history maps before the wave, each search, and the path, cost and expansions that the CPU found. The routes do not change. The file has no names or paths, but it does have the routes of the board: do not publish a wave of a private board. |
 | `--wave-index N` | 1 | The wave that `--record-wave` writes, counted from 1. If the run has fewer waves, the command gives the number of waves and exits with 1. |
 | `--replay-wave FILE` | | Run the searches of a recorded wave again on the CPU and compare each result with the file. Repeat the other options of the recorded run; only `--threads` can differ. The command writes no session. It exits with 0 if all results are the same, and with 1 if not. |
@@ -1064,6 +1083,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--report FILE` | | JSON summary: counts, unrouted nets, notes, and `unrouted_details`, which says per net how many connections are missing and why, pad by pad (no legal grid terminal, boxed in, dropped or removed in the endgame, time limit, no room left by other nets, verifier). `-v` prints the same reasons on stderr. Each phase gives `memory` (process peak and array capacities in bytes) and `connection_attempts` (a histogram for the endgame, second chance and repair phases, `null` for the others). The grid is `grid_um`, `grid_nx` and `grid_ny` (cells per layer). `connections_not_attempted` and `pins_not_found` (each a net and the pin reference) are the connections of the DSN that the counts above leave out because a pin was not found. It also gives the work done, `expansions` and `searches` (A* node expansions and searches over the whole run: the same on any machine and for any `--threads`), and `stopped_early` (true when the time limit or a cancel cut work short, so the run depends on timing). |
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
+| `--job-file FILE` | | Run one UTF-8 `kr.job.v1` request. Use this option alone. |
 | `--version` | | Print the version on the first line and the build commit on the second line, then exit. |
 | `--doctor[=json]` | | Check the local environment. Use this option alone. Use `--doctor=json` for JSON on standard output. |
 

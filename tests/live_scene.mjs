@@ -17,11 +17,15 @@ const url=source==='--report' ? pathToFileURL(report).href : source;
 if (source!=='--report') assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
 assert.ok(existsSync(chrome));
 const profile = mkdtempSync(join(tmpdir(), 'hr-scene-'));
-const softwareGL = process.env.CI && process.platform === 'linux';
+const forceSoftwareGL = process.env.KR_LIVE_SOFTWARE_GL === '1';
+const softwareGL = Boolean((process.env.CI && process.platform === 'linux') || forceSoftwareGL);
+const scale = softwareGL ? 0.25 : 1;
+const started = Date.now();
 const browser = spawn(chrome, [
   '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
   '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--enable-gpu',
   // Linux CI has no hardware GPU. Use Chrome's software WebGL for this loopback fixture.
+  ...(forceSoftwareGL ? ['--use-gl=angle', '--use-angle=swiftshader'] : []),
   ...(softwareGL ? ['--enable-unsafe-swiftshader'] : []),
   '--user-data-dir=' + profile, 'about:blank'
 ], {windowsHide:true, stdio:'ignore'});
@@ -73,7 +77,7 @@ async function test() {
     return reply.result.value;
   }
   const click=selector=>{
-    if (softwareGL) console.log('Click',selector);
+    if (softwareGL) console.log(((Date.now()-started)/1000).toFixed(1)+'s Click',selector);
     return evaluate("document.querySelector('"+selector+"').click()");
   };
   const ready=()=>until(()=>evaluate("document.querySelector('#scene-viewer output')?.value==='Ready'"));
@@ -84,7 +88,9 @@ async function test() {
   await send('Log.enable');
   await send('Runtime.enable');
   await send('Network.enable');
-  await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+  // Keep CSS layout at 1920x1080 so controls and pointer coordinates stay unchanged,
+  // while scaling the backing framebuffer to 480x270 on Linux CI SwiftShader (16x fewer pixels).
+  await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:scale,mobile:false});
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
   if (source==='--report') {
     await send('Page.navigate',{url});
@@ -105,11 +111,12 @@ async function test() {
     await img.decode();
     const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');
     ctx.drawImage(img,0,0);
+    const s=img.width/1920, r=Math.max(2,Math.round(8*s)), n=(2*r)*(2*r);
     function mean(x,y) {
-      const data=ctx.getImageData(x-8,y-8,16,16).data;
+      const data=ctx.getImageData(Math.round(x*s)-r,Math.round(y*s)-r,2*r,2*r).data;
       const rgb=[0,0,0];
       for(let i=0;i<data.length;i+=4)
-        for(let c=0;c<3;c++) rgb[c]+=data[i+c]/256;
+        for(let c=0;c<3;c++) rgb[c]+=data[i+c]/n;
       return rgb.map(Math.round);
     }
     return [[img.width,img.height],mean(720,535),mean(1120,435),mean(1200,550),mean(945,560),
@@ -118,7 +125,7 @@ async function test() {
   const capture=async()=>pixels((await send('Page.captureScreenshot',{format:'png'})).data);
   const image=await capture();
   const [size,part,silk,gold,opening,edge,mask]=image;
-  assert.deepEqual(size,[1920,1080]);
+  assert.deepEqual(size,[Math.round(1920*scale),Math.round(1080*scale)]);
   assert.ok(Math.max(...part)<70 && Math.min(...part)>14,'dark part');
   assert.ok(Math.min(...silk)>170,'white silkscreen');
   assert.ok(gold[0]>gold[1] && gold[1]>gold[2]+20,'gold pad');
@@ -268,7 +275,7 @@ async function test() {
   await ready();
   assert.deepEqual(await capture(),image);
   // Record and download offline fly-through video in a fresh document (first download on page).
-  await evaluate("document.querySelector('#scene-flythrough-video').dataset.frames='48'");
+  await evaluate(`document.querySelector('#scene-flythrough-video').dataset.frames='${softwareGL ? 24 : 48}'`);
   await click('#scene-flythrough-video');
   const flyVid=join(profile,'HyperRoute-flythrough.webm');
   await until(()=>existsSync(flyVid) || existsSync(join(profile,'HyperRoute-flythrough.mp4')));

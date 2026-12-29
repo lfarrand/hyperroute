@@ -39,6 +39,7 @@ add_library(kr_core STATIC
   src/drc_refill_repair.cpp
   src/board.cpp
   src/board_input.cpp
+  src/native_board_model.cpp
   src/cross_format.cpp
   src/allegro_reader.cpp
   src/eagle_reader.cpp
@@ -242,6 +243,8 @@ add_library(kr_core STATIC
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp
   src/em3d_verify.cpp
+  src/em3d_macromodel.cpp
+  src/switching_stress.cpp
   src/spice_sim.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
@@ -286,6 +289,7 @@ add_library(kr_core STATIC
   src/step_mesh_solder.cpp
   src/doctor.cpp
   src/cli.cpp
+  src/job_spec.cpp
   src/complete_route.cpp
   src/preflight.cpp
   src/rule_coverage.cpp
@@ -397,7 +401,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32 shell32)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
@@ -512,6 +516,12 @@ if(KR_SPICE_ACCELERATE)
   else()
     message(STATUS "Accelerate sparse LU unavailable. Use the portable solver.")
   endif()
+endif()
+
+option(KR_ADVICE_VULKAN "Build the offline Vulkan circuit advice helper" OFF)
+option(KR_ADVICE_CUDA "Build the offline CUDA circuit advice helper" OFF)
+if(KR_ADVICE_VULKAN OR KR_ADVICE_CUDA)
+  add_subdirectory(experiments/native_gpu/advice)
 endif()
 
 option(KR_SPICE_VULKAN "Build the experimental FP64 Vulkan PEX transient solver" OFF)

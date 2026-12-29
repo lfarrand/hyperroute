@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Check diagnostic records without a router or KiCad."""
+"""Check offline records. CTest or KR_ROUTER also supplies the live CLI."""
 
 import contextlib
+import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -112,6 +115,59 @@ class ConflictReplayTests(unittest.TestCase):
             self.assertFalse((folder / "bad.ses").exists())
             with patch.object(cr, "MAX_BYTES", 1), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 cr.main(args)
+
+
+def check_cli(router):
+    source = Path(__file__).resolve().parents[1] / "fixtures/bypass/alternate.dsn"
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        capture = folder / "衝突.json"
+        report = folder / "route.json"
+        session = folder / "board.ses"
+        args = [router, "--input", source, "--output", session, "--report", report, "--threads", "1"]
+        subprocess.run(args, check=True, capture_output=True)
+        original = session.read_bytes()
+        expansions = json.loads(report.read_bytes())["expansions"]
+        subprocess.run([*args, "--conflict-replay", capture], check=True, capture_output=True)
+        case = unittest.TestCase()
+        case.assertEqual(original, session.read_bytes())
+        case.assertEqual(expansions, json.loads(report.read_bytes())["expansions"])
+        data = json.loads(capture.read_bytes())
+        board = hashlib.sha256(source.read_bytes()).hexdigest()
+        case.assertEqual(data["board_sha256"], board)
+        case.assertFalse(data["truncated"])
+        diff = folder / "diff.json"
+        cr.main([str(capture), "--board-sha256", board, "--rules-sha256", data["rules_sha256"],
+                 "--json", str(diff)])
+        steps = json.loads(diff.read_bytes())["steps"]
+        case.assertGreater(len(steps), 1)
+        case.assertGreater(steps[0]["count"], 0)
+        case.assertEqual(steps[-1]["count"], 0)
+        for frame, step in zip(data["passes"], steps, strict=True):
+            case.assertEqual(step["source"], "complete")
+            rows = [[r[k] for k in ("layer", "x", "y", "net", "kind", "after")]
+                    for r in step["cells"] if r["after"]]
+            case.assertEqual(rows, frame["cells"])
+        # A diagnostic record cannot supply copper even with a session extension.
+        seed = folder / "seed.ses"
+        seed.write_bytes(capture.read_bytes())
+        refused = subprocess.run([*args, "--initial-session", seed], capture_output=True)
+        case.assertEqual(refused.returncode, 1)
+        case.assertIn(b"expected '('", refused.stderr)
+        case.assertEqual(session.read_bytes(), original)
+
+
+def load_tests(loader, tests, pattern):
+    # CTest starts in the build's tests directory. Standalone offline tests need no binary.
+    exe = "hyperroute.exe" if os.name == "nt" else "hyperroute"
+    build = Path.cwd().parent
+    router = os.environ.get("KR_ROUTER")
+    if not router and (build / "CMakeCache.txt").is_file():
+        router = next((p for p in (build / exe, build / "Release" / exe, build / "Debug" / exe)
+                       if p.is_file()), None)
+    if router:
+        tests.addTest(unittest.FunctionTestCase(lambda: check_cli(router), description="CLI conflict replay"))
+    return tests
 
 
 if __name__ == "__main__":

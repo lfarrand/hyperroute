@@ -1,0 +1,358 @@
+{
+  "builds": {
+    "base": {
+      "commit": "ec8eef28b48055fbd795a6c3ec07cb67cabd82e4",
+      "binary": "0a3f1ec3dca2d962531e393e44a9cf313c7d4a759216b10c568e5409c478f8c8",
+      "flags": "ca74b20dd5ed3a66951b26f8d0ea636acbb070088b040982d9dc96e385858b64"
+    },
+    "port": {
+      "commit": "5fa9bdd3d5e8162ce077d3e8f5a722f1b95777cb",
+      "binary": "8894de328f374e28ce28f93bc14d999d0db547a44e2e062029c158b8d1fa5100",
+      "flags": "40291547350342d5843b249718d7b83e117813f3cb0e532470547bd4f04dae6f"
+    }
+  },
+  "environment": {
+    "cli": "10.0.9",
+    "pcbnew": "10.0.9-10.0.9~ubuntu26.04.1",
+    "host": "ub-1",
+    "page_mode": "ordinary",
+    "speed_claim": false,
+    "requests_sha256": "2c6c3b25702c2060030b2d0b902257d10030c732d13ad4f089624c5fd33b739b"
+  },
+  "boards": {
+    "orangecrab_ext_pll": {
+      "nets": 169,
+      "all_pad_groups_equal": true,
+      "default_groups_sha256": "0e23e51a7153248c0ee82f348d518afd9409876f36cec85e4c79c6b6465aae6e",
+      "repair_groups_sha256": "0e23e51a7153248c0ee82f348d518afd9409876f36cec85e4c79c6b6465aae6e",
+      "default_ses": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+      "repair_sessions": {
+        "4a": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+        "4b": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+        "1": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      "routed": 542,
+      "new_drc": 0,
+      "searches": 21313,
+      "expansions": 221256771,
+      "repair": {
+        "attempts": 26,
+        "verified_recoveries": 0,
+        "rollbacks": 26,
+        "expansions": 475818,
+        "pads": [
+          {
+            "net": "RAM_UDQS+",
+            "pad": "U3-B15",
+            "status": "open_pad_no_path",
+            "expansions": 53332,
+            "blockers": [
+              "ECP5_VREF"
+            ],
+            "groups_before_after": {
+              "RAM_UDQS+": [
+                2,
+                2
+              ],
+              "ECP5_VREF": [
+                8,
+                8
+              ]
+            }
+          },
+          {
+            "net": "RAM_D6",
+            "pad": "U3-A17",
+            "status": "open_pad_no_path",
+            "expansions": 56174,
+            "blockers": [
+              "P1.35V",
+              "RAM_UDQS-"
+            ],
+            "groups_before_after": {
+              "RAM_D6": [
+                2,
+                2
+              ],
+              "P1.35V": [
+                12,
+                12
+              ],
+              "RAM_UDQS-": [
+                1,
+                1
+              ]
+            }
+          },
+          {
+            "net": "ECP5_VREF",
+            "pad": "U3-B4",
+            "status": "open_pad_no_path",
+            "expansions": 4918,
+            "blockers": [
+              "P1.35V"
+            ],
+            "groups_before_after": {
+              "ECP5_VREF": [
+                8,
+                8
+              ],
+              "P1.35V": [
+                12,
+                12
+              ]
+            }
+          },
+          {
+            "net": "RAM_D4",
+            "pad": "U3-A15",
+            "status": "open_pad_no_path",
+            "expansions": 106666,
+            "blockers": [
+              "ECP5_VREF",
+              "RAM_UDQS-"
+            ],
+            "groups_before_after": {
+              "RAM_D4": [
+                2,
+                2
+              ],
+              "ECP5_VREF": [
+                8,
+                8
+              ],
+              "RAM_UDQS-": [
+                1,
+                1
+              ]
+            }
+          },
+          {
+            "net": "RAM_D5",
+            "pad": "U3-B13",
+            "status": "blocker_reroute_failed",
+            "expansions": 70822,
+            "blockers": [
+              "ECP5_VREF"
+            ],
+            "groups_before_after": {
+              "RAM_D5": [
+                2,
+                2
+              ],
+              "ECP5_VREF": [
+                8,
+                8
+              ]
+            }
+          },
+          {
+            "net": "RAM_BA2",
+            "pad": "U3-A6",
+            "status": "open_pad_no_path",
+            "expansions": 130492,
+            "blockers": [
+              "P1.35V",
+              "RAM_A10"
+            ],
+            "groups_before_after": {
+              "RAM_BA2": [
+                2,
+                2
+              ],
+              "P1.35V": [
+                12,
+                12
+              ],
+              "RAM_A10": [
+                1,
+                1
+              ]
+            }
+          },
+          {
+            "net": "RAM_A12",
+            "pad": "U3-B6",
+            "status": "open_pad_no_path",
+            "expansions": 53414,
+            "blockers": [
+              "P1.35V"
+            ],
+            "groups_before_after": {
+              "RAM_A12": [
+                3,
+                3
+              ],
+              "P1.35V": [
+                12,
+                12
+              ]
+            }
+          },
+          {
+            "net": "RAM_A1",
+            "pad": "U3-D2",
+            "status": "no_movable_blocker",
+            "expansions": 0,
+            "blockers": [
+              "RAM_A2"
+            ],
+            "groups_before_after": {
+              "RAM_A1": [
+                3,
+                3
+              ],
+              "RAM_A2": [
+                3,
+                3
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "nets": 101,
+      "all_pad_groups_equal": true,
+      "default_groups_sha256": "935ad033887a61db9524178e100685ba14ba043a0b4e4a00415e1baba1242c75",
+      "repair_groups_sha256": "935ad033887a61db9524178e100685ba14ba043a0b4e4a00415e1baba1242c75",
+      "default_ses": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+      "repair_sessions": {
+        "4a": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+        "4b": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+        "1": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      "routed": 179,
+      "new_drc": 0,
+      "searches": 14962,
+      "expansions": 98788999,
+      "repair": {
+        "attempts": 6,
+        "verified_recoveries": 0,
+        "rollbacks": 6,
+        "expansions": 0,
+        "pads": [
+          {
+            "net": "+3V3",
+            "pad": "U2-F7",
+            "status": "open_pad_no_path",
+            "expansions": 0,
+            "blockers": [
+              "GND"
+            ],
+            "groups_before_after": {
+              "+3V3": [
+                4,
+                4
+              ],
+              "GND": [
+                5,
+                5
+              ]
+            }
+          },
+          {
+            "net": "GND",
+            "pad": "U2-A6",
+            "status": "open_pad_no_path",
+            "expansions": 0,
+            "blockers": [
+              "+3V3"
+            ],
+            "groups_before_after": {
+              "GND": [
+                5,
+                5
+              ],
+              "+3V3": [
+                4,
+                4
+              ]
+            }
+          },
+          {
+            "net": "Net-(U2-GPIOR_35_CSO)",
+            "pad": "U2-G6",
+            "status": "open_pad_no_path",
+            "expansions": 0,
+            "blockers": [
+              "/T8F49I2X/PIN.10"
+            ],
+            "groups_before_after": {
+              "Net-(U2-GPIOR_35_CSO)": [
+                2,
+                2
+              ],
+              "/T8F49I2X/PIN.10": [
+                1,
+                1
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ulx3s": {
+      "nets": 329,
+      "all_pad_groups_equal": true,
+      "default_groups_sha256": "49e7d3e37792b347e7608fa3eedc6d543589ce7bc385212ec57fd076a8f90156",
+      "repair_groups_sha256": "49e7d3e37792b347e7608fa3eedc6d543589ce7bc385212ec57fd076a8f90156",
+      "default_ses": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+      "repair_sessions": {
+        "4a": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+        "4b": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+        "1": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      "routed": 689,
+      "new_drc": 0,
+      "searches": 21824,
+      "expansions": 502891487,
+      "repair": {
+        "attempts": 0,
+        "verified_recoveries": 0,
+        "rollbacks": 0,
+        "expansions": 0,
+        "pads": [
+          {
+            "net": "GP17",
+            "pad": "U8-5",
+            "status": "no_movable_blocker",
+            "expansions": 0,
+            "blockers": [
+              "GN17"
+            ],
+            "groups_before_after": {
+              "GP17": [
+                3,
+                3
+              ],
+              "GN17": [
+                3,
+                3
+              ]
+            }
+          },
+          {
+            "net": "ADC_SCLK",
+            "pad": "U8-19",
+            "status": "no_movable_blocker",
+            "expansions": 0,
+            "blockers": [
+              "ADC_CSn"
+            ],
+            "groups_before_after": {
+              "ADC_SCLK": [
+                2,
+                2
+              ],
+              "ADC_CSn": [
+                2,
+                2
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

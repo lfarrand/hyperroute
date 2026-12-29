@@ -96,6 +96,28 @@ TEST_CASE("GUI option catalog covers 100% of CLI options with zero drift", "[gui
     }
 }
 
+TEST_CASE("Local blocker repair keeps the order of the pad requests", "[gui_model][item236]") {
+    const auto* spec = kr::gui_find_option_by_flag("--local-blocker-repair");
+    REQUIRE(spec != nullptr);
+    CHECK(spec->type == kr::GuiOptionType::RepeatableList);
+    kr::GuiOptionState state;
+    CHECK(kr::gui_build_cli_args(state).empty());
+    const std::vector<std::string> args{"--local-blocker-repair", "A-1=VCC", "--local-blocker-repair", "A-1=GND"};
+    std::vector<std::string> errors;
+    REQUIRE(kr::gui_parse_cli_args(args, state, errors));
+    CHECK(errors.empty());
+    CHECK(kr::gui_build_cli_args(state) == args);
+}
+
+TEST_CASE("Job file is a standalone GUI option", "[gui_model][job_spec]") {
+    kr::GuiOptionState state;
+    state.set_string("job_file", "request.json");
+    CHECK(kr::gui_validate_state(state).empty());
+    CHECK(kr::gui_build_cli_args(state) == std::vector<std::string>{"--job-file", "request.json"});
+    state.set_string("input", "board.dsn");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}
+
 TEST_CASE("Supply order needs a native board and a separate mode", "[gui_model][item459]") {
     kr::GuiOptionState state;
     state.set_string("supply_order", "order.json");

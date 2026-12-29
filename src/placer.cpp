@@ -1813,11 +1813,7 @@ double evaluate_full_objective(
                 const double dy = std::max({0.0, tb.y0 - part.pos_um.y, part.pos_um.y - tb.y1});
                 obj += 1.5 * blk.region_weight * (dx + dy);
             }
-            if (blk.preferred_side == PlacerSidePreference::Front &&
-                part.side != PlacerSide::Front) {
-                obj += 5000.0;
-            } else if (blk.preferred_side == PlacerSidePreference::Back &&
-                       part.side != PlacerSide::Back) {
+            if (!part_side_matches_pref(part.side, blk.preferred_side)) {
                 obj += 5000.0;
             }
         }
@@ -5324,16 +5320,12 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
             if (part_has_through_hole(part)) {
                 front_area += eff_area;
                 back_area += eff_area;
-            } else if (blk.hard_side && blk.preferred_side == PlacerSidePreference::Front) {
-                front_area += eff_area;
-            } else if (blk.hard_side && blk.preferred_side == PlacerSidePreference::Back) {
-                back_area += eff_area;
             } else if (options.allow_side_flip && part.allow_side_flip && !part.locked && block_allows_both) {
                 flex_area += eff_area;
-            } else if (part.side == PlacerSide::Front) {
-                front_area += eff_area;
             } else {
-                back_area += eff_area;
+                const bool front = block_allows_both ? part.side == PlacerSide::Front
+                                                     : blk.preferred_side == PlacerSidePreference::Front;
+                (front ? front_area : back_area) += eff_area;
             }
         }
         const double total_capacity =
@@ -5819,7 +5811,10 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
         const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
         const bool fixed_connector = cp.fixed_connectors.contains(static_cast<std::size_t>(ci));
-        const bool fixed_copper_inside = fixed_connector && !part.local_copper_um.empty() &&
+        // As in is_part_on_board, complete copper bounds can prove a long pad fits.
+        // Only a recognized connector gets the separate body-overhang allowance.
+        const bool fixed_copper_inside = !cp.movable[static_cast<std::size_t>(ci)] &&
+                                         !part.local_copper_um.empty() &&
                                          copper_bounds_inside(board, part, 2 * kCoordEps);
         bool pad_oob = false;
         bool pad_cut = false;

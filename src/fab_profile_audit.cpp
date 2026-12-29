@@ -706,12 +706,21 @@ double hole_to_island_distance(const GerberHole& h, const Box& hbox, const Gerbe
     return std::max(0.0, best_center_dist - r);
 }
 
-bool hole_touches_eroded_island(const GerberHole& h, const Box& hbox, const FabErodedIsland& eisl) {
+bool hole_touches_eroded_island(const GerberHole& h, const Box& hbox, const FabErodedIsland& eisl,
+                                const detail::GerberBoxIndex& cutouts) {
     if (!boxes_within(hbox, eisl.bbox_um, kZeroGap)) return false;
     const double r = h.diameter_um * 0.5;
     const bool is_cap = h.is_slot && norm(h.end_um - h.start_um) > kZeroGap;
-    if (point_in_island_rings(h.start_um, eisl.outer_um, eisl.holes_um, eisl.bbox_um)) return true;
-    if (is_cap && point_in_island_rings(h.end_um, eisl.outer_um, eisl.holes_um, eisl.bbox_um)) return true;
+    // A plane can have thousands of cutouts. Only a ring that overlaps
+    // the drill box can contain an endpoint or touch the drill wall.
+    const auto nearby = cutouts.query(hbox, kZeroGap);
+    const auto inside = [&](Vec2 p) {
+        if (!eisl.bbox_um.inflated(kZeroGap).contains(p) || !point_in_polygon(p, eisl.outer_um)) return false;
+        for (const auto i : nearby)
+            if (point_in_polygon(p, eisl.holes_um[i])) return false;
+        return true;
+    };
+    if (inside(h.start_um) || (is_cap && inside(h.end_um))) return true;
     if (!eisl.outer_um.empty()) {
         const double d0 = is_cap ? dist_point_segment(eisl.outer_um[0], h.start_um, h.end_um)
                                  : norm(eisl.outer_um[0] - h.start_um);
@@ -727,8 +736,8 @@ bool hole_touches_eroded_island(const GerberHole& h, const Box& hbox, const FabE
         return false;
     };
     if (ring_hit(eisl.outer_um)) return true;
-    for (const auto& hr : eisl.holes_um) {
-        if (ring_hit(hr)) return true;
+    for (const auto i : nearby) {
+        if (ring_hit(eisl.holes_um[i])) return true;
     }
     return false;
 }
@@ -793,7 +802,13 @@ struct BoundaryEdgeIndex {
             cell_w = w / static_cast<double>(nx);
             cell_h = h / static_cast<double>(ny);
             grid.assign(static_cast<std::size_t>(nx * ny), {});
-            n_ystrips = std::min(128, std::max(16, static_cast<int>(edges.size() / 16)));
+            // Short edges on large pours need finer strips. Limit replication
+            // for long edges by the sum of their vertical spans.
+            double spans = 0;
+            for (const auto& edge : edges) spans += edge.bb.y1 - edge.bb.y0;
+            const double count = static_cast<double>(edges.size());
+            const double cap = std::clamp(4 * count * h / std::max(h, spans), 128.0, 4096.0);
+            n_ystrips = static_cast<int>(std::clamp(count / 16, 16.0, cap));
             ystrip_h = h / static_cast<double>(n_ystrips);
             ystrips.assign(static_cast<std::size_t>(n_ystrips), {});
             stamp.assign(edges.size(), 0);
@@ -839,6 +854,9 @@ struct BoundaryEdgeIndex {
         if (edges.empty()) return std::numeric_limits<double>::infinity();
         double best = std::numeric_limits<double>::infinity();
         const auto visit_edge = [&](std::size_t ei) {
+            const auto& box = edges[ei].bb;
+            if (p.x > box.x1 + best || p.x < box.x0 - best ||
+                p.y > box.y1 + best || p.y < box.y0 - best) return;
             const double d = dist_point_segment(p, edges[ei].a, edges[ei].b);
             if (d >= best) return;
             best = d;
@@ -2622,11 +2640,15 @@ static FabErodedConnectivityReport erode_copper(const GerberReadResult& res, dou
     std::vector<std::vector<int>> nominal_to_eroded_ids(res.islands.size());
     for (std::size_t ii = 0; ii < res.islands.size(); ++ii) {
         decomps[ii] = decompose_island_eroded(res.islands[ii], indices[ii], effective_r);
+        // Only split islands need the coarse leaves for a later width check.
+        decomps[ii].adj.clear();
+        decomps[ii].surviving_adj.clear();
         for (auto& comp : decomps[ii].components) {
             comp.id = static_cast<int>(out.eroded_islands.size());
             nominal_to_eroded_ids[ii].push_back(comp.id);
             out.eroded_islands.push_back(comp);
         }
+        if (decomps[ii].components.size() < 2) decomps[ii] = {};
     }
 
     const std::size_t ne = out.eroded_islands.size();
@@ -2648,6 +2670,15 @@ static FabErodedConnectivityReport erode_copper(const GerberReadResult& res, dou
     std::vector<std::vector<int>> hole_eroded_hits(res.holes.size());
     if (nominal.file_registration_ok) {
         const detail::GerberBoxIndex eroded_boxes(ne, [&](auto i) { return out.eroded_islands[i].bbox_um; });
+        std::vector<detail::GerberBoxIndex> cutouts;
+        cutouts.reserve(ne);
+        for (const auto& island : out.eroded_islands) {
+            cutouts.emplace_back(island.holes_um.size(), [&](auto i) {
+                Box box;
+                for (const auto p : island.holes_um[i]) box.add(p);
+                return box;
+            });
+        }
         for (std::size_t hi = 0; hi < res.holes.size(); ++hi) {
             const auto& h = res.holes[hi];
             if (h.plating != GerberDrillPlating::Plated) continue;
@@ -2656,7 +2687,7 @@ static FabErodedConnectivityReport erode_copper(const GerberReadResult& res, dou
             for (const auto ei : eroded_boxes.query(hbox, kZeroGap)) {
                 const auto& eisl = out.eroded_islands[ei];
                 if (eisl.layer_index < h.span_from || eisl.layer_index > h.span_to) continue;
-                if (hole_touches_eroded_island(h, hbox, eisl)) {
+                if (hole_touches_eroded_island(h, hbox, eisl, cutouts[ei])) {
                     hole_eroded_hits[hi].push_back(static_cast<int>(ei));
                 }
             }
@@ -3682,11 +3713,21 @@ void audit_gerber_plated_slots(const GerberReadResult& res, const FabCapabilityP
 
 }  // namespace
 
-static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, const FabCapabilityProfile& profile) {
+FabProfileAuditReport detail::audit_gerber_with_connectivity(const GerberReadResult& res,
+                                                            const GerberPhysicalConnectivity& phys,
+                                                            const FabCapabilityProfile* selected) {
     FabProfileAuditReport report;
-    report.profile = profile;
+    report.profile = selected ? *selected : standard_multilayer_fab_profile_2026();
+    const auto& profile = report.profile;
+    if (selected) {
+        const auto mismatch = gerber_profile_layer_mismatch(res, profile);
+        if (!mismatch.empty()) {
+            report.layer_mismatch = true;
+            report.limits_not_checked.push_back({"profile", false, 0, mismatch});
+            return report;
+        }
+    }
 
-    const GerberPhysicalConnectivity phys = build_gerber_physical_connectivity(res);
     report.eroded_connectivity = erode_copper(res, profile.min_track_width_um, phys);
 
     for (const auto& sf : report.eroded_connectivity->sliver_findings) {
@@ -4052,17 +4093,11 @@ static FabProfileAuditReport check_gerber_limits(const GerberReadResult& res, co
 }
 
 FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res) {
-    return check_gerber_limits(res, standard_multilayer_fab_profile_2026());
+    return detail::audit_gerber_with_connectivity(res, build_gerber_physical_connectivity(res), nullptr);
 }
 
 FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, const FabCapabilityProfile& profile) {
-    const auto mismatch = detail::gerber_profile_layer_mismatch(res, profile);
-    if (mismatch.empty()) return check_gerber_limits(res, profile);
-    FabProfileAuditReport report;
-    report.profile = profile;
-    report.layer_mismatch = true;
-    report.limits_not_checked.push_back({"profile", false, 0, mismatch});
-    return report;
+    return detail::audit_gerber_with_connectivity(res, build_gerber_physical_connectivity(res), &profile);
 }
 
 // ---------------------------------------------------------------------------

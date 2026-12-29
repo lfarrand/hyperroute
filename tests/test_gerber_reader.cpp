@@ -630,6 +630,17 @@ TEST_CASE("gerber: dialect features - macros, transforms, G74/G02 arcs, FSTA, da
         REQUIRE(res.islands.size() == 1);
         CHECK(res.islands[0].holes_um.size() == 1);
         CHECK(res.islands[0].area_um2 == Approx(96000000.0).margin(10.0));
+
+        pkg.files.erase("prof.gm1");
+        const auto unbounded = read_gerber_package(pkg);
+        CHECK(unbounded.islands.empty());
+        REQUIRE(unbounded.board.input);
+        CHECK(unbounded.board.input->states.at(F::Geometry) == S::Unsupported);
+        CHECK(std::any_of(unbounded.board.input->issues.begin(), unbounded.board.input->issues.end(),
+                          [](const auto& issue) {
+                              return issue.object == "neg.gtl" && issue.state == S::Unsupported &&
+                                     issue.message.find("Negative polarity") != std::string::npos;
+                          }));
     }
 
     SECTION("Excellon LZ zero suppression, FILE_FORMAT, G91 incremental, and M15/G01/M16 slot") {
@@ -1185,7 +1196,8 @@ TEST_CASE("531 Gerber pruning matches exhaustive ordered scans on a sparse panel
     std::vector<Box> boxes;
     for (int i = 0; i < 4096; ++i) {
         const int id = (i * 193) % 4096;
-        const double x = 1000 * (id % 64), y = 1000 * (id / 64);
+        const int row = id / 64;
+        const double x = 1000 * (id % 64), y = 1000 * row;
         boxes.push_back({x, y, x + 900, y + 900});
     }
     boxes.push_back({0, 0, 64000, 64000});
@@ -1233,6 +1245,39 @@ TEST_CASE("531 Gerber reuses temporary edge storage but bounds all surviving cop
     auto single = make_minimal_2layer_pkg();
     single.budget.primitives = 250;
     CHECK_THROWS_AS(read_gerber_package(single), std::length_error);
+}
+
+TEST_CASE("531 A dense back layer can use workspace before the front layer occupies it", "[gerber]") {
+    auto pkg = make_minimal_2layer_pkg();
+    auto& back = pkg.files.at("b.gbl");
+    back.insert(back.find("M02*"), "X5000000Y5000000D03*\nX5000000Y5000000D03*\n");
+    const auto reference = read_gerber_package(pkg);
+    // Three coincident disks need 480 edges but leave only 160 vertices.
+    // A retained front disk would leave fewer than 480 of the 550 available.
+    pkg.budget.primitives = 550;
+    const auto bounded = read_gerber_package(pkg);
+    REQUIRE(bounded.islands.size() == 2);
+    CHECK(bounded.islands.front().layer_index == 0);
+    CHECK(bounded.islands.back().layer_index == 1);
+    CHECK(gerber_inspect_json(bounded) == gerber_inspect_json(reference));
+    pkg.budget.primitives = 479;
+    CHECK_THROWS_AS(read_gerber_package(pkg), std::length_error);
+}
+
+TEST_CASE("531 More flashes can still require less workspace than the front layer", "[gerber]") {
+    auto pkg = make_minimal_2layer_pkg();
+    auto& front = pkg.files.at("f.gtl");
+    front.insert(front.find("M02*"), "X5000000Y5000000D03*\nX5000000Y5000000D03*\n");
+    auto& back = pkg.files.at("b.gbl");
+    back.replace(back.find("2.000000"), 8, "0.200000");
+    back.insert(back.find("M02*"), "X6000000Y5000000D03*\nX7000000Y5000000D03*\nX8000000Y5000000D03*\n");
+    const auto expected = gerber_inspect_json(read_gerber_package(pkg));
+    // Processing the four small disks first leaves too little for the three
+    // coincident disks. The original front-to-back order still fits.
+    pkg.budget.primitives = 550;
+    const auto result = read_gerber_package(pkg);
+    REQUIRE(result.islands.size() == 5);
+    CHECK(gerber_inspect_json(result) == expected);
 }
 
 TEST_CASE("531 Gerber keeps contact order and discards strict joins after a registration error", "[gerber]") {

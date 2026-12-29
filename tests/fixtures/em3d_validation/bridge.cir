@@ -1,0 +1,24 @@
+* Phase A reconstruction. Assumed model and parasitics. SPDX-License-Identifier: Apache-2.0
+.option reltol=1e-5 method=gear temp=27
+.param damping=@DAMPING@
+.model fet vdmos(vto=3 kp=30 cgs=1n cgdmax=12p cgdmin=12p cjo=5p rd=.01 rs=.002 bv=150 ibv=1m)
+Vbus bus 0 48
+Iload sw 0 10
+Rloop bus branch 0.01
+Lloop branch d 1.83n
+Mh d gh sw fet
+Ml sw gl 0 fet
+Ch d chx 200p
+Rh chx sw {damping}
+Cl sw clx 200p
+Rl clx 0 {damping}
+Vh h sw pulse(0 10 60n 1n 1n 120n 684n)
+Vl l 0 pulse(10 0 20n 1n 1n 200n 684n)
+Rgh h rg 4.1
+Lgate rg gh 1n
+Rgl l gl 4
+Eds ds 0 d sw 1
+.tran @STEP@ 342n 0 @STEP@
+.measure tran high_peak max v(ds)
+.measure tran low_peak max v(sw)
+.end

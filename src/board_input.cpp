@@ -273,9 +273,12 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
         const auto pads = record.find_all("pad");
         if (pads.size() != fp.pads.size() || !record.find("at"))
             issue(F::Geometry, fp.uuid, "Incomplete footprint");
-        for (const auto* pad : pads)
+        for (const auto* pad : pads) {
             if (!pad->find("at") || !pad->find("layers") || !pad->find("size"))
                 issue(F::Geometry, fp.uuid, "Incomplete pad");
+            if (const auto* names_node = pad->find("layers"); names_node && names_node->size() < 2)
+                issue(F::Layers, fp.uuid, "Empty pad layer list");
+        }
         point(fp.position_um);
         for (const auto& pad : fp.pads) {
             point(pad.position_um);
@@ -283,7 +286,9 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
             if (!valid_length_um(pad.drill_um) || !valid_length_um(pad.size_um.x) ||
                 !valid_length_um(pad.size_um.y) || !pad.size_um.x || !pad.size_um.y)
                 issue(F::Geometry, pad.uuid, "Invalid pad or drill size");
-            if (pad.copper_layers.empty() && pad.pad_type != "np_thru_hole")
+            // A mask or paste aperture can have a pad record without copper.
+            if (pad.copper_layers.empty() && pad.pad_type != "np_thru_hole" &&
+                (!pad.has_layer_list || !pad.net_name.empty() || pad.drill_um > 0))
                 issue(F::Layers, pad.uuid, "Missing pad layers");
             if ((pad.pad_type == "thru_hole" || pad.pad_type == "np_thru_hole") && !pad.drill_um)
                 issue(F::Spans, pad.uuid, "Missing drill");
@@ -324,7 +329,8 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
         for (const auto& ring : zone.cutouts_um)
             for (auto p : ring) point(p);
         if (zone.is_keepout) continue;
-        if (zone.net_name.empty()) issue(F::Nets, zone.uuid, "Missing zone net");
+        // A zone with no net is an obstacle. A positive net ID must resolve.
+        if (zone.net_name.empty() && zone.net_id > 0) issue(F::Nets, zone.uuid, "Missing zone net");
         net(zone);
         if (zone.filled_polygons.empty()) issue(F::Fills, zone.uuid, "No actual copper fill");
         for (const auto& name : zone.layers) {

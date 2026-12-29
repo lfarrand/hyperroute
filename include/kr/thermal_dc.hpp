@@ -328,6 +328,19 @@ struct ThermalEdit {
     std::variant<ThermalViaArray, ThermalCopperFill, ThermalCopperWeight, ThermalPartLoad> change;
 };
 
+struct StillAirScopeExclusion {
+    std::string code;
+    std::string ref;
+    std::string reason;
+};
+
+struct StillAirScopeCheck {
+    bool in_scope = true;
+    std::vector<StillAirScopeExclusion> exclusions;
+
+    std::string refusal_message() const;
+};
+
 struct ThermalDcOptions {
     double cell_size_um = 250.0;
     int max_cells_per_layer = 250000;
@@ -382,6 +395,9 @@ struct ThermalDcOptions {
     std::optional<ThermalContactsConfig> thermal_contacts;
     // Group rows by conductance. Select only one multigrid method.
     bool aggregation_multigrid = false;
+    // Refuse boards outside documented still-air model limits by default (Plan Item 303).
+    // Set true only for diagnostic or regression runs on excluded board classes.
+    bool allow_out_of_scope_still_air = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -422,6 +438,7 @@ struct ThermalDcAssumptions {
     std::string multi_pad_terminal_assumption{};
     std::optional<SurfaceLossReport> surface_loss;
     std::optional<ForcedAirReport> forced_air;
+    std::vector<StillAirScopeExclusion> still_air_exclusions;
 };
 
 struct DcPadShare {
@@ -744,6 +761,12 @@ struct ThermalDcReport {
 // ---------------------------------------------------------------------------
 // Solver entry points
 // ---------------------------------------------------------------------------
+
+// Check whether a still-air natural-convection board stays inside the
+// documented thermal model limits (Plan Item 303).
+StillAirScopeCheck check_still_air_model_scope(
+    const ThermalDcBoard& board,
+    const ThermalDcOptions& opt);
 
 // Solve steady-state DC IR drop, peak current density, and per-cell Joule heating
 // for one net on `board`. Optional `cell_temp_c` supplies a full L*nx*ny temperature

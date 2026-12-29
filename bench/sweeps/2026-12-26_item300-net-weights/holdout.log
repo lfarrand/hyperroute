@@ -1,0 +1,36 @@
+ecc83/ecc83-pp inferred
+ecc83/ecc83-pp equal
+ecc83/ecc83-pp half:ground_rail
+multichannel/multichannel_mixer-unrouted inferred
+multichannel/multichannel_mixer-unrouted equal
+multichannel/multichannel_mixer-unrouted half:ground_rail
+stickhub/StickHub inferred
+Traceback (most recent call last):
+  File "tools/net_weight_sweep.py", line 329, in <module>
+    main()
+  File "tools/net_weight_sweep.py", line 319, in main
+    result = stage(args.out, router, args.demos, calibration)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/net_weight_sweep.py", line 265, in stage
+    placed, placement = place(router, arm, trial)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/net_weight_sweep.py", line 151, in place
+    run = demo.run_hyperroute_place_only(prepared, router=router, mode=mode, weights=arm,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/demo_placement_score.py", line 797, in run_hyperroute_place_only
+    proc = rt.run_hidden(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "tools/kicad_roundtrip.py", line 244, in run_hidden
+    return subprocess.run(cmd, input=input, capture_output=capture_output, timeout=timeout, check=check, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "subprocess.py", line 550, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "subprocess.py", line 1209, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "subprocess.py", line 2116, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+  File "subprocess.py", line 1253, in _check_timeout
+    raise TimeoutExpired(
+subprocess.TimeoutExpired: Command '['hyperroute', '--pcb-in', 'input.kicad_pcb', '--place', 'missing', '--place-only', '--place-weights', 'inferred', '--place-seed', '1', '--pcb-out', 'placed.kicad_pcb', '--place-report', 'place.json']' timed out after 600 seconds

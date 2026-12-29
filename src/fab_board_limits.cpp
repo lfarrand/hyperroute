@@ -35,7 +35,7 @@ struct CopperObject {
     const std::vector<Vec2>* fill = nullptr;     // outline of a filled polygon
     Vec2 anchor;                                 // a point in the copper
     Box box;
-    bool castellated = false;
+    const ExactPadGeom* pad_geometry = nullptr;
 };
 
 // A part of an object on one layer. A filled polygon has one piece for each edge of its outline.
@@ -65,6 +65,8 @@ constexpr double kOutlineJoinUm = 10.0;
 struct Contours {
     std::vector<Box> closed;
     std::vector<Box> broken;  // with a free end or a branch
+    std::vector<std::size_t> closed_edges;
+    std::vector<BoardEdge> joins;
 
     // Each box is in the box of one closed contour. If not, its contour can be the outline of the board.
     // An empty box is in no other box.
@@ -122,8 +124,13 @@ Contours find_contours(const std::vector<BoardEdge>& edges, const std::vector<Bo
         }
     }
     std::sort(pairs.begin(), pairs.end());
-    for (const auto& [d, i, j] : pairs)
-        if (nodes[free_ends[i]].ends == 1 && nodes[free_ends[j]].ends == 1) join(free_ends[i], free_ends[j]);
+    std::vector<std::pair<std::size_t, std::size_t>> joins;
+    for (const auto& [d, i, j] : pairs) {
+        const auto a = free_ends[i], b = free_ends[j];
+        if (nodes[a].ends != 1 || nodes[b].ends != 1) continue;
+        join(a, b);
+        joins.emplace_back(a, b);
+    }
     struct Contour {
         bool closed = true;  // each end joins one other end
         Box box;
@@ -135,13 +142,83 @@ Contours find_contours(const std::vector<BoardEdge>& edges, const std::vector<Bo
         auto& contour = contours[root(i)];
         contour.closed = contour.closed && good;
     }
+    Contours out;
     for (std::size_t i = 0; i < edges.size(); ++i) {
         const auto it = contours.find(root(edge_nodes[i]));
-        if (it != contours.end()) it->second.box.add(boxes[i]);
+        if (it == contours.end()) continue;
+        it->second.box.add(boxes[i]);
+        if (it->second.closed) out.closed_edges.push_back(i);
     }
-    Contours out;
+    for (const auto& [a, b] : joins)
+        if (contours.at(root(a)).closed) out.joins.push_back({nodes[a].at, nodes[b].at, {}});
     for (const auto& [id, c] : contours) (c.closed ? out.closed : out.broken).push_back(c.box);
     return out;
+}
+
+// Split an arc at the vertical through p. A span to the right crosses the horizontal
+// ray an odd number of times if its ends are on opposite sides of the ray.
+bool crosses_ray(Vec2 p, const CopperPiece& edge) {
+    const auto& box = edge.box;
+    if (p.y < box.y0 || p.y > box.y1 || p.x > box.x1) return false;
+    const Vec2 a = edge.shape.a, b = edge.shape.b;
+    if (!edge.arc)
+        return (a.y > p.y) != (b.y > p.y) && a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y) > p.x;
+    if (p.x < box.x0) return (a.y > p.y) != (b.y > p.y);
+    std::vector<double> cuts{0, 1};
+    edge.arc->edge_intersections({p.x, box.y0 - 1}, {p.x, box.y1 + 1}, cuts);
+    std::sort(cuts.begin(), cuts.end());
+    bool odd = false;
+    Vec2 start = a;
+    for (std::size_t i = 1; i < cuts.size(); ++i) {
+        const Vec2 end = cuts[i] == 1 ? b : edge.arc->point_at(cuts[i]);
+        if ((start.y > p.y) != (end.y > p.y) && edge.arc->point_at((cuts[i - 1] + cuts[i]) * 0.5).x > p.x)
+            odd = !odd;
+        start = end;
+    }
+    return odd;
+}
+
+// Use a point strictly inside the pad. A vertex can be on Edge.Cuts and the center
+// of a concave polygon can be outside it. Take the first span below the top vertices.
+Vec2 pad_probe(const Shape& s, const Box& box) {
+    if (s.kind != Shape::Kind::Polygon) return s.a;
+    double next = box.y1;
+    for (Vec2 v : s.pts)
+        if (v.y > box.y0 + kZeroGap) next = std::min(next, v.y);
+    const double y = (box.y0 + next) * 0.5;
+    std::vector<double> xs;
+    for (std::size_t i = 0; i < s.pts.size(); ++i) {
+        const Vec2 a = s.pts[i], b = s.pts[(i + 1) % s.pts.size()];
+        if ((a.y > y) != (b.y > y)) xs.push_back(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+    }
+    std::sort(xs.begin(), xs.end());
+    return xs.size() >= 2 ? Vec2{(xs[0] + xs[1]) * 0.5, y} : s.pts.front();
+}
+
+// Contact with the rim is allowed for a connect pad. Only an edge in the interior
+// cuts the pad. This also finds a cutout wholly under the pad.
+bool cuts_pad(const CopperPiece& edge, const Shape& s) {
+    const Vec2 a = edge.shape.a, b = edge.shape.b;
+    std::vector<double> cuts;
+    if (s.kind != Shape::Kind::Polygon) {
+        const Vec2 end = s.kind == Shape::Kind::Circle ? s.a : s.b;
+        const double d = edge.arc ? edge.arc->edge_intersections(s.a, end, cuts) : dist_segment_segment(a, b, s.a, end);
+        return d < s.r - kZeroGap;
+    }
+    cuts = {0, 1};
+    if (edge.arc) {
+        for (std::size_t i = 0; i < s.pts.size(); ++i)
+            edge.arc->edge_intersections(s.pts[i], s.pts[(i + 1) % s.pts.size()], cuts);
+    } else {
+        split_round_boundary(a, b, s, cuts);
+    }
+    std::sort(cuts.begin(), cuts.end());
+    for (std::size_t i = 1; i < cuts.size(); ++i) {
+        const double t = (cuts[i - 1] + cuts[i]) * 0.5;
+        const Vec2 p = edge.arc ? edge.arc->point_at(t) : a + (b - a) * t;
+        if (point_in_polygon(p, s.pts) && dist_point_polyline_closed(p, s.pts) > kZeroGap) return true;
+    }
+    return false;
 }
 
 double piece_gap(const CopperPiece& a, const CopperPiece& b) {
@@ -489,7 +566,7 @@ private:
     }
 
     void collect_pads() {
-        const auto geometry = exact_pad_geometry(pcb_);
+        pad_geometry_ = exact_pad_geometry(pcb_);
         for (std::size_t fi = 0; fi < pcb_.footprints.size(); ++fi) {
             const auto& fp = pcb_.footprints[fi];
             const KiCadSExpr* node = fp.top_level_index > 0 && fp.top_level_index < pcb_.root.size()
@@ -499,24 +576,24 @@ private:
             if (node) read_ties(*node, static_cast<int>(fi));
             for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
                 const auto& pad = fp.pads[pi];
+                auto& o = add_object(fp.reference + "-" + pad.pad_number, pad.net_name);
+                const auto& exact = pad_geometry_.at(&pad);
+                o.pad_geometry = &exact;
+                // Containment also applies to pads without a copper land.
                 if (pad.pad_type == "np_thru_hole" || pad.copper_layers.empty()) continue;
                 const KiCadSExpr* pn = pi < pad_nodes.size() ? pad_nodes[pi] : nullptr;
                 if (pn && pn->find("padstack")) {
                     ++padstacks_;
                     continue;
                 }
-                const auto& exact = geometry.at(&pad);
                 if (exact.unverified) ++unverified_pads_;
                 const bool removable = pn && node_yes(pn->find("remove_unused_layers"));
                 const bool keep_ends = pn && node_yes(pn->find("keep_end_layers"));
                 if (removable) ++removable_lands_;
-                auto& o = add_object(fp.reference + "-" + pad.pad_number, pad.net_name);
                 o.footprint = static_cast<int>(fi);
                 o.pad_number = pad.pad_number;
                 o.anchor = exact.shapes.front().kind == Shape::Kind::Polygon ? exact.shapes.front().pts.front()
                                                                              : exact.shapes.front().a;
-                const auto* property = pn ? pn->find("property") : nullptr;
-                o.castellated = property && property->size() > 1 && property->atom_at(1) == "pad_prop_castellated";
                 for (std::size_t t = first_tie; t < ties_.size(); ++t) {
                     if (!ties_[t].pads.contains(pad.pad_number)) continue;
                     ties_[t].nets.insert(o.net);
@@ -714,6 +791,15 @@ private:
             }
             boxes.push_back(p.box);
         }
+        // Close the small gaps that KiCad accepts, including gaps on a cutout.
+        auto contours = find_contours(edges, boxes);
+        for (const auto& join : contours.joins) {
+            contours.closed_edges.push_back(pieces.size());
+            auto& piece = pieces.emplace_back();
+            piece.shape = Shape::capsule(join.a, join.b, 0);
+            piece.box = piece.shape.bbox();
+            boxes.push_back(piece.box);
+        }
         SpatialIndex index;
         index.build(boxes, kIndexBucketUm);
         std::map<std::size_t, Hit> hits;
@@ -722,10 +808,11 @@ private:
             const auto it = layers_.find(names[li]);
             if (it == layers_.end()) continue;
             for (const auto& p : it->second) {
-                // The edge cuts castellated pads on purpose. The type `connect` does not show an edge connector:
-                // it means a pad without paste, for example the ring of a mounting hole or a solder jumper.
-                if (objects_[p.object].castellated) continue;
+                // KiCad 10.0.9 exempts only connect pads from the clearance limit.
+                const auto* geom = objects_[p.object].pad_geometry;
+                if (geom && geom->pad->pad_type == "connect") continue;
                 index.query(p.box.inflated(limit), [&](int k) {
+                    if (static_cast<std::size_t>(k) >= edges.size()) return;  // joins are for containment only
                     const auto& edge = pieces[static_cast<std::size_t>(k)];
                     const double gap = piece_gap(p, edge);
                     if (!(gap < limit - kLimitEpsUm)) return;
@@ -735,12 +822,37 @@ private:
                 });
             }
         }
+        // A pad can be outside the board or in a cutout without touching an edge.
+        // Use only closed contours to determine the side. An open outer edge has no inside.
+        const bool closed = !contours.closed.empty() && contours.enclose(contours.broken) && contours.enclose(skipped);
+        for (std::size_t i = 0; i < objects_.size(); ++i) {
+            const auto* geom = objects_[i].pad_geometry;
+            if (!geom) continue;
+            for (const auto& shape : geom->shapes) {
+                const auto box = shape.bbox();
+                const Vec2 probe = pad_probe(shape, box);
+                bool inside = false;
+                if (closed)
+                    for (const auto k : contours.closed_edges)
+                        if (crosses_ray(probe, pieces[k])) inside = !inside;
+                bool cut = false;
+                index.query(box, [&](int k) {
+                    cut = cuts_pad(pieces[static_cast<std::size_t>(k)], shape);
+                    return !cut;
+                });
+                if (!cut && (!closed || inside)) continue;
+                hits.erase(i);
+                const auto& layers = geom->pad->copper_layers;
+                add(FabFindingCode::CopperToBoardEdge, layers.empty() ? "Edge.Cuts" : layers.front(), probe,
+                    0, limit, objects_[i].label, "Part or all of the pad is outside the board outline").other = "Edge.Cuts";
+                break;
+            }
+        }
         for (const auto& [object, hit] : hits) {
             add(FabFindingCode::CopperToBoardEdge, names[hit.layer], hit.at, hit.gap, limit, objects_[object].label,
                 "The distance from copper to the board edge is below the profile limit for a routed edge")
                 .other = "Edge.Cuts";
         }
-        const Contours contours = find_contours(edges, boxes);
         const int broken = static_cast<int>(contours.broken.size());
         if (contours.closed.empty()) {
             skip("min_copper_to_routed_edge", false, broken,
@@ -763,15 +875,13 @@ private:
                           "contour. They can be the outline of the board. The audit does not compare the copper with them");
         }
         skip_copper("min_copper_to_routed_edge");
-        const auto castellated = std::count_if(objects_.begin(), objects_.end(), [](const auto& o) { return o.castellated; });
-        if (castellated > 0)
-            skip("min_copper_to_routed_edge", true, static_cast<int>(castellated), "Castellated pads are on the edge by design");
     }
 
     const KiCadPcb& pcb_;
     const FabCapabilityProfile& profile_;
     FabProfileAuditReport& report_;
     std::map<std::string, int> nets_;
+    std::map<const KiCadPad*, ExactPadGeom> pad_geometry_;
     std::vector<CopperObject> objects_;
     std::vector<TieGroup> ties_;
     std::map<std::string, std::vector<CopperPiece>> layers_;

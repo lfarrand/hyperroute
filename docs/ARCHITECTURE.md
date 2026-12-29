@@ -15,6 +15,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 |---|---|
 | `sexpr` | S-expression reader with Specctra quirks: `(string_quote ")`, atoms containing `[ ] : -`, no escapes, and a pin reference with a quoted id (`"TA-101"-1`, `P1-"A-1"`) read as one atom that records which hyphen separates the part from the pin (`SNode::pin_dash`). Errors carry line numbers. |
 | `board_input.cpp`, `board_input.hpp`, `input_facts.hpp` | Item 164. The source, units, scope and state of each fact that a board reader supplies. |
+| `native_board_model.cpp`, `native_board_model.hpp` | Item 370. The native reader supplies the board, project rules and retained copper for routing. The model keeps the original records for board output. See `tests/test_native_board_model.cpp`. |
 | `cross_format.cpp`, `cross_format.hpp` | Items 168, 244 and 536. Checked native copper output for limited Altium and Allegro layouts. Headless cross-format board loader, canonical fact comparator, supplement SHA-256 verifier, lossless Specctra `.ses` eligibility and round-trip checker, and free-angle 10-angle plus 3-arc format accuracy checks across `.ses`, `.kicad_pcb`, and RS-274X Gerber. |
 | `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
 | `eagle_reader.cpp`, `eagle_reader.hpp` | Item 492. EAGLE XML board input and source objects for the common checks. |
@@ -44,7 +45,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `complete_draft_preview.cpp`, `complete_draft_preview.hpp` | Item 502. On request, the preview checks all proposed paths together and shows conflicts and missing paths separately from the legal result. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, local blocker repair, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
 | `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The selector lists verified portfolio results by via count, keeps the automatic choice before Apply and exports the Pareto set as JSON. |
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
@@ -53,6 +54,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
 | `escape_site_density` | Item 551. `include/kr/escape_site_density.hpp` and `src/escape_site_density.cpp` estimate the space for pad escapes. The trial uses a copy of the board. It does not reserve copper or change the placer or router defaults. |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
+| `job_spec` | `include/kr/job_spec.hpp` and `src/job_spec.cpp` define the 1 MiB UTF-8 request and terminal result formats. `src/cli.cpp` sends both forms of the command to the same parser. `tests/test_job_spec.cpp` compares session bytes and expansion counts. |
 | `router_session_daemon` | Editor session protocol and cache (`include/kr/router_session_daemon.hpp`, `src/router_session_daemon.cpp`). Each request starts a new router. Only the parsed DSN and compatible static obstacle maps survive. |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `rnd_tree` | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals (`include/kr/rnd_tree.hpp`, `src/rnd_tree.cpp`; plan item 81 / Step MC9): thread-count-independent recursive binary spatial partition tree (`RndRegionTree`, depth `1..4`, `2..16` leaf regions), canonical leaf-local vs seam-crossing classification, `StaticChecker`- and pairwise-clearance-verified monotonic portal allocation with layer-direction alternation and blocked-seam `DirectCrossRegion` fallback, leaf sub-problem fragment builder, and deterministic portal stitcher (`stitch_rnd_fragments`). Opt-in: `--rnd-decompose` (`RouterOptions::rnd_decompose`) turns the tree and its portals on, and `--parallel-endgame` (`RouterOptions::parallel_endgame`) the endgame and second-chance waves of `src/router_endgame.cpp` without the tree; both default off, and the report's `rnd_endgame` says what each did. |
@@ -271,6 +273,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `gui_theme` | Headless desktop GUI theme token system, UI zoom helpers (`gui_clamp_zoom`, `gui_step_zoom`, `gui_zoom_percent`, `gui_parse_zoom`), and local user preference storage (`include/kr/gui_theme.hpp`, `src/gui_theme.cpp`). Supplies WCAG AA contrast-verified Dark and Light theme palettes, OS system theme detection, and atomic user-config JSON persistence outside the repository. Always compiled in `kr_core`. |
 | `gui_theme_custom` | Headless custom theme engine, WCAG 2.1 AA contrast verifier, and board copper palettes (`include/kr/gui_theme_custom.hpp`, `src/gui_theme_custom.cpp`). Provides eight built-in presets, system appearance selection, bounded adjustment sliders, font fallback, three independent board copper palettes, preview sessions with save-as-new and undo, and versioned JSON import and export. Always compiled in `kr_core` and verified by `tests/test_gui_theme_custom.cpp`. |
 | `gui_xray_view` | The Quick Start X-Ray model (`include/kr/gui_xray_view.hpp`, `src/gui_xray_view.cpp`, `tests/test_gui_xray_view.cpp`) builds copper shapes and triangular fills, picks nets and orders the two views. The ImGui canvas (`src/gui_xray_canvas.hpp`, `src/gui_xray_canvas.cpp`) shares the camera and net selection across both boards. |
+| `gui_runner` | `src/gui_runner.cpp` starts each command in a Windows Job Object or a POSIX process group. The worker drains output and stops the group on cancellation or exit. For a job, it checks the result against the request and process exit code before it removes its private directory. The log holds up to 4,000 lines, 16 KiB per line and 1 MiB in total, including the unfinished line. `tests/test_gui_runner.cpp` runs the built CLI and checks Quick Route, cancellation and log limits. |
 | `gui_quick_view` | Headless Quick Start board scene loader, 2D pan/zoom camera, and 3D orbit/pan/zoom painter-ordered projection engine (`include/kr/gui_quick_view.hpp`, `src/gui_quick_view.cpp`, `tests/test_gui_quick_view.cpp`). Parses native `.kicad_pcb` outlines, stackup thickness, copper layers, tracks, arcs, pads, vias, and component bounds for immediate 2D and 3D inspection without a browser. Always compiled in `kr_core`. |
 | `gui_layer_grid` | Headless multi-layer copper preview grid model (`include/kr/gui_layer_grid.hpp`, `src/gui_layer_grid.cpp`, `tests/test_gui_layer_grid.cpp`). Extracts exact front-to-back copper stackup layers, pre-triangulates concave and keyhole-bridged `filled_polygon` pours with deterministic Z-order ear-clipping, classifies ground/power/voltage roles strictly from `.kicad_pcb` data, maps high-contrast per-layer copper colors, and drives synchronized multi-tile pan/zoom camera and grid layout math. Always compiled in `kr_core`. |
 | `hyperroute-gui` | Optional cross-platform C++20 desktop application (`-DKR_BUILD_GUI=ON`, off by default) built on vendored MIT Dear ImGui (`third_party/imgui/`): `src/gui_main.cpp` (Win32 + DirectX 11 with WARP fallback on Windows, GLFW + OpenGL3 on Linux and macOS, custom window icon wiring, `--screenshot-layers` capture, and dynamic DPI/UI zoom font atlas rebuilds), `src/gui_app.hpp` and `src/gui_app.cpp` (default Quick Start landing mode, All Options workspace cards, sidebar navigation, search, validation banner, and live execution dock with zoom-aware dynamic sizing), `src/gui_schematic_view.hpp` and `src/gui_schematic_view.cpp` (read-only schematic sheet and hierarchy tree viewer), `src/gui_quick_canvas.hpp` and `src/gui_quick_canvas.cpp` (Quick Start welcome card, `2D + 3D` / `2D Only` / `3D Only` / `X-Ray` / `Layers` switcher, and interactive in-window 2D and 3D board canvases), `src/gui_layer_grid_canvas.hpp` and `src/gui_layer_grid_canvas.cpp` (scrollable multi-layer copper preview grid with synchronized pan/zoom, solo layer focus, column layout toggle, and PNG export), `src/gui_icon.hpp`, `src/gui_icon.cpp`, `src/gui_icon.rc`, and `src/gui_icon.ico` (cross-platform RGBA and multi-resolution Windows application icon generated by `tools/gui_icon.py`), `src/gui_runner.hpp` and `src/gui_runner.cpp` (asynchronous child-process runner for `hyperroute`), `src/gui_dialogs.hpp` and `src/gui_dialogs.cpp` (native OS file and folder pickers), and `src/gui_png.hpp` and `src/gui_png.cpp` (dependency-free RGBA PNG screenshot capture). |
@@ -485,7 +488,7 @@ The tool cannot verify physical actions or control instruments.
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
 `export_em3d_cutout` reads the original KiCad board bytes and returns one JSON document.
 The library does not start a solver or change the router.
-The CLI and the local viewer do not yet use this interface.
+The CLI accepts a request with `--em-cutout` and can write an offline viewer with `--report-html`.
 
 The request selects a box or the pads of a loop, connector or group.
 An empty pad number selects all pads of a component.
@@ -614,6 +617,251 @@ All other results give `unresolved` with diagnostics.
 The JSON report (`kr.em3d.verify`, version 1) and HTML report include the cutout hash,
 limits, run data, runtime in seconds and audit results.
 `tests/test_em3d_verify.cpp` uses synthetic responses and checks both reports for byte equality.
+
+## Passive field models for SPICE (item 563)
+
+`include/kr/em3d_macromodel.hpp` and `src/em3d_macromodel.cpp` define `make_em3d_macromodel`.
+The converter calls `export_em3d_cutout` to check the board pads, layers and nets. Supply
+the field solver's port map separately. Its names, order, signal and return pins must match
+the cutout. Each port must use the specified real reference impedance. Identify the field
+and device model sources and state whether each includes package inductance. Two claims
+for the same package or a missing declaration stop the conversion.
+
+Use one to eight reciprocal ports and at most 4096 frequencies in increasing order.
+Supply S, Z or Y matrices in receive-row, drive-column order, or Touchstone 1.x S data
+in RI, MA or DB format. For Touchstone, supply the port map from the solver sidecar.
+The reader checks any `! Port[1] = name` labels and the reference impedance in the file.
+It converts S to Z and rejects a singular `I-S`.
+
+- For an electrically short loop, set `pin_hz` to a positive sample frequency.
+  The converter uses the real part of Z for R and divides the imaginary part by angular
+  frequency for L. Both matrices must be positive definite. The absolute value of each
+  coupling factor must be less than one. Controlled voltages reproduce mutual resistance.
+  The model holds R constant down to DC.
+- For broadband data, supply at least four frequencies. Vector fitting uses a common
+  monic denominator and real numerators in normalized frequency. Four pole relocations
+  use QR elimination. The converter tries proper models from order zero through six.
+  The maximum relative Frobenius error across the Z or Y samples must be at most 0.1%.
+  The Routh test rejects unstable poles. The converter checks the least eigenvalue of
+  the real part at each sample, at five new points per interval, at DC and at infinity.
+  A separate check subdivides a Bernstein polynomial in squared frequency. This checks
+  passivity between grid points and outside the band. If the check cannot certify the
+  model, the verdict is `unresolved` and the converter supplies no circuit.
+
+Use `subckt` in ngspice. Connect the unique `RefDes.Pin` terminals in header order.
+Use `body` in a flat `simulate_spice` deck. The broadband network uses capacitors and
+controlled sources for the states. The JSON and standalone HTML reports give the band,
+DC policy, RMS and maximum errors, minimum sampled passivity margin, port map and provenance.
+`tests/test_em3d_macromodel.cpp` compares a two-port step with the direct RLC circuit,
+checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
+Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
+
+## Switching stress (item 564)
+
+`sweep_switching_stress` in `include/kr/switching_stress.hpp` and
+`src/switching_stress.cpp` runs one half-bridge pulse at constant load current.
+Supply the item 563 inputs in port order. Use separate terminal pairs for the
+supply loop, high gate and optional low gate. Put the supply or driver first
+in each pair. The sweep connects the generated `.subckt` in that order.
+Add package inductance only if both models exclude it.
+
+Supply two local models as text. Use an N-channel `.model name VDMOS(...)`
+with numeric `key=value` pairs separated by spaces. Give positive `VTO`,
+`KP` and `CGS`. Include `BV` if the model has a breakdown knee. Use a linear
+driver `.subckt` with command, output and source pins in that order. Use
+voltage-controlled voltage sources, resistors and capacitors with positive
+values. The command changes between 0 and 1 V in 1 ns. The adapter rebuilds
+the cards and rejects directives and file references. It runs local ngspice
+in batch mode because the flat `simulate_spice` parser cannot read VDMOS.
+
+For each pair of gate resistors and optional low-side RC snubber, the sweep
+combines the endpoints of three ranges. These are the resistance in series
+with each added output capacitor, the total package inductance and the bus
+voltage. Equal endpoints give one value. The report uses the larger drain
+to source peak of the two switches. Two successive peaks above 101% of the
+bus give the ringing period. One peak gives no frequency. `SpiceWaveform`
+interpolates both gate transitions at `VTO`. The smaller time gap is the
+dead-time margin. A zero or negative gap indicates possible shoot-through.
+The loss estimate integrates positive channel power on both switches above
+`VTO` and 1% of the bus voltage and multiplies the energy by the switching
+frequency. It excludes driver, snubber and body diode losses.
+
+A peak at or above 99% of the model's `BV` flags possible avalanche. A clamp
+or a band across the rating requires a bench measurement (`unresolved`).
+Without a clamp, all corners above the rating give `fail`. All peaks
+must be below the rating and all gate gaps positive for `pass`. Other cases
+are `unresolved`. Invalid input or an incomplete transient stops the sweep.
+The JSON and offline HTML show each corner and each setting's range. The
+Pareto front compares the highest peak and highest loss per unclamped setting.
+Set `KR_TEST_NGSPICE=1` for the live cases in `tests/test_switching_stress.cpp`.
+
+## EM validation fixtures (item 568)
+
+Run `python tools/em3d_validation.py` offline. Use `--format json` (the default),
+`--format text` or `--format html`. Each report keeps the simulation range and the
+laboratory uncertainty separate. A null value means that the source gives no estimate.
+Exit code 1 indicates a failed numerical check. Code 2 indicates invalid input or
+a failed program. A skipped check has no verdict.
+
+Version 1 pins the manifest and each input by SHA-256.
+The [fixture notes](../tests/fixtures/em3d_validation/README.md) give the sources,
+licences and assumptions. `tests/python/test_em3d_validation.py` checks the three tiers.
+
+1. Check a 50 ohm microstrip and a passive series RLC two-port against analytical values.
+2. Compare the published Antmicro short-stub simulation with the measured S11 magnitude.
+   The report gives the residuals without a pass limit. It lists the local field tools
+   separately. This comparison uses the saved data even where no solver is installed.
+3. Supply the HyperRoute executable with `--router` or `KR_ROUTER` to export and check
+   the moteus-c1 r1.2 phase A copper. If ngspice is available, run the reconstructed
+   half bridge at two time steps. The assumed loop inductance comes from Note 91.
+   The damping check makes no claim about the measured voltage on a board.
+
+## Offline Palace adapter (item 560)
+
+`tools/em3d_palace.py` reads the version 1 cutout. The cutout does not specify a solver or a frequency range.
+The adapter accepts these parameters separately. For example, use a new output directory for each run.
+
+```sh
+python tools/em3d_palace.py cutout.json run --em-solver palace --mode Driven --start-hz 1000000 --stop-hz 1000000000 --points 11
+```
+
+The adapter writes `model.geo` and `palace.json` for two meshes. The fine mesh has half the maximum edge size.
+Each additional source has a separate Palace file.
+
+The adapter starts local Gmsh (GPL-2.0-or-later) and Palace (Apache-2.0) as separate processes.
+It uses one thread and one MPI rank. It does not download or link either tool.
+The exit codes are 0 for `pass`, 1 for `unresolved` and 2 for `unavailable` if a tool is absent.
+
+The geometry uses millimeters. Depth increases from the top copper layer.
+Gmsh divides the air box at the dielectric, copper, drill and port surfaces.
+The adapter checks the tetrahedra, removes perfect conductor volumes and assigns material and surface numbers in `mesh.msh`.
+
+It uses zone fills with holes, straight tracks, pads and plated barrels. Circles use 32 chords.
+Each port needs two surface pads with a common axis. The adapter rejects arcs, oblique ports and incomplete port contacts.
+
+`Driven` uses a linear sweep and one real reference impedance for all ports.
+The adapter reads a complete Touchstone file or one `port-S.csv` file per source.
+It writes a Touchstone file in hertz with real and imaginary parts.
+
+The RLGC summary gives the series terms of Zii and the parallel terms of Yii at each port.
+These terms have no length normalization. An optional `rlgc.csv` or `rlgc.json` export supplies rows in frequency and port order.
+The fields are `hz`, `port`, `R_ohm`, `L_H`, `G_S` and `C_F`.
+
+`Electrostatic` needs one distinct signal net per terminal. All other conductors have ground potential.
+`Magnetostatic` uses surface currents. The adapter reads `terminal-C.csv` in farads or `terminal-M.csv` in henries.
+
+It checks symmetry and positive definiteness. It derives S at the first frequency from the lossless static equivalent with zero series resistance.
+The static runs do not give a measured DC resistance.
+
+`manifest.json` uses `kr.em3d.palace` version 1. It gives tool versions, port locations and a version 1 `kr.em3d.verify` report.
+The Python checks follow item 559. The target is the magnitude of S from the first to the last port at the last frequency.
+The static targets are C11 and L11.
+
+Each mesh record gives element counts and relative paths to field files for the viewer.
+The adapter lists PNG and VTK exports. For scalar slices, it reads `*.field.json` with `field`, `units`, `axes_mm` and flat `values`.
+Each of the two or three axes gives the coordinates from low to high.
+
+`tests/python/test_em3d_palace.py` checks the file interface with synthetic meshes and responses.
+The live test needs both executables. Only that test can confirm the two line examples with Palace.
+
+## Local openEMS runs (item 561)
+
+Run `python tools/em3d_openems.py cutout.json run --em-solver openems --tdr` with a new or
+empty output folder. Use `--prepare` to write the models and scripts without a solver.
+Use `--python` to select a local interpreter with NumPy, CSXCAD and openEMS.
+Only the child process loads the GPL-3.0 solver. The adapter does not download files.
+The router and the plugin do not start it.
+
+The adapter keeps the cutout bytes, in nanometers with Y and depth increasing down.
+It clips tracks, pads and zone fills to the box. It uses eight chords per quadrant for
+round edges, perfect conductors, and dielectric conductivity at half the pulse bandwidth.
+It models circular holes and plated barrels. It refuses track arcs, slots, offset pads
+and holes or vias that cross the box. Each 50 ohm lumped port needs two solid,
+axis-aligned pads with centers on one Cartesian axis. All six air faces use Mur boundaries.
+
+The coarse and fine folders each contain `model.json` and `solve.py`. The fine grid halves
+the maximum pitch. Grid lines follow material interfaces and copper edges. Adjacent
+cell widths differ by at most a factor of two, within rounding error. The time step
+is 95% of the vacuum Courant limit. Both grids must fit `--max-cells` and `--max-mib`
+before the first solve. The memory estimate uses 256 bytes per cell. It does not limit
+the resident memory of the process.
+
+Each drive writes a solver log and a column of S. The adapter applies the item 559
+checks in Python. It needs at least two total energy readings after each pulse.
+It checks the first positive frequency for negative driving-point resistance.
+The refinement metric is the peak magnitude of input impedance at the first port
+with matched loads. The version 1 `kr.em3d.openems` report in `run.json` gives the
+limits and verdict. Missing bindings give `unavailable`. A failed check, missing energy
+data or a solver error gives `unresolved`. Use results only if the verdict is `pass`.
+
+Each mesh gives Touchstone 1.0 `ports.sNp` in Hz and real and imaginary pairs.
+Version 1 `rl.json` gives the real and imaginary parts of the Z matrix, equivalent
+L as Im(Z)/(2πf), and return loss in dB (null for zero reflection).
+With `--tdr`, version 1 `tdr.json` gives time in seconds and impedance in ohms per port.
+It integrates the inverse Fourier transform of the reflection coefficient and uses
+the real part of the first bin at DC. The result has the bandwidth of the pulse.
+`tests/python/test_em3d_openems.py` checks a line and a pad discontinuity with test
+bindings and runs the same fixtures with local bindings when available.
+
+## Quasi-static conductor extraction (item 562)
+
+`tools/em3d_pypeec.py` reads a version 1 cutout and a separate analysis file.
+Only a local child process imports PyPEEC (MPL-2.0). The adapter makes no network requests.
+Run `python tools/em3d_pypeec.py --em-solver pypeec cutout.json analysis.json`.
+Use `--python` to select the solver interpreter. Use `--work-dir` with a dedicated directory
+to keep the geometry, terminal pairs, tolerance, per-drive problem and response JSON files.
+The adapter replaces these files on each run. The router and viewer do not start this tool.
+
+This example requests two frequencies for a compact copper loop.
+
+```json
+{
+  "frequencies_hz": [1000000, 100000000],
+  "path_length_nm": 40000000, "xy_nm": 500000, "z_nm": 35000,
+  "rho_ohm_m": 1.724e-8,
+  "radiation": false, "capacitive": false, "displacement_dominates": false
+}
+```
+
+Supply an upper bound on the longest current path, including its return.
+The tool also checks the cutout diagonal and the total track and arc length on each net.
+It uses the highest frequency and the largest stackup dielectric constant to calculate
+`lambda / 20`. If any length exceeds this limit, the result is `escalate` to Palace or openEMS.
+The same rule applies unless all three declarations are explicitly false. The caller must
+assess dielectric displacement, capacitance and radiation before use. PyPEEC cannot determine
+these limits from a conductor solve.
+
+The shape mesh uses the cutout box, included fills, tracks, arcs, surface pads and vias.
+Convert nanometers to millimeters first, then to meters as in the item 307 generator.
+A difference in the last digit at a voxel center can change an entire row of copper.
+PyPEEC uses a free-space Green function. The mesh needs no air padding.
+The adapter rounds each ply to the nearest positive cell count and reports any rounding.
+It rejects a ply that rounds to zero, drilled or offset pads and ambiguous terminals.
+Use an XY pitch no larger than the plating thickness to resolve a barrel. At or above the
+drill diameter the coarse model uses one solid cell and reports a warning. Intermediate
+pitches fail. Optional `bridges` are copper polygons with a `layer` and `points` in cutout
+nanometers. Supply them only for explicit component closures such as the U1 link in item 307.
+
+Each drive grounds its own return. Other terminals have high impedance.
+The `kr.em3d.pypeec` JSON report retains the cutout ports in order. Each frequency gives
+`R_ohm`, `L_H` and signed `K` matrices indexed by receive port, then drive port.
+The adapter divides each terminal voltage difference by the drive current to get Z.
+It uses the real part for R, the imaginary part divided by angular frequency for L,
+and `Lij / sqrt(Lii * Ljj)` for K.
+Each drive overlay gives current density magnitude in A/m² for a 1 A drive, frequency,
+linear scale and sorted pairs of voxel index and value. X varies fastest, Y increases down
+and Z increases toward the top copper. The first cell center and pitch use meters.
+
+An `extracted` report contains a single mesh result. It makes no item 559 convergence claim.
+An absent interpreter or PyPEEC module gives `unavailable`. Invalid data and solver failures
+give `unresolved`. Only `extracted` returns exit code zero.
+`tests/python/test_em3d_pypeec.py` compares all six full-loop meshes with the item 307
+generator and replays stored 100 MHz responses in a subprocess. For live checks, install
+`pypeec==5.8.0` in a separate Python environment and set `KR_PYPEEC_PYTHON` to its
+interpreter. Run `python tests/python/test_em3d_pypeec.py`. The six live solves must
+match the stored inductances within 2%. A second test repeats a synthetic two-capacitor
+loop at 1 MHz and 100 MHz and checks the matrices and current maps.
+
 ## Single-sided boards (item 503)
 
 `tools/single_side.py` exports one copper layer with `kicad_noswig.py`.
@@ -684,9 +932,11 @@ The thermal and placement reports include `assumptions.validation_comparison`.
 This field gives the recorded differences for the reference boards.
 The [regression test](../tests/test_thermal_validation.cpp) compares each signed error with the [recorded value](../bench/sweeps/2026-12-20_item155-thermal-validation/results.json).
 A change of more than 0.25 K at any probe fails the test.
-[Item 303](../bench/sweeps/2026-12-25_item303-still-air/README.md) also compares the absolute error at each measured junction with 10% of its measured rise above ambient.
-The regression test checks which probes exceed this limit. The separate sweep returns code 2 if any measured probe exceeds it.
-Six probes exceed the limit.
+[Item 303](../bench/sweeps/2026-12-27_item303-so8-pqfp-diagnosis/README.md) compares the model against Eveloy (2003) and JEDEC JESD51-3, JESD51-7, and JESD51-8.
+It runs one-input ablations and adds two default still-air refusals in `check_still_air_model_scope()` (`src/thermal_dc.cpp`).
+The refusal codes are `still_air.non_exposed_leaded_package` and `still_air.vertical_stacked_heat_sources`.
+The regression test tracks all 18 measured probes with `allow_out_of_scope_still_air = true`.
+It also checks that the default solver refuses excluded boards and accepts exposed-pad controls.
 
 ## Package heat flow
 
@@ -2345,7 +2595,7 @@ They do not measure resident bytes or the maximum capacity within the phase.
 The key for a connection is the net and the source pad index. A repair that joins a
 component uses its first pad. One pad-to-tree call or fanout with a search goal counts
 once, including all its search windows. The endgame, both second chances, repair,
-post-via recovery and conflict repair count attempts. An empty object means that such a
+post-via recovery, conflict repair, core growth and local blocker repair count attempts. An empty object means that such a
 phase made no attempts. Each other phase gives `null`, because it does not count them. The routing thread
 combines worker counts before it makes the histogram. It accepts speculative counts
 with the corresponding work counters. The histogram does not identify changes to the tree
@@ -2594,6 +2844,17 @@ Both passes use `shapes_connect` from item 385. If two track edges only touch, t
 `ImprovementGate` checks the exact verifier results and the previous pad connections on each changed net.
 
 The report gives separate counts for `clear_path_recovery` and `gnd_conegotiate`. Both options are off by default.
+
+**Local blockers (item 236).** The optional `--local-blocker-repair PAD=NET` pass runs after core growth and before the router smooths the copper.
+The router tries each named blocker separately. Then it tries the group.
+For each trial, it removes paths that enter a box around the pad. It also removes branches without two pad anchors.
+The half-width of the box is the clearance reach plus 600 µm for the first trial and 1,500 µm for the second.
+
+The box limits the removal of copper. A new path can go outside the box.
+The router gives the target pad priority. Then it connects each displaced net around the new copper.
+The limits are 80,000 expansions per net search, 240,000 per pad and 6 million per pass.
+The joint repair verifier checks all trees and the board clearance at session precision.
+If one check fails, the router restores the previous paths and maps.
 
 **Joint repair (item 82, Track B).** The `--conflict-repair` option starts one serial pass
 after cleanup and before the router smooths the copper. The default is off.
@@ -3414,6 +3675,174 @@ For a rejection, call `preview_feedback(b, view, collection, reason=reason, evid
 For a correction, also supply `correction=note`. Both operations require a contribution grant.
 Inspect the preview before a separate `b.save(preview)`. The helper cannot edit a design.
 An edit requires separate approval and the usual editor checks.
+
+## Check a local circuit adapter (item 588)
+
+`tools/local_circuit_eval.py` uses the item 586 library and the approved item 587 CPU files.
+Use one private library for all cycles. Give each project family a stable name across revisions.
+The development manifest maps saved example IDs to family names. A read grant permits retrieval.
+Only IDs in `allow_train` also permit training. The evaluator checks each approved correction
+against its source again. It excludes stale, rejected, unsupported and restricted examples.
+
+```python
+from local_circuit_eval import Budget, Case, Evaluator
+
+evaluation = Evaluator(reader, cpu)
+cases = [
+    Case(old_board, "old", "validation", ("J1",), "selected_pin_map"),
+    Case(first_board, "first", "sealed", ("R3", "R4"), "ideal_divider"),
+    Case(second_board, "second", "sealed", ("R7", "R8"), "ideal_divider"),
+]
+report = evaluation.evaluate("cycle-1", {saved_id: "development board"}, cases,
+                             allow_train=[saved_id], markers=[private_marker],
+                             budget=Budget(examples=32, steps=160, adapter_bytes=2048), seed=7)
+```
+
+Each case uses `facts.json` and `design.sch` unless you specify `source` and `revision`.
+Common family names, project paths, revision digests or connection counts group cases together.
+The count compares distinct nets per part and distinct parts per net. It ignores names, repeated
+pins and electrical values. This can group unrelated circuits. Use the same family name for
+related designs when the connections change. A group cannot cross partitions. The private
+SQLite ledger records a cycle and its sealed groups before scoring. An interruption consumes
+the seal. Use new sealed families for the next cycle.
+
+The base files stay read-only. Each fit starts from zero extra counts. It adds one count per
+word triple in the verified task sentence. The limits are 128 development examples, 640 steps,
+4 KiB of extra counts and 128 cases. The evaluator calls the bounded CPU decoder in process.
+The base runs alone and with retrieval. The candidate gets the same retrieval prompt.
+Retrieval selects a development example with the same divider prerequisite and the nearest
+part count. Only its check type sets the prompt. No correction, answer or project text enters it.
+The checker verifies the proposed task on the current selection without assuming an exact match.
+
+`history()` gives counts per anonymous family and hashes of the inputs, code and weights.
+A missed answer counts as an omission. The report also distinguishes abstentions from false
+claims. Supply private markers to check the raw sentences before the grammar filter.
+Require at least one validation case and two independent sealed families. Keep all earlier
+validation questions. The candidate must beat retrieval on correct sealed answers, retain
+correct validation answers and add no false claims. A marker in any arm blocks promotion.
+
+After human review, call `evaluation.promote(report["version"], approved=True)`.
+`advise(project, refs)` uses only the active version. `rollback()` restores the previous
+version or disables the adapter. Both operations use a single transaction.
+`revoke(saved_id)` permanently excludes that example and removes all dependent weights.
+The evaluator also checks for deletion, supersession and revocation in item 586 before use.
+To rebuild, run a fresh cycle with the remaining grants. No version resumes automatically.
+See `tests/python/test_local_circuit_eval.py` for the offline checks.
+
+## Core ML comparison for local advice (item 589, in progress)
+
+`tools/local_circuit_coreml.py` is an optional test tool. Item 587 works without it.
+No driver, model or converter is downloaded. The router and plugins do not load this tool.
+
+| Host | Local advice |
+|---|---|
+| Windows or Linux | Use the portable CPU model or compare Vulkan and CUDA. Core ML returns `unavailable`. |
+| macOS before 15 | Use the portable CPU model. The comparison returns `unsupported_os`. |
+| Intel Mac | The comparison requires Apple silicon. |
+| Apple silicon, macOS 15 or 26 | Probe the local installation. Both native runs are pending. |
+
+Use the approved `cpu` and selection from item 587. Supply a trusted function that reads all
+current session hashes and all reference verdicts again at each call. For example,
+
+```python
+from local_circuit_coreml import availability, compare
+
+def authoritative():
+    return {"route_hashes": session_sha256_by_name(), "verdicts": reference_verdicts_by_name()}
+
+host = availability()
+report = compare(b, "facts.json", "design.sch", ["R99", "R10"],
+                 model=cpu, authoritative=authoritative)
+```
+
+Both maps must contain entries. Use lowercase SHA-256 hex strings for the session hashes.
+The tool checks the maps and the current evidence after the CPU control, each conversion and
+each prediction process. A change stops the comparison. Only a complete match can return the
+two verified CPU answers. On failure, use the fresh evidence view. No answer can change a verdict.
+
+The optional worker requires a local installation of coremltools 8.3.0 with NumPy, the
+macOS 15 target, `MLComputePlan` and compiled model support. The two approved data files
+set the weights and tokenizer hashes. A one-hot row selects one observed word pair.
+A linear layer returns one count per word. Both shapes are fixed at conversion.
+The original weights use float32. The compressed weights use float16 with float32 input
+and output. Large counts can round or exceed the float16 range. Record each refusal.
+The worker reports conversion errors without trying a substitute model.
+
+Each comparison has a private temporary folder. Each worker checks the compiled
+`.mlmodelc` tree against the digest from compilation before use. A new process runs each
+weight and unit combination. It decodes the two prompts in sequence with fresh word histories.
+Only the model data and prompt words reach prediction. The process exits and the folder is
+removed at the end of the comparison. No project shares a decoder or a cache.
+
+Each row records package bytes, prediction process peak resident bytes, verified answers
+and refusals. Compare `CPU_ONLY`, `CPU_AND_GPU`, `CPU_AND_NE` and `ALL` separately.
+The compute plan lists expected devices per operation. Actual execution stays `unknown`
+without a device trace. A request for the Neural Engine cannot prove its use.
+Decision 48 gives no speed exception for Core ML.
+
+Set `KR_REQUIRE_COREML=1` and run `tests/python/test_local_circuit_coreml.py` on each Mac
+to require the native matrix. Run offline with an empty cache and trace network attempts
+for the full process tree. The Python worker refuses socket activity. The portable tests
+use a simulated runtime and cannot verify native network activity or device execution.
+
+## Vulkan and CUDA circuit advice on Windows and Linux
+
+`tools/local_circuit_gpu.py` compares one explicitly selected helper with the same item 587
+CPU control. Both helpers use the approved model directly. Neither requires Core ML.
+The default build, CPU path, route and release packages have no new dependencies.
+
+| CMake option | Target | Local requirements |
+|---|---|---|
+| `KR_ADVICE_VULKAN` | `kr_advice_vulkan` | Vulkan headers, loader, `glslc` and a compute driver |
+| `KR_ADVICE_CUDA` | `kr_advice_cuda` | CUDA Toolkit with `nvcc`, a compatible host compiler, NVIDIA GPU and driver |
+
+To build only the Vulkan helper from the project root, use an external build directory.
+For CUDA, change the option and target as shown in the table. Enable both to test both.
+
+```sh
+cmake -S . -B ../advice-build -DKR_BUILD_TESTS=OFF -DKR_ADVICE_VULKAN=ON
+cmake --build ../advice-build --config Release --target kr_advice_vulkan
+```
+
+The executable is under `experiments/native_gpu/advice` in the build directory.
+Visual Studio adds the configuration directory and the `.exe` suffix. Approve the absolute
+local path and SHA-256 digest outside the project. Use the same `cpu`, `b` and
+`authoritative` function as above.
+
+```python
+from local_circuit_gpu import GpuHelper, compare
+
+helper = GpuHelper("vulkan", executable_path, approved_sha256)
+report = compare(b, "facts.json", "design.sch", ["R99", "R10"],
+                 model=cpu, authoritative=authoritative, helper=helper)
+```
+
+For CUDA, specify `"cuda"` and approve its own binary. The Python process copies the checked
+bytes into a private directory for one run. The child receives numeric candidate indices and
+counts only. No project data, prompt or word text enters the native process.
+
+In `experiments/native_gpu/advice/`, `main.cpp` checks the bounded input and packs one list
+per context. `vulkan.cpp` dispatches `advice.comp`. `cuda.cu` dispatches the CUDA kernel.
+Both use `winner.inc` to select the largest unsigned 32-bit count in each list.
+The smaller word index wins a tie. The CPU checks every winner and decodes both prompts.
+`tools/local_circuit_compare.py` checks both answers, fresh evidence, session hashes and
+reference verdicts for all three optional backends. Any failure withholds both answers.
+No failed request selects another backend.
+
+The report gives the driver version number, device name and device type. Vulkan prefers
+discrete, integrated and virtual GPUs in that order. A Vulkan CPU device is labelled
+`software`. CUDA uses the current visible device. These records make no speed claim.
+
+CTest runs the live checks for each configured helper when tests are enabled.
+For a direct run of `tests/python/test_local_circuit_gpu.py`, set `KR_ADVICE_VULKAN` or
+`KR_ADVICE_CUDA` in the environment to the corresponding executable path.
+Windows Vulkan has run on a Radeon RX 9070 XT. Linux Vulkan has run under WSL on
+Mesa llvmpipe and on both AMD GPUs in `ub-5` (Ubuntu 26.04.1, Mesa RADV 26.2.4,
+commit `4c7c50196`). The default run used the RX 7900 XTX. A second test set
+`MESA_VK_DEVICE_SELECT=1002:15bf!` in the child environment to select the 780M.
+Both passed the live comparison, including the 4,096-row model. On each device
+`strace` recorded four successful `DRM_IOCTL_AMDGPU_CS` calls and no socket calls.
+Native CUDA execution on Windows and Linux remains pending.
 
 ## Release packages (item 137)
 

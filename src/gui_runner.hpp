@@ -2,9 +2,12 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/job_spec.hpp"
+
 #include <atomic>
 #include <chrono>
-#include <cstdint>
+#include <deque>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -27,10 +30,22 @@ struct GuiRunSnapshot {
     std::string live_viewer_url;
     std::string status_detail;
     std::vector<std::string> lines;
+    std::optional<JobResult> job_result;
 };
 
 // Locate the hyperroute CLI binary next to the GUI executable or on PATH.
 std::string gui_find_hyperroute_binary(const std::string& preferred_path = {});
+std::filesystem::path gui_sibling_binary(const std::filesystem::path& executable);
+
+// GUI text and command arguments use UTF-8, including on Windows.
+inline std::filesystem::path gui_path(const std::string& text) {
+    return std::u8string(text.begin(), text.end());
+}
+
+inline std::string gui_path_text(const std::filesystem::path& path) {
+    const auto bytes = path.u8string();
+    return {bytes.begin(), bytes.end()};
+}
 
 class GuiProcessRunner {
 public:
@@ -43,6 +58,7 @@ public:
     bool start(const std::string& binary,
                const std::vector<std::string>& args,
                const std::string& working_dir = {});
+    bool start_job(const std::string& binary, const JobRequest& request);
     void stop();
     void clear_log();
 
@@ -50,8 +66,11 @@ public:
     GuiRunSnapshot snapshot() const;
 
 private:
+    bool launch(const std::string& binary, const std::vector<std::string>& args,
+                const std::string& working_dir, const JobRequest* request);
     void append_text(const char* data, std::size_t len);
-    void finish_line_buffer();
+    void finish_line();
+    void reset_log();
     void join_worker();
 
     mutable std::mutex mu_;
@@ -61,12 +80,14 @@ private:
     double final_elapsed_s_ = 0.0;
     std::string live_viewer_url_;
     std::string status_detail_;
-    std::vector<std::string> lines_;
-    std::string partial_line_;
+    std::optional<JobResult> job_result_;
+    std::deque<std::string> lines_;
+    std::size_t log_bytes_ = 0;
+    bool line_open_ = false;
+    bool truncated_ = false;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> cancel_requested_{false};
-    std::intptr_t native_proc_ = 0;
     std::thread worker_;
 };
 

@@ -331,9 +331,45 @@ python3 tools/check_reproducible.py dist-a dist-b
 
 `-DKR_REPRODUCIBLE_BUILD=ON` removes build directory paths, timestamps, and non-deterministic linker metadata on Linux, macOS, and Windows MSVC. `tools/package_release.py` writes sorted zip entries with fixed permissions and the `SOURCE_DATE_EPOCH` UTC timestamp. `tools/check_reproducible.py` compares two binaries or archive folders bit for bit and prints the first differing ELF, PE, Mach-O, or ZIP location when they differ.
 
+## Job files
+
+Use `hyperroute --job-file request.json` to avoid the command line length limit.
+Use only trusted requests. A request can run any CLI operation with your file permissions.
+
+```json
+{
+  "schema": "kr.job.v1",
+  "v": 1,
+  "request_id": "route-8",
+  "document_id": "amplifier",
+  "revision": 8,
+  "working_dir": "project",
+  "args": ["--input", "power stage.dsn", "--output", "power stage.ses", "--report", "route.json"],
+  "result_path": "result-8.json"
+}
+```
+
+Only `schema`, `v` and `args` are mandatory. Use strings for the identifiers and a nonnegative 64-bit signed integer for `revision`.
+Supply the exact argument strings without the program name or shell quotes.
+The CLI rejects other command line arguments, nested `--job-file` arguments, unknown fields, duplicate keys and NUL characters.
+Use UTF-8 and a maximum of 1 MiB for each JSON file.
+
+The CLI resolves `working_dir` from the directory of the caller. The job uses that directory for all relative paths, including `result_path`.
+Use a new result file in an existing directory. Keep this path separate from all job outputs.
+The CLI writes the result atomically after the command returns. It keeps the usual output streams and exit code.
+A malformed request returns 64. A result write failure returns 1.
+
+The result has `schema` equal to `kr.job-result.v1`, `v` equal to 1, `exit_code`, `status`, `elapsed_ms` and `artifacts`.
+It includes the original `request_id` and `revision` if present. It can also include `summary` and `error` strings.
+The status values are `ok` (0), `error` (1 or 4), `partial` (2), `drc_failed` (3) and `usage_error` (64).
+The format also permits `cancelled` (2). A forced stop can prevent the process from returning a result.
+The artifact map lists published routing outputs such as `session`, `pcb_out` and `report`. Other commands can return an empty map.
+
 ## Desktop GUI (`hyperroute-gui`)
 
-HyperRoute includes an optional native C++20 desktop GUI that exposes all 230 CLI options with live validation, real-time command preview, and streaming execution output.
+HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
+Run HyperRoute and Route Board use private job files for structured results. The GUI removes its temporary files after the process exits.
+To run your own request, select **Job Request** in the advanced options and leave the other options at their defaults.
 
 ### Build the desktop GUI
 
@@ -2391,6 +2427,15 @@ the standard limit keys inside `"limits"`. Optional top-level keys are `"schema_
 `"name"`, `"description"`, `"effective_date"`, `"copper_layers"`, `"outer_copper_oz"`, and
 `"via_protection"` (an array of IPC-4761 type names: `"none"`, `"I"` to `"VII"`).
 
+To check the minimum surface-pad width, put `"min_surface_pad_width"` in `"limits"`
+and give the profile an `"effective_date"` in `YYYY-MM-DD` format. Use the date and
+width from the same process specification. Omit the limit to disable the check.
+The board audit uses the smaller local dimension of a supported surface pad.
+The Gerber audit measures dark `SMDPad` flashes on the outer copper layers.
+Rotation does not change the width. A pad below the limit gives
+`below_min_surface_pad_width`. If the plots identify no such flashes, the audit
+lists the limit in `unchecked_limits`.
+
 ```json
 {
   "schema_version": 1,
@@ -3469,8 +3514,32 @@ In `connection_attempts`, each key is the number of attempts. The value is the n
 of connections with that many attempts in the phase. For example, `{"1": 8, "3": 2}`
 means that the router tried eight connections once and two connections three times each.
 An empty object means that the phase made no attempts. `null` means that the phase does not
-count attempts. The endgame, second chance and repair phases count them, and so does the
-`--conflict-repair` phase.
+count attempts. The endgame, second chance and repair phases count them, and so do the
+`--conflict-repair`, `--core-grow` and `--local-blocker-repair` phases.
+
+**Review conflicts between passes.** Use a separate file for the record. Keep the two SHA-256
+values from the original run with the board and its rules.
+
+```
+hyperroute --input board.dsn --output board.ses --conflict-replay conflicts.json
+python3 tools/conflict_replay.py conflicts.json --board-sha256 BOARD --rules-sha256 RULES --html review.html --json changes.json
+```
+
+Replace `BOARD` and `RULES` with the expected `board_sha256` and `rules_sha256` values.
+The first identifies the exact DSN bytes. The second includes the routing options and,
+when negotiation starts, the grid fingerprint from wave replay. The reader rejects a mismatch.
+Open the HTML file offline. Use the pass links to see new, persistent and cleared conflicts.
+Each row gives a grid position, layer, net, track or via, and the number of other nets.
+Only the session contains copper for import.
+
+The recorder reserves space for 65,536 cells in total and 4,096 passes. The CLI reports
+the reserved bytes on standard error. A complete empty pass has a count of zero.
+A truncated or missing pass has an unknown count. The reader omits comparisons across a gap
+and shows the next complete snapshot. A partial via with unknown owners can cause a gap.
+
+Use one DSN route without a time limit. Plans, portfolios, automatic planes, power width fallback,
+bus lane trials, fab tier retries, live view, stage hashes and wave replay cannot use this option.
+If two nets claim one mask opening and the router needs another grid, capture stops with an error.
 
 `--record-wave FILE` and `--replay-wave FILE` are for the developers of search kernels.
 Negotiation routes the nets in waves. All searches of a wave read the same frozen maps.
@@ -3797,6 +3866,11 @@ The solver subtracts the base rise from the new rise. A negative value means tha
 - **BGA guides.** Use `--escape-lanes` to try directional exits. The default is off.
   A guide shows a preferred path for the first pass. The router can move the via if two paths conflict.
   Check `escape_lanes.regions` for `mixed_escape_rollback`. This code means that the router discarded the lane plan for that stage.
+- **Local blockers.** Use `--local-blocker-repair U3-B15=ECP5_VREF` if the net `ECP5_VREF` blocks the exit from pad `U3-B15`.
+  Repeat the option for each pad and blocker. The default is off.
+  The router can replace paths that cross the area around the pad. Fixed copper stays in place.
+  The router must connect all pads of each affected net and pass the clearance check.
+  The `local_blocker_repair.pads` list in the JSON report gives the result for each pad in each route stage.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
@@ -3920,6 +3994,21 @@ and their signed errors in still air. A positive error means that the simulation
 The model gave a junction temperature 17.72 K below the measurement on the SO-8 1s0p board.
 In the [still-air tests](../bench/sweeps/2026-12-25_item303-still-air/README.md), six of 18 errors exceeded 10% of the measured rise above ambient.
 This comparison does not certify the temperature of a part on your board.
+
+### Still-air cooling limits and refusals
+
+In still air (`surface_loss` active with `air_speed_m_s == 0`), HyperRoute refuses two board classes by default ([item 303 diagnosis](../bench/sweeps/2026-12-27_item303-so8-pqfp-diagnosis/README.md)):
+
+- **`still_air.non_exposed_leaded_package`.** The solver refuses a powered two-resistor package (`theta_jb` set) with no usable exposed thermal pad contact and two or more usable pad contacts on its mounting face.
+  An exposed pad that has no active board cells (for example, over a board cutout) or zero area does not keep the package in scope.
+  This model predicts junction temperatures below measurements on `SO-8 1s0p` (`-17.0%`), `SO-8 2s2p` (`-16.4%`), and non-exposed JEDEC controls (`-17.4%` to `-42.0%`).
+  Exposed-pad packages with usable board contact, single-pad packages, and direct copper heat loads stay in scope.
+- **`still_air.vertical_stacked_heat_sources`.** The solver refuses a vertical still-air board when two or more powered heat sources sit at non-overlapping vertical `Y` positions.
+  The uniform Churchill-Chu face film does not model rising warm air between lower and upper rows (`0.0 K` predicted compared to `11.2 K` measured between `C` and `M` on Eveloy Stage 3).
+
+Set `ThermalDcOptions::allow_out_of_scope_still_air = true` only for diagnostic or regression runs on excluded boards.
+Reports record all excluded items under `assumptions.still_air_scope_exclusions`.
+Fixed-film runs and forced-air runs (`air_speed_m_s > 0`) stay outside these still-air refusals.
 
 ### Check the load against a current limit
 
@@ -6297,13 +6386,17 @@ Outer coating credit never reduces `min_inner_clearance_mm`.
 If two records for one pair disagree, the report prints the two records and the fields that differ.
 It does not select a value. A different `supplied_by` alone is not a conflict.
 
+The check measures copper lines, rectangles, polygons and arcs on the board and in
+footprints. It uses the rotation and corner geometry of chamfered and trapezoidal
+pads. A drawing without a net can shorten the path between two domains.
+
 The check cannot measure these objects. Each one prevents a pass for every pair, because a path can go through it:
 
 - Zones without a saved fill on each of their copper layers, or with a fill that is not complete. Fill the zones and save the board before the check.
-- Trapezoid and chamfered pads, pads and vias with a custom pad stack, and some custom pads.
+- Pads and vias with a custom pad stack, some custom pads and pads with invalid corner geometry.
 - Tracks, arcs, vias, pads and holes without a valid position, size, drill or width.
 - Copper on a net number that the board does not name.
-- Text, graphics, barcodes, dimensions and images on a copper layer.
+- Text, unsupported graphics, barcodes, dimensions and images on a copper layer.
 - Plating on the board edge.
 
 The check uses only the metal parts that you specify in the hardware list.

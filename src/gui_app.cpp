@@ -301,9 +301,12 @@ bool GuiApp::trigger_run() {
         toast_until_time_ = ImGui::GetTime() + 4.0;
         return false;
     }
-    const auto args = gui_build_cli_args(state_);
+    JobRequest request;
+    request.args = gui_build_cli_args(state_);
     const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-    if (runner_.start(bin, args)) {
+    const bool started = state_.value("job_file").str_val.empty()
+        ? runner_.start_job(bin, request) : runner_.start(bin, request.args);
+    if (started) {
         const std::string& inp = state_.value("input").str_val;
         const std::string& pcb = state_.value("pcb_in").str_val;
         if (!inp.empty()) gui_prefs_record_recent(prefs_.recent_inputs, inp);
@@ -561,9 +564,14 @@ void GuiApp::render_frame() {
                 return;
             }
             const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-            if (runner_.start(bin, route_args)) {
+            JobRequest request;
+            request.args = std::move(route_args);
+            if (runner_.start_job(bin, request)) {
                 toast_message_ = "Routing started for " + quick_view_.scene.file_name;
                 toast_until_time_ = ImGui::GetTime() + 3.0;
+            } else {
+                toast_message_ = runner_.snapshot().status_detail;
+                toast_until_time_ = ImGui::GetTime() + 4.0;
             }
         };
         cb.on_stop_run = [this]() { runner_.stop(); };
@@ -585,8 +593,8 @@ void GuiApp::render_frame() {
                 return;
             }
             const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-            runner_.start(bin, live_args);
-            toast_message_ = "Starting WebGL 3D viewer...";
+            toast_message_ = runner_.start(bin, live_args) ? "Starting WebGL 3D viewer..."
+                                                           : runner_.snapshot().status_detail;
             toast_until_time_ = ImGui::GetTime() + 3.0;
         };
         cb.on_export_layers_png = [this]() {

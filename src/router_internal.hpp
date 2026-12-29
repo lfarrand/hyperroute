@@ -757,7 +757,10 @@ private:
     static constexpr long long kHeurTrigger = 8192;
     static constexpr long long kHeurFinePenTrigger = 131072;
     static constexpr long long kHeurFineHardTrigger = 524288;
-    static constexpr long long kHeurContractTrigger = 32768;  // plan item 207: there is no coarse stage before it
+    // Plan item 207: two-stage exact integer heuristic triggers and coarse cap for the search contract.
+    static constexpr long long kHeurContractCoarseTrigger = 8192;
+    static constexpr long long kHeurContractCoarseMaxExp = 4096;
+    static constexpr long long kHeurContractFineTrigger = 32768;
     static constexpr long long kHeurFineMaxExp = 250000;
     static constexpr float kHeurCapMult = 1.0f;
     static constexpr float kHeurCapAdd = 16.0f;
@@ -1385,6 +1388,7 @@ private:
         // Plan item 9: post-negotiation backward heuristic scratch (allocated on ctx_[0] only),
         // cache key and frontier re-key buffer.
         detail::CoarseHeuristic heur;
+        detail::CoarseTriangleHeuristic cheur;
         detail::FineBackwardHeuristic fheur;
         std::vector<uint32_t> hterm_sq;
         uint32_t hterm_gen = 0;
@@ -2754,8 +2758,11 @@ private:
         if (!opt_.skip_known_failures || k == detail::KnownFailure::None) return false;
         ++(k == detail::KnownFailure::Same ? cx.rep.skipped_same : cx.rep.skipped_interior);
         if (backward) ++cx.rep.skipped_backward;
-        // Whether the failure was known can depend on the cells expanded. The charge must not.
-        if (contract_on()) cx.expansions += kContractFailCharge;
+        // Whether the failure was known can depend on the cells expanded. The charge and count must not.
+        if (contract_on()) {
+            cx.expansions += cx.exp_limit > 0 ? std::min(cx.exp_limit, kContractFailCharge) : kContractFailCharge;
+            ++cx.searches;
+        }
         return true;
     }
     // A fallback search after a window search that failed without meeting its edge.
@@ -2867,7 +2874,9 @@ private:
     detail::MonotonicHeurKey make_monotonic_heur_key(const Ctx& cx, int net, int rx0, int ry0, int rx1, int ry1) const;
     template <bool Paged>
     bool activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1,
-                                        int ry1, bool fine_stage = false, detail::SingleCcdPool* par_pool = nullptr);
+                                        int ry1, bool fine_stage = false, detail::SingleCcdPool* par_pool = nullptr,
+                                        const detail::FineBackwardHeuristic::UnitsConfig* units_cfg = nullptr,
+                                        long long coarse_max_exp = 0);
     bool activate_coarse_heuristic(Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1,
                                    bool fine_stage = false);
 
@@ -3281,7 +3290,7 @@ private:
     bool reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>& kept_conns, const std::vector<int>& before_comp,
                               int before_routed, bool connect_open, long long search_cap, bool allow_sharing,
                               bool exact_hard_mode, const int* focus_box, int& merges_done,
-                              bool clip_to_focus = false);
+                              bool clip_to_focus = false, int first_pad = -1);
     void collect_path_blockers(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow,
                                std::vector<int>& blockers_out, int cbox[4]) const;
     void enumerate_legal_approaches(Ctx& cx, int net, std::size_t pad_k, std::vector<WitnessApproach>& out);
@@ -3295,6 +3304,9 @@ private:
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
     bool repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate);
+    bool local_blocker_eligible(int n) const;
+    void local_blocker_repair_pass(RouteResult& res);
+    friend struct LocalBlockerRepairTest;
     void conflict_repair_pass(RouteResult& res);
     void core_grow_pass(RouteResult& res);
     void attach_conflict_repair_explanations(RouteResult& res);
@@ -3342,7 +3354,8 @@ private:
         &Ctx::expansions,   &Ctx::searches,          &Ctx::corridor_searches,  &Ctx::corridor_hits, &Ctx::coarse_expansions,
         &Ctx::heur_expansions, &Ctx::exact_checks,   &Ctx::edge_lookups,       &Ctx::edge_misses,   &Ctx::via_checks,
         &Ctx::class_edge_misses, &Ctx::disk_lookups, &Ctx::disk_misses,        &Ctx::occ_lookups,   &Ctx::occ_misses,
-        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions};
+        &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions,
+        &Ctx::search_nodes};
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {

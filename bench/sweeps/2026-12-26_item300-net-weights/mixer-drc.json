@@ -1,0 +1,50 @@
+[
+  {
+    "arm": "equal",
+    "baseline": {},
+    "new": {
+      "annular_width": 87,
+      "track_width": 199,
+      "via_diameter": 87
+    },
+    "placed": "2024bf4171a2d70836e553598e3fa2ec35663c660013f6111144eb553d6a2b67",
+    "routed": {
+      "annular_width": 87,
+      "track_width": 199,
+      "via_diameter": 87
+    },
+    "session": "ce0735ec173a56c96d7b265056484ce83a71035c1ee1e112f4f1481b6c279598"
+  },
+  {
+    "arm": "inferred",
+    "baseline": {},
+    "new": {
+      "annular_width": 89,
+      "track_width": 199,
+      "via_diameter": 89
+    },
+    "placed": "86654f1b448d2e9e39a937974f9555834507bf32edf37557724bdfe5a1543116",
+    "routed": {
+      "annular_width": 89,
+      "track_width": 199,
+      "via_diameter": 89
+    },
+    "session": "f19c6d9b6046b95edad6ff4d93c865a53e4e889e2f7ac070a91e9deb26fe7ff3"
+  },
+  {
+    "arm": "half:ground_rail",
+    "baseline": {},
+    "new": {
+      "annular_width": 83,
+      "track_width": 199,
+      "via_diameter": 83
+    },
+    "placed": "4bdf2b66cf6c5c2836562cc5ee13a8f0ac239daeab2cd3132d2dda5d2452f643",
+    "routed": {
+      "annular_width": 83,
+      "track_width": 199,
+      "via_diameter": 83
+    },
+    "session": "80fb24c81b0570ede18c80dab4dcc9ea1a78746f9a4c07e18175efb534e8ab22"
+  }
+]

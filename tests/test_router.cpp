@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <random>
@@ -18,8 +19,10 @@
 #include "obstacles.hpp"
 #include "route_checks.hpp"
 #include "router_internal.hpp"
+#include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/routing_plan.hpp"
 #include "kr/ses_writer.hpp"
 
 using namespace kr;
@@ -4851,4 +4854,559 @@ TEST_CASE("router: repeated DSN pad tokens keep settlement order and session byt
         CHECK(s2.str() == s1.str());
         CHECK(s4.str() == s1.str());
     }
+}
+
+namespace kr::grid_router {
+
+struct LocalBlockerRepairTest {
+    enum class Mode { DetourAvailable, NoAlternatePath, LockedBlocker, StaticWall, TwoBlockers, OpenBranch };
+
+    static std::string ses_text(const Board& b, const RouteResult& r) {
+        std::ostringstream os;
+        write_ses(os, b, r, "item236.ses", "item236.dsn");
+        return os.str();
+    }
+
+    static bool equal_routes(const NetRoute& a, const NetRoute& b) {
+        if (a.connections != b.connections || a.connections_routed != b.connections_routed ||
+            a.wires.size() != b.wires.size() || a.vias.size() != b.vias.size())
+            return false;
+        for (std::size_t i = 0; i < a.wires.size(); ++i) {
+            if (a.wires[i].layer != b.wires[i].layer || a.wires[i].width != b.wires[i].width ||
+                a.wires[i].pts.size() != b.wires[i].pts.size())
+                return false;
+            for (std::size_t k = 0; k < a.wires[i].pts.size(); ++k) {
+                if (a.wires[i].pts[k].x != b.wires[i].pts[k].x || a.wires[i].pts[k].y != b.wires[i].pts[k].y)
+                    return false;
+            }
+        }
+        for (std::size_t i = 0; i < a.vias.size(); ++i) {
+            if (a.vias[i].padstack != b.vias[i].padstack || a.vias[i].pos.x != b.vias[i].pos.x ||
+                a.vias[i].pos.y != b.vias[i].pos.y)
+                return false;
+        }
+        return true;
+    }
+
+    static std::string run_seeded(Mode mode, int threads = 1) {
+        // A track at y = 3600 blocks the only exit from pad A-1.
+        krtest::BoardSpec s;
+        s.w = 12000;
+        s.h = 10000;
+        s.with_via = mode == Mode::DetourAvailable || mode == Mode::TwoBlockers || mode == Mode::OpenBranch;
+        s.layers = s.with_via ? 2 : 1;
+        s.width = 100;
+        s.clearance = 110;
+        s.extra_library = "    (image P100 (pin Tiny 1 0 0)) (padstack Tiny (shape (circle F.Cu 160)))\n";
+        s.comps = {
+            {"P100", "A", 5000, 3200},
+            {"P100", "B", 5000, 8200},
+            {"P100", "C", 2000, 3600},
+            {"P100", "D", 8000, 3600},
+        };
+        s.nets = {
+            // A has index 1. B is outside both repair boxes.
+            {"open", {"B-1", "A-1"}},
+            {"blocker", {"C-1", "D-1"}},
+        };
+        if (mode == Mode::TwoBlockers) {
+            s.comps.push_back({"P100", "E", 2000, 3900});
+            s.comps.push_back({"P100", "F", 8000, 3900});
+            s.nets.push_back({"blocker2", {"E-1", "F-1"}});
+        }
+
+        // Three keepouts restrict the exit to the area between x = 4700 and x = 5300.
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  4000 2000 4650 2000 4650 3350 4000 3350))\n"
+            "    (keepout \"\" (polygon F.Cu 0  5350 2000 6000 2000 6000 3350 5350 3350))\n"
+            "    (keepout \"\" (polygon F.Cu 0  4000 2000 6000 2000 6000 2850 4000 2850))\n";
+        if (mode == Mode::OpenBranch) {
+            // C and D can connect again. Pad E cannot connect to either pad.
+            s.comps.push_back({"P100", "E", 10000, 7000});
+            s.nets[1].pins.push_back("E-1");
+            s.extra_structure +=
+                "    (keepout \"\" (polygon F.Cu 0  9600 6600 10400 6600 10400 7400 9600 7400))\n";
+        } else if (mode == Mode::StaticWall) {
+            // Close the exit from pad A-1.
+            s.extra_structure +=
+                "    (keepout \"\" (polygon F.Cu 0  4000 3350 6000 3350 6000 3550 4000 3550))\n";
+        } else if (mode == Mode::NoAlternatePath) {
+            // The two nets must cross on the same layer.
+            s.extra_structure +=
+                "    (keepout \"\" (polygon F.Cu 0  4000 3950 4650 3950 4650 9900 4000 9900))\n"
+                "    (keepout \"\" (polygon F.Cu 0  5350 3950 6000 3950 6000 9900 5350 9900))\n"
+                "    (keepout \"\" (polygon F.Cu 0  4000 100 6000 100 6000 2000 4000 2000))\n";
+        }
+
+        Board board = read_dsn(krtest::make_dsn(s));
+        const int open_n = board.net_index("open");
+        const int blk_n = board.net_index("blocker");
+        REQUIRE(open_n >= 0);
+        REQUIRE(board.pads.at(board.nets[open_n].pads.at(1)).ref == "A");
+        const int blk2_n = mode == Mode::TwoBlockers ? board.net_index("blocker2") : -1;
+        REQUIRE(blk_n >= 0);
+        if (mode == Mode::TwoBlockers) REQUIRE(blk2_n >= 0);
+
+        RouterOptions raw;
+        CHECK(raw.local_blockers.empty());
+        raw.local_blockers.emplace_back("A-1", "blocker");
+        if (mode == Mode::TwoBlockers) raw.local_blockers.emplace_back("A-1", "blocker2");
+        raw.grid_um = 100;
+        raw.edge_clearance_um = 200;
+        raw.threads = threads;
+        raw.escape_planner = false;
+        raw.self_check = true;
+        if (mode == Mode::LockedBlocker) {
+            raw.protected_nets = {"blocker"};
+            board.fixed_wires.push_back({blk_n, 0, 100.0, {{2000.0, 3600.0}, {8000.0, 3600.0}}});
+        }
+
+        const auto opt = detail::with_margin(raw);
+        GridRouter r(board, opt, raw);
+        RouteResult result;
+        REQUIRE(r.prepare(result));
+        REQUIRE(result.grid_um == 100);
+
+        auto seed_line = [&](int n, int y) {
+            NetState& st = r.states_[static_cast<std::size_t>(n)];
+            st.conns.emplace_back();
+            for (int x = 2000; x <= 8000; x += 100) {
+                st.conns.back().nodes.push_back(static_cast<int>(r.idx(0, r.to_cx(x), r.to_cy(y))));
+                st.conns.back().narrow.push_back(0);
+            }
+            st.junctions = {st.conns.back().nodes.front(), st.conns.back().nodes.back()};
+            st.routed = 1;
+            r.stamp_net(n, +1);
+        };
+        if (mode != Mode::StaticWall && mode != Mode::LockedBlocker) seed_line(blk_n, 3600);
+        if (mode == Mode::TwoBlockers) seed_line(blk2_n, 3900);
+        r.export_result(result);
+
+        REQUIRE(verify_routes(board, result, raw).empty());
+        REQUIRE_FALSE(krtest::copper_connected(board, result, open_n, true));
+        if (mode != Mode::StaticWall)
+            REQUIRE(krtest::copper_connected(board, result, blk_n, true) == (mode != Mode::OpenBranch));
+        if (mode == Mode::TwoBlockers) REQUIRE(krtest::copper_connected(board, result, blk2_n, true));
+
+        const auto before_states = r.states_;
+        const auto before_nets = result.nets;
+        const std::string before_ses = ses_text(board, result);
+
+        r.local_blocker_repair_pass(result);
+        r.check_maps();
+        CHECK(r.self_.runs > 0);
+        CHECK(r.self_.failures() == 0);
+        CHECK(verify_routes(board, result, raw).empty());
+        const auto& stats = result.local_blocker_repair;
+        REQUIRE(stats.pads.size() == 1);
+        CHECK(stats.attempts == stats.rollbacks + stats.verified_recoveries);
+        CHECK(stats.pads.front().expansions == stats.expansions);
+        CHECK(stats.expansions <= 240'000);
+
+        const bool expect_success = (mode == Mode::DetourAvailable || mode == Mode::TwoBlockers);
+        if (expect_success) {
+            REQUIRE(result.local_blocker_repair.pads.size() == 1);
+            CHECK(result.local_blocker_repair.verified_recoveries == 1);
+            CHECK(krtest::copper_connected(board, result, open_n));
+            CHECK(krtest::copper_connected(board, result, blk_n));
+            if (mode == Mode::TwoBlockers) CHECK(krtest::copper_connected(board, result, blk2_n));
+            CHECK(result.nets[static_cast<std::size_t>(open_n)].complete());
+            CHECK(result.nets[static_cast<std::size_t>(blk_n)].complete());
+            if (mode == Mode::TwoBlockers) CHECK(result.nets[static_cast<std::size_t>(blk2_n)].complete());
+            REQUIRE_FALSE(result.local_blocker_repair.pads.empty());
+            CHECK(std::any_of(result.local_blocker_repair.pads.begin(), result.local_blocker_repair.pads.end(),
+                              [](const LocalBlockerPadRecord& rec) { return rec.status == "connected"; }));
+        } else {
+            CHECK(result.local_blocker_repair.verified_recoveries == 0);
+            // A failed trial must restore the copper and the grid state.
+            CHECK(r.states_ == before_states);
+            REQUIRE(result.nets.size() == before_nets.size());
+            for (std::size_t i = 0; i < result.nets.size(); ++i) {
+                CHECK(equal_routes(result.nets[i], before_nets[i]));
+            }
+            CHECK(ses_text(board, result) == before_ses);
+            CHECK_FALSE(krtest::copper_connected(board, result, open_n, true));
+            if (mode != Mode::StaticWall)
+                CHECK(krtest::copper_connected(board, result, blk_n, true) == (mode != Mode::OpenBranch));
+            if (mode == Mode::OpenBranch) {
+                REQUIRE(result.local_blocker_repair.pads.size() == 1);
+                CHECK(result.local_blocker_repair.pads[0].status == "blocker_reroute_failed");
+                CHECK(result.local_blocker_repair.rollbacks >= 1);
+            } else if (mode == Mode::NoAlternatePath) {
+                REQUIRE(result.local_blocker_repair.pads.size() == 1);
+                CHECK(result.local_blocker_repair.rollbacks >= 1);
+            } else if (mode == Mode::StaticWall) {
+                // Pocket pad A-1 has zero bare-board exits; B-1 has no local blocker.
+                CHECK(std::any_of(result.local_blocker_repair.pads.begin(), result.local_blocker_repair.pads.end(),
+                                  [](const LocalBlockerPadRecord& rec) {
+                                      return rec.pad == "A-1" && rec.status == "no_movable_blocker";
+                                  }));
+            } else if (mode == Mode::LockedBlocker) {
+                CHECK(result.local_blocker_repair.attempts == 0);
+            }
+        }
+        return ses_text(board, result);
+    }
+
+    static void check_pad_order(bool clip, int first_pad) {
+        // A is the base. B is nearer to A. Only C is outside the box.
+        krtest::BoardSpec s;
+        s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 4000, 2000}, {"SMD1", "C", 2000, 8000}};
+        s.nets = {{"target", {"A-1", "B-1", "C-1"}}};
+        const Board board = read_dsn(krtest::make_dsn(s));
+        const int net = board.net_index("target");
+        REQUIRE(net >= 0);
+        REQUIRE(board.pads.at(board.nets[net].pads.at(2)).ref == "C");
+        RouterOptions raw;
+        raw.grid_um = 100;
+        raw.escape_planner = false;
+        const auto opt = detail::with_margin(raw);
+        GridRouter r(board, opt, raw);
+        RouteResult result;
+        REQUIRE(r.prepare(result));
+        const int box[4] = {r.to_cx(1000), r.to_cy(1000), r.to_cx(5000), r.to_cy(3000)};
+        const auto& state = r.states_[net];
+        const auto before = r.pad_components(net, state);
+        int merges = 0;
+        const bool ok = r.reconnect_multi_tree(r.ctx_[0], net, {}, before, 0, true, 80000, false, true,
+                                               box, merges, clip, first_pad);
+        CHECK(ok == !clip);
+        CHECK(merges == (clip ? (first_pad == 2 ? 0 : 1) : 2));
+        REQUIRE(state.conns.size() == static_cast<std::size_t>(merges));
+        if (merges > 0) {
+            const auto& path = state.conns.front().nodes;
+            const auto& terms = r.plans_[net].terms[2];
+            const bool touches_c = std::any_of(path.begin(), path.end(), [&](int node) {
+                return std::find(terms.begin(), terms.end(), node) != terms.end();
+            });
+            CHECK(touches_c == (first_pad == 2));
+        }
+        r.export_result(result);
+        CHECK(verify_routes(board, result, raw).empty());
+        CHECK(krtest::copper_connected(board, result, net) == !clip);
+    }
+
+    static void run_multipad_and_incremental() {
+        // The target has four pads. One branch includes fixed copper.
+        // The second target cannot reach its destination.
+        krtest::BoardSpec s;
+        s.w = 14000;
+        s.h = 12000;
+        s.layers = 2;
+        s.with_via = true;
+        s.width = 100;
+        s.clearance = 110;
+        s.extra_library =
+            "    (image P100 (pin Tiny 1 0 0)) (padstack Tiny (shape (circle F.Cu 160)))\n"
+            "    (image P360 (pin Big 1 0 0)) (padstack Big (shape (circle F.Cu 360)))\n";
+        s.comps = {
+            {"P360", "A", 5000, 3200},
+            {"P100", "B", 5000, 8200},
+            {"P100", "G", 7500, 8200},
+            {"P100", "K", 9500, 8200},
+            {"P100", "C", 2000, 3800},
+            {"P100", "D", 8000, 3800},
+            {"P100", "H", 11000, 3800},
+            // Second sealed net `isolated`: I-1 in a pocket inside a sealed room (x=500..2500,
+            // y=7500..10500) blocked by `iso_blk`, with J-1 outside the room.
+            {"P100", "I", 1500, 8600},
+            {"P100", "J", 12000, 9500},
+            {"P100", "L", 900, 9200},
+            {"P100", "M", 2100, 9200},
+        };
+        s.nets = {
+            {"open", {"A-1", "B-1", "G-1", "K-1"}},
+            {"blocker", {"C-1", "D-1", "H-1"}},
+            {"isolated", {"I-1", "J-1"}},
+            {"iso_blk", {"L-1", "M-1"}},
+        };
+        // Pocket around A-1 (F.Cu and B.Cu so A-1 must exit through the mouth on F.Cu),
+        // and sealed outer room around I-1 + iso_blk on both layers so Step 2 terminates fast.
+        s.extra_structure =
+            "    (keepout \"\" (polygon F.Cu 0  4000 2000 4550 2000 4550 3550 4000 3550))\n"
+            "    (keepout \"\" (polygon F.Cu 0  5450 2000 6000 2000 6000 3550 5450 3550))\n"
+            "    (keepout \"\" (polygon F.Cu 0  4000 2000 6000 2000 6000 2750 4000 2750))\n"
+            "    (keepout \"\" (polygon B.Cu 0  4000 2000 6000 2000 6000 3550 4000 3550))\n"
+            "    (keepout \"\" (polygon F.Cu 0   900 7800 1250 7800 1250 8950  900 8950))\n"
+            "    (keepout \"\" (polygon F.Cu 0  1750 7800 2100 7800 2100 8950 1750 8950))\n"
+            "    (keepout \"\" (polygon F.Cu 0   900 7800 2100 7800 2100 8150  900 8150))\n"
+            "    (keepout \"\" (polygon F.Cu 0   400 7400  650 7400  650 10500  400 10500))\n"
+            "    (keepout \"\" (polygon F.Cu 0  2350 7400 2600 7400 2600 10500 2350 10500))\n"
+            "    (keepout \"\" (polygon F.Cu 0   400 7400 2600 7400 2600  7650  400  7650))\n"
+            "    (keepout \"\" (polygon F.Cu 0   400 10200 2600 10200 2600 10500  400 10500))\n"
+            "    (keepout \"\" (polygon B.Cu 0   400 7400 2600 7400 2600 10500  400 10500))\n";
+
+        Board board = read_dsn(krtest::make_dsn(s));
+        const int open_n = board.net_index("open");
+        const int blk_n = board.net_index("blocker");
+        const int iso_n = board.net_index("isolated");
+        const int iso_blk_n = board.net_index("iso_blk");
+        REQUIRE(open_n >= 0);
+        REQUIRE(blk_n >= 0);
+        REQUIRE(iso_n >= 0);
+        REQUIRE(iso_blk_n >= 0);
+
+        // Pre-existing fixed wire + fixed via joining G-1 to K-1 on `open` (incremental mode).
+        board.fixed_wires.push_back({open_n, 0, 100.0, {{7500.0, 8200.0}, {8500.0, 8200.0}}});
+        board.fixed_vias.push_back({open_n, 0, {8500.0, 8200.0}});
+        board.fixed_wires.push_back({open_n, 1, 100.0, {{8500.0, 8200.0}, {9500.0, 8200.0}}});
+        board.fixed_vias.push_back({open_n, 0, {9500.0, 8200.0}});
+
+        RouterOptions raw;
+        raw.local_blockers = {{"A-1", "blocker"}, {"I-1", "iso_blk"}};
+        raw.incremental = 1;
+        raw.grid_um = 100;
+        raw.edge_clearance_um = 200;
+        raw.threads = 1;
+        raw.escape_planner = false;
+        raw.self_check = true;
+
+        const auto opt = detail::with_margin(raw);
+        GridRouter r(board, opt, raw);
+        RouteResult result;
+        REQUIRE(r.prepare(result));
+
+        auto seed_seg = [&](int n, int layer, int x0, int x1, int y) {
+            NetState& st = r.states_[static_cast<std::size_t>(n)];
+            st.conns.emplace_back();
+            for (int x = x0; x <= x1; x += 100) {
+                st.conns.back().nodes.push_back(static_cast<int>(r.idx(layer, r.to_cx(x), r.to_cy(y))));
+                st.conns.back().narrow.push_back(0);
+            }
+            st.junctions.push_back(st.conns.back().nodes.front());
+            st.junctions.push_back(st.conns.back().nodes.back());
+        };
+        // Connect B-1 to G-1 on `open` (leaving A-1 open).
+        seed_seg(open_n, 0, 5000, 7500, 8200);
+        r.states_[static_cast<std::size_t>(open_n)].routed = 2;
+        r.stamp_net(open_n, +1);
+
+        // Connect C-1 -> D-1 (crossing A-1 pocket) AND untouched D-1 -> H-1 on `blocker`.
+        seed_seg(blk_n, 0, 2000, 8000, 3800);
+        seed_seg(blk_n, 0, 8000, 11000, 3800);
+        r.states_[static_cast<std::size_t>(blk_n)].routed = 2;
+        r.stamp_net(blk_n, +1);
+
+        // Connect L-1 -> M-1 across I-1's pocket inside the sealed room.
+        seed_seg(iso_blk_n, 0, 900, 2100, 9200);
+        r.states_[static_cast<std::size_t>(iso_blk_n)].routed = 1;
+        r.stamp_net(iso_blk_n, +1);
+
+        r.export_result(result);
+        REQUIRE(verify_routes(board, result, raw).empty());
+        REQUIRE(krtest::copper_connected(board, result, blk_n, true));
+        REQUIRE_FALSE(krtest::copper_connected(board, result, open_n, true));
+
+        r.local_blocker_repair_pass(result);
+        r.check_maps();
+        CHECK(r.self_.failures() == 0);
+        CHECK(verify_routes(board, result, raw).empty());
+        CHECK(result.local_blocker_repair.verified_recoveries == 1);
+        CHECK(krtest::copper_connected(board, result, open_n, true));
+        CHECK(krtest::copper_connected(board, result, blk_n, true));
+        CHECK_FALSE(krtest::copper_connected(board, result, iso_n, true));
+        CHECK(std::any_of(result.local_blocker_repair.pads.begin(), result.local_blocker_repair.pads.end(),
+                          [](const LocalBlockerPadRecord& rec) {
+                              return rec.pad == "I-1" && rec.status == "open_pad_no_path";
+                          }));
+    }
+};
+
+}  // namespace kr::grid_router
+
+TEST_CASE("item236: local-blocker removal connects blocked pad when blocker has another path and is 1t==4t deterministic",
+          "[router][repair][item236]") {
+    using Test = kr::grid_router::LocalBlockerRepairTest;
+    const std::string ses_1t = Test::run_seeded(Test::Mode::DetourAvailable, 1);
+    const std::string ses_4t = Test::run_seeded(Test::Mode::DetourAvailable, 4);
+    CHECK(ses_1t == ses_4t);
+
+    const std::string two_1t = Test::run_seeded(Test::Mode::TwoBlockers, 1);
+    const std::string two_4t = Test::run_seeded(Test::Mode::TwoBlockers, 4);
+    CHECK(two_1t == two_4t);
+}
+
+TEST_CASE("item236: failed local-blocker removal restores earlier copper exactly (segments, vias, session)",
+          "[router][repair][item236]") {
+    using Test = kr::grid_router::LocalBlockerRepairTest;
+    const std::string no_alt_1t = Test::run_seeded(Test::Mode::NoAlternatePath, 1);
+    const std::string no_alt_4t = Test::run_seeded(Test::Mode::NoAlternatePath, 4);
+    CHECK(no_alt_1t == no_alt_4t);
+
+    Test::run_seeded(Test::Mode::OpenBranch, 1);
+    Test::run_seeded(Test::Mode::LockedBlocker, 1);
+    Test::run_seeded(Test::Mode::StaticWall, 1);
+}
+
+TEST_CASE("item236: end-to-end route_board and CLI --local-blocker-repair deterministic with JSON report",
+          "[router][repair][item236][cli]") {
+    // With one layer, the blocker can go around pad B-1.
+    BoardSpec s;
+    s.w = 12000;
+    s.h = 10000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 100;
+    s.clearance = 110;
+    s.extra_library = "    (image P100 (pin Tiny 1 0 0)) (padstack Tiny (shape (circle F.Cu 160)))\n";
+    s.comps = {
+        {"P100", "A", 5000, 3200},
+        {"P100", "B", 5000, 7200},
+        {"P100", "C", 2000, 3600},
+        {"P100", "D", 8000, 3600},
+    };
+    // Put blocker first and make it shorter/simpler so it claims y=3600 first in pass 1.
+    s.nets = {
+        {"blocker", {"C-1", "D-1"}},
+        {"open", {"A-1", "B-1"}},
+    };
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  4000 2000 4650 2000 4650 3350 4000 3350))\n"
+        "    (keepout \"\" (polygon F.Cu 0  5350 2000 6000 2000 6000 3350 5350 3350))\n"
+        "    (keepout \"\" (polygon F.Cu 0  4000 100 6000 100 6000 2850 4000 2850))\n"
+        "    (keepout \"\" (polygon F.Cu 0  4000 3950 4650 3950 4650 7600 4000 7600))\n"
+        "    (keepout \"\" (polygon F.Cu 0  5350 3950 6000 3950 6000 7600 5350 7600))\n";
+    const std::string dsn_text = make_dsn(s);
+    const Board board = read_dsn(dsn_text);
+
+    RouterOptions base;
+    base.grid_um = 100;
+    base.edge_clearance_um = 200;
+    base.max_iterations = 1;
+    base.repair_rounds = 0;
+    base.escape_planner = false;
+    base.wide_batch = false;
+    base.batch_size = 1;
+    base.threads = 1;
+
+    const RouteResult r_off = route_board(board, base);
+    REQUIRE(verify_routes(board, r_off, base).empty());
+    REQUIRE(r_off.connections == 2);
+    REQUIRE(r_off.connections_routed == 1);
+    CHECK(r_off.local_blocker_repair == LocalBlockerRepairStats{});
+
+    RouterOptions on1 = base;
+    on1.local_blockers = {{"unknown-1", "blocker"}, {"B-1", "unknown"}, {"A-1", "blocker"},
+                          {"A-1", "blocker"}, {"C-1", "open"}};
+    RouterOptions on4 = on1;
+    on4.threads = 4;
+
+    const RouteResult r1 = route_board(board, on1);
+    const RouteResult r4 = route_board(board, on4);
+    REQUIRE(verify_routes(board, r1, on1).empty());
+    REQUIRE(verify_routes(board, r4, on4).empty());
+    CHECK(r1.connections_routed == 2);
+    CHECK(r4.connections_routed == 2);
+    CHECK(copper_connected(board, r1, 0));
+    CHECK(copper_connected(board, r1, 1));
+    CHECK(copper_connected(board, r4, 0));
+    CHECK(copper_connected(board, r4, 1));
+    CHECK(r1.local_blocker_repair.verified_recoveries == 1);
+    REQUIRE(r1.local_blocker_repair.pads.size() == 4);
+    CHECK(r1.local_blocker_repair.pads[0].status == "unknown_pad");
+    CHECK(r1.local_blocker_repair.pads[1].status == "unknown_blocker");
+    CHECK(r1.local_blocker_repair.pads[2].blockers.size() == 1);
+    CHECK(r1.local_blocker_repair.pads[3].status == "already_complete");
+    CHECK(r1.local_blocker_repair == r4.local_blocker_repair);
+    CHECK(kr::grid_router::LocalBlockerRepairTest::ses_text(board, r1) ==
+          kr::grid_router::LocalBlockerRepairTest::ses_text(board, r4));
+
+    // The first stage excludes the target. The second stage can move the blocker.
+    s.comps.push_back({"P100", "E", 1000, 9000});
+    s.comps.push_back({"P100", "F", 2000, 9000});
+    s.nets.push_back({"aux", {"E-1", "F-1"}});
+    const Board staged = read_dsn(make_dsn(s));
+    RoutingPlanRunnerOptions opts;
+    opts.base_options = base;
+    opts.base_options.local_blockers.emplace_back("A-1", "blocker");
+    opts.threads_override = 1;
+    RoutingPlan plan;
+    for (const std::string id : {"aux", "repair"}) {
+        PlanStage stage;
+        stage.id = id;
+        auto& params = std::get<RouteStageParams>(stage.params);
+        params.incremental = IncrementalMode::Off;
+        params.max_iterations = 1;
+        params.net_patterns = id == "aux" ? std::vector<std::string>{"aux"}
+                                         : std::vector<std::string>{"blocker", "open"};
+        plan.stages.push_back(std::move(stage));
+    }
+    const auto report = RoutingPlanRunner(opts).run(staged, plan);
+    REQUIRE(report.validation_errors.empty());
+    REQUIRE(report.stages_rolled_back == 0);
+    CHECK(verify_routes(staged, report.result, opts.base_options).empty());
+    for (int n = 0; n < static_cast<int>(staged.nets.size()); ++n)
+        CHECK(copper_connected(staged, report.result, n, true));
+    const auto& stats = report.result.local_blocker_repair;
+    REQUIRE(stats.pads.size() == 2);
+    CHECK(stats.pads.front().status == "protected_target");
+    CHECK(stats.pads.back().status == "connected");
+    CHECK(stats.verified_recoveries == 1);
+    CHECK(stats.attempts == stats.verified_recoveries + stats.rollbacks);
+    CHECK(stats.expansions > 0);
+
+    // Check the command and its JSON report.
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("kr_item236_" + std::to_string(std::random_device{}()));
+    REQUIRE(std::filesystem::create_directory(dir));
+    const auto dsn_path = dir / "board.dsn";
+    const auto ses_path = dir / "board.ses";
+    const auto rep_path = dir / "report.json";
+    {
+        std::ofstream f(dsn_path, std::ios::binary);
+        f << dsn_text;
+    }
+    std::ostringstream out, err;
+    const std::vector<std::string> args = {
+        "--input", dsn_path.string(),
+        "--output", ses_path.string(),
+        "--report", rep_path.string(),
+        "--grid-um", "100",
+        "--edge-clearance-um", "200",
+        "--max-iterations", "1",
+        "--repair-rounds", "0",
+        "--no-escape-planner",
+        "--no-wide-batch",
+        "--batch-size", "1",
+        "--threads", "1",
+        "--local-blocker-repair", "A-1=blocker",
+    };
+    CHECK(run_cli({"--local-blocker-repair"}, out, err) != 0);
+    CHECK(run_cli({"--local-blocker-repair", "=blocker"}, out, err) != 0);
+    CHECK(run_cli({"--local-blocker-repair", "A-1="}, out, err) != 0);
+    CHECK(err.str().find("PAD=NET") != std::string::npos);
+    const int rc = run_cli(args, out, err);
+    CHECK(rc == 0);
+    std::ifstream rf(rep_path, std::ios::binary);
+    std::ostringstream rbuf;
+    rbuf << rf.rdbuf();
+    const std::string rep_json = rbuf.str();
+    CHECK(rep_json.find("\"local_blocker_repair\"") != std::string::npos);
+    CHECK(rep_json.find("\"verified_recoveries\": 1") != std::string::npos);
+    CHECK(rep_json.find("\"status\": \"connected\"") != std::string::npos);
+    rf.close();
+    auto combined = args;
+    combined.insert(combined.end(), {"--core-grow", "--gpu-mis"});
+    REQUIRE(run_cli(combined, out, err) == 0);
+    std::ifstream combined_report(rep_path, std::ios::binary);
+    std::ostringstream json;
+    json << combined_report.rdbuf();
+    for (const auto* key : {"local_blocker_repair", "gpu_mis", "core_grow"})
+        CHECK(json.str().find(std::string("\"") + key + "\": {") != std::string::npos);
+    combined_report.close();
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("item236: multi-pad target, untouched blocker segment, incremental copper, and unreachable pad rollback",
+          "[router][repair][item236]") {
+    kr::grid_router::LocalBlockerRepairTest::run_multipad_and_incremental();
+}
+
+TEST_CASE("item236: pad priority and the search limit box are independent", "[router][repair][item236]") {
+    using Test = kr::grid_router::LocalBlockerRepairTest;
+    Test::check_pad_order(false, 2);
+    Test::check_pad_order(false, -1);
+    Test::check_pad_order(false, 3);  // An invalid index must not select a component.
+    Test::check_pad_order(true, 2);
+    Test::check_pad_order(true, -1);
 }

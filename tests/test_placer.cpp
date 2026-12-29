@@ -635,6 +635,51 @@ TEST_CASE("An edge connector to place needs copper pads", "[placer][item142]") {
     CHECK(check_floorplan_feasibility(b, fp, opts).ok);
 }
 
+TEST_CASE("Locked BUS1 fingers fit the interf_u tab without a connector name", "[placer][item300]") {
+    PlacerBoard board;
+    board.outline_um = {{79375, 34290}, {194945, 34290}, {194945, 133350}, {172085, 133350},
+                        {172085, 142494}, {90805, 142494}, {90805, 133350}, {79375, 133350}};
+    auto& bus = board.parts.emplace_back();
+    bus.ref = "BUS1";
+    bus.footprint = "interf_u:BUS_PC";
+    bus.value = "BUSPC";
+    bus.locked = true;
+    bus.pos_um = {131445, 138430};
+    bus.local_courtyard_um = {-40000, -5000, 40000, 4000};
+    // Two faces, 31 fingers per face. The end disks cross the side of the tab.
+    for (int i = 0; i < 62; ++i) {
+        const double x = 38100.0 - 2540.0 * (i % 31);
+        bus.pins.push_back({std::to_string(i + 1), "", {x, 0}, 3810, false});
+        bus.pins.back().pad_side = i < 31 ? PlacerSide::Back : PlacerSide::Front;
+        bus.local_copper_um.add(Vec2{x - 889, -3810});
+        bus.local_copper_um.add(Vec2{x + 889, 3810});
+    }
+    CHECK(is_part_on_board(board, bus));
+    CHECK(verify_placement_legality(board, {}, {}).ok);
+
+    SECTION("one micrometre of pad overhang still fails even if the body may overhang") {
+        bus.allow_body_overhang = true;
+        bus.pos_um.y += 255;
+        CHECK_FALSE(is_part_on_board(board, bus));
+        const auto result = verify_placement_legality(board, {}, {});
+        REQUIRE(result.out_of_bounds_count == 1);
+        CHECK_THAT(result.violations.front().detail, ContainsSubstring("pad '1' of 'BUS1'"));
+    }
+    SECTION("the body still needs to fit") {
+        bus.pos_um.y += 100;
+        CHECK(is_part_on_board(board, bus));
+        CHECK(verify_placement_legality(board, {}, {}).out_of_bounds_count == 1);
+    }
+    SECTION("incomplete bounds cannot excuse a disk violation") {
+        bus.copper_bounds_complete = false;
+        CHECK(verify_placement_legality(board, {}, {}).out_of_bounds_count == 1);
+    }
+    SECTION("a cutout under the first finger still fails") {
+        board.cutouts_um.push_back(rect_outline(169400, 138300, 169600, 138500));
+        CHECK(verify_placement_legality(board, {}, {}).cutout_collision_count == 1);
+    }
+}
+
 TEST_CASE("Hard-constraint legality verifier detects every violation kind accurately", "[placer]") {
     PlacerBoard base;
     base.outline_um = rect_outline(0.0, 0.0, 30000.0, 20000.0);
@@ -1964,12 +2009,14 @@ TEST_CASE("PlacerMode::Missing legalize_placement separates overlapping post-glo
 TEST_CASE("The grid preserves placement order on large synthetic boards", "[placer][item96]") {
     for (int n : {500, 1000, 2000}) {
         PlacerBoard input;
-        input.outline_um = rect_outline(-25000, -15000, 175000, -15000 + 4000.0 * (n / 50));
+        const int rows = n / 50;
+        input.outline_um = rect_outline(-25000, -15000, 175000, -15000 + 4000.0 * rows);
         for (int i = 0; i < n; ++i) {
             PlacerPart p;
             p.ref = "R" + std::to_string(i);
             p.allowed_rotations_deg = {0};
-            p.pos_um = {-23000 + 4000.0 * (i % 50), -13000 + 4000.0 * (i / 50)};
+            const int row = i / 50;
+            p.pos_um = {-23000 + 4000.0 * (i % 50), -13000 + 4000.0 * row};
             p.locked = i % 2 == 0;
             p.pins.push_back({"1", "N" + std::to_string(i / 2), {}, 100, false});
             input.parts.push_back(p);
@@ -2006,7 +2053,8 @@ TEST_CASE("The grid includes remote pads and footprint keepouts", "[placer][item
     for (int i = 0; i < 100; ++i) {
         PlacerPart p;
         p.ref = "U" + std::to_string(i);
-        p.pos_um = {2000 + 10000.0 * (i % 10), 2000 + 10000.0 * (i / 10)};
+        const int row = i / 10;
+        p.pos_um = {2000 + 10000.0 * (i % 10), 2000 + 10000.0 * row};
         p.locked = true;
         b.parts.push_back(p);
     }
