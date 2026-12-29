@@ -227,6 +227,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `text_collision_audit` | Item 450 (`include/kr/text_collision_audit.hpp`, `src/text_collision_audit.cpp`, `tests/test_text_collision_audit.cpp`) uses the resolved schematic scene or the native board tree. It compares KiCad glyph strokes in millimetres and draws the two objects in each SVG. It keeps sheet instances and fabrication faces separate. |
 | `semantic_silkscreen` | Item 197 (`include/kr/semantic_silkscreen.hpp`, `src/semantic_silkscreen.cpp`) checks marks on `F.SilkS` and `B.SilkS` after rotation and text reflection. It checks pin-1 marks separately from polarity marks. The audit uses pad names and schematic pin functions for polarity. It also checks connector nets. Both reports include the evidence and the reason for each decision. |
 | `package_3d` | Item 402 (`include/kr/package_3d.hpp`, `src/package_3d.cpp`) uses the dimensions and pads from `generate_footprint()`. Each solid has a set of planar faces. The STEP writer gives each pair of adjacent faces one common edge. The GLB writer makes triangles with a separate normal for each face. It converts millimeters to meters and maps (X, Y, Z) to (X, Z, −Y). The viewer uses the mesh bounds for a package without a board. |
+| `parametric_enclosure` | Item 694 (`include/kr/parametric_enclosure.hpp`, `src/parametric_enclosure.cpp`, `tests/test_parametric_enclosure.cpp`). [Split enclosure shells](#split-enclosure-shells) builds a base and lid from the board outline and checks both meshes and the space for plugs. |
 | `footprint_gen` | Item 401 (`include/kr/footprint_gen.hpp`, `src/footprint_gen.cpp`) generates deterministic KiCad 10 `.kicad_mod` footprints from package dimensions or built-in presets. It implements IPC-7351B/C density levels (`least`, `nominal`, `most`) with exact 1 nm integer internal geometry across chip two-terminal (`0201`–`2512`), SOT, SOIC, TSSOP, QFP, QFN/DFN with segmented thermal-pad paste windows (`50%`–`75%`), BGA, radial/axial THT, and pin headers. It clips silkscreen outlines clear of copper and solder-mask openings, sets exact IPC courtyard bounds, and places external pin-1 and polarity marks aligned with Item 197. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, advisory depth-to-diameter check by copper span, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
 | `antipad_sliver_audit` | Read-only post-refill plane-slot and same-net etching-sliver audit (`include/kr/antipad_sliver_audit.hpp`, `src/antipad_sliver_audit.cpp`; plan item 191). It checks refilled reference-plane polygons (or exact via, PTH and NPTH antipad unions where fills are absent) for merged multi-hole antipad slots and flags adjacent-layer traces that cross them (`merged_plane_antipad_slot`). It also finds sub-minimum non-overlapping same-net copper gaps (`same_net_etch_sliver`) while excluding connected joints, bridging copper and filled pours, and formats deterministic JSON and HTML sections. |
@@ -800,6 +801,44 @@ of intersecting closed boxes in millimetres or matching functional groups on
 compatible layers. Overlap warns without blocking offline work. Entity locks
 are replicated layout fields. The host enforces editor policy and runs full
 board checks before accepting the reconciled layout.
+
+## Split enclosure shells
+
+`ParametricEnclosureAuthor::build` keeps board XY in millimetres. Z starts at the
+outside of the base and increases towards F.Cu. The shared Edge.Cuts reader closes
+the contours and samples arcs and curves with a 0.5 µm chord tolerance. The outer
+contour drives the walls. Interior board cutouts do not cut the housing. The
+author refuses open or crossing edges, separate boards and offsets that close a
+notch. A miter joins adjacent parallel offsets. The fillet option rounds convex
+corners. The split height is absolute. Set the lip height to zero for a flat seat.
+
+Use the reference-keyed `bodies` and `ports` in `EnclosureOptions` or these footprint
+properties. The maps take precedence. Dimensions are in millimetres.
+
+- `EnclosureBody` holds width, depth and height, for example `8 4 3`. Each fitted
+  part needs its rectangular envelope. The footprint rotation and face locate it.
+  The base can grow to clear the tallest back part. Board thickness defaults to
+  1.6 mm if the file omits it. Body clashes give a reference, surface and
+  interference in millimetres.
+- `EnclosurePort` holds family, width, height, centre height from the populated
+  face, plug travel inwards from the board edge and overhang. For example,
+  `USB-C 9 4 1.5 6 1.8` projects the footprint origin onto the nearest straight
+  edge. Families are `USB-C`, `RJ45`, `SMA`, `RP-SMA`, `HDMI`, `TerminalBlock`,
+  `LightPipe` and `Vent`. Supply the actual rectangular mating envelope even for
+  round connectors. Use `PortEnvelope` for repeated vent slots. Fit is added
+  on each side. Short overhangs get a wider outside recess limited by the
+  remaining wall. A blocked plug or thin ligament stops the build.
+- `EnclosureMount` set to `yes`, a MountingHole footprint or a single unplated
+  hole at least 2 mm across selects a mount. Each round drill locates one boss
+  with a blind insert pilot. Check the selected pilot and outside diameters
+  against the insert drawing. Regenerating reads the current drill positions.
+
+The wall is divided at the feature planes. Only exposed faces become triangles.
+The base floor shares its boundary with each boss. The verifier checks paired
+edge directions, one fan per vertex, connectivity, Euler characteristic, bounds
+and signed volume. The volume and nominal material density give the mass. Export
+each half as STL or OBJ, or both meshes and their feature records in JSON. The
+binary STL writer checks the topology again at single precision.
 
 ## Describe Your Board (item 646)
 
