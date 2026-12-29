@@ -87,6 +87,7 @@
 #include "kr/router.hpp"
 #include "kr/router_session_daemon.hpp"
 #include "router_surface.hpp"
+#include "kr/portfolio_pareto.hpp"
 #include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
@@ -482,6 +483,9 @@ Options:
                          cores (attempt 0 is always the unmodified baseline) and keep the single
                          best legal result (fewest verifier violations, most routed, fewest vias,
                          shortest track, lowest attempt index); identical for any --threads
+  --portfolio-pareto     include verified sessions in --report for review before Apply, ordered
+                         by open connections, vias and length in nm (requires --portfolio 2..16).
+                         The automatic winner still goes to --output.
   --variant-portfolio    run the normal route first, then compare five variants (off by default).
                          Keep only verified routes that preserve the original pad connections.
                          All attempts share one time limit. Only the first writes checkpoints.
@@ -3979,6 +3983,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool autoroute = false;
     bool require_complete = false;
     bool estimate_only = false;
+    bool portfolio_pareto = false;
     bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
@@ -5857,6 +5862,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             opt.speculate = static_cast<int>(v);
             continue;
         }
+        if (a == "--portfolio-pareto") {
+            portfolio_pareto = true;
+            continue;
+        }
         if (a == "--variant-portfolio") {
             variant_portfolio = true;
             continue;
@@ -6313,6 +6322,20 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return kExitUsage;
         }
         place_rounds = 1;
+    }
+    if (portfolio_pareto) {
+        if (opt.portfolio < 2 || input.empty() || output.empty() || report.empty()) {
+            err << "error: --portfolio-pareto requires --portfolio 2..16, --input, --output and --report\n";
+            return kExitUsage;
+        }
+        // A plan or retry can run multiple portfolios, and a checkpoint can replace the winner.
+        if (autoroute || !plan_file.empty() || !save_plan_file.empty() || !resume_file.empty() ||
+            !replay_wave_file.empty() || estimate_only || opt.checkpoint || opt.power_width_fallback ||
+            require_complete || !swap_was_is_file.empty() || place_mode != PlacementMode::Off) {
+            err << "error: --portfolio-pareto needs a direct session route without a plan, placement, "
+                   "estimate, replay, checkpoint, power width fallback, --require-complete or --swap-was-is\n";
+            return kExitUsage;
+        }
     }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
@@ -9991,6 +10014,27 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
+    std::vector<std::string> pareto_rows;
+    if (portfolio_pareto) {
+        route_opt.on_portfolio_choice = [&](const PortfolioChoice& choice, const RouteResult& result) {
+            std::ostringstream ses;
+            write_ses(ses, board, result, out_path.filename().string(), in_path.filename().string());
+            const std::string bytes = ses.str();
+            std::ostringstream row;
+            row.imbue(std::locale::classic());
+            row << R"({"attempt_index":)" << choice.attempt_index
+                << R"(,"open_connections":)" << choice.open_connections
+                << R"(,"via_count":)" << choice.via_count
+                << R"(,"total_length_nm":)" << choice.wirelength_nm
+                << R"(,"is_default_selection":)" << std::boolalpha << choice.is_default_selection
+                << R"(,"connections":)" << result.connections
+                << R"(,"nets_complete":)" << result.nets_complete
+                << R"(,"nets_to_route":)" << result.nets_to_route
+                << R"(,"ses_sha256":)" << json_str(input_sha256(bytes))
+                << R"(,"ses":)" << json_str(bytes) << '}';
+            pareto_rows.push_back(row.str());
+        };
+    }
     route_opt.initial_session.clear();
     route_opt.protected_areas.clear();
     detail::configure_live_clock(route_opt);
@@ -10843,6 +10887,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (portfolio_pareto) {
+            r << ",\n  \"portfolio_pareto\": {\"pareto_size\":" << pareto_rows.size() << ",\"frontier\":[";
+            for (std::size_t i = 0; i < pareto_rows.size(); ++i) r << (i ? "," : "") << pareto_rows[i];
+            r << "]}";
+        }
         if (complete) r << ",\n  \"complete_route_verified\": " << (complete_code == kExitOk ? "true" : "false");
         if (variant_portfolio_report)
             r << ",\n  \"variant_portfolio\": " << variant_portfolio_report_json(*variant_portfolio_report);

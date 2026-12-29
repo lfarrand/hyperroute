@@ -252,6 +252,14 @@ such as `--time-limit-s 600` (plugin default 300 seconds). If no window appears,
 check `hyperroute-ipc.log` in the temporary directory. Without a graphical UI,
 routing normally applies directly. See the [plugin setup guide](docs/USER_GUIDE.md#route-from-inside-kicad-plugins).
 
+To compare verified sessions in the IPC preview, set
+`HYPERROUTE_ARGS="--portfolio 4 --portfolio-pareto --time-limit-s 0"`.
+Use a direct DSN route with preview enabled and no native board output. Choose a
+candidate in **Compare Candidates** before **Apply**. Each session gets its own
+copper comparison and KiCad DRC check. The automatic winner starts selected if it
+is on the frontier. Otherwise the first verified row starts selected. An empty set
+leaves the board alone.
+
 **The older action plugin** (`kicad_plugin/hyperroute`) uses KiCad's SWIG bindings, which KiCad
 plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
 support ends.
@@ -872,6 +880,25 @@ For the base assembly, replace `--assembly-variant A` with `--assembly-list`.
 Open `assembly.html` offline and select the board copy.
 Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.md.
 
+## Choosing a portfolio session
+
+```sh
+hyperroute --input board.dsn --output board.ses --portfolio 4 --portfolio-pareto --report routes.json
+```
+
+The usual winner stays in `board.ses`. In `routes.json`, `portfolio_pareto` contains
+`pareto_size` and `frontier`. Each row gives `attempt_index`, `open_connections`,
+`via_count` and `total_length_nm`. A row survives if no other verified attempt is
+at least as good on all three measures and better on one. Rows sort by opens,
+then vias, then length. Equal triples keep the lowest attempt index. The automatic
+ranking rounds length to micrometres, so the winner can fall outside this set.
+
+Each listed attempt finished, passed the clearance verifier, and passed a copper
+connectivity check on completed pad-to-pad nets. A partial route can still have
+opens. To select a row without rerouting, write its `ses` string as UTF-8 bytes
+without adding a newline. Check its `ses_sha256` before import. Use a different
+output file to keep both sessions. The report contains board data and can be large.
+
 ## Command-line reference
 
 | Option | Default | Meaning |
@@ -1010,6 +1037,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--large-pages` | off | Ask the system for large pages for the grid's large arrays (the search's node records and the per-cell maps). Windows: `VirtualAlloc` with `MEM_LARGE_PAGES`, which needs the "Lock pages in memory" right on the account. Linux: transparent huge pages by `madvise`, which is advice only. An array the system refuses is allocated as without the option; the routes are the same either way. The report's `large_pages` and a note on standard error say how much was obtained, per array. |
 | `--speculate N` | 1 (off) | Opt-in. Second chance and repair: while the routing thread runs one attempt (a pass of a net's second chance, a net's repair), the N-1 attempts that would follow it are tried ahead on copies of the router, and what they found is kept if nothing changed meanwhile. The routes, the expansions counted and the work budget are the same for any N. 1 = off, the default; 0 = the thread count, at most 8. Each copy is a whole router and takes about as much memory as a run with one thread (on Lee's PC at 8 threads video took 6.5 GB against 2.7 GB and coldfire 6.9 GB against 1.8 GB, for a few per cent of the run); with 0 no more copies are made than fit in 8 GB (by an estimate of 128 bytes a grid node), and none until those phases have cost 2 million expansions. The report's `speculation` object (per phase) says what was tried and what was used. |
 | `--portfolio N` | 1 (off) | Opt-in deterministic parallel portfolio (plan item 78, `1..16`). Runs `N` independent deterministic routing configurations concurrently across available CPU cores (attempt 0 is always the unmodified baseline, so quality never regresses below a single run) and picks the single best legal solution by a strict total order: fewest verifier violations (`0` beats `>0`), most connections routed, fewest vias, shortest total track length, then lowest attempt index. Output is byte-identical for any `--threads` count. Per-attempt telemetry appears under `portfolio` in `--report`. |
+| `--portfolio-pareto` | off | With `--portfolio 2` through `16`, `--input`, `--output` and `--report`, include the verified alternatives in `portfolio_pareto.frontier`. The automatic session still goes to `--output`. Use a direct route without plans, placement, estimates, replay, checkpoints, power width fallback, `--require-complete` or `--swap-was-is`. |
 | `--variant-portfolio` | off | Compare the normal route with five variants that must pass verification and keep the original pad connections. All attempts share one time limit. Only the first writes session checkpoints. In `--report`, `variant_portfolio` shows each rejection, the selected route and the gap to the best clean attempt. Do not combine this option with `--portfolio` above 1, `--pass-rollback`, `--no-pass-rollback`, `--prune-unroutable`, `--parallel-astar`, `--global-route` or `--bus-lane-orders`. Do not use it with `--plan`, `--autoroute`, `--save-plan`, `--resume` or `--replay-wave`. |
 | `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
 | `--pres-growth N` | 1.7 | Tuning flag: how fast the cost of sharing a cell grows with each negotiation pass. The tuning sweep found no setting better than the default on the demos. |

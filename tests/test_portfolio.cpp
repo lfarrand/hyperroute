@@ -15,7 +15,10 @@
 
 #include "fixtures.hpp"
 #include "route_checks.hpp"
+#include "kr/board_input.hpp"
 #include "kr/cli.hpp"
+#include "kr/portfolio_pareto.hpp"
+#include "strict_json.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -215,6 +218,40 @@ TEST_CASE("portfolio == 4 is deterministic across thread counts and never regres
     }
 }
 
+TEST_CASE("The frontier delivers verified sessions in the same order at 1, 4 and 8 threads",
+          "[portfolio][item280]") {
+    const Board board = read_dsn(make_dsn(crossing_bus(5)));
+    RouterOptions opt;
+    opt.portfolio = 4;
+    opt.threads = 1;
+    const auto automatic = route_board(board, opt);
+    const PortfolioPareto expected(automatic.portfolio);
+    REQUIRE(expected.frontier().size() > 1);
+    auto run = [&](int threads) {
+        opt.threads = threads;
+        std::vector<PortfolioChoice> choices;
+        std::vector<std::string> digests;
+        opt.on_portfolio_choice = [&](const PortfolioChoice& choice, const RouteResult& route) {
+            CHECK(verify_routes(board, route, opt).empty());
+            for (std::size_t n = 0; n < route.nets.size(); ++n)
+                if (route.nets[n].complete()) CHECK(copper_connected(board, route, static_cast<int>(n)));
+            CHECK(choice.open_connections == route.connections - route.connections_routed);
+            CHECK(choice.via_count == route.audit.vias);
+            CHECK(choice.wirelength_nm == std::llround(route.audit.track_mm * 1'000'000.0));
+            choices.push_back(choice);
+            digests.push_back(input_sha256(render_ses(board, route)));
+        };
+        const auto winner = route_board(board, opt);
+        CHECK(choices == expected.frontier());
+        CHECK(winner.portfolio.winner_index == automatic.portfolio.winner_index);
+        CHECK(render_ses(board, winner) == render_ses(board, automatic));
+        return digests;
+    };
+    const auto serial = run(1);
+    CHECK(run(4) == serial);
+    CHECK(run(8) == serial);
+}
+
 TEST_CASE("portfolio == 16 exercises all schedule entries, verbose logging, and user flag toggles", "[portfolio]") {
     BoardSpec s;
     s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
@@ -304,7 +341,7 @@ TEST_CASE("cli: --portfolio validation and JSON report telemetry", "[portfolio][
     CHECK(std::get<0>(run({"--portfolio"})) == kExitUsage);
 
     TempDir d;
-    const std::string dsn = d.file("bus.dsn", make_dsn(crossing_bus(4)));
+    const std::string dsn = d.file("bus.dsn", make_dsn(crossing_bus(5)));
     const std::string ses1 = d.at("out1.ses");
     const std::string rep1 = d.at("rep1.json");
     const std::string ses4 = d.at("out4.ses");
@@ -331,6 +368,37 @@ TEST_CASE("cli: --portfolio validation and JSON report telemetry", "[portfolio][
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"no-escape-planner\""));
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"soft-margin\""));
         CHECK_THAT(txt, ContainsSubstring("\"label\": \"sequential\""));
+    }
+
+    auto read = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    const auto original = read(ses4);
+    CHECK(read(rep4).find("portfolio_pareto") == std::string::npos);
+    const std::vector<std::string> args{"--input", dsn, "--output", ses4, "--report", rep4,
+                                        "--portfolio", "4", "--portfolio-pareto"};
+    CHECK(std::get<0>(run({"--portfolio-pareto"})) == kExitUsage);
+    auto conflict = args;
+    conflict.push_back("--checkpoint");
+    CHECK(std::get<0>(run(conflict)) == kExitUsage);
+    REQUIRE(std::get<0>(run(args)) == kExitOk);
+    CHECK(read(ses4) == original);
+    detail::JsonValue report;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(read(rep4)).parse(report, error));
+    const auto& menu = report.obj_val.at("portfolio_pareto").obj_val;
+    const auto& rows = menu.at("frontier").arr_val;
+    REQUIRE(rows.size() > 1);
+    CHECK(menu.at("pareto_size").int_val == static_cast<long long>(rows.size()));
+    for (const auto& row : rows) {
+        const auto& fields = row.obj_val;
+        const auto& bytes = fields.at("ses").str_val;
+        CHECK(fields.at("ses_sha256").str_val == input_sha256(bytes));
+        CHECK(fields.at("total_length_nm").int_val > 0);
+        CHECK(fields.at("open_connections").int_val >= 0);
+        CHECK(fields.at("via_count").int_val >= 0);
+        if (fields.at("is_default_selection").bool_val) CHECK(bytes == original);
     }
 
     const std::string ses4s = d.at("out4s.ses");

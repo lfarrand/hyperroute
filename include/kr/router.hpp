@@ -494,6 +494,9 @@ struct RouterOptions {
     // by portfolio_better() (0 verifier violations, most routed, fewest vias, shortest track,
     // lowest attempt index). Attempt 0 is always the unmodified baseline configuration.
     int portfolio = 1;
+    // Opt in to the verified Pareto set (item 280). Called in frontier order on the
+    // routing thread before the automatic winner is moved. References last for the call.
+    std::function<void(const struct PortfolioChoice&, const struct RouteResult&)> on_portfolio_choice;
     // Plan item 86 (Step P6): best-so-far atomic checkpoints, initial .ses resume, and watchdog.
     bool checkpoint = false;          // atomically write best-so-far .ses on stage improvements
     std::string initial_session;      // existing Specctra .ses loaded as initial wiring

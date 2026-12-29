@@ -882,6 +882,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("portfolio", "--portfolio", "Deterministic Parallel Portfolio", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .def_int(1, 1.0, 16.0)
             .desc("Run N independent deterministic routing strategies concurrently and keep the best (1..16)."));
+    add(SpecBuilder("portfolio_pareto", "--portfolio-pareto", "Verified Portfolio Sessions", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Include verified sessions in the JSON report by open connections, vias and length. Keep the automatic output."));
     add(SpecBuilder("variant_portfolio", "--variant-portfolio", "Verified Route Variants", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
             .adv().def_bool(false)
             .desc("Compare five variants with the normal route. Keep its pad connections and reject routes with violations."));
@@ -1709,6 +1712,17 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
     if (!state.value("fab_profile").str_val.empty() && !state.value("fab_limits_file").str_val.empty()) {
         add_err("fab_limits_file", "--fab-limits-file cannot be combined with --fab-profile");
+    }
+    if (state.value("portfolio_pareto").bool_val) {
+        if (state.value("portfolio").int_val < 2 || state.value("input").str_val.empty() ||
+            state.value("output").str_val.empty() || state.value("report").str_val.empty())
+            add_err("portfolio_pareto", "--portfolio-pareto requires --portfolio 2..16, --input, --output and --report");
+        for (const char* id : {"autoroute", "plan", "save_plan", "resume", "replay_wave", "estimate", "checkpoint",
+                               "power_width_fallback", "require_complete", "swap_was_is", "place"}) {
+            const auto& value = state.value(id);
+            if (value.bool_val || (!value.str_val.empty() && state.is_modified(id)))
+                add_err("portfolio_pareto", "--portfolio-pareto conflicts with " + gui_find_option(id)->flag);
+        }
     }
     if (state.value("variant_portfolio").bool_val) {
         if (state.value("portfolio").int_val > 1)
