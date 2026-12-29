@@ -1,0 +1,1348 @@
+{
+  "base": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+  "benchmarks": {
+    "StickHub": {
+      "connections": 226,
+      "dsn_sha256": "ce5a5ab40fdbababcef8283c3fa3b37f6803dfd988327d8e143cab7ac3c1ae32",
+      "expansions": 8840897,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "96f0e188c63b936b0917c5ea739af10af21882676f17ce6483fb5f8d50d4fd23",
+      "routed": 222,
+      "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+      "suite": "demos"
+    },
+    "cap_chain": {
+      "connections": 4,
+      "dsn_sha256": "d1ea2d9f6bdcf8e64941ac407280f6baa295334327fc9839ffd2cb959b8cda3e",
+      "expansions": 3252,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "244229ab3d24f6f12cbec65ac08dfebfecef2ee72b42064f8f854d700cb91993",
+      "routed": 4,
+      "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+      "suite": "krt"
+    },
+    "complex_hierarchy": {
+      "connections": 112,
+      "dsn_sha256": "c6e492d6f1a8c40db75b3569bca8a1d08b2e8aac8cdf4f9e22a4768b9f42a80f",
+      "expansions": 1029658,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "e63960274764bddc196eede887178ed2d28ae6342ba0eaa89360e988a30dbc5a",
+      "routed": 112,
+      "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "suite": "demos"
+    },
+    "ecc83-pp": {
+      "connections": 20,
+      "dsn_sha256": "7e908a2223b8a733dadc9bd1c886ba992cc37a1581c1516fd5655e2555a8ca52",
+      "expansions": 51955,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "468fd6bd9ae2d20033a6b8c118a1fde459d8023345eb20ebfbd7556ad0c41053",
+      "routed": 20,
+      "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "suite": "demos"
+    },
+    "esp_prog": {
+      "connections": 46,
+      "dsn_sha256": "e72646f545db017a092f4d17ea52fdc68094815e7f4d83d4c75543a2ab986e45",
+      "expansions": 882569,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "46ff754631ed427213d3d49406873933d3106964a77965185bb2d4b48beeeeb0",
+      "routed": 45,
+      "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+      "suite": "krt"
+    },
+    "fb_t2q_fresh": {
+      "connections": 139,
+      "dsn_sha256": "02fb163265110708289b3d7992fa64e48d62159e4fc13a38b3e927280f6f0222",
+      "expansions": 155665937,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "ef2bce6a6ffd2c869bf12e97e97161bb39d7ac0b7d26405579bd1e4e57f08ca6",
+      "routed": 115,
+      "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+      "suite": "krt"
+    },
+    "fb_t2q_human": {
+      "connections": 139,
+      "dsn_sha256": "df926a87163464105d2729bf082923ae491a9a4b290787f1dbfc9d4cad01c7c7",
+      "expansions": 127439869,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "bae4f732d2fc6f9b48868730e4364135e49dd098ef95a10c19ce28b7d665cf17",
+      "routed": 118,
+      "ses_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+      "suite": "krt"
+    },
+    "fb_t2q_pairs": {
+      "connections": 139,
+      "dsn_sha256": "ae8d1253436e60c0a90f93cf12d4daefbddbfc7264b0640e74d65b9371bdc6fc",
+      "expansions": 155665937,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "9e8b5ebe797f967a2a5af13fd12d78c691b3f7173f58504a322e16884d27f154",
+      "routed": 115,
+      "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+      "suite": "krt"
+    },
+    "fb_t2q_pairs2": {
+      "connections": 139,
+      "dsn_sha256": "b7a44c555815afd4c65192dccb46564161388196ac525f4ace45f583692bbfa0",
+      "expansions": 117590150,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "1fabb10c1cecf6b6935e3a99bb789a4b250a156ad8c10daffdd669df025727be",
+      "routed": 118,
+      "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+      "suite": "krt"
+    },
+    "flat_hierarchy": {
+      "connections": 127,
+      "dsn_sha256": "5aad7e72591aa9be6bd3f9ce283359ffea7b6f1fa6599c633ac9ec925ab59c52",
+      "expansions": 5283367,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "9a08986a3e8a3abc756ff06269481424140e944f1d83ba1c070f2516bf5776d9",
+      "routed": 127,
+      "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+      "suite": "krt"
+    },
+    "glasgow_revC": {
+      "connections": 811,
+      "dsn_sha256": "d78f16880313995c2ad90ea4a2041d05368ac2ca42a6b9745a02bc12fff29e12",
+      "expansions": 233218779,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "e426ee3e2c31197fff8769e9a6b4b983e5c60a2e6359b44d299b23b8c31b0a02",
+      "routed": 739,
+      "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+      "suite": "krt"
+    },
+    "haasoscope_pro_max_test": {
+      "connections": 544,
+      "dsn_sha256": "70a5d88ce72bd09b0a512c4e45981431e774e0ea29322e28c3338f17a7dba7db",
+      "expansions": 2046280318,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "66b9fcb6f6d9bf79a774b0a146c8a2a22b10a55d6ac8021fda06f6958f0fbbb8",
+      "routed": 336,
+      "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+      "suite": "krt"
+    },
+    "interf_u": {
+      "connections": 200,
+      "dsn_sha256": "bb4bcf8d9c8835804ec823f7351090d777f255451761910682a60801b7e81f85",
+      "expansions": 32889047,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "6a98f6d7eed87760c397297002c6b8e6f217553ea2f713752937d59bd716290e",
+      "routed": 198,
+      "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+      "suite": "demos"
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "connections": 534,
+      "dsn_sha256": "fd84150aa4040a4983334c02461c4b32ade9dabfc812cf4bc29f5f02680a7f89",
+      "expansions": 251654514,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "2350e01ed61cbfa5f0860933ef963d43127471e41ff2973812234fda820e977d",
+      "routed": 534,
+      "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+      "suite": "demos"
+    },
+    "lvds_converter_dualclk": {
+      "connections": 54,
+      "dsn_sha256": "12df6cab928dd4e443dbdaadca57354c5b1e4664a03a97585804ef9e557f394d",
+      "expansions": 1547820,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "bc74eb17eafc57b8ef46c41ae80255a201c1009c462cdc37cdb831c2721f1696",
+      "routed": 54,
+      "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+      "suite": "krt"
+    },
+    "multichannel_mixer-unrouted": {
+      "connections": 160,
+      "dsn_sha256": "9710ba1c083704b2d2bae2647e07426898494205e28de9203c527b2141e7d732",
+      "expansions": 4342918,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "2af48ed41cfd7291cbdc7817949e0921da478e0bef21828e6afdaac66679a27c",
+      "routed": 160,
+      "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+      "suite": "demos"
+    },
+    "orangecrab_ext_pll": {
+      "connections": 735,
+      "dsn_sha256": "c8e7fc6d5897a4004c012c2e0d409cc4c6c38336bc8d22276cde35b0043fc770",
+      "expansions": 220780953,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "caf27956209fe5f539734b1205c788a3d76959cf60f48389a37fc18148c9e036",
+      "routed": 542,
+      "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+      "suite": "krt"
+    },
+    "pic_programmer": {
+      "connections": 125,
+      "dsn_sha256": "4f545e446209de1351df5590c63a20e741497b92ce93f36140b408f97af4825d",
+      "expansions": 3247439,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "ea9420d2b13f60d50440e1a8ef15954cb82bce6f492a3f77d515f417277f22eb",
+      "routed": 125,
+      "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+      "suite": "demos"
+    },
+    "qfn_csi_underpad_diff": {
+      "connections": 4,
+      "dsn_sha256": "befd56d0948098d8f8ab9fed9d9cf9e0f0e30fa143c6dd0145fd1a844be19f3d",
+      "expansions": 1511886,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "66e01fea6a59fac2a7a8a36d975021d10e3b1af83a0624a4eb60e7e461645a93",
+      "routed": 4,
+      "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+      "suite": "krt"
+    },
+    "qfn_diffpair_escape": {
+      "connections": 1,
+      "dsn_sha256": "16aa7beeb99c90e7e0a1d501a2802237c9313aeb284e3e3c4ba0070f24c92622",
+      "expansions": 4,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "44abe32cba01ac3cf9e762e073350bf3a3e924fc8e2eb232275466a244b88f18",
+      "routed": 1,
+      "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+      "suite": "krt"
+    },
+    "qfn_interior_pads": {
+      "connections": 3,
+      "dsn_sha256": "142f485726624d90b5174f0537fe728e9648dc318947e73f5ef4896562a43354",
+      "expansions": 38,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "c6aa6c16b7398a541a4fd27feb85b603479cd5a52bf6a2e514fe5678fa9c98ab",
+      "routed": 3,
+      "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+      "suite": "krt"
+    },
+    "qfn_underpad_coupling": {
+      "connections": 0,
+      "dsn_sha256": "c8e4e1ed35122220ed3d4f9818eb9ca93ac8f6d4674492035791ff0993c31f23",
+      "expansions": 0,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "b3f0f216111d26f8c6f45760f32a370486dd5c00247694ee40855cb0af274821",
+      "routed": 0,
+      "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+      "suite": "krt"
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "connections": 227,
+      "dsn_sha256": "ee06cd48da8ca08a4acaf563375b02d682b1512c5615e50d9edf7145c2711a43",
+      "expansions": 98788999,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "ddd212428fbfac615c78c99e09db2f48c52d50ce78078b2392efa7bd41ca6ffd",
+      "routed": 179,
+      "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+      "suite": "krt"
+    },
+    "sonde_u": {
+      "connections": 66,
+      "dsn_sha256": "2f0a77666527b5d6e2c7d3b5e284a800d2c27bd478c2812bd4ffd223c42b4a7a",
+      "expansions": 1221785,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "8c4ddd1b8f638c2efb09837c7bebc3f1ad5979ff3cc8d06ed23b41673fba95d2",
+      "routed": 66,
+      "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+      "suite": "krt"
+    },
+    "splitflap_driver": {
+      "connections": 201,
+      "dsn_sha256": "0081e661b904300e9be5a7043cf46d58e825cfebf7b715bfc3c418f96067a509",
+      "expansions": 9764432,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "ab1a52b7aa42922264f01e3fa22d29a0b8c8a601ca87409e1866862ea7cc1287",
+      "routed": 201,
+      "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+      "suite": "krt"
+    },
+    "tigard": {
+      "connections": 290,
+      "dsn_sha256": "04a7fd6d506c1e2f09f68cdb1a06d176e14464efb7bbd083324d6ca521ed0b4b",
+      "expansions": 16395620,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "41ea428a0afcf5a21a92ead490b75fec19cc90bfca4b5ca8d35d505cc1435e9b",
+      "routed": 290,
+      "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+      "suite": "krt"
+    },
+    "ulx3s": {
+      "connections": 827,
+      "dsn_sha256": "1bcb4fddd0c88d9a4d2743532c9d028906bbaafc86680dd8e0b9d7b30d4f3daf",
+      "expansions": 502891487,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "d3c0a2be25e39f4c8d0d5ca92704384a60d6919a4f2be9fdd1d52a79548066d0",
+      "routed": 689,
+      "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+      "suite": "krt"
+    },
+    "video": {
+      "connections": 1458,
+      "dsn_sha256": "b9a70279930a31e63831fad4180e6369ab8f6872be3d66a5a31c1ce7e892bbd1",
+      "expansions": 1003230893,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "7bde4ca8dd892c15088206cdfe9704f48cbe36445b472357faf3a41f4d23ca66",
+      "routed": 1434,
+      "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+      "suite": "demos"
+    },
+    "watchy": {
+      "connections": 192,
+      "dsn_sha256": "e98713b424d75575df3d5c70ed03b97b61d5f0c6e7d0ab47635c3ca16b3732fa",
+      "expansions": 7190299,
+      "new_errors": 0,
+      "no_swig_dsn_sha256": "6382cea9e407444eff724563b89b345ecd683dd2228a99431b8b8b820d43a65c",
+      "routed": 178,
+      "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+      "suite": "krt"
+    }
+  },
+  "blocked_native_before": {
+    "errors": {
+      "solder_mask_bridge": 2
+    },
+    "opens": 0
+  },
+  "comparison": "One SHA-256 per output. Base and candidate files compared byte by byte for SWIG DSN and SES. SHA-256 compared for the independent no-SWIG DSN exports.",
+  "determinism": [
+    {
+      "board": "complex_hierarchy",
+      "connections_routed": 112,
+      "expansions": 1029658,
+      "ok": true,
+      "searches": 551,
+      "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "connections_routed": 112,
+      "expansions": 1095336,
+      "ok": true,
+      "searches": 595,
+      "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6"
+    },
+    {
+      "board": "ecc83-pp",
+      "connections_routed": 20,
+      "expansions": 51955,
+      "ok": true,
+      "searches": 35,
+      "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+    },
+    {
+      "board": "interf_u",
+      "connections_routed": 198,
+      "expansions": 32889047,
+      "ok": true,
+      "searches": 6062,
+      "sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+    },
+    {
+      "board": "pic_programmer",
+      "connections_routed": 125,
+      "expansions": 3247439,
+      "ok": true,
+      "searches": 1047,
+      "sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+    },
+    {
+      "board": "pic_programmer-rules",
+      "connections_routed": 125,
+      "expansions": 5326201,
+      "ok": true,
+      "searches": 1787,
+      "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289"
+    },
+    {
+      "board": "StickHub",
+      "connections_routed": 222,
+      "expansions": 8840897,
+      "ok": true,
+      "searches": 3906,
+      "sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+    },
+    {
+      "board": "StickHub-rules",
+      "connections_routed": 217,
+      "expansions": 7580273,
+      "ok": true,
+      "searches": 4347,
+      "sha256": "14f04d91b6b72cd1177a9b153a0bbb717d9d094834453a0f50663ef1c1996ef7"
+    }
+  ],
+  "external": {
+    "0077_HaveSome_PCB_HaveSomePCB": {
+      "input_sha256": "151d6c903aea7e0a2f6ac06fc9c50c1552ae993d48ac4bccc01b261e7a370b46",
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 23,
+        "connections_routed": 23
+      },
+      "score": {
+        "connections": 19,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 19,
+        "unconnected": 0
+      },
+      "ses_sha256": "11a4fa922c9d4561924bb1f9c8f3b3b1f2217523970eace892eb4417c785ea2f"
+    },
+    "0078_Hardware_Playground_buck_led_driver": {
+      "input_sha256": "151804ac619ad79e2461c9287e5a020db82b2d92519be682fc6418ea9d0859e1",
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 18,
+        "connections_routed": 18
+      },
+      "score": {
+        "connections": 15,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 15,
+        "unconnected": 0
+      },
+      "ses_sha256": "a53473c81511902cb58f747d91bd2f184099ce5d5014e9f5fb035ae8b9c0a763"
+    },
+    "0093_kitspace_nunchuk_breakout": {
+      "input_sha256": "e69b205ad5a2576057cf5335e50f7809eb69a59fa1bda3b8a9c898bff013917d",
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 24,
+        "connections_routed": 24
+      },
+      "score": {
+        "connections": 21,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 21,
+        "unconnected": 0
+      },
+      "ses_sha256": "a6810ce77ef6249f82f2e4d2c23954d67fc4b3b4ecd8450558586adec5761cc2"
+    },
+    "Spaceflight-Rocketry-Giessen-e-V__Telemetry__TelemetryGroundstationMB": {
+      "input_sha256": "5d6337c21eb69c852535953efbda1a35692c520766d701190a185cc84381a374",
+      "new_errors": {
+        "starved_thermal": 17
+      },
+      "router_exit": 2,
+      "router_report": {
+        "connections": 350,
+        "connections_routed": 213
+      },
+      "score": {
+        "connections": 222,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 88.29,
+        "routed": 196,
+        "unconnected": 26
+      },
+      "ses_sha256": "8693fb10c9080fb6e6b9591f696bd8962dccd4907eedc49af366512a3d7e2d70"
+    },
+    "TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6_-_PCB": {
+      "input_sha256": "a2c60f057a79b423ffc902e742e2c8b86b577e7aa9ce0ecd2fe25614b6ba8935",
+      "new_errors": {
+        "copper_edge_clearance": 7,
+        "starved_thermal": 8
+      },
+      "router_exit": 2,
+      "router_report": {
+        "connections": 58,
+        "connections_routed": 30
+      },
+      "score": {
+        "connections": 30,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 80,
+        "routed": 24,
+        "unconnected": 6
+      },
+      "ses_sha256": "be88e78f8f6c42bba1793cc9e23b74542ceea7be3bd91b88e7166d97710d3b44"
+    },
+    "beekeeb__piantor__keyboard_pcb": {
+      "input_sha256": "8995e2d9aa1b00f1a5e2528d0a82f25f62396c0f5505cc8c48b56f12e198015a",
+      "new_errors": {
+        "starved_thermal": 5
+      },
+      "router_exit": 2,
+      "router_report": {
+        "connections": 139,
+        "connections_routed": 84
+      },
+      "score": {
+        "connections": 48,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 83.33,
+        "routed": 40,
+        "unconnected": 8
+      },
+      "ses_sha256": "15d8b33eab8d06f65a3d4112d05fd4ddad270d627fde9d1e908f581e300a948d"
+    },
+    "beekeeb__piantor__keyboard_pcb_eaa4ba": {
+      "input_sha256": "87579aad9840dd4eb9189ec9e5f9f3b027e8e45219402ede493496b6e9c1f5c1",
+      "new_errors": {
+        "starved_thermal": 4
+      },
+      "router_exit": 2,
+      "router_report": {
+        "connections": 139,
+        "connections_routed": 88
+      },
+      "score": {
+        "connections": 48,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 97.92,
+        "routed": 47,
+        "unconnected": 1
+      },
+      "ses_sha256": "517202ac71db67670ae0eed2490752920dc63e5c9126f423b8757889ab724600"
+    },
+    "dnlbauer__corax-keyboard__keyboard": {
+      "input_sha256": "45265c1e3e039c02962f70cb3614fadd3d28f32fa46b27368389365ff13f5fe2",
+      "new_errors": {
+        "starved_thermal": 2
+      },
+      "router_exit": 2,
+      "router_report": {
+        "connections": 314,
+        "connections_routed": 307
+      },
+      "score": {
+        "connections": 311,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 98.07,
+        "routed": 305,
+        "unconnected": 6
+      },
+      "ses_sha256": "c4701ad7dc33bdb6854dc79b5d72ec9da8b65a33014bc698b6ce3fd7af09bad6"
+    },
+    "dnlbauer__corax-keyboard__keyboard_5db1e9": {
+      "input_sha256": "9fe4ab52c69ad83f28cb52715cc923e719a48640b2d73e7fa5a47125ea804630",
+      "new_errors": {},
+      "router_exit": 2,
+      "router_report": {
+        "connections": 305,
+        "connections_routed": 298
+      },
+      "score": {
+        "connections": 302,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 98.01,
+        "routed": 296,
+        "unconnected": 6
+      },
+      "ses_sha256": "45b89d224678939f5c363a0bab416cf81fabc09ee8b1d5d9b5bf6b0e136f60c5"
+    },
+    "fxkuehl__mantis__mantis": {
+      "input_sha256": "ef9b37baaa20358dc531980e63905e7ef3e0f3acfe44126a41cb0262226a9014",
+      "new_errors": {},
+      "router_exit": 2,
+      "router_report": {
+        "connections": 304,
+        "connections_routed": 294
+      },
+      "score": {
+        "connections": 294,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 294,
+        "unconnected": 0
+      },
+      "ses_sha256": "ddaffbf826cc08cfda4bfb7aae6a8cd8ceb3eaa869a12ee8044fd07cfcb0199f"
+    },
+    "tzarc__keyboards__ghoul": {
+      "input_sha256": "6a648d71458bf2000747532feb3526c82cd7d462530dc85cf50833cbc68165ef",
+      "new_errors": {
+        "starved_thermal": 48
+      },
+      "router_exit": 2,
+      "router_report": {
+        "connections": 895,
+        "connections_routed": 725
+      },
+      "score": {
+        "connections": 377,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 80.64,
+        "routed": 304,
+        "unconnected": 73
+      },
+      "ses_sha256": "740dfbfb7483044f972599812f0bfa786c2630fbb6da0fcad1890c7f3fb2954e"
+    }
+  },
+  "host": "ub-1",
+  "kicad_cli": "10.0.9",
+  "legacy_projects": {
+    "Chrismettal__ESP-Hiro__ESP-Hiro": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 96,
+      "overbar_normalized": false
+    },
+    "Chrismettal__ESP-Hiro__USB-CP2102-only": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 41,
+      "overbar_normalized": false
+    },
+    "Miceuz__i2c-moisture-sensor__i2c-moist-sensor": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 16,
+      "overbar_normalized": false
+    },
+    "TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 32,
+      "overbar_normalized": false
+    },
+    "TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6_-_PCB": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 32,
+      "overbar_normalized": false
+    },
+    "UzixLS__pc-kharon-386__kharon386_top": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 315,
+      "overbar_normalized": false
+    },
+    "UzixLS__zx-multisound__zx-multisound": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 280,
+      "overbar_normalized": false
+    },
+    "UzixLS__zx-multisound__zx-multisound_7e5c86": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 281,
+      "overbar_normalized": false
+    },
+    "UzixLS__zx-sizif-512-ext__sizif512ext": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 180,
+      "overbar_normalized": true
+    },
+    "UzixLS__zx-sizif-xxs__sizif-xxs": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 123,
+      "overbar_normalized": true
+    },
+    "angelnu__esphome__pcb-power-usb": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 61,
+      "overbar_normalized": false
+    },
+    "bbogush__nand_programmer__nand_programmator": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 111,
+      "overbar_normalized": false
+    },
+    "beekeeb__piantor__keyboard_pcb": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 33,
+      "overbar_normalized": false
+    },
+    "beekeeb__piantor__keyboard_pcb_eaa4ba": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 33,
+      "overbar_normalized": false
+    },
+    "camrbuss__pinci__pinci": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 76,
+      "overbar_normalized": false
+    },
+    "duckyb__eternal-keypad__eternal-keypad": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 69,
+      "overbar_normalized": false
+    },
+    "flypie__Ace-2019__acez180": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 409,
+      "overbar_normalized": false
+    },
+    "mecparts__RetroWiFiModem__RetroWiFiModem": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 66,
+      "overbar_normalized": false
+    },
+    "siderakb__ergo-snm-keyboard__ErgoSNM_keyboard": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 75,
+      "overbar_normalized": false
+    },
+    "siderakb__mdbt-micro__MDBTMicro_50Q": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 69,
+      "overbar_normalized": false
+    },
+    "siderakb__rp-micro__rp-micro": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 62,
+      "overbar_normalized": false
+    },
+    "tzarc__keyboards__ghoul": {
+      "mismatch": 0,
+      "native_mismatch": 0,
+      "nets": 179,
+      "overbar_normalized": false
+    }
+  },
+  "outlines": {
+    "TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6_-_PCB": {
+      "break_mm": [
+        80.65,
+        47.7804
+      ],
+      "input_sha256": "a2c60f057a79b423ffc902e742e2c8b86b577e7aa9ce0ecd2fe25614b6ba8935",
+      "native_refusal": "preflight.outline",
+      "off_board_no_swig": 0,
+      "off_board_swig": 0,
+      "pads": 90
+    },
+    "WibblyGhost__southerly-split-keeb__southerly": {
+      "break_mm": [
+        17.8,
+        23.375
+      ],
+      "input_sha256": "d6505d21962c6887a49335cce17fbcfdd135724c6a4b1521ee8cffec8938de65",
+      "native_refusal": "preflight.outline",
+      "off_board_no_swig": 0,
+      "off_board_swig": 0,
+      "pads": 428,
+      "route_refusal": "UnsupportedDsnRule: conditional track_width, clearance and hole_clearance"
+    }
+  },
+  "pcbnew": "10.0.9-10.0.9~ubuntu26.04.1",
+  "piantor_diagnostic": {
+    "circle_records_removed": 268,
+    "connections": 139,
+    "errors": {},
+    "opens": 8,
+    "pad_records_retained": 134,
+    "routed": 131,
+    "ses_equal": true
+  },
+  "routers": {
+    "base_sha256": "5306827a596ff632175ac300261055d59069f1aef86d5be31d71665beedb3df6",
+    "candidate_sha256": "bc13434e76573f2ccfb4911297bbe58eb331e22541c4accfe61a79b2a4212fda"
+  },
+  "source": "627728d52a55ca8a0546ff4b0a94ae56592e7d0e",
+  "sources": {
+    "Koppar-AI/autorouter-bench": "ac4b16dadfe6750e19af892acbb10242c1d2c8e9",
+    "LGAI-Research/PCBWorld": "b3d62f5c37e7528670d112e03d9a90029f23f4f3",
+    "PCBench/PCBench": "dec3be75cbdef74787625f9043c7391cd473bb64",
+    "punkfab/pcb-corpus": "1e999b4eefd5fdfcc90dc376d2882390245a8e0d"
+  },
+  "speed_claim": false,
+  "stripped": {
+    "0077_HaveSome_PCB_HaveSomePCB": {
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 23,
+        "connections_routed": 23
+      },
+      "score": {
+        "connections": 19,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 19,
+        "unconnected": 0
+      },
+      "ses_sha256": "11a4fa922c9d4561924bb1f9c8f3b3b1f2217523970eace892eb4417c785ea2f"
+    },
+    "0078_Hardware_Playground_buck_led_driver": {
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 18,
+        "connections_routed": 18
+      },
+      "score": {
+        "connections": 15,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 15,
+        "unconnected": 0
+      },
+      "ses_sha256": "a53473c81511902cb58f747d91bd2f184099ce5d5014e9f5fb035ae8b9c0a763"
+    },
+    "0093_kitspace_nunchuk_breakout": {
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 24,
+        "connections_routed": 24
+      },
+      "score": {
+        "connections": 21,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 21,
+        "unconnected": 0
+      },
+      "ses_sha256": "a6810ce77ef6249f82f2e4d2c23954d67fc4b3b4ecd8450558586adec5761cc2"
+    },
+    "Spaceflight-Rocketry-Giessen-e-V__Telemetry__TelemetryGroundstationMB": {
+      "new_errors": {},
+      "router_exit": 2,
+      "router_report": {
+        "connections": 350,
+        "connections_routed": 342
+      },
+      "score": {
+        "connections": 348,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 97.7,
+        "routed": 340,
+        "unconnected": 8
+      },
+      "ses_sha256": "1403552fc32c323745473f024eda16ba668d83a7eb3063347bffd90c4a4c5f33"
+    },
+    "TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6_-_PCB": {
+      "new_errors": {
+        "copper_edge_clearance": 17
+      },
+      "router_exit": 0,
+      "router_report": {
+        "connections": 58,
+        "connections_routed": 58
+      },
+      "score": {
+        "connections": 58,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 58,
+        "unconnected": 0
+      },
+      "ses_sha256": "39bc99dcac2baa2e611b4c2c17d1b59b9f18475fbc6728cb7d951898fb27cdec"
+    },
+    "beekeeb__piantor__keyboard_pcb": {
+      "new_errors": {},
+      "router_exit": 2,
+      "router_report": {
+        "connections": 139,
+        "connections_routed": 131
+      },
+      "score": {
+        "connections": 99,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 91.92,
+        "routed": 91,
+        "unconnected": 8
+      },
+      "ses_sha256": "16a4ef9f5d48843dda1761f55ae5755cbcfd962edf4b9066c62ae37a7cd01ba9"
+    },
+    "beekeeb__piantor__keyboard_pcb_eaa4ba": {
+      "new_errors": {},
+      "router_exit": 2,
+      "router_report": {
+        "connections": 139,
+        "connections_routed": 133
+      },
+      "score": {
+        "connections": 99,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 93.94,
+        "routed": 93,
+        "unconnected": 6
+      },
+      "ses_sha256": "a77ae2445b365491a699ecfebea3b65ddcee9686db009ffca590c0e2199ae00a"
+    },
+    "dnlbauer__corax-keyboard__keyboard": {
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 314,
+        "connections_routed": 314
+      },
+      "score": {
+        "connections": 312,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 312,
+        "unconnected": 0
+      },
+      "ses_sha256": "d850a458b9af908b848a4d3147d40cb0ead9b6c2a8bc028fd9ba332c507aab92"
+    },
+    "dnlbauer__corax-keyboard__keyboard_5db1e9": {
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 305,
+        "connections_routed": 305
+      },
+      "score": {
+        "connections": 303,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 303,
+        "unconnected": 0
+      },
+      "ses_sha256": "820f3020277625d5f3d38ebb2c3ed4dfc2d5b8b0b55e69e9a6dffb8962b8952f"
+    },
+    "fxkuehl__mantis__mantis": {
+      "new_errors": {},
+      "router_exit": 0,
+      "router_report": {
+        "connections": 304,
+        "connections_routed": 304
+      },
+      "score": {
+        "connections": 304,
+        "count_method": {
+          "connections": "kicad-cli",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 100,
+        "routed": 304,
+        "unconnected": 0
+      },
+      "ses_sha256": "41633fa819d02209651e490e06b28739c65afb5122b530f8f8ee24ea304caf01"
+    },
+    "tzarc__keyboards__ghoul": {
+      "new_errors": {},
+      "router_exit": 2,
+      "router_report": {
+        "connections": 895,
+        "connections_routed": 889
+      },
+      "score": {
+        "connections": 531,
+        "count_method": {
+          "connections": "geometry",
+          "unconnected": "kicad-cli"
+        },
+        "off_board": 0,
+        "percent": 98.87,
+        "routed": 525,
+        "unconnected": 6
+      },
+      "ses_sha256": "4263535a8bd866e155b02d98dffe5e7dbcc19e2827c10108728d4206dad96c2a"
+    }
+  },
+  "synthetic": {
+    "arc": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "custom0": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "custom0.3": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "holes": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "mask": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "mask_error": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 1
+      },
+      "native": {
+        "errors": 0,
+        "opens": 1
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 1
+      }
+    },
+    "members": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "outline": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "refs": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapB0": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapB180": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapB270": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapB90": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapF0": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapF180": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapF270": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    },
+    "trapF90": {
+      "dsn_compare_equal": true,
+      "free": {
+        "errors": 0,
+        "opens": 0
+      },
+      "native": {
+        "errors": 0,
+        "opens": 0
+      },
+      "swig": {
+        "errors": 0,
+        "opens": 0
+      }
+    }
+  },
+  "usage": "in use",
+  "verification": {
+    "ci_regression": 8,
+    "clang_tidy": "18.1.8",
+    "cpp_assertions": 850,
+    "cpp_cases": 48,
+    "determinism": 8,
+    "gcc": [
+      "13.4.0",
+      "15.2.0"
+    ],
+    "llvm_cov": "21.1.8",
+    "msvc": "19.52.37032",
+    "native_board_model_changed_lines": {
+      "covered": 138,
+      "executable": 138
+    },
+    "native_board_model_lines": {
+      "covered": 668,
+      "executable": 675
+    },
+    "python_tests": 87,
+    "regression_cases": [
+      {
+        "board": "ecc83-pp",
+        "new_errors": 0
+      },
+      {
+        "board": "complex_hierarchy",
+        "new_errors": 0
+      },
+      {
+        "board": "pic_programmer",
+        "new_errors": 0
+      },
+      {
+        "board": "StickHub",
+        "new_errors": 0
+      },
+      {
+        "board": "interf_u",
+        "new_errors": 0
+      },
+      {
+        "board": "pic_programmer-rules",
+        "new_errors": 0
+      },
+      {
+        "board": "complex_hierarchy-rules",
+        "new_errors": 0
+      },
+      {
+        "board": "StickHub-rules",
+        "new_errors": 0
+      }
+    ],
+    "ulx3s_mask_lines": {
+      "back": 6,
+      "free": 8,
+      "front": 2,
+      "native": 8,
+      "swig": 8,
+      "track_clearance_um": 50,
+      "via_clearance_um": 50
+    },
+    "msvc_scope": "Compile changed translation units with /W4 /WX",
+    "local_paths": "passed",
+    "version_sources": "passed",
+    "diff_check": "passed"
+  }
+}
