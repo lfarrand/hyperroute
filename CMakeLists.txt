@@ -187,6 +187,7 @@ add_library(kr_core STATIC
   src/supplier_placement.cpp
   src/passive_entry_audit.cpp
   src/dfa_solder_audit.cpp
+  src/live_process_rules.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
   src/msl_reflow_audit.cpp
@@ -1171,6 +1172,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_schematic_lod.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_regulatory_ota.cpp)
   target_sources(kr_tests PRIVATE tests/test_external_schematic_import.cpp)
+  target_sources(kr_tests PRIVATE tests/test_live_process_rules.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

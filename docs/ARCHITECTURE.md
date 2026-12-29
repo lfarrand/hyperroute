@@ -3771,6 +3771,36 @@ values. An incomplete check gives a reason and retains any known warnings.
 `solder_json` and `solder_html` report the inputs, measurements and assembly risks.
 The audit runs offline and does not run during routing.
 
+## Live process checks (item 655)
+
+`include/kr/live_process_rules.hpp` and `src/live_process_rules.cpp` define
+`kr::LiveProcessChecker`. Give one worker the unsaved snapshots of one document.
+Call `begin` with an increasing revision for each edit, including undo. While
+`current()` is null the view must show pending. Only `settle` for the requested
+revision can publish findings. Invalid geometry or missing passive terminals
+leave the check pending. Discard a `preview` to cancel a drag.
+
+Give each pad, via, copper piece, ink stroke, paste window, body and courtyard
+a stable ID per face. Use micrometres and the same local transform for all
+parts of a footprint. Mirroring also changes face. Supply the actual mask
+openings, with no opening for a tented via. The extra mask expansion applies
+to all supplied openings. Registration consumes two tolerances between
+openings and one against ink or copper. Strokes of one label share an owner.
+The passive check uses item 608 to measure same-net copper contacts. Unequal
+via counts or one-sided plane or spoke contact give a thermal warning.
+A perimeter difference over the configured limit flags tombstoning risk.
+
+The worker compares local geometry, poses and attributes and removes the
+affected markers. During a drag it searches the settled index and a second
+index of just the replacements, skipping superseded IDs. Body bounds include
+the swept wave shadow and both passive terminals. Old and new bounds locate
+parts affected by a moving heat sink. Changed rules, outline or an unknown
+dependency (`begin(revision, false)`) require a full check. Reports include
+sorted markers, additions and removals. Marker coordinates and deficits use
+nanometres. `tests/test_live_process_rules.cpp` compares the complete marker
+set and both differences with `complete_process_rules`, which visits every
+pair without the index.
+
 ## Mask and paste openings (item 446)
 
 `src/aperture_check.cpp` and `src/aperture_check.hpp` compare the native board with four X2 plots.
