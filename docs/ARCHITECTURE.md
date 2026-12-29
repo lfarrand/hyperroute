@@ -300,6 +300,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board_workflow_checks` | `include/kr/board_workflow_checks.hpp` and `src/board_workflow_checks.cpp` implement plan item 126 board workflow checks and thermal/DC via-plating additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
 | `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `gate_loop` | `include/kr/gate_loop.hpp` and `src/gate_loop.cpp` identify gate drives, including those with a series resistor. They build a guide from the return copper and check each loop on the refilled board. The audit uses the connected path between the source and the driver return. |
+| `constraint_workbook` | Item 654. `include/kr/constraint_workbook.hpp` and `src/constraint_workbook.cpp` stage [class and clearance edits](#constraint-workbook-item-654) against a board snapshot. `tests/test_constraint_workbook.cpp` checks the transaction and its copper impact. |
 | `rule_formula` | Item 599. `include/kr/rule_formula.hpp` and `src/rule_formula.cpp` evaluate a [local table of design limits](#design-limits-from-formulas-item-599). The caller supplies native floors separately. |
 | `rule_coverage` | `include/kr/rule_coverage.hpp` and `src/rule_coverage.cpp` check `.kicad_pro` net-class rules, `.kicad_dru` net, net-class, and differential-pair selectors (plan item 187), and footprint or pad local `(clearance ...)` overrides that a standard Specctra DSN cannot carry (`preflight.dsn-clearance-override`, plan item 235). The analyzer counts matched board nets, finds shadowed patterns and unused net classes, and reports exact sorted slash near-match candidates without modifying project rules. |
 | `kicad_rule_support` | `include/kr/kicad_rule_support.hpp` and `src/kicad_rule_support.cpp` hold the one table of KiCad 10 custom rule types and the stages that apply them: placement, routing and audit (plan item 351). `analyze_kicad_rules` gives the state of each rule of a `.kicad_dru` file for a job. The placement, routing and audit reports use it. `placement_rule_uses` (`src/placement_rules.cpp`) gives the result for the two gap types of item 332. A change that makes a stage apply a type must change the cell of that type and stage. The placement loop recompiles the rule engine after each placement. The KiCad cross-format path compiles from the same board and rule text that it loaded. The search radius includes both drill distances before the exact checks (item 374). |
@@ -6212,6 +6213,40 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
   `rule_changes.status` as `incomplete` (`all_clear: false`). Optional `--rule-approvals` binds
   explicit human reasons and decisions to exact change and rule-file hashes; board approval alone leaves
   every rule change unapproved.
+
+## Constraint workbook (item 654)
+
+Construct `ConstraintWorkbook` with the board, project rules, optional custom rules and
+protected cell minima. The workbook owns that snapshot. Create a new one when copper
+changes. A preview compiles a copy, compares the effective limits on each copper layer
+and reports only violations that appeared or disappeared. It keeps the winning rule
+name and source kind. Use `engine().explain_rule` for the complete candidate list.
+A commit accepts only a valid preview of the current state. Undo and redo restore
+whole compiled states, including formula inputs. A new edit clears the redo history.
+
+Use `class` as the first heading for class fields or `clearance` for a matrix. Label
+each row by class. Columns can be any subset in any order. For example, paste
+the following on one layer to set two symmetric pairs.
+
+```csv
+clearance,Bus,Supply
+Bus,8 mil,0.4 mm
+```
+
+A blank skips a cell. A dash removes its local value. CSV and TSV support quoted
+fields. Call `reference` for a cell's formula name. For example, `2 * class.Bus.width`
+can set the via diameter. Lengths use um and skew uses ps after evaluation. The
+JSON document stores the local edits in key order. Each row holds class, field,
+other class, layer, region and expression. Load it against the same board and
+trusted floors with `preview_json`.
+
+A pair applies in either direction. A layer overrides the global pair and a named
+region overrides both when both objects are inside it. A layer in that region
+wins over its layer-independent entry. These four scopes use priorities −4
+through −1 so ordinary project custom rules still take precedence. Width and
+clearance checks use the resolver's effective values. The copper pass compares
+track widths and sweeps nearby shapes on common layers, including retained
+arcs, pad lands, vias and filled zone polygons. It does not refill zones.
 
 ## Design limits from formulas (item 599)
 
