@@ -46,7 +46,7 @@ Request decode_request(std::string_view);
 Response decode_response(std::string_view);
 
 class NativeWorkerClient {
-public:
+  public:
     explicit NativeWorkerClient(const std::filesystem::path& executable, bool fixture = false);
     ~NativeWorkerClient();
     NativeWorkerClient(const NativeWorkerClient&) = delete;
@@ -56,11 +56,11 @@ public:
     void send_line(std::string_view);
     // One reader. A timeout preserves any partial frame. EOF and I/O failures throw.
     std::optional<Response> read(std::chrono::milliseconds timeout);
-    // Send shutdown after draining the stream. Reap, returning false on timeout or failure.
+    // Stop any stream, drain replies and reap. Return false on timeout or failure.
     bool shutdown(std::chrono::milliseconds timeout = std::chrono::seconds(5));
 
-private:
+  private:
     struct Process;
     std::unique_ptr<Process> child_;
 };
-}  // namespace kr::ai_worker_proto
+} // namespace kr::ai_worker_proto

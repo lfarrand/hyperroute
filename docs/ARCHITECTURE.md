@@ -7721,6 +7721,57 @@ pass their SHA-256 to `apply`. The host checks revision and bytes again and stag
 one `GuiCommand`. Undo and redo use the same document history. The in-memory audit
 records the manifest digest and board digests for each preview and history change.
 
+## Native inference worker (item 755)
+
+`hyperroute-ai-worker` is a separate executable. The host uses
+`kr::ai_worker_proto::NativeWorkerClient` in `include/kr/ai_native_worker_protocol.hpp`
+and `src/ai_native_worker_protocol.cpp`. It starts a trusted local executable directly,
+with private standard input and output and an allowlisted environment. The editor,
+router and host library load no inference runtime. This interface is independent of
+the per-project grants above. The caller owns consent, selects trusted model digests
+and must check the active board before accepting an answer.
+
+Each line is a UTF-8 JSON object of at most 1 MiB, with `protocol_version` 1, a
+string `id` and an `op` (request) or `event` (reply). Use one reader. A read timeout
+returns an empty optional and keeps partial bytes. Drain each stream before the next
+job. Writes are synchronous. Destruction stops and reaps a leftover child.
+
+| Request | Fields and reply |
+| --- | --- |
+| `probe_capabilities` | `capabilities` gives the two compiled runtime flags, available `devices`, `fixture`, `sandbox_enforced` and `locality`. |
+| `load_model` | Give a single GGUF `pack_path`, its lowercase `sha256`, `backend` (auto, cpu, metal, vulkan, rocm or cuda), `context_size` per sequence and `kv_slots`. The `loaded` reply identifies the backend. Optional `draft_model_path` requires `draft_sha256`. The worker verifies and holds the draft weights. Decoding uses the main model only. |
+| `infer_stream` | Send a nonempty `id`, `board_sha256`, `prompt`, optional GBNF `grammar` and `max_tokens`. Greedy decoding fixes temperature and seed at zero. Concatenate `token` text through `done`, which reports `generated_tokens`, `kv_cache_hit`, `reused_tokens` and `cancelled`. |
+| `cancel` | Repeat the active stream ID. Its terminal `done` acknowledges cancellation. An unknown ID gives `not_active`. |
+| `onnx_score` | Give `pack_path`, `sha256` and a flat `features` array. A single-threaded session takes one FP32 tensor of shape [1,N] and returns one finite FP32 `score`. The self-contained model is limited to 256 MiB. |
+| `self_test` | Three deterministic checks cover SHA-256 and framing, JSON grounded in the input digest, and refusal of a missing prompt. These checks need no weights. The reply includes sandbox status. |
+| `shutdown` | Stops inference, replies `shutdown` and exits with status zero. |
+
+`src/ai_native_worker_main.cpp` confines the worker before accepting requests.
+The default `--sandbox` uses Seatbelt on macOS. Linux limits file descriptors,
+sets no-new-privileges and filters network calls and io_uring with seccomp. On
+Windows the launcher assigns a one-process, 16 GiB Job Object and an AppContainer
+without capabilities. The executable and model files must be readable by the
+container. A direct Windows launch outside this confinement, a failed sandbox
+or diagnostic `--sandbox=off` reports false and prevents real model loads.
+The sandbox restricts network access. It does not validate model provenance.
+
+Both CMake options default to off. An absent runtime returns `error` with
+`backend_unavailable`. Use `CMAKE_PREFIX_PATH` for local installations. With
+`KR_ENABLE_LLAMACPP=ON`, use a llama.cpp build with the extended batch and
+sequence memory APIs (tested at `333ab2e26dcd`) and the desired device backends.
+On POSIX the worker hashes a private temporary snapshot before loading each
+GGUF, so allow temporary space for the weights. Windows holds a deny-write
+handle through verification and load. The device holds one KV sequence per
+slot. A board digest selects a slot, then the worker compares actual token IDs
+and removes the old suffix. It replays at least the last prompt token for fresh
+logits. Slots rotate when full and a successful load resets them.
+`KR_ENABLE_ONNXRUNTIME=ON` uses the ONNX Runtime C API (tested with 1.22.0).
+
+`tests/test_ai_native_worker.cpp` starts the real executable. Only the explicit
+`--fixture-mode` switch enables the in-memory test engine. It counts prompt bytes,
+emits Unicode characters, and accepts a single quoted literal as the GBNF root.
+It cannot load real weights.
+
 ## Check a local circuit adapter (item 588)
 
 `tools/local_circuit_eval.py` uses the item 586 library and the approved item 587 CPU files.
