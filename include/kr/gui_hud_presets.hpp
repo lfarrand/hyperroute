@@ -5,6 +5,7 @@
 #include "kr/os_accessibility.hpp"
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <span>
 #include <string>
@@ -41,6 +42,7 @@ struct HudControl {
 };
 
 struct GuiHudPresetState {
+    GuiHudPresetState();
     bool collapsed = true;
     HudPreset preset = HudPreset::Assembled;
     HudOverlay overlay = HudOverlay::None;
@@ -67,7 +69,6 @@ struct HudLayout {
 
 class GuiHudPresetController {
 public:
-    GuiHudPresetController();
     const GuiHudPresetState& state() const { return state_; }
 
     // The board pill and the View menu share this command, even while collapsed.
@@ -86,6 +87,7 @@ public:
     // Glass is only for studio chrome. Use opaque chrome above circuit geometry.
     std::optional<HudLayout> layout(TextExtent viewport, const OsAppearance& appearance,
                                     bool over_circuit = false) const;
+    // Static studio snapshot. Empty if the viewport cannot accommodate the HUD.
     std::string preview_html(TextExtent viewport, const OsAppearance& appearance) const;
     std::string to_json() const;
     bool restore_json(std::string_view json, std::string& error);

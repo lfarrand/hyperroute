@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace {
 using namespace kr;
@@ -243,6 +244,8 @@ TEST_CASE("HUD contrast is measured on rendered glass and opaque system chrome",
 
 TEST_CASE("Inspector JSON is canonical and restores transactionally", "[hud]") {
     GuiHudPresetController hud;
+    CHECK(hud.state() == GuiHudPresetState{});
+    CHECK(hud.value(P::Zoom) == 100);
     REQUIRE(hud.set_shortcut('j'));
     hud.toggle_inspector();
     REQUIRE(hud.activate('8'));
@@ -289,7 +292,8 @@ TEST_CASE("Offline snapshot projects the controller state and the computed pixel
     os.dpi_percent = 200;
     const auto ambient = hud.preview_html(sizes[0], os);
     CHECK(ambient.find("<aside") == std::string::npos);
-    CHECK(ambient.find("Show Inspector") != std::string::npos);
+    CHECK(ambient.find("aria-label=\"Board H - Show Inspector\"") != std::string::npos);
+    CHECK(ambient.find("@supports not (color:color-mix") != std::string::npos);
     CHECK(ambient.find("color-mix(in srgb") != std::string::npos);
     CHECK(ambient.find("left:8px;top:8px;width:160px;height:56px") != std::string::npos);
     CHECK(ambient.find("2 Assembled") != std::string::npos);
@@ -299,7 +303,7 @@ TEST_CASE("Offline snapshot projects the controller state and the computed pixel
     os.reduce_motion = true;
     const auto assembled = hud.preview_html(sizes[0], os);
     CHECK(assembled == hud.preview_html(sizes[0], os));
-    CHECK(assembled.find("color-mix") == std::string::npos);
+    CHECK(assembled.find("--glass:color-mix") == std::string::npos);
     CHECK(assembled.find("--duration:0ms") != std::string::npos);
     CHECK(assembled.find("font:24px system-ui") != std::string::npos);
     CHECK(assembled.find("tabular-nums") != std::string::npos);
@@ -312,6 +316,7 @@ TEST_CASE("Offline snapshot projects the controller state and the computed pixel
     REQUIRE(hud.activate('T'));
     const auto thermal = hud.preview_html(sizes[0], os);
     CHECK(thermal.find("aria-pressed=\"true\" aria-keyshortcuts=\"T\"") != std::string::npos);
+    CHECK(thermal.find("<output aria-live=polite aria-label=\"Electro-Thermal\"") != std::string::npos);
     CHECK(thermal.find("Load Case") != std::string::npos);
     CHECK(thermal.find("Ghost Enclosure") == std::string::npos);
     REQUIRE(hud.activate('1'));
