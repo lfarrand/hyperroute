@@ -78,6 +78,7 @@ add_library(kr_core STATIC
   src/schematic_editor.cpp
   src/sync_sch_pcb_workflow.cpp
   src/select_similar.cpp
+  src/circuit_advisor_bridge.cpp
   src/library_mech_audit.cpp
   src/plug_cable_transit.cpp
   src/multi_layout_project.cpp

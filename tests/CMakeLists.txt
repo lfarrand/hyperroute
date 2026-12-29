@@ -39,6 +39,7 @@ add_executable(kr_tests
   test_schematic_editor.cpp
   test_sync_sch_pcb_workflow.cpp
   test_select_similar.cpp
+  test_circuit_advisor_bridge.cpp
   test_library_mech_audit.cpp
   test_plug_cable_transit.cpp
   test_multi_layout_project.cpp
@@ -425,6 +426,8 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  set_property(SOURCE test_circuit_advisor_bridge.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_ADVISOR_PYTHON=\"${Python3_EXECUTABLE}\"")
   set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}

@@ -3652,6 +3652,29 @@ It does not establish electrical safety. See `tests/python/test_circuit_memory.p
 
 ## Offline advice for a circuit selection (item 587)
 
+The optional item 441 adapter (`include/kr/circuit_advisor_bridge.hpp`,
+`src/circuit_advisor_bridge.cpp`) takes an enabled `activity::Inspector` and a
+`CircuitSelection`. The host binds the selected footprint to the exported references, the
+absolute paths of the facts and revision files, the revision file SHA-256, and the item 586
+read grants and exclusions. The revision digest and the item 409 manifest identify different
+inputs. The host supplies a fresh snapshot before and after the call. A changed selection,
+manifest, revision or grant discards the answer. Keep the deterministic inspector available
+while the comparison runs.
+
+The host supplies a trusted local Python interpreter and independent approvals for
+`circuit_memory.py`, `local_circuit_llm.py`, the model and the tokenizer. The two Python
+modules require version 1 and AGPL-3.0-or-later. A fixed bootstrap checks their bytes before
+execution in an isolated interpreter. No project directory enters the import path. A private
+pipe carries one JSON request (16 KiB maximum) and one reply (8 KiB maximum). The host stops
+the process group or Windows job after at most 12 seconds. The adapter accepts only simple
+pin, net and reference identifiers. It returns the two checked explanations, the current and
+prior evidence IDs, the check, its prerequisites and its refutation condition, or an unknown
+result with a reason. It has no write grant, edit command or service profile.
+
+`tests/test_circuit_advisor_bridge.cpp` starts a separate writer from
+`tests/python/test_local_circuit_llm.py`. After the writer exits, fresh inspector queries
+for B must cite A's saved correction and leave both projects and the library unchanged.
+
 `tools/local_circuit_llm.py` provides the optional Python comparison for a selection. The inspector
 and the router do not start it automatically. The caller supplies the item 586 selection and grants.
 The caller also supplies three independent approvals from outside the project. Each `ApprovedFile`
