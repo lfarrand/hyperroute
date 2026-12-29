@@ -4729,6 +4729,35 @@ Only the selected body face supplies height data. The tool writes local reports 
   It checks integer sums before it writes the JSON and CSV lists. Both formats give the allowance sources,
   stock by type and part counts. Wire names and part numbers determine the row order within each group.
 
+- **3D harness routing (item 691).** `include/kr/harness_3d_router.hpp` defines the enclosure,
+  named junctions and physical branches. Declare a shared trunk once with every conductor in it.
+  `src/harness_3d_router.cpp` computes its bare diameter as the square root of the sum of squared
+  wire diameters divided by the supplied packing fraction for that count. Missing packing data
+  fails the run. Connector normals point into the branch. Guide entry and exit points define
+  straight bores in traversal order. Model the surrounding solids with the openings already cut.
+
+  A* visits directed edges between connector rays, obstacle detours and supplied channel points.
+  It ranks polylines by length and breaks ties by vertex and insertion order. Tangent circular
+  fillets consume space on both adjoining lines. The minimum radius is five covered diameters,
+  eight for shielded or RF conductors and ten for high voltage. Each chord of a bend carries
+  its sagitta as extra clearance. The sweep checks walls, boxes and vertical cylinders, hot zones
+  above the lowest insulation rating and previously routed incompatible classes. Branch IDs set
+  routing order. A blocked graph or exhausted transition budget gives a diagnostic. Additional
+  channel points can expose more paths. The search does not rearrange earlier branches.
+
+  Abrasion and clamps select braid, sharp edges select conduit, flex zones select spiral wrap,
+  heat selects fiberglass, connector relief selects shrink tubing and pass-throughs select
+  grommets. Replace nominal wall thickness and grams per metre in the enclosure stock table
+  with the chosen parts' values. Each segment lists its geometric cut length and mass before
+  shop allowances. Splice leads specify breakout stations and copper mass per metre.
+  Dynamic programming chooses positions in assembly order on the supplied pitch,
+  honoring fixed stations and minimizing total lead length, then mass. Whole splice bodies
+  must clear bends, supports, relief, flex zones and each other. The automatic grid is limited to one million intervals per run.
+
+  The JSON report includes the audit, bend centers, radii, branch lengths, covering cuts and
+  splice positions. A failed audit withholds all runs. `tests/test_harness_3d_router.cpp` checks
+  a measured fork, tangent elbows, protected clearances, bore fit and splice exclusions.
+
 ## DSN interpretation (observed from KiCad 10 exports)
 
 The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
