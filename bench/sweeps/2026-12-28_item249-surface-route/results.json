@@ -1,0 +1,197 @@
+{
+  "item": 249,
+  "host": "ub-1",
+  "load": "in use",
+  "kicad": "10.0.9",
+  "compiler": "GCC 15.2.0 -O3 -Werror",
+  "base": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+  "implementation": "3923ac2f2cfdb61e7a251ff8bdfca02f83a8ec87",
+  "synthetic": [
+    {
+      "case": "slotted",
+      "proxy": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 0,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4"
+      },
+      "surface": {
+        "routed": 2,
+        "connected": [
+          "AUX",
+          "HV1"
+        ],
+        "queries": 8,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "ed618d4e52a659f44f4a96740cfb227e1a5ceea132c7eb1de0531a5cd562596f",
+        "native_pass": 3,
+        "native_new_drc": 0,
+        "vias": 0
+      },
+      "identical_1t_4t": true,
+      "recovered": 1
+    },
+    {
+      "case": "unslotted",
+      "proxy": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 0,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4"
+      },
+      "surface": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 5,
+        "rejected": 1,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "e49ff2a190aa667a5f4d50d7b340caf8db00d21814884b424ac0c14e42f12d05",
+        "native_pass": 3,
+        "native_new_drc": 0,
+        "vias": 0
+      },
+      "identical_1t_4t": true,
+      "recovered": 0
+    },
+    {
+      "case": "undersized",
+      "proxy": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 0,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4"
+      },
+      "surface": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 5,
+        "rejected": 1,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "e49ff2a190aa667a5f4d50d7b340caf8db00d21814884b424ac0c14e42f12d05",
+        "native_pass": 3,
+        "native_new_drc": 0,
+        "vias": 0
+      },
+      "identical_1t_4t": true,
+      "recovered": 0
+    },
+    {
+      "case": "four-layer",
+      "proxy": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 0,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4"
+      },
+      "surface": {
+        "routed": 2,
+        "connected": [
+          "AUX",
+          "HV1"
+        ],
+        "queries": 12,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "388868b1d56c14543573802f8b6882fac724f50554c78015d2a270bc321bbca4",
+        "native_pass": 3,
+        "native_new_drc": 0,
+        "vias": 1
+      },
+      "identical_1t_4t": true,
+      "recovered": 1
+    },
+    {
+      "case": "via-crossing",
+      "proxy": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 0,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4"
+      },
+      "surface": {
+        "routed": 2,
+        "connected": [
+          "AUX",
+          "HV1"
+        ],
+        "queries": 12,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "937c7105a48ce9bbd57005e529a31770d20100c316a61d1d3acfa82b13025f8e",
+        "native_pass": 3,
+        "native_new_drc": 0,
+        "vias": 1
+      },
+      "identical_1t_4t": true,
+      "recovered": 1
+    },
+    {
+      "case": "inner-track",
+      "proxy": {
+        "routed": 1,
+        "connected": [
+          "AUX"
+        ],
+        "queries": 0,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "58d7803aa971024cec610b937fdf3a03d7c968d11c59b4886f2cbc1c9038c009"
+      },
+      "surface": {
+        "routed": 2,
+        "connected": [
+          "AUX",
+          "HV1"
+        ],
+        "queries": 20,
+        "rejected": 0,
+        "imported_pass": 3,
+        "new_drc": 0,
+        "ses_sha256": "a22af3351e66ddb67c249c23b5b95dc8a012e9cbd377229b76e1751f2f5a1995",
+        "native_pass": 3,
+        "native_new_drc": 0,
+        "vias": 2
+      },
+      "identical_1t_4t": true,
+      "recovered": 1
+    }
+  ],
+  "default_reference": "bench/sweeps/2026-12-26_item300-net-weights/sessions.csv",
+  "default_sessions": []
+}
