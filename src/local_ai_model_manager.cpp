@@ -660,8 +660,9 @@ std::string report_json(const std::optional<SelfTestReport>& report) {
 }
 }  // namespace
 
-Manager::Manager(fs::path root, Hardware hardware, VerifyEd25519 verify, Infer infer)
-    : root_(std::move(root)), hardware_(std::move(hardware)), verify_(std::move(verify)), infer_(std::move(infer)) {
+Manager::Manager(fs::path root, Hardware hardware, VerifyEd25519 verify, Infer infer, NativeTest native_test)
+    : root_(std::move(root)), hardware_(std::move(hardware)), verify_(std::move(verify)), infer_(std::move(infer)),
+      native_test_(std::move(native_test)) {
     fs::create_directories(root_);
     RegistryLock lock(root_);
     ensure_directory(root_ / "installed");
@@ -707,10 +708,16 @@ Result Manager::activate(std::string_view id, std::string_view version, bool all
 Result Manager::promote(const fs::path& dir, const Manifest& m, std::string_view json, bool staged) {
     check(read_json(dir / "manifest.json") == json, "Manifest changed during import");
     verify_files(dir, m);
-    latest_ = self_test(dir, infer_);
-    if (latest_->outcome != Outcome::Pass) {
+    latest_ = native_test_ ? native_test_(dir, m) : self_test(dir, infer_);
+    if (latest_->outcome == Outcome::Pass) {
+        check(latest_->probes.size() == 3, "Incomplete self-test");
+        for (unsigned i = 0; i < 3; ++i)
+            check(latest_->probes[i].probe == static_cast<Probe>(i) &&
+                  latest_->probes[i].outcome == Outcome::Pass, "Invalid self-test");
+    } else {
         for (const auto& probe : latest_->probes)
             if (probe.outcome == latest_->outcome) return {false, probe.reason};
+        return {false, "Inconsistent self-test result"};
     }
 
     const auto active = pointer(m.pack_id, m.version, json);

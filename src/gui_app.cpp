@@ -109,7 +109,11 @@ void GuiApp::initialize(const GuiFonts& fonts,
     fonts_ = fonts;
     persist_prefs_ = persist_prefs;
     prefs_path_ = prefs_path_override.empty() ? gui_default_prefs_path() : prefs_path_override;
+#ifdef KR_AI_WORKER_PATH
+    local_ai_.initialize(gui_path(prefs_path_), gui_path(KR_AI_WORKER_PATH));
+#else
     local_ai_.initialize(gui_path(prefs_path_));
+#endif
     system_theme_ = gui_detect_system_theme();
 
     if (persist_prefs_) {

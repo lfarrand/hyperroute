@@ -196,6 +196,16 @@ TEST_CASE("Only signed, approved and compatible catalog entries are offered", "[
     }
 }
 
+TEST_CASE_METHOD(Registry, "Incomplete native probe evidence cannot promote a signed pack", "[local_ai_manager]") {
+    for (auto result : {Outcome::Pass, Outcome::Fail, Outcome::Degraded}) {
+        Manager manager(root, host(16), verify, {}, [result](const auto&, const Manifest&) {
+            return SelfTestReport{result, {}};
+        });
+        CHECK_FALSE(manager.install(source, sign(manifest())).ok);
+        CHECK(active(manager).empty());
+    }
+}
+
 TEST_CASE_METHOD(Registry, "Atomic update, rollback, switch and uninstall", "[local_ai_manager]") {
     auto hardware = host(16);
     hardware.gpu_vendor = "test \"device\"\n";

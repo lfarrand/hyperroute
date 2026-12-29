@@ -32,18 +32,23 @@ struct EvidenceRef {
     std::string evidence_ref;
 };
 
-enum class Tool { BoardFacts, Impedance, ThermalIR, Formula, Spice, Inventory };
+enum class Tool { BoardFacts, Impedance, ThermalIR, Formula, Spice, Inventory, Spatial };
 struct ToolSpec {
     Tool tool;
     std::string_view name;
 };
-inline constexpr std::array<ToolSpec, 6> tool_registry{{
+inline constexpr std::array<ToolSpec, 11> tool_registry{{
     {Tool::BoardFacts, "query_board_facts"},
     {Tool::Impedance, "calc_stackup_impedance"},
     {Tool::ThermalIR, "calc_thermal_ir"},
     {Tool::Formula, "calc_circuit_formula"},
     {Tool::Spice, "run_spice_check"},
-    {Tool::Inventory, "query_bom_inventory"}
+    {Tool::Inventory, "query_bom_inventory"},
+    {Tool::Spatial, "measure_switching_loop_area"},
+    {Tool::Spatial, "find_return_path_splits"},
+    {Tool::Spatial, "inspect_pad_fanout"},
+    {Tool::Spatial, "explain_unrouted_bottleneck"},
+    {Tool::Spatial, "extract_subcircuit_spice_slice"}
 }};
 
 // A literal must match a question input exactly. Use an EvidenceRef to feed
@@ -79,6 +84,8 @@ struct ToolFixture {
     // Trusted offline adapter. Resolve only host-owned circuit IDs, honour
     // the step cap and return nullopt for a failed or unconverged solve.
     std::function<std::optional<SpiceResult>(const std::string&, std::size_t)> spice;
+    // Inputs belong to the selected board revision. Models can choose a tool, never a path.
+    std::function<Facts(std::string_view)> spatial{};
 };
 
 enum class ToolError {

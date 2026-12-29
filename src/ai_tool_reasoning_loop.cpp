@@ -246,6 +246,11 @@ Observation dispatch(const ToolCall& call, const Question& question, const ToolF
             case Tool::ThermalIR: out = thermal(args); break;
             case Tool::Formula: out = formula(args); break;
             case Tool::Spice: out = spice(args, fixture, max_spice_steps); break;
+            case Tool::Spatial:
+                if (!call.args.empty()) reject(Error::InvalidArguments, call.tool_name);
+                if (!fixture.spatial) reject(Error::MissingInput, "board selection");
+                out = fixture.spatial(spec->name);
+                break;
         }
         args.finish();
         for (const auto& [key, q] : out.numbers) {

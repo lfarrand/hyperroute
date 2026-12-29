@@ -18,7 +18,8 @@ namespace kr {
 struct GuiLocalAiHost {
     local_ai_manager::VerifyEd25519 verify;
     local_ai_manager::Infer infer;
-    ai_runtime::WorkerHost* supervisor = nullptr;
+    std::filesystem::path worker_path, trusted_key;
+    bool fixture_mode = false;
     ai_vlm::VlmCritiqueCallback critique;
     std::function<std::vector<ai_coach::Prediction>(const ai_copilot::Board&)> predictions;
     std::function<ai_copilot::KvState(const ai_copilot::InferenceRequest&,
@@ -29,7 +30,13 @@ class GuiLocalAiPanel {
 public:
     explicit GuiLocalAiPanel(GuiLocalAiHost host = {});
     ~GuiLocalAiPanel();
-    void initialize(const std::filesystem::path& preferences);
+    void initialize(const std::filesystem::path& preferences, const std::filesystem::path& worker = {});
+    bool verified() const;
+    local_ai_manager::SelfTestReport self_test();
+    bool install(const std::filesystem::path& file, bool experimental = false);
+    void ask(std::string question);
+    void stop();
+    void poll();
     void toggle();
     bool open() const;
     float header_width() const;
