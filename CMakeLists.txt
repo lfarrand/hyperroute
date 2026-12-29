@@ -97,6 +97,7 @@ add_library(kr_core STATIC
   src/circuit_advisor_bridge.cpp
   src/ai_answer_verifier.cpp
   src/ai_remediation_loop.cpp
+  src/ai_provenance_ledger.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1281,6 +1282,7 @@ if(KR_BUILD_TESTS)
                  APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_gui_telemetry_tokens.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_provenance_ledger.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
