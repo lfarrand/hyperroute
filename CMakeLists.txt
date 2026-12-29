@@ -146,6 +146,7 @@ add_library(kr_core STATIC
   src/thermal_contacts.cpp
   src/interval_verify.cpp
   src/thermal_dc.cpp
+  src/physics_revision_diff.cpp
   src/thermal_validation.cpp
   src/board_reliability_mech.cpp
   src/dc_cases.cpp
@@ -1271,6 +1272,7 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_multiboard_eco_prop.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_reliability_preflight_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_physics_revision_diff.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
