@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_input.hpp"
+#include "kr/easyeda_pro_reader.hpp"
 #include "kr/allegro_reader.hpp"
 #include "kr/eagle_reader.hpp"
 
@@ -23,6 +24,7 @@ const char* board_format_name(BoardFormatKind kind) {
         case BoardFormatKind::EagleXml: return "eagle";
         case BoardFormatKind::GerberJob: return "gerber";
         case BoardFormatKind::EasyEdaStandard: return "easyeda_std";
+        case BoardFormatKind::EasyEdaPro: return "easyeda_pro";
         case BoardFormatKind::Unknown: return "unknown";
     }
     return "unknown";
@@ -62,6 +64,15 @@ BoardFormatKind detect_board_format(const std::filesystem::path& path, std::stri
 
     std::string ext = path.extension().string();
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (is_easyeda_pro_log(prefix) || ext == ".epro" || ext == ".epro2" ||
+        ext == ".eprj2" || ext == ".eprj3") return BoardFormatKind::EasyEdaPro;
+    if (prefix.starts_with("PK\003\004") && prefix.size() >= 30) {
+        const auto size = static_cast<unsigned char>(prefix[26]) + 256u * static_cast<unsigned char>(prefix[27]);
+        const auto name = prefix.substr(30, size);
+        if (name == "project.json" || name.ends_with(".eprj3") || name.ends_with(".eprj2") ||
+            name.starts_with("PCB/") || name.starts_with("FOOTPRINT/"))
+            return BoardFormatKind::EasyEdaPro;
+    }
     if (ext == ".dsn") return BoardFormatKind::SpecctraDsn;
     if (ext == ".kicad_pcb") return BoardFormatKind::KiCadPcb;
     if (ext == ".pcbdoc") return BoardFormatKind::AltiumPcbDoc;
@@ -69,7 +80,7 @@ BoardFormatKind detect_board_format(const std::filesystem::path& path, std::stri
     if (ext == ".brd" && (prefix.empty() || detect_brd_dialect(prefix) == BrdDialect::AllegroBinary))
         return BoardFormatKind::AllegroBrd;
     if (ext == ".gbrjob") return BoardFormatKind::GerberJob;
-    if (ext == ".epro" || ext == ".epcb") return BoardFormatKind::EasyEdaStandard;
+    if (ext == ".epcb") return BoardFormatKind::EasyEdaStandard;
     if (ext == ".json") {
         std::string_view trimmed = prefix;
         while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.remove_prefix(1);
@@ -210,9 +221,11 @@ std::vector<InputPad> BoardInput::reference_pads() const {
                             pad.pos_um.x, pad.pos_um.y, std::move(layers)});
         }
     } else {
+        const auto* pro = std::get_if<EasyEdaProBoard>(&records);
         for (const auto& pad : board.pads) {
             budget.expand(1, 1 + board.layers.size());
             InputPad record{pad.ref, pad.pin, {}, {}, pad.pos.x, pad.pos.y, {}};
+            if (pro) record.source_id = pro->pads.at(pads.size()).id;
             if (pad.net >= 0) record.net = board.nets.at(static_cast<std::size_t>(pad.net)).name;
             for (std::size_t layer = 0; layer < board.layers.size(); ++layer)
                 if (pad.on_layer(static_cast<int>(layer))) record.layers.push_back(board.layers[layer].name);

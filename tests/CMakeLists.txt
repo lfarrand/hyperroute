@@ -18,6 +18,7 @@ add_executable(kr_tests
   test_altium_reader.cpp
   test_gerber_netlist_cert.cpp
   test_easyeda_reader.cpp
+  test_easyeda_pro_reader.cpp
   test_gerber_reader.cpp
   test_field_mesh.cpp
   test_fdtd_cpu.cpp

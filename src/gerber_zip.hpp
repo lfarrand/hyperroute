@@ -18,17 +18,23 @@ inline constexpr unsigned max_archive = 16u << 20;
 inline constexpr unsigned max_total = 32u << 20;
 inline constexpr unsigned max_file = 8u << 20;
 
-inline void require(bool valid, const char* message = "Invalid ZIP data") {
-    if (!valid) throw std::invalid_argument(message);
+struct Error : std::invalid_argument {
+    enum class Kind { Corrupt, Encrypted, Unsupported, Path, Limit };
+    Kind kind;
+    Error(Kind k, const char* message) : std::invalid_argument(message), kind(k) {}
+};
+
+inline void require(bool valid, const char* message = "Invalid ZIP data", Error::Kind kind = Error::Kind::Corrupt) {
+    if (!valid) throw Error(kind, message);
 }
 
 inline void check_path(std::string_view path) {
     require(!path.empty() && path.size() <= 240 && path.find_first_of("\\:") == path.npos &&
-            std::none_of(path.begin(), path.end(), [](unsigned char c) { return c < 32; }), "Unsafe entry path");
+            std::none_of(path.begin(), path.end(), [](unsigned char c) { return c < 32; }), "Unsafe entry path", Error::Kind::Path);
     while (!path.empty()) {
         const auto end = path.find('/');
         const auto part = path.substr(0, end);
-        require(!part.empty() && part != "." && part != "..", "Unsafe entry path");
+        require(!part.empty() && part != "." && part != "..", "Unsafe entry path", Error::Kind::Path);
         if (end == path.npos) break;
         path.remove_prefix(end + 1);
     }
@@ -68,7 +74,7 @@ struct Codes {
             code = code * 2 + bits.read(1);
             if (code - start[n] < count[n]) return symbols[offset[n] + code - start[n]];
         }
-        throw std::invalid_argument("Invalid ZIP code");
+        throw Error(Error::Kind::Corrupt, "Invalid ZIP code");
     }
 };
 
@@ -78,7 +84,7 @@ inline std::string inflate(std::string_view data, unsigned size, unsigned& block
     out.reserve(size);
     bool last = false;
     while (!last) {
-        require(++blocks <= 4096, "ZIP block limit");
+        require(++blocks <= 4096, "ZIP block limit", Error::Kind::Limit);
         last = bits.read(1) != 0;
         const unsigned type = bits.read(2);
         require(type != 3);
@@ -140,8 +146,8 @@ inline std::string inflate(std::string_view data, unsigned size, unsigned& block
     return out;
 }
 
-template<class Accept>
-void read(std::string_view zip, Accept accept) {
+template<class Accept, class Charge>
+void read(std::string_view zip, Accept accept, Charge charge) {
     require(zip.size() >= 22 && zip.size() <= max_archive, "Invalid ZIP size");
     auto word = [&](std::size_t at) -> unsigned {
         require(at + 2 <= zip.size());
@@ -151,7 +157,7 @@ void read(std::string_view zip, Accept accept) {
     const auto end = zip.rfind("PK\005\006");
     require(end != zip.npos && end + 22 + word(end + 20) == zip.size() && number(end + 4) == 0);
     const auto count = word(end + 10);
-    require(count <= max_files && count == word(end + 8), "ZIP file count or disk limit");
+    require(count <= max_files && count == word(end + 8), "ZIP file count or disk limit", Error::Kind::Limit);
     const std::size_t directory = number(end + 16);
     require(directory + number(end + 12) == end);
     std::size_t pos = directory, remaining = max_total, compressed = directory;
@@ -162,10 +168,10 @@ void read(std::string_view zip, Accept accept) {
         const auto packed = number(pos + 20), size = number(pos + 24);
         const std::size_t local = number(pos + 42);
         require(local + 30 <= directory && number(local) == 0x04034b50);
-        require(!((flags | word(local + 6)) & 0x2041), "Encrypted ZIP entry");
+        require(!((flags | word(local + 6)) & 0x2041), "Encrypted ZIP entry", Error::Kind::Encrypted);
         require(flags == word(local + 6) && !(flags & ~0x80eu) && method == word(local + 8) &&
-                (method == 0 || method == 8), "Unsupported ZIP entry");
-        require(size <= max_file && size <= remaining && packed <= compressed, "ZIP size limit");
+                (method == 0 || method == 8), "Unsupported ZIP entry", Error::Kind::Unsupported);
+        require(size <= max_file && size <= remaining && packed <= compressed, "ZIP size limit", Error::Kind::Limit);
         compressed -= packed;
         remaining -= size;
         const auto name = zip.substr(pos + 46, word(pos + 28));
@@ -175,6 +181,7 @@ void read(std::string_view zip, Accept accept) {
         const auto crc = number(pos + 16);
         if (!(flags & 8))
             require(number(local + 14) == crc && number(local + 18) == packed && number(local + 22) == size);
+        charge(name, size);
         const auto bytes = zip.substr(start, packed);
         require(method || size == packed);
         auto data = method ? inflate(bytes, size, blocks) : std::string(bytes);
@@ -189,6 +196,11 @@ void read(std::string_view zip, Accept accept) {
         pos += 46 + word(pos + 28) + word(pos + 30) + word(pos + 32);
     }
     require(pos == end);
+}
+
+template<class Accept>
+void read(std::string_view zip, Accept accept) {
+    read(zip, accept, [](std::string_view, unsigned) {});
 }
 
 }  // namespace kr::gerber_zip

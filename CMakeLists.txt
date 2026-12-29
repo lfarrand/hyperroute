@@ -48,6 +48,7 @@ add_library(kr_core STATIC
   src/altium_writer.cpp
   src/gerber_netlist_cert.cpp
   src/easyeda_reader.cpp
+  src/easyeda_pro_reader.cpp
   src/gerber_reader.cpp
   src/aperture_check.cpp
   src/gerber_view.cpp
@@ -853,6 +854,8 @@ if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   kr_link_core(fuzz_allegro_reader_compile)
   add_library(fuzz_gerber_reader_compile OBJECT fuzz/fuzz_gerber_reader.cpp)
   kr_link_core(fuzz_gerber_reader_compile)
+  add_library(fuzz_easyeda_pro_compile OBJECT fuzz/fuzz_easyeda_pro.cpp)
+  kr_link_core(fuzz_easyeda_pro_compile)
 endif()
 
 if(KR_BUILD_TESTS)

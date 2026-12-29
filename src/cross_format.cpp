@@ -19,6 +19,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/eagle_reader.hpp"
 #include "kr/easyeda_reader.hpp"
+#include "kr/easyeda_pro_reader.hpp"
 #include "kr/exact_geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
@@ -1444,6 +1445,40 @@ static LoadedCrossFormatBoard load_cross_format(const fs::path& path, const Cros
             facts.expected_losses.push_back({"operating_power", "Raw Gerber artwork carries no per-part operating dissipation"});
             facts.expected_losses.push_back({"rules", "Raw Gerber artwork carries no routing clearance or width rules"});
         }
+    } else if (kind == BoardFormatKind::EasyEdaPro) {
+        auto input = read_easyeda_pro_input(primary_bytes, path.filename().string(), opts.budget);
+        const auto& records = std::get<EasyEdaProBoard>(input.records);
+        loaded.board = std::move(input.board);
+        facts.format_key = board_format_name(kind);
+        facts.revision = loaded.board.input->source.scope;
+        facts.file_hashes[path.filename().string()] = loaded.board.input->source.sha256;
+        for (const auto& part : records.components) {
+            CanonicalComponentFact component;
+            component.ref = part.designator;
+            component.source_id = part.id;
+            component.pos_um = part.placement.offset;
+            component.mirrored = part.placement.mirror_x;
+            component.power_source = "absent";
+            facts.components.push_back(std::move(component));
+        }
+        // The common inspection report computes all pairs of same-layer pads.
+        InputBudget pairs = opts.budget;
+        pairs.expand(records.pads.size(), records.pads.size() * loaded.board.layers.size());
+        populate_board_facts_common(loaded.board, facts);
+        for (std::size_t i = 0; i < records.pads.size(); ++i) {
+            const auto& pad = records.pads[i];
+            facts.pads[i].source_id = pad.id;
+            facts.pads[i].drill_um = pad.drill_um;
+            facts.pads[i].plated = pad.plated;
+            facts.pads[i].mirrored = pad.mirrored;
+        }
+        for (const auto& entry : records.audit) {
+            if (entry.fidelity == ProFidelity::Exact) continue;
+            const auto category = entry.fidelity == ProFidelity::Unsupported ? "unsupported" :
+                                  entry.fidelity == ProFidelity::Approximated ? "approximated" : "preserved_uneditable";
+            facts.expected_losses.push_back({category, entry.type + " " + entry.id + " " + entry.detail});
+        }
+        facts.expected_losses.push_back({"rules", "Routing rules are absent or unverified"});
     } else if (kind == BoardFormatKind::EasyEdaStandard) {
         facts.format_key = "easyeda_std";
         EasyEdaInput ei = read_easyeda_input(primary_bytes, path.filename().string(), opts.budget);

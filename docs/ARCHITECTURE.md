@@ -23,6 +23,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
 | `gerber_drill.hpp` | Item 595. Check file and tool plating and layer spans in both drill readers. |
 | `gerber_netlist_cert.cpp`, `gerber_netlist_cert.hpp` | Items 506 and 595. Read metric plots and drill files in integer nm. Compare the two copper bounds with the schematic pins. Give contact points and separating planes for an independent check. |
+| `easyeda_pro_reader.cpp`, `easyeda_pro_reader.hpp` | Item 618. Offline V2 archive and V3 log inspection, revision selection, footprint placement and per-record loss audit through `BoardInput`. |
 | `easyeda_reader.cpp`, `easyeda_reader.hpp` | Item 493. Clean-room offline reader for EasyEDA Standard PCB JSON documents (`docType` `"3"`). Identifies the document type before conversion, rejects EasyEDA Pro archives/JSON and schematic documents, resolves local embedded `LIB` packages, 10-mil coordinate scale, layers, slotted pads, tracks, arcs, vias, pours and plane cutouts without network access, reports unknown shapes, unresolved remote library parts and missing rules, and enforces inspection-only mode until the common Item 164 contract confirms routing eligibility. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, preserved drill cut boundaries (`G85` and `M15`..`M16`/`M17`, item 399), attribute conflict detection, and Item 164 eligibility checks. |
 | `fab_price_tier.cpp`, `fab_price_tier.hpp` | Item 271. Read-only native board audit of dated process tiers, with each limiting feature and the change count per threshold. |
@@ -1875,6 +1876,29 @@ files (`head.docType == "3"`) with zero network access.
   missing or unsupported design rules (`DRCRULE`) are recorded explicitly and block routing and
   `.ses` export (`ses.inspection_only` / `ses.unsupported_constraint`) while permitting inspection
   until the common Item 164 contract confirms routing eligibility.
+
+## EasyEDA Pro reader (item 618)
+
+`read_easyeda_pro_input` reads bytes in memory. The public [V2 specification](https://github.com/easyeda/easyeda-file-format-v2)
+and [V3 specification](https://github.com/easyeda/easyeda-file-format) define the two record layouts.
+The tests use synthetic projects. No project reference opens a file or a network connection.
+
+- A V2 `.epro` ZIP holds positional arrays in PCB and footprint documents with format version 1.6.
+  A V3 `.epro2` ZIP contains document logs. A standalone log can also be read from an
+  `.eprj2` or `.eprj3` file. The native SQLite database requires a log export.
+  The reader requires one live PCB and rejects later timestamped headers because the
+  coordinate scale and conflict rules differ.
+- The ZIP reader checks paths, sizes and checksums before it returns bytes. Limits are 16 MiB
+  per archive, 256 members, 8 MiB per member and 32 MiB after decompression. The project
+  allows 100,000 rows of up to 256 KiB each. The caller can set a lower input budget.
+- For each V3 document, record type and ID, the highest ticket wins. On a tie, the smaller
+  client ID wins. Apply record and document deletions after revision selection.
+- Coordinates use 254 micrometres per unit. The display unit does not change this scale.
+  The reader places local footprint pads, mirrors back parts, maps pad nets, keeps slotted
+  holes and converts arc tracks to chords. A pour boundary is separate from its fill.
+- `EasyEdaProBoard::audit` identifies exact, approximated, preserved but uneditable and
+  unsupported records. All current imports permit inspection only. Rule data is retained
+  without assuming its scope, defaults or precedence. A missing rule never enables routing.
 
 ## Local Gerber view (item 411)
 

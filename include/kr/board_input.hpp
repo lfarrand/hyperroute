@@ -10,6 +10,7 @@
 
 #include "kr/altium_reader.hpp"
 #include "kr/board.hpp"
+#include "kr/easyeda_pro_records.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/sexpr.hpp"
 
@@ -28,7 +29,7 @@ struct InputPad {
 // supplies analysis geometry in its own frame. It is not a DSN routing board.
 struct BoardInput {
     Board board;
-    std::variant<SNode, KiCadPcb, AltiumBoard> records;
+    std::variant<SNode, KiCadPcb, AltiumBoard, EasyEdaProBoard> records;
     std::vector<InputPad> reference_pads() const;
 };
 
@@ -42,6 +43,7 @@ enum class BoardFormatKind {
     GerberJob,
     EagleXml,
     EasyEdaStandard,
+    EasyEdaPro,
 };
 
 const char* board_format_name(BoardFormatKind kind);
