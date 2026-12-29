@@ -61,6 +61,8 @@ public:
     SchematicEditor(std::string root, Files files, std::string project_settings = {});
     const Files& files() const { return files_; }
     std::uint64_t revision() const { return revision_; }
+    // Save As keeps the edit history and the UUID paths of every instance.
+    void rename_root(const std::string& name);
 
     // Show all the instances to the operator. Pass the preview back only after confirmation.
     SheetImpact preview(const std::string& file) const;

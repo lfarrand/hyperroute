@@ -1766,7 +1766,11 @@ std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view 
         s.description = "Inductor";
         s.hide_pin_numbers = true;
         s.pin_names_offset_mm = 0.0;
-        s.rectangles.push_back({-1.016, -2.54, 1.016, 2.54, 0.254, "none"});
+        for (int turn = 0; turn < 4; ++turn) {
+            const double y = 2.54 - turn * 1.27;
+            s.polylines.push_back({{{0, y}, {0.45, y - 0.186}, {0.635, y - 0.635},
+                                    {0.45, y - 1.084}, {0, y - 1.27}}});
+        }
         s.pins.push_back({"1", "", "passive", "line", 0.0, 3.81, 270.0, 1.27, false, 1});
         s.pins.push_back({"2", "", "passive", "line", 0.0, -3.81, 90.0, 1.27, false, 1});
         return s;

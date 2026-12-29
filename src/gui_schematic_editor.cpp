@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_schematic_editor.hpp"
 
-#include "kr/checkpoint.hpp"
+#include "file_set.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -41,6 +41,11 @@ std::string property(const Node& n, std::string_view key) {
 Point xy(const Node& n) { return {n.number_at(1), n.number_at(2)}; }
 double length(Point p) { return std::hypot(p.x, p.y); }
 bool same(Point a, Point b) { return length(a - b) < 1e-6; }
+
+bool same_path(std::string_view a, std::string_view b) {
+    auto lower = [](char c) { return c >= 'A' && c <= 'F' ? c - 'A' + 'a' : static_cast<int>(c); };
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [&](char x, char y) { return lower(x) == lower(y); });
+}
 
 Point project(Point p, Point a, Point b) {
     const auto d = b - a, v = p - a;
@@ -111,6 +116,7 @@ void GuiSchematicEditor::new_schematic() {
     spec.root_sheet.file_name = "Untitled.kicad_sch";
     const auto blank = generate_schematic_project(spec).front();
     path_.clear();
+    label = "NET1";
     root_ = blank.relative_path;
     saved_ = {{root_, blank.content}};
     doc_.emplace(root_, saved_);
@@ -124,17 +130,17 @@ void GuiSchematicEditor::open(const fs::path& path) {
     const auto full = fs::absolute(path).lexically_normal();
     const auto root = full.filename().string();
     SchematicEditor::Files files;
-    auto load = [&](auto&& self, const fs::path& file) -> void {
+    auto load = [&](auto&& self, const fs::path& file, int depth) -> void {
         const auto name = file.generic_string();
         if (files.contains(name)) return;
         if (file.has_root_path() || file.empty() || *file.begin() == ".." ||
-            file.extension() != ".kicad_sch" || files.size() >= 4096)
+            file.extension() != ".kicad_sch" || files.size() >= 4096 || depth >= 64)
             throw std::invalid_argument("Invalid schematic path: " + name);
         const auto parsed = parse_kicad_sexpr(files[name] = read_sheet(full.parent_path() / file));
         for (const auto* child : parsed.find_all("sheet"))
-            self(self, (file.parent_path() / property(*child, "Sheetfile")).lexically_normal());
+            self(self, (file.parent_path() / property(*child, "Sheetfile")).lexically_normal(), depth + 1);
     };
-    load(load, full.filename());
+    load(load, full.filename(), 0);
     const auto settings = fs::path(full).replace_extension(".kicad_pro");
     GuiSchematicEditor next;
     next.doc_.emplace(root, files, fs::exists(settings) ? read_sheet(settings) : "");
@@ -153,36 +159,47 @@ void GuiSchematicEditor::save() {
 }
 
 void GuiSchematicEditor::save_as(const fs::path& path) {
+    if (pending_) throw std::logic_error("Sheet confirmation pending.");
     if (path.extension() != ".kicad_sch") throw std::invalid_argument("Save as a .kicad_sch file.");
     const auto full = fs::absolute(path).lexically_normal();
+    const auto name_on_disk = full.filename().string();
+    std::optional<SchematicEditor> renamed;
+    if (name_on_disk != root_) {
+        renamed = *doc_;
+        renamed->rename_root(name_on_disk);
+    }
     const auto& files = doc_->files();
-    std::vector<std::pair<fs::path, const std::string*>> writes;
+    std::vector<detail::FileUpdate> writes;
     for (const auto& [name, bytes] : files) {
         const auto target = name == root_ ? full : full.parent_path() / name;
         if (name != root_ && (target == full || (fs::exists(full) && fs::exists(target) &&
                                                 fs::equivalent(target, full))))
             throw std::invalid_argument("The root would overwrite a child sheet.");
         const auto original = name == root_ ? path_ : path_.parent_path() / name;
+        detail::FileUpdate update(target);
         if (!path_.empty() && target == original) {
-            if (bytes == saved_.at(name)) continue;
-            if (read_sheet(target) != saved_.at(name))
+            if (update.original != saved_.at(name))
                 throw std::runtime_error("File changed on disk. Reload or save elsewhere: " + name);
-        } else if (name != root_ && fs::exists(target)) {
-            if (read_sheet(target) == bytes) continue;
+        } else if (name != root_ && update.original && update.original != bytes) {
             throw std::runtime_error("Refusing to overwrite another project's sheet: " + name);
         }
-        if (name == root_) writes.emplace_back(target, &bytes);
-        else writes.emplace(writes.begin(), target, &bytes);
+        if (update.original == bytes) continue;
+        update.candidate = &bytes;
+        writes.push_back(std::move(update));
     }
-    // Check every destination first. Publish children before the root, each by atomic replacement.
-    for (const auto& [target, bytes] : writes) fs::create_directories(target.parent_path());
-    for (const auto& [target, bytes] : writes) {
-        std::string error;
-        if (!write_file_atomic(target, *bytes, &error)) throw std::runtime_error(error);
-    }
+    // Stage the whole set and retain backups until the last sheet has been replaced.
+    for (const auto& update : writes) fs::create_directories(update.path.parent_path());
+    detail::publish_files(writes, {});
     path_ = full;
-    saved_ = files;
-    dirty_ = false;
+    if (renamed) {
+        doc_ = std::move(renamed);
+        root_ = name_on_disk;
+        saved_ = doc_->files();
+        refresh();
+    } else {
+        saved_ = doc_->files();
+        dirty_ = false;
+    }
 }
 
 const ExtractedSchematicNetlist& GuiSchematicEditor::netlist() const {
@@ -206,7 +223,7 @@ void GuiSchematicEditor::jump(std::size_t marker) {
     const auto m = doc_->select(marker);
     const auto& sheets = viewer_.sheets();
     for (std::size_t i = 0; i < sheets.size(); ++i) {
-        if (sheets[i].path != m.sheet.uuid_path) continue;
+        if (!same_path(sheets[i].path, m.sheet.uuid_path)) continue;
         visit(i);
         sheet().camera = {{m.x_mm, m.y_mm}, 24};
         return;
@@ -282,7 +299,7 @@ void GuiSchematicEditor::index_objects() {
                 if (const auto* inst = n.find("instances"))
                     for (const auto* project : inst->find_all("project"))
                         for (const auto* path : project->find_all("path"))
-                            if (path->atom_at(1) == sheet().path) o.reference = field(*path, "reference");
+                            if (same_path(path->atom_at(1), sheet().path)) o.reference = field(*path, "reference");
                 o.value = property(n, "Value");
                 o.footprint = property(n, "Footprint");
                 o.datasheet = property(n, "Datasheet");
@@ -386,7 +403,7 @@ SchematicSymbol GuiSchematicEditor::symbol(Point p) const {
     const auto impact = doc_->preview(file());
     for (const auto& instance : impact.instances) {
         while (references_.contains(ref)) ref = next_name(ref);
-        if (instance.uuid_path == viewer_.current().path) s.reference = ref;
+        if (same_path(instance.uuid_path, viewer_.current().path)) s.reference = ref;
         if (impact.instances.size() > 1) s.instance_references.emplace(instance.uuid_path, ref);
         ref = next_name(ref);
     }
@@ -433,12 +450,11 @@ GuiSchematicEditor::Snap GuiSchematicEditor::snap_target(Point p, double radius)
     if (result.contact == Contact::Grid) {
         for (const auto& o : objects_) {
             if (!o.segment()) continue;
-            const auto q = project(grid, o.a, o.b);
-            if (length(project(p, o.a, o.b) - p) <= radius && length(q - p) <= grid_ + radius) {
-                const bool bus = o.kind == Kind::Bus;
-                consider(project(p, o.a, o.b), bus ? Contact::Bus : Contact::Wire, bus ? "Bus" : "Wire");
-                if (same(project(p, o.a, o.b), result.at)) result.at = q;
-            }
+            const auto d = length(project(p, o.a, o.b) - p);
+            if (d > radius || (result.contact != Contact::Grid && d >= best)) continue;
+            best = d;
+            const bool bus = o.kind == Kind::Bus;
+            result = {project(grid, o.a, o.b), bus ? Contact::Bus : Contact::Wire, bus ? "Bus" : "Wire"};
         }
     }
     return result;
@@ -513,19 +529,35 @@ void GuiSchematicEditor::click(Point p, double radius) {
 const Object* GuiSchematicEditor::hit(Point p, double radius) const {
     const Object* result = nullptr;
     double best = radius;
+    const auto& current = viewer_.current();
+    // Resolve strokes once per pointer position, even on sheets with thousands of pins.
+    std::map<std::string_view, double> body_distance;
+    for (const auto& stroke : current.strokes) {
+        if (stroke.ink != schematic::Ink::Symbol || stroke.points.empty()) continue;
+        const auto id = std::string_view(stroke.id).substr(0, stroke.id.find('/'));
+        double distance = std::abs(length(p - stroke.points.front()) - stroke.radius);
+        for (std::size_t i = 1; i < stroke.points.size(); ++i)
+            distance = std::min(distance, length(p - project(p, stroke.points[i - 1], stroke.points[i])));
+        if (distance > radius) continue;
+        const auto it = body_distance.try_emplace(id, distance).first;
+        it->second = std::min(it->second, distance);
+    }
     for (const auto& o : objects_) {
         double d = length(p - o.a);
         if (o.segment()) d = length(p - project(p, o.a, o.b));
         if (o.kind == Kind::Symbol) {
             d = std::max(0.0, d - 1.27);
-            for (const auto& pin : viewer_.current().pins)
-                if (pin.symbol_id == o.id) d = std::min(d, length(p - project(p, pin.contact, pin.body)));
+            if (const auto it = body_distance.find(o.id); it != body_distance.end()) d = std::min(d, it->second);
         } else if (o.kind == Kind::Label) {
             const double span = static_cast<double>(o.value.size()) * 0.85;
             const double rad = o.angle * (3.141592653589793 / 180);
             d = std::max(0.0, length(p - project(p, o.a, o.a + Point{std::cos(rad), -std::sin(rad)} * span)) - 0.7);
         }
-        if (d < best || (d == best && (!result || !o.segment()))) {
+        // A label's text can cross a symbol body. Prefer the nearest anchor for
+        // overlapping hits, with point objects ahead of segments at a contact.
+        const bool closer = !result || (result->segment() && !o.segment()) ||
+                            (result->segment() == o.segment() && length(p - o.a) < length(p - result->a));
+        if (d < best || (d == best && closer)) {
             best = d;
             result = &o;
         }

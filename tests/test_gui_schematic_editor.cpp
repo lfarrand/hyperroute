@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_schematic_editor.hpp"
+#include "test_environment.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <fstream>
 #include <random>
 
@@ -119,6 +119,37 @@ TEST_CASE_METHOD(Workspace, "Schematic palette creates named, rotated and mirror
     CHECK_FALSE(e.document().preview_undo());
 }
 
+TEST_CASE_METHOD(Workspace, "Transformed pin contacts and extracted nets agree", "[gui_schematic_editor]") {
+    e.choose("Device:R");
+    e.rotate();
+    e.mirror('y');
+    e.click({25.4, 25.4});
+    e.activate(Tool::Label);
+    e.label = "NODE1";
+    e.click({29.21, 25.4});
+    e.click({21.59, 25.4});
+    e.save_as(file);
+    e.open(file);
+    REQUIRE(e.netlist().components.size() == 1);
+    const auto& pins = e.netlist().components[0].pins;
+    REQUIRE(pins.size() == 2);
+    CHECK(pins[0].net_name == "/NODE1");
+    CHECK(pins[1].net_name == "/NODE2");
+    e.activate(Tool::Select);
+    e.click({25.4, 25.4});
+    REQUIRE(e.selected());
+    REQUIRE(e.selected()->kind == Kind::Symbol);
+    e.mirror('x');
+    REQUIRE(e.selected());
+    CHECK(e.selected()->mirror.empty());
+    CHECK(e.selected()->angle == 270);
+    e.set_grid(0.635);
+    CHECK(std::abs(e.snap_target({10.9, 10.9}).at.x - 10.795) < 1e-6);
+    e.set_grid(0.254);
+    CHECK(std::abs(e.snap_target({10.9, 10.9}).at.x - 10.922) < 1e-6);
+    REQUIRE_THROWS(e.set_grid(0));
+}
+
 TEST_CASE_METHOD(Workspace, "Snaps, corner posture and T connections use one gesture", "[gui_schematic_editor]") {
     place("Device:R", {50.8, 50.8});
     e.set_grid(2.54);
@@ -168,6 +199,13 @@ TEST_CASE_METHOD(Workspace, "Snaps, corner posture and T connections use one ges
     e.edit(bus);
     CHECK(e.selected()->width == 0.4);
     history();
+    e.click({15.24, 10.16});
+    e.rotate();
+    e.mirror('x');
+    REQUIRE(e.selected());
+    CHECK(e.selected()->b.y > e.selected()->a.y);
+    e.erase();
+    history();
 }
 
 TEST_CASE_METHOD(Workspace, "Label orientation, scope and markers are editable", "[gui_schematic_editor]") {
@@ -214,6 +252,8 @@ TEST_CASE_METHOD(Workspace, "Save and reopen preserve every connected component 
     REQUIRE_THROWS(e.save());
     e.save_as(file);
     CHECK_FALSE(e.dirty());
+    CHECK(e.document().files().contains("audio.kicad_sch"));
+    CHECK(e.viewer().current().file == "audio.kicad_sch");
     e.undo();
     CHECK(e.dirty());
     e.redo();
@@ -231,6 +271,18 @@ TEST_CASE_METHOD(Workspace, "Save and reopen preserve every connected component 
     };
     check(e.netlist());
     check(extract_schematic_netlist_file(file.string()));
+    const auto board = dir / "audio.kicad_pcb";
+    const std::string pcb = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+        (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+        (setup (pad_to_mask_clearance 0))
+        (gr_rect (start 0 0) (end 60 40) (stroke (width 0.1) (type solid))
+            (fill no) (layer "Edge.Cuts") (uuid "10000000-0000-4000-8000-000000000001"))))";
+    std::ofstream(board, std::ios::binary) << pcb;
+    const auto preview = e.preview_sync();
+    REQUIRE(preview);
+    CHECK(preview->added_footprints.size() == 3);
+    CHECK(preview->added_nets.size() == 2);
+    CHECK(fs::file_size(board) == pcb.size());
     REQUIRE_THROWS(e.open(dir / "missing.kicad_sch"));
     place("Device:R", {76.2, 76.2});
     e.save();
@@ -277,6 +329,13 @@ TEST_CASE_METHOD(Workspace, "Reused sheet edits and history require explicit con
     e.save();
     e.open(file);
     CHECK(e.viewer().sheets().at(2).pins.at(0).reference == "R2");
+    place("Device:C", {50.8, 25.4});
+    std::ofstream(dir / "child.kicad_sch", std::ios::app) << "\n";
+    REQUIRE_THROWS(e.save());
+    CHECK(e.dirty());
+    Editor other;
+    other.open(file);
+    CHECK(other.objects().empty());
 }
 
 TEST_CASE_METHOD(Workspace, "A library alias keeps its graphics after closing the source library", "[gui_schematic_editor]") {
@@ -297,7 +356,7 @@ TEST_CASE_METHOD(Workspace, "A library alias keeps its graphics after closing th
 }
 
 TEST_CASE_METHOD(Workspace, "KiCad ERC locates an error then clears after wiring", "[gui_schematic_editor][live420]") {
-    if (!std::getenv("KR_ITEM420_LIVE_DIR")) SKIP("Set KR_ITEM420_LIVE_DIR for live ERC.");
+    if (!krtest::environment("KR_ITEM420_LIVE_DIR")) SKIP("Set KR_ITEM420_LIVE_DIR for live ERC.");
     place("Device:R", {50.8, 50.8});
     e.run_erc();
     REQUIRE_FALSE(e.document().markers().empty());
