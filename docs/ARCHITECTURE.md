@@ -277,6 +277,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `mimo_coexistence` | Item 718. `include/kr/mimo_coexistence.hpp` and `src/mimo_coexistence.cpp` analyse two to four ports in one solved hardware state per frequency. `MimoAnalyzer` uses the multiport S matrix for directional isolation and sampled TARC. ECC and MEG require coherent embedded complex fields on a common spherical grid and an explicit angular and polarisation model. Scalar intensity alone leaves them unresolved. Spacing, polarisation axes, keepouts and return paths are layout screens. `CoexistenceAuditor` checks simultaneous carriers, wideband noise, harmonics and two-tone IM3 at the receiver input. Both write JSON and offline HTML. The budgets need separate receiver tests to confirm desensitisation. See `tests/test_mimo_coexistence.cpp`. |
 | `fdtd_matching` | `include/kr/fdtd_matching.hpp` and `src/fdtd_matching.cpp` (item 544) rank matching parts with paired solves and check the parallel RC reflection bound. |
 | `rf_matching_synth` | `include/kr/rf_matching_synth.hpp` and `src/rf_matching_synth.cpp` transfer VNA measurements to the antenna plane and select a lumped network (item 712). `tests/test_rf_matching_synth.cpp` checks the recovered loads, power balance, stocked parts, tolerances and patch. |
+| `antenna_coopt` | `include/kr/antenna_coopt.hpp` and `src/antenna_coopt.cpp` search radiator dimensions and matching populations on one fixed host. See [multi-band and pulse screening](#multi-band-and-pulse-screening-item-715) and `tests/test_antenna_coopt.cpp`. |
 | `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
 | `zone_void_audit` | `include/kr/zone_void_audit.hpp` and `src/zone_void_audit.cpp` (item 601) measure missing and excess void area for each signal object on a verified reference layer. |
@@ -1563,6 +1564,52 @@ efficiency only if every source has a bound and the intervals formed by summing
 the absolute efficiency bounds are disjoint. `tests/test_antenna_detuning.cpp`
 uses synthetic captures. Physical validation still needs repeated calibrated
 one-port and chamber measurements on the same registered assembly.
+
+## Multi-band and pulse screening (item 715)
+
+Call `MultiBandUwbCoOptimizer::optimize` with a `CooptRequest`. Each band has its own
+upper limit on 20 log10 of the reflection magnitude, realized efficiency floor,
+optional directional gain floor and optional transmit and receive pair. Repeat a
+window to constrain another angle. Each grid includes both edges and at least
+128 intervals, each at most 1 MHz wide. The record lists the failing frequencies
+and the worst sampled margins. Gaps between windows and between bins remain untested.
+
+The search tries the permitted series and shunt populations at the start and at
+deterministic Latin hypercube points. Bounded Powell passes refine six dimensions
+and revisit the population choice. One solve covers all bands for one geometry,
+population and process point. Compare nominal and every combination of active
+etch, permittivity and individual part limits. Rank complete, feasible designs
+first, then maximize the least slack across all masks and corners. Use 10 dB,
+100 ps and unit fractions as scales. Ties prefer fewer parts, then the four RF
+objectives and finally earlier trials. The Pareto indices include complete
+infeasible tradeoffs. Inspect each candidate's pass flag. Its `limiting_corners`
+entries point to the solve with the least slack in each band. The solve records
+give the individual margins in dB, ps and fractions.
+
+The budget includes failed solves. Reserve enough to replay the frozen selection
+at half the frequency interval and cell pitch for all corners and a separate
+holdout state. Only the overall report includes these vetoes. The built-in
+`analytical_surrogate` snaps current paths to the cell pitch, couples two
+quarter-wave resonators to a feed and adds a broad slot mode. A finite-Q
+matching model accounts for skin loss and self-resonance. Radiation loss,
+angular response and a matched receive probe are estimates. Its holdout uses an
+interior etch and dielectric offset. It cannot simulate a changed enclosure.
+
+A caller can supply populated, calibrated FDTD or Touchstone sweeps through
+`CooptSolve`. The caller owns calibration, host identity, the independent
+assembly and the radiation evidence. Return the matching trial, calibration ID,
+and exact ordered bins. Only complete records receive `full_wave_calibrated`.
+A one-port file alone lacks radiated power and pair transfer. Missing, invalid
+or unconverged bins fail the mask. A transfer null suppresses phase and pulse
+metrics for that window. Neither tier establishes full-wave signoff.
+
+Remove reference propagation from complex S21 before summing adjacent phase
+increments. Excess delay must be less than half the reciprocal frequency step
+in magnitude. Report the mean excess delay and peak absolute deviation from
+that mean. Band-limit the Gaussian derivative to the window with its spectral
+peak at midband. The inverse transform of its power spectrum times S21 gives
+the real pulse cross-correlation after restoring the carrier. Fidelity is the
+peak absolute value over sampled lags divided by both pulse norms.
 
 ## Local 3D EM cutouts (item 558)
 

@@ -74,6 +74,7 @@ add_library(kr_core STATIC
   src/mimo_coexistence.cpp
   src/fdtd_matching.cpp
   src/rf_matching_synth.cpp
+  src/antenna_coopt.cpp
   src/fdtd_checkpoint.cpp
   src/fdtd_multiport_tdr.cpp
   src/fdtd_discontinuity_extract.cpp
@@ -1147,6 +1148,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_property(SOURCE tests/test_fiber_weave.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_antenna_coopt.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
