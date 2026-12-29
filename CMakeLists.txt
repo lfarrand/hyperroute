@@ -1028,6 +1028,13 @@ endif()
 
 if(KR_BUILD_TESTS)
   enable_testing()
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME python_datasheet_extractor COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_datasheet_extractor.py")
+    set_tests_properties(python_datasheet_extractor PROPERTIES
+      ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 120)
+  endif()
   if(KR_GPU2_SCREEN)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME gpu2_scores COMMAND kr_gpu2_screen --scores)
