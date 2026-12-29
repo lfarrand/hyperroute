@@ -1195,6 +1195,9 @@ class Session {
 } // namespace
 
 int main(int argc, char** argv) {
+    constexpr auto usage = "Usage: hyperroute-ai-worker [--sandbox|--sandbox=off] [--fixture-mode]\n"
+                           "Send one JSON request per line on stdin. Replies are JSON lines on stdout.\n"
+                           "Example: {\"protocol_version\":1,\"id\":\"1\",\"op\":\"probe_capabilities\"}\n";
     bool fixture = false, sandbox = true;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg = argv[i];
@@ -1204,8 +1207,13 @@ int main(int argc, char** argv) {
             sandbox = true;
         else if (arg == "--sandbox=off")
             sandbox = false;
-        else
+        else if (arg == "-h" || arg == "--help") {
+            std::cout << usage;
+            return 0;
+        } else {
+            std::cerr << usage;
             return 2;
+        }
     }
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
@@ -1225,11 +1233,13 @@ int main(int argc, char** argv) {
             else
                 overflow = true;
         }
-        if (!std::cin) break;
+        if (std::cin.bad()) return 1;
+        if (!std::cin && line.empty()) break;
         Request r;
+        bool unknown_operation = false;
         try {
             require(!overflow, "frame_too_large");
-            r = decode_request(line);
+            r = decode_request(line, &r.id, &unknown_operation);
             if (!session.dispatch(r)) break;
         } catch (const Failure& f) {
             auto out = reply(r, Event::error);
@@ -1237,7 +1247,7 @@ int main(int argc, char** argv) {
             emit(out);
         } catch (const std::exception&) {
             auto out = reply(r, Event::error);
-            out.error = "invalid_request";
+            out.error = unknown_operation ? "unknown_operation" : "invalid_request";
             emit(out);
         }
     }

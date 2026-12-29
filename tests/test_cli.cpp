@@ -294,6 +294,7 @@ TEST_CASE("cli: the suggestion catalog matches every parsed option", "[cli][name
 
 TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion", "[cli]") {
     for (const auto& [option, hint] : std::vector<std::pair<std::string, std::string>>{
+             {"--audit", " Did you mean '--audit-board'?"},
              {"--prefligth", " Did you mean '--preflight'?"},
              {"--dc-caess", " Did you mean '--dc-cases'?"},
              {"--threds", " Did you mean '--threads'?"},
@@ -318,6 +319,7 @@ TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion
 }
 
 TEST_CASE("cli: missing values name the offending option", "[cli]") {
+    CHECK_THAT(cli({"--pcb-in"}).err, ContainsSubstring(".kicad_pcb or .hr"));
     for (const std::string flag : {"--input", "--output", "--report"}) {
         const auto result = cli({flag, "--output", "board.ses"});
         CHECK(result.code == kExitUsage);

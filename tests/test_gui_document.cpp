@@ -70,6 +70,20 @@ void deny_link(const fs::path&, const fs::path&, std::error_code& ec) {
     ec = std::make_error_code(std::errc::permission_denied);
 }
 
+TEST_CASE_METHOD(BoardFiles, "Local board diagnostics preserve Unicode filenames", "[gui_document]") {
+    const auto path = directory / u8"\u96fb\u8def.kicad_pcb";
+    doc.open(board);
+    doc.save_as(path);
+    doc.open(path);
+    const auto missing = directory / u8"\u96fb\u8def_missing.kicad_pcb";
+    try {
+        doc.open(missing);
+        FAIL("Missing board should fail");
+    } catch (const std::runtime_error& e) {
+        CHECK(std::string(e.what()).find("\xe9\x9b\xbb\xe8\xb7\xaf") != std::string::npos);
+    }
+}
+
 TEST_CASE_METHOD(BoardFiles, "Save and Save As work without hard links", "[gui_document][gui_model][item415]") {
     write_bytes(project, "{}");
     write_bytes(rules, "(version 1)");

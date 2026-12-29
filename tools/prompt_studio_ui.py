@@ -97,6 +97,7 @@ class StudioServer(ThreadingHTTPServer):
         self.token = secrets.token_urlsafe(32)
         self.jobs = {}
         self.previews = {}
+        self.schematics = {}
         self.current = self.running = None
         self.lock = threading.Lock()
         self.worker = ThreadPoolExecutor(max_workers=1)
@@ -122,6 +123,9 @@ class StudioServer(ThreadingHTTPServer):
             if job["board"]:
                 try:
                     self.previews[job_id] = render_board_svg(self.controller.board_text())
+                    sheet = self.controller.schematic_text()
+                    if sheet is not None:
+                        self.schematics[job_id] = sheet
                 except Exception as exc:
                     # The revision is already committed. Rendering must not desynchronise undo.
                     job["warnings"].append(f"Preview unavailable: {exc}")
@@ -131,6 +135,7 @@ class StudioServer(ThreadingHTTPServer):
         with self.lock:
             job["stage"] = self.jobs[job_id]["stage"]
             job["preview"] = job_id in self.previews
+            job["schematic"] = job_id in self.schematics
             self.jobs[job_id] = job
             if "folder" in job:
                 self.current = job_id
@@ -138,6 +143,8 @@ class StudioServer(ThreadingHTTPServer):
 
     def action(self, path, data):
         with self.lock:
+            if path == "/api/stop":
+                return 200, {"stopped": True}
             if self.running:
                 return 409, {"error": "Generation in progress."}
             if "id" in data and data["id"] != self.current:
@@ -162,8 +169,6 @@ class StudioServer(ThreadingHTTPServer):
             if path in ("/api/open", "/api/folder"):
                 target = self.controller.open_generated_project(folder=path == "/api/folder")
                 return 200, {"path": str(target)}
-            if path == "/api/stop":
-                return 200, {"stopped": True}
             return 404, {"error": "Unknown action."}
 
 
@@ -200,6 +205,8 @@ class _Handler(BaseHTTPRequestHandler):
         server = self.server
         if not self._local():
             return self._reply(403, {"error": "Local session only."})
+        if self.path == "/favicon.ico":
+            return self._reply(200, _MARK, "image/svg+xml")
         if self.path == "/":
             return self._reply(200, studio_html(server.token), "text/html")
         if self.path == "/api/templates":
@@ -216,6 +223,9 @@ class _Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/api/preview/([0-9a-f]{32})/board\.svg", self.path)
         if match and match[1] in server.previews:
             return self._reply(200, server.previews[match[1]], "image/svg+xml")
+        match = re.fullmatch(r"/api/preview/([0-9a-f]{32})/design\.kicad_sch", self.path)
+        if match and match[1] in server.schematics:
+            return self._reply(200, server.schematics[match[1]], "application/octet-stream")
         self._reply(404, {"error": "Unknown job or preview."})
 
     def do_POST(self):
@@ -223,9 +233,15 @@ class _Handler(BaseHTTPRequestHandler):
             return self._reply(403, {"error": "Invalid studio session."})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 65536 or self.headers.get_content_type() != "application/json":
+            if size <= 0 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected up to 64 KiB of JSON.")
-            data = json.loads(self.rfile.read(size).decode("utf-8"))
+            # Read one byte past the limit at most. Closing with unread data
+            # can reset a Windows connection before the client sees the 400.
+            limit = 64 * 1024
+            body = self.rfile.read(min(size, limit + 1))
+            if size > limit or len(body) != size:
+                raise ValueError("Expected up to 64 KiB of JSON.")
+            data = json.loads(body.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("Expected a JSON object.")
             status, result = self.server.action(self.path, data)
@@ -261,6 +277,12 @@ def main(argv=None):
             pass
 
 
+_MARK = """<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="10 10 80 80" role="img">
+<title>HyperRoute</title>
+<path fill="#43E6DC" fill-rule="evenodd" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+<path fill="#FFAB48" fill-rule="evenodd" transform="rotate(180 50 50)" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+</svg>"""
+
 _PAGE = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -268,12 +290,22 @@ _PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="@TOKEN@">
 <title>Describe Your Board · HyperRoute</title>
+<link rel="icon" href="/favicon.ico" type="image/svg+xml">
 <style>
 :root{color-scheme:light dark;--bg:#f2f5f6;--paper:white;--ink:#142c35;--muted:#506770;
  --edge:#d5dfe1;--accent:#006d60;--soft:#def3ec;--pass:#116640;--warn:#884900;--fail:#ad293c}
-@media(prefers-color-scheme:dark){
- :root{--bg:#0e191e;--paper:#15262e;--ink:#eef7fa;--muted:#acc2ca;--edge:#364d57;
- --accent:#7fdfc8;--soft:#1b413f;--pass:#92ebae;--warn:#ffca7f;--fail:#ff99a5}}
+html[data-theme=dark]{color-scheme:dark;--bg:#0e191e;--paper:#15262e;--ink:#eef7fa;--muted:#acc2ca;
+ --edge:#364d57;--accent:#7fdfc8;--soft:#1b413f;--pass:#92ebae;--warn:#ffca7f;--fail:#ff99a5}
+html[data-theme=light]{color-scheme:light}
+#prompt,#edit{border-color:#657782}
+html[data-theme=dark] :is(#prompt,#edit){border-color:#92acb9}
+#preview.retained{opacity:.55}
+#schematic{color:var(--accent)}
+@media(max-width:600px){
+ #bom table,#bom tbody,#bom tr,#bom td{display:block;width:100%;min-width:0;overflow-wrap:anywhere}
+ #bom tr:first-child{display:none}
+ #bom td:before{content:attr(data-label);font-weight:bold;display:block;color:var(--muted)}
+}
 *{box-sizing:border-box}
 body{margin:auto;max-width:1510px;padding:0 clamp(14px,4vw,68px) 30px;color:var(--ink);
  background:var(--bg);font:15px/1.5 system-ui,sans-serif}
@@ -323,7 +355,8 @@ section{overflow:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
 td,th{padding:10px;text-align:left;border-bottom:1px solid var(--edge);vertical-align:top;line-height:1.45}
 #bom th,#bom td:not(:nth-child(3)),#spec td:first-child{white-space:nowrap}
-#bom td:nth-child(3){min-width:12em;overflow-wrap:anywhere}
+#bom td:nth-child(3){overflow-wrap:anywhere}
+@media(min-width:601px){#bom td:nth-child(3){min-width:12em}}
 #files td,#spec td:last-child{overflow-wrap:anywhere}
 td div+div{margin-top:4px}
 pre{background:var(--bg);padding:15px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -334,9 +367,7 @@ header{font-size:16px}header small{font-size:12px}textarea{min-height:95px}}
 </head>
 <body>
 <header>
-<svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
- <rect x="1" y="1" width="28" height="28" rx="7"/><path d="M8 1v10l10 10v8M22 1v8l-5 5M1 20h7"/>
- <circle cx="8" cy="20" r="2"/><circle cx="17" cy="14" r="2"/></svg>
+<img width="34" height="34" alt="" src="/favicon.ico"><button id="theme" type="button">Theme</button>
 HyperRoute <small>Local studio · Offline</small><button id="stop">Stop studio</button>
 </header>
 <main>
@@ -380,7 +411,9 @@ HyperRoute <small>Local studio · Offline</small><button id="stop">Stop studio</
 <section role="tabpanel" id="bom" aria-labelledby="bomTab" hidden tabindex="0">No parts yet.</section>
 <section role="tabpanel" id="proof" aria-labelledby="proofTab" hidden tabindex="0">
 <div class="row"><button id="folder" disabled>Open Project Folder</button><button id="open" disabled>Open in KiCad</button></div>
-<div id="files"></div><pre id="report">No proof yet.</pre>
+<a id="schematic" hidden download="design.kicad_sch">Download KiCad schematic</a>
+<div id="summary"></div><details><summary>Full report and file checksums</summary>
+<div id="files"></div><pre id="report">No proof yet.</pre></details>
 </section>
 </article>
 </main>
@@ -465,7 +498,7 @@ function table(parent, headers, rows) {
   headers.forEach(label => add(head, "th", label));
   for (const row of rows) {
     const tr = grid.insertRow();
-    row.forEach(value => add(tr, "td", value ?? "—"));
+    row.forEach((value,i) => { add(tr, "td", value ?? "—").dataset.label=headers[i]; });
   }
   if (!rows.length) add(parent, "p", "No records supplied.");
 }
@@ -478,9 +511,15 @@ async function api(path, data) {
   if (!response.ok) throw Error(result.error);
   return result;
 }
+function theme(dark) {
+  document.documentElement.dataset.theme=dark ? "dark" : "light";
+  $("theme").textContent=dark ? "Light mode" : "Dark mode";
+}
+theme(matchMedia("(prefers-color-scheme: dark)").matches);
+$("theme").onclick=()=>theme(document.documentElement.dataset.theme!=="dark");
 let current = {};
 function busy(state) {
-  for (const el of document.querySelectorAll("aside button,textarea,input,#open,#folder,#stop")) el.disabled=state;
+  for (const el of document.querySelectorAll("aside button,textarea,input,#open,#folder")) el.disabled=state;
   $("apply").disabled = $("edit").disabled = state || !current.board || $("prompt").value.trim() !== current.prompt;
   $("undo").disabled = state || !current.can_undo;
   $("open").disabled = $("folder").disabled = state || !current.project;
@@ -498,8 +537,11 @@ function progress(job) {
     refused:"REFUSED · Safety Gate", error:"Generation failed",running:"Working · "+(steps[job.stage-1]?.textContent || "Setup")};
   add(banner, "strong", labels[job.status]);
   if (job.status==="running" && job.message) add(banner, "div", job.percent+"% · "+job.message);
-  for (const warning of job.warnings || []) add(banner, "div", warning);
-  if (job.status==="running" && current.id) add(banner, "div", "Showing the previous revision.");
+  const retained=current.id && ["running","error"].includes(job.status);
+  $("preview").classList.toggle("retained",Boolean(retained));
+  if (retained) add(banner,"div","Showing the previous revision.");
+  if (job.status==="error") $("error").textContent=[...new Set(job.warnings || [])].join(" ");
+  else for (const warning of job.warnings || []) add(banner,"div",warning);
   if (job.status==="review") {
     const drc=job.result.drc_summary, route=job.result.routing_summary;
     add(banner,"div","DRC violations: "+(drc?.violations ?? "unknown")+" · Open: "+(drc?.unconnected ?? "unknown")+
@@ -533,6 +575,14 @@ async function inspect(job) {
     [p.ref,p.value,p.footprint,Array.isArray(p.pinout) ? p.pinout.map(pin =>
       typeof pin === "string" ? pin : pin.number+" · "+pin.name+" → "+(p.connections?.[pin.number] ?? "NC")) : p.pinout,p.verified===true ? "Verified" : "Unverified"]));
   table($("files"), ["Generated file","SHA-256"], job.files.map(f => [f.path,f.sha256]));
+  const proof=job.result, route=proof.routing_summary, drc=proof.drc_summary;
+  $("schematic").hidden=!job.schematic;
+  $("schematic").setAttribute("href","/api/preview/"+job.id+"/design.kicad_sch");
+  $("summary").replaceChildren();
+  table($("summary"),["Check","Result"],[
+    ["Routed connections",(route?.routed ?? "?")+" / "+(route?.total ?? "?")],
+    ["DRC violations",drc?.violations],["Unconnected",drc?.unconnected],
+    ["ERC",proof.erc?.status],["SPICE",proof.spice?.status?.replaceAll("_"," ")]]);
   $("report").textContent = JSON.stringify(job.result,null,2);
   if (svg) svg.remove();
   svg=null;
@@ -563,9 +613,7 @@ async function run(action, body={}) {
       job=await api("job/"+job.id);
       progress(job);
     }
-    if (job.status==="error" && action==="edit") $("error").textContent=job.warnings.join(" ");
     if (job.folder) await inspect(job);
-    else if (current.id) add($("banner"), "div", "Showing the previous revision.");
   } catch (error) {
     $("error").textContent=error.message;
   } finally {

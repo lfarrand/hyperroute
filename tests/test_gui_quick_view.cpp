@@ -321,6 +321,18 @@ TEST_CASE("Quick View board sync keeps --pcb-in, --pcb-out, route args, and view
     REQUIRE(kr::gui_quick_build_webgl_args(opt, scene, sync, args, err));
     CHECK(args == std::vector<std::string>{"--live-board", board_a.string()});
 
+    REQUIRE(kr::gui_quick_build_route_args(opt, scene, sync, args, err));
+    const auto existing = fs::path(args.at(3));
+    REQUIRE((std::ofstream(existing) << "previous").good());
+    opt.mutable_value("only_nets").list_val = {"VCC", "GND"};
+    REQUIRE(kr::gui_quick_build_route_args(opt, scene, sync, args, err));
+    CHECK(args[3] != existing.string());
+    CHECK_FALSE(fs::exists(args[3]));
+    CHECK(std::vector<std::string>(args.begin() + 6, args.end()) ==
+          std::vector<std::string>{"--only-nets", "VCC", "--only-nets", "GND"});
+    opt.reset_option("only_nets");
+    fs::remove(existing);
+
     // 2. Open Another -> B in dir_b must NOT reuse A.routed.kicad_pcb!
     REQUIRE(kr::gui_quick_open_board(board_b.string(), opt, scene, filter, sync));
     CHECK(scene.file_path == board_b.string());
@@ -541,6 +553,17 @@ TEST_CASE("Quick View 3D fit constrains both viewport axes and near-plane clips 
     CHECK(bare_count > 0);
 }
 
+TEST_CASE("Quick Start identifies native archives and uppercase DSN paths", "[gui_quick]") {
+    CHECK(kr::gui_default_routed_pcb_path("input.DSN") == "input.ses");
+    CHECK(kr::gui_default_routed_pcb_path("input.HR") == "input.routed.hr");
+    for (const auto* text : {"", "broken board"}) {
+        kr::GuiQuickBoardScene scene;
+        std::string error;
+        CHECK_FALSE(kr::gui_load_quick_board_text(text, "invalid.hr", scene, error));
+        CHECK(error.find(".hr") != std::string::npos);
+    }
+}
+
 TEST_CASE("All preview modes load the same DSN and route to a session", "[gui_quick]") {
     const auto path = (fs::path(KR_SOURCE_DIR) / "tests/fixtures/cross_format/dsn/hr_crossfmt_4l.dsn").string();
     kr::GuiQuickBoardScene scene;
@@ -551,6 +574,9 @@ TEST_CASE("All preview modes load the same DSN and route to a session", "[gui_qu
     REQUIRE(kr::gui_quick_open_board(path, state, scene, filter, sync));
     CHECK(scene.layer_count == 4);
     CHECK(scene.pad_count == 9);
+    CHECK(std::any_of(scene.pads.begin(), scene.pads.end(), [](const auto& pad) {
+        return pad.drill_mm > 0;
+    }));
     CHECK(scene.track_count == 3);
     CHECK(scene.via_count == 2);
     CHECK(scene.width_mm() == Catch::Approx(24));

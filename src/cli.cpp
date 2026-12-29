@@ -141,6 +141,11 @@ namespace {
 const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerated heterogeneous routing for KiCad
 (CPU backend; reads a Specctra DSN, writes a Specctra session)
 
+Quick start:
+  hyperroute --doctor
+  hyperroute --input board.dsn --output board.ses
+  hyperroute --pcb-in board.kicad_pcb --audit-board
+
 Usage:
   hyperroute session [idle_timeout_ms]
   hyperroute --prompt TEXT [--prompt-out DIR] [--prompt-edit DIR]
@@ -524,7 +529,7 @@ Options:
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --require-complete     save the session and board only if all required pads connect and checks pass
                          (DSN routing only, incompatible with --checkpoint)
-  --estimate             print grid size, peak memory and StudyPC time range without routing
+  --estimate             print grid size, peak memory and reference PC time range without routing
                          (writes JSON to --report FILE if given)
   --checkpoint           atomically write the best routed session so far to --output after escape
                          and whenever a negotiation/endgame/cleanup pass improves the score;
@@ -824,7 +829,13 @@ The input file is never modified; --output must be a .ses file and differ from t
 
 std::string option_hint(std::string_view option) {
     detail::NameHint hint(option);
-    for (const auto name : detail::option_names(kUsage)) hint.consider(name);
+    const auto names = detail::option_names(kUsage);
+    for (const auto name : names) hint.consider(name);
+    if (option.starts_with("--") && option.size() >= 5 && hint.text() == ". See --help.") {
+        const auto it = names.lower_bound(std::string(option) + "-");
+        if (it != names.end() && it->starts_with(std::string(option) + "-"))
+            return ". Did you mean '" + std::string(*it) + "'? See --help.";
+    }
     return hint.text();
 }
 
@@ -5015,7 +5026,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (a == "--pcb-in") {
             if (i + 1 >= args.size() || args[i + 1].empty() ||
                 args[i + 1].starts_with("--") || args[i + 1] == "-h") {
-                err << "error: --pcb-in needs a .kicad_pcb path\n";
+                err << "error: --pcb-in needs a .kicad_pcb or .hr path\n";
                 return kExitUsage;
             }
             pcb_in = args[++i];

@@ -101,10 +101,15 @@ template <class T> std::string number(T f) {
 
 struct Frame {
     Value root;
-    explicit Frame(std::string_view line) {
+    explicit Frame(std::string_view line, std::string* request_id = nullptr) {
         std::string error;
         check(line.size() <= max_line && line.find('\n') == line.npos && utf8(line) &&
               detail::StrictJsonParser(line).parse(root, error));
+        if (request_id) {
+            const auto id = str("id", "");
+            check(id.size() <= 128);
+            *request_id = id;
+        }
         integer("protocol_version", protocol_version, protocol_version);
     }
     const Value& field(const char* key, Kind kind) const {
@@ -192,10 +197,14 @@ std::string encode(const Request& r) {
     return finish(std::move(out));
 }
 
-Request decode_request(std::string_view line) {
-    Frame f(line);
+Request decode_request(std::string_view line, std::string* request_id, bool* unknown_operation) {
+    if (request_id) request_id->clear();
+    if (unknown_operation) *unknown_operation = false;
+    Frame f(line, request_id);
     Request r;
-    r.op = lookup<Operation>(ops, f.str("op"));
+    const auto op = f.str("op");
+    if (unknown_operation) *unknown_operation = std::find(ops.begin(), ops.end(), op) == ops.end();
+    r.op = lookup<Operation>(ops, op);
     r.id = f.str("id", "");
     if (f.root.obj_val.contains("request_id")) {
         auto alias = f.str("request_id");

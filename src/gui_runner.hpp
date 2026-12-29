@@ -31,6 +31,8 @@ struct GuiRunSnapshot {
     std::string status_detail;
     std::vector<std::string> lines;
     std::optional<JobResult> job_result;
+    std::string binary, route_input, published_output;
+    std::vector<std::string> executed_args, launch_args;
 };
 
 // Locate the hyperroute CLI binary next to the GUI executable or on PATH.
@@ -47,6 +49,11 @@ inline std::string gui_path_text(const std::filesystem::path& path) {
     return {bytes.begin(), bytes.end()};
 }
 
+inline std::string gui_generic_path(const std::filesystem::path& path) {
+    const auto bytes = path.generic_u8string();
+    return {bytes.begin(), bytes.end()};
+}
+
 class GuiProcessRunner {
 public:
     GuiProcessRunner() = default;
@@ -58,7 +65,7 @@ public:
     bool start(const std::string& binary,
                const std::vector<std::string>& args,
                const std::string& working_dir = {});
-    bool start_job(const std::string& binary, const JobRequest& request);
+    bool start_job(const std::string& binary, const JobRequest& request, bool quick_route = false);
     void stop();
     void clear_log();
 
@@ -67,7 +74,7 @@ public:
 
 private:
     bool launch(const std::string& binary, const std::vector<std::string>& args,
-                const std::string& working_dir, const JobRequest* request);
+                const std::string& working_dir, const JobRequest* request, bool quick_route = false);
     void append_text(const char* data, std::size_t len);
     void finish_line();
     void reset_log();
@@ -81,6 +88,8 @@ private:
     std::string live_viewer_url_;
     std::string status_detail_;
     std::optional<JobResult> job_result_;
+    std::string binary_, route_input_, published_output_;
+    std::vector<std::string> executed_args_, launch_args_;
     std::deque<std::string> lines_;
     std::size_t log_bytes_ = 0;
     bool line_open_ = false;

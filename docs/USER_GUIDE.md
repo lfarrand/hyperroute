@@ -577,6 +577,10 @@ electrical and design rule checks and ngspice for the supported analog checks.
 The browser connects to the printed loopback address. Choose a starter or write
 a low-voltage description and select **Generate PCB**. Check **Assumptions & Spec**,
 the BOM, the preview and **DRC & SPICE Proof** before opening the project.
+Use **Download KiCad schematic** in the proof panel to save the generated sheet.
+SPICE is marked as not applicable when there are no analog checks.
+The indicator starter supports one or two LEDs on a shared supply. Requests for
+more LEDs or a separate terminal per indicator need a different design.
 The schematic catalog accepts supplies up to 17 V. Individual parts can have lower limits.
 The CLI returns 2 for a safety refusal and saves the details in `pipeline_report.json`.
 
@@ -605,22 +609,25 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 
 ### Use the desktop GUI
 
-Start in **Quick Start**. Open a KiCad board or Specctra DSN and choose **2D + 3D**,
+Start in **Quick Start**. Open a native `.hr` file, KiCad board or Specctra DSN and choose **2D + 3D**,
 **2D Only**, **3D Only**, **Layers** or **X-Ray**. Use **Fit** after zooming.
 X-Ray follows the active theme until you select a different background.
 The DSN preview shows copper and the board outline. Polygon pads use their bounding
-rectangles. **Route Board** writes a session for DSN input and a routed copy for KiCad input.
+rectangles. **Route Board** writes a session for DSN input and a routed copy for native input.
+Quick Start keeps the selected routing scope and publishes successful output under an unused name.
+Choose **View Routed Board** to inspect it. DSN pads spanning layers use a visual bore when
+the file omits the drill diameter. Check the original board for manufacturing dimensions.
 At high zoom, scroll the board toolbar for more actions. Choose **All Options** for the following controls.
 
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
-2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse the ten workspace sections in the left rail. Modified counts appear as badges beside each section.
-3. **Search and filter all 324 options.** Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse Local Board and the ten option categories in the left rail. Modified counts appear as badges beside each section.
+3. **Search and filter all 327 controls.** The CLI has 335 flag spellings, including aliases and paired switches. Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
 ### Edit a schematic
 
-1. Select **Schematic editor** in Quick Start or All Options. Start on the empty page or select
+1. Select **Schematic Editor** in Quick Start or All Options. Start on the empty page or select
    **Open** for a root `.kicad_sch`. The **Sheets** tab lists the sheet instances.
 2. Press **A** for components or **P** for power. Search by name or load a `.kicad_sym` library.
    Press **R** to rotate or **X** or **Y** to mirror, then click to place. Click again for another part.
@@ -650,12 +657,21 @@ If the viewer cannot identify the reference and unit for a child symbol, it omit
 The tree accepts up to 64 levels and 4096 instances.
 The viewer cannot show images, tables or text boxes. It uses the desktop font and colors.
 It shows global labels as text.
-Use KiCad to check the final plot. The viewer does not change any source file.
+Use KiCad to check the final plot. The editor reads and saves `.kicad_sch` files only.
+The `.hr_sch` asset format requires conversion before editing. Built-in symbols are embedded
+under HyperRoute library IDs. Load a `.kicad_sym` library to place its exact definitions.
+
+### Inspect model packs and the local worker
+
+Use `python tools/hrpack_registry.py inspect --help` for a single `.hrpack` archive.
+The `verify` command checks a signed `catalog.json` and the packs it lists against your trust file.
+Run `hyperroute-ai-worker --help` for the JSON line protocol. Send one request per line on
+standard input and match each reply on standard output by its id. Start with `probe_capabilities`.
 
 ### Edit a local board
 
-1. Select **Local board** on the left.
-2. Enter the path to a `.kicad_pcb` file or use **Browse**.
+1. Select **Local Board** on the left.
+2. Enter the path to a `.kicad_pcb` or `.hr` file or use **Browse**.
 3. Select **Open**.
 
 The upper pane shows Board Search once you open a board. The lower pane shows the board in 2D.

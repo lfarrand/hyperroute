@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_layer_grid.hpp"
+#include "gui_runner.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1369,8 +1370,8 @@ bool gui_load_layer_grid_file(const std::string& path,
         return false;
     }
     try {
-        const fs::path p(path);
-        if (!gui_load_layer_grid_text(detail::read_native_bytes(p), p.filename().string(), out, error)) {
+        const auto p = gui_path(path);
+        if (!gui_load_layer_grid_text(detail::read_native_bytes(p), gui_path_text(p.filename()), out, error)) {
             return false;
         }
         out.file_path = path;

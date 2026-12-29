@@ -494,7 +494,10 @@ std::string format_placed_symbol_sexpr(const SchematicSymbol& sym,
     SchematicProperty ref_p;
     ref_p.key = "Reference";
     ref_p.value = sym.reference;
-    ref_p.x_mm = sym.x_mm + 2.54;
+    const bool rotated = sym.lib_id.starts_with("HyperRoute:") && !power_sym &&
+                         std::fmod(std::abs(sym.angle_deg), 180.0) == 90;
+    ref_p.x_mm = sym.x_mm + (rotated ? 5.08 : 2.54);
+    if (rotated) ref_p.angle_deg = 90;
     ref_p.y_mm = sym.y_mm - 1.27;
     ref_p.hide = power_sym;
     emit_property(o, ref_p, "\t\t");
@@ -502,7 +505,8 @@ std::string format_placed_symbol_sexpr(const SchematicSymbol& sym,
     SchematicProperty val_p;
     val_p.key = "Value";
     val_p.value = sym.value.empty() ? symbol_short_name(sym.lib_id) : sym.value;
-    val_p.x_mm = sym.x_mm + 2.54;
+    val_p.x_mm = ref_p.x_mm;
+    if (rotated) val_p.angle_deg = 90;
     val_p.y_mm = sym.y_mm + (power_sym ? (val_p.value == "GND" ? 3.81 : -3.556) : 1.27);
     emit_property(o, val_p, "\t\t");
 

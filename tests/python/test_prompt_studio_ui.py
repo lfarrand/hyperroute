@@ -88,6 +88,13 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(self.opened, [Path(first["folder"]) / "test.kicad_pro"])
         self.assertEqual(active.read_bytes(), b"original")
 
+    def test_no_analog_checks_requires_an_explicit_empty_check_list(self):
+        for checks, status in (([], "verified"), (["failed check"], "review")):
+            def with_checks(*args, **kwargs):
+                return dict(generate(*args, **kwargs), spice={"status": "not_applicable", "checks": checks})
+            self.controller.runner = with_checks
+            self.assertEqual(self.controller.submit_prompt("MCU breakout")["status"], status)
+
     def test_proof_requires_consistent_evidence(self):
         for overrides in ({"drc_summary": {}}, {"drc_summary": {"violations": False, "unconnected": 0}},
                           {"drc_summary": {"violations": 0, "unconnected": 1}},
@@ -260,7 +267,11 @@ class HTTPTest(unittest.TestCase):
         self.assertEqual(host, "127.0.0.1")
         self.assertGreater(port, 0)
         page = self.request("/")
-        self.assertNotRegex(page, r"https?://|(?:src|href)=|@import")
+        self.assertNotRegex(page, r'https?://|(?:src|href)=(?!"/favicon.ico")|@import')
+        self.assertIn("<svg", self.request("/favicon.ico"))
+        for token in ('id="theme"', 'data-theme=dark', '#prompt,#edit', 'Showing the previous revision',
+                      'proof.erc', 'proof.spice', '#bom tbody'):
+            self.assertIn(token, page)
         for label in ("Describe Your Board", "Generate PCB", "Follow-Up Refinement", "Undo Previous Revision",
                       'role="status"', 'aria-label="Zoom out"', 'for="prompt"', 'role="tabpanel"',
                       "prefers-color-scheme", "REFUSED · Safety Gate", "REVIEW REQUIRED", self.server.token):
@@ -270,7 +281,7 @@ class HTTPTest(unittest.TestCase):
         for stage in ui.STAGES:
             self.assertIn(html.escape(stage), page)
         self.assertEqual(self.request("/api/job/current"), {})
-        self.request("/api/stop", {})
+        self.request("/api/stop", {"id": "stale-tab"})
         self.thread.join(5)
         self.assertFalse(self.thread.is_alive())
 
@@ -303,6 +314,21 @@ class HTTPTest(unittest.TestCase):
         self.opener.side_effect = OSError("No local opener")
         self.request("/api/open", {}, 500)
 
+    def test_schematic_download_uses_the_checked_revision(self):
+        def generate_sheet(prompt, out_dir, **kwargs):
+            result = generate(prompt, out_dir, **kwargs)
+            (out_dir / "test.kicad_sch").write_bytes(b"(kicad_sch)")
+            return result
+
+        self.server.controller.runner = generate_sheet
+        job = self.submit()
+        self.assertTrue(job["schematic"])
+        url = "/api/preview/" + job["id"] + "/design.kicad_sch"
+        Path(job["folder"], "test.kicad_sch").write_bytes(b"changed")
+        self.assertEqual(self.request(url), "(kicad_sch)")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.server.controller.schematic_text()
+
     def test_local_aliases_and_failed_edits(self):
         for host in ("localhost", "[::1]", "127.0.0.1"):
             address = f"{host}:{self.server.server_port}"
@@ -314,7 +340,7 @@ class HTTPTest(unittest.TestCase):
         for text in ("asdfghjkl qwerty 12345 !!!", "24 V input to 5 V buck"):
             job = self.submit(text)
             self.assertEqual(job["status"], "error")
-            self.assertIn("17 V" if "24" in text else "Try a", job["warnings"][0])
+            self.assertIn("17 V" if "24" in text else text, job["warnings"][0])
             self.assertEqual(self.request("/api/job/current"), first)
             self.assertEqual(set(self.root.iterdir()), folders)
 
@@ -335,6 +361,13 @@ class HTTPTest(unittest.TestCase):
             self.request("/api/generate", {"prompt": "other"}, 409)
         finally:
             finish.set()
+
+    def test_json_size_boundary(self):
+        body = b'{"prompt":"LED"}'.ljust(64 * 1024)
+        error = self.request("/api/generate", body + b" ", 400)
+        self.assertIn("64 KiB", error["error"])
+        self.assertFalse(self.server.jobs)
+        self.request("/api/generate", body, 202)
 
     def test_errors_invalid_json_and_security(self):
         for data in (b"[", b"[]", b"\xff", {}, {"prompt": " "}, {"prompt": 123}, b"x"*65537):

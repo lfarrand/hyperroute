@@ -22,12 +22,12 @@ void require(bool valid, const std::string& message) {
 }
 
 std::string sheet_file(const fs::path& parent, const std::string& name) {
-    const auto file = (parent / name).lexically_normal();
+    const auto file = (parent / gui_path(name)).lexically_normal();
     require(!name.empty() && name.find_first_of("\\:$") == std::string::npos &&
             name.find('\0') == std::string::npos && !file.has_root_path() &&
             *file.begin() != ".." && file.extension() == ".kicad_sch",
             "Invalid sheet file " + name);
-    return file.generic_string();
+    return gui_generic_path(file);
 }
 
 std::string uuid(const KiCadSExpr& node) {
@@ -121,7 +121,7 @@ struct TemporaryProject {
 
 SchematicEditor::SchematicEditor(std::string root, Files files, std::string project_settings)
     : root_(std::move(root)), files_(std::move(files)), settings_(std::move(project_settings)) {
-    require(sheet_file({}, root_) == root_ && !fs::path(root_).has_parent_path(),
+    require(sheet_file({}, root_) == root_ && !gui_path(root_).has_parent_path(),
             "Put the root sheet in the project directory.");
     std::set<std::string> active;
     // Visit a shared file once for each path. Only a return to an ancestor is a cycle.
@@ -135,7 +135,7 @@ SchematicEditor::SchematicEditor(std::string root, Files files, std::string proj
         instances_[file].push_back(instance);
         for (const auto* child : root_node.find_all("sheet")) {
             const auto name = property(*child, "Sheetname");
-            const auto path = sheet_file(fs::path(file).parent_path(), property(*child, "Sheetfile"));
+            const auto path = sheet_file(gui_path(file).parent_path(), property(*child, "Sheetfile"));
             self(self, {path, instance.name_path + name + "/", instance.uuid_path + "/" + uuid(*child)});
         }
         active.erase(file);
@@ -145,7 +145,7 @@ SchematicEditor::SchematicEditor(std::string root, Files files, std::string proj
 
 void SchematicEditor::rename_root(const std::string& name) {
     if (name == root_) return;
-    require(sheet_file({}, name) == name && !fs::path(name).has_parent_path() && !files_.contains(name),
+    require(sheet_file({}, name) == name && !gui_path(name).has_parent_path() && !files_.contains(name),
             "Choose a root filename distinct from the child sheets.");
     auto file = files_.extract(root_);
     file.key() = name;
@@ -170,7 +170,7 @@ bool SchematicEditor::apply(const SchematicGesture& gesture, const std::optional
     auto& current = files_.at(gesture.file);
     auto next = current;
     auto dots = parse_kicad_sexpr(current).find_all("junction").size();
-    const auto project = fs::path(root_).stem().string();
+    const auto project = gui_path_text(gui_path(root_).stem());
     for (const auto& command : gesture.commands) {
         auto spec = edit(command);
         spec.target_sheet = gesture.file;
@@ -275,13 +275,13 @@ void SchematicEditor::run_erc(const std::string& cli) {
     std::vector<GeneratedSchematicFile> copies;
     for (const auto& [file, sheets] : instances_) copies.push_back({file, files_.at(file), {}});
     if (!settings_.empty()) {
-        copies.push_back({fs::path(root_).replace_extension(".kicad_pro").string(), settings_, {}});
+        copies.push_back({gui_path_text(gui_path(root_).replace_extension(".kicad_pro")), settings_, {}});
     }
-    write_schematic_project_files(project.dir.string(), copies);
+    write_schematic_project_files(gui_path_text(project.dir), copies);
     GuiProcessRunner process;
     if (process.start(cli, {"sch", "erc", "--format", "json", "--units", "mm", "--output",
-                            (project.dir / "report.json").string(), (project.dir / root_).string()},
-                      project.dir.string())) {
+                            gui_path_text(project.dir / "report.json"), gui_path_text(project.dir / gui_path(root_))},
+                      gui_path_text(project.dir))) {
         while (process.is_running()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     const auto result = process.snapshot();

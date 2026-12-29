@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_schematic_editor.hpp"
+#include "gui_runner.hpp"
 
 #include "file_set.hpp"
 
@@ -20,10 +21,10 @@ using Node = KiCadSExpr;
 
 std::string read_sheet(const fs::path& file) {
     std::ifstream stream(file, std::ios::binary);
-    if (!stream) throw std::runtime_error("Cannot open " + file.string());
+    if (!stream) throw std::runtime_error("Cannot open " + gui_path_text(file));
     std::string result(fs::file_size(file), '\0');
     if (!stream.read(result.data(), static_cast<std::streamsize>(result.size())))
-        throw std::runtime_error("Cannot read " + file.string());
+        throw std::runtime_error("Cannot read " + gui_path_text(file));
     return result;
 }
 
@@ -95,7 +96,11 @@ SchematicCommand segment(const Object& o) {
 const auto& builtins() {
     static const auto parts = [] {
         std::map<std::string, SchematicLibSymbol> result;
-        auto add = [&](const std::string& id) { result.emplace(id, builtin_schematic_lib_symbol(id).value()); };
+        auto add = [&](const std::string& id) {
+            auto part = builtin_schematic_lib_symbol(id).value();
+            part.lib_id = "HyperRoute:" + id.substr(id.find(':') + 1);
+            result.emplace(id, std::move(part));
+        };
         for (auto id : {"Device:R", "Device:C", "Device:C_Polarized", "Device:L", "Device:D", "Device:LED",
                         "Device:Q_NMOS_GSD", "Device:Q_PMOS_GSD", "Device:Q_NPN_BCE", "Device:Q_PNP_BCE",
                         "Device:Fuse", "Device:Crystal", "Switch:SW_Push", "Amplifier_Operational:OpAmp",
@@ -128,17 +133,17 @@ void GuiSchematicEditor::new_schematic() {
 
 void GuiSchematicEditor::open(const fs::path& path) {
     const auto full = fs::absolute(path).lexically_normal();
-    const auto root = full.filename().string();
+    const auto root = gui_path_text(full.filename());
     SchematicEditor::Files files;
     auto load = [&](auto&& self, const fs::path& file, int depth) -> void {
-        const auto name = file.generic_string();
+        const auto name = gui_generic_path(file);
         if (files.contains(name)) return;
         if (file.has_root_path() || file.empty() || *file.begin() == ".." ||
             file.extension() != ".kicad_sch" || files.size() >= 4096 || depth >= 64)
             throw std::invalid_argument("Invalid schematic path: " + name);
         const auto parsed = parse_kicad_sexpr(files[name] = read_sheet(full.parent_path() / file));
         for (const auto* child : parsed.find_all("sheet"))
-            self(self, (file.parent_path() / property(*child, "Sheetfile")).lexically_normal(), depth + 1);
+            self(self, (file.parent_path() / gui_path(property(*child, "Sheetfile"))).lexically_normal(), depth + 1);
     };
     load(load, full.filename(), 0);
     const auto settings = fs::path(full).replace_extension(".kicad_pro");
@@ -162,7 +167,7 @@ void GuiSchematicEditor::save_as(const fs::path& path) {
     if (pending_) throw std::logic_error("Sheet confirmation pending.");
     if (path.extension() != ".kicad_sch") throw std::invalid_argument("Save as a .kicad_sch file.");
     const auto full = fs::absolute(path).lexically_normal();
-    const auto name_on_disk = full.filename().string();
+    const auto name_on_disk = gui_path_text(full.filename());
     std::optional<SchematicEditor> renamed;
     if (name_on_disk != root_) {
         renamed = *doc_;
@@ -171,11 +176,11 @@ void GuiSchematicEditor::save_as(const fs::path& path) {
     const auto& files = doc_->files();
     std::vector<detail::FileUpdate> writes;
     for (const auto& [name, bytes] : files) {
-        const auto target = name == root_ ? full : full.parent_path() / name;
+        const auto target = name == root_ ? full : full.parent_path() / gui_path(name);
         if (name != root_ && (target == full || (fs::exists(full) && fs::exists(target) &&
                                                 fs::equivalent(target, full))))
             throw std::invalid_argument("The root would overwrite a child sheet.");
-        const auto original = name == root_ ? path_ : path_.parent_path() / name;
+        const auto original = name == root_ ? path_ : path_.parent_path() / gui_path(name);
         detail::FileUpdate update(target);
         if (!path_.empty() && target == original) {
             if (update.original != saved_.at(name))
@@ -231,7 +236,9 @@ void GuiSchematicEditor::jump(std::size_t marker) {
     throw std::invalid_argument("Marker sheet is unavailable.");
 }
 
-std::string GuiSchematicEditor::file() const { return viewer_.current().file.generic_string(); }
+std::string GuiSchematicEditor::file() const {
+    return gui_generic_path(viewer_.current().file);
+}
 
 void GuiSchematicEditor::visit(std::size_t index) {
     viewer_.visit(index);
@@ -331,7 +338,7 @@ void GuiSchematicEditor::load_library(const fs::path& file_path) {
     if (entries.empty()) throw std::invalid_argument("Empty library.");
     std::map<std::string, SchematicLibSymbol> parts;
     for (const auto& [name, node] : entries) {
-        const auto id = name.find(':') != std::string::npos ? name : file_path.stem().string() + ":" + name;
+        const auto id = name.find(':') != std::string::npos ? name : gui_path_text(file_path.stem()) + ":" + name;
         // Walk aliases from derived to base. Keep the first override of each field,
         // along with all original drawing primitives and unit definitions.
         std::string source = "(symbol " + quote_kicad_string(id);
@@ -385,7 +392,7 @@ void GuiSchematicEditor::activate(Tool tool) {
 SchematicSymbol GuiSchematicEditor::symbol(Point p) const {
     const auto& part = library_.at(part_);
     SchematicSymbol s;
-    s.lib_id = part_;
+    s.lib_id = part.lib_id;
     s.value = part.default_value;
     s.footprint = part.default_footprint;
     s.description = part.description;

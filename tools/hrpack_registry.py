@@ -649,7 +649,11 @@ def run(args):
             entry = inspect_pack(source, ring)
             policy(entry, experimental)
             return entry
+        require(source.exists(), f"Source does not exist: {source}")
         if source.is_file():
+            if op == "verify" and source.name != "catalog.json":
+                require((source.parent / "catalog.json").is_file(),
+                        "verify requires a signed catalog.json beside the archive. Use inspect for a single .hrpack.")
             require(op != "mirror", "mirror expects a directory")
             if source.name != "catalog.json":
                 filename = source.name

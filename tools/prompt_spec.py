@@ -57,6 +57,7 @@ _KINDS = {
 }
 BLOCK_KINDS = tuple(_KINDS)
 _PARAMS = {
+    "led_indicator": {"resistance_ohm": _POSITIVE},
     "rc_filter": {"cutoff_hz": _POSITIVE, "response": {"enum": ["low_pass", "high_pass"]}},
     "opamp_stage": {"gain": _POSITIVE},
     "header_gpio": {"pins": {"type": "integer", "minimum": 1}},
@@ -154,7 +155,7 @@ _REFUSE = {
 _REVIEW = {
     "battery": (r"\b(?:li[ -]?(?:po|ion|polymer)|lithium|bms|charg(?:e|ing|er)s?|battery protection)\b",
                 "Have an engineer review cell limits, charging and protection."),
-    "rf": (r"\b(?:rf|radio|transmitter|transceiver)s?\b",
+    "rf": (r"\b(?:rf|radio|wireless|antenna|bluetooth|wi[ -]?fi|transmitter|transceiver)s?\b",
            "Have an engineer review RF emissions and compliance."),
     "load_dump": (r"\bload[ -]?dump\b", "Have an engineer review automotive surge protection."),
 }
@@ -325,7 +326,13 @@ def _board(spec, text, initial):
 
 def _parameters(kind, text):
     params = {}
-    if kind == "rc_filter":
+    if kind == "led_indicator":
+        values = re.findall(rf"\b({_NUMBER})\s*(k?)\s*(?:ohms?|ω|(?=resistors?\b))", text)
+        if values:
+            ohms = {float(value) * (1000 if prefix else 1) for value, prefix in values}
+            _require(len(ohms) == 1, "Specify one resistance for the LED indicator.")
+            params["resistance_ohm"] = ohms.pop()
+    elif kind == "rc_filter":
         match = re.search(rf"({_NUMBER})\s*([km]?)hz\b", text)
         if match:
             params["cutoff_hz"] = float(match[1]) * {"": 1, "k": 1000, "m": 1000000}[match[2]]

@@ -163,9 +163,11 @@ void XrayCanvas::controls(float scale) {
     if (button("Light Table", !view.dark)) view.dark = false;
     if (button("Dark X-Ray", view.dark)) view.dark = true;
     flow(field);
-    ImGui::SetNextItemWidth(field);
     int pct = view.opacity();
-    if (ImGui::SliderInt("##Opacity", &pct, 10, 85, "Context Opacity  %d%%")) view.set_opacity(pct);
+    ImGui::Text("Context Opacity %d%%", pct);
+    flow(field);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::SliderInt("##Opacity", &pct, 10, 85, "")) view.set_opacity(pct);
 
     if (button("Single", !view.compare)) {
         view.compare = false;

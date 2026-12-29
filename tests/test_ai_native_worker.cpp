@@ -165,7 +165,7 @@ TEST_CASE("Native worker refuses malformed frames and grammar without poisoning 
     NativeWorkerClient worker(KR_NATIVE_WORKER, true);
     for (auto frame :
          {"{", "[]", "{}", R"({"protocol_version":2,"op":"shutdown"})",
-          R"({"protocol_version":1,"op":"shutdown","op":"self_test"})", R"({"protocol_version":1,"op":"bad"})",
+          R"({"protocol_version":1,"op":"shutdown","op":"self_test"})",
           R"({"protocol_version":1,"op":"cancel"})", R"({"protocol_version":1,"op":"load_model","kv_slots":0})",
           R"({"protocol_version":1,"op":"load_model","context_size":131072,"kv_slots":3})",
           R"({"protocol_version":1,"op":"load_model","pack_path":"a\u0000b"})",
@@ -173,6 +173,14 @@ TEST_CASE("Native worker refuses malformed frames and grammar without poisoning 
         worker.send_line(frame);
         REQUIRE(receive(worker).error == "invalid_request");
     }
+    worker.send_line(R"({"protocol_version":1,"id":"missing","op":"bad"})");
+    auto unknown = receive(worker);
+    CHECK(unknown.id == "missing");
+    CHECK(unknown.error == "unknown_operation");
+    worker.send_line(R"({"protocol_version":2,"id":"version","op":"shutdown"})");
+    CHECK(receive(worker).id == "version");
+    worker.send_line(R"({"protocol_version":1,"id":"slots","op":"load_model","kv_slots":0})");
+    CHECK(receive(worker).id == "slots");
     auto r = prompt();
     auto line = encode(r);
     line.replace(line.find("\"temperature\":0"), 15, "\"temperature\":1");

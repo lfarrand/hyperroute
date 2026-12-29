@@ -341,7 +341,7 @@ struct Child {
 // it after the process tree exits, including cancellation and failed starts.
 struct JobFiles {
     fs::path dir;
-    fs::path result;
+    fs::path result, staged, destination;
     std::optional<std::string> id;
     std::optional<std::int64_t> revision;
 
@@ -352,8 +352,7 @@ struct JobFiles {
         }
     }
 
-    void create() {
-        const auto root = fs::absolute(fs::temp_directory_path());
+    void create(const fs::path& root) {
 #ifdef _WIN32
         const auto path = root / ("kr-job-" + std::to_string(std::random_device{}()));
         PSECURITY_DESCRIPTOR descriptor = nullptr;
@@ -379,8 +378,33 @@ struct JobFiles {
         revision = request.revision;
     }
 
-    std::vector<std::string> prepare(JobRequest request) {
-        create();
+    // Keep the staging directory on the destination volume. Never replace a
+    // file, even if another instance publishes between selection and commit.
+    void publish() const {
+        if (staged.empty()) return;
+#ifdef _WIN32
+        check(MoveFileW(staged.c_str(), destination.c_str()), "Publish routed board");
+#else
+        fs::create_hard_link(staged, destination);
+#endif
+    }
+
+    std::vector<std::string> prepare(JobRequest& request, bool quick_route) {
+        if (quick_route) {
+            const auto& args = request.args;
+            if (args.size() < 4 || !((args[0] == "--input" && args[2] == "--output") ||
+                                     (args[0] == "--pcb-in" && args[2] == "--pcb-out")) ||
+                args[3].empty())
+                throw std::invalid_argument("Quick Start requires an input and an output path.");
+            destination = fs::absolute(gui_path(args[3]));
+            create(destination.parent_path());
+            // User-selected output names must never alias the job's JSON files.
+            fs::create_directory(dir / "output");
+            staged = dir / "output" / destination.filename();
+            request.args[3] = gui_path_text(staged);
+        } else {
+            create(fs::absolute(fs::temp_directory_path()));
+        }
         if (!request.result_path) request.result_path = gui_path_text(dir / "result.json");
         expect(request, fs::current_path());
         const auto path = dir / "request.json";
@@ -465,6 +489,11 @@ void GuiProcessRunner::clear_log() {
         final_elapsed_s_ = 0.0;
         status_detail_.clear();
         job_result_.reset();
+        binary_.clear();
+        route_input_.clear();
+        published_output_.clear();
+        launch_args_.clear();
+        executed_args_.clear();
     }
 }
 
@@ -476,6 +505,11 @@ GuiRunSnapshot GuiProcessRunner::snapshot() const {
     snap.live_viewer_url = live_viewer_url_;
     snap.status_detail = status_detail_;
     snap.job_result = job_result_;
+    snap.binary = binary_;
+    snap.executed_args = executed_args_;
+    snap.launch_args = launch_args_;
+    snap.route_input = route_input_;
+    snap.published_output = published_output_;
     snap.lines.assign(lines_.begin(), lines_.end());
     snap.elapsed_s = status_ == GuiRunStatus::Running
         ? std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count()
@@ -538,12 +572,12 @@ bool GuiProcessRunner::start(const std::string& binary,
     return launch(binary, args, working_dir, nullptr);
 }
 
-bool GuiProcessRunner::start_job(const std::string& binary, const JobRequest& request) {
-    return launch(binary, request.args, {}, &request);
+bool GuiProcessRunner::start_job(const std::string& binary, const JobRequest& request, bool quick_route) {
+    return launch(binary, request.args, {}, &request, quick_route);
 }
 
 bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::string>& args,
-                              const std::string& working_dir, const JobRequest* request) {
+                              const std::string& working_dir, const JobRequest* request, bool quick_route) {
     if (is_running()) return false;
     join_worker();
     {
@@ -553,6 +587,11 @@ bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::
         job_result_.reset();
         exit_code_ = 0;
         final_elapsed_s_ = 0.0;
+        binary_ = binary;
+        executed_args_ = args;
+        launch_args_ = args;
+        published_output_.clear();
+        route_input_ = args.size() > 1 && (args[0] == "--pcb-in" || args[0] == "--input") ? args[1] : "";
         started_at_ = std::chrono::steady_clock::now();
         status_ = GuiRunStatus::Running;
         cancel_requested_ = false;
@@ -562,7 +601,14 @@ bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::
         auto child = std::make_unique<Child>();
         auto files = std::make_unique<JobFiles>();
         if (request) {
-            child->spawn(binary, files->prepare(*request), working_dir);
+            auto job = *request;
+            const auto command = files->prepare(job, quick_route);
+            {
+                std::lock_guard lock(mu_);
+                executed_args_ = job.args;
+                launch_args_ = command;
+            }
+            child->spawn(binary, command, working_dir);
         } else {
             if (args.size() == 2 && args.front() == "--job-file") {
                 const auto base = working_dir.empty() ? fs::current_path() : fs::absolute(gui_path(working_dir));
@@ -611,8 +657,21 @@ bool GuiProcessRunner::launch(const std::string& binary, const std::vector<std::
                     append_text(error.data(), error.size());
                 }
             }
+            std::string published;
+            if (!cancelled && code == 0 && result && result->status == JobStatus::Ok && !files->staged.empty()) {
+                try {
+                    published = gui_path_text(files->destination);
+                    files->publish();
+                } catch (const std::exception& e) {
+                    published.clear();
+                    error = std::string("Cannot publish routed output: ") + e.what();
+                    code = kExitError;
+                    append_text(error.data(), error.size());
+                }
+            }
             files.reset();
             std::lock_guard lock(mu_);
+            published_output_ = std::move(published);
             job_result_ = std::move(result);
             finish_line();
             final_elapsed_s_ = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_at_).count();

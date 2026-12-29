@@ -3,6 +3,7 @@
 """Anti-drift verification: 100% of CLI options parsed by src/cli.cpp exist in src/gui_options.cpp,
 and every CLI flag declared in src/gui_options.cpp is a real option parsed by src/cli.cpp."""
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -68,6 +69,33 @@ class GuiLaunch(unittest.TestCase):
 
     def launch(self, *args):
         return subprocess.run([self.gui, *args], capture_output=True, timeout=60)
+
+    def test_worker_help_and_final_frame(self):
+        worker = self.gui.with_name("hyperroute-ai-worker" + self.gui.suffix)
+        if not worker.is_file():
+            self.skipTest("Native worker not built")
+        for arg, code in (("--help", 0), ("--unknown", 2)):
+            result = subprocess.run([worker, arg], capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, code)
+            self.assertIn(b"JSON", result.stdout + result.stderr)
+        frame = json.dumps(dict(protocol_version=1, op="self_test", id="last")).encode()
+        result = subprocess.run([worker, "--sandbox=off"], input=frame, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["id"], "last")
+
+    @unittest.skipIf(sys.platform.startswith("linux") and not
+                     (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")), "Capture needs a display")
+    def test_unicode_board_capture_for_each_view(self):
+        source = Path(ROOT, "tests/fixtures/cross_format/dsn/hr_crossfmt_4l.dsn")
+        with tempfile.TemporaryDirectory() as d:
+            board = Path(d, "\u96fb\u8def \u0394.DSN")
+            board.write_bytes(source.read_bytes())
+            for mode in ("quickstart", "layers", "xray"):
+                with self.subTest(mode=mode):
+                    shot = board.with_suffix("." + mode + ".png")
+                    result = self.launch("--demo-board", board, "--screenshot-" + mode, shot)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(shot.read_bytes().startswith(gi.PNG_SIGNATURE))
 
     def test_bad_arguments_give_one_diagnostic(self):
         for args in [("--width", "abc"), ("--width", "799"), ("--height", "-1"),
