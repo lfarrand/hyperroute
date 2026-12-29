@@ -10,7 +10,7 @@ set(KR_ONNXRUNTIME_ROOT "" CACHE PATH "Installed ONNX Runtime prefix")
 # A named prefix is authoritative. Re-discover when a build tree changes SDKs.
 # Use a private cache entry for compatibility with CMake 3.20.
 function(kr_ai_find result kind name root)
-  if(DEFINED ${result})
+  if(NOT root AND DEFINED ${result})
     return()
   endif()
   set(search)
@@ -45,7 +45,7 @@ function(kr_ai_collect output library family)
   endif()
   set(files ${${output}})
   foreach(folder IN LISTS dirs)
-    file(GLOB matches LIST_DIRECTORIES false "${folder}/${prefix}${family}${suffix}")
+    file(GLOB matches LIST_DIRECTORIES false CONFIGURE_DEPENDS "${folder}/${prefix}${family}${suffix}")
     foreach(path IN LISTS matches)
       # A wildcard for device plugins also matches versioned Mach-O names.
       if(APPLE AND path MATCHES "[.][0-9]+[.]dylib$")
@@ -86,6 +86,7 @@ function(kr_ai_runtime target)
       endif()
       kr_ai_collect(files "${KR_LLAMA_LIBRARY}" llama)
       kr_ai_collect(files "${KR_GGML_LIBRARY}" ggml)
+      kr_ai_collect(files "${KR_GGML_BASE_LIBRARY}" ggml-base)
       kr_ai_collect(files "${KR_GGML_LIBRARY}" "ggml-*")
       if(KR_MTMD_ROOT)
         set(root "${KR_MTMD_ROOT}")
@@ -140,10 +141,14 @@ function(kr_ai_runtime target)
       # The loader must also find indirect dependencies of llama and mtmd.
       target_link_options(${target} PRIVATE "LINKER:--disable-new-dtags")
     endif()
-    set_target_properties(${target} PROPERTIES BUILD_WITH_INSTALL_RPATH YES INSTALL_RPATH "${rpath}")
-    add_custom_command(TARGET ${target} POST_BUILD
+    set_target_properties(${target} PROPERTIES BUILD_WITH_INSTALL_RPATH YES
+      INSTALL_RPATH_USE_LINK_PATH NO INSTALL_RPATH "${rpath}")
+    # Refresh plugins even if only a dynamically loaded library changed.
+    add_custom_target(kr_stage_ai_runtime
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${target}>"
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${files} "$<TARGET_FILE_DIR:${target}>"
       VERBATIM)
+    add_dependencies(${target} kr_stage_ai_runtime)
   endif()
   set(libs "")
   if(names)

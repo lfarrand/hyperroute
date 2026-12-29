@@ -14,7 +14,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 import zipfile
 
@@ -26,6 +25,7 @@ MANIFEST = "manifest.json"
 SIGNATURE = "manifest.ed25519"
 WORKER = "hyperroute-ai-worker"
 LOADER = {"Darwin": "@loader_path", "Linux": "$ORIGIN", "Windows": ""}
+SUFFIX = {"Darwin": r"[.]dylib", "Linux": r"[.]so(?:[.][0-9]+)*", "Windows": r"[.]dll"}
 
 
 def require(condition, message):
@@ -59,17 +59,24 @@ def components(runtime):
     libs = runtime["libraries"]
     platform = runtime["platform"]
     require(platform in LOADER and runtime["rpath"] == (LOADER[platform] if libs else "")
-            and isinstance(libs, list) and all(isinstance(name, str) and re.fullmatch(
-                r"(?:lib)?(?:llama|mtmd|ggml|onnxruntime)[a-zA-Z0-9_.+-]*[.](?:dylib|dll|so(?:[.]\d+)*)", name)
-                for name in libs) and libs == sorted(set(libs))
-            and len({name.casefold() for name in libs}) == len(libs), "invalid loader manifest")
+            and isinstance(libs, list), "invalid loader manifest")
     require(runtime["onnxruntime"], "the bundled conflict model requires ONNX Runtime")
+    families = ["onnxruntime"]
+    if runtime["llama_cpp"]:
+        families.extend(["llama", "ggml"])
+    if runtime["mtmd"]:
+        families.append("mtmd")
+    pattern = r"(?:lib)?(?:" + "|".join(families) + r")(?:[-_.+][a-zA-Z0-9_.+-]+)?" + SUFFIX[platform]
+    require(all(isinstance(name, str) and re.fullmatch(pattern, name) for name in libs)
+            and libs == sorted(set(libs)) and len({name.casefold() for name in libs}) == len(libs),
+            "invalid runtime library list")
     return ["model", "onnxruntime"] + (["llama_cpp"] if runtime["llama_cpp"] else [])
 
 
 def license_id(raw):
     text = " ".join(raw.decode("utf-8-sig").lower().split())
-    if "permission is hereby granted, free of charge" in text and "copyright" in text and "as is" in text:
+    if all(term in text for term in ("permission is hereby granted, free of charge", "copyright notice",
+                                     "substantial portions", "as is", "without warranty")):
         return "MIT"
     require("apache license version 2.0" in text and "end of terms and conditions" in text,
             "missing MIT or Apache-2.0 license text")
@@ -108,7 +115,7 @@ def archive(files):
             info.create_system = 3
             info.external_attr = (0o100755 if name in (WORKER, WORKER + ".exe") else 0o100644) << 16
             z.writestr(info, data)
-    require(out.tell() <= MAX_ARCHIVE, "archive too large")
+    require(out.tell() <= MAX_ARCHIVE and len(files) <= 256, "archive too large")
     return out.getvalue()
 
 
@@ -139,8 +146,6 @@ def probe(worker, runtime, model=None, launcher=None):
                              features=[0] * model["input_shape"][1]))
     if os.name == "nt":
         require(launcher, "Windows needs the trusted kr_ai_package_probe launcher")
-        subprocess.run(["icacls", str(worker.parent), "/grant", "*S-1-15-2-1:(OI)(CI)RX", "/T"],
-                       check=True, capture_output=True, timeout=10)
         command = [str(Path(launcher).resolve()), str(worker)]
         env = {"SystemRoot": os.environ["SystemRoot"]}
     else:
@@ -176,10 +181,18 @@ def staged_probe(files, runtime, launcher):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         worker = root/worker_name(runtime)
-        for name in [worker.name, MODEL, *runtime["libraries"]]:
+        for name in [worker.name, *runtime["libraries"]]:
             (root/name).write_bytes(files[name])
         worker.chmod(0o755)
-        return probe(worker, runtime, json.loads(files[DESCRIPTOR]), launcher)
+        model = None
+        if MODEL in files:
+            (root/MODEL).write_bytes(files[MODEL])
+            model = json.loads(files[DESCRIPTOR])
+        if os.name == "nt":
+            # Grant read access only on this disposable staging directory.
+            subprocess.run(["icacls", str(root), "/grant", "*S-1-15-2-1:(OI)(CI)RX", "/T"],
+                           check=True, capture_output=True, timeout=10)
+        return probe(worker, runtime, model, launcher)
 
 
 def package(worker, runtime, model, feature_count, notices, *, approve_release=False,
@@ -191,8 +204,11 @@ def package(worker, runtime, model, feature_count, notices, *, approve_release=F
     files[DESCRIPTOR] = descriptor(files[MODEL], feature_count)
     for component, path in notices.items():
         files[component + ".LICENSE.txt"] = read(path, MAX_PACK)
+    remaining = MAX_ARCHIVE - sum(map(len, files.values()))
     for name in runtime["libraries"]:
-        files[name] = read(worker.parent/name)
+        require(remaining > 0, "archive too large")
+        files[name] = read(worker.parent/name, remaining)
+        remaining -= len(files[name])
     body = encode(metadata(runtime, files, approve_release))
     if approve_release:
         authenticate(body, signature, trusted_key)

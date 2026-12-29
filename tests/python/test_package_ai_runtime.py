@@ -20,7 +20,7 @@ import package_ai_runtime as pack
 IDENTITY = bytes.fromhex(
     "08083a420a100a017812017922084964656e74697479120474657374"
     "5a130a0178120e0a0c080112080a0208010a02080162130a0179120e0a0c080112080a0208010a02080142040a00100b")
-MIT = b'Copyright (c) test\nPermission is hereby granted, free of charge ... "AS IS"'
+MIT = (Path(__file__).resolve().parents[2]/"third_party/imgui/LICENSE.txt").read_bytes()
 APACHE = b"Apache License\nVersion 2.0, January 2004\nEND OF TERMS AND CONDITIONS"
 
 
@@ -36,8 +36,7 @@ class PackageTests(unittest.TestCase):
         (self.root/"libonnxruntime.so.1").write_bytes(b"runtime")
         self.model = self.root/"model"
         self.model.write_bytes(IDENTITY)
-        self.notices = {name: self.root/name for name in ("model-license", "onnxruntime")}
-        self.notices["model"] = self.notices.pop("model-license")
+        self.notices = {name: self.root/(name + ".txt") for name in ("model", "onnxruntime")}
         self.notices["model"].write_bytes(APACHE)
         self.notices["onnxruntime"].write_bytes(MIT)
 
@@ -89,15 +88,19 @@ class PackageTests(unittest.TestCase):
     def test_bad_loader_paths_and_backend_flags(self):
         for change in (dict(rpath="/tmp"), dict(libraries=["../lib.so"]), dict(mtmd=True),
                        dict(onnxruntime=False), dict(llama_cpp=1), dict(platform="unknown"),
-                       dict(libraries=["libx.dll", "libx.dll"])):
+                       dict(libraries=["libonnxruntime.dll"]), dict(libraries=["libmtmd.so"]),
+                       dict(libraries=["libonnxruntime.so", "libonnxruntime.so"])):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 pack.components({**self.runtime, **change})
-        self.assertEqual(pack.worker_name(dict(platform="Windows")), pack.WORKER + ".exe")
+        windows = dict(self.runtime, platform="Windows", rpath="", llama_cpp=True, mtmd=True,
+                       libraries=["ggml-vulkan.dll", "llama.dll", "mtmd.dll", "onnxruntime.dll"])
+        self.assertIn("llama_cpp", pack.components(windows))
+        self.assertEqual(pack.worker_name(windows), pack.WORKER + ".exe")
 
     def test_notices_and_micro_pack_limit(self):
         with self.assertRaises(ValueError):
             pack.descriptor(IDENTITY, 0)
-        for data in (b"", b"MIT"):
+        for data in (b"", b"MIT", b'Permission is hereby granted, free of charge ... Copyright ... AS IS'):
             self.notices["model"].write_bytes(data)
             with self.assertRaises(ValueError):
                 self.build()
@@ -191,13 +194,12 @@ class PackageTests(unittest.TestCase):
         if runtime["onnxruntime"]:
             notices = {c: self.notices["onnxruntime"] for c in pack.components(runtime)}
             raw = pack.package(worker, runtime, self.model, 1, notices, launcher=launcher)
+            again = pack.package(worker, runtime, self.model, 1, notices, launcher=launcher)
+            self.assertTrue(raw == again, "repeated live packaging changed ZIP bytes")
             caps = pack.verify(raw, expected_sha256=pack.digest(raw), launcher=launcher)
         else:
-            staged = self.root/worker.name
-            shutil.copy2(worker, staged)
-            for name in runtime["libraries"]:
-                shutil.copy2(worker.parent/name, self.root/name)
-            caps = pack.probe(staged, runtime, launcher=launcher)
+            files = {name: (worker.parent/name).read_bytes() for name in [worker.name, *runtime["libraries"]]}
+            caps = pack.staged_probe(files, runtime, launcher)
         self.assertTrue(caps["sandbox_enforced"])
         self.assertIs(caps["mtmd"], runtime["mtmd"])
 
