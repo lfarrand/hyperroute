@@ -1,0 +1,558 @@
+{
+  "interval_ms": 2,
+  "totals": {
+    "active": 571788,
+    "executable": 564329,
+    "executable_in_scans": 15903,
+    "exact_conflict": 28483,
+    "scans": 15903,
+    "scans_self": 15512,
+    "def_vertex": 9667,
+    "def_segment": 3018,
+    "wide": 945,
+    "via": 2273
+  },
+  "boards": {
+    "ecc83-pp": null,
+    "interf_u": {
+      "active": 2429,
+      "executable": 2398,
+      "executable_in_scans": 184,
+      "exact_conflict": 268,
+      "scans": 184,
+      "scans_self": 176,
+      "def_vertex": 112,
+      "def_segment": 24,
+      "wide": 28,
+      "via": 20,
+      "waits": {
+        "__psynch_cvwait": 6459,
+        "__ulock_wait": 1,
+        "mach_msg2_trap": 1
+      }
+    },
+    "pic_programmer": {
+      "active": 282,
+      "executable": 276,
+      "executable_in_scans": 4,
+      "exact_conflict": 7,
+      "scans": 4,
+      "scans_self": 4,
+      "def_vertex": 3,
+      "def_segment": 0,
+      "wide": 0,
+      "via": 1,
+      "waits": {
+        "__psynch_cvwait": 1144
+      }
+    },
+    "StickHub": {
+      "active": 666,
+      "executable": 644,
+      "executable_in_scans": 25,
+      "exact_conflict": 32,
+      "scans": 25,
+      "scans_self": 25,
+      "def_vertex": 18,
+      "def_segment": 4,
+      "wide": 0,
+      "via": 3,
+      "waits": {
+        "__psynch_cvwait": 3417
+      }
+    },
+    "multichannel_mixer-unrouted": {
+      "active": 332,
+      "executable": 326,
+      "executable_in_scans": 14,
+      "exact_conflict": 15,
+      "scans": 14,
+      "scans_self": 14,
+      "def_vertex": 13,
+      "def_segment": 0,
+      "wide": 0,
+      "via": 1,
+      "waits": {
+        "__psynch_cvwait": 1063
+      }
+    },
+    "complex_hierarchy": {
+      "active": 74,
+      "executable": 72,
+      "executable_in_scans": 5,
+      "exact_conflict": 6,
+      "scans": 5,
+      "scans_self": 5,
+      "def_vertex": 3,
+      "def_segment": 0,
+      "wide": 1,
+      "via": 1,
+      "waits": {
+        "__psynch_cvwait": 413
+      }
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "active": 31126,
+      "executable": 30903,
+      "executable_in_scans": 1718,
+      "exact_conflict": 2803,
+      "scans": 1718,
+      "scans_self": 1686,
+      "def_vertex": 1172,
+      "def_segment": 121,
+      "wide": 212,
+      "via": 213,
+      "waits": {
+        "__psynch_cvwait": 45736,
+        "_pthread_cond_wait": 37,
+        "__psynch_cvsignal": 1,
+        "mach_msg2_trap": 2
+      }
+    },
+    "video": {
+      "active": 97298,
+      "executable": 96640,
+      "executable_in_scans": 3977,
+      "exact_conflict": 4745,
+      "scans": 3977,
+      "scans_self": 3914,
+      "def_vertex": 2584,
+      "def_segment": 748,
+      "wide": 105,
+      "via": 540,
+      "waits": {
+        "__psynch_cvwait": 147689,
+        "__psynch_cvsignal": 1,
+        "_pthread_cond_wait": 5,
+        "mach_msg2_trap": 2
+      }
+    },
+    "cap_chain": null,
+    "esp_prog": {
+      "active": 29,
+      "executable": 28,
+      "executable_in_scans": 0,
+      "exact_conflict": 0,
+      "scans": 0,
+      "scans_self": 0,
+      "def_vertex": 0,
+      "def_segment": 0,
+      "wide": 0,
+      "via": 0,
+      "waits": {
+        "__psynch_cvwait": 187
+      }
+    },
+    "fb_t2q_fresh": {
+      "active": 23333,
+      "executable": 23227,
+      "executable_in_scans": 1066,
+      "exact_conflict": 2458,
+      "scans": 1066,
+      "scans_self": 1032,
+      "def_vertex": 642,
+      "def_segment": 109,
+      "wide": 146,
+      "via": 169,
+      "waits": {
+        "__psynch_cvwait": 31172
+      }
+    },
+    "fb_t2q_human": {
+      "active": 22908,
+      "executable": 22823,
+      "executable_in_scans": 1067,
+      "exact_conflict": 2830,
+      "scans": 1067,
+      "scans_self": 1041,
+      "def_vertex": 639,
+      "def_segment": 105,
+      "wide": 168,
+      "via": 155,
+      "waits": {
+        "__psynch_cvwait": 17274,
+        "__psynch_cvsignal": 1,
+        "_pthread_cond_wait": 3
+      }
+    },
+    "fb_t2q_pairs": {
+      "active": 23797,
+      "executable": 23681,
+      "executable_in_scans": 1113,
+      "exact_conflict": 2520,
+      "scans": 1113,
+      "scans_self": 1069,
+      "def_vertex": 629,
+      "def_segment": 115,
+      "wide": 186,
+      "via": 183,
+      "waits": {
+        "__psynch_cvwait": 31517,
+        "__psynch_cvsignal": 1
+      }
+    },
+    "fb_t2q_pairs2": {
+      "active": 17675,
+      "executable": 17590,
+      "executable_in_scans": 784,
+      "exact_conflict": 1970,
+      "scans": 784,
+      "scans_self": 764,
+      "def_vertex": 495,
+      "def_segment": 80,
+      "wide": 95,
+      "via": 114,
+      "waits": {
+        "__psynch_cvwait": 14806
+      }
+    },
+    "flat_hierarchy": {
+      "active": 615,
+      "executable": 607,
+      "executable_in_scans": 11,
+      "exact_conflict": 19,
+      "scans": 11,
+      "scans_self": 11,
+      "def_vertex": 6,
+      "def_segment": 1,
+      "wide": 4,
+      "via": 0,
+      "waits": {
+        "__psynch_cvwait": 2543,
+        "mach_msg2_trap": 1
+      }
+    },
+    "glasgow_revC": {
+      "active": 25679,
+      "executable": 25250,
+      "executable_in_scans": 706,
+      "exact_conflict": 1386,
+      "scans": 706,
+      "scans_self": 691,
+      "def_vertex": 446,
+      "def_segment": 135,
+      "wide": 0,
+      "via": 125,
+      "waits": {
+        "__psynch_cvwait": 44492,
+        "__psynch_cvsignal": 1
+      }
+    },
+    "haasoscope_pro_max_test": {
+      "active": 237722,
+      "executable": 232981,
+      "executable_in_scans": 3208,
+      "exact_conflict": 5046,
+      "scans": 3208,
+      "scans_self": 3142,
+      "def_vertex": 2062,
+      "def_segment": 715,
+      "wide": 0,
+      "via": 431,
+      "waits": {
+        "__psynch_cvwait": 136941,
+        "__psynch_cvsignal": 2,
+        "mach_msg2_trap": 1,
+        "_pthread_cond_wait": 1
+      }
+    },
+    "lvds_converter_dualclk": {
+      "active": 69,
+      "executable": 66,
+      "executable_in_scans": 3,
+      "exact_conflict": 4,
+      "scans": 3,
+      "scans_self": 3,
+      "def_vertex": 3,
+      "def_segment": 0,
+      "wide": 0,
+      "via": 0,
+      "waits": {
+        "__psynch_cvwait": 399
+      }
+    },
+    "orangecrab_ext_pll": {
+      "active": 33547,
+      "executable": 33308,
+      "executable_in_scans": 572,
+      "exact_conflict": 2273,
+      "scans": 572,
+      "scans_self": 553,
+      "def_vertex": 232,
+      "def_segment": 220,
+      "wide": 0,
+      "via": 120,
+      "waits": {
+        "__psynch_cvwait": 16280,
+        "__ulock_wake": 1,
+        "__psynch_cvsignal": 1
+      }
+    },
+    "qfn_csi_underpad_diff": {
+      "active": 47,
+      "executable": 47,
+      "executable_in_scans": 0,
+      "exact_conflict": 0,
+      "scans": 0,
+      "scans_self": 0,
+      "def_vertex": 0,
+      "def_segment": 0,
+      "wide": 0,
+      "via": 0,
+      "waits": {
+        "__psynch_cvwait": 153
+      }
+    },
+    "qfn_diffpair_escape": null,
+    "qfn_interior_pads": null,
+    "qfn_underpad_coupling": null,
+    "rp2350_fpga_eensy_prePlane": {
+      "active": 8913,
+      "executable": 8815,
+      "executable_in_scans": 209,
+      "exact_conflict": 517,
+      "scans": 209,
+      "scans_self": 200,
+      "def_vertex": 98,
+      "def_segment": 78,
+      "wide": 0,
+      "via": 33,
+      "waits": {
+        "__psynch_cvwait": 9787
+      }
+    },
+    "sonde_u": {
+      "active": 56,
+      "executable": 54,
+      "executable_in_scans": 1,
+      "exact_conflict": 2,
+      "scans": 1,
+      "scans_self": 1,
+      "def_vertex": 0,
+      "def_segment": 0,
+      "wide": 0,
+      "via": 1,
+      "waits": {
+        "__psynch_cvwait": 305
+      }
+    },
+    "splitflap_driver": {
+      "active": 839,
+      "executable": 825,
+      "executable_in_scans": 28,
+      "exact_conflict": 42,
+      "scans": 28,
+      "scans_self": 26,
+      "def_vertex": 21,
+      "def_segment": 3,
+      "wide": 0,
+      "via": 4,
+      "waits": {
+        "__psynch_cvwait": 2177
+      }
+    },
+    "tigard": {
+      "active": 1104,
+      "executable": 1086,
+      "executable_in_scans": 35,
+      "exact_conflict": 41,
+      "scans": 35,
+      "scans_self": 34,
+      "def_vertex": 22,
+      "def_segment": 5,
+      "wide": 0,
+      "via": 8,
+      "waits": {
+        "__psynch_cvwait": 2522,
+        "__psynch_cvsignal": 1
+      }
+    },
+    "ulx3s": {
+      "active": 42790,
+      "executable": 42230,
+      "executable_in_scans": 1164,
+      "exact_conflict": 1487,
+      "scans": 1164,
+      "scans_self": 1112,
+      "def_vertex": 461,
+      "def_segment": 554,
+      "wide": 0,
+      "via": 149,
+      "waits": {
+        "__psynch_cvwait": 31427,
+        "__psynch_cvsignal": 3,
+        "mach_msg2_trap": 1
+      }
+    },
+    "watchy": {
+      "active": 458,
+      "executable": 452,
+      "executable_in_scans": 9,
+      "exact_conflict": 12,
+      "scans": 9,
+      "scans_self": 9,
+      "def_vertex": 6,
+      "def_segment": 1,
+      "wide": 0,
+      "via": 2,
+      "waits": {
+        "__psynch_cvwait": 1495
+      }
+    }
+  },
+  "before": {
+    "platform": "Darwin",
+    "machine": "arm64",
+    "os_version": "macOS 27.3.1 (26C91)",
+    "model": "Mac16,11",
+    "cpu": {
+      "brand": "Apple M4 Pro",
+      "logical_cpus": 12,
+      "physical_cpus": 12,
+      "active_cpus": 12,
+      "perflevels": [
+        {
+          "level": 0,
+          "name": "Performance",
+          "physical_cpus": 8,
+          "logical_cpus": 8
+        },
+        {
+          "level": 1,
+          "name": "Efficiency",
+          "physical_cpus": 4,
+          "logical_cpus": 4
+        }
+      ],
+      "performance_cpus": 8,
+      "efficiency_cpus": 4
+    },
+    "memory_bytes": 25769803776,
+    "slot": {
+      "load_avg": [
+        4.48,
+        5.04,
+        5.37
+      ],
+      "competing_processes": [],
+      "exclusive": true
+    },
+    "power": {
+      "source": "ac",
+      "battery_percent": null,
+      "power_mode": "automatic",
+      "power_mode_raw": 0,
+      "low_power_mode": false,
+      "sleep_prevented_by": [
+        "caffeinate",
+        "apsd"
+      ]
+    },
+    "thermal": {
+      "state": "nominal",
+      "state_code": 0,
+      "cpu_speed_limit": null,
+      "cpu_available_cpus": null,
+      "cpu_scheduler_limit": null,
+      "throttled": false,
+      "notes": [
+        "Note: No thermal warning level has been recorded",
+        "Note: No performance warning level has been recorded",
+        "Note: No CPU power status has been recorded"
+      ]
+    },
+    "kicad": {
+      "cli_version": "10.0.9",
+      "python_has_pcbnew": true,
+      "pcbnew_version": "10.0.9"
+    },
+    "warnings": []
+  },
+  "after": {
+    "platform": "Darwin",
+    "machine": "arm64",
+    "os_version": "macOS 27.3.1 (26C91)",
+    "model": "Mac16,11",
+    "cpu": {
+      "brand": "Apple M4 Pro",
+      "logical_cpus": 12,
+      "physical_cpus": 12,
+      "active_cpus": 12,
+      "perflevels": [
+        {
+          "level": 0,
+          "name": "Performance",
+          "physical_cpus": 8,
+          "logical_cpus": 8
+        },
+        {
+          "level": 1,
+          "name": "Efficiency",
+          "physical_cpus": 4,
+          "logical_cpus": 4
+        }
+      ],
+      "performance_cpus": 8,
+      "efficiency_cpus": 4
+    },
+    "memory_bytes": 25769803776,
+    "slot": {
+      "load_avg": [
+        5.91,
+        5.81,
+        5.62
+      ],
+      "competing_processes": [],
+      "exclusive": true
+    },
+    "power": {
+      "source": "ac",
+      "battery_percent": null,
+      "power_mode": "automatic",
+      "power_mode_raw": 0,
+      "low_power_mode": false,
+      "sleep_prevented_by": [
+        "caffeinate",
+        "apsd"
+      ]
+    },
+    "thermal": {
+      "state": "nominal",
+      "state_code": 0,
+      "cpu_speed_limit": null,
+      "cpu_available_cpus": null,
+      "cpu_scheduler_limit": null,
+      "throttled": false,
+      "notes": [
+        "Note: No thermal warning level has been recorded",
+        "Note: No performance warning level has been recorded",
+        "Note: No CPU power status has been recorded"
+      ]
+    },
+    "kicad": {
+      "cli_version": "10.0.9",
+      "python_has_pcbnew": true,
+      "pcbnew_version": "10.0.9"
+    },
+    "warnings": []
+  },
+  "protocol": {
+    "before": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "drift_s": -0.001186,
+    "after": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    }
+  }
+}

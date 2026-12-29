@@ -3345,9 +3345,11 @@ select AVX2 (`src/exact_copper_simd_avx2.cpp`) or AVX-512 (`src/exact_copper_sim
 The AVX-512 kernels use eight or sixteen lanes.
 
 On Arm64, `-DKR_EXACT_SIMD_NEON=ON` selects the experimental kernels in
-`src/exact_copper_simd_neon.cpp` (item 297). The option is off by default until the Mac measurements
-are available. NEON checks four vertices, segments, wide tracks or vias at a time. It keeps the
-scalar callback order. Queries outside the 32-bit limits use the scalar reference.
+`src/exact_copper_simd_neon.cpp` (item 297). The option is off by default. The
+[M4 Pro profile](../bench/sweeps/2026-12-29_item297-neon-clearance/README.md)
+showed that the four scans used 2.78% of active samples. NEON checks four vertices, segments,
+wide tracks or vias at a time. It keeps the scalar callback order. Queries outside the 32-bit
+limits use the scalar reference.
 
 On Arm64 the active level reads `neon` when enabled. An explicit scalar override selects the
 reference. The scalar scan rejects distant coordinates before squaring their differences.

@@ -1,0 +1,247 @@
+[
+  {
+    "board": "fb_t2q_pairs2",
+    "block": "initial",
+    "excluded": "in use",
+    "runs": [
+      {
+        "variant": "scalar",
+        "round": 1,
+        "wall_s": 9.4013,
+        "expansions": 117590150,
+        "connections_routed": 118
+      },
+      {
+        "variant": "neon",
+        "round": 1,
+        "wall_s": 9.2814,
+        "expansions": 117590150,
+        "connections_routed": 118
+      },
+      {
+        "variant": "neon",
+        "round": 2,
+        "wall_s": 10.2047,
+        "expansions": 117590150,
+        "connections_routed": 118
+      },
+      {
+        "variant": "scalar",
+        "round": 2,
+        "wall_s": 11.3702,
+        "expansions": 117590150,
+        "connections_routed": 118
+      },
+      {
+        "variant": "scalar",
+        "round": 3,
+        "wall_s": 11.3969,
+        "expansions": 117590150,
+        "connections_routed": 118
+      },
+      {
+        "variant": "neon",
+        "round": 3,
+        "wall_s": 11.2613,
+        "expansions": 117590150,
+        "connections_routed": 118
+      }
+    ]
+  },
+  {
+    "board": "flat_hierarchy",
+    "block": "initial",
+    "excluded": "in use",
+    "runs": [
+      {
+        "variant": "scalar",
+        "round": 1,
+        "wall_s": 1.2734,
+        "expansions": 5283367,
+        "connections_routed": 127
+      },
+      {
+        "variant": "neon",
+        "round": 1,
+        "wall_s": 1.2519,
+        "expansions": 5283367,
+        "connections_routed": 127
+      },
+      {
+        "variant": "neon",
+        "round": 2,
+        "wall_s": 1.2392,
+        "expansions": 5283367,
+        "connections_routed": 127
+      },
+      {
+        "variant": "scalar",
+        "round": 2,
+        "wall_s": 1.2178,
+        "expansions": 5283367,
+        "connections_routed": 127
+      },
+      {
+        "variant": "scalar",
+        "round": 3,
+        "wall_s": 1.1966,
+        "expansions": 5283367,
+        "connections_routed": 127
+      },
+      {
+        "variant": "neon",
+        "round": 3,
+        "wall_s": 1.2009,
+        "expansions": 5283367,
+        "connections_routed": 127
+      }
+    ]
+  },
+  {
+    "board": "glasgow_revC",
+    "block": "initial",
+    "excluded": "in use",
+    "runs": [
+      {
+        "variant": "scalar",
+        "round": 1,
+        "wall_s": 19.7489,
+        "expansions": 233218779,
+        "connections_routed": 807
+      },
+      {
+        "variant": "neon",
+        "round": 1,
+        "wall_s": 19.6785,
+        "expansions": 233218779,
+        "connections_routed": 807
+      },
+      {
+        "variant": "neon",
+        "round": 2,
+        "wall_s": 19.7364,
+        "expansions": 233218779,
+        "connections_routed": 807
+      },
+      {
+        "variant": "scalar",
+        "round": 2,
+        "wall_s": 19.8448,
+        "expansions": 233218779,
+        "connections_routed": 807
+      },
+      {
+        "variant": "scalar",
+        "round": 3,
+        "wall_s": 22.4293,
+        "expansions": 233218779,
+        "connections_routed": 807
+      },
+      {
+        "variant": "neon",
+        "round": 3,
+        "wall_s": 23.1537,
+        "expansions": 233218779,
+        "connections_routed": 807
+      }
+    ]
+  },
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "block": "initial",
+    "excluded": "spread",
+    "runs": [
+      {
+        "variant": "scalar",
+        "round": 1,
+        "wall_s": 21.5999,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "neon",
+        "round": 1,
+        "wall_s": 21.5979,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "neon",
+        "round": 2,
+        "wall_s": 21.6973,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "scalar",
+        "round": 2,
+        "wall_s": 22.0667,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "scalar",
+        "round": 3,
+        "wall_s": 22.2689,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "neon",
+        "round": 3,
+        "wall_s": 22.1904,
+        "expansions": 251654514,
+        "connections_routed": 534
+      }
+    ]
+  },
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "block": "recheck",
+    "excluded": "spread",
+    "runs": [
+      {
+        "variant": "scalar",
+        "round": 1,
+        "wall_s": 21.5189,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "neon",
+        "round": 1,
+        "wall_s": 21.4817,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "neon",
+        "round": 2,
+        "wall_s": 21.755,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "scalar",
+        "round": 2,
+        "wall_s": 22.0135,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "scalar",
+        "round": 3,
+        "wall_s": 22.2098,
+        "expansions": 251654514,
+        "connections_routed": 534
+      },
+      {
+        "variant": "neon",
+        "round": 3,
+        "wall_s": 22.2104,
+        "expansions": 251654514,
+        "connections_routed": 534
+      }
+    ]
+  }
+]
