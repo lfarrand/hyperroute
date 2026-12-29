@@ -120,6 +120,7 @@ add_library(kr_core STATIC
   src/schematic_lod.cpp
   src/dru_rules.cpp
   src/rule_query.cpp
+  src/mcu_cosim_bridge.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp
   src/operating_power.cpp
@@ -1321,6 +1322,10 @@ if(KR_BUILD_TESTS)
   set_source_files_properties(tests/test_ai_project_memory.cpp TARGET_DIRECTORY kr_tests
     PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
   target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mcu_cosim_bridge.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_mcu_cosim_bridge.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
