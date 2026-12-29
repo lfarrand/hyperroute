@@ -12,7 +12,7 @@
 #include <stdexcept>
 
 #include "fixtures.hpp"
-#include "gui_options.hpp"
+#include "kr/gui_options.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/estimate.hpp"
