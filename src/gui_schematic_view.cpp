@@ -3,6 +3,7 @@
 #include "gui_schematic_view.hpp"
 
 #include "gui_dialogs.hpp"
+#include "gui_runner.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 
@@ -101,9 +102,16 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
     const auto size = ImGui::GetContentRegionAvail();
     if (size.x < 1 || size.y < 1) return;
     probe.resize({size.x, size.y});
-    ImGui::InvisibleButton("##ProbeBoard", size);
+    ImGui::InvisibleButton("##ProbeBoard", size, ImGuiButtonFlags_MouseButtonLeft |
+                           ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
     const auto& io = ImGui::GetIO();
-    if (ImGui::IsItemClicked()) probe.pick_board({io.MousePos.x - tl.x, io.MousePos.y - tl.y}, io.KeyCtrl);
+    const Vec2 pixel{io.MousePos.x - tl.x, io.MousePos.y - tl.y};
+    if (ImGui::IsItemHovered() && io.MouseWheel) probe.zoom_board(pixel, io.MouseWheel);
+    if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
+        ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+        (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
+        probe.pan_board({io.MouseDelta.x, io.MouseDelta.y});
+    if (ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space)) probe.pick_board(pixel, io.KeyCtrl);
     auto& list = *ImGui::GetWindowDrawList();
     const ImVec2 br{tl.x + size.x, tl.y + size.y};
     list.PushClipRect(tl, br, true);
@@ -209,7 +217,10 @@ void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
     if (ImGui::Button("Return to parent")) viewer.back();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Fit")) viewer.current().camera.scale = 0;
+    if (ImGui::Button("Fit")) {
+        viewer.current().camera.scale = 0;
+        probe.fit_board();
+    }
     ImGui::SameLine();
     ImGui::TextDisabled("Wheel to zoom   |   Right drag to pan   |   Click a pin to select");
     const bool linked = !probe.pcb().layers().empty();
@@ -332,10 +343,14 @@ void GuiSchematicView::replace_document() {
         if (request == Request::Open) {
             std::string path;
             if (!gui_pick_path_dialog(GuiDialogMode::OpenFile, "Open schematic", "Schematic (*.kicad_sch)",
-                                      editor_.path().string(), path)) return;
-            editor_.open(from_utf8(path));
+                                      gui_path_text(editor_.path()), path)) return;
+            try {
+                editor_.open(from_utf8(path));
+            } catch (const std::exception& ex) {
+                throw std::runtime_error("Cannot open " + path + ". Check the file or choose another. " + ex.what());
+            }
         } else if (request == Request::Reload) editor_.open(editor_.path());
-        else editor_.new_schematic();
+        else if (request == Request::New || editor_.dirty()) editor_.new_schematic();
         split_ = false;
         drag_.reset();
         sync_.clear();
@@ -350,10 +365,14 @@ void GuiSchematicView::save_document(bool save_as) {
         if (save_as || editor_.path().empty()) {
             std::string path;
             if (!gui_pick_path_dialog(GuiDialogMode::SaveFile, "Save schematic", "Schematic (*.kicad_sch)",
-                                      editor_.path().string(), path)) return;
+                                      gui_path_text(editor_.path()), path)) return;
             auto file = from_utf8(path);
             if (!file.has_extension()) file += ".kicad_sch";
-            editor_.save_as(file);
+            try {
+                editor_.save_as(file);
+            } catch (const std::exception& ex) {
+                throw std::runtime_error("Cannot save " + gui_path_text(file) + ". Try Save As. " + ex.what());
+            }
         } else editor_.save();
         split_ = false;
         sync_.clear();
@@ -366,14 +385,15 @@ void GuiSchematicView::dialogs() {
         else replace_document();
     }
     if (ImGui::BeginPopupModal("Unsaved schematic", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::min(22 * ImGui::GetFontSize(),
+                               ImGui::GetMainViewport()->WorkSize.x * 0.75f));
         ImGui::TextUnformatted("Save your changes before leaving this schematic?");
+        ImGui::PopTextWrapPos();
         if (ImGui::Button("Keep editing")) {
             request_ = Request::None;
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine();
         if (ImGui::Button("Save")) save_document(false);
-        ImGui::SameLine();
         const bool discard = ImGui::Button("Discard changes");
         const bool proceed = discard || !editor_.dirty();
         if (proceed) ImGui::CloseCurrentPopup();
@@ -400,63 +420,72 @@ void GuiSchematicView::toolbar() {
     auto& e = editor_;
     const auto& io = ImGui::GetIO();
     const bool keys = !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    auto flow = [&](const char* label, float extra = 0) {
+        const auto& style = ImGui::GetStyle();
+        const float width = ImGui::CalcTextSize(label).x + 2 * style.FramePadding.x + extra;
+        if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right) ImGui::SameLine();
+    };
     if (ImGui::Button("New")) request_ = Request::New;
-    ImGui::SameLine();
+    flow("Open");
     if (ImGui::Button("Open") || (keys && io.KeyCtrl && pressed(ImGuiKey_O))) request_ = Request::Open;
-    ImGui::SameLine();
+    flow("Reload");
     ImGui::BeginDisabled(e.path().empty());
     if (ImGui::Button("Reload")) request_ = Request::Reload;
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    flow("Save");
     const bool save = ImGui::Button("Save") || (keys && io.KeyCtrl && pressed(ImGuiKey_S));
-    ImGui::SameLine();
+    flow("Save As");
     const bool save_as = ImGui::Button("Save As");
     if (save || save_as) save_document(save_as);
-    ImGui::SameLine();
+    flow("Undo");
     ImGui::BeginDisabled(split_ || !e.document().preview_undo());
     if (ImGui::Button("Undo") || (keys && !split_ && io.KeyCtrl && !io.KeyShift && pressed(ImGuiKey_Z)))
         attempt([&] { e.undo(); });
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    flow("Redo");
     ImGui::BeginDisabled(split_ || !e.document().preview_redo());
     if (ImGui::Button("Redo") || (keys && !split_ && io.KeyCtrl &&
         (pressed(ImGuiKey_Y) || (io.KeyShift && pressed(ImGuiKey_Z))))) attempt([&] { e.redo(); });
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ImGui::BeginDisabled(split_);
+    flow("Grid", 7 * ImGui::GetFontSize());
     constexpr double grids[]{2.54, 1.27, 0.635, 0.254};
     const char* names[]{"2.54 mm", "1.27 mm", "0.635 mm", "0.254 mm"};
     int grid = static_cast<int>(std::find(std::begin(grids), std::end(grids), e.grid()) - std::begin(grids));
     ImGui::SetNextItemWidth(7 * ImGui::GetFontSize());
     if (ImGui::Combo("Grid", &grid, names, 4)) e.set_grid(grids[grid]);
-    ImGui::SameLine();
+    ImGui::EndDisabled();
+    flow("Run ERC");
     if (ImGui::Button("Run ERC")) attempt([&] {
         split_ = false;
         drawer_open_ = true;
         tab_ = 2;
         e.run_erc();
     });
-    ImGui::SameLine();
-    if (ImGui::Button("Fit")) {
-        if (split_) probe_.viewer().current().camera.scale = 0;
-        else e.sheet().camera.scale = 0;
+    if (!split_) {
+        flow("Fit");
+        if (ImGui::Button("Fit")) e.sheet().camera.scale = 0;
     }
-    ImGui::SameLine();
+    flow("Close");
     if (ImGui::Button("Close")) {
         if (e.dirty()) request_ = Request::Discard;
         else ImGui::CloseCurrentPopup();
     }
-    if (!split_ && keys && !io.KeyCtrl && !io.KeyAlt) attempt([&] {
-        for (const auto& t : tools) if (pressed(t.key)) activate(t.tool);
-        if (pressed(ImGuiKey_R)) e.rotate();
-        if (pressed(ImGuiKey_X)) e.mirror('x');
-        if (pressed(ImGuiKey_Y)) e.mirror('y');
-        if (pressed(ImGuiKey_Space)) e.flip_corner();
-        if (pressed(ImGuiKey_Delete) || pressed(ImGuiKey_Backspace)) e.erase();
-    });
+    if (!split_ && keys && !io.KeyCtrl && !io.KeyAlt) {
+        for (const auto& t : tools) if (pressed(t.key)) attempt([&] { activate(t.tool); });
+        if (pressed(ImGuiKey_R)) attempt([&] { e.rotate(); });
+        if (pressed(ImGuiKey_X)) attempt([&] { e.mirror('x'); });
+        if (pressed(ImGuiKey_Y)) attempt([&] { e.mirror('y'); });
+        if (pressed(ImGuiKey_Space)) attempt([&] { e.flip_corner(); });
+        if (pressed(ImGuiKey_Delete) || pressed(ImGuiKey_Backspace)) attempt([&] { e.erase(); });
+    }
+    ImGui::BeginDisabled(split_);
     if (ImGui::Button(drawer_open_ ? "Hide library" : "Library")) drawer_open_ = !drawer_open_;
-    ImGui::SameLine();
+    flow(inspect_ ? "Hide inspector" : "Inspector");
     if (ImGui::Button(inspect_ ? "Hide inspector" : "Inspector")) inspect_ = !inspect_;
-    ImGui::SameLine();
+    ImGui::EndDisabled();
+    flow(split_ ? "Edit schematic" : "Split PCB Cross-Probe");
     ImGui::BeginDisabled(e.path().empty() || e.dirty());
     if (ImGui::Button(split_ ? "Edit schematic" : "Split PCB Cross-Probe")) attempt([&] {
         if (!split_) {
@@ -469,8 +498,8 @@ void GuiSchematicView::toolbar() {
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (e.dirty() || e.path().empty()))
         ImGui::SetTooltip("Save first to probe the matching board.");
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s%s", e.path().empty() ? "Untitled" : e.path().filename().string().c_str(),
+    flow("Untitled *");
+    ImGui::TextDisabled("%s%s", e.path().empty() ? "Untitled" : gui_path_text(e.path().filename()).c_str(),
                         e.dirty() ? " *" : "");
 }
 
@@ -648,7 +677,9 @@ void GuiSchematicView::inspector() {
         const auto& nl = e.netlist();
         ImGui::TextDisabled("%zu parts  /  %zu nets", nl.components.size(), nl.nets.size());
         for (const auto& net : nl.nets) {
-            if (ImGui::TreeNode(net.name.c_str(), "%s  (%zu)", net.name.c_str(), net.nodes.size())) {
+            const bool expanded = ImGui::TreeNode(net.name.c_str(), "%s  (%zu)", net.name.c_str(), net.nodes.size());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", net.name.c_str());
+            if (expanded) {
                 for (const auto& [ref, number] : net.nodes) ImGui::BulletText("%s.%s", ref.c_str(), number.c_str());
                 ImGui::TreePop();
             }
@@ -791,7 +822,7 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
 
 void GuiSchematicView::render(const GuiThemeTokens& theme) {
     constexpr auto title = "Schematic Editor";
-    if (ImGui::Button("Schematic editor") || closing_) ImGui::OpenPopup(title);
+    if (ImGui::Button("Schematic Editor") || closing_) ImGui::OpenPopup(title);
     const auto* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({viewport->WorkSize.x * 0.98f, viewport->WorkSize.y * 0.96f});
@@ -804,6 +835,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         ImGui::PushStyleColor(ImGuiCol_Text, color(theme.status_error_fg));
         ImGui::TextWrapped("%s", error_.c_str());
         ImGui::PopStyleColor();
+        if (ImGui::SmallButton("Dismiss")) error_.clear();
     }
     ImGui::Separator();
     if (split_) draw_cross_probe(probe_, theme);
@@ -811,16 +843,25 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float em = ImGui::GetFontSize();
         const auto region = ImGui::GetContentRegionAvail();
         const float height = std::max(8 * em, region.y - ImGui::GetFrameHeightWithSpacing());
-        const float side = std::clamp(region.x * 0.22f, 13 * em, 19 * em);
+        const auto& style = ImGui::GetStyle();
+        const float inset = 2 * style.WindowPadding.x + style.ScrollbarSize + 4;
+        const float tabs = ImGui::CalcTextSize("ComponentsSheetsERC").x + 6 * style.FramePadding.x +
+                           3 * style.ItemInnerSpacing.x + inset;
+        const float side = std::max(tabs, std::clamp(region.x * 0.22f, 13 * em, 19 * em));
         const bool compact = region.x < em * 72;
         const bool right = inspect_ && (!drawer_open_ || region.x > 2 * side + 19 * em);
-        ImGui::BeginChild("##Tools", {em * (compact ? 3.5f : 10), height}, ImGuiChildFlags_Borders);
+        const float rail = ImGui::CalcTextSize("Esc").x + 2 * style.FramePadding.x + inset;
+        ImGui::BeginChild("##Tools", {compact ? rail : std::max(rail, 10 * em), height}, ImGuiChildFlags_Borders);
         for (const auto& t : tools) {
             const auto label = compact ? std::string(t.badge) : std::string(t.badge) + "    " + t.name;
             const bool active = editor_.tool() == t.tool;
-            if (active) ImGui::PushStyleColor(ImGuiCol_Button, color(theme.accent_primary));
+            if (active) {
+                ImGui::PushStyleColor(ImGuiCol_Button, color(theme.accent_primary));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(theme.accent_primary_hover));
+                ImGui::PushStyleColor(ImGuiCol_Text, color(theme.text_on_accent));
+            }
             if (ImGui::Button(label.c_str(), {-1, 2 * em})) attempt([&] { activate(t.tool); });
-            if (active) ImGui::PopStyleColor();
+            if (active) ImGui::PopStyleColor(3);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s  [%s]", t.name, t.badge);
         }
         ImGui::EndChild();
@@ -845,6 +886,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const auto tool = editor_.tool();
         const char* hint = tool == Tool::Select ? "Drag to move or box select" :
                            tool == Tool::Bus || tool == Tool::Wire ? "Space: flip bend" :
+                           tool == Tool::Junction || tool == Tool::NoConnect ? "Click to place" :
                            is_label(tool) ? "R: rotate" : "R: rotate  X/Y: mirror";
         ImGui::TextDisabled("%s    X %.3f   Y %.3f mm    %s    Grid %.3f mm    %s   |   Esc: select",
                             tools[static_cast<int>(tool)].name, snap_.at.x, snap_.at.y, snap_.name.c_str(),

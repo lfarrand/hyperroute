@@ -3,6 +3,7 @@
 #include "gui_board_search.hpp"
 
 #include <exception>
+#include <sstream>
 #include <utility>
 
 namespace kr {
@@ -70,6 +71,13 @@ void GuiBoardSearch::run() {
             }
             const BoardSearchCancelToken token{&generation_, last};
             next->index = index;
+            std::istringstream input(query.text);
+            for (std::string term; input >> term; ) {
+                if (term.size() < 2 || term[1] != ':' || term.find_first_of("xXyY") != 0) continue;
+                std::optional<double> low, high;
+                if (!parse_board_axis_range_um(term.substr(2), low, high, query.default_unit))
+                    throw std::invalid_argument("Invalid coordinate filter " + term + ". Try x:0mm..25mm or y:5mm.");
+            }
             if (!token.is_cancelled()) next->result = index->search(query, &token);
         } catch (const std::exception& error) {
             next->error = error.what();

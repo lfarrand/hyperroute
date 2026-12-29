@@ -147,6 +147,15 @@ class SchematicTests(unittest.TestCase):
         n = self.build("buck_regulator ldo_regulator", buck_regulator={"vin_v": 12})
         self.assertEqual(by_id(n, "AMS1117-3.3")["connections"]["3"], "VBUCK")
 
+    def test_explicit_indicator_resistance_survives_replay(self):
+        import prompt_spec
+        for value in ("1k resistor", "1 kOhm", "1 kΩ"):
+            with self.subTest(value=value):
+                board = prompt_spec.compile_prompt_to_spec("5 V LED indicator with " + value)
+                netlist = ps.synthesize_schematic(board, self.out)
+                self.assertEqual(by_id(netlist, "R")["value"], "1k")
+                ps.verify_schematic(self.out, run_erc=False, run_spice=False)
+
     def test_values(self):
         n = self.build("led_indicator", led_indicator={"rail_voltage_v": 3.3, "current_a": .01})
         self.assertEqual(by_id(n, "R")["value"], "130")

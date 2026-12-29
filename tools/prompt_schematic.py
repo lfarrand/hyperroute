@@ -199,7 +199,7 @@ class _Board:
         # prompts and unrelated project metadata stay out of the artifacts.
         fields = ("edge", "edge_preference", "voltage_v", "rail_voltage_v", "vin_v",
                   "vout_v", "output_voltage_v", "vout", "pins", "pin_count", "cutoff_hz",
-                  "gain", "response", "current_ma", "target_current_ma", "current_a")
+                  "gain", "response", "resistance_ohm", "current_ma", "target_current_ma", "current_a")
         self.inputs = dict(project_name=self.project, blocks=[
             dict(id=key, kind=k, params={f: p[f] for f in fields if f in p})
             for key, (k, p) in blocks.items()])
@@ -420,7 +420,11 @@ class _Board:
             ma = _number(p.get("current_ma", p.get("target_current_ma", 5)), .1, 20)
             if "current_a" in p:
                 ma = _number(p["current_a"], .0001, .02) * 1000
-            r = _e24((v - 2) * 1000 / ma)
+            if "resistance_ohm" in p:
+                r = _number(p["resistance_ohm"], 1, 1e7)
+                ma = (v - 2) * 1000 / r
+            else:
+                r = _e24((v - 2) * 1000 / ma)
             _require((v - 2)**2 / r <= .125 and (v - 2) / r <= .020, "LED rating exceeded")
             ref = self.resistor(rail, local + "A", r)
             self.add("LED", [gnd, local + "A"])

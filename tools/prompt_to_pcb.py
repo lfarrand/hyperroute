@@ -288,11 +288,41 @@ def _build(text, folder, previous, in_place, router, cli, run_drc, run_spice, pr
         s, re.I)), None)
     unsupported = any(b["kind"] == "mcu_breakout" and b["params"].get("family", "STM32") != "STM32"
                       for b in spec.get("blocks", []))
+    # Do not certify a supported subset of a mixed request. The catalog
+    # currently implements single and dual indicators with a shared supply.
+    for request in requests:
+        clause = re.search(r"<\s*[/!]?[a-z][^>]*>|\b(?:rf(?: transceiver)?|radio|wireless|antennas?|"
+                           r"wi[ -]?fi|bluetooth|transceivers?|transmitters?)\b", request, re.I)
+        if clause:
+            unknown = clause[0]
+            break
+        quantity = re.search(
+            r"\b(\d+|single|one|dual|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+            r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|hundred)"
+            r"[ -]+(?:(?:red|green|blue|status|indicator|white)[ -]+)*leds?\b", request, re.I)
+        count = sum(b["kind"] == "led_indicator" for b in spec["blocks"])
+        if quantity:
+            word = quantity[1].lower()
+            if not ((word in ("two", "dual", "2") and count == 2)
+                    or (word in ("one", "single", "1") and count == 1)):
+                unknown = quantity[0]
+                break
+        elif count < 2 and re.search(r"\bleds\b", request, re.I):
+            unknown = "multiple LEDs"
+            break
+        if re.search(r"\beach\b.*\b(?:screw )?terminals?\b", request, re.I):
+            unknown = "a separate terminal per indicator"
+            break
     if compiler and (unknown or unsupported or not spec.get("blocks")):
         row["status"] = report["status"] = "incomplete"
         report["unverified_placeholder"] = dict(description=unknown or text, verified=False)
-        warnings.append("Unverified part or block. Try a 5 V LED indicator, USB-C buck converter, RC filter or MCU breakout.")
+        family = next((b["params"]["family"] for b in spec["blocks"] if b["kind"] == "mcu_breakout"
+                       and b["params"].get("family", "STM32") != "STM32"), None)
+        warnings.append(f"Unverified part or block: {unknown or family or text}. "
+                        "Remove the unsupported requirement or choose a supported starter.")
         return
+    if previous and any(q.startswith("No change detected") for q in report["clarifying_questions"]):
+        raise ValueError("No change detected. Specify a new dimension, layer count or block position.")
     review = safety["status"] != "ok"
     if review:
         row["status"] = "needs_review"

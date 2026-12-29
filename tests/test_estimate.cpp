@@ -245,7 +245,7 @@ TEST_CASE("Estimate output has stable decimals and names the fit records", "[est
                     R"("out_of_domain":false,"low_confidence":false,"records":["pc/0038","krt-boards/0032"]})");
     REQUIRE(text.find("125.250000") != std::string::npos);
     REQUIRE(text.find("-0.000000") == std::string::npos);
-    REQUIRE(text.find("pc/0038, krt-boards/0032") != std::string::npos);
+    REQUIRE(text.find("reference PC measurements") != std::string::npos);
     e.seconds.high = std::numeric_limits<double>::infinity();
     REQUIRE_THROWS_AS(kr::estimate_json(e), std::invalid_argument);
 }
@@ -279,7 +279,7 @@ TEST_CASE("CLI --estimate prints text and JSON without routing", "[estimate]") {
     const int rc = kr::run_cli({"--input", dsn.string(), "--estimate", "--report", rep.string()}, out, err);
     INFO(err.str());
     REQUIRE(rc == kr::kExitOk);
-    CHECK(out.str().find("pc/0038, krt-boards/0032") != std::string::npos);
+    CHECK(out.str().find("reference PC measurements") != std::string::npos);
     CHECK(out.str().find("1 connections") != std::string::npos);
     REQUIRE(fs::exists(rep));
     const std::string rep_bytes = kr::read_file(rep.string());
@@ -303,7 +303,7 @@ TEST_CASE("CLI --estimate prints text and JSON without routing", "[estimate]") {
     const int rc_pcb = kr::run_cli({"--pcb-in", pcb.string(), "--estimate"}, out, err);
     INFO(err.str());
     REQUIRE(rc_pcb == kr::kExitOk);
-    CHECK(out.str().find("pc/0038, krt-boards/0032") != std::string::npos);
+    CHECK(out.str().find("reference PC measurements") != std::string::npos);
 
     // Rejects --estimate without input, with --require-complete, or aliasing --report to input.
     out.str("");

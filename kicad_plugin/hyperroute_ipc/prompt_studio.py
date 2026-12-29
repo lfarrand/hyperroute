@@ -88,6 +88,9 @@ def _verification_warnings(result, parts, files):
         yield "Catalog verification is missing for one or more parts."
     spice = result.get("spice") or {}
     passed = spice.get("status") in ("passed", "ok", "verified")
+    if spice.get("status") == "not_applicable" and spice.get("checks") == []:
+        # The schematic verifier emits this only when there are no analog checks.
+        passed = True
     if (spice.get("errors") or spice.get("passed", passed) is not True
             or ("status" in spice and not passed)):
         yield "No passing SPICE simulation was reported."
@@ -200,6 +203,19 @@ class PromptStudioController:
                         project=project, can_undo=bool(self._history))
         self._history.append(snapshot)
         return self.current
+
+    def schematic_text(self):
+        """Return only the schematic checked for this revision, never a client-supplied path."""
+        current = self.current
+        sheets = [f for f in current["files"] if f["path"].endswith(".kicad_sch")]
+        if len(sheets) != 1:
+            return None
+        path = Path(sheets[0]["path"])
+        _check_file(Path(current["folder"]), path)
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != sheets[0]["sha256"]:
+            raise ValueError("Generated schematic changed after verification.")
+        return data.decode("utf-8")
 
     def board_text(self):
         current = self.current

@@ -46,6 +46,7 @@ public:
     const auto& draw_order() const { return order_; }
     const GuiPcbObject& object(std::size_t id) const { return objects_.at(id); }
     void pick(Vec2 pixel);
+    void clear_selection() { selection_.reset(); }
     const GuiPcbObject* selected() const;
     bool can_edit_value() const;
     void stage_value(GuiDocument& document, const std::string& value);

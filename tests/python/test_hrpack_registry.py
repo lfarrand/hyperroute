@@ -69,6 +69,12 @@ class Registry(unittest.TestCase):
         self.active = self.store / "installed" / "micro" / "1.0.0" / "pack.hrpack"
         self.state = self.store / "state.json"
 
+    def test_verify_explains_missing_input_and_standalone_archive(self):
+        self.read("verify", self.archive, error=f"Source does not exist: {self.archive}")
+        self.release.mkdir()
+        self.archive.write_bytes(b"standalone")
+        self.read("verify", self.archive, error="Use inspect for a single .hrpack")
+
     def cli(self, *argv, error=None):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):

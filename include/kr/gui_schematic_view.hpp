@@ -26,6 +26,9 @@ public:
     void from_board(const GuiPcbObject& object, bool add = false);
     void pick_board(Vec2 pixel, bool add);
     void pick_sheet(schematic::Point cursor, double tolerance, bool add);
+    void zoom_board(Vec2 pixel, double delta) { pcb_.zoom(pixel, delta); }
+    void pan_board(Vec2 delta) { pcb_.pan(delta); }
+    void fit_board() { pcb_.fit(); }
     void resize(Vec2 size) { pcb_.resize(size); }
     void step(std::string_view name = {});
     void clear();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_options.hpp"
+#include "gui_runner.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -47,7 +48,7 @@ std::string trim_copy(std::string_view sv) {
 }
 
 std::string lower_ext(std::string_view path) {
-    return ascii_lower(fs::path(path).extension().string());
+    return ascii_lower(gui_path_text(gui_path(std::string(path)).extension()));
 }
 
 std::string format_double_clean(double v) {
@@ -230,7 +231,7 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("require_complete", "--require-complete", "Require a Complete Route", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Save the session and board only if all required pads connect and the checks pass."));
     add(SpecBuilder("estimate", "--estimate", "Pre-Run Resource Estimate", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
-            .desc("Estimate grid size, peak memory and StudyPC time range without routing."));
+            .desc("Estimate grid size, peak memory and reference PC time range without routing."));
     add(SpecBuilder("checkpoint", "--checkpoint", "Save Best-So-Far Checkpoints", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Atomically write the best session so far to --output whenever a pass improves the score."));
     add(SpecBuilder("initial_session", "--initial-session", "Resume Initial Session", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
@@ -1801,7 +1802,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const std::string& report = state.value("report").str_val;
 
     if (!state.value("preview_conflicts").str_val.empty() &&
-        (state.value("estimate").bool_val || ascii_lower(fs::path(report).extension().string()) != ".json"))
+        (state.value("estimate").bool_val || ascii_lower(gui_path_text(gui_path(report).extension())) != ".json"))
         add_err("report", "--preview-conflicts requires routing with --report FILE.json");
     if (!pcb_out.empty() && pcb_in.empty()) {
         add_err("pcb_out", "--pcb-out requires --pcb-in");
@@ -2156,7 +2157,7 @@ bool gui_parse_cli_args(const std::vector<std::string>& args,
     std::size_t start = 0;
     if (!args.empty() && !args[0].empty() && args[0][0] != '-') {
         // Allow leading executable name ("hyperroute", "hyperroute.exe", path/to/hyperroute)
-        const std::string lower0 = ascii_lower(fs::path(args[0]).filename().string());
+        const std::string lower0 = ascii_lower(gui_path_text(gui_path(args[0]).filename()));
         if (lower0 == "hyperroute" || lower0 == "hyperroute.exe") {
             start = 1;
         }

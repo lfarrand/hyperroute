@@ -147,6 +147,27 @@ class Contracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Ambiguous output terminal"):
                 prompt_schematic.synthesize_schematic(spec, folder)
 
+    def test_requirements_cannot_disappear_behind_an_indicator(self):
+        for clause in ("wireless", "RF transceiver", "antenna", "three status LEDs", "3 LEDs",
+                       "3 LED indicators", "<em>extra</em>", "two LEDs each with a terminal"):
+            with self.subTest(clause=clause), tempfile.TemporaryDirectory() as folder:
+                report = prompt_to_pcb.run_prompt_to_pcb("5V LED with " + clause, folder)
+                self.assertEqual(report["status"], "incomplete")
+                self.assertFalse(report["unverified_placeholder"]["verified"])
+                self.assertFalse(report["sha256"])
+
+    def test_noop_edit_stops_before_board_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original = Path(tmp) / "original"
+            original.mkdir()
+            spec = prompt_spec.compile_prompt_to_spec("5V LED indicator")
+            (original / "spec.json").write_text(json.dumps(spec))
+            result = prompt_to_pcb.run_prompt_to_pcb("make it fly to Mars", Path(tmp) / "edit",
+                                                      edit_from=original)
+            self.assertEqual(result["status"], "incomplete")
+            self.assertIn("No change detected", result["warnings"][0])
+            self.assertFalse(result["sha256"])
+
     def test_no_placeholder_pinout(self):
         for text in (UNKNOWN, "status LED and unknown custom part XYZ9876", "RP2040 with 3.3V LDO"):
             with tempfile.TemporaryDirectory() as folder:

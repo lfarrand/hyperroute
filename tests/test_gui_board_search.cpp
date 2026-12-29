@@ -21,6 +21,19 @@ std::shared_ptr<const GuiSearchPage> wait_for_page(const GuiBoardSearch& search,
     throw std::runtime_error("Search did not publish a page");
 }
 
+TEST_CASE("Invalid coordinate filters clear matches and identify the bad term", "[gui_board_search]") {
+    GuiDocument doc;
+    doc.open("native-front.kicad_pcb");
+    GuiBoardSearch search;
+    search.load(doc.snapshot());
+    search.search({"x:abc..def"});
+    auto page = wait_for_page(search, doc.revision());
+    CHECK(page->result.hits.empty());
+    CHECK(page->error.find("x:abc..def") != std::string::npos);
+    search.search({"y:0..20mm"});
+    CHECK(wait_for_page(search, doc.revision())->error.empty());
+}
+
 TEST_CASE("Live search cancels edits and rejects retained pages across reload", "[gui_board_search]") {
     GuiDocument doc;
     doc.open("native-front.kicad_pcb");

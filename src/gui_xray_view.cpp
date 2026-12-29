@@ -3,6 +3,7 @@
 #include "kr/gui_xray_view.hpp"
 
 #include "board_shapes.hpp"
+#include "gui_runner.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "native_records.hpp"
 #include "kr/gui_quick_view.hpp"
@@ -177,7 +178,7 @@ bool XrayBoard::load_text(std::string_view text, std::string& error) {
 
 bool XrayBoard::load_file(const std::string& path, std::string& error) {
     try {
-        return load_text(detail::read_native_bytes(path), error);
+        return load_text(detail::read_native_bytes(gui_path(path)), error);
     } catch (const std::exception& e) {
         *this = {};
         error = "Cannot read X-Ray board '" + path + "': " + e.what();
