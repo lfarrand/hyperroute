@@ -2560,6 +2560,27 @@ For a negative mask file, the dark image gives the openings.
 The check subtracts each complete image from the other. It does not convert the images to copper or use connectivity labels.
 The [user guide](USER_GUIDE.md#check-mask-and-paste-openings) gives the precision and the limits.
 
+### Independent mask and stencil artwork (item 702)
+
+`include/kr/non_pad_aperture_verify.hpp` and `src/non_pad_aperture_verify.cpp` provide
+`verify_non_pad_apertures` as a read-only library check. The caller supplies a native board
+and the four X2 file contents by layer name. Each file sets its own precision (five or six
+decimal places in mm). The command-line check above keeps its existing scope.
+
+The outline reader supplies the points of board and footprint graphics. Back-side coordinates
+already include the mirror. The check applies the footprint rotation and translation once,
+then combines fills and round-ended strokes with pad and via openings on the same face.
+Only pads with copper inherit margins. The planar arrangement resolves each union before
+subtraction, so a surviving pad can hide part of a deleted drawing. Differences report missing
+or extra area and bounds in board micrometres, Y down. A missing area names only sources
+that cover it. Unsupported drawings, ambiguous transforms, custom or chamfered pads and
+unsupported plot commands leave their layer unknown.
+
+Optional process limits check the gap between separate mask openings, clearance to copper
+the caller identifies as protected, and the ratio of paste area to stencil wall area.
+These findings are separate from plot agreement. The check creates no electrical objects.
+`tests/test_non_pad_aperture_verify.cpp` compares live plots at both precisions.
+
 ## Inner rings and controlled-depth drills
 
 Run these commands on a saved board with filled zones. Use a new name for each output.
