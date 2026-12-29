@@ -2392,6 +2392,15 @@ files without KiCad.
 
   `check_save` returns the report and the project bytes only on success. On refusal, it returns the report and `None`.
 
+- **Project libraries (item 602).** `tools/library_identity.py` validates the UUID graph in
+  `kr_library.json` and walks both revisions to report the affected devices and instances.
+  `tools/library_snapshot.py` extends the private save reader. It checks graphic pins, gates,
+  order codes, cached symbols and physical pads. It follows model includes and records SHA-256
+  digests in a project-local revision. A new revision becomes active with one atomic change
+  to `CURRENT` after verification and explicit approval. The previous revision stays available.
+  `tools/pin_table.cpp` calls `import_pin_table` in `src/schematic_writer.cpp` to validate CSV
+  rows against the footprint and datasheet count before the writer emits a symbol.
+
 ## Imported component models (item 455)
 
 `tools/model_check.py` reads a local OBJ mesh and one footprint with the parser in `tools/kicad_noswig.py`.

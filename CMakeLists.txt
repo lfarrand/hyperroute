@@ -626,6 +626,15 @@ if(MSVC)
   endif()
 endif()
 
+add_executable(kr_pin_table tools/pin_table.cpp)
+kr_link_core(kr_pin_table)
+if(MSVC)
+  target_compile_options(kr_pin_table PRIVATE /W4 /permissive- /utf-8)
+  if(KR_WERROR)
+    target_compile_options(kr_pin_table PRIVATE /WX)
+  endif()
+endif()
+
 add_executable(hyperroute src/main.cpp)
 kr_link_core(hyperroute)
 

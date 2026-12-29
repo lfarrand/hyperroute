@@ -145,6 +145,14 @@ The JSON report lists format upgrades and changes to library links, units and pa
 Omit `--candidate` to check the original alone. Use `--approve-upgrade` to permit format upgrades only.
 The tool leaves both projects intact. It requires local libraries and project tables for the parts in use.
 
+### Freeze a project library
+
+Use `tools/library_snapshot.py freeze snapshots unit.kicad_pcb` with a schema 1
+`kr_library.json` beside the board. Run `verify snapshots` to check the offline copy.
+Use `update snapshots candidate/unit.kicad_pcb` to preview a complete update.
+The user guide gives the manifest, approval and rollback steps. It also shows how to
+use `kr_pin_table` to make a KiCad 10 symbol from a CSV file and a footprint.
+
 ### Check a component model
 
 Use the OBJ mesh of a local model and a map of its terminal faces.

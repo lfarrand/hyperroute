@@ -22,6 +22,7 @@
 #include <utility>
 
 #include "kr/board_input.hpp"
+#include "assembly_csv.hpp"
 #include "strict_json.hpp"
 
 namespace fs = std::filesystem;
@@ -1617,6 +1618,82 @@ std::string format_added_footprint_sexpr(const SchematicComponent& comp,
 // ---------------------------------------------------------------------------
 // Public API implementations
 // ---------------------------------------------------------------------------
+
+// The datasheet pin and footprint pad are independent identifiers. KiCad
+// connects by number, so emit the pad and keep the original pin as metadata.
+std::string import_pin_table(std::string_view name, std::string_view csv,
+                             std::string_view footprint, std::size_t datasheet_count) {
+    const auto rows = detail::read_csv(csv, "pin table");
+    if (rows.empty() || rows.front() != detail::Row{"pin", "signal", "type", "pad"}) {
+        throw std::invalid_argument("Expected pin,signal,type,pad");
+    }
+    if (datasheet_count == 0 || rows.size() - 1 != datasheet_count) {
+        throw std::invalid_argument("Pin count differs from the datasheet");
+    }
+    const auto valid = [](std::string_view value) {
+        return !value.empty() && value.front() != ' ' && value.back() != ' ' &&
+               std::none_of(value.begin(), value.end(), [](unsigned char c) { return c < 32 || c == 127; });
+    };
+    const auto package = parse_kicad_sexpr(footprint);
+    if (package.head() != "footprint" || !valid(name) || name.find_first_of(":/\\") != name.npos) {
+        throw std::invalid_argument("Invalid footprint or symbol name");
+    }
+    std::set<std::string> remaining, numbers;
+    for (const auto* pad : package.find_all("pad")) {
+        if (!pad->atom_at(1).empty()) remaining.insert(pad->atom_at(1));
+    }
+    static const std::set<std::string> types{
+        "input", "output", "bidirectional", "tri_state", "passive", "free", "unspecified",
+        "power_in", "power_out", "open_collector", "open_emitter", "no_connect"};
+    SchematicLibSymbol symbol;
+    symbol.lib_id = name;
+    const auto left = (datasheet_count + 1) / 2;
+    symbol.rectangles.push_back({-10.16, 2.54, 10.16, -2.54 * static_cast<double>(left)});
+    for (std::size_t i = 0; i < datasheet_count; ++i) {
+        const auto& row = rows[i + 1];
+        if (row.size() != 4 || !std::all_of(row.begin(), row.end(), valid)) {
+            throw std::invalid_argument("Missing or invalid field at pin row " + std::to_string(i + 1));
+        }
+        const auto& [number, signal, type, pad] = std::tie(row[0], row[1], row[2], row[3]);
+        if (!numbers.insert(number).second) throw std::invalid_argument("Duplicate pin " + number);
+        if (!remaining.erase(pad)) throw std::invalid_argument("Unknown or duplicate pad " + pad);
+        std::string rail = signal;
+        for (char& c : rail) {
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        }
+        while (!rail.empty() && (rail.back() == '_' || (rail.back() >= '0' && rail.back() <= '9'))) {
+            rail.pop_back();
+        }
+        static const std::set<std::string> supplies{
+            "GND", "AGND", "DGND", "PGND", "VSS", "AVSS", "DVSS", "VDD", "AVDD", "DVDD",
+            "VCC", "VEE", "VBAT", "POWER", "GROUND"};
+        if (!types.contains(type) ||
+            (supplies.contains(rail) && type != "power_in" && type != "power_out")) {
+            throw std::invalid_argument("Invalid electrical type for " + signal);
+        }
+        SchematicLibPin pin;
+        pin.name = signal;
+        pin.number = pad;
+        pin.electrical_type = type;
+        pin.at_x_mm = i < left ? -12.7 : 12.7;
+        pin.at_y_mm = -2.54 * static_cast<double>(i % left);
+        pin.angle_deg = i < left ? 0.0 : 180.0;
+        symbol.pins.push_back(std::move(pin));
+        if (number != pad) symbol.library_metadata["HR.Pin." + number] = pad;
+    }
+    if (!remaining.empty()) throw std::invalid_argument("Unmapped pad " + *remaining.begin());
+    // Numeric tables use the datasheet's 1..N numbering. Keep ball names opaque.
+    if (std::all_of(numbers.begin(), numbers.end(), [](const std::string& n) {
+            return n.find_first_not_of("0123456789") == std::string::npos;
+        })) {
+        for (std::size_t i = 1; i <= datasheet_count; ++i) {
+            const auto number = std::to_string(i);
+            if (!numbers.contains(number)) throw std::invalid_argument("Missing pin " + number);
+        }
+    }
+    return "(kicad_symbol_lib (version 20251024) (generator hyperroute)\n" +
+           format_lib_symbol_sexpr(symbol) + ")\n";
+}
 
 std::string deterministic_schematic_uuid(std::string_view scope, std::string_view key) {
     // Dedicated HyperRoute schematic UUIDv5 namespace: 6ba7b810-9dad-11d1-80b4-00c04fd430c8

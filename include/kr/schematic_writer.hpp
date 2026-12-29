@@ -78,6 +78,11 @@ struct SchematicLibSymbol {
     std::map<std::string, std::string> library_metadata = {};
 };
 
+// Validate the complete pin,signal,type,pad CSV against a .kicad_mod and
+// the datasheet count before returning a standalone KiCad symbol library.
+std::string import_pin_table(std::string_view name, std::string_view csv,
+                             std::string_view footprint, std::size_t datasheet_count);
+
 // Return a built-in KiCad 10 library symbol definition, or std::nullopt when unknown.
 // Built-in symbols cover Device:R, Device:C, Device:L, Device:D,
 // Connector_Generic:Conn_01x02, Connector_Generic:Conn_01x04,

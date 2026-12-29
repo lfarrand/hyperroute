@@ -591,6 +591,113 @@ python3 tools/project_save_check.py original/unit.kicad_pcb --candidate copy/uni
 The command returns zero only for `passed`. Approval cannot override a link error.
 The tool writes the report to standard output. It does not replace project files or change the desktop Save command.
 
+### Freeze and review a project library
+
+Save the project and close the editor. Keep the board, root sheet, library tables and
+`kr_library.json` together. Use the same base name for the board and root sheet.
+The manifest uses schema 1. Give each entry a permanent, distinct UUID in lower case.
+Keep that UUID when you change a display name. The tool never searches for a replacement
+by name, MPN or revision.
+
+This example shows one gate and two pins. Use the actual UUID path from the sheet instance
+followed by the placed symbol UUID. Each use of a repeated sheet needs its own path.
+Bind a symbol without a footprint to its component UUID. Bind a board-only footprint
+by its board UUID to a part UUID.
+
+```json
+{
+  "schema_version": 1,
+  "symbols": {
+    "00000000-0000-4000-8000-000000000020": {
+      "name": "Graphic", "lib_id": "Local:Part", "pins": {"1": "1", "2": "1"}
+    }
+  },
+  "components": {
+    "00000000-0000-4000-8000-000000000021": {
+      "name": "Logical",
+      "signals": {"a": {"name": "A", "type": "passive"}, "b": {"name": "B", "type": "passive"}},
+      "gates": {"1": {"symbol": "00000000-0000-4000-8000-000000000020", "pins": {"1": "a", "2": "b"}}}
+    }
+  },
+  "packages": {
+    "00000000-0000-4000-8000-000000000022": {
+      "name": "Body", "lib_id": "Local:Case", "pads": ["1", "2"], "dimensions_mm": [4, 2, 1]
+    }
+  },
+  "devices": {
+    "00000000-0000-4000-8000-000000000023": {
+      "name": "Device A", "component": "00000000-0000-4000-8000-000000000021",
+      "package": "00000000-0000-4000-8000-000000000022",
+      "map": {"a": "1", "b": "2"}, "datasheet_revision": "R1"
+    }
+  },
+  "parts": {
+    "00000000-0000-4000-8000-000000000025": {
+      "name": "Stock A", "device": "00000000-0000-4000-8000-000000000023",
+      "manufacturer": "Example", "mpn": "P1", "alternates": [],
+      "sourcing": [{"date": "2026-12-01", "note": "Approved"}]
+    }
+  },
+  "instances": {
+    "/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000006": "00000000-0000-4000-8000-000000000025"
+  }
+}
+```
+
+- A symbol maps each graphic pin number to its unit. Use `"0"` for common pins.
+  Each component gate maps its pin numbers to component signal keys.
+  Give repeated supply pins distinct keys even if they have the same signal name.
+- A package lists numbered pads and the body length, width and height in mm.
+  A device maps each signal key to one pad. The emitted pin number must equal that pad number.
+  The tool checks these bindings against the libraries and the schematic cache.
+- List approved alternate part UUIDs for the same device. Use ISO dates for sourcing notes.
+- Use project-relative paths or `${KIPRJMOD}/` for library tables, 3D models and
+  `Sim.Library` or `Spice_Lib_File` properties. For absolute local paths, specify
+  `--external DIR` with the common parent. The tool changes only path tokens in the
+  private design copies and copies external assets below `kr_external`.
+  Use relative paths for nested simulation includes. Expand inherited symbol definitions
+  and remove global library variables before freezing.
+
+```bash
+python3 tools/library_snapshot.py freeze snapshots original/unit.kicad_pcb
+python3 tools/library_snapshot.py verify snapshots
+python3 tools/library_snapshot.py update snapshots candidate/unit.kicad_pcb
+python3 tools/library_snapshot.py update snapshots candidate/unit.kicad_pcb --approve TOKEN
+```
+
+1. Freeze once. The report gives the board path relative to the store. Keep each revision
+   read-only. Copy the complete store to move the project offline.
+2. Verify the SHA-256 index, every listed file and all bindings before use.
+   The tool generates the `assets` fields in the snapshot manifest.
+3. Prepare changes in a separate project copy. Run `update` without approval.
+   Review the changed fields, files, devices and instance paths. Only display name
+   changes on the same IDs are cosmetic. Correct all broken devices together.
+   A library update cannot replace the board, sheets, project settings or rules.
+4. To cancel, omit the last command. To apply, replace `TOKEN` with the preview's
+   `approval` value. The tool checks both revisions again before it switches `CURRENT`.
+   To go back, preview and approve the board in the previous revision as the candidate.
+
+### Import a CSV pin table
+
+Build the `kr_pin_table` target. Supply a symbol name, CSV file, footprint and datasheet pin count.
+Use the header below. Enter the electrical type for every pin. Use `power_in` or `power_out`
+for supply and ground pins. Numeric tables run from 1 to the datasheet count.
+Ball names and pad identifiers are strings.
+
+```csv
+pin,signal,type,pad
+1,VDD,power_in,1
+2,GND,power_in,2
+```
+
+```bash
+build/kr_pin_table Supply pins.csv Supply.kicad_mod 2 > new.kicad_sym
+```
+
+Use a new output path. Shell redirection opens the file before validation.
+The program sends a KiCad 10 symbol library to standard output after all rows pass.
+It retains different datasheet numbers in hidden `HR.Pin.*` properties.
+
 ### Automated screenshots and options
 
 `hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).
