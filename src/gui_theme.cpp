@@ -381,7 +381,7 @@ bool gui_parse_zoom(std::string_view text, float& out) {
     const double raw = std::strtod(copy.c_str(), &end);
     if (end == copy.c_str() || *end != '\0' || !std::isfinite(raw) || raw <= 0.0) return false;
 
-    const double factor = (is_percent || raw >= 50.0) ? (raw / 100.0) : raw;
+    const double factor = is_percent ? (raw / 100.0) : raw;
     if (factor < static_cast<double>(kGuiZoomMin) - 1e-6 ||
         factor > static_cast<double>(kGuiZoomMax) + 1e-6) {
         return false;

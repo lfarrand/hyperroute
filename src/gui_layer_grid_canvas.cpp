@@ -234,8 +234,10 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
 
     if (!state.scene.loaded || state.scene.layers.empty()) {
         ImGui::SetCursorPos(ImVec2(pad_x, pad_y * 2.0f));
+        ImGui::PushTextWrapPos(pane_w - pad_x);
         ImGui::TextColored(lg_imvec4(tokens.text_secondary),
-                           "No copper layers loaded. Open a .hr or .kicad_pcb board to inspect its layer stackup.");
+                           "No copper layers loaded. Open a .hr, .kicad_pcb or .dsn board to inspect its layer stackup.");
+        ImGui::PopTextWrapPos();
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(2);

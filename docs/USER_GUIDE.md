@@ -569,6 +569,22 @@ Check `result["status"]` and `result["artifacts"]` before you use the output.
 Use `client.cancel(event["id"])` to stop the active job.
 After a transport error, call `start()` and open the document again.
 
+## Prompt Studio
+
+From a checkout, run `python tools/prompt_studio_ui.py --port 0 --browser`.
+Put the router on PATH or set `KR_ROUTER` to its executable. Install KiCad CLI for
+electrical and design rule checks and ngspice for the supported analog checks.
+The browser connects to the printed loopback address. Choose a starter or write
+a low-voltage description and select **Generate PCB**. Check **Assumptions & Spec**,
+the BOM, the preview and **DRC & SPICE Proof** before opening the project.
+The schematic catalog accepts supplies up to 17 V. Individual parts can have lower limits.
+The CLI returns 2 for a safety refusal and saves the details in `pipeline_report.json`.
+
+Enter a change under **Follow-Up Refinement** and select **Refine**. Invalid sizes leave
+the last board available. **Undo Previous Revision** returns to the preceding project.
+Use **Stop studio** to end the local session. Files remain under `HyperRoute/Boards`
+in your home directory unless you set `--output`.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
@@ -589,9 +605,16 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 
 ### Use the desktop GUI
 
+Start in **Quick Start**. Open a KiCad board or Specctra DSN and choose **2D + 3D**,
+**2D Only**, **3D Only**, **Layers** or **X-Ray**. Use **Fit** after zooming.
+X-Ray follows the active theme until you select a different background.
+The DSN preview shows copper and the board outline. Polygon pads use their bounding
+rectangles. **Route Board** writes a session for DSN input and a routed copy for KiCad input.
+At high zoom, scroll the board toolbar for more actions. Choose **All Options** for the following controls.
+
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
 2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse the ten workspace sections in the left rail. Modified counts appear as badges beside each section.
-3. **Search and filter all 230 options.** Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+3. **Search and filter all 324 options.** Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
@@ -635,7 +658,7 @@ Use KiCad to check the final plot. The viewer does not change any source file.
 2. Enter the path to a `.kicad_pcb` file or use **Browse**.
 3. Select **Open**.
 
-The upper pane is for the future 3D view. The lower pane shows the board in 2D.
+The upper pane shows Board Search once you open a board. The lower pane shows the board in 2D.
 The panel on the right shows the active layer by name, even if you hide it.
 
 - To change the active layer, click its name or turn the wheel over the layer panel.
@@ -666,6 +689,20 @@ Use a new name for all three files. Save As stops if a file already exists.
 The document refuses a save if another program changes a source file.
 **Discard edits and reload** replaces all unsaved edits with the files on disk.
 The router uses the paths in the option panel. Save the board before you run the router.
+
+### Automated screenshots and options
+
+Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.
+Set `--theme dark|light|system`, `--zoom 1.5` or `--zoom 150%` (75% to 250%),
+`--router PATH`, `--width N` (800 to 3840), `--height N` (600 to 2160) and
+`--exit-after-frames N` (a positive integer). Each screenshot flag takes a PNG path.
+
+- Use `--screenshot-dark`, `--screenshot-light`, `--screenshot-search` or `--screenshot-run` for All Options.
+- Supply `--demo-board PATH` for `--screenshot-quickstart`, `--screenshot-layers` or
+  `--screenshot-xray`. X-Ray requires a board and accepts `--xray-net NAME`.
+  The other two show their empty states without a board.
+
+## Project and library tools
 
 ### Check a private project save
 
@@ -875,10 +912,6 @@ Use a new output path. Shell redirection opens the file before validation.
 The program sends a KiCad 10 symbol library to standard output after all rows pass.
 It retains different datasheet numbers in hidden `HR.Pin.*` properties.
 
-### Automated screenshots and options
-
-`hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).
-
 ## Check the installation
 
 Use `hyperroute --doctor` alone. Each line gives a status, a capability and a reason.
@@ -950,6 +983,9 @@ Install:
    `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`,
    `tools/connectivity_score.py`, `tools/connectivity_diff.py` and `tools/board_fact_verify.py` into the copy.
    The release archive contains all six files.
+   For **Routing settings > Describe Your Board**, set `HYPERROUTE_SOURCE` to the checkout
+   before starting KiCad or install the six additional Prompt Studio files under
+   `hyperroute_ipc/tools/` as described in README.md.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
    set the environment variable `HYPERROUTE` to its full path.
 3. In KiCad: **Preferences > Preferences...**, the **Plugins** page: tick **Enable KiCad API**.

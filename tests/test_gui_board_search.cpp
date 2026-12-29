@@ -119,10 +119,10 @@ struct SearchWorkspace {
     void open(const char* file) {
         frame();
         click(60, 96);   // Local board
-        click(60, 120);  // File name
+        click(60, 128);  // File name
         io.AddInputCharactersUTF8(file);
         frame();
-        click(96, 148);  // Open
+        click(96, 154);  // Open
         REQUIRE_FALSE(app.pcb().layers().empty());
     }
 

@@ -158,7 +158,10 @@ class SchematicTests(unittest.TestCase):
             self.assertEqual("IN" in c["connections"].values(), response == "high_pass")
             self.assertEqual(by_id(n, "MCP6002")["connections"]["3"], "FILTER")
             self.assertEqual(n["checks"][1]["target"], 4.3)
-        self.assertEqual(by_id(self.build("opamp_stage", opamp_stage={"gain": 1}), "R")["value"], "0")
+        follower = self.build("opamp_stage", opamp_stage={"gain": 1})
+        amp = by_id(follower, "MCP6002")
+        self.assertEqual(amp["connections"]["1"], amp["connections"]["2"])
+        self.assertFalse(any(p["part_id"] == "R" for p in follower["components"]))
 
     def test_package_api_and_review(self):
         with mock.patch.object(sys, "path", [str(ROOT), *sys.path]):

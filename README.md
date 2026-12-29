@@ -242,6 +242,18 @@ Copy these six files into the `hyperroute_ipc` folder.
 - `tools/connectivity_diff.py`
 - `tools/board_fact_verify.py`
 
+For **Routing settings > Describe Your Board**, also create a `tools/` subfolder
+inside the copied plugin. Copy `prompt_studio_ui.py`, `prompt_to_pcb.py`,
+`prompt_spec.py`, `prompt_schematic.py`, `prompt_board_build.py` and
+`visual_report.py` from the checkout's `tools/` there. Alternatively set
+`HYPERROUTE_SOURCE` to the absolute checkout directory before starting KiCad.
+The launcher uses the plugin's `bin/` executable or `HYPERROUTE` unless `KR_ROUTER` is set.
+
+To run Prompt Studio directly from a checkout, put `hyperroute`, `kicad-cli` and
+`ngspice_con` or `ngspice` on PATH and run
+`python tools/prompt_studio_ui.py --port 0 --browser`. A safety refusal from
+`hyperroute --prompt` returns exit code 2 and generates no board.
+
 Enable **Preferences > Plugins > Enable KiCad API** and restart KiCad.
 The first launch installs Python dependencies. In the PCB editor, use
 **Preferences > PCB Editor > Plugins > Show Button** to show the available actions.
@@ -250,6 +262,7 @@ The first launch installs Python dependencies. In the PCB editor, use
 |---|---|
 | Route unrouted | Start with a partly wired board and fill the remaining gaps. |
 | Route selected nets | Select a pad, track, via or zone to restrict routing to its net. |
+| Route guided net | Select a net and a guide on a User.* layer. Preview the corridor and route along the guide. |
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
 | Explain unrouted | See the pads, cause, blockers and proof scope for each open connection. Choose a row to zoom to it without editing the board. |
 | Routing settings | Edit a plan, compare two routes or inspect a differential pair. |

@@ -65,6 +65,8 @@ public:
         quick_view_.layer_grid.needs_fit = true;
     }
     bool open_quick_board(const std::string& path);
+    const std::string& board_error() const { return quick_view_.sync.load_error; }
+    const std::string& layer_error() const { return layer_error_; }
     bool show_xray(const std::string& net);
     XrayCanvas& xray() { return quick_view_.xray; }
     std::string take_pending_export_png();
@@ -111,6 +113,7 @@ private:
     GuiFonts fonts_{};
     GuiAppMode app_mode_ = GuiAppMode::QuickStart;
     GuiQuickViewState quick_view_;
+    std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;
     GuiBoardSearch board_search_;
