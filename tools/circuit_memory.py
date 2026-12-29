@@ -13,6 +13,7 @@ import hashlib
 from itertools import permutations, product
 import json
 import math
+import os
 from pathlib import Path
 import sqlite3
 from typing import NamedTuple
@@ -49,6 +50,18 @@ def _local(path):
     _require(str(path).strip(), "Specify a local path")
     _require(not str(path).replace("\\", "/").startswith("//"), "Network path")
     return Path(path).resolve()
+
+
+def _project_id(project):
+    return _digest(canonical_json(["project", os.path.normcase(str(_local(project)))]))
+
+
+def _current_grant(db, project):
+    row = db.execute("""SELECT generation,body FROM consent WHERE project=?
+                        ORDER BY generation DESC LIMIT 1""", (project,)).fetchone()
+    if row and row[1]:
+        return dict(json.loads(row[1]), generation=row[0])
+    return None
 
 
 def _file(project, name):
@@ -339,7 +352,35 @@ class CircuitMemory:
         match["score"] = 50 if match["differences"] else 100
         return match
 
-    def query(self, source, revision, refs, *, workers=1):
+    def _permitted_rows(self, rows, for_use):
+        """Keep the standalone inspector inside the managed library's consent boundary."""
+        ledger = self.library / "circuit-eval.sqlite3"
+        if not ledger.exists():
+            return rows  # Standalone item 586 review library.
+        _require(_local(ledger) == ledger, "Unexpected ledger link")
+        destination = _project_id(self.project)
+        allowed = []
+        with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True)) as db:
+            db.execute("BEGIN")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='consent'").fetchone():
+                return []
+            if for_use and (_current_grant(db, destination) or {}).get("use") is not True:
+                return []
+            banned = {r[0] for r in db.execute("SELECT key FROM revoked")}
+            for row in rows:
+                collection, key, body = row
+                if key in banned or not isinstance(body, bytes) or _digest(body) != key:
+                    continue
+                owner = _project_id(json.loads(body)["project"])
+                grant = _current_grant(db, owner)
+                if (grant and grant["capture"] is True and grant["retrieval"] is True
+                        and (not for_use or grant["use"] is True) and key in grant["facts"]
+                        and collection in grant["collections"]
+                        and (owner == destination or destination in grant["recipients"])):
+                    allowed.append(row)
+        return allowed
+
+    def query(self, source, revision, refs, *, workers=1, for_use=False):
         """Return evidence for one explicit selection, never an electrical approval."""
         _require(type(workers) is int and 1 <= workers <= 16, "Expected 1 to 16 workers")
         report = {"status": "unknown", "candidates": [], "unmet": []}
@@ -361,9 +402,13 @@ class CircuitMemory:
                 """SELECT collection, id, body FROM examples
                    WHERE collection=? AND state='approved' AND signature=? ORDER BY id""",
                 (name, _digest(target.shape)))]
+        rows = self._permitted_rows(rows, for_use)
         with ThreadPoolExecutor(max_workers=workers) as pool:
             matches = pool.map(lambda row: self._verify(row, target, current["graph"]), rows)
             candidates = sorted(filter(None, matches), key=lambda m: (-m["score"], m["id"]))
+        if rows != self._permitted_rows(rows, for_use):
+            report["unmet"].append("Changed consent")
+            return report
         report["candidates"] = candidates
         for match in candidates:
             report["unmet"].extend(match["unmet"])

@@ -4577,8 +4577,9 @@ selection comparison, project changes, raw frames and the Linux process tree.
 
 `tools/local_circuit_eval.py` uses the item 586 library and the approved item 587 CPU files.
 Use one private library for all cycles. Give each project family a stable name across revisions.
-The development manifest maps saved example IDs to family names. A read grant permits retrieval.
-Only IDs in `allow_train` also permit training. The evaluator checks each approved correction
+The development manifest maps saved example IDs to family names. Apply the item 625 grants below
+to the development and evaluation projects. A collection read grant is also necessary.
+Only IDs in `allow_train` can train the adapter. The evaluator checks each approved correction
 against its source again. It excludes stale, rejected, unsupported and restricted examples.
 
 ```python
@@ -4625,6 +4626,50 @@ version or disables the adapter. Both operations use a single transaction.
 The evaluator also checks for deletion, supersession and revocation in item 586 before use.
 To rebuild, run a fresh cycle with the remaining grants. No version resumes automatically.
 See `tests/python/test_local_circuit_eval.py` for the offline checks.
+
+## Certify a local example (item 625)
+
+Use `tools/local_certification.py` with the private item 588 ledger. Keep that library outside
+all projects. Only the local application that controls the library can grant rights.
+Create a `Ledger(memory)` with a project writer. Call `grant(family, rights, ...)` with a stable
+family name and the rights record ID. Each flag defaults to false. Set `capture`, `retrieval`,
+`evaluation`, `training`, `use` and `synthetic_derivation` separately. Use `share_with` to name
+each other project that can receive the data. A family name alone does not permit transfer.
+A project has one current family. A replacement grant or `revoke_project()` ends the previous
+grant. See `audit()` for the grant history and withdrawal records.
+
+For item 588, supply the approved item 586 IDs in `facts`. The ID binds the decision, correction,
+evidence, source, revision and selected pins. The evaluator checks the pin map or ideal divider
+again. These are facts about one unchanged circuit. They cannot certify an edit. Permit capture,
+retrieval and evaluation for the development facts. Include the evaluation host in the recipient
+list. Grant evaluation on each test project. For advice, grant use on the source and destination
+and include the destination in the source recipients. The ledger records grant generations for
+each run. Withdrawal removes the affected candidate, active and previous weights.
+
+For a board edit, review `snapshot(project, source, proposal)`. Keep the two boards and the
+source project rules in the project. Supply the reviewed hashes to `certify` with a revision ID,
+decision ID, intended change, review ID and preference. For a KiCad fault, use
+`fault_id(category, finding)` on a KiCad JSON finding in mm. For a solver fault, use its solver name.
+Declare applicability for SPICE, SI, thermal, EMC and FDTD. Supply a trusted local function for
+each applicable solver. It receives the saved scratch board path. Its report must give the board
+SHA-256, evidence ID, checker version, model scope, units, minimum, maximum, value, absolute
+error and convergence. The complete error interval must meet the limits. An uncertain result
+stops certification. The reviewer determines applicability and approves the exact proposed bytes.
+
+Give the paths to KiCad CLI 10.0.9 and `kr_local_board_check` (`src/local_board_check.cpp`).
+KiCad refills and saves each scratch copy. A second DRC run reloads it. Compare the finding
+identities, positions and multiplicities. The native checker compares the input, setup and locks.
+It submits all tracks and vias to `verify_routes` and checks pad connectivity separately with
+`check_copper_connected`. It refuses routed arcs and import warnings. An open or a CPU violation
+on the result blocks a positive example. A rejected proposal needs a verified failure and
+`approve_negative=True` to enter the negative set. Missing evidence stops both paths.
+See `tests/python/test_local_certification.py` for a complete example.
+
+Call `export(family, purpose, recipient=...)` for canonical JSON bytes and their SHA-256.
+Only evaluation and training exports can include labelled negatives. Supply parent IDs when
+a proposal uses derived data. Each export checks the grant, parent chain and current input files.
+Treat exports as snapshots. Check again before use. Withdrawal cannot erase copies outside
+the managed library.
 
 ## Core ML comparison for local advice (item 589, in progress)
 

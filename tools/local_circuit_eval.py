@@ -7,16 +7,16 @@ Keep one private ledger per CircuitMemory library. Only the ledger can select
 an adapter. A report contains no generated sentences or project names.
 """
 from collections import Counter
-from contextlib import closing, contextmanager
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
-import sqlite3
 import sys
 from typing import NamedTuple
 
 import circuit_memory as cm
 import local_circuit_llm as llm
+import local_certification as cert
 
 
 class Case(NamedTuple):
@@ -81,36 +81,6 @@ def _library_overlap(memory, questions):
             if not held_out.isdisjoint(_capture_keys(json.loads(body))):
                 return True
     return False
-
-
-def _read_examples(memory, ids, *, required=False):
-    """Restrict the library to named, approved and still verifiable rows."""
-    examples = {}
-    if not ids or not memory.path.exists():
-        return examples
-    with closing(memory._open(readonly=True)) as db:
-        for key in sorted(ids):
-            row = db.execute("SELECT collection,id,body FROM examples WHERE id=? AND state='approved'",
-                             (key,)).fetchone()
-            if not row or not isinstance(row[2], bytes) or hashlib.sha256(row[2]).hexdigest() != key:
-                continue
-            if row[0] not in memory.read or memory.project in memory.excluded:
-                if required:
-                    raise PermissionError("Missing library permission")
-                continue
-            record = json.loads(row[2])
-            if cm._local(record["project"]) in memory.excluded:
-                if required:
-                    raise PermissionError("Restricted example")
-                continue
-            graph = record["graph"]
-            match = memory._verify(row, cm._canonical(graph), graph)
-            if not match or match["unmet"] or cm._unmet(graph):
-                continue
-            checked = llm._example(match, llm._divider(graph))
-            if checked:
-                examples[key] = (record, checked["check"])
-    return examples
 
 
 def _train(examples, grants, words, budget, seed):
@@ -259,15 +229,14 @@ def _score(questions, families, examples, base, candidate, words, markers, prior
     return scores, guard, failures
 
 
-class Evaluator:
+class Evaluator(cert.Ledger):
     """One SQLite transaction changes all version pointers and managed weights."""
 
     def __init__(self, memory, model):
         cm._require(type(memory) is cm.CircuitMemory and type(model) is llm.CpuModel
                     and all(type(f) is llm.ApprovedFile for f in model), "Expected local inputs")
-        self.memory = memory
+        super().__init__(memory)
         self.model = model
-        self.path = memory.library / "circuit-eval.sqlite3"
 
     def _assets(self):
         self.model.runtime.read("runtime")
@@ -278,44 +247,46 @@ class Evaluator:
                       tokenizer=self.model.tokenizer.sha256,
                       code=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                       llm=hashlib.sha256(Path(llm.__file__).read_bytes()).hexdigest(),
+                      certification=hashlib.sha256(Path(cert.__file__).read_bytes()).hexdigest(),
                       memory=hashlib.sha256(Path(cm.__file__).read_bytes()).hexdigest())
         return base, words, hashes
 
-    @contextmanager
-    def _ledger(self):
-        cm._require(cm._local(self.path) == self.path, "Unexpected ledger link")
-        self.memory.library.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA secure_delete=ON")
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("CREATE TABLE IF NOT EXISTS partitions (key TEXT PRIMARY KEY, part TEXT)")
-            db.execute("CREATE TABLE IF NOT EXISTS revoked (key TEXT PRIMARY KEY)")
-            db.execute("""CREATE TABLE IF NOT EXISTS runs (
-                version INTEGER PRIMARY KEY, cycle TEXT UNIQUE, state TEXT, report BLOB,
-                dependencies BLOB, delta BLOB, guard BLOB)""")
-            yield db
-
-    @staticmethod
-    def _discard(db, state, versions):
-        db.executemany("UPDATE runs SET state=?, delta=NULL WHERE version=?",
-                       [(state, v) for v in versions])
+    def _access(self, db, cases, examples, development, grants):
+        """Item 587 can certify pin maps and divider values only. It cannot certify an edit."""
+        selections = {(cm._local(c.project), c.source, c.revision, tuple(sorted(c.refs))) for c in cases}
+        cm._require(len(selections) == len(cases), "Duplicate question")
+        scopes = {}
+        host = cert.project_id(self.memory.project)
+        for case in cases:
+            project = cert.project_id(case.project)
+            grant = cert.current(db, project)
+            if not (cert.permits(grant, "evaluation") and grant["family"] == cert.family_id(case.family)
+                    and (project == host or host in grant["recipients"])):
+                raise PermissionError("Missing evaluation consent")
+            scopes[project] = grant
+        allowed, train = {}, set()
+        for key, (record, check) in examples.items():
+            project = cert.project_id(record["project"])
+            grant = cert.current(db, project)
+            if (not cert.permits(grant, "capture", "retrieval", "evaluation")
+                    or record["collection"] not in grant["collections"]
+                    or key not in grant["facts"] or grant["family"] != cert.family_id(development[key])
+                    or (project != host and host not in grant["recipients"])):
+                continue
+            scopes[project] = grant
+            allowed[key] = record, check
+            if grant["training"] and key in grants:
+                train.add(key)
+        return scopes, allowed, train
 
     def _refresh(self):
         """Commit invalidations even if the operation that follows fails."""
         with self._ledger() as db:
             for row in db.execute("SELECT * FROM runs WHERE delta IS NOT NULL").fetchall():
                 ids = set(json.loads(row["dependencies"]))
-                if ids != _read_examples(self.memory, ids, required=True).keys():
+                bound = db.execute("SELECT 1 FROM run_consent WHERE version=?", (row["version"],)).fetchone()
+                if not bound or ids != cert.read_facts(self.memory, ids, required=True).keys():
                     self._discard(db, "revoked", [row["version"]])
-
-    def revoke(self, key):
-        """Withdraw this example permanently. A new cycle must fit from scratch."""
-        with self._ledger() as db:
-            db.execute("INSERT OR IGNORE INTO revoked VALUES (?)", (cm._text(key),))
-            affected = [row["version"] for row in db.execute("SELECT * FROM runs WHERE delta IS NOT NULL")
-                        if key in json.loads(row["dependencies"])]
-            self._discard(db, "revoked", affected)
 
     def history(self):
         self._refresh()
@@ -334,13 +305,14 @@ class Evaluator:
         grants = cm._permissions(allow_train)
         cases = tuple(cases)
         base, words, hashes = self._assets()
-        questions = _questions(self.memory, cases)
         with self._ledger() as db:
             cycle = _hash(cm._text(cycle))
             cm._require(not db.execute("SELECT 1 FROM runs WHERE cycle=?", (cycle,)).fetchone(),
                         "Cycle already opened")
             banned = {r[0] for r in db.execute("SELECT key FROM revoked")}
-            examples = _read_examples(self.memory, development.keys() - banned)
+            examples = cert.read_facts(self.memory, development.keys() - banned)
+            scopes, examples, grants = self._access(db, cases, examples, development, grants)
+            questions = _questions(self.memory, cases)
             dev = set()
             labels = {}
             for key, (record, check) in examples.items():
@@ -357,7 +329,7 @@ class Evaluator:
             active = db.execute("SELECT * FROM runs WHERE state='active'").fetchone()
             prior = json.loads(active["guard"]) if active else {}
             data = [sorted((k, development[k]) for k in examples), sorted(grants & examples.keys()),
-                    [(q[0], q[1]) for q in questions], markers]
+                    [(q[0], q[1]) for q in questions], markers, scopes]
             report = dict(assets=hashes, data=_hash(data), adapter=_hash(delta), seed=seed,
                           options=dict(budget=budget._asdict(), min_sealed=MIN_SEALED,
                                        max_words=llm.MAX_WORDS), python=sys.version.split()[0],
@@ -369,6 +341,9 @@ class Evaluator:
                 VALUES (?,'opened',?,?)""", (cycle, cm.canonical_json(report),
                                              cm.canonical_json(sorted(examples)))).lastrowid
 
+            db.executemany("INSERT INTO run_consent VALUES (?,?,?)",
+                           [(version, p, g["generation"]) for p, g in scopes.items()])
+
         # The seal is durable before the first answer. A crash leaves 'opened'
         # with no weights and cannot change the active version.
         scores, guard, failures = _score(questions, families, examples, base, candidate,
@@ -377,7 +352,8 @@ class Evaluator:
             failures.add("no training consent")
         with self._ledger() as db:
             banned = {r[0] for r in db.execute("SELECT key FROM revoked")}
-            if (examples.keys() & banned or examples != _read_examples(self.memory, examples)
+            if (any(cert.current(db, p) != g for p, g in scopes.items())
+                    or examples.keys() & banned or examples != cert.read_facts(self.memory, examples)
                     or questions != _questions(self.memory, cases)):
                 failures.add("changed inputs")
             if _library_overlap(self.memory, questions):
@@ -440,12 +416,20 @@ class Evaluator:
             active = db.execute("SELECT * FROM runs WHERE state='active'").fetchone()
             if not active or cm._unmet(capture["graph"]):
                 return {"status": "unknown"}
+            destination = cert.project_id(project)
+            if not cert.permits(cert.current(db, destination), "use"):
+                return {"status": "unknown"}
             weights, words = self._checked(active)
             ids = json.loads(active["dependencies"])
-            examples = _read_examples(self.memory, ids)
+            examples = cert.read_facts(self.memory, ids)
             cm._require(len(examples) == len(ids), "Obsolete inputs")
+            for record, _ in examples.values():
+                owner = cert.project_id(record["project"])
+                consent = cert.current(db, owner)
+                if not cert.permits(consent, "use") or (owner != destination and destination not in consent["recipients"]):
+                    return {"status": "unknown"}
             _, prompt = _prompts(capture["graph"], examples)
             answer = _check(capture, prompt, llm._decode(prompt, weights, words))
             cm._require(capture == cm._capture(project, source, revision, refs)
-                        and examples == _read_examples(self.memory, ids), "Obsolete inputs")
+                        and examples == cert.read_facts(self.memory, ids), "Obsolete inputs")
             return answer

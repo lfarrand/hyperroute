@@ -674,6 +674,11 @@ if(MSVC)
   endif()
 endif()
 
+add_executable(kr_local_board_check src/local_board_check.cpp)
+kr_link_core(kr_local_board_check)
+if(MSVC)
+  target_compile_options(kr_local_board_check PRIVATE /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
+endif()
 add_executable(hyperroute src/main.cpp)
 kr_link_core(hyperroute)
 

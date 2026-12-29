@@ -277,7 +277,7 @@ def _verify(request, reply):
 def explain_selection(memory, source, revision, refs, *, model=None, revision_sha256=None):
     """Return a private comparison, separate from all routing and review reports."""
     def evidence():
-        return memory.query(source, revision, refs)
+        return memory.query(source, revision, refs, for_use=model is not None)
 
     try:
         report = evidence()
