@@ -422,6 +422,7 @@ add_library(kr_core STATIC
   src/canvas_focus_notes.cpp
   src/dense_hit_picker.cpp
   src/gui_document.cpp
+  src/editor_extension_api.cpp
   src/coedit_coordinator.cpp
   src/collab_oplog.cpp
   src/native_shell.cpp
@@ -1293,6 +1294,23 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_tool_reasoning_loop.cpp)
   target_sources(kr_tests PRIVATE tests/test_inductive_sensor_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_mcad_interactive_bridge.cpp)
+  target_sources(kr_tests PRIVATE tests/test_editor_extension_api.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_editor_extension_api.cpp TARGET_DIRECTORY kr_tests
+      APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  if(WIN32)
+    add_executable(kr_extension_fixture tests/test_editor_extension_api.cpp)
+    target_compile_definitions(kr_extension_fixture PRIVATE KR_EXTENSION_FIXTURE_MAIN)
+    add_custom_command(TARGET kr_extension_fixture POST_BUILD
+      COMMAND icacls "$<TARGET_FILE:kr_extension_fixture>" /grant "*S-1-15-2-1:RX" VERBATIM)
+    if(MSVC)
+      target_compile_options(kr_extension_fixture PRIVATE /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
+    endif()
+    add_dependencies(kr_tests kr_extension_fixture)
+    set_property(SOURCE tests/test_editor_extension_api.cpp TARGET_DIRECTORY kr_tests
+      APPEND PROPERTY COMPILE_DEFINITIONS "KR_EXTENSION_FIXTURE=\"$<TARGET_FILE:kr_extension_fixture>\"")
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
