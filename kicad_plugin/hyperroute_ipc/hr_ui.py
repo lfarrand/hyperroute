@@ -457,7 +457,7 @@ class WxUi:
         """Display only. This dialog never receives a board or a commit controller."""
         wx = self.wx
         dialog = wx.Dialog(None, title=scene["title"], size=(900, 560),
-                           style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP)
+                           style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         root = wx.BoxSizer(wx.VERTICAL)
         canvas = wx.Panel(dialog, size=(800, 320))
         canvas.Bind(wx.EVT_PAINT, lambda event: _draw_preview_scene(

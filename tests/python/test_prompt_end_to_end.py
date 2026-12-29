@@ -152,6 +152,35 @@ class Contracts(unittest.TestCase):
             path.write_bytes(path.read_bytes() + b" ")
             self.assertEqual(verified(), [False] * 4)
 
+    def test_studio_collect_allows_symlinked_root_ancestor_but_rejects_interior_link(self):
+        from unittest import mock
+        from kicad_plugin.hyperroute_ipc import prompt_studio
+
+        with tempfile.TemporaryDirectory() as tmp:
+            real_folder = Path(tmp).resolve()
+            data_file = real_folder / "netlist.json"
+            data_file.write_text("{}", encoding="utf-8")
+            alias_folder = Path(tmp) / "alias_root"
+            alias_file = alias_folder / "netlist.json"
+
+            real_resolve = Path.resolve
+
+            def fake_resolve(self, *args, **kwargs):
+                if self == alias_folder:
+                    return real_folder
+                if self == alias_file:
+                    return data_file
+                return real_resolve(self, *args, **kwargs)
+
+            with mock.patch.object(Path, "resolve", fake_resolve), \
+                 mock.patch.object(Path, "is_symlink", lambda self: False):
+                prompt_studio._check_file(alias_folder, alias_file)
+
+            with mock.patch.object(Path, "resolve", lambda self, *a, **kw: real_folder if self == alias_folder else real_folder.parent / "escaped.json"), \
+                 mock.patch.object(Path, "is_symlink", lambda self: False):
+                with self.assertRaisesRegex(ValueError, "Unsafe generated file"):
+                    prompt_studio._check_file(alias_folder, alias_file)
+
 
 class Live(unittest.TestCase):
     @classmethod
