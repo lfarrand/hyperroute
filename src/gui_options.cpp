@@ -239,6 +239,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("job_file", "--job-file", "Job Request", C::QuickStart, "Standalone Utilities", T::FilePath)
             .adv().filter("Job JSON (*.json)")
             .desc("Run one kr.job.v1 request. Use this option alone."));
+    add(SpecBuilder("ai_npus", "--ai-npus", "Discover Local AI NPUs", C::QuickStart, "Standalone Utilities", T::BoolFlag)
+            .adv()
+            .desc("Discover local AMD XDNA and Intel Core Ultra NPUs and print JSON status."));
     add(SpecBuilder("version", "--version", "Print CLI Version", C::QuickStart, "Standalone Utilities", T::BoolFlag)
             .adv()
             .desc("Print the HyperRoute version string and exit."));
