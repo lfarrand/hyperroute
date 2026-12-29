@@ -185,6 +185,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `thermal_contacts` | Opt-in rated heatsinks and explicit chassis contacts (`include/kr/thermal_contacts.hpp`, `src/thermal_contacts.cpp`; plan item 169): attaches confirmed case-top (`θJC`) and outer-face board-region contacts to shared heatsink or lumped chassis nodes with constant or piecewise-linear natural-convection `R_sa(Q)` curves, explicit ambient or enclosure temperatures, single-counted covered-area masking for convection and radiation, unit and parameter validation refusals, explicit zero-credit rules for unconfirmed or gapped contacts, and simulated temperature comparisons with and without the sink. |
 | `interval_verify` | Item 507. `include/kr/interval_verify.hpp` and `src/interval_verify.cpp` check independent input ranges. Two 64-bit words hold exact products. Division rounds the lower limit down and the upper limit up. The slot check uses integer direction vectors. The rail check uses one signed current per copper edge. It verifies the capacity of each edge, the current balance at each node and the equality of the maximum flow and the cut capacity. This check uses a separate input file and does not call the router. |
 | `thermal_dc` | Coupled steady-state DC IR-drop and multi-layer thermal copper solver plus exact max-flow / min-cut copper cross-section bottleneck analyzer (`include/kr/thermal_dc.hpp`, `src/thermal_dc.cpp`; plan item 45, PR 1 of 2): primary-source cited copper/FR-4/convection constants (`ThermalDcMaterials`), regular-grid deterministic fixed-order Jacobi-PCG electrical and 3D multi-layer thermal solves with temperature-dependent resistivity coupling (`sigma(T)`), Dinic fixed-point min-cut bottleneck locator across tracks, pours, thermal spokes, pad exits and plated via barrels, and locale-independent JSON reporting with mandatory non-validation disclosure. Item 96 adds a normal projection for isolated 45° tracks. Direct heat loads and heat paths use the area of each footprint on active cells. Package loads use the junction model. Jacobi remains the default. Select at most one V-cycle in `ThermalDcOptions`. `geometric_multigrid` groups cells in 2 × 2 squares. `aggregation_multigrid` pairs rows by conductance. The lower column index breaks ties. Both methods use symmetric sweeps. PCG checks the true residual before success. The coupled solver checks the temperature limit and the final change after the last DC solve. Item 156 uses the same matrix for each isolated heat source. Each edit gets a fresh board, matrix and load. A failed trial gets one cold retry unless the user cancels it. Item 324 resolves fitted multi-pad terminals in canonical geometric order, contracts their active cells into one ideal-linked node, and extracts per-pad current shares. |
+| `board_reliability_mech` | `include/kr/board_reliability_mech.hpp` and `src/board_reliability_mech.cpp` screen laminate warpage, board vibration and solder fatigue for rectangular fixtures (item 671). |
 | `thermal_validation` | `include/kr/thermal_validation.hpp` and `src/thermal_validation.cpp` check the fixture sources, compare thermal results with reference values and supply the report for item 155. |
 | `movable_fills` | The zone fills that KiCad can fill again (`include/kr/movable_fills.hpp`, `src/movable_fills.cpp`; plan item 386). `diff_pair_tuner` and `length_match` do not use such a fill as an obstacle. They refuse a shape that cuts a fill into two parts, and the report names each zone that needs a new fill. The fill of a locked zone and the fills of `zone_fill_is_fixed()` stay obstacles. |
 | `xsignal` | Item 408 defines named paths in `include/kr/xsignal.hpp` and `src/xsignal.cpp`. The module finds paths through two-pin parts and four-pin common-mode chokes. It reads and writes board properties and routes differential pairs one section at a time. The router, tuner and audit use the same `StackupDelayModel` for tracks and via barrels. |
@@ -2488,6 +2489,46 @@ DRC permits a field, target or dimension on a copper layer. These items can add 
 The tool checks each unused layer in a fresh KiCad Gerber export of the selected board.
 It accepts only the commands of an empty KiCad 10.0.9 plot.
 The [user guide](USER_GUIDE.md#route-one-copper-side) gives the input limits and search order.
+
+## Mechanical reliability fixtures (item 671)
+
+`BoardMechReliabilityScreener::screen` takes a rectangular board and one mission.
+All results carry `screening_model_only: true`. Missing supports or incomplete active
+materials leave the fixture `UNASSESSED`. An incomplete package stays in the results
+and prevents an overall pass. Inspect individual verdicts even when the aggregate
+is unassessed. The [tests](../tests/test_board_reliability_mech.cpp) use synthetic
+fixtures. Product predictions require measured coupon calibration, physical
+IPC-9701B cycling and shake-table correlation.
+
+- The free **bare board** uses plane stress and perfect bonding. Layers run from
+  bottom to top. Each ply mixes rotated stiffness and thermal stress by copper
+  area at common strain. Integrating through the thickness gives A, B and D in
+  N/m, N and N m. The temperature is uniform at reflow or linear between each
+  pair of measured or converged interface samples. The free solution gives
+  mid-plane strain, curvature and the two faces' effective CTEs. IPC-TM-650
+  2.4.22 geometry uses the larger edge sag divided by its span and fourth-corner
+  lift divided by twice the diagonal. Both use the IPC-6012 screening limits of
+  0.75% for SMT and 1.5% for through-hole only. The optional clearance check
+  adds the supplied uncertainty to a bound on displacement from the centre
+  tangent plane. This excludes assembly restraint and residual process stress.
+- Modal estimates spread board and package mass uniformly. They use the relaxed
+  bending matrix `D - B A⁻¹ B`, sine modes for four supported edges and a
+  Rayleigh-Ritz estimate for corner clamps. Grid posts define identical independent
+  corner-supported bays. The strip fixture uses the simply supported beam solution.
+  These shapes neglect mode mixing from off-axis stiffness. A one-sided PSD at
+  resonance or flat-band RMS drives the first mode through Miles' equation.
+  Steinberg limits use inches, the shorter plate span, the longer package dimension
+  and the local mode amplitude. At a node the deflection limit is unbounded even
+  when bending strain is nonzero. Package factors are fixture assumptions.
+- The thermal cycle uses the worst principal CTE mismatch at the mounting face,
+  the outer joint radius and solder height. The Engelmaier dwell correction takes
+  minutes and mean temperature in °C. Assumed Coffin-Manson ductility ranges
+  are 0.48 for SAC305 and 0.65 for SnPb. The default Weibull shape is 3.
+  The mission threshold applies to the 1% quantile. With zero mismatch the
+  model gives zero strain and leaves both finite cycle counts absent.
+- `mesh` supplies a local quadrilateral grid with support flags, layer data and
+  point masses on grid lines. The analytical screens are independent of mesh
+  spacing. Any downstream structural solve needs its own convergence check.
 
 ## Thermal model and reference cases (item 150)
 

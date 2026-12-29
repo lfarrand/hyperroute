@@ -135,6 +135,7 @@ add_library(kr_core STATIC
   src/interval_verify.cpp
   src/thermal_dc.cpp
   src/thermal_validation.cpp
+  src/board_reliability_mech.cpp
   src/dc_cases.cpp
   src/dc_drop_bottleneck.cpp
   src/pin_voltage_limits.cpp
@@ -1175,6 +1176,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_external_schematic_import.cpp)
   target_sources(kr_tests PRIVATE tests/test_live_process_rules.cpp)
   target_sources(kr_tests PRIVATE tests/test_board_cavities_inlays.cpp)
+  target_sources(kr_tests PRIVATE tests/test_board_reliability_mech.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
