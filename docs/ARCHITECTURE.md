@@ -104,6 +104,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `multiboard` | The [stack check](MULTIBOARD.md) (item 614, `include/kr/multiboard.hpp`, `src/multiboard.cpp`, `src/multiboard_main.cpp`) propagates rigid connector frames, checks each mate and measures signed clearances with the enclosure checker. `tools/multiboard_check.py` resolves the fitted solids and pad nets for each board revision. It sends the resulting connections to the cable check for power and signal limits. |
 | `plug_cable_transit` | The assembly audit (`include/kr/plug_cable_transit.hpp`, `src/plug_cable_transit.cpp`, item 456) checks hole and boss axes, plug travel, cable clearance and bend radii. It gives a section at first contact or at the tightest bend. |
 | `schematic_writer` | Deterministic KiCad 10 `.kicad_sch` writer, lossless byte-span editor, hierarchical netlist extractor, and forward/backward `.kicad_pcb` synchronizer (`include/kr/schematic_writer.hpp`, `src/schematic_writer.cpp`; plan item 400): creates root and child sheets with built-in or custom library symbols, wires, junctions, buses, bus entries, no-connect flags, power symbols, net/global/hierarchical labels, and sheet pins using deterministic RFC-4122 UUIDv5 values; applies repeatable byte-span edits that keep untouched UUIDs, coordinates and formatting unchanged; and synchronizes netlists, footprint references, values, metadata, pad nets and renamed-net copper without moving existing placement or copper. |
+| `schematic_harnesses` | Item 657. [Sheet interface contracts](#sheet-interface-contracts-item-657) in `include/kr/schematic_harnesses.hpp` and `src/schematic_harnesses.cpp` expand named bundles, check edits and project the assembly report onto a sheet. See `tests/test_schematic_harnesses.cpp`. |
 | `rule_query` | Read-only constraint queries and local constraint set inheritance (`src/rule_query.cpp`). The compiled engine supplies the decision and the candidate trace. The audit and the review record retain the original verdict for both active and stale waivers. The two local files use the strict reader in `src/rule_json.hpp` (item 598). |
 | `dru_rules` | Unified pre-compiled KiCad `.kicad_dru` custom rule precedence, rule-area/keepout spatial resolver, separate same-net and different-net `hole_to_hole` floors, native `hole_clearance`/netless-pad/mounting-hole clearance, exact-shape solder-mask opening clearance, per-layer routing costs, per-net allowed-layer restrictions, symmetric pairwise `--keep-away`, `--no-neckdown-classes`, `sense:REF.PAD` Kelvin star-point policy, and disclosed fab-tier escalation ladder (`include/kr/dru_rules.hpp`, `src/dru_rules.cpp`; plan item 67). Item 290 adds an opt-in pair clearance table for [the rule cost screen](../bench/sweeps/2026-12-28_item290-dru-edge-cost/README.md). Each cell names the first static rule for two complete class memberships and one layer. Earlier dynamic rules still run. Single-net queries and explicit layer masks use the original scan. |
 | `hole_spacing_scope` | Search and final verification use the same drill span, net relation and copper outlines to select the hole distance. A board rule sets a minimum for all positions. An area rule applies only where the copper overlaps the area. Edge contact alone does not count. See `include/kr/hole_spacing_scope.hpp` and `src/hole_spacing_scope.cpp` (item 391). |
@@ -6708,6 +6709,41 @@ explicitly unknown custom block or empty block list gives an `unverified_placeho
 in the pipeline report and stops before synthesis.
 The [ten cases](../bench/sweeps/2026-12-29_item647-prompt-to-pcb-10prompts/README.md)
 include the limits of the electrical checks and the exact repeatability comparison.
+
+## Sheet interface contracts (item 657)
+
+`SignalHarnessResolver` takes the bytes of a version 1 `kr_harness.json` dictionary.
+A leaf has a stable ID, a display name, a positive width, a direction and an electrical type.
+A nested member refers to another named bundle. For example,
+
+```json
+{"schema_version":1,"bundles":{
+  "Clock":[{"id":"clk","name":"SCK","width":1,"direction":"out","electrical_type":"clock","net_class":"${CLASS}"}],
+  "Port":[{"id":"bus","name":"SPI","bundle":"Clock"}]
+}}
+```
+
+Each port binds dotted IDs such as `bus.clk` to reference and pin numbers in ascending
+bit order, starting at zero. The instance `CH1` gives this leaf the net `CH1.SPI.SCK`.
+A wider leaf adds `[0]`, `[1]` and so on. A binding may rename individual lanes.
+Sharing a clock requires the same explicit net name and driving pin on both channels.
+The two contracts must agree on IDs, names, widths, electrical types and pair membership.
+The `reverse` flag exchanges `in` and `out`. The directions `inout` and `passive` are symmetric.
+Use `power` for a supply and reciprocal sibling `pair` IDs for `diff+` and `diff-`.
+An invalid binding throws before the caller receives any nets.
+
+Net names and directive values expand `${PARAM}` in instance, sheet, then project order.
+A directive on a vector covers every bit. The resulting records carry the net class,
+the negative net of a differential pair, clearance or maximum length in integer
+micrometres, or impedance in integer ohms. Conflicting assignments fail.
+
+`IncrementalLiveErc` indexes pins by sheet, reference and number. A delta replaces
+or removes pins. It invalidates both the old and new net, including endpoints on
+other sheets. Unattached pins are checked individually. Batch ERC rebuilds all groups.
+`VariantSchematicRenderer` joins the sheet to `AssemblyVariantReport` by instance path,
+using a unique reference when a path is unavailable. It returns a copy with the effective
+fields and separate view, SVG and PDF overlays in sheet coordinates. Both plots use
+the text audit's stroke font and reject unsupported glyphs.
 
 ## Release packages (item 137)
 

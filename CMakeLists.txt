@@ -84,6 +84,7 @@ add_library(kr_core STATIC
   src/kicad_pcb_stream.cpp
   src/zone_refill_preview.cpp
   src/schematic_writer.cpp
+  src/schematic_harnesses.cpp
   src/design_block.cpp
   src/schematic_arrange.cpp
   src/schematic_editor.cpp
@@ -1151,6 +1152,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_antenna_coopt.cpp)
   target_sources(kr_tests PRIVATE tests/test_fab_padstack.cpp)
+  target_sources(kr_tests PRIVATE tests/test_schematic_harnesses.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
