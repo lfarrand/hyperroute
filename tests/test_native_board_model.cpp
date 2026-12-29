@@ -315,6 +315,103 @@ TEST_CASE("Copper graphics require net clearance even inside a temporary zone", 
     CHECK(model.board.keepouts[1].source == Keepout::Source::RuleArea);
 }
 
+TEST_CASE("Native outlines close at ten microns and locate a larger break", "[native_board]") {
+    const auto outline = [](const std::string& gap) {
+        return input(terminals + R"(
+            (gr_line (start 0 0) (end 24 0) (layer Edge.Cuts))
+            (gr_line (start 24 0) (end 24 16) (layer Edge.Cuts))
+            (gr_line (start 24 16) (end 0 16) (layer Edge.Cuts))
+            (gr_line (start 0 16) (end 0 )" + gap + ") (layer Edge.Cuts))");
+    };
+    route(make_native_board_for_routing(outline("0.01")));
+    CHECK_THROWS_WITH(make_native_board_for_routing(outline("0.010001")),
+                      ContainsSubstring("Open Edge.Cuts near (0, 0) mm"));
+}
+
+TEST_CASE("Native class members override old patterns and retain assignments", "[native_board]") {
+    const auto rules = parse_kicad_project_rules(R"({"net_settings":{
+        "meta":{"version":2},
+        "classes":[{"name":"Default"},{"name":"Wide","nets":["SIG"],"track_width":0.4,"clearance":0.35},
+                   {"name":"Other","track_width":0.3}],
+        "netclass_assignments":{"SIG":["Other"]},
+        "netclass_patterns":[{"pattern":"S*","netclass":"Default"}]}})");
+    const auto model = make_native_board_for_routing(input(edge + terminals), rules);
+    const auto& net = model.board.nets.at(0);
+    CHECK(net.class_name == "Wide,Other");
+    CHECK(net.width == 400);
+    CHECK(net.clearance == 350);
+}
+
+TEST_CASE("Native pad openings follow pad, footprint and board margins on each face", "[native_board]") {
+    const auto model = make_native_board_for_routing(input(edge + R"(
+        (setup (pad_to_mask_clearance 0.2) (solder_mask_to_copper_clearance 0.05)
+               (solder_mask_min_width 0.1) (tenting front))
+        (footprint X (at 8 8) (layer F.Cu) (solder_mask_margin 0.4)
+          (pad 1 thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.6) (layers *.Cu *.Mask) (net 1))
+          (pad 2 smd rect (at 4 0) (size 1 1) (layers F.Cu F.Mask) (solder_mask_margin 0.1) (net 1))
+          (pad "" np_thru_hole circle (at 8 0) (size 1 1) (drill 1) (layers *.Cu *.Mask))))"));
+    const auto& b = model.board;
+    REQUIRE(b.keepouts.size() == 3);
+    for (const auto& k : b.keepouts) {
+        CHECK(k.kind == Keepout::Kind::Mask);
+        if (k.allowed_net < 0) {
+            CHECK(k.layer == b.layer_index("B.Cu"));
+            CHECK(k.clearance == 0);
+            CHECK(k.via_clearance == 600);
+        } else {
+            CHECK(k.allowed_net == b.net_index("SIG"));
+            CHECK(k.clearance == 450);
+            CHECK(k.via_clearance == (k.layer == b.layer_index("F.Cu") ? 450 : 700));
+        }
+    }
+}
+
+TEST_CASE("Native mask lines use board expansion on the rotated face", "[native_board]") {
+    const std::string setup = edge + terminals +
+        "(setup (pad_to_mask_clearance 0.05) (solder_mask_to_copper_clearance 0.015))";
+    const std::string fp = "(footprint X (layer B.Cu) (at 10 8 -90) (property Reference X1)";
+    const std::string line = R"(
+        (fp_line (start 0 0) (end 2 0) (stroke (width 0.2) (type solid)) (layer B.Mask)))";
+    const auto model = make_native_board_for_routing(input(setup + fp + line + ")"));
+    REQUIRE(model.board.keepouts.size() == 1);
+    const auto& mask = model.board.keepouts.front();
+    CHECK(mask.layer == model.board.layer_index("B.Cu"));
+    CHECK(mask.kind == Keepout::Kind::Mask);
+    CHECK(mask.clearance == 65);
+    CHECK(mask.via_clearance == 65);
+    CHECK(dist_point_shape({10000, -9900}, mask.shape) == 0);
+    CHECK(dist_point_shape({11900, -8000}, mask.shape) > 1700);
+    const auto* saved = model.pcb.root.find_all("footprint").at(1)->find("fp_line");
+    REQUIRE(saved);
+    CHECK_FALSE(saved->find("solder_mask_margin"));
+    const auto override_model = make_native_board_for_routing(input(
+        setup + fp + line.substr(0, line.size() - 1) + "(solder_mask_margin 0.02)))"));
+    REQUIRE(override_model.board.keepouts.size() == 1);
+    CHECK(override_model.board.keepouts.front().clearance == 35);
+    const auto allowed = make_native_board_for_routing(input(
+        setup + fp + "(attr allow_soldermask_bridges)" + line + ")"));
+    CHECK(allowed.board.keepouts.empty());
+}
+
+TEST_CASE("Native unnamed and repeated footprints keep every terminal", "[native_board]") {
+    const auto model = make_native_board_for_routing(input(edge + R"(
+        (footprint P (layer F.Cu) (at 4 8)
+          (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1)))
+        (footprint P (layer F.Cu) (at 8 8)
+          (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1)))
+        (footprint P (layer F.Cu) (at 12 8) (property Reference P1)
+          (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1)))
+        (footprint P (layer F.Cu) (at 16 8) (property Reference P1)
+          (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu) (net 1))))"));
+    const auto& b = model.board;
+    REQUIRE(b.pads.size() == 4);
+    CHECK(b.nets.at(b.net_index("SIG")).pads.size() == 4);
+    const auto result = route_board(b, model.options());
+    CHECK(result.connections_routed == 3);
+    CHECK(verify_routes(b, result, model.options()).empty());
+    CHECK(krtest::copper_connected(b, result, b.net_index("SIG"), true));
+}
+
 TEST_CASE("Only the exposed net can enter a matched temporary mask stroke", "[native_board]") {
     const std::string stroke = R"(
       (gr_line (start 4 8) (end 5 8) (stroke (width 0.02) (type default)) (layer F.Mask))
@@ -494,6 +591,34 @@ TEST_CASE("CLI routes native .kicad_pcb directly without DSN input", "[native_bo
         std::ofstream out(pcb_in, std::ios::binary);
         out << pcb_text;
         REQUIRE(out.good());
+    }
+
+    SECTION("Project severity controls both pads and graphics without editing the board") {
+        const auto text = edge + terminals + R"(
+            (footprint M (layer F.Cu) (at 4 8)
+              (fp_line (start 0 0) (end 2 0) (stroke (width 0.1) (type default)) (layer F.Mask)))
+            (footprint P (layer F.Cu) (at 12 4)
+              (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu F.Mask) (net 1))))";
+        std::ofstream(pcb_in) << "(kicad_pcb (version 20260206) (layers (0 F.Cu signal) (2 B.Cu signal))"
+                              << " (net 1 SIG)" << text << ")";
+        for (const std::string severity : {"ignore", "warning", "error"}) {
+            std::ofstream(dir / "board.kicad_pro")
+                << R"({"board":{"design_settings":{"rules":{"solder_mask_to_copper_clearance":0.3},)"
+                << R"("rule_severities":{"solder_mask_bridge":")" << severity << R"("}}}})";
+            const auto m = load_native_board_for_routing(pcb_in.string());
+            CHECK(m.pcb.root.find("footprint") != nullptr);
+            CHECK(m.pcb.root.find_all("footprint").at(1)->find("fp_line") != nullptr);
+            if (severity == "ignore") {
+                CHECK(m.board.keepouts.empty());
+            } else {
+                REQUIRE(m.board.keepouts.size() == 2);
+                for (const auto& k : m.board.keepouts) {
+                    CHECK(k.clearance == 300);
+                    CHECK(k.allowed_net == m.board.net_index("SIG"));
+                }
+            }
+        }
+        return;
     }
 
     // Quick Route exact argument shape: --pcb-in --pcb-out --autoroute --progress (no --input/--output).

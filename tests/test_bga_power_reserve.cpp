@@ -13,7 +13,7 @@
 namespace {
 using namespace kr;
 
-Board array_board(double pitch = 800) {
+Board array_board(double pitch = 800, int extra_nets = 0) {
     Board b;
     b.name = "array";
     b.layers = {{"F.Cu"}, {"In1.Cu", true}, {"In2.Cu"}, {"B.Cu"}};
@@ -48,6 +48,15 @@ Board array_board(double pitch = 800) {
                 pad(ni, end, "J" + pin, "1");
             }
         }
+    }
+    // The four ground pads share one net. Add independent links outside the
+    // array when we need more workers than its thirteen nets can use.
+    for (int i = 0; i < extra_nets; ++i) {
+        const auto pin = std::to_string(i + 1);
+        const int ni = net("AUX" + pin);
+        const double x = 2000.0 + 1000.0 * i;
+        pad(ni, {x, 800}, "J20", pin);
+        pad(ni, {x, 1600}, "J21", pin);
     }
     return b;
 }
@@ -120,12 +129,37 @@ TEST_CASE("0.8 mm BGA reserves four plane contacts before the twelve signal esca
         CHECK(r.nets[ni].connections_routed == 1);
         CHECK(krtest::copper_connected(b, r, ni));
     }
-    opt.threads = 4;
-    const auto parallel = route_board(b, opt);
-    check_ground(b, parallel, opt);
-    CHECK(session(b, parallel) == session(b, r));
-    CHECK(parallel.connections_routed == r.connections_routed);
-    CHECK(parallel.expansions == r.expansions);
+    for (int threads : {4, 16}) {
+        CAPTURE(threads);
+        opt.threads = threads;
+        const auto parallel = route_board(b, opt);
+        REQUIRE(reserved(parallel, 4));
+        check_ground(b, parallel, opt);
+        CHECK(parallel.escape_lanes.pads_escaped == base.escape_lanes.pads_escaped);
+        CHECK(session(b, parallel) == session(b, r));
+        CHECK(parallel.connections_routed == r.connections_routed);
+        CHECK(parallel.expansions == r.expansions);
+    }
+}
+
+TEST_CASE("BGA power keeps the same session with sixteen active workers", "[bga_power_reserve]") {
+    const Board b = array_board(800, 3);
+    auto opt = options();
+    opt.skip_nets = {"GND"};
+    const auto serial = route_board(b, opt);
+    REQUIRE(serial.workers == 1);
+    REQUIRE(serial.connections_routed == 19);
+    for (int threads : {4, 16}) {
+        CAPTURE(threads);
+        opt.threads = threads;
+        const auto parallel = route_board(b, opt);
+        REQUIRE(parallel.workers == threads);
+        REQUIRE(reserved(parallel, 4));
+        check_ground(b, parallel, opt);
+        CHECK(parallel.escape_lanes.pads_escaped == 12);
+        CHECK(session(b, parallel) == session(b, serial));
+        CHECK(parallel.expansions == serial.expansions);
+    }
 }
 
 TEST_CASE("BGA power releases the site when another connection reaches the pour", "[bga_power_reserve]") {
@@ -196,13 +230,21 @@ TEST_CASE("BGA power checks the stub, via, pour windows and routing selection", 
     auto opt = options();
     opt.escape_lanes = false;
     opt.escape_planner = false;
+    bool use_alternate = false;
+    SECTION("a permitted through drill pair still needs a landing clear of the pour window") {
+        b.via_span_rules.enforce_drill_pairs = true;
+        DrillPairRule rule;
+        rule.kind = ViaKind::Through;
+        rule.layer_from = 0;
+        rule.layer_to = 3;
+        b.via_span_rules.drill_pairs.push_back(rule);
+        // The first via centre is outside the cutout, but its annulus crosses the edge.
+        b.planes[0].windows.push_back({{6900, 6700}, {7100, 6700}, {7100, 6900}, {6900, 6900}});
+        use_alternate = true;
+    }
     SECTION("a blocked first choice uses another clear site") {
         b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::circle({6800, 6800}, 50)});
-        const auto r = route_board(b, opt);
-        REQUIRE(reserved(r, 4));
-        check_ground(b, r, opt);
-        for (const auto& v : r.nets[0].vias) CHECK(norm(v.pos - Vec2{6800, 6800}) > 250);
-        return;
+        use_alternate = true;
     }
     SECTION("no via sites") {
         b.keepouts.push_back({Keepout::Kind::Via, -1, Shape::circle({6000, 6000}, 2000)});
@@ -218,8 +260,15 @@ TEST_CASE("BGA power checks the stub, via, pour windows and routing selection", 
     SECTION("fanout disabled") { opt.plane_fanout_um = 0; }
     SECTION("forbidden drill pair") { b.via_span_rules.enforce_drill_pairs = true; }
     const auto r = route_board(b, opt);
-    CHECK(reserved(r, 0));
-    CHECK_FALSE(r.nets[0].fanout);
+    if (use_alternate) {
+        REQUIRE(reserved(r, 4));
+        check_ground(b, r, opt);
+        REQUIRE(r.nets[0].vias.size() == 4);
+        for (const auto& v : r.nets[0].vias) CHECK(norm(v.pos - Vec2{6800, 6800}) > 250);
+    } else {
+        CHECK(reserved(r, 0));
+        CHECK_FALSE(r.nets[0].fanout);
+    }
 }
 
 TEST_CASE("BGA power is off by default and also supports generated planes", "[bga_power_reserve]") {

@@ -365,6 +365,69 @@ The status values are `ok` (0), `error` (1 or 4), `partial` (2), `drc_failed` (3
 The format also permits `cancelled` (2). A forced stop can prevent the process from returning a result.
 The artifact map lists published routing outputs such as `session`, `pcb_out` and `report`. Other commands can return an empty map.
 
+### Private worker
+
+Construct `kr::WorkerClient` with the path to the CLI. Call `start()` and then `ping()`.
+Call `run_job(request, callback)` once per job. Wait for the result before the next request.
+The callback receives a numeric request ID, a sequence number and the event name.
+Use this numeric ID for `cancel(id)`, even if the job has its own string `request_id`.
+Another thread can call `cancel`. The router checks the stop flag at its usual cancellation points.
+
+Each job uses the original process directory as the base for `working_dir`.
+The worker returns a `JobResult` even if you omit `result_path`.
+It rejects nested worker and editor sessions.
+Use `stdout_tail()` and `stderr_tail()` for the last 64 KiB of each diagnostic stream.
+
+Call `shutdown()` for a normal exit. If the parent closes the control pipe, the worker requests cancellation and exits.
+A transport failure raises `kr::WorkerError`. Call `start()` again for a new worker.
+Check the output files before you repeat an interrupted job. The client never repeats a job automatically.
+
+#### Route an open DSN
+
+1. Call `open_document(path, rules)` with a UTF-8 DSN path. Keep the returned `document` with its ID and revision.
+   The optional `kr::worker::Rules` sets the minimum, edge, hole and hole-to-hole clearances in micrometres.
+   As in the CLI DSN mode, check the diagnostic stream for project minima and custom rules that the DSN cannot carry.
+2. Set `document`, `session` and `report` in a `kr::worker::DocumentRoute`. Use separate output paths.
+   Leave `only_nets` empty for the whole board. The default is one thread. A positive `max_expansions` requires one thread.
+3. Call `route_document(route, callback)`. Each progress sample gives the request ID, revision, sequence,
+   phase, pass, conflicts, provisional connection counts and expansions. The worker can skip intermediate samples.
+   Use `cancel(sample.id)` to stop the active request. A stop before publication leaves both output files unchanged.
+4. Check the result for `ok`, `partial`, `cancelled` or `error`. The JSON report gives the same counts,
+   fingerprint and cache hits. The result lists each file that the worker published, even if the next write failed.
+5. Call `close_document(document)` when you finish. Open the DSN again after an input or rule change,
+   a worker restart or eviction. The worker retains at most four open handles and evicts the oldest first.
+
+For the activity overlay, give one display thread the numeric request ID and revision from the progress callback.
+Call `client.display_activity({id, revision})` with these two unsigned values.
+Replace the complete overlay on each refresh. An empty frame clears it.
+Each frame shows up to 32 segments from the latest route checkpoint in KiCad coordinates (micrometers).
+Cancellation, completion and a lost worker clear the overlay.
+
+#### Python worker for the IPC plugin
+
+The plugin starts a new CLI process for each route by default.
+Set `HYPERROUTE_WORKER=1` to reuse one private worker for HyperRoute jobs in the same plugin process.
+This option keeps the full CLI report and works with candidate previews.
+The plugin closes the worker at process exit. It never repeats a failed job automatically.
+
+For direct access to the document cache, use the standard-library client from the IPC plugin directory.
+The callback receives a dictionary for each progress event or heartbeat.
+
+```python
+from worker_client import WorkerClient
+
+with WorkerClient(router_path) as client:
+    document = client.open_document(dsn_path)
+    if document["status"] != "ok":
+        raise RuntimeError(document["error"])
+    result = client.route_document(document, session_path, report_path, progress=print)
+    client.close_document(document)
+```
+
+Check `result["status"]` and `result["artifacts"]` before you use the output.
+Use `client.cancel(event["id"])` to stop the active job.
+After a transport error, call `start()` and open the document again.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
@@ -881,6 +944,29 @@ It excludes parts with the DNP attribute. The viewer gives each private referenc
 A footprint for a logo or a hole can also have no model.
 KiCad can return an error and supply a usable board. The viewer shows the available shapes and the error code.
 Check the terminal for the KiCad messages. If the scene cannot open, use the regular views.
+
+### Open a local assembly in Blender
+
+Use the board and a local GLB of the same revision. Use the HyperRoute scene or a
+KiCad GLB with the default origin. Keep both inputs and the output on local storage.
+The tool reads the board placements and the geometry in the GLB. It does not load
+model files, run project scripts or start Blender during file export.
+
+```sh
+python tools/blender_assembly_export.py board.kicad_pcb scene.glb assembled.glb
+python tools/blender_assembly_export.py board.kicad_pcb assembled.glb open.glb --explode-mm 7.5
+python tools/blender_assembly_export.py board.kicad_pcb open.glb restored.glb --explode-mm 0
+```
+
+Import the GLB in Blender with **File > Import > glTF 2.0**. To start Blender after
+export, add `--open-blender`. Use `--blender` with the full path of a trusted installation
+outside the project if necessary. Blender must support `--offline-mode`.
+
+Select **Bare board** or a reference in the Outliner. Each part has its own origin,
+even when two parts share a mesh. The tool lists references with missing models and
+keeps an empty node for each part without geometry. Front parts move up and back
+parts move down. Use the exported GLB for restoration. The tool reads the assembled
+position, rotation and scale from the part properties in that file.
 
 ### Check the inputs
 
@@ -6411,19 +6497,28 @@ A file that the program cannot open gives exit code 1. Without `--insulation-dom
 
 #### Check surface distance during a direct route
 
-Use `--route-surface` only for an experimental two-net route.
+Use `--route-surface` for an experimental direct route with two or more voltage domains.
 Supply the native board that gave the DSN file.
 Keep a readable `.kicad_pro` file beside each input. The two project files must be identical.
 The router refuses a DSN track width below the project minimum (`min_track_width`).
 It also checks this minimum on each candidate, the session and the native output.
 Set `min_slot_width_mm` at or above the project minimum groove width.
-Supply one complete record with the full air and surface distances and `min_slot_width_mm`.
+Assign each net to exactly one domain. A domain can contain several nets.
+Supply a complete record for each pair of domains. Give the full air and surface distances
+and `min_slot_width_mm`. If the board has inner copper layers, also give
+`min_inner_clearance_mm` for each pair.
 
 ```bash
 hyperroute --input test.dsn --output test.ses --pcb-in test.kicad_pcb --insulation-domains domains.json --route-surface --report test.route.json
 ```
 
-The board must have two copper layers, one net per domain and only round or rectangular SMD pads on `F.Cu`.
+Use the same copper layers, in the same order, in both files.
+Use round or rectangular SMD pads on `F.Cu` or `B.Cu`.
+Give the board thickness for paths between opposite faces.
+The router checks a through via on both faces and on each inner layer.
+It does not support partial vias or backdrilling in this mode.
+An inner track cannot use the extra surface distance around a slot.
+If the insulation audit cannot measure a required path, the router rejects the candidate.
 Use the same polygon outline and polygon cutouts in both files.
 Do not use existing tracks, vias, zones, hardware envelopes, coating reductions, plans or checkpoints.
 The router uses one worker and checks the full track width.
@@ -6434,13 +6529,15 @@ The file command `tools/kicad_roundtrip.py run` supplies the native board when y
 It checks that the project and custom rule files agree with the originals.
 It omits only the clearance value that represents creepage.
 The router keeps each explicit clearance floor.
-It applies the largest custom clearance minimum to both nets.
-Each custom creepage minimum must fit within the full surface requirement.
+It applies the largest air clearance and custom clearance minimum to all nets.
+Each custom creepage minimum must fit within every pair's full surface requirement.
 The experiment refuses other custom constraints.
 
-The report gives `surface_queries` for segment checks and `surface_rejections` for rejected paths.
-The counts include the checks of the route and session before output.
-The router also checks the native board after coordinate rounding.
+The report gives `surface_queries` for the segments and vias submitted for checking.
+The count includes the route, the rounded session and the native output.
+The router checks the shapes together against all domains, including intermediate copper.
+`surface_rejections` counts rejected candidate paths. To count recovered connections,
+compare connected pad pairs with a run that uses creepage as a clearance.
 A failed final check stops output. An audit without this option does not change routing.
 
 #### Surface distance comparison with KiCad 10.0.9

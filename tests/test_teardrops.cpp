@@ -477,7 +477,7 @@ TEST_CASE("KiCad 10 drill spans include both foils and each dielectric ply", "[f
     CHECK(skipped.aspect_findings.empty());
 }
 
-TEST_CASE("Copperhead fab-rules.max-drill & min-drill audit", "[teardrops][fab-drill]") {
+TEST_CASE("Manufacturing fab-rules.max-drill & min-drill audit", "[teardrops][fab-drill]") {
     const std::string raw =
         "(kicad_pcb\n"
         "\t(version 20260206)\n"
@@ -543,7 +543,7 @@ TEST_CASE("Copperhead fab-rules.max-drill & min-drill audit", "[teardrops][fab-d
     REQUIRE(clean.total_drills_checked == 2);
 }
 
-TEST_CASE("Copperhead decoupling-review.net-uncoupled and proximity PI audit", "[teardrops][decoupling]") {
+TEST_CASE("Decoupling-review.net-uncoupled and proximity PI audit", "[teardrops][decoupling]") {
     SECTION("Canonical net classifiers") {
         CHECK(kr::is_canonical_ground_net("GND"));
         CHECK(kr::is_canonical_ground_net("AGND"));

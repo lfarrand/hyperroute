@@ -14,7 +14,7 @@
 #include <utility>
 
 #include "kr/board_audit.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/region_infer.hpp"

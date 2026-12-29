@@ -1704,6 +1704,22 @@ See [research/backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES
 - **Nearest-target-pad A* heuristic (`kroute.rs`, PR #2837).** Replaces net bounding-box distance with a per-search nearest-target-pad distance map. HyperRoute already computes multi-target exact and fine-backward bounds in `src/heuristic.hpp` (items 9, 207, 372).
 - **Portable CPU/GPU 3D FDTD discontinuity extraction (`Backplane_KiCad` `bp.17.3`, `kicad-blood/pkg/kicad_opencl/fdtd_kernels.h`, item 515).** Runs full-wave 3D FDTD on CPU or OpenCL GPU for local PCB discontinuities, separate from quasi-static PEX (item 403) and SPICE acceleration (item 405).
 
+## Backplane follow-up (2026-12-29)
+
+The [source review](research/backplane-2026-12-29/NOTES.md) separates Backplane `6db0f2fb6b` from the Blood revision in the desktop build.
+The [Blood release notes](https://github.com/BackplaneWorks/kicad-blood/releases/tag/backplane-kicad-v10.99.0-bp.18.2)
+warn that a successful export can omit a sheet. Check the full set of sheet instances before a board update.
+
+- [PR #3295](https://github.com/BackplaneWorks/Backplane/pull/3295) checks paths around a net tie and reads drill attributes for each tool.
+  The proof covers the graph. The parser still needs an independent check.
+  The item 506 tests confirm that HyperRoute rejects an extra bridge. A separate local test found a false certificate for a non-plated tool (595).
+- A pad group center can reveal an offset in a position file. Only the specified pickup area can establish safe nozzle contact (596).
+- [PR #3281](https://github.com/BackplaneWorks/Backplane/pull/3281) links the system schematic and the assembly view.
+  Check the physical fit of both connector halves as well as the wire map (merged into item 614).
+- The [Blood comparison](https://github.com/BackplaneWorks/kicad-blood/blob/cddb648fec478bd137f0f3a4453f9aafdf4b298b/PARITY_MATRIX.md)
+  reports agreement on 4,426 edits. The separate comparison with KiCad has report limits.
+  Compare all local clearance results with a full CPU check after each edit (597).
+
 ## KiRi and local Git history (2026-12-27)
 
 [KiRi at `21ff94c`](https://github.com/leoheck/kiri/tree/21ff94c454d60d24b8a7561aafe64975eb57c8bb) lets a reviewer select two Git commits and compare their SVG images in one view.

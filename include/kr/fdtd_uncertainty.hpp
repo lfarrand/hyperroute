@@ -49,11 +49,19 @@ struct RfRun {
 
 // Record the actual axes and boundaries, including the time step. A node
 // index alone does not identify a physical plane after refinement.
+struct RfLaunch {
+    std::size_t signal, ground;
+    double signal_um, ground_um;
+    std::vector<double> strips_um;
+    bool operator==(const RfLaunch&) const = default;
+};
+
 struct RfAxes {
     std::vector<double> x, y, z;
     std::array<std::size_t, 3> cpml{};
     std::array<bool, 3> magnetic_symmetry{};
     double dt = 0;
+    RfLaunch launch{};
     bool operator==(const RfAxes&) const = default;
 };
 
@@ -78,6 +86,7 @@ struct VnaCapture {
     std::filesystem::path path;
     VnaMetadata metadata;
     std::string raw;
+    std::string read_error{};
     // Local Touchstone 1.x, full S matrix, port 1. Keep bytes even if decoding fails.
     static VnaCapture read(const std::filesystem::path&, const VnaMetadata&);
 };
@@ -100,6 +109,8 @@ struct HardwareUncertainty {
     bool cable_moved = false;
     double repeat_spread = 0, max_sample_variance = 0;
     std::vector<RfError> error;  // Fine-grid prediction vs each repeat.
+    // Worst absolute errors including capture bounds and both dip half-bins.
+    std::vector<RfError> upper_bound;
 };
 
 struct RfReport {

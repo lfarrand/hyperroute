@@ -1,0 +1,227 @@
+{
+  "item": 146,
+  "run_date": "2026-12-29",
+  "base": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+  "environment": {
+    "host": "ub-5",
+    "load": "in use",
+    "processor": "AMD Ryzen 9 7940HS",
+    "compiler": "GCC 15.2.0",
+    "cmake": "4.2.3",
+    "ninja": "1.13.2",
+    "python": "3.14.4",
+    "catch2": "3.7.1",
+    "flags": [
+      "-O3",
+      "-Werror",
+      "-D_GLIBCXX_ASSERTIONS"
+    ],
+    "jobs": 6,
+    "mutation_build_jobs": 2
+  },
+  "before": {
+    "defined": 9,
+    "tested": 0,
+    "killed": null,
+    "survived": null,
+    "kill_rate_percent": null,
+    "cli_seconds": 0.976,
+    "stage": "CMake configuration failed before the baseline",
+    "complete_tree_probe_seconds": 0.827,
+    "complete_tree_probe": "The original runner rejected the reference section before the first mutation."
+  },
+  "findings": [
+    {
+      "status": "fixed",
+      "cause": "The temporary copy lacked cmake/build_commit.cmake, fuzz targets, tools/pin_permutation.cpp and the troubleshooting pages.",
+      "action": "Copy the required directories. Test the temporary copy against the real build inputs and all nine mutation sites."
+    },
+    {
+      "status": "fixed",
+      "cause": "The scalar via section changed from scalar to reference. The runner rejected the baseline.",
+      "action": "Use reference for both the mandatory baseline and the scalar mutation. Reject missing and changed sections."
+    },
+    {
+      "status": "fixed",
+      "cause": "Removing tol from the comparison made the parameter unused. GCC stopped at mutant 5 after four kills in 98.980 s.",
+      "action": "Discard tol explicitly and compile all three verifier expressions with warnings as errors. Exclude the incomplete attempt from the score."
+    },
+    {
+      "status": "checked",
+      "cause": "The workflow runs the mutation job only on schedule and manual dispatch.",
+      "action": "Keep the workflow unchanged. Ninja, the kr_tests target and the six Catch2 selectors are current."
+    }
+  ],
+  "suppressions": [],
+  "ci": {
+    "mutation_on_main": "pending after merge",
+    "required_check": false,
+    "codeql": "No new report reviewed in this local run."
+  },
+  "hardened": {
+    "configure_seconds": 0.442,
+    "build_seconds": 3471.81,
+    "ctest_seconds": 633.46,
+    "ctest_selected": 3813,
+    "ctest_passed": 3802,
+    "ctest_failed": 0,
+    "catch2_selected": 3812,
+    "catch2_passed_initially": 3801,
+    "browser_passed": 1,
+    "catch2_skipped_initially": 11,
+    "libstdcxx_assertion_failures": 0,
+    "live_rerun": {
+      "kicad": "10.0.9",
+      "ngspice": "45.2",
+      "ctest_ids": [
+        339,
+        357,
+        2253,
+        3525,
+        3526,
+        3527,
+        3528,
+        3529,
+        3530,
+        3531,
+        3532
+      ],
+      "passed": 11,
+      "skipped": 0,
+      "failed": 0,
+      "seconds": 2.18
+    },
+    "distinct_catch2_passed": 3812
+  },
+  "verification": {
+    "test_mutation": 13,
+    "coverage": {
+      "statements": 80,
+      "covered_statements": 79,
+      "branches": 28,
+      "covered_branches": 27,
+      "combined_percent": 98.15
+    },
+    "test_briefs": 47,
+    "test_reproducible_release": 15,
+    "msvc": "Not applicable. No C++ test file changed.",
+    "clang_tidy": {
+      "version": "18.1.8",
+      "header_toolchain": "GCC 14",
+      "files": [
+        "tests/test_geometry.cpp",
+        "tests/test_router.cpp",
+        "tests/test_exact_clearance_simd.cpp"
+      ],
+      "project_diagnostics": 0,
+      "non_user_warnings_filtered": 124
+    }
+  },
+  "after": {
+    "defined": 9,
+    "tested": 9,
+    "killed": 9,
+    "survived": 0,
+    "skipped": 0,
+    "kill_rate_percent": 100,
+    "seconds": 80.725,
+    "scope": "Full measure() loop on the isolated incremental hardened build. Checked temporary configuration separately.",
+    "restored_tests_passed": 6,
+    "source_hashes_matched": 5
+  },
+  "environment_notes": [
+    "The archive lacked Git metadata. Set KR_BUILD_COMMIT to the base SHA to pass the live package check.",
+    "The first opt-in run failed seven cases because ngspice could not find its code models. Redirect the private configuration to its extracted model directory.",
+    "Clang 18 could not parse the default GCC 16 headers. Select GCC 14 headers for clang-tidy only."
+  ],
+  "mutants": [
+    {
+      "id": 1,
+      "source": "src/geometry.cpp",
+      "original": "return norm(p - (a + ab * t));",
+      "replacement": "return norm(p - (a - ab * t));",
+      "test": "point and segment distances",
+      "section": null,
+      "result": "killed"
+    },
+    {
+      "id": 2,
+      "source": "src/geometry.cpp",
+      "original": "if (o1 != o2 && o3 != o4) return true;",
+      "replacement": "if (o1 != o2 || o3 != o4) return true;",
+      "test": "segments_intersect agrees in all eight orders and rejects disjoint boxes",
+      "section": null,
+      "result": "killed"
+    },
+    {
+      "id": 3,
+      "source": "src/geometry.cpp",
+      "original": "if (p.x < x) inside = !inside;",
+      "replacement": "if (p.x < x) inside = true;",
+      "test": "polygon containment",
+      "section": null,
+      "result": "killed"
+    },
+    {
+      "id": 4,
+      "source": "src/verify.cpp",
+      "original": "d < need - tol || d <= kZeroGap",
+      "replacement": "d > need - tol || d <= kZeroGap",
+      "test": "routed copper keeps the routed margin from routed copper, the full margin from pads",
+      "section": null,
+      "result": "killed"
+    },
+    {
+      "id": 5,
+      "source": "src/verify.cpp",
+      "original": "d < need - tol || d <= kZeroGap",
+      "replacement": "(static_cast<void>(tol), d < need) || d <= kZeroGap",
+      "test": "routed copper keeps the routed margin from routed copper, the full margin from pads",
+      "section": null,
+      "result": "killed"
+    },
+    {
+      "id": 6,
+      "source": "src/verify.cpp",
+      "original": "d < need - tol || d <= kZeroGap",
+      "replacement": "d < need - tol",
+      "test": "verifier rejects touching copper even at zero clearance",
+      "section": null,
+      "result": "killed"
+    },
+    {
+      "id": 7,
+      "source": "src/exact_copper_simd.cpp",
+      "original": "qy0 - ay) : 0);\n            box_d2 = gx * gx + gy * gy;\n            if (box_d2 > q.hi_box_d2)",
+      "replacement": "qy0 - ay) : 0);\n            box_d2 = gx * gx + gy * gy;\n            if (box_d2 >= q.hi_box_d2)",
+      "test": "Via scans include the squared distance limit",
+      "section": "reference",
+      "result": "killed"
+    },
+    {
+      "id": 8,
+      "source": "src/exact_copper_simd_avx2.cpp",
+      "original": "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32))",
+      "replacement": "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32 - 1))",
+      "test": "Via scans include the squared distance limit",
+      "section": "avx2",
+      "result": "killed"
+    },
+    {
+      "id": 9,
+      "source": "src/exact_copper_simd_avx512.cpp",
+      "original": "T::cmp_le(m, d2, T::set1(q.hi_box_d2_32))",
+      "replacement": "T::cmp_le(m, d2, T::set1(q.hi_box_d2_32 - 1))",
+      "test": "Via scans include the squared distance limit",
+      "section": "avx512",
+      "result": "killed"
+    }
+  ],
+  "source_sha256": {
+    "src/geometry.cpp": "ca6df035db99640d3c0ee9079c07cb4e1725050545afa4f10c185e342495737e",
+    "src/verify.cpp": "f91f8349d3c019353bbe75b93871ce611025cc6152915a59807613f2c717bf49",
+    "src/exact_copper_simd.cpp": "a862eb95e0a839d0975ad4137d32e0a47e2aeee95c24101efb1907bbe2246ece",
+    "src/exact_copper_simd_avx2.cpp": "ba46a06115f12fdc2af424cd2db1460618bee60d3b17f46d75e82225432159d0",
+    "src/exact_copper_simd_avx512.cpp": "13a4205bc93e34d72a47cf6bc8de7e9509121e3aedd9ca9b3b83e4c09e568802"
+  }
+}

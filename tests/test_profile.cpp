@@ -231,15 +231,43 @@ TEST_CASE("profile: negotiation passes account for their batches", "[profile]") 
     CHECK(find_phase(seq, "negotiate 1")->batched_nets == seq.nets_to_route);
 }
 
-TEST_CASE("profile: a net deferred from its batch is counted as rerouted alone", "[profile]") {
-    // As in "a batched net that must leave its window is rerouted alone" (test_router.cpp).
+namespace {
+Board crossing_board() {
+    // 18 crossing nets on a >= 250k-cell grid with a central keepout wall: pass 1 routes all 18
+    // nets in one wide-batch wave, pass 2 conflicts on >= 16 nets to exercise multi-wave K=4
+    // wide-batch merging, and later passes settle through smaller tails.
+    BoardSpec s;
+    s.w = 40000;
+    s.h = 20000;
+    for (int i = 0; i < 18; ++i) {
+        const double y_left = 2000.0 + i * 900.0;
+        const double y_right = 2000.0 + (17 - i) * 900.0;
+        const std::string lref = "L" + std::to_string(i);
+        const std::string rref = "R" + std::to_string(i);
+        const std::string nname = "N" + std::to_string(i);
+        s.comps.push_back({"TP1", lref, 3000.0, y_left});
+        s.comps.push_back({"TP1", rref, 37000.0, y_right});
+        s.nets.push_back({nname, {lref + "-1", rref + "-1"}});
+    }
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  19600 0 20400 0 20400 14000 19600 14000))\n";
+    return read_dsn(make_dsn(s));
+}
+
+Board clipped_board() {
     BoardSpec s;
     s.w = 60000;
     s.h = 20000;
     s.comps = {{"TP1", "A", 5000, 2000}, {"TP1", "B", 15000, 2000}, {"TP1", "C", 40000, 2000}, {"TP1", "D", 50000, 2000}};
     s.nets = {{"AB", {"A-1", "B-1"}}, {"CD", {"C-1", "D-1"}}};
     s.extra_structure = "    (keepout \"\" (polygon signal 0  9500 -100 10500 -100 10500 16000 9500 16000))\n";
-    Board b = read_dsn(make_dsn(s));
+    return read_dsn(make_dsn(s));
+}
+}  // namespace
+
+TEST_CASE("profile: a net deferred from its batch is counted as rerouted alone", "[profile]") {
+    // As in "a batched net that must leave its window is rerouted alone" (test_router.cpp).
+    Board b = clipped_board();
     RouterOptions o = opts();
     o.wide_batch = false;
     o.max_iterations = 40;
@@ -346,6 +374,118 @@ std::string session_of(const Board& b, const RouteResult& r) {
 
 long long tests_of(const LegalityCounts& g) { return g.cell + g.disk + g.exact + g.edge; }
 }  // namespace
+
+TEST_CASE("wave census: pool dispatches and serial retries agree at 1, 4 and 16 threads", "[wave_census][profile]") {
+    Board board = grid_board();
+    RouterOptions o = opts();
+    o.threads = 1;
+    SECTION("wide first wave and four waves on the second pass") {
+        board = crossing_board();
+        o.wide_batch = true;
+        o.max_iterations = 2;
+        o.grid_um = 40;
+    }
+    SECTION("one net per dispatch") {
+        o.wide_batch = false;
+        o.batch_size = 1;
+    }
+    SECTION("a clipped net retries outside its wave") {
+        board = clipped_board();
+        o.wide_batch = false;
+        SECTION("ordinary batches") { o.first_pass_at_once = false; }
+        SECTION("free pass") { o.first_pass_at_once = true; }
+    }
+    const auto off = route_board(board, o);
+    for (const auto& p : off.phases) CHECK(p.waves.empty());
+    o.profile_nets = true;
+    o.profile_searches = 10000;  // independent per-net oracle on these small boards
+    const auto one = route_board(board, o);
+    REQUIRE(one.top_searches.size() < static_cast<std::size_t>(o.profile_searches));
+    CHECK(session_of(board, one) == session_of(board, off));
+    CHECK(one.expansions == off.expansions);
+    CHECK(one.searches == off.searches);
+    const auto* first = find_phase(one, "negotiate 1");
+    REQUIRE(first);
+    REQUIRE_FALSE(first->waves.empty());
+    if (o.wide_batch || o.first_pass_at_once) CHECK(first->waves.size() == 1);
+    if (o.wide_batch) {
+        REQUIRE(first->waves.front().size() == 18);
+        CHECK(first->coarse_expansions > 0);
+        const auto* second = find_phase(one, "negotiate 2");
+        REQUIRE(second);
+        CHECK(second->waves.size() == 4);
+    }
+    if (o.batch_size == 1) CHECK(first->waves.size() == static_cast<std::size_t>(one.nets_to_route));
+    if (board.nets.size() == 2) {
+        REQUIRE(first->waves.front().size() == 2);
+        CHECK(first->solo_reroutes == 1);
+        for (const auto& task : first->waves.front()) {
+            const bool retry = task.net == 0;
+            CHECK((task.solo_searches > 0) == retry);
+            CHECK((task.solo_expansions > 0) == retry);
+        }
+    }
+    for (const auto& p : one.phases) {
+        if (p.name.rfind("negotiate ", 0) != 0) {
+            CHECK(p.waves.empty());
+            continue;
+        }
+        INFO(p.name);
+        int nets = 0;
+        long long searches = 0, expansions = 0;
+        std::vector<bool> seen(board.nets.size());
+        for (const auto& wave : p.waves) {
+            REQUIRE_FALSE(wave.empty());
+            for (const auto& task : wave) {
+                const auto net = static_cast<std::size_t>(task.net);
+                REQUIRE(net < board.nets.size());
+                CHECK_FALSE(seen[net]);
+                seen[net] = true;
+                ++nets;
+                searches += task.searches + task.solo_searches;
+                expansions += task.expansions + task.solo_expansions;
+                long long count = 0, fine = 0;
+                for (const auto& search : one.top_searches)
+                    if (search.phase == p.name && search.net == board.nets[net].name) {
+                        ++count;
+                        fine += search.expansions;
+                    }
+                if (p.coarse_expansions == 0) {
+                    CHECK(task.searches + task.solo_searches == count);
+                    CHECK(task.expansions + task.solo_expansions == fine);
+                }
+            }
+        }
+        CHECK(nets == p.batched_nets);
+        CHECK(searches == p.searches);
+        CHECK(expansions == p.expansions);
+    }
+    for (int threads : {4, 16}) {
+        CAPTURE(threads);
+        o.threads = threads;
+        const auto many = route_board(board, o);
+        if (o.wide_batch) CHECK(many.workers == threads);
+        CHECK(session_of(board, many) == session_of(board, off));
+        check_same_counts(one, many);
+        for (std::size_t i = 0; i < one.phases.size(); ++i) {
+            const auto& a = one.phases[i].waves;
+            const auto& b = many.phases[i].waves;
+            REQUIRE(a.size() == b.size());
+            for (std::size_t w = 0; w < a.size(); ++w) {
+                REQUIRE(a[w].size() == b[w].size());
+                for (std::size_t k = 0; k < a[w].size(); ++k) {
+                    const auto& x = a[w][k];
+                    const auto& y = b[w][k];
+                    CHECK(x.net == y.net);
+                    CHECK(x.searches == y.searches);
+                    CHECK(x.expansions == y.expansions);
+                    CHECK(x.solo_searches == y.solo_searches);
+                    CHECK(x.solo_expansions == y.solo_expansions);
+                }
+            }
+        }
+    }
+}
 
 TEST_CASE("profile: --count-cost-first counts tests a cost test would skip, and routes the same", "[profile][legality]") {
     for (const bool wide : {false, true}) {
@@ -986,26 +1126,7 @@ TEST_CASE("profile: --profile-corridors leaves routes identical, partitions nego
 
 TEST_CASE("profile: --profile-corridors records wide-batch passes identically across runs and thread counts",
           "[profile][corridors][wide_batch]") {
-    // 18 crossing nets on a >= 250k-cell grid with a central keepout wall: pass 1 routes all 18
-    // nets in one wide-batch wave, pass 2 conflicts on >= 16 nets to exercise multi-wave K=4
-    // wide-batch merging, and later passes settle through smaller tails.
-    BoardSpec s;
-    s.w = 40000;
-    s.h = 20000;
-    for (int i = 0; i < 18; ++i) {
-        const double y_left = 2000.0 + i * 900.0;
-        const double y_right = 2000.0 + (17 - i) * 900.0;
-        const std::string lref = "L" + std::to_string(i);
-        const std::string rref = "R" + std::to_string(i);
-        const std::string nname = "N" + std::to_string(i);
-        s.comps.push_back({"TP1", lref, 3000.0, y_left});
-        s.comps.push_back({"TP1", rref, 37000.0, y_right});
-        s.nets.push_back({nname, {lref + "-1", rref + "-1"}});
-    }
-    s.extra_structure =
-        "    (keepout \"\" (polygon F.Cu 0  19600 0 20400 0 20400 14000 19600 14000))\n";
-    Board b = read_dsn(make_dsn(s));
-
+    Board b = crossing_board();
     RouterOptions base = opts();
     base.wide_batch = true;
     base.max_iterations = 20;

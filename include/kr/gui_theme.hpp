@@ -69,7 +69,7 @@ struct GuiThemeTokens {
     GuiColor text_on_accent;
     GuiColor text_code;
 
-    // Technical accents (BoardRepo blue + Copperhead copper-amber)
+    // Technical accents (cobalt blue + copper-amber)
     GuiColor accent_primary;
     GuiColor accent_primary_hover;
     GuiColor accent_primary_active;

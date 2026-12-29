@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string_view>
 
 namespace kr::gpu {
 Capabilities vulkan_spice_capabilities(VkPhysicalDevice);
@@ -26,6 +27,7 @@ struct Vulkan final : Solver {
     const Matrix& a;
     const Index iterations;
     std::string name;
+    bool stamped = false, factored = false;
     Params p{};
     Index drive, slope, partial;
     vk::UniqueInstance instance;
@@ -46,7 +48,7 @@ struct Vulkan final : Solver {
     ~Vulkan() override {
         if (d) device->unmapMemory(*memory);
     }
-    void open() {
+    void open(const std::string& requested) {
         p.dt = a.dt;
         p.n = a.size();
         p.m = static_cast<Index>(a.col.size());
@@ -68,6 +70,10 @@ struct Vulkan final : Solver {
         SpiceRefusal reason = SpiceRefusal::NoDevice;
         std::string why = "No Vulkan compute device";
         for (auto physical : instance->enumeratePhysicalDevices()) {
+            const auto properties = physical.getProperties();
+            if (properties.deviceType == vk::PhysicalDeviceType::eCpu ||
+                std::string_view(properties.deviceName.data()).find(requested) == std::string_view::npos)
+                continue;
             const auto caps = gpu::vulkan_spice_capabilities(physical);
             if (caps.float64 != gpu::Flag::Yes) {
                 if (reason == SpiceRefusal::NoDevice) {
@@ -77,7 +83,7 @@ struct Vulkan final : Solver {
                 continue;
             }
             const auto queues = physical.getQueueFamilyProperties();
-            const auto limits = physical.getProperties().limits;
+            const auto& limits = properties.limits;
             const auto memory_info = physical.getMemoryProperties();
             for (Index family = 0; family < queues.size(); ++family) {
                 if (!(queues[family].queueFlags & vk::QueueFlagBits::eCompute)) continue;
@@ -108,7 +114,7 @@ struct Vulkan final : Solver {
                     for (const auto* v : {&a.row, &a.col, &a.mirror, &a.diag, &a.order, &a.loads})
                         dst = std::copy(v->begin(), v->end(), dst);
                     for (const auto* v : {&a.g, &a.c, &a.l}) dst = std::copy(v->begin(), v->end(), dst);
-                    name = physical.getProperties().deviceName.data();
+                    name = properties.deviceName.data();
                     setup(family);
                     return;
                 }
@@ -158,13 +164,18 @@ struct Vulkan final : Solver {
         cmd.pipelineBarrier(stage, stage, {}, barrier, {}, {});
     }
     void submit() {
+        // Make the solution and reductions visible to the mapped host reads.
+        const vk::MemoryBarrier readback(vk::AccessFlagBits::eShaderWrite, vk::AccessFlagBits::eHostRead);
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eHost,
+                            {}, readback, {}, {});
         cmd.end();
         const vk::SubmitInfo submit_info(0, nullptr, nullptr, 1, &cmd);
         queue.submit(submit_info);
         queue.waitIdle();
     }
-    void factor() {
-        for (Index i = 1; i < a.levels.size(); ++i) dispatch(3, a.levels[i] - a.levels[i - 1], a.levels[i - 1]);
+    void direct(bool reuse) {
+        for (Index i = 1; i < a.levels.size(); ++i)
+            dispatch(reuse ? 15 : 3, a.levels[i] - a.levels[i - 1], a.levels[i - 1]);
         for (Index i = static_cast<Index>(a.levels.size()) - 1; i > 0; --i)
             dispatch(4, a.levels[i] - a.levels[i - 1], a.levels[i - 1]);
     }
@@ -196,17 +207,21 @@ struct Vulkan final : Solver {
             p.chord = chord;
             for (bool iterative = iterations && !p.s;; iterative = false) {
                 begin();
-                dispatch(0, p.m);
+                // Fixed dt makes the passive matrix invariant. Only the shunt
+                // diagonals can change, and Chord keeps their previous slope.
+                if (!stamped) dispatch(0, p.m);
                 dispatch(1, p.n);
                 dispatch(2, p.s);
+                const bool reuse = factored && (!p.s || chord);
                 if (iterative)
                     pcg();
                 else
-                    factor();
+                    direct(reuse);
                 dispatch(5, p.n, iterative);
                 if (chord) dispatch(6, p.s);
                 dispatch(7, (p.n + 63) / 64);
                 submit();
+                stamped = true;
                 double status = 0, charge = 0;
                 for (Index i = 0; i < (p.n + 63) / 64; ++i) {
                     status = std::max(status, d[partial + 2 * i]);
@@ -218,8 +233,11 @@ struct Vulkan final : Solver {
                 }
                 if (iterative)
                     ++stats.pcg_solves;
-                else
+                else {
+                    if (!reuse) ++stats.vulkan_factorizations;
+                    factored = true;
                     ++stats.direct_solves;
+                }
                 p.guess = spare;
                 return {Vec(d + p.x, d + p.x + p.n), status == 0, status == 2, charge};
             }
@@ -241,10 +259,10 @@ struct Vulkan final : Solver {
 };
 }  // namespace
 
-std::unique_ptr<Solver> vulkan(const Matrix& a, Index iterations) {
+std::unique_ptr<Solver> vulkan(const Matrix& a, Index iterations, const std::string& device) {
     try {
         auto solver = std::make_unique<Vulkan>(a, iterations);
-        solver->open();
+        solver->open(device);
         return solver;
     } catch (const vk::OutOfDeviceMemoryError& error) {
         throw Failure(SpiceRefusal::Memory, error.what());

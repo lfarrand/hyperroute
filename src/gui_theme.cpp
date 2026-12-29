@@ -140,7 +140,7 @@ GuiThemeTokens gui_theme_tokens(GuiThemeId id) {
     GuiThemeTokens t;
     t.id = id;
     if (id == GuiThemeId::Dark) {
-        // Copperhead & BoardRepo dark workspace: deep charcoal-obsidian canvas,
+        // Dark workspace: deep charcoal-obsidian canvas,
         // elevated slate-graphite cards, crisp 1px borders, high-contrast typography,
         // electric cobalt-cyan + warm copper-amber technical accents.
         t.name = "dark";
@@ -193,7 +193,7 @@ GuiThemeTokens gui_theme_tokens(GuiThemeId id) {
         t.status_info_fg = GuiColor::from_hex("#60A5FA");
         t.status_info_border = GuiColor::from_hex("#23456B");
     } else {
-        // BoardRepo light workspace: warm-white canvas, crisp pure-white cards,
+        // Light workspace: warm-white canvas, crisp pure-white cards,
         // soft hairline borders, sharp dark-ink text, cobalt primary + copper technical accents.
         t.name = "light";
         t.canvas_bg = GuiColor::from_hex("#F7F8FA");

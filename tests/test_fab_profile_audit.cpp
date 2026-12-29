@@ -21,7 +21,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"

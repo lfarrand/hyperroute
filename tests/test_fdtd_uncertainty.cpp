@@ -4,10 +4,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <locale>
 #include <sstream>
 
@@ -146,6 +148,9 @@ TEST_CASE("A paired change cannot substitute another boundary or time step for a
         });
     };
     CHECK_THROWS(changed([](auto& a, const auto& g) {
+        if (g.pitch_um == 50) a.axes.launch.strips_um[0] += 10;
+    }));
+    CHECK_THROWS(changed([](auto& a, const auto& g) {
         if (g.pitch_um == 50) {
             a.axes.x[2] = 225;
             a.axes.y[2] = 100;
@@ -222,7 +227,11 @@ TEST_CASE("Hardware error and raw repeat uncertainty stay separate from mesh spr
     std::ofstream(path, std::ios::binary) << first.raw;
     const auto file = VnaCapture::read(path, first.metadata);
     REQUIRE(std::filesystem::remove(path));
-    CHECK_THROWS(VnaCapture::read(path, first.metadata));
+    const auto missing = VnaCapture::read(path, first.metadata);
+    const auto unavailable = compare(file, missing).hardware[0];
+    CHECK(unavailable.state == VnaState::unverified);
+    CHECK(unavailable.reason == "Cannot open VNA capture");
+    CHECK(unavailable.captures.back().path == path);
     auto next = capture(0.004, 2.005e9);
     next.metadata.cable = "moved";
     const auto report = compare(file, next);
@@ -237,6 +246,11 @@ TEST_CASE("Hardware error and raw repeat uncertainty stay separate from mesh spr
     CHECK(std::abs(h.repeat_spread - 0.004) < 1e-12);
     REQUIRE(h.error.size() == 2);
     CHECK(h.error[0].resonance_shift_hz == 5e6);
+    REQUIRE(h.upper_bound.size() == 2);
+    CHECK(h.upper_bound[0].resonance_shift_hz == 11e6);
+    CHECK(h.upper_bound[1].max_complex_s11 == h.error[1].max_complex_s11 + 0.001);
+    const auto near = capture(0, 2.015e9);
+    CHECK(compare(near, near).hardware[0].state == VnaState::outside_limits);
     CHECK(std::abs(h.error[1].max_complex_s11 - std::hypot(0.0025, 0.004)) < 1e-12);
     CHECK(report.numerical[0].spread.max_complex_s11 == 0);
     CHECK(report.numerical[0].last_refinement.resonance_shift_hz == 0);
@@ -274,27 +288,33 @@ TEST_CASE("Invalid bench records remain unverified with their original bytes", "
     invalid([](auto& c) { c.raw.replace(c.raw.find("1900"), 4, "1901"); });
     invalid([](auto& c) { c.raw.replace(c.raw.find("50"), 2, "75"); });
     invalid([](auto& c) { c.raw.clear(); });
+    invalid([](auto& c) { c.raw.insert(c.raw.find("1900") + 4, "\n"); });
+    invalid([](auto& c) { c.raw = capture(2).raw; });
     invalid([](auto& c) { c.path = "wrong.s2p"; });
 }
 
+namespace {
+const Coupons lines{{{"short", "open-a", "SMA", 0.1}, {"long", "open-b", "SMA", 2.1}}};
+
+VnaCapture open_line(const RfCoupon& c, bool two_port) {
+    const auto s = setup();
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17) << (two_port ? "# GHz S DB R 50\n" : "# Hz S MA R 50\n");
+    for (double hz : s.hz) {
+        const double launch = 35 * std::cos(hz / 1e8);
+        const double angle = std::remainder(launch - 720 * hz * c.length_m / 2e8, 360.);
+        if (two_port) out << hz / 1e9 << " -1 " << angle << " -30 0\n-30 0 -40 0\n";
+        else out << hz << " 1 " << angle << '\n';
+    }
+    return VnaCapture{two_port ? "long.S2P" : "short.s1p", metadata(c), out.str()};
+}
+}  // namespace
+
 TEST_CASE("Two open lines cancel the launcher and recover one-way delay across phase wraps",
           "[fdtd_uncertainty]") {
-    Coupons lines{{{"short", "open-a", "SMA", 0.1}, {"long", "open-b", "SMA", 2.1}}};
-    const auto s = setup();
-    const auto open = study(lines, s);
-    const auto line = [&](const RfCoupon& c, bool two_port) {
-        std::ostringstream out;
-        out.imbue(std::locale::classic());
-        out << std::setprecision(17) << (two_port ? "# GHz S DB R 50\n" : "# Hz S MA R 50\n");
-        for (double hz : s.hz) {
-            const double launch = 35 * std::cos(hz / 1e8);
-            const double angle = std::remainder(launch - 720 * hz * c.length_m / 2e8, 360.);
-            if (two_port) out << hz / 1e9 << " -1 " << angle << " -30 0\n-30 0 -40 0\n";
-            else out << hz << " 1 " << angle << '\n';
-        }
-        return VnaCapture{two_port ? "long.S2P" : "short.s1p", metadata(c), out.str()};
-    };
-    auto a = line(lines[0], false), b = line(lines[1], true);
+    const auto open = study(lines);
+    auto a = open_line(lines[0], false), b = open_line(lines[1], true);
     const auto d = open.delay(a, b, 12e-9);
     CHECK(std::abs(d.delay_s - 10e-9) < 1e-20);
     CHECK(std::abs(d.seconds_per_m - 5e-9) < 1e-20);
@@ -308,6 +328,146 @@ TEST_CASE("Two open lines cancel the launcher and recover one-way delay across p
     b.metadata.cable = a.metadata.cable;
     b.metadata.plane = "connector";
     CHECK_THROWS(open.delay(a, b, 12e-9));
-    lines[1].launcher = "other";
-    CHECK_THROWS(study(lines));
+    auto changed = lines;
+    changed[1].launcher = "other";
+    CHECK_THROWS(study(changed));
+}
+
+// Build the same physical artwork at each pitch. Keep the feed and board
+// edges on mesh nodes. Classify copper by cell centre, as for the dielectric.
+namespace {
+RfSample field(const RfRun& run) {
+    const auto& g = run.grid;
+    const auto& s = run.setup;
+    FieldMeshRequest input;
+    input.pitch = g.pitch_um;
+    input.air = g.air_um;
+    input.shift = {g.shift_cells, g.shift_cells};
+    input.duration_s = g.duration_s;
+    input.refine = false;
+    FieldMesh m;
+    m.pass = true;
+    m.conductors = {"SIG", "GND"};
+    m.layers = {{"core", "coupon", 0, 1000, 4, 0.1}};
+    m.outlines = {{{0, 0}, {12000, 0}, {12000, 8000}, {0, 8000}}};
+    const bool corner = run.coupon.id == "corner";
+    const bool slot = run.coupon.id == "slot";
+    const bool patch = run.coupon.id == "patch" || slot;
+    if (slot) m.cutouts.push_back(Shape::rect(6000, 0, 10000, 3000));
+    const auto axis = [&](double end, double feed, double shift) {
+        std::vector<double> a{0, end, feed};
+        for (int k = 1; k <= 3; ++k) {
+            a.push_back(-k * g.air_um / 3);
+            a.push_back(end + k * g.air_um / 3);
+        }
+        for (double v = (shift ? shift : 1) * g.pitch_um; v < end; v += g.pitch_um)
+            a.push_back(v);
+        std::sort(a.begin(), a.end());
+        a.erase(std::unique(a.begin(), a.end()), a.end());
+        return a;
+    };
+    m.x = axis(12000, 2000, g.shift_cells);
+    m.y = axis(8000, 4000, g.shift_cells);
+    m.z = axis(1000, 0, 0);
+    const auto index = [](const auto& a, double v) {
+        return static_cast<std::size_t>(std::find(a.begin(), a.end(), v) - a.begin());
+    };
+    const auto top = index(m.z, 0), bottom = index(m.z, 1000);
+    for (std::size_t i = 1; i < m.x.size(); ++i)
+        for (std::size_t j = 1; j < m.y.size(); ++j) {
+            const double x = (m.x[i - 1] + m.x[i]) / 2, y = (m.y[j - 1] + m.y[j]) / 2;
+            if (x < 0 || x >= 12000 || y < 0 || y >= 8000) continue;
+            if (slot && x >= 6000 && x < 10000 && y < 3000) continue;
+            m.copper.push_back({i - 1, j - 1, bottom, 1, false});
+            if ((x >= 1000 && x < (corner ? 8000 : 10000) && y >= 3000 && y < 5000) ||
+                (corner && x >= 6000 && x < 8000 && y >= 5000 && y < 7000) ||
+                (patch && x >= 4000 && x < 10000 && y >= 2000 && y < 6000))
+                m.copper.push_back({i - 1, j - 1, top, 0, false});
+        }
+    FdtdPort port{{0, top}, {1, bottom}, s.direction, index(m.x, 2000), {index(m.y, 4000)}, s.z0, {},
+                  {s.low_hz, s.high_hz, s.loss}, s.hz, s.pulse_sigma_hz};
+    FdtdRequest r;
+    r.cpml = {2, 2, 2};
+    r.dt = 9e-13;
+    r.steps = r.step_limit = static_cast<std::size_t>(std::ceil(g.duration_s / r.dt));
+    auto result = solve_fdtd_port(m, r, port);
+    return RfSample::record(run, input, m, r, port, std::move(result));
+}
+
+RfSetup field_setup() {
+    RfSetup s;
+    s.material_hash = "core-1mm-er4-tand0.1";
+    s.source_hash = "single-gap-x2-y4";
+    s.plane = "feed";
+    s.plane_um = 2000;
+    s.calibration_id = "SOL-feed";
+    s.z0 = 50;
+    s.low_hz = 6e9;
+    s.high_hz = 26e9;
+    s.pulse_sigma_hz = 4e9;
+    for (double f = s.low_hz; f <= s.high_hz; f += 50e6) s.hz.push_back(f);
+    s.limits = {0.01, 0.02, 0.01, 50e6};
+    return s;
+}
+
+void record_pair(std::ostream& out, const Coupons& coupons) {
+    const auto s = field_setup();
+    const RfStudy frozen(coupons, s, {2000, 1500, 1000}, {4500, 6000}, {6e-9, 9e-9});
+    const auto report = frozen.compare(field);
+    out << R"({"lower_resonance":)";
+    if (report.lower_resonance) out << '"' << coupons[*report.lower_resonance].id << '"';
+    else out << "null";
+    out << R"(,"coupons":[)";
+    for (std::size_t c = 0; c < coupons.size(); ++c) {
+        if (c) out << ',';
+        const auto& a = report.numerical[c];
+        REQUIRE(report.hardware[c].state == VnaState::unverified);
+        out << R"({"id":")" << coupons[c].id << R"(","bench":"unverified","dips_hz":[)";
+        std::vector<double> dips;
+        for (const auto& pair : report.pairs) {
+            const auto& bins = pair[c].reflection.bins;
+            auto dip = std::min_element(bins.begin(), bins.end(), [](const auto& x, const auto& y) {
+                return std::abs(*x.s11) < std::abs(*y.s11);
+            });
+            if (!dips.empty()) out << ',';
+            dips.push_back(dip->hz);
+            out << dip->hz;
+        }
+        const auto& last = a.last_refinement;
+        CHECK(last.resonance_shift_hz == dips[2] - dips[1]);
+        CHECK(a.claim == (std::abs(dips[2] - dips[1]) <= 0.01 * dips[1] &&
+                          last.max_complex_s11 <= 0.02));
+        out << R"(],"interval_hz":[)" << a.low_hz << ',' << a.high_hz
+            << R"(],"spread_hz":)" << a.spread.resonance_shift_hz
+            << R"(,"spread_s11":)" << a.spread.max_complex_s11
+            << R"(,"shift_hz":)" << last.resonance_shift_hz
+            << R"(,"shift_fraction":)" << last.resonance_shift_hz / dips[1]
+            << R"(,"max_complex_s11":)" << last.max_complex_s11
+            << R"(,"claim":)" << a.claim << '}';
+    }
+    CHECK_FALSE(report.lower_resonance);
+    out << R"(],"paired_shift_hz":[)";
+    for (std::size_t i = 0; i < report.paired_change.size(); ++i)
+        out << (i ? "," : "") << report.paired_change[i].resonance_shift_hz;
+    out << R"(],"paired_max_complex_s11":[)";
+    for (std::size_t i = 0; i < report.paired_change.size(); ++i)
+        out << (i ? "," : "") << report.paired_change[i].max_complex_s11;
+    out << "]}";
+}
+}  // namespace
+
+TEST_CASE("Reproduce the RF coupon record with the CPU field solver", "[.][rf_record]") {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17) << std::boolalpha;
+    const auto delay = study(lines).delay(open_line(lines[0], false), open_line(lines[1], true), 12e-9);
+    REQUIRE(std::abs(delay.delay_s - 10e-9) < 1e-20);
+    out << R"({"delay_s":)" << delay.delay_s << R"(,"seconds_per_m":)" << delay.seconds_per_m
+        << R"(,"delay_limit_s":1e-20,"expected_delay_s":1e-8,"bench":"unverified")"
+        << R"(,"resonance_limit":0.01,"complex_s11_limit":0.02,"pairs":[)";
+    record_pair(out, {{{"straight", "strip", "gap"}, {"corner", "right-angle", "gap"}}});
+    out << ',';
+    record_pair(out, {{{"patch", "rectangle", "gap"}, {"slot", "edge-cutout", "gap"}}});
+    out << "]}";
+    std::cout << out.str() << '\n';
 }

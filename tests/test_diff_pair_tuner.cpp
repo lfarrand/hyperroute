@@ -90,7 +90,7 @@ struct TunerBoardBuilder {
 
         os << "\t(setup\n";
         if (include_stackup) {
-            // Copperhead-like 4L microstrip stackup: h=200 um, Er=4.3, t_cu=35 um -> ~100 ohm coupled at w=250, gap=258 um
+            // 4L microstrip stackup: h=200 um, Er=4.3, t_cu=35 um -> ~100 ohm coupled at w=250, gap=258 um
             os << "\t\t(stackup\n";
             os << "\t\t\t(layer \"F.Mask\" (type \"Top Solder Mask\") (thickness 0.015) (epsilon_r 3.8))\n";
             os << "\t\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n";
@@ -621,7 +621,7 @@ TEST_CASE("D5 sparse local tuning meets budget in strictly less area than broad 
     REQUIRE_FALSE(dense->selected);
     REQUIRE_FALSE(remote->selected);
 
-    // Step D4 validated Copperhead ranking preserved across all evaluated candidates:
+    // Step D4 validated meander topology ranking preserved across all evaluated candidates:
     // BroadTrombone (F) < LocalSparse (C) < RemoteMeander (C_far) < DenseMeander (D) < NoChange (B)
     REQUIRE(broad->em_effective_skew_ps.has_value());
     REQUIRE(sparse->em_effective_skew_ps.has_value());
@@ -673,7 +673,7 @@ TEST_CASE("D5 sparse local tuning meets budget in strictly less area than broad 
 }
 
 TEST_CASE("D5 only broad trombone meets tight EM-effective skew and mode-conversion budget", "[diff_pair_tuner]") {
-    // Copperhead-scale ~1.58 mm (~9.2 ps) deficit where only BroadTrombone (F) achieves <= 3.0 ps
+    // Reference ~1.58 mm (~9.2 ps) deficit where only BroadTrombone (F) achieves <= 3.0 ps
     // effective residual skew and <= -20.0 dB mode conversion (while Sparse C, Remote C_far, Dense D fail).
     const TunerBoardBuilder bb = make_asymmetric_launch_board(-1.58, 28.0);  // N longer => P arrives earlier!
     const KiCadPcb pcb = read_kicad_pcb(bb.build());

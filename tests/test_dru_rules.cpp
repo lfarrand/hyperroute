@@ -15,6 +15,11 @@
 #include <string>
 #include <vector>
 
+#include "fixtures.hpp"
+#include "route_checks.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/place_route_loop.hpp"
@@ -3434,5 +3439,179 @@ TEST_CASE("KiCad 10 predicates, negated-B isolation, and per-pair clearance boun
         CHECK(eng.pair_clearance_upper_bound_um(iso_a, ctrl_a) == Approx(8000.0));
         CHECK_FALSE(eng.pair_may_have_custom_clearance(ctrl_a, ctrl_b));
         CHECK(eng.pair_may_have_custom_clearance(iso_a, ctrl_a));
+    }
+}
+
+namespace {
+
+void check_clearance_result(const ResolvedScalarRule& actual, const ResolvedScalarRule& expected) {
+    CHECK(actual.effective_um == expected.effective_um);
+    CHECK(actual.min_um == expected.min_um);
+    CHECK(actual.opt_um == expected.opt_um);
+    CHECK(actual.max_um == expected.max_um);
+    CHECK(actual.source_kind == expected.source_kind);
+    CHECK(actual.source_name == expected.source_name);
+    CHECK(actual.rule_priority == expected.rule_priority);
+    CHECK(actual.conflict == expected.conflict);
+    CHECK(actual.conflict_reason == expected.conflict_reason);
+}
+
+}  // namespace
+
+TEST_CASE("Class pair lookup preserves full membership, precedence and layer spans", "[dru][dru_rules]") {
+    const auto pcb = read_kicad_pcb(make_test_pcb());
+    auto rules = make_test_rules();
+    rules.netclass_assignments.push_back({"SIG_B", {"ANALOG", "HV"}});
+    DruEngineConfig cfg;
+    cfg.raw_dru_text = R"DRU((version 1)
+        (rule "same" (condition "A.NetClass == B.NetClass && A.Layer == B.Layer")
+              (constraint clearance (min 0.23mm)))
+        (rule "hv" (condition "(A.hasNetclass('HV') || A.NetClass == 'RF*') && !(B.NetClass == 'NOISY')")
+              (layer "F.Cu") (constraint clearance (min 0.34mm)))
+        (rule "back" (condition "A.existsOnLayer('B.Cu')") (constraint clearance (min 0.41mm)))
+        (rule "other" (constraint track_width (min 0.15mm))))DRU";
+    cfg.clearance_metrics = std::make_shared<DruClearanceMetrics>();
+    const auto off = DruRuleEngine::compile(pcb, rules, cfg);
+    cfg.precompute_pair_clearance = true;
+    cfg.clearance_metrics = std::make_shared<DruClearanceMetrics>();
+    const auto on = DruRuleEngine::compile(pcb, rules, cfg);
+    REQUIRE(on.ok());
+    const auto info = on.clearance_table_info();
+    REQUIRE(info.static_rules == 3);
+    REQUIRE(info.dynamic_rules == 0);
+    REQUIRE(info.cells > 0);
+    CHECK(info.precompute_tests >= info.cells);
+    CHECK(off.clearance_table_info().cells == 0);
+    CHECK(on.state_fingerprint() == off.state_fingerprint());
+    for (int a = -1; a < on.num_nets(); ++a) {
+        for (int b = -1; b < on.num_nets(); ++b) {
+            for (int l = 0; l < on.num_layers(); ++l) {
+                const auto q = track_pair(a, b, l);
+                check_clearance_result(on.query_edge_clearance(q), off.query_edge_clearance(q));
+            }
+        }
+    }
+    auto& m = *on.clearance_metrics();
+    CHECK(m.table_lookups.load() == m.queries.load());
+    CHECK(m.queries.load() > 0);
+    CHECK(m.static_tests.load() == 0);
+    CHECK(off.clearance_metrics()->static_tests.load() > 0);
+
+    auto q = track_pair(on.net_index("SIG_A"), on.net_index("SIG_B"), on.layer_index("F.Cu"));
+    CHECK(on.query_clearance(q).source_name == "hv");
+    const auto lookups = m.table_lookups.load();
+    q.layer_mask_b = std::uint64_t{1} << on.layer_index("B.Cu");
+    CHECK(on.query_edge_clearance(q).source_name == "back");
+    q.layer_mask_b = 0;
+    q.single_net = true;
+    check_clearance_result(on.query_edge_clearance(q), off.query_edge_clearance(q));
+    q.single_net = false;
+    q.layer_idx = -1;
+    check_clearance_result(on.query_edge_clearance(q), off.query_edge_clearance(q));
+    CHECK(m.table_lookups.load() == lookups);
+    CHECK(m.static_tests.load() > 0);
+}
+
+TEST_CASE("Dynamic clearance predicates stay in priority order around a cached match", "[dru][dru_rules]") {
+    const auto pcb = read_kicad_pcb(make_test_pcb());
+    DruEngineConfig cfg;
+    cfg.raw_dru_text = R"DRU((version 1)
+        (rule "shadow" (condition "A.Type == 'Track'") (constraint clearance (min 0.4mm)))
+        (rule "floor" (constraint clearance (min 0.21mm)))
+        (rule "named" (condition "A.NetName == 'SIG_A'") (constraint clearance (min 0.25mm)))
+        (rule "via" (condition "A.Type == 'Via'") (constraint clearance (min 0.26mm)))
+        (rule "ref" (condition "B.Reference == 'J1'") (constraint clearance (min 0.27mm)))
+        (rule "area" (condition "A.intersectsArea('BGA_AREA')") (constraint clearance (min 0.32mm)))
+        (rule "hv" (priority 10) (condition "A.NetClass == 'HV'") (constraint clearance (min 0.5mm))))DRU";
+    const auto rules = make_test_rules();
+    const auto off = DruRuleEngine::compile(pcb, rules, cfg);
+    cfg.precompute_pair_clearance = true;
+    cfg.clearance_metrics = std::make_shared<DruClearanceMetrics>();
+    const auto on = DruRuleEngine::compile(pcb, rules, cfg);
+    REQUIRE(on.ok());
+    CHECK(on.clearance_table_info().static_rules == 2);
+    CHECK(on.clearance_table_info().dynamic_rules == 5);
+    CHECK(on.clearance_table_info().area_rules == 1);
+    auto q = track_pair(on.net_index("SIG_B"), on.net_index("USB_DP"), on.layer_index("F.Cu"));
+    auto compare = [&]() {
+        const auto actual = on.query_edge_clearance(q);
+        check_clearance_result(actual, off.query_edge_clearance(q));
+        return actual.source_name;
+    };
+    CHECK(compare() == "floor");
+    q.net_a = on.net_index("SIG_A");
+    CHECK(compare() == "named");
+    q.type_b = DruItemType::Via;
+    CHECK(compare() == "via");
+    q.footprint_ref_a = "J1";
+    CHECK(compare() == "ref");
+    for (int x = 95000; x <= 125000; x += 250) {
+        q.segment_um = std::make_pair(Vec2{double(x), 105000}, Vec2{double(x + 250), 105000});
+        compare();
+    }
+    q.point_b_um = Vec2{105000, 105000};
+    CHECK(compare() == "area");
+    q.net_b = on.net_index("HV_RAIL");
+    const auto before = cfg.clearance_metrics->dynamic_tests.load();
+    CHECK(compare() == "hv");
+    CHECK(cfg.clearance_metrics->dynamic_tests.load() == before);
+    CHECK(cfg.clearance_metrics->area_tests.load() > 0);
+    q.pad_uuid_a = "pad-u1-1";
+    CHECK(compare() == "pad_uuid:pad-u1-1");
+}
+
+TEST_CASE("Edge clearance table preserves sessions and expansions across worker counts", "[dru][dru_rules]") {
+    const auto pcb = read_kicad_pcb(make_test_pcb());
+    krtest::BoardSpec spec;
+    spec.comps = {{"SMD1","A",2000,5000}, {"SMD1","B",18000,5000},
+                  {"SMD1","C",10000,5000}, {"SMD1","D",10000,8500}};
+    spec.nets = {{"SIG_A", {"A-1", "B-1"}}, {"SIG_B", {"C-1", "D-1"}}};
+    const auto board = read_dsn(krtest::make_dsn(spec));
+    const int mode = GENERATE(0, 1, 2);
+    DruEngineConfig cfg;
+    cfg.raw_dru_text = "(version 1)\n";
+    if (mode != 1)
+        cfg.raw_dru_text += R"DRU((rule "static" (condition "A.NetClass == B.NetClass")
+            (constraint clearance (min 0.25mm))))DRU";
+    if (mode != 0) {
+        RuleAreaSpec area;
+        area.name = "window";
+        area.outline_um = {{8000,-7000}, {12000,-7000}, {12000,-3000}, {8000,-3000}};
+        cfg.extra_rule_areas.push_back(area);
+        cfg.raw_dru_text += R"DRU((rule "window" (condition "A.intersectsArea('window')")
+            (constraint clearance (min 0.38mm))))DRU";
+    }
+    std::string reference;
+    long long expansions = 0;
+    for (bool enabled : {false, true}) {
+        cfg.precompute_pair_clearance = enabled;
+        cfg.clearance_metrics = std::make_shared<DruClearanceMetrics>();
+        const auto engine = DruRuleEngine::compile(pcb, make_test_rules(), cfg);
+        REQUIRE(engine.ok());
+        for (int threads : {1, 4, 16}) {
+            RouterOptions opt;
+            opt.threads = threads;
+            opt.grid_um = 200;
+            opt.dru_engine = &engine;
+            const auto result = route_board(board, opt);
+            REQUIRE(result.connections_routed == 2);
+            CHECK(verify_routes(board, result, opt).empty());
+            CHECK(krtest::copper_connected(board, result, 0));
+            CHECK(krtest::copper_connected(board, result, 1));
+            std::ostringstream session;
+            write_ses(session, board, result, "edges.ses", "edges.dsn");
+            if (reference.empty()) {
+                reference = session.str();
+                expansions = result.expansions;
+                REQUIRE(expansions > 0);
+            }
+            CHECK(session.str() == reference);
+            CHECK(result.expansions == expansions);
+        }
+        const auto& m = *cfg.clearance_metrics;
+        CHECK(m.pair_checks.load() >= m.queries.load());
+        REQUIRE(m.queries.load() > 0);
+        CHECK((m.table_lookups.load() > 0) == (enabled && mode != 1));
+        CHECK((m.area_tests.load() > 0) == (mode != 0));
     }
 }

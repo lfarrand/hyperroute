@@ -2380,7 +2380,7 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
 }
 
 // ---------------------------------------------------------------------------
-// 2. Copperhead `fab-rules.max-drill` & `min-drill` Audit
+// 2. Manufacturing `fab-rules.max-drill` & `min-drill` Audit
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -2612,7 +2612,7 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
 }
 
 // ---------------------------------------------------------------------------
-// 3. Copperhead `decoupling-review.net-uncoupled` & Proximity PI Audit
+// 3. Decoupling (`decoupling-review.net-uncoupled`) & Proximity PI Audit
 // ---------------------------------------------------------------------------
 
 DecouplingAuditReport audit_decoupling_proximity(const KiCadPcb& pcb,

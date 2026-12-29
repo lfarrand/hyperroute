@@ -1,0 +1,554 @@
+{
+  "item": 405,
+  "date": "2026-12-28",
+  "base": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+  "mode": "in use",
+  "speed_claim": null,
+  "default_backend": "CPU",
+  "time_step_s": 1e-12,
+  "steps": 4,
+  "pcg_iteration_limits": [
+    0,
+    1,
+    32
+  ],
+  "gate_v": {
+    "rms": 0.001,
+    "peak": 0.005
+  },
+  "fallback": {
+    "minimum_nodes": 5000,
+    "raised_threshold": 5001,
+    "fp64_denied": [
+      "No",
+      "Unknown"
+    ],
+    "buffer_limit_bytes": 0,
+    "missing_device": "NoDevice",
+    "weak_pivot": "Solver",
+    "singular_cpu_reference": "throws",
+    "cudss": "NotBuilt"
+  },
+  "records": [
+    {
+      "host": "StudyPC",
+      "device": "AMD Radeon RX 9070 XT",
+      "shaderFloat64": true,
+      "ngspice": "47",
+      "tests": 16,
+      "assertions": 415,
+      "cpu_fallback": {
+        "schematic_64": {
+          "native": [
+            {
+              "rms_v": 4.478489964363577e-19,
+              "peak_v": 8.673617379884035e-19
+            },
+            {
+              "rms_v": 2.829850749593843e-19,
+              "peak_v": 5.421010862427522e-19
+            }
+          ],
+          "klu": [
+            {
+              "rms_v": 0.000304058918687858,
+              "peak_v": 0.000405823423368447
+            },
+            {
+              "rms_v": 0.000052658184232757295,
+              "peak_v": 0.00007030251182044736
+            }
+          ]
+        },
+        "schematic_64_with_inductor": [
+          {
+            "rms_v": 2.1852793414608445e-19,
+            "peak_v": 4.336808689942018e-19
+          },
+          {
+            "rms_v": 2.428134850732767e-19,
+            "peak_v": 4.336808689942018e-19
+          }
+        ],
+        "extracted_trace": {
+          "native": [
+            {
+              "rms_v": 1.1196224910908943e-19,
+              "peak_v": 2.168404344971009e-19
+            },
+            {
+              "rms_v": 3.5099442877318005e-20,
+              "peak_v": 6.677353456288374e-20
+            }
+          ],
+          "klu": [
+            {
+              "rms_v": 0.000006004895515887533,
+              "peak_v": 0.00000996714665086072
+            },
+            {
+              "rms_v": 1.532568940352971e-9,
+              "peak_v": 2.606307107461096e-9
+            }
+          ]
+        }
+      },
+      "vulkan": [
+        {
+          "nodes": 14000,
+          "solves": [
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 1.6263032587282567e-19,
+              "cpu_replay_rms_v": 9.866388697363929e-20
+            },
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 1.6263032587282567e-19,
+              "cpu_replay_rms_v": 9.866388697363929e-20
+            },
+            {
+              "direct": 0,
+              "pcg": 4,
+              "factorizations": 0,
+              "cpu_replay_peak_v": 1.3010426069826053e-18,
+              "cpu_replay_rms_v": 6.963414533935156e-19
+            }
+          ],
+          "direct_reference": {
+            "native": [
+              {
+                "rms_v": 2.1852793414608445e-19,
+                "peak_v": 4.336808689942018e-19
+              },
+              {
+                "rms_v": 1.6556840158424062e-19,
+                "peak_v": 3.2526065174565133e-19
+              }
+            ],
+            "klu": [
+              {
+                "rms_v": 0.000304058918687858,
+                "peak_v": 0.000405823423368447
+              },
+              {
+                "rms_v": 0.00005265818423275725,
+                "peak_v": 0.00007030251182044725
+              }
+            ]
+          }
+        },
+        {
+          "nodes": 35000,
+          "solves": [
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 1.6263032587282567e-19,
+              "cpu_replay_rms_v": 9.866388697363929e-20
+            },
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 1.6263032587282567e-19,
+              "cpu_replay_rms_v": 9.866388697363929e-20
+            },
+            {
+              "direct": 0,
+              "pcg": 4,
+              "factorizations": 0,
+              "cpu_replay_peak_v": 1.3010426069826053e-18,
+              "cpu_replay_rms_v": 6.963414533935156e-19
+            }
+          ],
+          "direct_reference": {
+            "native": [
+              {
+                "rms_v": 2.1852793414608445e-19,
+                "peak_v": 4.336808689942018e-19
+              },
+              {
+                "rms_v": 1.6556840158424062e-19,
+                "peak_v": 3.2526065174565133e-19
+              }
+            ],
+            "klu": [
+              {
+                "rms_v": 0.000304058918687858,
+                "peak_v": 0.000405823423368447
+              },
+              {
+                "rms_v": 0.00005265818423275725,
+                "peak_v": 0.00007030251182044725
+              }
+            ]
+          }
+        }
+      ],
+      "chord_5000": {
+        "direct": 16,
+        "pcg": 0,
+        "factorizations": 8,
+        "cpu_replay_peak_v": 2.275957200481571e-13,
+        "cpu_replay_rms_v": 1.4636591285034027e-13
+      }
+    },
+    {
+      "host": "ub-5",
+      "device": "AMD Radeon RX 7900 XTX (RADV NAVI31)",
+      "shaderFloat64": true,
+      "ngspice": "45.2",
+      "tests": 16,
+      "assertions": 407,
+      "cpu_fallback": {
+        "schematic_64": {
+          "native": [
+            {
+              "rms_v": 4.478489964363577e-19,
+              "peak_v": 8.673617379884035e-19
+            },
+            {
+              "rms_v": 2.829850749593843e-19,
+              "peak_v": 5.421010862427522e-19
+            }
+          ],
+          "klu": [
+            {
+              "rms_v": 0.0003040683312615075,
+              "peak_v": 0.00040584293647623186
+            },
+            {
+              "rms_v": 0.0000526609469860085,
+              "peak_v": 0.00007030744347897119
+            }
+          ]
+        },
+        "schematic_64_with_inductor": [
+          {
+            "rms_v": 2.1852793414608445e-19,
+            "peak_v": 4.336808689942018e-19
+          },
+          {
+            "rms_v": 2.428134850732767e-19,
+            "peak_v": 4.336808689942018e-19
+          }
+        ],
+        "extracted_trace": {
+          "native": [
+            {
+              "rms_v": 1.1196224910908943e-19,
+              "peak_v": 2.168404344971009e-19
+            },
+            {
+              "rms_v": 3.5099330046163563e-20,
+              "peak_v": 6.677343116530718e-20
+            }
+          ],
+          "klu": [
+            {
+              "rms_v": 0.0000060035532481255415,
+              "peak_v": 0.000009967215319799216
+            },
+            {
+              "rms_v": 1.5293594511456115e-9,
+              "peak_v": 2.6009172387171883e-9
+            }
+          ]
+        }
+      },
+      "vulkan": [
+        {
+          "nodes": 14000,
+          "solves": [
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 0,
+              "pcg": 4,
+              "factorizations": 0,
+              "cpu_replay_peak_v": 8.673617379884035e-19,
+              "cpu_replay_rms_v": 4.99792506496182e-19
+            }
+          ],
+          "direct_reference": {
+            "native": [
+              {
+                "rms_v": 2.1852793414608445e-19,
+                "peak_v": 4.336808689942018e-19
+              },
+              {
+                "rms_v": 6.21054815506299e-20,
+                "peak_v": 1.0842021724855044e-19
+              }
+            ],
+            "klu": [
+              {
+                "rms_v": 0.0003040683312615075,
+                "peak_v": 0.00040584293647623186
+              },
+              {
+                "rms_v": 0.00005266094698600851,
+                "peak_v": 0.00007030744347897119
+              }
+            ]
+          }
+        },
+        {
+          "nodes": 35000,
+          "solves": [
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 0,
+              "pcg": 4,
+              "factorizations": 0,
+              "cpu_replay_peak_v": 8.673617379884035e-19,
+              "cpu_replay_rms_v": 4.99792506496182e-19
+            }
+          ],
+          "direct_reference": {
+            "native": [
+              {
+                "rms_v": 2.1852793414608445e-19,
+                "peak_v": 4.336808689942018e-19
+              },
+              {
+                "rms_v": 6.21054815506299e-20,
+                "peak_v": 1.0842021724855044e-19
+              }
+            ],
+            "klu": [
+              {
+                "rms_v": 0.0003040683312615075,
+                "peak_v": 0.00040584293647623186
+              },
+              {
+                "rms_v": 0.00005266094698600851,
+                "peak_v": 0.00007030744347897119
+              }
+            ]
+          }
+        }
+      ],
+      "chord_5000": {
+        "direct": 16,
+        "pcg": 0,
+        "factorizations": 8,
+        "cpu_replay_peak_v": 2.2756796447254146e-13,
+        "cpu_replay_rms_v": 1.463472314450202e-13
+      }
+    },
+    {
+      "host": "ub-5",
+      "device": "AMD Radeon 780M Graphics (RADV PHOENIX)",
+      "shaderFloat64": true,
+      "ngspice": "45.2",
+      "tests": 16,
+      "assertions": 407,
+      "cpu_fallback": {
+        "schematic_64": {
+          "native": [
+            {
+              "rms_v": 4.478489964363577e-19,
+              "peak_v": 8.673617379884035e-19
+            },
+            {
+              "rms_v": 2.829850749593843e-19,
+              "peak_v": 5.421010862427522e-19
+            }
+          ],
+          "klu": [
+            {
+              "rms_v": 0.0003040683312615075,
+              "peak_v": 0.00040584293647623186
+            },
+            {
+              "rms_v": 0.0000526609469860085,
+              "peak_v": 0.00007030744347897119
+            }
+          ]
+        },
+        "schematic_64_with_inductor": [
+          {
+            "rms_v": 2.1852793414608445e-19,
+            "peak_v": 4.336808689942018e-19
+          },
+          {
+            "rms_v": 2.428134850732767e-19,
+            "peak_v": 4.336808689942018e-19
+          }
+        ],
+        "extracted_trace": {
+          "native": [
+            {
+              "rms_v": 1.1196224910908943e-19,
+              "peak_v": 2.168404344971009e-19
+            },
+            {
+              "rms_v": 3.5099330046163563e-20,
+              "peak_v": 6.677343116530718e-20
+            }
+          ],
+          "klu": [
+            {
+              "rms_v": 0.0000060035532481255415,
+              "peak_v": 0.000009967215319799216
+            },
+            {
+              "rms_v": 1.5293594511456115e-9,
+              "peak_v": 2.6009172387171883e-9
+            }
+          ]
+        }
+      },
+      "vulkan": [
+        {
+          "nodes": 14000,
+          "solves": [
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 0,
+              "pcg": 4,
+              "factorizations": 0,
+              "cpu_replay_peak_v": 8.673617379884035e-19,
+              "cpu_replay_rms_v": 4.99792506496182e-19
+            }
+          ],
+          "direct_reference": {
+            "native": [
+              {
+                "rms_v": 2.1852793414608445e-19,
+                "peak_v": 4.336808689942018e-19
+              },
+              {
+                "rms_v": 6.21054815506299e-20,
+                "peak_v": 1.0842021724855044e-19
+              }
+            ],
+            "klu": [
+              {
+                "rms_v": 0.0003040683312615075,
+                "peak_v": 0.00040584293647623186
+              },
+              {
+                "rms_v": 0.00005266094698600851,
+                "peak_v": 0.00007030744347897119
+              }
+            ]
+          }
+        },
+        {
+          "nodes": 35000,
+          "solves": [
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 4,
+              "pcg": 0,
+              "factorizations": 1,
+              "cpu_replay_peak_v": 5.421010862427522e-20,
+              "cpu_replay_rms_v": 3.105274077531495e-20
+            },
+            {
+              "direct": 0,
+              "pcg": 4,
+              "factorizations": 0,
+              "cpu_replay_peak_v": 8.673617379884035e-19,
+              "cpu_replay_rms_v": 4.99792506496182e-19
+            }
+          ],
+          "direct_reference": {
+            "native": [
+              {
+                "rms_v": 2.1852793414608445e-19,
+                "peak_v": 4.336808689942018e-19
+              },
+              {
+                "rms_v": 6.21054815506299e-20,
+                "peak_v": 1.0842021724855044e-19
+              }
+            ],
+            "klu": [
+              {
+                "rms_v": 0.0003040683312615075,
+                "peak_v": 0.00040584293647623186
+              },
+              {
+                "rms_v": 0.00005266094698600851,
+                "peak_v": 0.00007030744347897119
+              }
+            ]
+          }
+        }
+      ],
+      "chord_5000": {
+        "direct": 16,
+        "pcg": 0,
+        "factorizations": 8,
+        "cpu_replay_peak_v": 2.2756796447254146e-13,
+        "cpu_replay_rms_v": 1.463472314450202e-13
+      }
+    }
+  ],
+  "coverage": {
+    "tool": "gcov-15",
+    "production_cpp": [
+      26,
+      26
+    ],
+    "tests_cpp": [
+      48,
+      49
+    ],
+    "scope": "changed executable C++ lines hit and total"
+  },
+  "chord_step_s": 1e-10
+}

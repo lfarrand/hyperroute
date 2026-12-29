@@ -15,7 +15,7 @@
 //    select MeanderCandidateKind::NoChange and are returned byte-identically
 //    untouched (empty KiCadEditSet, tuned_pcb_text == pcb.serialize()).
 //  * Candidate topology ranking and EM-effective efficiency heuristics are
-//    grounded in Step D4's validated Copperhead meander ranking
+//    grounded in Step D4's validated meander topology ranking
 //    (A < F [broad] < C [sparse] < C_far [remote] < D [dense] < B [untuned])
 //    with explicit uncertainty bounds and hardware-calibration disclaimer.
 //    All field-model heuristics stay strictly outside A* search.

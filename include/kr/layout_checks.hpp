@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Copperhead parity capabilities on existing placement, plane, audit, plan, and
+// Deterministic layout, floorplan, plane, audit, plan and fabrication checks on existing placement, plane, audit, plan, and
 // corpus modules (Plan Item 115, Phase S).
 //
 // All capabilities are deterministic, locale-independent, and opt-in or additive

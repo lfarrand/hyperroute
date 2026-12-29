@@ -1,0 +1,26 @@
+Research all public repositories of https://github.com/BackplaneWorks as of 29 December 2026.
+Use the GitHub API, commit history, pull requests, issues, tags, releases, source files and official documents.
+Start with https://github.com/BackplaneWorks/Backplane. Find all companion repositories, including new repositories and forks.
+Compare each default branch with the applicable 27 December review commit.
+- Backplane 0abb90ee520ee911c5fe65c9c21f9053920980e1 (stable v0.17.3, nightly v0.17.4-nightly.20261226.1)
+- Backplane_KiCad 516c414667ec7543190cbdde800dfd4179c9576f (backplane-kicad-v10.99.0-bp.17.3)
+- kicad-blood 6f6ee3b4562f21e2ffcaa7175d22b6e5a9e38fd0
+- Backplane_Enterprise 42a447dcf5bb92db05a061c22272f6735e354ab1
+- Backplane_KiCad_Library 80e296356dcde21e5453b44bb4ea7aac811c0295
+- kistack 58081a5bdfb6513918524bbd16a42a7d13b6b1ca
+
+Give exact dates, commit IDs, paths, PR and issue numbers, and a primary URL for each material fact.
+Identify the actual changes since each commit. Separate tags from branch tips, dependency pins, and shipped features.
+Find earlier capabilities and limits that a review of release notes alone can miss.
+Check the architecture, crates, CPU and GPU tools, IPC, transactions, file formats and differences from stock KiCad 10.
+Check placement, routing, pours, DRC, formal proofs, simulation, DFM, schematics, libraries, review, UI and 3D.
+Find the tests, known defects and benchmarks. Give the denominator, exclusions and reproduction limits for each result.
+For each repository, crate and bundled component, check the license, notices, exceptions and limits on reuse.
+Separate direct observations, upstream claims, third-party reports and unknowns. Identify missing evidence. Do not guess.
+
+Rank up to ten independent clean-room techniques for a deterministic local EDA tool. Give a falsification test for each.
+The previous review covered Gerber proofs and freshness, interval and power certificates, placement side constraints,
+minimal conflicts and contact search, IPC leases and uncertain writes, schematic checks, FDTD, waveform tools and STEP detail.
+Prefer different techniques. Exclude telemetry, cloud requirements and unverified AI edits to placement, routing, pours or DRC.
+Use public read-only sources. Do not execute upstream software or reproduce code, models, footprints or boards.
+Write a Markdown report in ASD-STE100 Simplified Technical English. Use short, active sentences.

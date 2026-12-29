@@ -3,7 +3,7 @@
 // Grid choice, static stamping, via classes and terminals.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/router_session_daemon.hpp"
 
 namespace kr::grid_router {
@@ -1668,7 +1668,7 @@ void GridRouter::plan_fanout(int net, NetPlan& p) const {
     if (p.fanout_count > 0) p.fanout = p.routable = true;
 }
 
-void GridRouter::choose_grid(RouteResult& res) {
+void GridRouter::choose_grid_dimensions(RouteResult& res) {
     if (nl_ == 0) {
         note(res, "board has no copper layers");
         return;
@@ -1737,6 +1737,11 @@ void GridRouter::choose_grid(RouteResult& res) {
     res.grid_um = g_;
     res.grid_nx = nx_;
     res.grid_ny = ny_;
+}
+
+void GridRouter::choose_grid(RouteResult& res) {
+    choose_grid_dimensions(res);
+    if (nl_ == 0 || nx_ == 0) return;
     partial_vias_active_ = opt_.allow_partial_vias && nl_ > 1 && !b_.vias.empty();
     double max_dv = 0;
     for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);

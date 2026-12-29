@@ -1510,18 +1510,21 @@ TEST_CASE("Surface routing refuses incomplete records and unsafe copper", "[item
     CHECK(opt.min_clearance_um == 2000);
     NetRoute path, other;
     path.wires.push_back({0, 250, {{3000, 2000}, {17000, 2000}}});
-    REQUIRE(check.accepts(0, path, other));
+    REQUIRE(check.accepts(0, path, {{}, other}));
     other.wires.push_back({0, 250, {{3000, 5000}, {3500, 5000}}});
-    CHECK_FALSE(check.accepts(0, path, other));
+    CHECK_FALSE(check.accepts(0, path, {{}, other}));
     other.wires.clear();
     path.wires[0].pts.push_back({3000, 6000});
-    CHECK_FALSE(check.accepts(0, path, other));
+    CHECK_FALSE(check.accepts(0, path, {{}, other}));
     path.wires[0].pts = {{3000, 3400}, {17000, 3400}};
-    CHECK_FALSE(check.accepts(0, path, other));
+    CHECK_FALSE(check.accepts(0, path, {{}, other}));
     path.wires[0].layer = 1;
-    CHECK_FALSE(check.accepts(0, path, other));
+    CHECK_FALSE(check.accepts(0, path, {{}, other}));
     CHECK(check.rejections == 4);
-    CHECK(check.queries == 5);
+    CHECK(check.queries == 6);
+    // Opposite faces require a thickness, even if the plan-view lower bound is safe.
+    path.wires[0].pts = {{1500, 8000}, {2000, 8000}};
+    CHECK_FALSE(check.accepts(0, path, {{}, {}}));
 }
 
 TEST_CASE("Surface routing checks the rule files before it writes a session", "[item249][insulation][cli]") {
@@ -1585,14 +1588,14 @@ TEST_CASE("Surface routing enforces project width on candidate and final copper"
     // The lower edge of the track is at 2600 um. The opposite pad starts at 5500 um.
     NetRoute close;
     close.wires.push_back({0, 250, {{3000, 2475}, {17000, 2475}}});
-    REQUIRE(check.accepts(0, close, {}));
-    CHECK_FALSE(strong.accepts(0, close, {}));
+    REQUIRE(check.accepts(0, close, {{}, {}}));
+    CHECK_FALSE(strong.accepts(0, close, {{}, {}}));
 
     auto thin = result;
     REQUIRE_FALSE(thin.nets[0].wires.empty());
     thin.nets[0].wires[0].width = 200;
-    CHECK_FALSE(check.accepts(0, thin.nets[0], thin.nets[1]));
-    CHECK_FALSE(check.accepts(1, thin.nets[1], thin.nets[0]));
+    CHECK_FALSE(check.accepts(0, thin.nets[0], {{}, thin.nets[1]}));
+    CHECK_FALSE(check.accepts(1, thin.nets[1], {thin.nets[0], {}}));
     CHECK_THROWS_WITH(check.check_output(b, opt, result, surface_session(b, thin), pcb),
                       ContainsSubstring("final copper"));
     auto written = pcb;
@@ -1713,5 +1716,125 @@ TEST_CASE("531 Insulation does not infer missing copper geometry", "[insulation]
              pad(R"((pad "1" smd chamfered (at 0 0) (size 1 1) (layers "F.Cu") (chamfer_ratio .2) (chamfer bad)))", "30 30")}) {
         CAPTURE(extra);
         check_unknown(check(extra), InsulationFindingKind::NotMeasured, "cannot measure");
+    }
+}
+
+TEST_CASE("Surface routing checks all domains, inner tracks and through vias", "[route_surface][insulation]") {
+    krtest::BoardSpec s;
+    s.layers = 4;
+    s.h = 18000;
+    s.comps = {{"SMD1", "J1", 3000, 2000}, {"SMD1", "J2", 10000, 6000},
+               {"SMD1", "J3", 17000, 2000, "back"}, {"SMD1", "J4", 3000, 15000}};
+    s.nets = {{"AUX", {"J4-1"}}, {"LV", {"J2-1"}}, {"HV1", {"J1-1", "J3-1"}}};
+    s.extra_structure = R"((keepout "" (polygon signal 0 5000 3500 15000 3500 15000 4500 5000 4500 5000 3500)))";
+    auto b = read_dsn(krtest::make_dsn(s));
+    const auto text = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+      (general (thickness 1.6))
+      (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+      (net 0 "") (net 1 "HV1") (net 2 "LV") (net 3 "AUX")
+      (gr_rect (start 0 -18) (end 20 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+      (footprint "Test:Pad" (layer "F.Cu") (at 3 -2) (property "Reference" "J1")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 1 "HV1")))
+      (footprint "Test:Pad" (layer "F.Cu") (at 10 -6) (property "Reference" "J2")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 2 "LV")))
+      (footprint "Test:Pad" (layer "B.Cu") (at 17 -2) (property "Reference" "J3")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "B.Cu") (net 1 "HV1")))
+      (footprint "Test:Pad" (layer "F.Cu") (at 3 -15) (property "Reference" "J4")
+        (pad "1" smd rect (at 0 0) (size 0.8 1) (layers "F.Cu") (net 3 "AUX")))
+    )" + barrier;
+    const auto pcb = read_kicad_pcb(text + ")");
+    const std::string values = fields + surface_values + R"(,"min_inner_clearance_mm":1)";
+    auto contract = parse_insulation_json(spec(record(values) + "," + record(values, R"(["AUX","HV"])") + "," +
+                                               record(values, R"(["AUX","LV"])"),
+                                               R"("AUX":["AUX"],"HV":["HV1"],"LV":["LV"])"));
+    RouterOptions opt;
+    const int hv = b.net_index("HV1");
+    REQUIRE(hv == 2);
+    REQUIRE(b.vias.size() == 1);
+
+    SECTION("A layer change reaches the back pad at either requested thread count") {
+        opt.threads = GENERATE(1, 4);
+        detail::SurfaceRouting check(b, pcb, contract, {}, surface_rule, opt);
+        const auto result = route_board(b, opt);
+        REQUIRE(result.connections_routed == 1);
+        REQUIRE(result.nets[hv].vias.size() == 1);
+        CHECK(krtest::copper_connected(b, result, hv));
+        CHECK(verify_routes(b, result, opt).empty());
+        CHECK(check.rejections == 0);
+        CHECK(check.queries > 0);
+    }
+    SECTION("An inner track cannot borrow the slot credit of the outer track") {
+        detail::SurfaceRouting check(b, pcb, contract, {}, surface_rule, opt);
+        std::vector<NetRoute> live(3);
+        NetRoute path;
+        path.wires.push_back({0, 250, {{3000, 2000}, {17000, 2000}}});
+        REQUIRE(check.accepts(hv, path, live));
+        path.wires.front().layer = 1;
+        CHECK_FALSE(check.accepts(hv, path, live));
+        path.wires.front().pts = {{3000, 2000}, {3500, 2000}};
+        REQUIRE(check.accepts(hv, path, live));
+        // A live third-domain route invalidates a previously legal candidate.
+        live[0].wires.push_back({1, 250, {{3000, 3000}, {3500, 3000}}});
+        CHECK_FALSE(check.accepts(hv, path, live));
+        live[0].wires.clear();
+        path.wires.clear();
+        path.vias.push_back({0, {4000, 2000}});
+        REQUIRE(check.accepts(hv, path, live));
+        path.vias.front().pos = {10000, 8000};
+        CHECK_FALSE(check.accepts(hv, path, live));
+        path.vias.front().pos = {10000, 4000};
+        CHECK_FALSE(check.accepts(hv, path, live));
+        path.vias.front().padstack = -1;
+        CHECK_FALSE(check.accepts(hv, path, live));
+    }
+    SECTION("The solid insulation limit can exceed both outer limits") {
+        for (auto& pair : contract.pairs) pair.record.min_creepage_mm = 0.6;
+        detail::SurfaceRouting check(b, pcb, contract, {}, "", opt);
+        std::vector<NetRoute> live(3);
+        live[0].vias.push_back({0, {6000, 13000}});
+        NetRoute path;
+        path.vias.push_back({0, {7400, 13000}});
+        // The 0.8 mm gap clears air and creepage, but violates 1 mm on both inner layers.
+        CHECK_FALSE(check.accepts(hv, path, live));
+        path.vias.front().pos.x = 7700;
+        CHECK(check.accepts(hv, path, live));
+    }
+    SECTION("Two nets may share a potential") {
+        auto shared = parse_insulation_json(spec(record(values), R"("HV":["HV1","AUX"],"LV":["LV"])"));
+        detail::SurfaceRouting check(b, pcb, shared, {}, surface_rule, opt);
+        std::vector<NetRoute> live(3);
+        live[0].vias.push_back({0, {6000, 13000}});
+        NetRoute path;
+        path.vias.push_back({0, {7400, 13000}});
+        CHECK(check.accepts(hv, path, live));
+    }
+    SECTION("Check the rounded session padstack and the actual native via") {
+        detail::SurfaceRouting check(b, pcb, contract, {}, surface_rule, opt);
+        RouteResult result;
+        result.nets.resize(3);
+        result.nets[hv].wires = {{0, 250, {{3000, 2000}, {4000, 2000}}},
+                                 {3, 250, {{4000, 2000}, {17000, 2000}}}};
+        result.nets[hv].vias.push_back({0, {4000, 2000}});
+        auto written = read_kicad_pcb(text + R"(
+          (segment (start 3 -2) (end 4 -2) (width 0.25) (layer "F.Cu") (net 1))
+          (segment (start 4 -2) (end 17 -2) (width 0.25) (layer "B.Cu") (net 1))
+          (via (at 4 -2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))))");
+        const auto ses = surface_session(b, result);
+        REQUIRE_NOTHROW(check.check_output(b, opt, result, ses, written));
+        auto wrong = b;
+        wrong.vias.front().diameter = 800;
+        CHECK_THROWS_WITH(check.check_output(b, opt, result, surface_session(wrong, result), written),
+                          ContainsSubstring("session via"));
+        written.vias.front().position_um = {10000, -8000};
+        CHECK_THROWS_WITH(check.check_output(b, opt, result, ses, written), ContainsSubstring("native copper"));
+        written.vias.front().size_um = 700;
+        CHECK_THROWS_WITH(check.check_output(b, opt, result, ses, written), ContainsSubstring("native via"));
+    }
+    SECTION("Incomplete constraints cannot enable multilayer routing") {
+        auto missing = contract;
+        missing.pairs.pop_back();
+        CHECK_THROWS_AS(detail::SurfaceRouting(b, pcb, missing, {}, "", opt), std::invalid_argument);
+        contract.pairs.front().record.min_inner_clearance_mm.reset();
+        CHECK_THROWS_WITH(detail::SurfaceRouting(b, pcb, contract, {}, "", opt), ContainsSubstring("inner"));
     }
 }

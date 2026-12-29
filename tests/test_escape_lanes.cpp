@@ -187,11 +187,11 @@ std::string make_bga_dsn(const BgaFixtureSpec& s) {
     return o.str();
 }
 
-// Build a dual-connector bus / backplane fixture: J1 on the left and J2 on the right,
+// Build a dual-connector multi-row bus header fixture: J1 on the left and J2 on the right,
 // each with `cols` columns x `rows` rows, either SMD or THT, with configurable bus
 // permutation (e.g., interleaved/swapped pairs or reversed rows) so bus exit inversions
 // are measurable.
-struct BackplaneSpec {
+struct BusHeaderSpec {
     int rows = 8;
     int cols = 2;
     double pitch_x_um = 1270.0;
@@ -209,7 +209,7 @@ struct BackplaneSpec {
     std::string extra_structure;
 };
 
-std::string make_backplane_dsn(const BackplaneSpec& s) {
+std::string make_bus_header_dsn(const BusHeaderSpec& s) {
     const double conn_h = (s.rows - 1) * s.pitch_y_um;
     const double board_w = s.span_x_um + 16000.0;
     const double board_h = std::max(18000.0, conn_h + 10000.0);
@@ -220,7 +220,7 @@ std::string make_backplane_dsn(const BackplaneSpec& s) {
     const double hy = 0.5 * (s.rows - 1) * s.pitch_y_um;
 
     std::ostringstream o;
-    o << "(pcb backplane.dsn\n"
+    o << "(pcb bus_header.dsn\n"
       << "  (parser (string_quote \") (space_in_quoted_tokens on) (host_cad \"test\"))\n"
       << "  (resolution um 10)\n  (unit um)\n  (structure\n";
     for (int l = 0; l < s.layers; ++l) {
@@ -464,8 +464,8 @@ TEST_CASE("escape lanes: a later route stage can plan a previously skipped BGA",
 }
 
 TEST_CASE("escape lanes: disjoint route stages keep both connector pairs", "[escape_lanes][routing_plan]") {
-    // Divide the backplane into two independent buses with eight nets each.
-    Board b = read_dsn(make_backplane_dsn(BackplaneSpec{}));
+    // Divide the bus header into two independent buses with eight nets each.
+    Board b = read_dsn(make_bus_header_dsn(BusHeaderSpec{}));
     REQUIRE(b.nets.size() == 16);
     for (auto& pad : b.pads)
         if (pad.net >= 8) pad.ref += "B";
@@ -818,13 +818,13 @@ TEST_CASE("escape lanes: fine-pitch BGA corridors can move and use a permitted p
 
 TEST_CASE("escape lanes: 16-bit multi-row connector ordered bus fan-out reduces inversions", "[escape_lanes]") {
     SECTION("SMD 2x8 scrambled bus connector") {
-        BackplaneSpec spec;
+        BusHeaderSpec spec;
         spec.rows = 8;
         spec.cols = 2;
         spec.layers = 4;
         spec.tht = false;
         spec.scramble_pairs = true;
-        const Board b = read_dsn(make_backplane_dsn(spec));
+        const Board b = read_dsn(make_bus_header_dsn(spec));
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -855,13 +855,13 @@ TEST_CASE("escape lanes: 16-bit multi-row connector ordered bus fan-out reduces 
     }
 
     SECTION("THT 2x8 connector achieves 0-via ordered multi-layer fan-out") {
-        BackplaneSpec spec;
+        BusHeaderSpec spec;
         spec.rows = 8;
         spec.cols = 2;
         spec.layers = 4;
         spec.tht = true;
         spec.scramble_pairs = true;
-        const Board b = read_dsn(make_backplane_dsn(spec));
+        const Board b = read_dsn(make_bus_header_dsn(spec));
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -935,8 +935,8 @@ TEST_CASE("escape lanes: irregular control and hollow QFP are cleanly skipped", 
     check_all_routed_connected(b, r);
 }
 
-TEST_CASE("escape lanes: large parameterized 4x12 6-layer backplane fixture", "[escape_lanes]") {
-    BackplaneSpec spec;
+TEST_CASE("escape lanes: large parameterized 4x12 6-layer multi-row bus header fixture", "[escape_lanes]") {
+    BusHeaderSpec spec;
     spec.rows = 12;
     spec.cols = 4;
     spec.pitch_x_um = 1270.0;
@@ -946,7 +946,7 @@ TEST_CASE("escape lanes: large parameterized 4x12 6-layer backplane fixture", "[
     spec.tht = false;
     spec.scramble_pairs = true;
     spec.span_x_um = 32000.0;
-    const Board b = read_dsn(make_backplane_dsn(spec));
+    const Board b = read_dsn(make_bus_header_dsn(spec));
 
     RouterOptions base;
     base.edge_clearance_um = 300.0;
@@ -975,7 +975,7 @@ TEST_CASE("escape lanes: large parameterized 4x12 6-layer backplane fixture", "[
     CHECK(verify_routes(b, r_lns, opt_lanes).empty());
     check_all_routed_connected(b, r_lns);
 
-    // 1t == 8t determinism on the 48-net 6-layer backplane.
+    // 1t == 8t determinism on the 48-net 6-layer multi-row bus header.
     RouterOptions opt_lanes8 = opt_lanes;
     opt_lanes8.threads = 8;
     const RouteResult r_lns8 = route_board(b, opt_lanes8);
@@ -1488,7 +1488,7 @@ TEST_CASE("escape lanes: PR #223 review regression tests (findings #1-#8)", "[es
     }
 
     SECTION("#3: zero clearance and zero margin still reject touching or crossing foreign lanes") {
-        BackplaneSpec spec;
+        BusHeaderSpec spec;
         spec.rows = 6;
         spec.cols = 2;
         spec.layers = 2;
@@ -1499,7 +1499,7 @@ TEST_CASE("escape lanes: PR #223 review regression tests (findings #1-#8)", "[es
         spec.clearance_um = 0.0;
         spec.tht = true;
         spec.scramble_pairs = true;
-        const Board b = read_dsn(make_backplane_dsn(spec));
+        const Board b = read_dsn(make_bus_header_dsn(spec));
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -1779,13 +1779,13 @@ TEST_CASE("escape lanes: PR #223 follow-up review regressions (cleanup, rect gri
 
     SECTION("follow-up #2: rectangular grid skips sides where ch_steps exceeds transverse dimension") {
         // nx = 301, ny = 101, g = 100 um, width = 15100 um -> ch_steps = 152 (< max(301,101), > ny = 101).
-        BackplaneSpec spec;
+        BusHeaderSpec spec;
         spec.rows = 6;
         spec.cols = 2;
         spec.width_um = 15100.0;
         spec.clearance_um = 100.0;
         spec.layers = 2;
-        const Board b = read_dsn(make_backplane_dsn(spec));
+        const Board b = read_dsn(make_bus_header_dsn(spec));
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -1812,14 +1812,14 @@ TEST_CASE("escape lanes: PR #223 follow-up review regressions (cleanup, rect gri
     }
 
     SECTION("follow-up #3: fine-grid long directional escape lanes deduplicate terminals in O(N)") {
-        BackplaneSpec spec;
+        BusHeaderSpec spec;
         spec.rows = 6;
         spec.cols = 2;
         spec.layers = 4;
         spec.tht = false;
         spec.scramble_pairs = true;
         spec.span_x_um = 20000.0;
-        const Board b = read_dsn(make_backplane_dsn(spec));
+        const Board b = read_dsn(make_bus_header_dsn(spec));
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -2567,13 +2567,13 @@ TEST_CASE("escape lanes: PR #223 9-thread review regressions", "[escape_lanes]")
     }
 
     SECTION("thread #9: cancellation polls inside component analysis/planning and rolls back interrupted region") {
-        BackplaneSpec spec;
+        BusHeaderSpec spec;
         spec.rows = 8;
         spec.cols = 2;
         spec.layers = 4;
         spec.tht = false;
         spec.scramble_pairs = true;
-        const Board b = read_dsn(make_backplane_dsn(spec));
+        const Board b = read_dsn(make_bus_header_dsn(spec));
 
         RouterOptions opt;
         opt.edge_clearance_um = 300.0;
@@ -3293,7 +3293,7 @@ TEST_CASE("escape lanes: a lane that the route joins in its middle ends at the j
 
 TEST_CASE("escape lanes: a lane whose net did not route leaves no copper", "[escape_lanes][item361]") {
     // A keepout on each layer closes the area round pad 1 of J2, so BUS_x of that pad cannot route.
-    BackplaneSpec s;
+    BusHeaderSpec s;
     s.scramble_pairs = false;
     const double cy = std::max(18000.0, (s.rows - 1) * s.pitch_y_um + 10000.0) / 2;
     const double px = s.span_x_um + 9000.0 - s.pitch_x_um / 2, py = cy - (s.rows - 1) * s.pitch_y_um / 2;
@@ -3310,7 +3310,7 @@ TEST_CASE("escape lanes: a lane whose net did not route leaves no copper", "[esc
         rect(460, -560, 560, 560);
     }
     s.extra_structure = wall.str();
-    const Board b = read_dsn(make_backplane_dsn(s));
+    const Board b = read_dsn(make_bus_header_dsn(s));
     const RouterOptions opt = lane_options();
     const EscapeLanePlan plan = plan_directional_escape_lanes(b, opt);
     const RouteResult r = route_board(b, opt);
@@ -3334,7 +3334,7 @@ TEST_CASE("escape lanes: a lane whose net did not route leaves no copper", "[esc
 }
 
 TEST_CASE("escape lanes: a lane of kept copper is not changed", "[escape_lanes][item361]") {
-    Board b = read_dsn(make_backplane_dsn({}));
+    Board b = read_dsn(make_bus_header_dsn({}));
     const RouterOptions opt = lane_options();
     const EscapeLanePlan plan = plan_directional_escape_lanes(b, opt);
     // The whole lane of one net, with its unused end, is copper of the board before the route.

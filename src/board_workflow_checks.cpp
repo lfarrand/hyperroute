@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-#include "kr/workflow_parity.hpp"
+#include "kr/board_workflow_checks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -231,7 +231,7 @@ bool pair_in_allow_list(std::string_view a, std::string_view b,
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// 1. Thermal/DC parity + FYTA thermal additions
+// 1. Thermal/DC workflow checks and via-plating additions
 // ---------------------------------------------------------------------------
 
 ViaBarrelConductionBreakdown compute_via_barrel_conduction(
@@ -252,22 +252,22 @@ ViaBarrelConductionBreakdown compute_via_barrel_conduction(
         out.plating_um = explicit_plating_um;
     } else if (kind == "blind") {
         out.plating_um = profile.blind_um;
-        out.used_nonstandard_fyta_assumption = true;
+        out.used_nonstandard_plating_assumption = true;
         out.assumption_note =
             "blind via plating assumed as " + format_fixed(profile.blind_um, 1) +
-            " um (FYTA assumption, not an IPC standard)";
+            " um (non-IPC plating assumption)";
     } else if (kind == "buried") {
         out.plating_um = profile.buried_um;
-        out.used_nonstandard_fyta_assumption = true;
+        out.used_nonstandard_plating_assumption = true;
         out.assumption_note =
             "buried via plating assumed as " + format_fixed(profile.buried_um, 1) +
-            " um (FYTA assumption, not an IPC standard)";
+            " um (non-IPC plating assumption)";
     } else if (kind == "micro" || kind == "microvia") {
         out.plating_um = profile.micro_um;
-        out.used_nonstandard_fyta_assumption = true;
+        out.used_nonstandard_plating_assumption = true;
         out.assumption_note =
             "microvia plating assumed as " + format_fixed(profile.micro_um, 1) +
-            " um (FYTA assumption, not an IPC standard)";
+            " um (non-IPC plating assumption)";
     } else {
         out.plating_um = (profile.through_um > 0.0) ? profile.through_um : materials.via_plating_um;
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Regression tests for Plan Item 115 Copperhead parity capabilities (Python + live CLI/KiCad)."""
+"""Regression tests for Plan Item 115 deterministic layout checks (Python + live CLI/KiCad)."""
 import hashlib
 import json
 import os
@@ -58,7 +58,7 @@ TWO_LAYER_PCB = """(kicad_pcb
 """
 
 
-class CopperheadParity115Tests(unittest.TestCase):
+class LayoutChecks115Tests(unittest.TestCase):
     def test_pcbworld_routability_formula(self):
         clean = pe.compute_pcbworld_routability(10, 10, 0, via_count=8, wirelength_mm=50.0, baseline_hpwl_mm=50.0)
         self.assertEqual(clean["formula_id"], "pcbworld_v1")

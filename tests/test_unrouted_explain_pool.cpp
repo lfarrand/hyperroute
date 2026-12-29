@@ -81,7 +81,7 @@ Report run_report(const Files& files, int threads, int batch) {
     return {text.substr(start), json.substr(first, last - first), files.read("out.ses")};
 }
 
-TEST_CASE("explain pool preserves the sequential CLI bytes for two nets with one blocker", "[explain_pool]") {
+TEST_CASE("explain pool preserves the sequential CLI bytes for two nets with one blocker", "[router][explain][explain_pool]") {
     Files files;
     std::ofstream(files.dir / "board.dsn") << krtest::make_dsn(bottleneck());
     const auto serial = run_report(files, 1, 1);
@@ -134,7 +134,7 @@ const PhaseProfile& explain_phase(const RouteResult& result) {
     return *it;
 }
 
-TEST_CASE("explain pool uses one task per open net and skips complete boards", "[explain_pool]") {
+TEST_CASE("explain pool uses one task per open net and skips complete boards", "[router][explain][explain_pool]") {
     auto s = bottleneck();
     SECTION("partial copper and shared blocker") {
         const auto board = read_dsn(krtest::make_dsn(s));
@@ -164,21 +164,29 @@ TEST_CASE("explain pool uses one task per open net and skips complete boards", "
     }
 }
 
-TEST_CASE("explain pool keeps bare-board proofs in order across batches", "[explain_pool]") {
+krtest::BoardSpec isolated_pads() {
+    // Two walls leave two pads open per net. The final batch has only one net.
     krtest::BoardSpec s;
     s.layers = 1;
     s.with_via = false;
-    s.w = 8000;
+    s.w = 12000;
     s.h = 28000;
-    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  3600 0 4400 0 4400 28000 3600 28000))\n";
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  3600 0 4400 0 4400 28000 3600 28000))\n"
+        "    (keepout \"\" (polygon F.Cu 0  7600 0 8400 0 8400 28000 7600 28000))\n";
     for (int i = 0; i < 17; ++i) {
-        const auto id = std::to_string(i);
+        const auto id = std::to_string(16 - i);
         const double y = 1200 + i * 1600;
         s.comps.push_back({"SMD1", "L" + id, 1600, y});
-        s.comps.push_back({"SMD1", "R" + id, 6400, y});
-        s.nets.push_back({"N" + id, {"L" + id + "-1", "R" + id + "-1"}});
+        s.comps.push_back({"SMD1", "M" + id, 6000, y});
+        s.comps.push_back({"SMD1", "R" + id, 10400, y});
+        s.nets.push_back({"N" + id, {"L" + id + "-1", "R" + id + "-1", "M" + id + "-1"}});
     }
-    const auto board = read_dsn(krtest::make_dsn(s));
+    return s;
+}
+
+TEST_CASE("explain pool keeps bare-board proofs in order across batches", "[router][explain][explain_pool]") {
+    const auto board = read_dsn(krtest::make_dsn(isolated_pads()));
     const auto serial = explain(board, 1, 1);
     for (int threads : {1, 4, 16}) {
         CAPTURE(threads);
@@ -188,13 +196,29 @@ TEST_CASE("explain pool keeps bare-board proofs in order across batches", "[expl
         CHECK(explain_phase(r).expansions == explain_phase(serial).expansions);
         REQUIRE(r.nets.size() == 17);
         for (std::size_t i = 0; i < r.nets.size(); ++i) {
-            REQUIRE(r.nets[i].explain.size() == 1);
-            const auto& e = r.nets[i].explain.front();
-            const auto& ref = serial.nets.at(i).explain.at(0);
-            CHECK(e.pad == ref.pad);
-            CHECK(e.scoped_core.bare_board_proven);
-            CHECK(e.scoped_core == ref.scoped_core);
+            REQUIRE(r.nets[i].explain.size() == 2);
+            for (std::size_t pad = 0; pad < 2; ++pad) {
+                const auto& e = r.nets[i].explain[pad];
+                const auto& ref = serial.nets.at(i).explain.at(pad);
+                CHECK(e.pad == ref.pad);
+                CHECK(e.scoped_core.bare_board_proven);
+                CHECK(e.scoped_core == ref.scoped_core);
+            }
         }
+    }
+}
+
+TEST_CASE("explain pool preserves pad order when workers take another net", "[router][explain][explain_pool]") {
+    Files files;
+    std::ofstream(files.dir / "board.dsn") << krtest::make_dsn(isolated_pads());
+    const auto serial = run_report(files, 1, 1);
+    REQUIRE(std::count(serial.text.begin(), serial.text.end(), '\n') == 35);
+    for (int threads : {1, 4, 16}) {
+        CAPTURE(threads);
+        const auto pooled = run_report(files, threads, 16);
+        CHECK(pooled.text == serial.text);
+        CHECK(pooled.json == serial.json);
+        CHECK(pooled.session == serial.session);
     }
 }
 

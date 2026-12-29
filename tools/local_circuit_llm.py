@@ -236,7 +236,7 @@ def _verify(request, reply):
     return {"status": "unknown", "reason": "Unsupported proposal"}
 
 
-def explain_selection(memory, source, revision, refs, *, model=None):
+def explain_selection(memory, source, revision, refs, *, model=None, revision_sha256=None):
     """Return a private comparison, separate from all routing and review reports."""
     def evidence():
         return memory.query(source, revision, refs)
@@ -247,6 +247,15 @@ def explain_selection(memory, source, revision, refs, *, model=None):
             return {"status": "unknown", "reason": "Disabled" if model is None else "No exact match",
                     "evidence": report}
         request = _request(report)
+        if revision_sha256 is not None:
+            if report["current"]["revision_sha256"] != revision_sha256:
+                return {"status": "unknown", "reason": "Obsolete selection"}
+            # The inspector accepts identifiers only, never instructions in names.
+            identifiers = [name for row in request["pins"] for name in row[:3]]
+            if request["example"] and "previous_upper" in request["example"]:
+                identifiers.append(request["example"]["previous_upper"])
+            if any(not re.fullmatch(r"[a-zA-Z0-9_./+:-]{1,128}", name) for name in identifiers):
+                return {"status": "unknown", "reason": "Unsupported identifier"}
         if not request["example"]:
             return {"status": "unknown", "reason": "Unsupported correction", "evidence": report}
         try:
@@ -272,6 +281,28 @@ def explain_selection(memory, source, revision, refs, *, model=None):
                                 "with_example": _digest(_json(assisted))}}
     except (OSError, sqlite3.Error, ValueError, RecursionError) as exc:
         return {"status": "unknown", "reason": type(exc).__name__}
+
+
+def inspector_reply(memory, files, source, revision, refs, digest):
+    """Only verified display fields cross the pipe. Keep project text and paths private."""
+    model = CpuModel(*(ApprovedFile(Path(path), sha, version, license_name)
+                       for path, sha, version, license_name in files))
+    view = explain_selection(memory, source, revision, refs, model=model, revision_sha256=digest)
+    control = view.get("without_example", {})
+    if view["status"] != "verified" or control.get("status") != "verified":
+        return {"reason": view.get("reason", "Unsupported proposal")}
+    checked = view["with_example"]
+    result = {k: checked[k] for k in ("sources", "explanation", "check", "prerequisites", "refute_if")}
+    example = checked["facts"]["example"]
+    if checked["check"] == "ideal_divider":
+        divider = checked["facts"]["divider"]
+        result["explanation"] += (
+            f" {example['previous_upper']} maps to {divider['upper']} at {divider['upper_ohm']} ohm."
+            f" The ideal maximum tap voltage is {divider['ideal_tap_max_V']} V.")
+    else:
+        ref, pin = example["pin"]
+        result["explanation"] += f" Check {ref} pin {pin}."
+    return dict(result, without_example=control["explanation"])
 
 
 def preview_feedback(memory, view, collection, *, reason, evidence, correction=None):

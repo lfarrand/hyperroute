@@ -2449,6 +2449,8 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     CHECK_THAT(report0, ContainsSubstring("\"worker_busy_seconds\": []"));  // a phase that routed no batch
     CHECK_THAT(report0, !ContainsSubstring("\"nets\": ["));
     CHECK_THAT(report0, !ContainsSubstring("net_columns"));
+    CHECK_THAT(report0, !ContainsSubstring("wave_columns"));
+    CHECK_THAT(report0, !ContainsSubstring("\"waves\": ["));
     CHECK_THAT(report0, !ContainsSubstring("\"budget\":"));
     const auto budget = d.at("budget.json");
     CHECK(cli({"--input", dsn, "--output", d.at("budget.ses"), "--report", budget, "--edge-clearance-um", "300",
@@ -2462,6 +2464,9 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
                                          "\"expansions\", \"solo_expansions\", \"solo\", \"inside\", \"complete\", \"read\", \"route_old\", "
                                          "\"route_new\"]"));
     CHECK_THAT(report, ContainsSubstring("\"nets\": [[0, "));
+    CHECK_THAT(report, ContainsSubstring("\"wave_columns\": [\"net\", \"searches\", \"expansions\", "
+                                         "\"solo_searches\", \"solo_expansions\"]"));
+    CHECK_THAT(report, ContainsSubstring("\"waves\": [[[0, "));
     // The option changes no route: the two sessions are the same but for their own names.
     std::string a = read_file(d.at("plain.ses")), b = read_file(d.at("nets.ses"));
     const auto strip = [](std::string s) {

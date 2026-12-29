@@ -13,7 +13,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/part_data.hpp"
 #include "kr/placer.hpp"
@@ -206,7 +206,7 @@ std::string make_two_layer_kicad_pcb_text() {
 
 }  // namespace
 
-TEST_CASE("Item 115-1: datasheet layout rules with page citations to structured constraints", "[copperhead_parity]") {
+TEST_CASE("Item 115-1: datasheet layout rules with page citations to structured constraints", "[layout_checks]") {
     std::vector<DatasheetLayoutRuleInput> rules = {
         {"C1", "Place input decoupling cap C1 within 2.5 mm of U1 pin VIN (p. 18)", "TPS54331.pdf", 0, "10.1"},
         {"R1", "Keep feedback divider R1 away from SW node by at least 6 mm", "TPS54331.pdf", 21, "10.2"},
@@ -290,7 +290,7 @@ TEST_CASE("Item 115-1: datasheet layout rules with page citations to structured 
     std::filesystem::remove(tmp_cache);
 }
 
-TEST_CASE("Item 115-2: utilization gate, per-part floorplan keys, and tiered candidate ranking", "[copperhead_parity]") {
+TEST_CASE("Item 115-2: utilization gate, per-part floorplan keys, and tiered candidate ranking", "[layout_checks]") {
     PlacerBoard board;
     board.name = "util_board";
     // 10 mm x 10 mm = 100 mm^2 board
@@ -426,7 +426,7 @@ TEST_CASE("Item 115-2: utilization gate, per-part floorplan keys, and tiered can
     CHECK(ranked[4].tier == 3);
 }
 
-TEST_CASE("Item 115-3: compete partition sources (intent, sheet, nearest_anchor, louvain)", "[copperhead_parity]") {
+TEST_CASE("Item 115-3: compete partition sources (intent, sheet, nearest_anchor, louvain)", "[layout_checks]") {
     InferBoard b;
     b.board_name = "mixed_signal_compete";
 
@@ -492,7 +492,7 @@ TEST_CASE("Item 115-3: compete partition sources (intent, sheet, nearest_anchor,
     CHECK(js.find("\"partition_competition\"") != std::string::npos);
 }
 
-TEST_CASE("Item 115-4 & 115-6: PCBWorld score, dual DRC counts, provenance, and fab profile layer gate", "[copperhead_parity]") {
+TEST_CASE("Item 115-4 & 115-6: PCBWorld score, dual DRC counts, provenance, and fab profile layer gate", "[layout_checks]") {
     // PCBWorld routability monotonicity.
     const PcbWorldScoreResult clean = compute_pcbworld_routability({10, 10, 0, 6, 100.0, 100.0});
     const PcbWorldScoreResult with_drc = compute_pcbworld_routability({10, 10, 1, 6, 100.0, 100.0});
@@ -550,7 +550,7 @@ TEST_CASE("Item 115-4 & 115-6: PCBWorld score, dual DRC counts, provenance, and 
     CHECK(dsum.advisory_unique == 1);
 }
 
-TEST_CASE("Item 115-5: fast critical-nets-only routing probe and compactness score", "[copperhead_parity]") {
+TEST_CASE("Item 115-5: fast critical-nets-only routing probe and compactness score", "[layout_checks]") {
     const CompactnessScoreResult comp = compute_compactness_score({50.0, 40.0, 1.6, 12, 4});
     CHECK(comp.bounding_volume_mm3 == Approx(3200.0));
     CHECK(comp.via_term == Approx(600.0));
@@ -579,7 +579,7 @@ TEST_CASE("Item 115-5: fast critical-nets-only routing probe and compactness sco
     CHECK(screened[0].compactness.total_score < screened[1].compactness.total_score);
 }
 
-TEST_CASE("Item 115-7: auto ground stitching pitch (2-5 mm) avoiding foreign pours", "[copperhead_parity]") {
+TEST_CASE("Item 115-7: auto ground stitching pitch (2-5 mm) avoiding foreign pours", "[layout_checks]") {
     CHECK(compute_auto_stitch_pitch_mm(20.0, 20.0) == Approx(2.0));
     CHECK(compute_auto_stitch_pitch_mm(100.0, 60.0) == Approx(3.5));
     CHECK(compute_auto_stitch_pitch_mm(200.0, 100.0) == Approx(5.0));
@@ -638,7 +638,7 @@ TEST_CASE("Item 115-7: auto ground stitching pitch (2-5 mm) avoiding foreign pou
     }
 }
 
-TEST_CASE("Item 115-8 & 115-9: 2-layer return-path metrics and board SHA-256 digests in verdicts", "[copperhead_parity]") {
+TEST_CASE("Item 115-8 & 115-9: 2-layer return-path metrics and board SHA-256 digests in verdicts", "[layout_checks]") {
     const std::string pcb_text = make_two_layer_kicad_pcb_text();
     const KiCadPcb pcb = read_kicad_pcb(pcb_text);
 
@@ -719,7 +719,7 @@ TEST_CASE("Item 115-8 & 115-9: 2-layer return-path metrics and board SHA-256 dig
     CHECK(default_fab_capability_profile(10).id == "2026-standard-multilayer");
 }
 
-TEST_CASE("Item 115-10: wide power-net fallback retry, 1t == 4t determinism, and CLI fab-profile gate", "[copperhead_parity]") {
+TEST_CASE("Item 115-10: wide power-net fallback retry, 1t == 4t determinism, and CLI fab-profile gate", "[layout_checks]") {
     // 1. Bottleneck board: 1200 um wide +12V loses connection; fallback to 200 um recovers 1/1 cleanly.
     const Board tight = make_bottleneck_power_board(1200.0);
     RouterOptions wide_only;
@@ -782,7 +782,7 @@ TEST_CASE("Item 115-10: wide power-net fallback retry, 1t == 4t determinism, and
     std::filesystem::remove(tmp_pcb);
 }
 
-TEST_CASE("Item 115 edge cases, error paths, and branch coverage", "[copperhead_parity]") {
+TEST_CASE("Item 115 edge cases, error paths, and branch coverage", "[layout_checks]") {
     // 1. Datasheet label helpers, units (cm/mil), all edge directions, empty target_ref, inductor keep-away.
     CHECK(std::string(datasheet_constraint_label(DatasheetConstraintType::KeepAway)) == "keep_away");
     CHECK(std::string(datasheet_constraint_label(DatasheetConstraintType::BoardEdge)) == "board_edge");

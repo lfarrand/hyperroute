@@ -17,7 +17,7 @@
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placer.hpp"
-#include "kr/workflow_parity.hpp"
+#include "kr/board_workflow_checks.hpp"
 #include "kr/zone_signature.hpp"
 
 using namespace kr;
@@ -370,7 +370,7 @@ TEST_CASE("zone cutouts: round, pad-only and empty parts in a cutout", "[zone_cu
     CHECK(keepout_collisions(placement) == std::vector<std::string>{"C_RIM"});
 }
 
-TEST_CASE("zone cutouts: the pour checks use the cutouts", "[zone_cutouts][workflow_parity]") {
+TEST_CASE("zone cutouts: the pour checks use the cutouts", "[zone_cutouts][board_workflow_checks]") {
     const std::string vias = "(via (at 25 25) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 2) (uuid \"a\"))"
                              "(via (at 14 25) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 2) (uuid \"b\"))";
     const auto pierced = audit_foreign_pour_via_piercing(read_kicad_pcb(board(pour(kRing) + vias)));
@@ -404,7 +404,7 @@ TEST_CASE("zone cutouts: the zone writer keeps the cutouts", "[zone_cutouts][kic
     CHECK(format_kicad_zone(read_kicad_pcb(board(text)).zones.at(0)) == text);
 }
 
-TEST_CASE("zone cutouts: stitching and IMU distances use the cutouts", "[zone_cutouts][workflow_parity]") {
+TEST_CASE("zone cutouts: stitching and IMU distances use the cutouts", "[zone_cutouts][board_workflow_checks]") {
     // The cutout of the own zone gets no via. The cutout of a foreign zone does.
     StitchingClearanceConfig cfg;
     cfg.pitch_um = 4000.0;
@@ -466,7 +466,7 @@ TEST_CASE("zone cutouts: the placer puts a part in the cutout", "[zone_cutouts][
     CHECK_FALSE(place_board(b, {}, opts).ok);
 }
 
-TEST_CASE("zone cutouts: a load in the cutout of a pour has a sole thin path", "[zone_cutouts][workflow_parity]") {
+TEST_CASE("zone cutouts: a load in the cutout of a pour has a sole thin path", "[zone_cutouts][board_workflow_checks]") {
     const auto pad = [](const std::string& ref, const std::string& at) {
         return "(footprint \"T:P\" (layer \"F.Cu\") (uuid \"" + ref + "\") (at " + at + ") (property \"Reference\" \"" +
                ref + "\") (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"GND\")))";

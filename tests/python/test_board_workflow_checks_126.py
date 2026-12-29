@@ -63,7 +63,7 @@ def _minimal_pcb_text():
     )
 
 
-class WorkflowParity126Tests(unittest.TestCase):
+class BoardWorkflowChecks126Tests(unittest.TestCase):
     def test_classify_net_group_categories(self):
         self.assertEqual(cr.classify_net_group("GND"), "ground")
         self.assertEqual(cr.classify_net_group("AGND"), "ground")

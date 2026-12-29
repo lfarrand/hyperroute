@@ -359,10 +359,38 @@ def _action_selection(action, live, extra=()):
     return nets, refs, guide
 
 
-def _run_with_cancel(cmd, progress, cancel_file, poll_s):
+_worker_client = None
+
+
+def _run_with_cancel(cmd, progress, cancel_file, poll_s, env, kind):
     def cancel_unless(keep_going):
         if not keep_going and not os.path.exists(cancel_file):
             open(cancel_file, "w").close()
+
+    if env.get("HYPERROUTE_WORKER") == "1" and kind == "hyperroute":
+        from worker_client import WorkerClient, WorkerError
+
+        global _worker_client
+        try:
+            if _worker_client is None or _worker_client.executable != cmd[0]:
+                if _worker_client is not None:
+                    _worker_client.shutdown()
+                _worker_client = WorkerClient(cmd[0])
+            client = _worker_client
+            client.start()
+
+            def pump():
+                cancel_unless(progress.pump())
+                if os.path.exists(cancel_file):
+                    client.cancel()
+
+            # Keep the full CLI report, project rules and plugin options. The
+            # document API supplies a smaller report for editor previews.
+            result = client.run_job(cmd[1:] + ["--cancel-file", cancel_file],
+                                    progress=lambda event: pump(), tick=pump)
+            return result["exit_code"], result.get("error") or client.stderr_tail.decode("utf-8", "replace")
+        except (WorkerError, OSError, subprocess.SubprocessError, ValueError) as exc:
+            raise Problem("HyperRoute worker failed. Check the output files before you retry.\n" + str(exc)) from exc
 
     return rt.run_router(cmd + ["--cancel-file", cancel_file],
                          lambda p: cancel_unless(progress.update(progress_text(p))),
@@ -502,10 +530,10 @@ def run(
                 plan_report=plan_report,
             )
         rules += [a for net in pour_nets for a in ("--skip-net", net)]
-        _, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
+        kind, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
         if not progress.update("Routing"):
             open(cancel_file, "w").close()
-        code, err = _run_with_cancel(cmd, progress, cancel_file, poll_s)
+        code, err = _run_with_cancel(cmd, progress, cancel_file, poll_s, env, kind)
         if code not in (0, 2) or not os.path.exists(ses):
             raise Problem("hyperroute exited with code %d.\n\n%s" % (code, err[-1500:]))
         with open(report_path, encoding="utf-8") as f:
@@ -727,14 +755,14 @@ def run_multi_candidate_preview(
                 autoroute=bool(spec.get("autoroute", False)),
                 plan_path=spec.get("plan_path"),
             )
-            _, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
+            kind, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
             if not progress.update("Routing candidate %d/%d: %s" % (idx + 1, len(candidate_specs), label)):
                 raise Problem("Cancelled during candidate routing: nothing was changed.")
             cancel_file = os.path.join(cdir, "cancel")
             for stale in (ses, report_path, cancel_file):
                 if os.path.exists(stale):
                     os.remove(stale)
-            code, err = _run_with_cancel(cmd, progress, cancel_file, poll_s)
+            code, err = _run_with_cancel(cmd, progress, cancel_file, poll_s, env, kind)
             if os.path.exists(cancel_file):
                 raise Problem("Cancelled during candidate routing. The board is unchanged.")
             if code not in (0, 2) or not os.path.exists(ses):

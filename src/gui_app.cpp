@@ -1339,7 +1339,10 @@ void GuiApp::document_action(const std::function<void()>& action, bool reset) {
     try {
         action();
         if (document_.revision() != revision) {
-            pcb_.load(document_.snapshot(), reset);
+            board_hit_.reset();
+            const auto snapshot = document_.snapshot();
+            pcb_.load(snapshot, reset);
+            board_search_.load(snapshot);
             const auto* obj = pcb_.selected();
             part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
             property_name_.clear();
@@ -1423,6 +1426,101 @@ void GuiApp::render_document() {
     ImGui::PopStyleVar(2);
 }
 
+void GuiApp::render_board_search() {
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::InputTextWithHint("##BoardSearch",
+            "Search board  |  cat:pin layer:F.Cu net:GND x:0mm..25mm y:0mil..500mil", &board_query_)) {
+        BoardSearchQuery query;
+        query.text = board_query_;
+        board_search_.search(std::move(query));
+    }
+    const auto revision = document_.revision();
+    const auto page = board_search_.page(revision);
+    if (!page) {
+        ImGui::TextDisabled("Searching...");
+    } else if (!page->error.empty()) {
+        ImGui::TextWrapped("%s", page->error.c_str());
+    } else if (board_query_.find_first_not_of(" \t\r\n") == std::string::npos) {
+        ImGui::TextDisabled("Find parts, pins, nets, rules and coordinates. Combine filters as shown above.");
+    } else if (page->result.hits.empty()) {
+        ImGui::TextDisabled("No matches");
+    } else {
+        if (board_results_generation_ != page->result.query_generation) {
+            board_results_generation_ = page->result.query_generation;
+            ImGui::SetNextWindowScroll({0, 0});
+        }
+        ImGui::BeginChild("##BoardMatches");
+        ImGui::PushID(static_cast<int>(board_results_generation_));
+        const auto& hits = page->result.hits;
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(hits.size()));
+        while (clipper.Step()) {
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                const auto row = static_cast<std::size_t>(i);
+                const auto& hit = hits[row];
+                ImGui::PushID(i);
+                ImGui::BeginDisabled(document_.preview() != nullptr);
+                if (ImGui::Selectable("##Hit", board_hit_ && board_hit_->object_key == hit.object_key)) {
+                    board_hit_ = board_search_.select(*page, row, document_.revision());
+                    if (board_hit_) focus_board_hit(*page->index);
+                }
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", hit.object_key.c_str());
+                ImGui::SameLine(0, 0);
+                ImGui::Text("%s  %s  %s", board_object_kind_name(hit.kind), hit.label.c_str(), hit.detail.c_str());
+                ImGui::PopID();
+            }
+        }
+        ImGui::PopID();
+        ImGui::EndChild();
+    }
+}
+
+void GuiApp::focus_board_hit(const BoardSearchIndex& index) {
+    const auto& hit = *board_hit_;
+    const auto& target = hit.target;
+    if (!target.has_position) return;
+    const auto& item = index.items().at(hit.item_id);
+    for (std::size_t i = 0; i < pcb_.layers().size(); ++i) {
+        if (std::find(item.layers.begin(), item.layers.end(), pcb_.layers()[i]) != item.layers.end()) {
+            if (!pcb_.visible(i)) pcb_.show(i, true);
+            pcb_.activate(i);
+            break;
+        }
+    }
+    const auto& camera = pcb_.camera();
+    pcb_.pan((camera.center - target.position_um) * camera.scale);
+}
+
+// The nearest shape at a hit's coordinates can belong to a different object.
+// Use native indices for parts, pins and keepouts, and the net on each shape.
+bool GuiApp::matches_board_hit(const GuiPcbObject& obj) const {
+    const auto& target = board_hit_->target;
+    const auto& board = pcb_.board();
+    switch (target.kind) {
+    case BoardObjectKind::Part:
+        return target.primary_index == obj.index && obj.kind == GuiPcbKind::Part;
+    case BoardObjectKind::Pin:
+        return obj.kind == GuiPcbKind::Pad && target.primary_index == obj.index &&
+               target.secondary_index == obj.pad;
+    case BoardObjectKind::Rule:
+        return target.has_position && obj.kind == GuiPcbKind::Zone && target.primary_index == obj.index;
+    case BoardObjectKind::Net: {
+        const auto& name = board.nets[target.primary_index].name;
+        switch (obj.kind) {
+        case GuiPcbKind::Zone: return board.zones[obj.index].net_name == name;
+        case GuiPcbKind::Segment: return board.segments[obj.index].net_name == name;
+        case GuiPcbKind::Arc: return board.arcs[obj.index].net_name == name;
+        case GuiPcbKind::Via: return board.vias[obj.index].net_name == name;
+        case GuiPcbKind::Pad: return board.footprints[obj.index].pads[obj.pad].net_name == name;
+        default: return false;
+        }
+    }
+    case BoardObjectKind::AuditResult: return false;
+    }
+    return false;
+}
+
 void GuiApp::render_pcb(float width, float height) {
     constexpr auto fixed = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     const float panel = std::clamp(width * 0.26f, 200.0f, 286.0f);
@@ -1435,7 +1533,8 @@ void GuiApp::render_pcb(float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 3));
     ImGui::BeginGroup();
     ImGui::BeginChild("##Board3D", ImVec2(center, upper), ImGuiChildFlags_Borders, fixed);
-    ImGui::TextColored(to_imvec4(tokens_.text_muted), "3D  /  Reserved for the board view");
+    if (!document_.path().empty()) render_board_search();
+    else ImGui::TextColored(to_imvec4(tokens_.text_muted), "3D  /  Reserved for the board view");
     ImGui::EndChild();
     render_canvas(center, height - upper);
     ImGui::EndGroup();
@@ -1508,6 +1607,7 @@ void GuiApp::render_canvas(float width, float height) {
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         if (ImGui::IsItemClicked() && !pcb_.value_pending()) {
+            board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
             if (obj && (obj->kind == GuiPcbKind::Part || obj->kind == GuiPcbKind::Pad))
@@ -1538,8 +1638,8 @@ void GuiApp::render_canvas(float width, float height) {
             const auto& s = obj.shape;
             const bool active = pcb_.visible(pcb_.active()) &&
                 std::find(obj.layers.begin(), obj.layers.end(), pcb_.active()) != obj.layers.end();
-            const bool chosen = selected && obj.kind == selected->kind && obj.index == selected->index &&
-                                obj.pad == selected->pad;
+            const bool chosen = board_hit_ ? matches_board_hit(obj) :
+                selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad;
             const auto color = to_imu32(chosen ? tokens_.accent_secondary_fg :
                                         active ? tokens_.accent_primary : tokens_.text_muted);
             if (obj.kind == GuiPcbKind::Zone) {
@@ -1567,6 +1667,10 @@ void GuiApp::render_canvas(float width, float height) {
                     capsule(*hole, to_imu32(tokens_.canvas_bg));
             }
         }
+        if (board_hit_ && board_hit_->target.has_position) {
+            draw->AddCircle(point(board_hit_->target.position_um), 10,
+                            to_imu32(tokens_.accent_secondary_fg), 0, 2);
+        }
         draw->PopClipRect();
     }
     ImGui::EndChild();
@@ -1583,7 +1687,16 @@ void GuiApp::render_inspector(float width, float height) {
     const auto net = [](const std::string& name) {
         ImGui::TextWrapped("Net  %s", name.empty() ? "(none)" : name.c_str());
     };
-    if (!obj) {
+    if (board_hit_) {
+        const auto& hit = *board_hit_;
+        ImGui::TextWrapped("%s  %s", board_object_kind_name(hit.kind), hit.label.c_str());
+        ImGui::TextWrapped("%s", hit.detail.c_str());
+        if (hit.target.has_position) {
+            const auto p = hit.target.position_um;
+            ImGui::Text("%.3f, %.3f mm", p.x / 1000, p.y / 1000);
+        }
+        ImGui::TextWrapped("%s", hit.object_key.c_str());
+    } else if (!obj) {
         ImGui::TextWrapped("Select a part, track, via or zone in the 2D view.");
     } else if (obj->kind == GuiPcbKind::Part || obj->kind == GuiPcbKind::Pad) {
         const auto& fp = board.footprints[obj->index];
@@ -1763,7 +1876,7 @@ void GuiApp::render_workspace(float width, float height) {
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
     } else {
-        // Grouped card layout matching BoardRepo's crisp elevated surface hierarchy
+        // Grouped card layout with elevated surface hierarchy
         std::vector<std::string> group_order;
         std::map<std::string, std::vector<std::size_t>> grouped;
         for (const auto& m : matches) {

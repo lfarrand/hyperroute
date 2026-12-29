@@ -21,7 +21,7 @@
 #include "kr/board_audit.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/teardrops.hpp"
-#include "kr/workflow_parity.hpp"
+#include "kr/board_workflow_checks.hpp"
 
 using namespace kr;
 using Catch::Approx;

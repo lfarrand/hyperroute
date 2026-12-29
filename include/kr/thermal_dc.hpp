@@ -377,7 +377,7 @@ struct ThermalDcOptions {
     int max_dielectric_sublayers = 3;
     double dielectric_sublayer_threshold_um = 400.0;
 
-    // Item 126 opt-in thermal/DC parity & FYTA additions:
+    // Item 126 opt-in thermal/DC workflow and via-plating additions:
     bool model_soldered_pth_leads = false;
     double pth_soldered_lead_conductance_s = 50.0;
     double pth_barrel_plating_um = 25.0;

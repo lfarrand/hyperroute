@@ -42,8 +42,10 @@ add_library(kr_core STATIC
   src/native_board_model.cpp
   src/cross_format.cpp
   src/allegro_reader.cpp
+  src/allegro_writer.cpp
   src/eagle_reader.cpp
   src/altium_reader.cpp
+  src/altium_writer.cpp
   src/gerber_netlist_cert.cpp
   src/easyeda_reader.cpp
   src/gerber_reader.cpp
@@ -76,6 +78,7 @@ add_library(kr_core STATIC
   src/schematic_editor.cpp
   src/sync_sch_pcb_workflow.cpp
   src/select_similar.cpp
+  src/circuit_advisor_bridge.cpp
   src/library_mech_audit.cpp
   src/plug_cable_transit.cpp
   src/multi_layout_project.cpp
@@ -165,7 +168,7 @@ add_library(kr_core STATIC
   src/fab_profile_conditions.cpp
   src/fab_board_limits.cpp
   src/finding_witness.cpp
-  src/copperhead_parity.cpp
+  src/layout_checks.cpp
   src/floorplan_check.cpp
   src/block_floorplan.cpp
   src/engine_activity.cpp
@@ -198,6 +201,7 @@ add_library(kr_core STATIC
   src/router.cpp
   src/router_session_daemon.cpp
   src/router_grid.cpp
+  src/estimate.cpp
   src/global_router.cpp
   src/rnd_tree.cpp
   src/page_alloc.cpp
@@ -290,6 +294,9 @@ add_library(kr_core STATIC
   src/doctor.cpp
   src/cli.cpp
   src/job_spec.cpp
+  src/worker_protocol.cpp
+  src/worker_server.cpp
+  src/worker_client.cpp
   src/complete_route.cpp
   src/preflight.cpp
   src/rule_coverage.cpp
@@ -297,7 +304,7 @@ add_library(kr_core STATIC
   src/zone_fill_check.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
-  src/workflow_parity.cpp
+  src/board_workflow_checks.cpp
   src/canvas_focus_notes.cpp
   src/dense_hit_picker.cpp
   src/gui_document.cpp
@@ -604,6 +611,8 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_board_search.cpp
+    src/gui_board_search.hpp
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
     src/gui_layer_grid_canvas.cpp

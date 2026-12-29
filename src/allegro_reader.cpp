@@ -433,12 +433,14 @@ BrdDialect detect_brd_dialect(std::string_view bytes, std::uint32_t* revision_ou
 
     if (bytes.size() >= 4) {
         const std::uint32_t w_le = read_u32_le_raw(bytes, 0);
-        if (allegro_revision_name(w_le) != nullptr || is_allegro_revision_family(w_le)) {
+        const std::uint32_t w_be = read_u32_be_raw(bytes, 0);
+        // Some byte-reversed tags (including 16.6) also match the broader
+        // revision family. Prefer an exact tag before applying that heuristic.
+        if (allegro_revision_name(w_le) || (!allegro_revision_name(w_be) && is_allegro_revision_family(w_le))) {
             if (revision_out) *revision_out = w_le;
             if (big_endian_out) *big_endian_out = false;
             return BrdDialect::AllegroBinary;
         }
-        const std::uint32_t w_be = read_u32_be_raw(bytes, 0);
         if (allegro_revision_name(w_be) != nullptr || is_allegro_revision_family(w_be)) {
             if (revision_out) *revision_out = w_be;
             if (big_endian_out) *big_endian_out = true;

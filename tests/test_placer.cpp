@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "../src/strict_json.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placer.hpp"
 #include "kr/router.hpp"
@@ -2198,7 +2198,7 @@ TEST_CASE("Connector rotations use the allowed quarter turns on the selected sid
 }
 
 TEST_CASE("Connector slots honor mechanical edges and attached pins",
-          "[placer][connector][copperhead]") {
+          "[placer][connector][layout_checks]") {
     PlacerBoard board;
     board.outline_um = rect_outline(0, 0, 30000, 20000);
     board.parts = {make_two_pin_part("J1", 2000, 2000, "", "", {35000, 10000}),
@@ -2243,7 +2243,7 @@ TEST_CASE("Connector slots honor mechanical edges and attached pins",
 }
 
 TEST_CASE("Mechanical edge names and fixed points select the connector pose off grid",
-          "[placer][connector][copperhead]") {
+          "[placer][connector][layout_checks]") {
     PlacerBoard board;
     board.outline_um = rect_outline(0, 0, 30000, 20000);
     board.parts = {make_two_pin_part("J1", 2000, 2000, "", "", {35000, 10000})};

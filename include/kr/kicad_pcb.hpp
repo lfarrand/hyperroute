@@ -474,7 +474,7 @@ std::vector<ViaProtectionFinding> uncarried_via_protection(const KiCadPcb& pcb, 
 
 // Highest .kicad_pcb format version written by KiCad 10.0.9 and supported by the native reader.
 inline constexpr int kMaxSupportedKiCadPcbVersion = 20260206;
-// KiCad 10.99 nightly board version written by Sprocket, Backplane, and Cathode.
+// KiCad 10.99 nightly board version written by external nightly generators.
 // Convert these files with `kicad-cli pcb downgrade` before HyperRoute reads them.
 inline constexpr int kKiCad1099NightlyBoardVersion = 20261031;
 

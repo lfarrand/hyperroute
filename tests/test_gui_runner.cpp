@@ -474,9 +474,22 @@ print(p.stdout.readline().strip(), flush=True)
 os._exit(0)
 )py", grandchild}, cwd));
     const auto result = finish(launcher);
-    const auto file = CreateFileW((work.dir / "held").c_str(), GENERIC_WRITE, 0,
-                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE file = INVALID_HANDLE_VALUE;
+    DWORD last_error = ERROR_SUCCESS;
+    const auto unlock_limit = std::chrono::steady_clock::now() + 500ms;
+    for (;;) {
+        file = CreateFileW((work.dir / "held").c_str(), GENERIC_WRITE, 0,
+                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE) break;
+        last_error = GetLastError();
+        if ((last_error != ERROR_SHARING_VIOLATION && last_error != ERROR_ACCESS_DENIED) ||
+            std::chrono::steady_clock::now() >= unlock_limit) {
+            break;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    INFO("CreateFileW last_error=" << last_error);
     CHECK(file != INVALID_HANDLE_VALUE);
     CHECK(result.lines == std::vector<std::string>{"ready"});
     CHECK(result.exit_code == 0);

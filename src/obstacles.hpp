@@ -391,6 +391,7 @@ struct PolicyContext {
     bool sense_quiet_active = false;
 
     const DruRuleEngine* dru = nullptr;
+    DruClearanceMetrics* clearance_metrics = nullptr;  // owned by dru when profiling is enabled
     int nl = 0;
     int nn = 0;
 

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -362,12 +363,10 @@ bool item_type_matches(std::string_view pattern, DruItemType type) {
 void apply_scalar_bounds(ResolvedScalarRule& dst, const DruConstraint& c, double board_min_um,
                          bool prefer_opt, const std::string& rule_name, int priority) {
     double val = dst.effective_um;
-    if (prefer_opt && c.opt_um) {
+    if (c.opt_um && (prefer_opt || !c.min_um)) {
         val = *c.opt_um;
     } else if (c.min_um) {
         val = *c.min_um;
-    } else if (c.opt_um) {
-        val = *c.opt_um;
     }
     if (c.min_um && val < *c.min_um - kEpsUm) val = *c.min_um;
     if (c.max_um && val > *c.max_um + kEpsUm) val = *c.max_um;
@@ -553,12 +552,35 @@ struct CompiledExpr {
     std::uint64_t layer_mask = 0;
     std::vector<std::uint8_t> net_match;  // indexed by net_idx (0..N-1)
     bool match_netless = false;
+    bool class_selector = false;  // NetMaskMatch also represents names and differential pairs
     std::vector<int> area_ids;
     std::unique_ptr<CompiledExpr> left;
     std::vector<std::unique_ptr<CompiledExpr>> children;  // N-ary children for And / Or
 };
 
 }  // namespace
+
+static bool class_and_layer_only(const CompiledExpr& e) {
+    using Op = CompiledExpr::Op;
+    switch (e.op) {
+        case Op::ConstTrue:
+        case Op::ConstFalse:
+        case Op::LayerMaskMatch: return true;
+        case Op::NetMaskMatch: return e.class_selector;
+        case Op::AttrCompareAttr: {
+            auto pair = [&](DruAttr a, DruAttr b) {
+                return (e.lhs_attr == a && e.rhs_attr == b) || (e.lhs_attr == b && e.rhs_attr == a);
+            };
+            return pair(DruAttr::ANetClass, DruAttr::BNetClass) || pair(DruAttr::ALayer, DruAttr::BLayer);
+        }
+        case Op::Not: return class_and_layer_only(*e.left);
+        case Op::And:
+        case Op::Or:
+            return std::all_of(e.children.begin(), e.children.end(),
+                               [](const auto& child) { return class_and_layer_only(*child); });
+        default: return false;
+    }
+}
 
 bool compares_two_nets(const CompiledExpr& e) {
     if (e.op == CompiledExpr::Op::AttrCompareAttr)
@@ -688,6 +710,7 @@ struct CompiledRule {
     std::uint64_t layer_mask = 0;
     std::unique_ptr<CompiledExpr> expr;
     bool uses_area = false;
+    bool static_clearance = false;
     bool requires_area_overlap = false;  // true ONLY when the AST cannot match outside required_area_bbox
     bool uses_b = false;
     // The router knows the two positions and whether the nets are equal.
@@ -798,8 +821,6 @@ bool analyze_required_area_overlap(const CompiledExpr& e,
             out_bbox = combined;
             return true;
         }
-        case CompiledExpr::Op::Not:
-            return false;
         default:
             return false;
     }
@@ -1427,6 +1448,12 @@ struct DruRuleEngine::Impl {
 
     // Compiled .kicad_dru custom rules (sorted by priority DESC, source_order DESC)
     std::vector<CompiledRule> compiled_rules;
+    DruClearanceTableInfo clearance_info;
+    std::shared_ptr<DruClearanceMetrics> metrics;
+    std::vector<std::size_t> class_group;
+    std::vector<std::size_t> static_winner;  // index in priority order, compiled_rules.size() if none
+    std::vector<std::size_t> dynamic_clearances;
+    std::size_t group_count = 0;
     std::vector<std::size_t> area_rule_indices;
     bool has_non_bbox_area_rule = false;  // true if any area rule can match outside its bbox (e.g. !insideArea or ||)
     std::vector<Box> active_area_rule_bbox_per_layer;
@@ -1683,6 +1710,7 @@ struct DruRuleEngine::Impl {
             for (std::size_t i = 0; i < impl_.nets.size(); ++i) {
                 node->net_match[i] = impl_.net_has_class(static_cast<int>(i), pat) ? 1 : 0;
             }
+            node->class_selector = true;
             node->match_netless = class_matches(pat, "Default");
             return node;
         }
@@ -2346,7 +2374,7 @@ struct DruRuleEngine::Impl {
         };
         switch (e.op) {
             case CompiledExpr::Op::ConstTrue: return {true, false};
-            case CompiledExpr::Op::ConstFalse: return {false, true};
+            case CompiledExpr::Op::ConstFalse:
             case CompiledExpr::Op::ConstUnknown: return {false, true};
             case CompiledExpr::Op::Not: {
                 const Possibility c = expr_possible_nets_only(*e.left, net_a, net_b, unknown_a, unknown_b);
@@ -2803,7 +2831,96 @@ struct DruRuleEngine::Impl {
                                 static_cast<std::size_t>(gb)];
     }
 
-    ResolvedScalarRule resolve_clearance_impl(const ClearanceQuery& q, bool apply_local_overrides) const {
+    static const DruConstraint* clearance_min(const CompiledRule& r) {
+        for (const auto& c : r.raw.constraints)
+            if (c.kind == "clearance" && c.min_um) return &c;
+        return nullptr;
+    }
+
+    void prepare_clearances(bool enable) {
+        std::vector<std::size_t> fixed;
+        for (std::size_t i = 0; i < compiled_rules.size(); ++i) {
+            auto& r = compiled_rules[i];
+            if (!clearance_min(r)) continue;
+            r.static_clearance = class_and_layer_only(*r.expr);
+            (r.static_clearance ? fixed : dynamic_clearances).push_back(i);
+            if (r.uses_area) ++clearance_info.area_rules;
+        }
+        clearance_info.static_rules = fixed.size();
+        clearance_info.dynamic_rules = dynamic_clearances.size();
+        if (!enable || fixed.empty() || layers.empty()) return;
+
+        // Use the full class membership. Netless is distinct even from Default: class
+        // comparisons with a missing net yield Unknown. Bound both memory and compile work.
+        std::map<std::vector<std::string>, std::size_t> groups;
+        std::vector<int> representatives{-1};
+        for (std::size_t n = 0; n < nets.size(); ++n) {
+            const auto [it, inserted] = groups.emplace(net_classes[n], representatives.size());
+            if (inserted) representatives.push_back(static_cast<int>(n));
+            class_group.push_back(it->second);
+        }
+        group_count = representatives.size();
+        constexpr std::size_t max_tests = 4'000'000;
+        if (group_count > max_tests / group_count / layers.size() / fixed.size()) return;
+
+        static_winner.reserve(group_count * group_count * layers.size());
+        EvalEnv env;
+        env.nets_known = true;
+        for (int a : representatives) {
+            env.net_a = a;
+            for (int b : representatives) {
+                env.net_b = b;
+                for (int layer = 0; layer < static_cast<int>(layers.size()); ++layer) {
+                    env.layer_a = env.layer_b = layer;
+                    std::size_t winner = compiled_rules.size();
+                    for (auto i : fixed) {
+                        ++clearance_info.precompute_tests;
+                        if (rule_matches(compiled_rules[i], env, true)) {
+                            winner = i;
+                            break;
+                        }
+                    }
+                    static_winner.push_back(winner);
+                }
+            }
+        }
+        clearance_info.cells = static_winner.size();
+    }
+
+    const CompiledRule* match_clearance(const EvalEnv& env, bool has_b, DruClearanceMetrics* counts) const {
+        auto matches = [&](const CompiledRule& r) {
+            if (counts) {
+                (r.static_clearance ? counts->static_tests : counts->dynamic_tests)
+                    .fetch_add(1, std::memory_order_relaxed);
+                if (r.uses_area) counts->area_tests.fetch_add(1, std::memory_order_relaxed);
+            }
+            return rule_matches(r, env, has_b);
+        };
+        if (!static_winner.empty() && has_b && !env.layer_mask_a && !env.layer_mask_b &&
+            env.layer_a >= 0 && static_cast<std::size_t>(env.layer_a) < layers.size()) {
+            if (counts) counts->table_lookups.fetch_add(1, std::memory_order_relaxed);
+            auto group = [&](int n) -> std::size_t {
+                return n >= 0 && static_cast<std::size_t>(n) < class_group.size()
+                           ? class_group[static_cast<std::size_t>(n)] : 0;
+            };
+            const auto pair = group(env.net_a) * group_count + group(env.net_b);
+            const auto winner = static_winner[pair * layers.size() + static_cast<std::size_t>(env.layer_a)];
+            // Earlier dynamic rules can supersede the first static match, later ones cannot.
+            for (auto i : dynamic_clearances) {
+                if (i >= winner) break;
+                if (matches(compiled_rules[i])) return &compiled_rules[i];
+            }
+            return winner < compiled_rules.size() ? &compiled_rules[winner] : nullptr;
+        }
+        for (const auto& r : compiled_rules) {
+            if (!has_b && r.uses_b) continue;
+            if (clearance_min(r) && matches(r)) return &r;
+        }
+        return nullptr;
+    }
+
+    ResolvedScalarRule resolve_clearance_impl(const ClearanceQuery& q, bool apply_local_overrides,
+                                               DruClearanceMetrics* counts = nullptr) const {
         const double board_min = board_rules.min_clearance_um.value_or(0.0);
 
         // 1. Base clearance from pre-compiled O(1) table (BoardMinimum -> NetClass -> LayerConstraint).
@@ -2867,20 +2984,8 @@ struct DruRuleEngine::Impl {
             env.point_b_um = q.point_b_um;
             env.segment_b_um = q.segment_b_um;
 
-            for (const auto& r : compiled_rules) {
-                if (!has_b_item && r.uses_b) continue;
-                const DruConstraint* c_found = nullptr;
-                for (const auto& c : r.raw.constraints) {
-                    if (c.kind == "clearance" && c.min_um) {
-                        c_found = &c;
-                        break;
-                    }
-                }
-                if (!c_found) continue;
-                if (!rule_matches(r, env, has_b_item)) continue;
-                apply_scalar_bounds(res, *c_found, board_min, false, r.raw.name, r.raw.priority);
-                break;
-            }
+            if (const auto* r = match_clearance(env, has_b_item, counts))
+                apply_scalar_bounds(res, *clearance_min(*r), board_min, false, r->raw.name, r->raw.priority);
             enforce_board_min_floor(res, board_min);
         }
 
@@ -4205,6 +4310,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         d.compiled_rules.push_back(std::move(cr));
     }
 
+    d.metrics = config.clearance_metrics;
+    if (config.precompute_pair_clearance || d.metrics) d.prepare_clearances(config.precompute_pair_clearance);
+
     // 6. Populate pre-compiled base lookup tables (per net x layer).
     const std::size_t N = d.nets.size();
     const std::size_t L = d.layers.size();
@@ -4745,8 +4853,24 @@ ResolvedScalarRule DruRuleEngine::query_track_width(const WidthQuery& q) const {
     return out;
 }
 
+DruClearanceMetrics* DruRuleEngine::clearance_metrics() const { return impl_->metrics.get(); }
+
+DruClearanceTableInfo DruRuleEngine::clearance_table_info() const { return impl_->clearance_info; }
+
 ResolvedScalarRule DruRuleEngine::query_clearance(const ClearanceQuery& q) const {
-    return impl_->resolve_clearance_impl(q, /*apply_local_overrides=*/true);
+    return impl_->resolve_clearance_impl(q, true);
+}
+
+ResolvedScalarRule DruRuleEngine::query_edge_clearance(const ClearanceQuery& q) const {
+    auto* metrics = clearance_metrics();
+    if (!metrics) return query_clearance(q);
+    const auto start = std::chrono::steady_clock::now();
+    auto result = impl_->resolve_clearance_impl(q, true, metrics);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+    metrics->query_ns.fetch_add(static_cast<std::uint64_t>(ns), std::memory_order_relaxed);
+    metrics->queries.fetch_add(1, std::memory_order_relaxed);
+    return result;
 }
 
 double DruRuleEngine::pair_clearance_bound_um() const {

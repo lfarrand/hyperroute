@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Plan Item 126: targeted unit and regression tests for all 19 kicad-pcb-workflow
-// parity sub-capabilities and both FYTA thermal additions.
+// Plan Item 126: targeted unit and regression tests for board workflow checks
+// and thermal/DC via-plating additions.
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -25,7 +25,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/thermal_dc.hpp"
-#include "kr/workflow_parity.hpp"
+#include "kr/board_workflow_checks.hpp"
 #include "pour_cost.hpp"
 #include "preflight.hpp"
 #include "route_checks.hpp"
@@ -119,11 +119,11 @@ kr::ThermalDcBoard make_pth_dc_board(bool soldered_lead) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// 1. Thermal/DC parity + both FYTA thermal additions
+// 1. Thermal/DC workflow checks and via-plating additions
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Item 126: soldered-lead PTH conductance lowers resistance and uses 25 um plating",
-          "[workflow_parity][item126][thermal]") {
+          "[board_workflow_checks][item126][thermal]") {
     const auto res_calc = kr::compute_soldered_pth_conduction(800.0, 1600.0, 25.0, 50.0, 50.0, 25.0);
     CHECK(res_calc.wall_area_mm2 == Approx(kr::ThermalDcMaterials::via_barrel_area_mm2(800.0, 25.0)));
     CHECK(res_calc.lead_electrical_s == Approx(50.0));
@@ -150,25 +150,25 @@ TEST_CASE("Item 126: soldered-lead PTH conductance lowers resistance and uses 25
     CHECK(dc_global.effective_resistance_ohm == Approx(dc_solder.effective_resistance_ohm).margin(1e-12));
 }
 
-TEST_CASE("Item 126 FYTA: via barrel conduction by via kind and bore fill discloses assumptions",
-          "[workflow_parity][item126][thermal]") {
+TEST_CASE("Item 126: via barrel conduction by via kind and bore fill discloses assumptions",
+          "[board_workflow_checks][item126][thermal]") {
     kr::ThermalDcMaterials mat;
     const auto thru = kr::compute_via_barrel_conduction("through", 300.0, -1.0, false, 0.0, 0.0, mat);
     CHECK(thru.plating_um == Approx(25.0));
-    CHECK_FALSE(thru.used_nonstandard_fyta_assumption);
+    CHECK_FALSE(thru.used_nonstandard_plating_assumption);
 
     const auto blind = kr::compute_via_barrel_conduction("blind", 200.0, -1.0, false, 0.0, 0.0, mat);
     CHECK(blind.plating_um == Approx(25.0));
-    CHECK(blind.used_nonstandard_fyta_assumption);
-    CHECK_THAT(blind.assumption_note, ContainsSubstring("FYTA assumption"));
+    CHECK(blind.used_nonstandard_plating_assumption);
+    CHECK_THAT(blind.assumption_note, ContainsSubstring("non-IPC plating assumption"));
 
     const auto buried = kr::compute_via_barrel_conduction("buried", 200.0, -1.0, false, 0.0, 0.0, mat);
     CHECK(buried.plating_um == Approx(15.0));
-    CHECK(buried.used_nonstandard_fyta_assumption);
+    CHECK(buried.used_nonstandard_plating_assumption);
 
     const auto micro = kr::compute_via_barrel_conduction("micro", 100.0, -1.0, true, 50.0, 0.0, mat);
     CHECK(micro.plating_um == Approx(12.0));
-    CHECK(micro.used_nonstandard_fyta_assumption);
+    CHECK(micro.used_nonstandard_plating_assumption);
     const double expected_area = micro.wall_area_mm2 + micro.bore_area_mm2 * (50.0 / mat.copper_k_w_mk);
     CHECK(micro.effective_thermal_area_mm2 == Approx(expected_area).margin(1e-12));
     CHECK(micro.effective_thermal_area_mm2 > micro.wall_area_mm2);
@@ -208,8 +208,8 @@ TEST_CASE("Item 126 FYTA: via barrel conduction by via kind and bore fill disclo
     CHECK_THAT(th_filled.assumptions.nonstandard_assumptions[0], ContainsSubstring("microvia"));
 }
 
-TEST_CASE("Item 126 FYTA: opt-in second runtime solve one grid level finer reports max per-part delta",
-          "[workflow_parity][item126][thermal]") {
+TEST_CASE("Item 126: opt-in second runtime solve one grid level finer reports max per-part delta",
+          "[board_workflow_checks][item126][thermal]") {
     kr::ThermalDcBoard b;
     b.stackup = kr::ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
     b.domain_um = {0.0, 0.0, 10000.0, 10000.0};
@@ -236,7 +236,7 @@ TEST_CASE("Item 126 FYTA: opt-in second runtime solve one grid level finer repor
 }
 
 TEST_CASE("Item 126: grid-pitch disclosure and return-current density beneath sensitive parts",
-          "[workflow_parity][item126][thermal]") {
+          "[board_workflow_checks][item126][thermal]") {
     const std::string pcb_text = make_minimal_2layer_pcb(
         "  (footprint \"Package_QFP:LQFP-48\" (layer \"F.Cu\") (at 10 10)\n"
         "    (property \"Reference\" \"U1\" (at 0 -4) (layer \"F.SilkS\") (hide yes))\n"
@@ -315,7 +315,7 @@ TEST_CASE("Item 126: grid-pitch disclosure and return-current density beneath se
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Item 126: 2 oz copper advisory for >= 10 A rails with 1 oz drop/loss comparison",
-          "[workflow_parity][item126][copper_weight]") {
+          "[board_workflow_checks][item126][copper_weight]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (segment (start 5 10) (end 45 10) (width 3.0) (layer \"F.Cu\") (net 2))\n"));
     std::vector<kr::NetCurrentSpec> specs;
@@ -338,7 +338,7 @@ TEST_CASE("Item 126: 2 oz copper advisory for >= 10 A rails with 1 oz drop/loss 
 }
 
 TEST_CASE("Item 126: .kicad_dru min_resolved_spokes with memberOfFootprint() regression fixture",
-          "[workflow_parity][item126][dru]") {
+          "[board_workflow_checks][item126][dru]") {
     const std::string dru_text =
         "(version 1)\n"
         "(rule \"regulator_spokes\"\n"
@@ -398,7 +398,7 @@ TEST_CASE("Item 126: .kicad_dru min_resolved_spokes with memberOfFootprint() reg
 }
 
 TEST_CASE("Item 126: copper-weight-derived fab floor raises min track and clearance to 0.2 mm at 2 oz",
-          "[workflow_parity][item126][dru]") {
+          "[board_workflow_checks][item126][dru]") {
     CHECK(kr::copper_weight_oz_from_thickness_um(35.0) == Approx(1.0));
     CHECK(kr::copper_weight_oz_from_thickness_um(70.0) == Approx(2.0));
 
@@ -430,7 +430,7 @@ TEST_CASE("Item 126: copper-weight-derived fab floor raises min track and cleara
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Item 126: thru_hole_only zone connect mode round-trips cleanly through KiCad zone writer",
-          "[workflow_parity][item126][zones]") {
+          "[board_workflow_checks][item126][zones]") {
     kr::PlannedPlaneZone pz;
     pz.net_name = "GND";
     pz.layer_name = "F.Cu";
@@ -448,7 +448,7 @@ TEST_CASE("Item 126: thru_hole_only zone connect mode round-trips cleanly throug
 }
 
 TEST_CASE("Item 126: per-pad solid-connect upgrade when declared pad current exceeds spoke ampacity",
-          "[workflow_parity][item126][zones]") {
+          "[board_workflow_checks][item126][zones]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Test:FET\" (layer \"F.Cu\") (at 10 10)\n"
         "    (property \"Reference\" \"Q1\" (at 0 -2) (layer \"F.SilkS\") (hide yes))\n"
@@ -473,7 +473,7 @@ TEST_CASE("Item 126: per-pad solid-connect upgrade when declared pad current exc
 }
 
 TEST_CASE("Item 126: stitching clearances enforce mounting hole, edge, foreign zone, pitch, and islands first",
-          "[workflow_parity][item126][zones]") {
+          "[board_workflow_checks][item126][zones]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"MountingHole:M3\" (layer \"F.Cu\") (at 10 10)\n"
         "    (property \"Reference\" \"H1\" (at 0 -3) (layer \"F.SilkS\") (hide yes))\n"
@@ -531,7 +531,7 @@ TEST_CASE("Item 126: stitching clearances enforce mounting hole, edge, foreign z
 }
 
 TEST_CASE("Item 126: foreign-pour via-piercing count and cost in KiCad audit and Board helper",
-          "[workflow_parity][item126][zones]") {
+          "[board_workflow_checks][item126][zones]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (zone (net 1) (net_name \"GND\") (layer \"B.Cu\") (uuid \"z-gnd\")\n"
         "    (polygon (pts (xy 5 5) (xy 45 5) (xy 45 35) (xy 5 35)))\n"
@@ -566,7 +566,7 @@ TEST_CASE("Item 126: foreign-pour via-piercing count and cost in KiCad audit and
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Item 126: decoupling capacitor orientation check flags inverted cap",
-          "[workflow_parity][item126][placement]") {
+          "[board_workflow_checks][item126][placement]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Test:IC\" (layer \"F.Cu\") (at 20 20)\n"
         "    (property \"Reference\" \"U1\" (at 0 -3) (layer \"F.SilkS\") (hide yes))\n"
@@ -596,7 +596,7 @@ TEST_CASE("Item 126: decoupling capacitor orientation check flags inverted cap",
 }
 
 TEST_CASE("Item 126: IMU distance to buck inductors and high-current copper (15-20 mm configurable)",
-          "[workflow_parity][item126][placement]") {
+          "[board_workflow_checks][item126][placement]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Sensor:ICM42688P\" (layer \"F.Cu\") (at 10 10)\n"
         "    (property \"Reference\" \"U1\" (at 0 -2) (layer \"F.SilkS\") (hide yes))\n"
@@ -629,7 +629,7 @@ TEST_CASE("Item 126: IMU distance to buck inductors and high-current copper (15-
 }
 
 TEST_CASE("Item 126: opposite-side PTH pad (+0.4 mm) overlap check with intended-overlap allow-list",
-          "[workflow_parity][item126][placement]") {
+          "[board_workflow_checks][item126][placement]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Connector:PinHeader_1x01\" (layer \"F.Cu\") (at 20 20)\n"
         "    (property \"Reference\" \"J1\" (at 0 -3) (layer \"F.SilkS\") (hide yes))\n"
@@ -685,7 +685,7 @@ TEST_CASE("Item 126: opposite-side PTH pad (+0.4 mm) overlap check with intended
 }
 
 TEST_CASE("Item 126: preflight.editor-lock refuses preflight and native writes when .lck exists",
-          "[workflow_parity][item126][preflight]") {
+          "[board_workflow_checks][item126][preflight]") {
     namespace fs = std::filesystem;
     const fs::path tmp_dir = fs::temp_directory_path() / "kr_item126_editor_lock_test";
     fs::remove_all(tmp_dir);
@@ -744,7 +744,7 @@ TEST_CASE("Item 126: preflight.editor-lock refuses preflight and native writes w
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Item 126: KiCad DRC zone violations localize to nearest pad of net instead of first zone corner",
-          "[workflow_parity][item126][audit]") {
+          "[board_workflow_checks][item126][audit]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Test:U1\" (layer \"F.Cu\") (at 12 15)\n"
         "    (property \"Reference\" \"U1\" (at 0 -2) (layer \"F.SilkS\") (hide yes))\n"
@@ -778,7 +778,7 @@ TEST_CASE("Item 126: KiCad DRC zone violations localize to nearest pad of net in
 }
 
 TEST_CASE("Item 126: joined power-net thin-run listing detects narrowest width, bbox, and sole-path flag",
-          "[workflow_parity][item126][audit]") {
+          "[board_workflow_checks][item126][audit]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Test:Src\" (layer \"F.Cu\") (at 5 10)\n"
         "    (property \"Reference\" \"J1\" (at 0 -2) (layer \"F.SilkS\") (hide yes))\n"
@@ -821,7 +821,7 @@ TEST_CASE("Item 126: joined power-net thin-run listing detects narrowest width, 
 }
 
 TEST_CASE("Item 126: checks_not_run in verdict JSON and SilkscreenHazard under-body / < 0.8 mm text",
-          "[workflow_parity][item126][audit]") {
+          "[board_workflow_checks][item126][audit]") {
     const kr::KiCadPcb pcb = kr::read_kicad_pcb(make_minimal_2layer_pcb(
         "  (footprint \"Test:U1\" (layer \"F.Cu\") (at 20 20)\n"
         "    (property \"Reference\" \"U1\" (at 0 0) (layer \"F.SilkS\")\n"
@@ -880,7 +880,7 @@ TEST_CASE("Item 126: checks_not_run in verdict JSON and SilkscreenHazard under-b
 }
 
 TEST_CASE("Item 126: 1t == 4t routing determinism holds unchanged",
-          "[workflow_parity][item126][determinism]") {
+          "[board_workflow_checks][item126][determinism]") {
     kr::Board board;
     board.name = "item126_det";
     board.layers = {{"F.Cu", false}, {"B.Cu", false}};
@@ -939,7 +939,7 @@ TEST_CASE("Item 126: 1t == 4t routing determinism holds unchanged",
 }
 
 TEST_CASE("Item 126: thru_hole_only routing and verify_and_stitch_power_planes treat SMD solid and PTH thermal",
-          "[workflow_parity][item126][zones]") {
+          "[board_workflow_checks][item126][zones]") {
     kr::Board board;
     board.name = "item126_tho";
     board.layers = {{"F.Cu", false}, {"B.Cu", false}};
@@ -1019,12 +1019,12 @@ TEST_CASE("Item 126: thru_hole_only routing and verify_and_stitch_power_planes t
 }
 
 TEST_CASE("Item 126: additional branch coverage for thermal, DRU, stitching, placement, and thin runs",
-          "[workflow_parity][item126][coverage]") {
+          "[board_workflow_checks][item126][coverage]") {
     // 1. Thermal: conductive bore fill in DC, default epoxy fill, explicit plating, and soldered PTH thermal.
     kr::ThermalDcMaterials mat;
     const auto explicit_v = kr::compute_via_barrel_conduction("micro", 200.0, 18.0, true, 0.0, 1.0e7, mat);
     CHECK(explicit_v.plating_um == Approx(18.0));
-    CHECK_FALSE(explicit_v.used_nonstandard_fyta_assumption);
+    CHECK_FALSE(explicit_v.used_nonstandard_plating_assumption);
     CHECK(explicit_v.bore_fill_k_w_mk == Approx(0.25));
     CHECK(explicit_v.effective_electrical_area_mm2 > explicit_v.wall_area_mm2);
 

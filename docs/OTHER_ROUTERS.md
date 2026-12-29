@@ -167,13 +167,13 @@ Keep the boards, licences and working files together outside the repository.
 | [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | PathFinder router with C++, CUDA, and ROCm HIP cores and a Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-20 |
 | [Topola](https://codeberg.org/topola/topola) | MIT | Rust topological (rubberband) router (`topola-cli`), headless CLI; official mirror at [GitHub](https://github.com/mikwielgus/topola) | DSN → SES | yes, since 2026-12-25 |
 | [GridLess](https://github.com/bat654321/GridLess) | MIT | Rust gridless topological autorouter (`gridless-cli`) for KiCad 10 | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-25 |
-| [KouRoute](https://github.com/kouhei1970/KouRoute) | MIT | Python, NumPy and C99, headless A* and PathFinder with KiCad CLI checks | `.kicad_pcb` → `.kicad_pcb` | upstream demos only, see below |
+| [KouRoute](https://github.com/kouhei1970/KouRoute) | MIT | Python, NumPy and C99, headless A* and PathFinder with KiCad CLI checks | `.kicad_pcb` → `.kicad_pcb` | [48 public inputs](../bench/sweeps/2026-12-28_item547-kouroute/README.md), workflow withheld |
 | [Kelvin](https://github.com/hridaya423/kelvin) | GPL-3.0-or-later | Rust autorouter for KiCad 10. The adapter uses private copies and blocks network access. | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-27 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
 | [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
-| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT hub/workspace (`GPL-3.0-or-later` KiCad fork & `kicad-blood`; `LGPL-2.1` OpenCascade STEP helper) | Rust hub and GPUI desktop workspace with `Backplane_KiCad` IPC, embedded `kicad-blood`, `bp-placement`, `kroute`, `SketchRoute`, and `openEMS` FDTD | agent session and IPC | no: see below |
+| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT core, GPL-3.0-or-later engines, separate library terms | Rust hub, GPUI desktop, `bp-placement`, `kroute`, SketchRoute and openEMS | agent session and IPC | no |
 | [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
 | [Placemate](https://placemate.io/) | proprietary | KiCad 10 or Altium | board → offline HTML assembly guide | no routing result |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
@@ -191,25 +191,31 @@ Not benchmarked here:
   upstream test failed because it expected conflicts on the first pass. The published six-layer
   comparison permitted vias in pads. KouRoute used 410 of them in its uniform-width run.
   [Plan item 547](PLAN.md#547-compare-kouroute-on-the-public-boards-with-kicad-as-the-referee)
-  proposes the native board adapter. Check the original rules, pad groups, protected objects and
-  refilled DRC independently. Exit 1 can leave a usable partial board. Exit 0 can leave other errors.
-  Keep the 19 complex boards separate from the two regular suites.
+  uses [the native board adapter](../tools/kouroute_bench.py). The
+  [28 to 29 December comparison](../bench/sweeps/2026-12-28_item547-kouroute/README.md)
+  used KouRoute 0.6.0 and KiCad 10.0.9 on the 8 demos, 21 KRT inputs and 19 complex boards.
+  Exit 1 can leave a usable partial board. Exit 0 can leave errors or changed objects.
+  The workflow waits for PC qualification. CI runs the referee tests only.
 
 - **Sprocket** (reviewed 2026-12-20 from
   [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards) and 2026-12-26 in
   [sprocket-2026-12-26/NOTES.md](research/sprocket-2026-12-26/NOTES.md)): agent-driven hardware workspace that drives
   external `KiCadRoutingTools` for PCB routing and exported KiCad 10.99 (`(version 20261031)`) files requiring
   `kicad-cli pcb downgrade` before KiCad 10.0.9 checks.
-- **Backplane** ([`BackplaneWorks/Backplane`](https://github.com/BackplaneWorks/Backplane), reviewed 2026-12-27 at commit
-  `0abb90ee52` and release `v0.17.3`; see [backplane-2026-12-27/NOTES.md](research/backplane-2026-12-27/NOTES.md)):
-  agent-oriented hardware workspace with a Rust hub (`backplane-hub`), a GPUI desktop app (`backplane-gpui`), and mobile clients.
-  The core repository uses `MIT`; `BackplaneWorks/Backplane_KiCad` (`v10.99.0-bp.17.3`) and `BackplaneWorks/kicad-blood`
-  (`6f6ee3b456`, an experimental Blood-language KiCad port linked by default into `backplane-gpui`) use `GPL-3.0-or-later`.
-  Its CPU grid router (`kroute.rs`), fork `SketchRoute`, deterministic placer (`bp-placement`), Lean 4 Gerber/EDA verifiers
-  (`formal/gerber_iso/`, `formal/lean-eda/`), and `openEMS` CPU/OpenCL FDTD solver run inside its agent/IPC workflow rather
-  than as a standalone KiCad 10.0.9 batch autorouter. Fork outputs use KiCad 10.99 (`20261031` / `20261130`) and require
-  downgrade before KiCad 10.0.9 checks; anonymous usage counts default to on. Clean-room deterministic capabilities from this
-  review are tracked in Phase BJ (plan items 506 to 517).
+- **Backplane** ([source review of 29 December 2026](research/backplane-2026-12-29/NOTES.md)).
+  At `6db0f2fb6b` the Rust hub and GPUI manifests specify `0.17.4`. The latest stable release remains `v0.17.3`.
+
+  The desktop build includes the experimental Blood editor by default. New installations still select the regular KiCad fork (`bp.17.3`).
+  Blood `bp.18.2` (`e668ecac7a`) requires a separate selection. Both engines use GPL-3.0-or-later.
+
+  The MIT license covers original Backplane code. The [component notices](https://github.com/BackplaneWorks/Backplane/tree/6db0f2fb6b1dc8a0e64dec6134deab43c5495162/deploy/licenses) give separate terms.
+
+  The hub uses a CPU grid router and the KiCad IPC interface. The fork also offers SketchRoute.
+  The CPU and OpenCL field solver does electromagnetic simulation. We found no comparable standalone KiCad 10.0.9 batch routing result.
+
+  The new KiCad 10 export reports losses before it writes a copy. Check the copy with stock KiCad.
+  The hub sends usage data unless the user disables it. HyperRoute excludes telemetry.
+  Phase BJ covers items 506 to 517. Phase BV adds items 595 to 597, and Phase BW item 614 incorporates stacked multi-board connector checks.
 - **Cathode** ([`cathode.ai`](https://cathode.ai), Cathode Labs, Inc.; reviewed 2026-12-20, see
   [`docs/research/cathode-2026-12-20/NOTES.md`](research/cathode-2026-12-20/NOTES.md)): commercial
   desktop schematic and PCB editor (`0.1.1185` tested in `ai-pcb-layout-boards`; live installer

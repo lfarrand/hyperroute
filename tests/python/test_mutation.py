@@ -5,6 +5,7 @@ import contextlib
 import io
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,41 @@ class MutationRunnerTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 mutation.outcome(0, invalid, "check")
 
+    @patch.object(mutation.subprocess, "run")
+    def test_check_escapes_comma_in_catch_filter(self, run):
+        xml = (f'<Catch2TestRun><TestCase name="{mutation.MARGIN}"/>'
+               '<OverallResults successes="1" failures="0" skips="0"/></Catch2TestRun>')
+        run.return_value = subprocess.CompletedProcess([], 0, stdout=xml)
+        self.assertEqual(mutation.check(self.source, mutation.MARGIN), ("passed", set()))
+        self.assertEqual(run.call_args.args[0][1], mutation.MARGIN.replace(",", r"\,"))
+
+    @patch.object(mutation.subprocess, "run")
+    def test_main_prepares_real_build_inputs_and_reports_a_survivor(self, configure):
+        def inspect_copy(source, build):
+            self.assertEqual(configure.call_args.args[0][:5], ["cmake", "-S", source, "-B", build])
+            for required in ("cmake/build_commit.cmake", "tools/pin_permutation.cpp",
+                             "fuzz/fuzz_dsn.cpp", "include/kr/version.hpp.in", "tests/CMakeLists.txt"):
+                self.assertTrue((source / required).is_file(), required)
+            self.assertTrue(any((source / "docs/troubleshooting").glob("*.md")))
+            for name, old, *_ in mutation.MUTATIONS:
+                self.assertEqual((source / "src" / name).read_text(encoding="utf-8").count(old), 1, name)
+            return 1
+
+        with patch.object(mutation, "measure", side_effect=inspect_copy) as measure:
+            self.assertTrue(mutation.main())
+        self.assertFalse(measure.call_args.args[0].exists())
+
+    @unittest.skipUnless(shutil.which("g++"), "GCC is needed for the warning check")
+    def test_verify_mutants_compile_with_warnings_as_errors(self):
+        for name, _, replacement, *_ in mutation.MUTATIONS:
+            if name != "verify.cpp":
+                continue
+            with self.subTest(replacement=replacement):
+                source = ("extern const double kZeroGap;\n"
+                          "bool too_close(double d, double need, double tol) { return " + replacement + "; }")
+                subprocess.run(["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-x", "c++", "-"],
+                               input=source, text=True, check=True)
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
@@ -67,7 +103,7 @@ class MutationRunnerTest(unittest.TestCase):
             if changed:
                 changes.append(changed)
             result = "killed" if changed == ["geometry.cpp"] else "passed"
-            return result, {"scalar"} if case == mutation.VIA else set()
+            return result, {"reference"} if case == mutation.VIA else set()
 
         log = io.StringIO()
         with patch.object(mutation, "check", check), contextlib.redirect_stdout(log):
@@ -80,7 +116,26 @@ class MutationRunnerTest(unittest.TestCase):
         self.assertIn("Detected 3/7 faults. Survived: 4. Not tested: 2.", log.getvalue())
         self.assertEqual(self.changed(), [])
 
-    @patch.object(mutation, "check", return_value=("passed", {"scalar"}))
+    @patch.object(mutation, "check", return_value=("passed", {"avx2"}))
+    @patch.object(mutation.subprocess, "run")
+    def test_require_reference_section_even_when_simd_runs(self, build, check):
+        with self.assertRaisesRegex(RuntimeError, "scalar via check"):
+            mutation.measure(self.source, self.source)
+        build.assert_called_once()
+        self.assertEqual(self.changed(), [])
+
+    @patch.object(mutation.subprocess, "run")
+    def test_changed_sections_invalidate_a_kill_and_restore_source(self, build):
+        def check(_, case):
+            if self.changed():
+                return "killed", {"different"}
+            return "passed", {"reference"} if case == mutation.VIA else set()
+
+        with patch.object(mutation, "check", check), self.assertRaisesRegex(RuntimeError, "sections changed"):
+            mutation.measure(self.source, self.source)
+        self.assertEqual(self.changed(), [])
+
+    @patch.object(mutation, "check", return_value=("passed", {"reference"}))
     @patch.object(mutation.subprocess, "run")
     def test_restore_after_build_error(self, build, check):
         build.side_effect = [None, subprocess.CalledProcessError(1, "cmake")]
@@ -88,7 +143,7 @@ class MutationRunnerTest(unittest.TestCase):
             mutation.measure(self.source, self.source)
         self.assertEqual(self.changed(), [])
 
-    @patch.object(mutation, "check", return_value=("passed", {"scalar"}))
+    @patch.object(mutation, "check", return_value=("passed", {"reference"}))
     @patch.object(mutation.subprocess, "run")
     def test_reject_missing_or_ambiguous_mutation_site(self, build, check):
         path = self.source / "src" / "geometry.cpp"

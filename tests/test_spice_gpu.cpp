@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iomanip>
+#include <iostream>
 #include <sstream>
 
 namespace {
@@ -44,10 +46,19 @@ SpiceTransient ramp() {
     t.step_s = 1e-12;
     t.drives = {{"1", {0.0005, 0.001, 0.001, 0}}};
     t.probes = {"1", "2"};
+#ifdef _WIN32
+    char device[256] = {};
+    std::size_t n = 0;
+    REQUIRE(getenv_s(&n, device, sizeof(device), "KR_SPICE_DEVICE") == 0);
+    t.vulkan_device = device;
+#else
+    if (const auto* device = std::getenv("KR_SPICE_DEVICE")) t.vulkan_device = device;
+#endif
     return t;
 }
 
-void compare_deck(const PexResult& p, const SpiceTransient& t, const SpiceWaveforms& wave, bool external) {
+void compare_deck(const PexResult& p, const SpiceTransient& t, const SpiceWaveforms& wave, bool external,
+                  bool sparse = false) {
     std::ostringstream deck;
     deck.precision(17);
     int id = 0;
@@ -63,6 +74,10 @@ void compare_deck(const PexResult& p, const SpiceTransient& t, const SpiceWavefo
     if (external) options.engine = "ngspice";
     const auto ref = simulate_spice(deck.str(), options);
     REQUIRE(ref.passed);
+    if (external)
+        REQUIRE(ref.json.find("\"solver\":\"klu\"") != std::string::npos);
+    else if (sparse)
+        REQUIRE(ref.json.find("\"solver\":\"sparse-lu\"") != std::string::npos);
     REQUIRE(ref.axis.size() >= 2);
     for (std::size_t j = 0; j < wave.volts.size(); ++j) {
         const auto& v = ref.probes.at(j).samples;
@@ -81,6 +96,9 @@ void compare_deck(const PexResult& p, const SpiceTransient& t, const SpiceWavefo
             peak = std::max(peak, error);
         }
         const double rms = std::sqrt(sum / wave.volts[j].size());
+        if (requested("KR_SPICE_REPORT"))
+            std::cout << std::setprecision(17) << "reference " << options.engine << ' ' << p.resistors.size()
+                      << ' ' << j << ' ' << rms << ' ' << peak << '\n';
         CAPTURE(j, rms, peak);
         CHECK(rms <= (external ? 0.001 : 1e-12));
         CHECK(peak <= (external ? 0.005 : 1e-12));
@@ -92,6 +110,10 @@ bool active(const SpiceWaveforms& r) {
     if (r.used == SpiceBackend::Vulkan) {
         REQUIRE(r.refusal == SpiceRefusal::None);
         REQUIRE_FALSE(r.device.empty());
+        if (requested("KR_SPICE_REPORT"))
+            std::cout << "device " << r.device << " direct " << r.direct_solves << " pcg " << r.pcg_solves
+                      << " factors " << r.vulkan_factorizations << " peak " << std::setprecision(17)
+                      << r.peak_v << " rms " << r.rms_v << '\n';
         return true;
     }
     REQUIRE_FALSE(requested("KR_REQUIRE_SPICE_VULKAN"));
@@ -146,6 +168,17 @@ TEST_CASE("spice GPU preflight returns the complete CPU waveform", "[spice_gpu]"
     auto t = ramp();
     auto baseline = simulate_pex_transient(p, t);
     t.backend = SpiceBackend::Vulkan;
+    t.min_nodes = 5001;
+    const auto small = simulate_pex_transient(p, t);
+    CHECK(small.refusal == SpiceRefusal::Small);
+    CHECK(small.volts == baseline.volts);
+    t.min_nodes = 5000;
+    const auto device = t.vulkan_device;
+    t.vulkan_device = "missing-405-device";
+    const auto missing = simulate_pex_transient(p, t);
+    CHECK((missing.refusal == SpiceRefusal::NoDevice || missing.refusal == SpiceRefusal::NotBuilt));
+    CHECK(missing.volts == baseline.volts);
+    t.vulkan_device = device;
     t.device_limits.emplace();
     for (auto flag : {gpu::Flag::No, gpu::Flag::Unknown, gpu::Flag::Yes}) {
         t.device_limits->float64 = flag;
@@ -158,6 +191,10 @@ TEST_CASE("spice GPU preflight returns the complete CPU waveform", "[spice_gpu]"
     t.backend = SpiceBackend::Cudss;
     auto optional = simulate_pex_transient(p, t);
     if (optional.used == SpiceBackend::Cpu) {
+        CHECK((optional.refusal == SpiceRefusal::NotBuilt || optional.refusal == SpiceRefusal::NoDevice ||
+               optional.refusal == SpiceRefusal::Memory));
+        if (optional.refusal == SpiceRefusal::NotBuilt)
+            CHECK(optional.diagnostic.find("cuDSS unavailable") != std::string::npos);
         CHECK_FALSE(optional.diagnostic.empty());
         CHECK(optional.volts == baseline.volts);
     } else
@@ -183,14 +220,38 @@ TEST_CASE("spice GPU exact PEX ladders repeat and recover from a stalled PCG", "
                 CHECK(r.peak_v < 1e-12);
                 CHECK(r.direct_solves == (iterations == 32 ? 0 : 4));
                 CHECK(r.pcg_solves == (iterations == 32 ? 4 : 0));
+                CHECK(r.vulkan_factorizations == (iterations == 32 ? 0 : 1));
                 CHECK(r.max_charge_error_c == Catch::Approx(cpu.max_charge_error_c));
                 auto again = simulate_pex_transient(p, t);
                 REQUIRE(again.used == r.used);
                 CHECK(again.volts == r.volts);
             } else
                 CHECK(r.volts == cpu.volts);
-            if (!iterations && requested("KR_TEST_NGSPICE")) compare_deck(p, t, r, true);
+            if (!iterations) {
+                compare_deck(p, t, r, false, true);
+                if (requested("KR_TEST_NGSPICE")) compare_deck(p, t, r, true);
+            }
         }
+    }
+}
+
+TEST_CASE("spice GPU rejects a numerically singular pivot and returns the full CPU trace", "[spice_gpu]") {
+    auto p = ladder(5000);
+    // The undriven pair has a positive return path. Its second pivot is
+    // about five ulps of the original diagonal. CPU replay is still valid.
+    p.resistors.push_back({"", "a", "b", "", 1});
+    p.resistors.push_back({"", "a", "0", "", 1e15});
+    auto t = ramp();
+    t.pcg_iterations = 0;
+    const auto cpu = simulate_pex_transient(p, t);
+    t.backend = SpiceBackend::Vulkan;
+    const auto r = simulate_pex_transient(p, t);
+    REQUIRE(r.used == SpiceBackend::Cpu);
+    CHECK(r.volts == cpu.volts);
+    if (r.refusal == SpiceRefusal::Solver) {
+        CHECK(r.diagnostic.find("pivot") != std::string::npos);
+    } else {
+        CHECK_FALSE(active(r));
     }
 }
 
@@ -207,6 +268,8 @@ TEST_CASE("spice GPU Chord Newton checks the linearized KCL and refactors", "[sp
     CHECK(r.direct_solves > 4);
     if (active(r)) {
         CHECK(r.polish_steps > 0);
+        CHECK(r.vulkan_factorizations < r.direct_solves);
+        CHECK(r.vulkan_factorizations > 1);
         CHECK(r.peak_v < 1e-8);
     }
 }
@@ -215,6 +278,7 @@ TEST_CASE("spice GPU rejects invalid input and singular reference pivots", "[spi
     auto t = ramp();
     auto p = ladder(2);
     SECTION("missing return") {
+        t.backend = SpiceBackend::Vulkan;
         p.resistors.erase(p.resistors.begin(), p.resistors.begin() + 2);
         p.capacitors.clear();
         CHECK_THROWS_AS(simulate_pex_transient(p, t), std::runtime_error);

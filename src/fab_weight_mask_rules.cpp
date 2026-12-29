@@ -7,7 +7,7 @@
 #include <locale>
 #include <sstream>
 
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {

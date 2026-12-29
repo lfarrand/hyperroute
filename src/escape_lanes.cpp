@@ -1157,7 +1157,7 @@ DetectedRegion analyze_component(const Board& board, const RouterOptions& opt, c
     const int minor = std::min(reg.rows, reg.cols);
     const double fill = static_cast<double>(reg.pads.size()) / static_cast<double>(reg.rows * reg.cols);
 
-    // 1. Regular 1D/2D multi-row connector or backplane bus header.
+    // 1. Regular 1D/2D multi-row connector or multi-row bus header.
     const bool is_connector_shape =
         major >= 4 && minor >= 1 && minor <= 6 && (minor <= 3 || major >= 2 * minor) && fill >= 0.75 - 1e-9;
     bool connector_pitch_ok = true;
@@ -1737,7 +1737,7 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
     rrep.bus_inversions_after = count_population_inversions(pop, ledger.lanes(), region_mark);
 }
 
-// Plan a regular 1D/2D connector or backplane bus header with directional layers and
+// Plan a regular 1D/2D connector or multi-row bus header with directional layers and
 // topology-first monotonic layer decomposition (patience sorting) + ordered bus exits.
 void plan_connector_region(const Board& board, const EscapeGridSpec& gr, const std::vector<PadPlace>& places,
                            const DetectedRegion& reg, const EscapeLaneConfig& cfg, LaneLedger& ledger,

@@ -12,7 +12,9 @@ access for the block. Use KiCad's Python with NumPy. For example, run
 Use a new output directory for each suite. The complex suite requires local
 Git LFS objects. Use --board for one input. A missing project excludes a board.
 Use --require-dru if the input must have custom rules. The default policy
-forbids new vias in pads. The retry test uses a separate grid and no KiCad data.
+forbids new vias in pads. For a separate diagnostic after a timeout, use
+--first-pass to limit route to one cycle and one iteration. Keep its results
+separate from normal runs. The retry test uses a separate grid and no KiCad data.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -38,11 +40,15 @@ import kicad_roundtrip as rt  # noqa: E402
 KICAD = "10.0.9"
 RULES = (".kicad_pro", ".kicad_dru")
 COPPER = {"segment", "arc", "via"}
-ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError, SystemExit)
+ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError, OverflowError, subprocess.SubprocessError, SystemExit)
 
 
 class Unsupported(ValueError):
     """The input does not meet the conditions of the test."""
+
+
+class TruncatedReport(ValueError):
+    """A capped report excludes an input and invalidates an output."""
 
 
 def require(condition, reason):
@@ -82,6 +88,18 @@ def prepare(src, root, pcb, require_dru=False):
         raise Unsupported(f"Invalid project file. {exc}") from exc
     if src.suffix != ".kicad_pcb" or not isinstance(project, dict) or not isinstance(project.get("board"), dict):
         raise Unsupported("Invalid board or project")
+    dru = src.with_suffix(".kicad_dru")
+    if dru.exists():
+        # KiCad 10.0.9 can return success even for an unterminated rule.
+        from native_roundtrip_check import parse_kicad_sexpr_list
+        try:
+            forms = parse_kicad_sexpr_list(dru.read_text(encoding="utf-8-sig"))
+        except ValueError as exc:
+            raise Unsupported(f"Invalid {dru.name}. {exc}") from exc
+        if (not forms or forms[0].head() != "version" or forms[0].atom_at(1) != "1"
+                or any(rule.head() != "rule" or not rule.atom_at(1) or not rule.find("constraint")
+                       for rule in forms[1:])):
+            raise Unsupported(f"Invalid or unsupported rules in {dru.name}")
     original = root / "original.kicad_pcb"
     stage(src, original)
     stripped = root / "stripped.kicad_pcb"
@@ -91,6 +109,7 @@ def prepare(src, root, pcb, require_dru=False):
         locked = [t for t in board.GetTracks() if t.IsLocked()]
         locked.extend(t for t in board.GetDrawings() if t.IsLocked() and isinstance(t, pcb.PCB_SHAPE)
                       and pcb.IsCopperLayer(t.GetLayer()) and t.GetNetname())
+        locked.extend(zone for zone in board.Zones() if zone.IsLocked() or zone.GetIsRuleArea())
         for item in locked:
             board.Remove(item)
         rt.strip_for_routing(pcb, board)
@@ -161,18 +180,25 @@ def check_report(report, board):
             and isinstance(v.get("items"), list) and all(isinstance(i, dict) for i in v["items"])
             for v in items), f"Invalid {key}")
     counts = Counter(v["type"] for v in report["violations"])
-    require(not report.get("truncated") and not report.get("unconnected_truncated")
-            and max(counts.values(), default=0) < rt.DRC_TYPE_CAP
-            and rt._noswig().open_count(report["unconnected_items"]) is not None, "Truncated DRC report")
+    require(isinstance(report.get("included_severities"), list) and "error" in report["included_severities"]
+            and isinstance(report.get("ignored_checks"), list), "Missing DRC check settings")
+    if report.get("truncated") or report.get("unconnected_truncated"):
+        raise TruncatedReport("Truncated DRC report")
+    for kind, count in counts.items():
+        if count >= rt.DRC_TYPE_CAP:
+            raise TruncatedReport(f"Truncated DRC report ({count} {kind} violations)")
+    opens = report["unconnected_items"]
+    if rt._noswig().open_count(opens) is None:
+        raise TruncatedReport(f"Truncated DRC report ({len(opens)} unconnected items)")
     return report
 
 
-def referee(path, pcb):
+def referee(path, pcb, components=None):
     """Refill a separate copy. Keep the raw output for inspection."""
     copy = path.with_name(path.stem + "_checked.kicad_pcb")
     stage(path, copy)
     out = copy.with_suffix(".json")
-    require(not out.exists(), "Stale referee report")
+    require(not out.exists() and not out.is_symlink(), "Stale referee report")
     cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
            "--refill-zones", "--save-board", "--all-track-errors", "--output", str(out), str(copy)]
     code, stdout, stderr = rt.run_tree(cmd, 1200)
@@ -181,6 +207,7 @@ def referee(path, pcb):
     report = check_report(json.loads(out.read_bytes()), copy)
     rules, original = hashes(copy), hashes(path)
     require(all(rules.get(ext) == original.get(ext) for ext in RULES), "Referee rules changed")
+    require(report["included_severities"] == ["error"], "Unexpected referee severity filter")
     board = pcb.LoadBoard(str(copy))
     board.BuildConnectivity()
     pads = list(board.GetPads())
@@ -191,10 +218,18 @@ def referee(path, pcb):
         if net:
             uid = pad.m_Uuid.AsString()
             nets[net].append(uid)
-            edges[net].extend((uid, item.m_Uuid.AsString()) for item in conn.GetConnectedItems(pad)
-                              if item.GetClass() == "PAD" and item.GetNetname() == net)
+            for item in conn.GetConnectedItems(pad):
+                if item.GetNetname() != net:
+                    continue
+                other = item.m_Uuid.AsString()
+                if item.GetClass() == "PAD":
+                    edges[net].append((uid, other))
+                if components is not None:
+                    # The ratsnest can select a different track on the same copper
+                    # after a refill. Identify that component by its lowest pad UUID.
+                    components[other] = min(uid, components.get(other, uid))
     groups = {net: score.canonical_pad_groups(ids, edges[net]) for net, ids in nets.items()}
-    vias, in_pad, length, tracks = set(), set(), 0, 0
+    vias, in_pad, lengths = set(), set(), []
     for item in board.GetTracks():
         if item.Type() == pcb.PCB_VIA_T:
             uid = item.m_Uuid.AsString()
@@ -202,10 +237,10 @@ def referee(path, pcb):
             if via_in_pad(item, pads):
                 in_pad.add(uid)
         else:
-            length += item.GetLength()
-            tracks += 1
+            lengths.append(item.GetLength())
+    # KiCad can enumerate identical tracks in a different order when UUIDs change.
     return dict(report=report, groups=groups, open_connections=sum(len(g) - 1 for g in groups.values()),
-                tracks=tracks, length_nm=length, vias=len(vias), vias_in_pads=len(in_pad),
+                tracks=len(lengths), length_nm=math.fsum(lengths), vias=len(vias), vias_in_pads=len(in_pad),
                 pad_via_ids=sorted(in_pad))
 
 
@@ -240,13 +275,19 @@ def validate_result(result, report, code, version):
             "Result and final DRC disagree")
 
 
-def evaluate(row, result, baseline, final, labels):
+def identities(items, labels):
+    return sorted(rt.violation_signature(dict(v, items=[
+        dict(i, uuid=labels.get(i.get("uuid"), i.get("uuid"))) for i in v["items"]])) for v in items)
+
+
+def evaluate(row, result, baseline, final, labels, components=None):
     report = final["report"]
 
     def membership(groups):
         return {net: sorted(uid for group in parts for uid in group) for net, parts in groups.items()}
 
     require(membership(final["groups"]) == membership(baseline["groups"]), "Pad membership changed")
+    require(report["ignored_checks"] == baseline["report"]["ignored_checks"], "Ignored checks changed")
     require(result["routing_errors"] + result["other_errors"] == len(report["violations"])
             and all(result[k] == final[k] for k in ("tracks", "vias"))
             and result["unconnected"] == len(report["unconnected_items"])
@@ -254,16 +295,25 @@ def evaluate(row, result, baseline, final, labels):
             "Result and referee counts disagree")
     new = score.new_drc_violations(report, baseline["report"])
 
-    def identities(items):
-        return sorted(rt.violation_signature(dict(v, items=[
-            dict(i, uuid=labels.get(i.get("uuid"), i.get("uuid"))) for i in v["items"]])) for v in items)
-
     row.update({k: v for k, v in final.items() if k not in ("report", "pad_via_ids")})
-    row.update(violations=identities(report["violations"]), new_violations=identities(new),
-               unconnected=identities(report["unconnected_items"]))
+    row.update(violations=identities(report["violations"], labels), new_violations=identities(new, labels),
+               unconnected=identities(report["unconnected_items"], {**labels, **(components or {})}))
     require(not set(final["pad_via_ids"]).difference(baseline["pad_via_ids"]), "New via in a pad")
-    incomplete = row["open_connections"] or row["unconnected"] or row["new_violations"] or row["exit"]
+    incomplete = row["open_connections"] or row["unconnected"] or row["violations"] or row["exit"]
     row["status"] = "partial" if incomplete else "complete"
+
+
+def score_output(out, row, result, report, baseline, fixed, pcb):
+    components = {}
+    final = referee(out, pcb, components)
+    labels = audit(fixed, inventory(out), row)
+    reported = Counter(rt.violation_signature(v) for v in report["violations"] if v["severity"] == "error")
+    checked = Counter(rt.violation_signature(v) for v in final["report"]["violations"])
+    require(reported == checked, "Final DRC and referee violations disagree")
+    require(identities(report["unconnected_items"], components) ==
+            identities(final["report"]["unconnected_items"], components),
+            "Final DRC and referee open connections disagree")
+    evaluate(row, result, baseline, final, labels, components)
 
 
 def attempt(root, stripped, baseline, fixed, tool, pcb, timeout):
@@ -275,7 +325,10 @@ def attempt(root, stripped, baseline, fixed, tool, pcb, timeout):
     row = dict(command=cmd, timeout_s=timeout, status="tool_failure")
     try:
         stage(stripped, src)
-        write(config, {"via_in_pad": False, "net_rules": [], "planes": {}, "pours": []})
+        settings = {"via_in_pad": False, "net_rules": [], "planes": {}, "pours": []}
+        if tool.get("first_pass"):
+            settings.update(cycles=1, router={"iterations": 1})
+        write(config, settings)
         policy = digest(config)
         expected = hashes(stripped)
         require(hashes(src) == expected, "Input copy differs")
@@ -284,11 +337,11 @@ def attempt(root, stripped, baseline, fixed, tool, pcb, timeout):
         row["exit"] = code
         (root / "stdout.log").write_text(stdout, encoding="utf-8")
         (root / "stderr.log").write_text(stderr, encoding="utf-8")
+        require(hashes(src) == expected and digest(config) == policy, "Input or policy changed")
         if code is None:
-            row["status"] = "timeout"
+            row.update(status="timeout", reason=f"KouRoute exceeded {timeout} s")
             return row
         require(code in (0, 1), f"KouRoute failed with exit {code}")
-        require(hashes(src) == expected and digest(config) == policy, "Input or policy changed")
         result_file = root / "final_result.json"
         drc_file = root / "final_drc.json"
         for path in (out, result_file, drc_file):
@@ -299,12 +352,7 @@ def attempt(root, stripped, baseline, fixed, tool, pcb, timeout):
         result = json.loads(result_file.read_bytes())
         report = check_report(json.loads(drc_file.read_bytes()), out)
         validate_result(result, report, code, tool["version"])
-        labels = audit(fixed, inventory(out), row)
-        final = referee(out, pcb)
-        reported = Counter(rt.violation_signature(v) for v in report["violations"] if v["severity"] == "error")
-        checked = Counter(rt.violation_signature(v) for v in final["report"]["violations"])
-        require(reported == checked, "Final DRC and referee violations disagree")
-        evaluate(row, result, baseline, final, labels)
+        score_output(out, row, result, report, baseline, fixed, pcb)
     except ERRORS as exc:
         row["reason"] = str(exc)
     finally:
@@ -348,14 +396,18 @@ def benchmark(path, root, tool, pcb, repeats, timeout, require_dru=False, comple
         require(repeats >= 2 and timeout > 0, "Invalid run limits")
         if complex_info is not None:
             verify_complex(path, complex_info)
+        if path.is_file():
+            record["input"] = hashes(path)
         stripped = prepare(path, root, pcb, require_dru)
-        record["input"] = hashes(path)
         record["stripped"] = hashes(stripped)
         require(record["input"] == hashes(root / "original.kicad_pcb"), "Source copy differs")
         require(all(record["input"].get(ext) == record["stripped"].get(ext) for ext in RULES),
                 "Stripped board rules changed")
         fixed = inventory(stripped)
-        baseline = referee(stripped, pcb)
+        try:
+            baseline = referee(stripped, pcb)
+        except TruncatedReport as exc:
+            raise Unsupported(f"Cannot certify stripped board. {exc}") from exc
         if not baseline["groups"]:
             raise Unsupported("No pads with a net")
         record["baseline"] = baseline
@@ -492,6 +544,7 @@ def main(argv=None):
     parser.add_argument("--checkout", type=Path)
     parser.add_argument("--build", help="Compiler, version and flags")
     parser.add_argument("--require-dru", action="store_true")
+    parser.add_argument("--first-pass", action="store_true", help="Stop after one route cycle and iteration")
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=1200)
     args = parser.parse_args(argv)
@@ -503,6 +556,7 @@ def main(argv=None):
         parser.error("Supply the checkout and build, at least two runs and a positive timeout")
     pcbnew = importlib.import_module("pcbnew")
     tool = identify(args.checkout.resolve(), args.build, pcbnew)
+    tool["first_pass"] = args.first_pass
     args.out.mkdir()
     write(args.out / "tool.json", tool)
     rows = []

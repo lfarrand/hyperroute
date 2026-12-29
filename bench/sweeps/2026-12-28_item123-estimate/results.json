@@ -1,0 +1,738 @@
+{
+  "records": [
+    "pc/0038",
+    "krt-boards/0032"
+  ],
+  "models": {
+    "seconds": {
+      "intercept": -3.9165046474,
+      "connections": 1.5480942629,
+      "cells": 0.5011988708,
+      "low": -1.421,
+      "high": 2.336
+    },
+    "peak_mib": {
+      "intercept": 3.1434438565,
+      "connections": 0.5639926056,
+      "cells": 0.7139338483,
+      "low": -0.661,
+      "high": 0.767
+    }
+  },
+  "domain": {
+    "cells": [
+      80802,
+      16274180
+    ],
+    "connections": [
+      0,
+      1458
+    ],
+    "layers": [
+      2,
+      10
+    ]
+  },
+  "hits": {
+    "seconds": 27,
+    "peak_mib": 27
+  },
+  "boards": [
+    {
+      "cols": 251,
+      "rows": 224,
+      "layers": 2,
+      "connections": 20,
+      "estimate_us": 1850,
+      "board": "ecc83-pp",
+      "record": "pc/0038",
+      "seconds": 0.05,
+      "peak_mib": 45.0078125,
+      "cells": 112448,
+      "seconds_range": [
+        0.024614,
+        0.101933,
+        1.053964
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        32.387449,
+        62.725683,
+        135.067004
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 733,
+      "rows": 687,
+      "layers": 2,
+      "connections": 200,
+      "estimate_us": 2651,
+      "board": "interf_u",
+      "record": "pc/0038",
+      "seconds": 4.91,
+      "peak_mib": 703.72265625,
+      "cells": 1007142,
+      "seconds_range": [
+        0.90192,
+        3.735084,
+        38.620003
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        289.13699,
+        559.979731,
+        1205.802486
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 1013,
+      "rows": 629,
+      "layers": 2,
+      "connections": 125,
+      "estimate_us": 2507,
+      "board": "pic_programmer",
+      "record": "pc/0038",
+      "seconds": 1.02,
+      "peak_mib": 596.265625,
+      "cells": 1274354,
+      "seconds_range": [
+        0.519359,
+        2.150799,
+        22.238825
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        265.257523,
+        513.731698,
+        1106.216751
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 236,
+      "rows": 565,
+      "layers": 2,
+      "connections": 226,
+      "estimate_us": 2863,
+      "board": "StickHub",
+      "record": "pc/0038",
+      "seconds": 1.7,
+      "peak_mib": 180.6875,
+      "cells": 266680,
+      "seconds_range": [
+        0.618089,
+        2.559667,
+        26.466428
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        140.060248,
+        271.258617,
+        584.100274
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 1105,
+      "rows": 1115,
+      "layers": 2,
+      "connections": 160,
+      "estimate_us": 3275,
+      "board": "multichannel_mixer-unrouted",
+      "record": "pc/0038",
+      "seconds": 0.77,
+      "peak_mib": 988.48828125,
+      "cells": 2464150,
+      "seconds_range": [
+        1.000659,
+        4.143988,
+        42.84799
+      ],
+      "seconds_hit": false,
+      "peak_mib_range": [
+        469.182544,
+        908.679014,
+        1956.65549
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 640,
+      "rows": 510,
+      "layers": 2,
+      "connections": 112,
+      "estimate_us": 2083,
+      "board": "complex_hierarchy",
+      "record": "pc/0038",
+      "seconds": 0.43,
+      "peak_mib": 323.7734375,
+      "cells": 652800,
+      "seconds_range": [
+        0.330682,
+        1.36944,
+        14.159725
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        163.432713,
+        316.524728,
+        681.57164
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 1865,
+      "rows": 1085,
+      "layers": 4,
+      "connections": 534,
+      "estimate_us": 3032,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "record": "pc/0038",
+      "seconds": 42.23,
+      "peak_mib": 2474.48046875,
+      "cells": 8094100,
+      "seconds_range": [
+        10.453082,
+        43.288928,
+        447.598626
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        2044.817313,
+        3960.255139,
+        8527.604181
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 3445,
+      "rows": 1181,
+      "layers": 4,
+      "connections": 1458,
+      "estimate_us": 4513,
+      "board": "video",
+      "record": "pc/0038",
+      "seconds": 125.72,
+      "peak_mib": 5849.6875,
+      "cells": 16274180,
+      "seconds_range": [
+        68.034155,
+        281.7471,
+        2913.207126
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        5844.79804,
+        11319.78457,
+        24374.854354
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 265,
+      "rows": 205,
+      "layers": 2,
+      "connections": 4,
+      "estimate_us": 3080,
+      "board": "cap_chain",
+      "record": "krt-boards/0032",
+      "seconds": 0.02,
+      "peak_mib": 38.19140625,
+      "cells": 108650,
+      "seconds_range": [
+        0.009819,
+        0.040663,
+        0.420449
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        22.951538,
+        44.450889,
+        95.715951
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 323,
+      "rows": 150,
+      "layers": 2,
+      "connections": 46,
+      "estimate_us": 2562,
+      "board": "esp_prog",
+      "record": "krt-boards/0032",
+      "seconds": 0.21,
+      "peak_mib": 73.11328125,
+      "cells": 96900,
+      "seconds_range": [
+        0.05497,
+        0.227646,
+        2.353809
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        41.683535,
+        80.729672,
+        173.834934
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 869,
+      "rows": 513,
+      "layers": 2,
+      "connections": 139,
+      "estimate_us": 2727,
+      "board": "fb_t2q_fresh",
+      "record": "krt-boards/0032",
+      "seconds": 22.73,
+      "peak_mib": 922.09765625,
+      "cells": 891594,
+      "seconds_range": [
+        0.510577,
+        2.114432,
+        21.862794
+      ],
+      "seconds_hit": false,
+      "peak_mib_range": [
+        221.638025,
+        429.25259,
+        924.308171
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 869,
+      "rows": 513,
+      "layers": 2,
+      "connections": 139,
+      "estimate_us": 2709,
+      "board": "fb_t2q_human",
+      "record": "krt-boards/0032",
+      "seconds": 20.68,
+      "peak_mib": 903.03515625,
+      "cells": 891594,
+      "seconds_range": [
+        0.510577,
+        2.114432,
+        21.862794
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        221.638025,
+        429.25259,
+        924.308171
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 869,
+      "rows": 513,
+      "layers": 2,
+      "connections": 139,
+      "estimate_us": 2278,
+      "board": "fb_t2q_pairs",
+      "record": "krt-boards/0032",
+      "seconds": 21.85,
+      "peak_mib": 924.08984375,
+      "cells": 891594,
+      "seconds_range": [
+        0.510577,
+        2.114432,
+        21.862794
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        221.638025,
+        429.25259,
+        924.308171
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 869,
+      "rows": 513,
+      "layers": 2,
+      "connections": 139,
+      "estimate_us": 2761,
+      "board": "fb_t2q_pairs2",
+      "record": "krt-boards/0032",
+      "seconds": 13.79,
+      "peak_mib": 923.78125,
+      "cells": 891594,
+      "seconds_range": [
+        0.510577,
+        2.114432,
+        21.862794
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        221.638025,
+        429.25259,
+        924.308171
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 1770,
+      "rows": 1097,
+      "layers": 2,
+      "connections": 127,
+      "estimate_us": 2370,
+      "board": "flat_hierarchy",
+      "record": "krt-boards/0032",
+      "seconds": 2.0,
+      "peak_mib": 469.34765625,
+      "cells": 3883380,
+      "seconds_range": [
+        0.904831,
+        3.747142,
+        38.744676
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        571.563348,
+        1106.962794,
+        2383.619292
+      ],
+      "peak_mib_hit": false
+    },
+    {
+      "cols": 805,
+      "rows": 495,
+      "layers": 4,
+      "connections": 879,
+      "estimate_us": 2990,
+      "board": "glasgow_revC",
+      "record": "krt-boards/0032",
+      "seconds": 34.68,
+      "peak_mib": 1336.5234375,
+      "cells": 1593900,
+      "seconds_range": [
+        10.080392,
+        41.74552,
+        431.640099
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        873.268592,
+        1691.283815,
+        3641.835798
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 1012,
+      "rows": 628,
+      "layers": 10,
+      "connections": 544,
+      "estimate_us": 3616,
+      "board": "haasoscope_pro_max_test",
+      "record": "krt-boards/0032",
+      "seconds": 142.76,
+      "peak_mib": 9136.33203125,
+      "cells": 6355360,
+      "seconds_range": [
+        9.537711,
+        39.498138,
+        408.402628
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        1742.280645,
+        3374.323874,
+        7265.920341
+      ],
+      "peak_mib_hit": false
+    },
+    {
+      "cols": 505,
+      "rows": 355,
+      "layers": 2,
+      "connections": 54,
+      "estimate_us": 3195,
+      "board": "lvds_converter_dualclk",
+      "record": "krt-boards/0032",
+      "seconds": 0.29,
+      "peak_mib": 157.71875,
+      "cells": 358550,
+      "seconds_range": [
+        0.101329,
+        0.419628,
+        4.338866
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        81.621562,
+        158.078773,
+        340.390494
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 513,
+      "rows": 234,
+      "layers": 6,
+      "connections": 740,
+      "estimate_us": 2685,
+      "board": "orangecrab_ext_pll",
+      "record": "krt-boards/0032",
+      "seconds": 22.96,
+      "peak_mib": 756.328125,
+      "cells": 720252,
+      "seconds_range": [
+        5.397,
+        22.350376,
+        231.098298
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        473.107488,
+        916.280563,
+        1973.023879
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 255,
+      "rows": 355,
+      "layers": 4,
+      "connections": 4,
+      "estimate_us": 1770,
+      "board": "qfn_csi_underpad_diff",
+      "record": "krt-boards/0032",
+      "seconds": 0.28,
+      "peak_mib": 73.3515625,
+      "cells": 362100,
+      "seconds_range": [
+        0.014627,
+        0.060572,
+        0.626306
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        40.489807,
+        78.417747,
+        168.856673
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 205,
+      "rows": 205,
+      "layers": 2,
+      "connections": 1,
+      "estimate_us": 1592,
+      "board": "qfn_diffpair_escape",
+      "record": "krt-boards/0032",
+      "seconds": 0.02,
+      "peak_mib": 31.1171875,
+      "cells": 84050,
+      "seconds_range": [
+        0.00717,
+        0.029691,
+        0.307002
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        19.147305,
+        37.083123,
+        79.850964
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 205,
+      "rows": 205,
+      "layers": 2,
+      "connections": 3,
+      "estimate_us": 1495,
+      "board": "qfn_interior_pads",
+      "record": "krt-boards/0032",
+      "seconds": 0.03,
+      "peak_mib": 32.4765625,
+      "cells": 84050,
+      "seconds_range": [
+        0.008517,
+        0.03527,
+        0.364688
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        20.386897,
+        39.483876,
+        85.020499
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 201,
+      "rows": 201,
+      "layers": 2,
+      "connections": 0,
+      "estimate_us": 1608,
+      "board": "qfn_underpad_coupling",
+      "record": "krt-boards/0032",
+      "seconds": 0.02,
+      "peak_mib": 30.8046875,
+      "cells": 80802,
+      "seconds_range": [
+        0.006469,
+        0.026791,
+        0.277016
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        18.269967,
+        35.383958,
+        76.192159
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 183,
+      "rows": 364,
+      "layers": 6,
+      "connections": 241,
+      "estimate_us": 1869,
+      "board": "rp2350_fpga_eensy_prePlane",
+      "record": "krt-boards/0032",
+      "seconds": 9.02,
+      "peak_mib": 403.0234375,
+      "cells": 399672,
+      "seconds_range": [
+        0.792216,
+        3.280773,
+        33.922519
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        180.71585,
+        349.997463,
+        753.64837
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 828,
+      "rows": 447,
+      "layers": 2,
+      "connections": 66,
+      "estimate_us": 1523,
+      "board": "sonde_u",
+      "record": "krt-boards/0032",
+      "seconds": 0.3,
+      "peak_mib": 296.97265625,
+      "cells": 740232,
+      "seconds_range": [
+        0.175361,
+        0.726214,
+        7.508901
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        137.509801,
+        266.319095,
+        573.464019
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 2189,
+      "rows": 341,
+      "layers": 2,
+      "connections": 201,
+      "estimate_us": 1821,
+      "board": "splitflap_driver",
+      "record": "krt-boards/0032",
+      "seconds": 1.66,
+      "peak_mib": 722.87109375,
+      "cells": 1492898,
+      "seconds_range": [
+        1.090072,
+        4.51427,
+        46.676628
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        375.859556,
+        727.937762,
+        1567.465956
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 465,
+      "rows": 465,
+      "layers": 4,
+      "connections": 311,
+      "estimate_us": 2312,
+      "board": "tigard",
+      "record": "krt-boards/0032",
+      "seconds": 1.6,
+      "peak_mib": 428.71875,
+      "cells": 864900,
+      "seconds_range": [
+        1.599699,
+        6.62477,
+        68.498756
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        331.160464,
+        641.367775,
+        1381.05509
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 945,
+      "rows": 513,
+      "layers": 4,
+      "connections": 831,
+      "estimate_us": 2344,
+      "board": "ulx3s",
+      "record": "krt-boards/0032",
+      "seconds": 30.61,
+      "peak_mib": 1668.77734375,
+      "cells": 1939140,
+      "seconds_range": [
+        10.15764,
+        42.065426,
+        434.947867
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        966.40699,
+        1871.667569,
+        4030.255533
+      ],
+      "peak_mib_hit": true
+    },
+    {
+      "cols": 343,
+      "rows": 465,
+      "layers": 4,
+      "connections": 192,
+      "estimate_us": 8598,
+      "board": "watchy",
+      "record": "krt-boards/0032",
+      "seconds": 1.05,
+      "peak_mib": 315.1171875,
+      "cells": 637980,
+      "seconds_range": [
+        0.69423,
+        2.874987,
+        29.726778
+      ],
+      "seconds_hit": true,
+      "peak_mib_range": [
+        211.881919,
+        410.357666,
+        883.621793
+      ],
+      "peak_mib_hit": true
+    }
+  ]
+}

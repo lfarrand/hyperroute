@@ -1,0 +1,4363 @@
+{
+  "item": 290,
+  "base": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+  "date": "2026-12-29",
+  "host": "StudyPC",
+  "compiler": "MSVC 14.52.37025 Release",
+  "status": "in use, screen only. Exclusive StudyPC M2 A/B timing is still required for the < 5% kill criterion.",
+  "default_table_enabled": false,
+  "threads_requested": [
+    1,
+    4,
+    16
+  ],
+  "full_29_board_drc_and_session_gate": "not run",
+  "synthetic": [
+    {
+      "name": "static",
+      "expansions": 559,
+      "runs": 6,
+      "ses_bytes_and_expansions_equal": true
+    },
+    {
+      "name": "area",
+      "expansions": 670,
+      "runs": 6,
+      "ses_bytes_and_expansions_equal": true
+    },
+    {
+      "name": "mixed",
+      "expansions": 670,
+      "runs": 6,
+      "ses_bytes_and_expansions_equal": true
+    }
+  ],
+  "boards": [
+    {
+      "input": "bench/corpus/complex/ducktop2-center/ducktop2-center.kicad_dru",
+      "rules": 161,
+      "clearance_declarations": 10,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 14328,
+          "skipped": 12884,
+          "queries": 1444,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 14440,
+          "area_tests": 0,
+          "query_ns": 5053600,
+          "static_rules": 0,
+          "dynamic_rules": 10,
+          "area_rules": 0,
+          "engine_errors": 2,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 14328,
+          "skipped": 12884,
+          "queries": 1444,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 14440,
+          "area_tests": 0,
+          "query_ns": 10855700,
+          "static_rules": 0,
+          "dynamic_rules": 10,
+          "area_rules": 0,
+          "engine_errors": 2,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 1444,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "preflight.rules: rule 'Mu socket and retention-stack courtyard overlap': unrecognized value '-1mm' in courtyard_clearance"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule 'Mu socket and retention-stack courtyard overlap': unrecognized value '-1mm' in courtyard_clearance"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 10,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 2,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 10,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 2,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "32be364825836eff5573ea725fb2762a456f126ee014578e26eb8bafe165c5de",
+            "pair_checks": 883,
+            "queries": 883,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 8030,
+            "area_tests": 0,
+            "query_ns": 1823800,
+            "route_ns": 10778600
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "32be364825836eff5573ea725fb2762a456f126ee014578e26eb8bafe165c5de",
+            "pair_checks": 883,
+            "queries": 883,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 8030,
+            "area_tests": 0,
+            "query_ns": 2220900,
+            "route_ns": 12309200
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "32be364825836eff5573ea725fb2762a456f126ee014578e26eb8bafe165c5de",
+            "pair_checks": 883,
+            "queries": 883,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 8030,
+            "area_tests": 0,
+            "query_ns": 2347400,
+            "route_ns": 11077600
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "32be364825836eff5573ea725fb2762a456f126ee014578e26eb8bafe165c5de",
+            "pair_checks": 883,
+            "queries": 883,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 8030,
+            "area_tests": 0,
+            "query_ns": 2638000,
+            "route_ns": 12579800
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "32be364825836eff5573ea725fb2762a456f126ee014578e26eb8bafe165c5de",
+            "pair_checks": 883,
+            "queries": 883,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 8030,
+            "area_tests": 0,
+            "query_ns": 2359200,
+            "route_ns": 11641300
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "32be364825836eff5573ea725fb2762a456f126ee014578e26eb8bafe165c5de",
+            "pair_checks": 883,
+            "queries": 883,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 8030,
+            "area_tests": 0,
+            "query_ns": 2467500,
+            "route_ns": 12301700
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/complex/osm-l-bmc-som/bmc-reference-osm.kicad_dru",
+      "rules": 34,
+      "clearance_declarations": 2,
+      "area_or_courtyard_declarations": 2,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 6954,
+          "skipped": 6054,
+          "queries": 900,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 1800,
+          "area_tests": 0,
+          "query_ns": 281900,
+          "static_rules": 0,
+          "dynamic_rules": 2,
+          "area_rules": 0,
+          "engine_errors": 2,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 6954,
+          "skipped": 6054,
+          "queries": 900,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 1800,
+          "area_tests": 0,
+          "query_ns": 270700,
+          "static_rules": 0,
+          "dynamic_rules": 2,
+          "area_rules": 0,
+          "engine_errors": 2,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 900,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "input.geometry: Unsupported pad U21.1"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule 'Clearance se Z45 under U7' condition \"A.insideCourtyard('U7') && A.NetClass == '45Ohm-se'\": unsupported function 'A.insideCourtyard'"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 2,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 2,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 2,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 2,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "f4752c40717a955349a25ae6a5ea57c3dfca3cef7cbc5e6f6b0076d402a47f41",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 7515200
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "f4752c40717a955349a25ae6a5ea57c3dfca3cef7cbc5e6f6b0076d402a47f41",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 27424100
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "f4752c40717a955349a25ae6a5ea57c3dfca3cef7cbc5e6f6b0076d402a47f41",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 17406200
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "f4752c40717a955349a25ae6a5ea57c3dfca3cef7cbc5e6f6b0076d402a47f41",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 10621000
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "f4752c40717a955349a25ae6a5ea57c3dfca3cef7cbc5e6f6b0076d402a47f41",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 62128800
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "f4752c40717a955349a25ae6a5ea57c3dfca3cef7cbc5e6f6b0076d402a47f41",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 150168000
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/large/rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_dru",
+      "rules": 27,
+      "clearance_declarations": 27,
+      "area_or_courtyard_declarations": 25,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 16450,
+          "skipped": 15290,
+          "queries": 1160,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 4640,
+          "area_tests": 0,
+          "query_ns": 523700,
+          "static_rules": 0,
+          "dynamic_rules": 4,
+          "area_rules": 0,
+          "engine_errors": 25,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 16450,
+          "skipped": 15290,
+          "queries": 1160,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 4640,
+          "area_tests": 0,
+          "query_ns": 507400,
+          "static_rules": 0,
+          "dynamic_rules": 4,
+          "area_rules": 0,
+          "engine_errors": 25,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 1160,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "preflight.stack: 00000000-0000-0000-0000-000062ad2824: Unknown copper layer"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule 'FMC_90OHM_diff_inner_BGA' condition \"(A.NetClass == '90Ohm-diff_FMC') && A.insideCourtyard('U15')\": unsupported function 'A.insideCourtyard'"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 4,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 25,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 4,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 25,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "13ebfa3744aeed7dba344b4edd0b665f927b2e207cf9ba3fbb456eb573acc642",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 35531500
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "13ebfa3744aeed7dba344b4edd0b665f927b2e207cf9ba3fbb456eb573acc642",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 126394300
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "13ebfa3744aeed7dba344b4edd0b665f927b2e207cf9ba3fbb456eb573acc642",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 70343700
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "13ebfa3744aeed7dba344b4edd0b665f927b2e207cf9ba3fbb456eb573acc642",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 40945800
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "13ebfa3744aeed7dba344b4edd0b665f927b2e207cf9ba3fbb456eb573acc642",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 70306300
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "13ebfa3744aeed7dba344b4edd0b665f927b2e207cf9ba3fbb456eb573acc642",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 68769200
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/complex/haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_dru",
+      "rules": 17,
+      "clearance_declarations": 17,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 6239,
+          "skipped": 5470,
+          "queries": 769,
+          "table_lookups": 0,
+          "static_tests": 12584,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 735500,
+          "static_rules": 17,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 6239,
+          "skipped": 5470,
+          "queries": 769,
+          "table_lookups": 769,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 232400,
+          "static_rules": 17,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 769,
+      "native": {
+        "mode": "slice",
+        "status": "timeout",
+        "guard_s": 60,
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 17,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 31
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 17,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 17,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 490,
+            "precompute_tests": 6050,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "84021c6d3610efa12b7f02e50f3b5afce0d487c25befb323c55a5a0a0055b743",
+            "pair_checks": 228,
+            "queries": 228,
+            "table_lookups": 0,
+            "static_tests": 3876,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 206500,
+            "route_ns": 6917700
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "84021c6d3610efa12b7f02e50f3b5afce0d487c25befb323c55a5a0a0055b743",
+            "pair_checks": 228,
+            "queries": 228,
+            "table_lookups": 0,
+            "static_tests": 3876,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 208100,
+            "route_ns": 6175300
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "84021c6d3610efa12b7f02e50f3b5afce0d487c25befb323c55a5a0a0055b743",
+            "pair_checks": 228,
+            "queries": 228,
+            "table_lookups": 0,
+            "static_tests": 3876,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 162300,
+            "route_ns": 5421000
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "84021c6d3610efa12b7f02e50f3b5afce0d487c25befb323c55a5a0a0055b743",
+            "pair_checks": 228,
+            "queries": 228,
+            "table_lookups": 228,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 26100,
+            "route_ns": 5929800
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "84021c6d3610efa12b7f02e50f3b5afce0d487c25befb323c55a5a0a0055b743",
+            "pair_checks": 228,
+            "queries": 228,
+            "table_lookups": 228,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 18900,
+            "route_ns": 5672600
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "84021c6d3610efa12b7f02e50f3b5afce0d487c25befb323c55a5a0a0055b743",
+            "pair_checks": 228,
+            "queries": 228,
+            "table_lookups": 228,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 27500,
+            "route_ns": 6002600
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/hard_regions/arr_kintex_u5_fbga78/arr_kintex_u5_fbga78.kicad_dru",
+      "rules": 15,
+      "clearance_declarations": 15,
+      "area_or_courtyard_declarations": 8,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 354,
+          "skipped": 259,
+          "queries": 95,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 23100,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 8,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 354,
+          "skipped": 259,
+          "queries": 95,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 15400,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 8,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 95,
+      "native": {
+        "mode": "native",
+        "status": "refused",
+        "diagnostics": [
+          "preflight.rules: rule '85OHM_diff_FMC_fanout_outer' condition \"((A.NetClass == '85Ohm-diff_PCIe')) && A.insideCourtyard('J18')\": unsupported function 'A.insideCourtyard'"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule '85OHM_diff_FMC_fanout_outer' condition \"((A.NetClass == '85Ohm-diff_PCIe')) && A.insideCourtyard('J18')\": unsupported function 'A.insideCourtyard'"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 3
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 8,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 8,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "7671302ee92738ab1327a787bc8c138cb02272d877d0ea8c20eb0b830df7738b",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 37800,
+            "route_ns": 5721300
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "7671302ee92738ab1327a787bc8c138cb02272d877d0ea8c20eb0b830df7738b",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 39200,
+            "route_ns": 5427900
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "7671302ee92738ab1327a787bc8c138cb02272d877d0ea8c20eb0b830df7738b",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 24700,
+            "route_ns": 4950700
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "7671302ee92738ab1327a787bc8c138cb02272d877d0ea8c20eb0b830df7738b",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 36300,
+            "route_ns": 5209000
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "7671302ee92738ab1327a787bc8c138cb02272d877d0ea8c20eb0b830df7738b",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 34700,
+            "route_ns": 5349800
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "7671302ee92738ab1327a787bc8c138cb02272d877d0ea8c20eb0b830df7738b",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 35500,
+            "route_ns": 5266800
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/large/kintex-410t-devboard/k410t-devboard.kicad_dru",
+      "rules": 15,
+      "clearance_declarations": 15,
+      "area_or_courtyard_declarations": 8,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 16407,
+          "skipped": 14761,
+          "queries": 1646,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 590000,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 8,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 16407,
+          "skipped": 14761,
+          "queries": 1646,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 572800,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 8,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 1646,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "input.geometry: Unsupported pad Y4.1"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule '85OHM_diff_FMC_fanout_outer' condition \"((A.NetClass == '85Ohm-diff_PCIe')) && A.insideCourtyard('J18')\": unsupported function 'A.insideCourtyard'"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 13
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 8,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 8,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "367dadde7f95900acfbb2c788ba813f8ed3a2209733c13827917a5797c98471a",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 50300,
+            "route_ns": 13686700
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "367dadde7f95900acfbb2c788ba813f8ed3a2209733c13827917a5797c98471a",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 57500,
+            "route_ns": 12998700
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "367dadde7f95900acfbb2c788ba813f8ed3a2209733c13827917a5797c98471a",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 52300,
+            "route_ns": 13409900
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "367dadde7f95900acfbb2c788ba813f8ed3a2209733c13827917a5797c98471a",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 41100,
+            "route_ns": 14893100
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "367dadde7f95900acfbb2c788ba813f8ed3a2209733c13827917a5797c98471a",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 49500,
+            "route_ns": 15479000
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "367dadde7f95900acfbb2c788ba813f8ed3a2209733c13827917a5797c98471a",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 50200,
+            "route_ns": 14780300
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/large/rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_dru",
+      "rules": 12,
+      "clearance_declarations": 12,
+      "area_or_courtyard_declarations": 2,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 15069,
+          "skipped": 13779,
+          "queries": 1290,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 579100,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 2,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 15069,
+          "skipped": 13779,
+          "queries": 1290,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 557400,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 2,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 1290,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "input.geometry: Unsupported pad Y1.1"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule 'DDR_80OHM_diff_inner' condition \"A.NetClass == '80Ohm-diff_DQS' && A.insideCourtyard('U34')\": unsupported function 'A.insideCourtyard'"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 10
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 2,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 2,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "755a1c5df1c3b7e5c60882bfa85b521cdc406a444eaeeef5ae9b4d8832f03ee8",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 32100,
+            "route_ns": 6397100
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "755a1c5df1c3b7e5c60882bfa85b521cdc406a444eaeeef5ae9b4d8832f03ee8",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 28600,
+            "route_ns": 5951500
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "755a1c5df1c3b7e5c60882bfa85b521cdc406a444eaeeef5ae9b4d8832f03ee8",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 33500,
+            "route_ns": 5956100
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "755a1c5df1c3b7e5c60882bfa85b521cdc406a444eaeeef5ae9b4d8832f03ee8",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 33600,
+            "route_ns": 6083000
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "755a1c5df1c3b7e5c60882bfa85b521cdc406a444eaeeef5ae9b4d8832f03ee8",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 36900,
+            "route_ns": 6005400
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "755a1c5df1c3b7e5c60882bfa85b521cdc406a444eaeeef5ae9b4d8832f03ee8",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 35200,
+            "route_ns": 6033100
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/complex/sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_dru",
+      "rules": 11,
+      "clearance_declarations": 2,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 6906,
+          "skipped": 6318,
+          "queries": 588,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 207300,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 6906,
+          "skipped": 6318,
+          "queries": 588,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 205400,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 588,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "ses.clearance_broken: Specctra SES rounding breaks clearance between 'LED0' and 'LED1' (source 100.0004 um >= 100.0000 um, output 99.9396 um)"
+        ],
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 5
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "1117114bfbfdd1ec95bb0d178527d8941d00a3a5a62409c4824e09ca54d2cefe",
+            "pair_checks": 1043,
+            "queries": 1043,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 127800,
+            "route_ns": 7414800
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "1117114bfbfdd1ec95bb0d178527d8941d00a3a5a62409c4824e09ca54d2cefe",
+            "pair_checks": 1043,
+            "queries": 1043,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 126000,
+            "route_ns": 6901900
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "1117114bfbfdd1ec95bb0d178527d8941d00a3a5a62409c4824e09ca54d2cefe",
+            "pair_checks": 1043,
+            "queries": 1043,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 107800,
+            "route_ns": 6704800
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "1117114bfbfdd1ec95bb0d178527d8941d00a3a5a62409c4824e09ca54d2cefe",
+            "pair_checks": 1043,
+            "queries": 1043,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 117000,
+            "route_ns": 6287900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "1117114bfbfdd1ec95bb0d178527d8941d00a3a5a62409c4824e09ca54d2cefe",
+            "pair_checks": 1043,
+            "queries": 1043,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 116900,
+            "route_ns": 6583300
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "1117114bfbfdd1ec95bb0d178527d8941d00a3a5a62409c4824e09ca54d2cefe",
+            "pair_checks": 1043,
+            "queries": 1043,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 116200,
+            "route_ns": 6661100
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/complex/sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_dru",
+      "rules": 11,
+      "clearance_declarations": 11,
+      "area_or_courtyard_declarations": 1,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 12686,
+          "skipped": 11573,
+          "queries": 1113,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 399000,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 1,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 12686,
+          "skipped": 11573,
+          "queries": 1113,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 388000,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 1,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 1113,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "preflight.stack: b155cbb2-6e0a-431b-82f9-9381c1cf9720: Unknown copper layer"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "diagnostics": [
+          "engine: rule 'PCIe_85Ohm_outer_FPGA' condition \"A.NetClass == '85Ohm-diff_PCIe' && A.insideCourtyard('U3002')\": unsupported function 'A.insideCourtyard'"
+        ],
+        "net_indices": {
+          "a": 0,
+          "b": 10
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 1,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 1,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "8d73a3e4aa41975c0a6074183a6ab469d07b4fa9b95cbe86c588a532bf09467d",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 49600,
+            "route_ns": 21399500
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "8d73a3e4aa41975c0a6074183a6ab469d07b4fa9b95cbe86c588a532bf09467d",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 56100,
+            "route_ns": 20614100
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "8d73a3e4aa41975c0a6074183a6ab469d07b4fa9b95cbe86c588a532bf09467d",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 57700,
+            "route_ns": 21054200
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "8d73a3e4aa41975c0a6074183a6ab469d07b4fa9b95cbe86c588a532bf09467d",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 42900,
+            "route_ns": 20036000
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "8d73a3e4aa41975c0a6074183a6ab469d07b4fa9b95cbe86c588a532bf09467d",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 58700,
+            "route_ns": 20028200
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "8d73a3e4aa41975c0a6074183a6ab469d07b4fa9b95cbe86c588a532bf09467d",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 50900,
+            "route_ns": 22114400
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/hard_regions/arr_polarfire_u12_bga200_n/arr_polarfire_u12_bga200_n.kicad_dru",
+      "rules": 8,
+      "clearance_declarations": 8,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 532,
+          "skipped": 454,
+          "queries": 78,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 28100,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 532,
+          "skipped": 454,
+          "queries": 78,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 20900,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 78,
+      "native": {
+        "mode": "native",
+        "status": "timeout",
+        "guard_s": 55,
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 2
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "25d00fee29724ea735b9f34202903aa174198235e3df1dad09440e98f52d6817",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30700,
+            "route_ns": 5713400
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "25d00fee29724ea735b9f34202903aa174198235e3df1dad09440e98f52d6817",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 31500,
+            "route_ns": 5293900
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "25d00fee29724ea735b9f34202903aa174198235e3df1dad09440e98f52d6817",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 29800,
+            "route_ns": 7548800
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "25d00fee29724ea735b9f34202903aa174198235e3df1dad09440e98f52d6817",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30900,
+            "route_ns": 5959900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "25d00fee29724ea735b9f34202903aa174198235e3df1dad09440e98f52d6817",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30800,
+            "route_ns": 5343000
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "25d00fee29724ea735b9f34202903aa174198235e3df1dad09440e98f52d6817",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30100,
+            "route_ns": 5289000
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/hard_regions/arr_polarfire_u16_bga80/arr_polarfire_u16_bga80.kicad_dru",
+      "rules": 8,
+      "clearance_declarations": 8,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 406,
+          "skipped": 339,
+          "queries": 67,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 24900,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 406,
+          "skipped": 339,
+          "queries": 67,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 8700,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 67,
+      "native": {
+        "mode": "native",
+        "status": "timeout",
+        "guard_s": 55,
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "4947d9f3e0c1522d84b41440945b4495be046e50696be423c33ac3b49c050127",
+            "pair_checks": 196,
+            "queries": 196,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 25900,
+            "route_ns": 5310400
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "4947d9f3e0c1522d84b41440945b4495be046e50696be423c33ac3b49c050127",
+            "pair_checks": 196,
+            "queries": 196,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 18700,
+            "route_ns": 4857500
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "4947d9f3e0c1522d84b41440945b4495be046e50696be423c33ac3b49c050127",
+            "pair_checks": 196,
+            "queries": 196,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 22800,
+            "route_ns": 4739300
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "4947d9f3e0c1522d84b41440945b4495be046e50696be423c33ac3b49c050127",
+            "pair_checks": 196,
+            "queries": 196,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 23000,
+            "route_ns": 4884900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "4947d9f3e0c1522d84b41440945b4495be046e50696be423c33ac3b49c050127",
+            "pair_checks": 196,
+            "queries": 196,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 22200,
+            "route_ns": 4929700
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 450,
+            "ses_sha256": "4947d9f3e0c1522d84b41440945b4495be046e50696be423c33ac3b49c050127",
+            "pair_checks": 196,
+            "queries": 196,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 23400,
+            "route_ns": 4979000
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/hard_regions/arr_polarfire_u1_bga484_nw/arr_polarfire_u1_bga484_nw.kicad_dru",
+      "rules": 8,
+      "clearance_declarations": 8,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 410,
+          "skipped": 361,
+          "queries": 49,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 19300,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 410,
+          "skipped": 361,
+          "queries": 49,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 6200,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 49,
+      "native": {
+        "mode": "native",
+        "status": "timeout",
+        "guard_s": 55,
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 3
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "d22e3648b2013058fd371f5bdde894f7db5a8c582e5b7323fde54dfc9d008315",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 22800,
+            "route_ns": 6077000
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "d22e3648b2013058fd371f5bdde894f7db5a8c582e5b7323fde54dfc9d008315",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30800,
+            "route_ns": 5939000
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "d22e3648b2013058fd371f5bdde894f7db5a8c582e5b7323fde54dfc9d008315",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 23300,
+            "route_ns": 5291100
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "d22e3648b2013058fd371f5bdde894f7db5a8c582e5b7323fde54dfc9d008315",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 33900,
+            "route_ns": 6123400
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "d22e3648b2013058fd371f5bdde894f7db5a8c582e5b7323fde54dfc9d008315",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 31900,
+            "route_ns": 6085100
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "d22e3648b2013058fd371f5bdde894f7db5a8c582e5b7323fde54dfc9d008315",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 18400,
+            "route_ns": 4920700
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/hard_regions/fp_polarfire_j1_hirose/fp_polarfire_j1_hirose.kicad_dru",
+      "rules": 8,
+      "clearance_declarations": 8,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 712,
+          "skipped": 590,
+          "queries": 122,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 37600,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 712,
+          "skipped": 590,
+          "queries": 122,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 15700,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 122,
+      "native": {
+        "mode": "native",
+        "status": "timeout",
+        "guard_s": 55,
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 7
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "a0b76b4d11da915bc2d9a6aefa5dc74cfeadee274122a9046bf80d379e18a914",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 25200,
+            "route_ns": 6084600
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "a0b76b4d11da915bc2d9a6aefa5dc74cfeadee274122a9046bf80d379e18a914",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 36300,
+            "route_ns": 7206000
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "a0b76b4d11da915bc2d9a6aefa5dc74cfeadee274122a9046bf80d379e18a914",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 29400,
+            "route_ns": 7871900
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "a0b76b4d11da915bc2d9a6aefa5dc74cfeadee274122a9046bf80d379e18a914",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 32700,
+            "route_ns": 6012500
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "a0b76b4d11da915bc2d9a6aefa5dc74cfeadee274122a9046bf80d379e18a914",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 31200,
+            "route_ns": 6403500
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "a0b76b4d11da915bc2d9a6aefa5dc74cfeadee274122a9046bf80d379e18a914",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30400,
+            "route_ns": 6115100
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/large/polarfire-som/polarfire-som.kicad_dru",
+      "rules": 8,
+      "clearance_declarations": 8,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 11271,
+          "skipped": 10426,
+          "queries": 845,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 319100,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 11271,
+          "skipped": 10426,
+          "queries": 845,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 321600,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 845,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "input.geometry: Unsupported pad U17.15"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 7
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "c730ff3bc08b3efe7592be25151e78bae98b2552146acc21cad12c2b9af14bc9",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 35400,
+            "route_ns": 6502000
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "c730ff3bc08b3efe7592be25151e78bae98b2552146acc21cad12c2b9af14bc9",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 37200,
+            "route_ns": 5932800
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "c730ff3bc08b3efe7592be25151e78bae98b2552146acc21cad12c2b9af14bc9",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 34300,
+            "route_ns": 5756200
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "c730ff3bc08b3efe7592be25151e78bae98b2552146acc21cad12c2b9af14bc9",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 31300,
+            "route_ns": 6828600
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "c730ff3bc08b3efe7592be25151e78bae98b2552146acc21cad12c2b9af14bc9",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 30800,
+            "route_ns": 5723100
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "c730ff3bc08b3efe7592be25151e78bae98b2552146acc21cad12c2b9af14bc9",
+            "pair_checks": 275,
+            "queries": 275,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 31800,
+            "route_ns": 5759200
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/complex/thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_dru",
+      "rules": 6,
+      "clearance_declarations": 0,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 5303,
+          "skipped": 4722,
+          "queries": 581,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 227200,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 5303,
+          "skipped": 4722,
+          "queries": 581,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 213200,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 581,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "input.geometry: Unsupported pad Y1.1"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cce148abf02ee1eae6e3f9145c1d89aa3113214b87acf2fc87e6abaec7651334",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 6359800
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cce148abf02ee1eae6e3f9145c1d89aa3113214b87acf2fc87e6abaec7651334",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 7786500
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cce148abf02ee1eae6e3f9145c1d89aa3113214b87acf2fc87e6abaec7651334",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 5335500
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cce148abf02ee1eae6e3f9145c1d89aa3113214b87acf2fc87e6abaec7651334",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 5583100
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cce148abf02ee1eae6e3f9145c1d89aa3113214b87acf2fc87e6abaec7651334",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 5427800
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cce148abf02ee1eae6e3f9145c1d89aa3113214b87acf2fc87e6abaec7651334",
+            "pair_checks": 275,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 5452900
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/large/jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_dru",
+      "rules": 5,
+      "clearance_declarations": 1,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 20533,
+          "skipped": 18940,
+          "queries": 1593,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 1593,
+          "area_tests": 0,
+          "query_ns": 715500,
+          "static_rules": 0,
+          "dynamic_rules": 1,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 20533,
+          "skipped": 18940,
+          "queries": 1593,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 1593,
+          "area_tests": 0,
+          "query_ns": 696500,
+          "static_rules": 0,
+          "dynamic_rules": 1,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 1593,
+      "native": {
+        "mode": "slice",
+        "status": "timeout",
+        "guard_s": 42,
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 9
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "44d1ff464985ac93395d08f300d8d0abe8b0f24612fc9f18461b61194426871f",
+            "pair_checks": 1373,
+            "queries": 1373,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 1373,
+            "area_tests": 0,
+            "query_ns": 370900,
+            "route_ns": 32673300
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "44d1ff464985ac93395d08f300d8d0abe8b0f24612fc9f18461b61194426871f",
+            "pair_checks": 1373,
+            "queries": 1373,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 1373,
+            "area_tests": 0,
+            "query_ns": 372200,
+            "route_ns": 30665700
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "44d1ff464985ac93395d08f300d8d0abe8b0f24612fc9f18461b61194426871f",
+            "pair_checks": 1373,
+            "queries": 1373,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 1373,
+            "area_tests": 0,
+            "query_ns": 370000,
+            "route_ns": 31034500
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "44d1ff464985ac93395d08f300d8d0abe8b0f24612fc9f18461b61194426871f",
+            "pair_checks": 1373,
+            "queries": 1373,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 1373,
+            "area_tests": 0,
+            "query_ns": 364500,
+            "route_ns": 32086800
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "44d1ff464985ac93395d08f300d8d0abe8b0f24612fc9f18461b61194426871f",
+            "pair_checks": 1373,
+            "queries": 1373,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 1373,
+            "area_tests": 0,
+            "query_ns": 369500,
+            "route_ns": 31030600
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "44d1ff464985ac93395d08f300d8d0abe8b0f24612fc9f18461b61194426871f",
+            "pair_checks": 1373,
+            "queries": 1373,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 1373,
+            "area_tests": 0,
+            "query_ns": 388600,
+            "route_ns": 31897600
+          }
+        ]
+      }
+    },
+    {
+      "input": "examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_dru",
+      "rules": 2,
+      "clearance_declarations": 1,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 0,
+          "skipped": 0,
+          "queries": 0,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 0,
+          "static_rules": 0,
+          "dynamic_rules": 1,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 0,
+          "skipped": 0,
+          "queries": 0,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 0,
+          "static_rules": 0,
+          "dynamic_rules": 1,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 0,
+      "native": {
+        "mode": "native",
+        "status": "complete",
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 10,
+            "connections": 10,
+            "expansions": 1640716,
+            "ses_sha256": "32663be579576e18019f77a2ef2123a88ce7255b03bcd3953f5b8e3c9d7e416a",
+            "pair_checks": 15552087,
+            "queries": 11903609,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 11903609,
+            "area_tests": 0,
+            "query_ns": 1145339300,
+            "route_ns": 6636167800
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 10,
+            "connections": 10,
+            "expansions": 1640716,
+            "ses_sha256": "32663be579576e18019f77a2ef2123a88ce7255b03bcd3953f5b8e3c9d7e416a",
+            "pair_checks": 15552087,
+            "queries": 11903609,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 11903609,
+            "area_tests": 0,
+            "query_ns": 1571283400,
+            "route_ns": 6457746100
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 10,
+            "connections": 10,
+            "expansions": 1640716,
+            "ses_sha256": "32663be579576e18019f77a2ef2123a88ce7255b03bcd3953f5b8e3c9d7e416a",
+            "pair_checks": 15552087,
+            "queries": 11903609,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 11903609,
+            "area_tests": 0,
+            "query_ns": 1558076300,
+            "route_ns": 6400492500
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 10,
+            "connections": 10,
+            "expansions": 1640716,
+            "ses_sha256": "32663be579576e18019f77a2ef2123a88ce7255b03bcd3953f5b8e3c9d7e416a",
+            "pair_checks": 15552087,
+            "queries": 11903609,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 11903609,
+            "area_tests": 0,
+            "query_ns": 1402334600,
+            "route_ns": 7866783900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 10,
+            "connections": 10,
+            "expansions": 1640716,
+            "ses_sha256": "32663be579576e18019f77a2ef2123a88ce7255b03bcd3953f5b8e3c9d7e416a",
+            "pair_checks": 15552087,
+            "queries": 11903609,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 11903609,
+            "area_tests": 0,
+            "query_ns": 1795145500,
+            "route_ns": 7414724500
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 10,
+            "connections": 10,
+            "expansions": 1640716,
+            "ses_sha256": "32663be579576e18019f77a2ef2123a88ce7255b03bcd3953f5b8e3c9d7e416a",
+            "pair_checks": 15552087,
+            "queries": 11903609,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 11903609,
+            "area_tests": 0,
+            "query_ns": 1786661600,
+            "route_ns": 6779451600
+          }
+        ]
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 1,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 670,
+            "ses_sha256": "3649efafa3ceb6b40e7cc9d38f652d127342aff26f359040229cda5522b0a4e0",
+            "pair_checks": 790,
+            "queries": 790,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 790,
+            "area_tests": 0,
+            "query_ns": 97600,
+            "route_ns": 7028400
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 670,
+            "ses_sha256": "3649efafa3ceb6b40e7cc9d38f652d127342aff26f359040229cda5522b0a4e0",
+            "pair_checks": 790,
+            "queries": 790,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 790,
+            "area_tests": 0,
+            "query_ns": 106800,
+            "route_ns": 6617700
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 670,
+            "ses_sha256": "3649efafa3ceb6b40e7cc9d38f652d127342aff26f359040229cda5522b0a4e0",
+            "pair_checks": 790,
+            "queries": 790,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 790,
+            "area_tests": 0,
+            "query_ns": 91400,
+            "route_ns": 6440900
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 670,
+            "ses_sha256": "3649efafa3ceb6b40e7cc9d38f652d127342aff26f359040229cda5522b0a4e0",
+            "pair_checks": 790,
+            "queries": 790,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 790,
+            "area_tests": 0,
+            "query_ns": 97800,
+            "route_ns": 6052500
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 670,
+            "ses_sha256": "3649efafa3ceb6b40e7cc9d38f652d127342aff26f359040229cda5522b0a4e0",
+            "pair_checks": 790,
+            "queries": 790,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 790,
+            "area_tests": 0,
+            "query_ns": 100300,
+            "route_ns": 5909800
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 670,
+            "ses_sha256": "3649efafa3ceb6b40e7cc9d38f652d127342aff26f359040229cda5522b0a4e0",
+            "pair_checks": 790,
+            "queries": 790,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 790,
+            "area_tests": 0,
+            "query_ns": 96400,
+            "route_ns": 6413800
+          }
+        ]
+      }
+    },
+    {
+      "input": "rules/complex_hierarchy-rules.kicad_dru",
+      "rules": 2,
+      "clearance_declarations": 1,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 365,
+          "skipped": 316,
+          "queries": 49,
+          "table_lookups": 0,
+          "static_tests": 49,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 19700,
+          "static_rules": 1,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 365,
+          "skipped": 316,
+          "queries": 49,
+          "table_lookups": 49,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 11900,
+          "static_rules": 1,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 49,
+      "native": {
+        "mode": "native",
+        "status": "complete",
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 72,
+            "precompute_tests": 72,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 112,
+            "connections": 112,
+            "expansions": 348967,
+            "ses_sha256": "ea9192127bfb7007d28e11e6acc19b084a500647d597086c54bcd2a7d6f62162",
+            "pair_checks": 25921231,
+            "queries": 75017,
+            "table_lookups": 0,
+            "static_tests": 75017,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 10317900,
+            "route_ns": 1576575200
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 112,
+            "connections": 112,
+            "expansions": 348967,
+            "ses_sha256": "ea9192127bfb7007d28e11e6acc19b084a500647d597086c54bcd2a7d6f62162",
+            "pair_checks": 25921231,
+            "queries": 75017,
+            "table_lookups": 0,
+            "static_tests": 75017,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 9847600,
+            "route_ns": 1539931500
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 112,
+            "connections": 112,
+            "expansions": 348967,
+            "ses_sha256": "ea9192127bfb7007d28e11e6acc19b084a500647d597086c54bcd2a7d6f62162",
+            "pair_checks": 25921231,
+            "queries": 75017,
+            "table_lookups": 0,
+            "static_tests": 75017,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 8431900,
+            "route_ns": 2093939100
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 112,
+            "connections": 112,
+            "expansions": 348967,
+            "ses_sha256": "ea9192127bfb7007d28e11e6acc19b084a500647d597086c54bcd2a7d6f62162",
+            "pair_checks": 25921231,
+            "queries": 75017,
+            "table_lookups": 75017,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 68126100,
+            "route_ns": 3080130900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 112,
+            "connections": 112,
+            "expansions": 348967,
+            "ses_sha256": "ea9192127bfb7007d28e11e6acc19b084a500647d597086c54bcd2a7d6f62162",
+            "pair_checks": 25921231,
+            "queries": 75017,
+            "table_lookups": 75017,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 6353500,
+            "route_ns": 1839152300
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 112,
+            "connections": 112,
+            "expansions": 348967,
+            "ses_sha256": "ea9192127bfb7007d28e11e6acc19b084a500647d597086c54bcd2a7d6f62162",
+            "pair_checks": 25921231,
+            "queries": 75017,
+            "table_lookups": 75017,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 8305000,
+            "route_ns": 1685143200
+          }
+        ]
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 2
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 72,
+            "precompute_tests": 72,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "2882e2a5677b66e51de1554d9319c96d93a704f31b5ceda83fdc906bbce448b9",
+            "pair_checks": 1282,
+            "queries": 1282,
+            "table_lookups": 0,
+            "static_tests": 1282,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 195500,
+            "route_ns": 8353900
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "2882e2a5677b66e51de1554d9319c96d93a704f31b5ceda83fdc906bbce448b9",
+            "pair_checks": 1282,
+            "queries": 1282,
+            "table_lookups": 0,
+            "static_tests": 1282,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 188700,
+            "route_ns": 7833600
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "2882e2a5677b66e51de1554d9319c96d93a704f31b5ceda83fdc906bbce448b9",
+            "pair_checks": 1282,
+            "queries": 1282,
+            "table_lookups": 0,
+            "static_tests": 1282,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 188500,
+            "route_ns": 8046400
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "2882e2a5677b66e51de1554d9319c96d93a704f31b5ceda83fdc906bbce448b9",
+            "pair_checks": 1282,
+            "queries": 1282,
+            "table_lookups": 1282,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 142400,
+            "route_ns": 7805800
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "2882e2a5677b66e51de1554d9319c96d93a704f31b5ceda83fdc906bbce448b9",
+            "pair_checks": 1282,
+            "queries": 1282,
+            "table_lookups": 1282,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 141100,
+            "route_ns": 7440000
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "2882e2a5677b66e51de1554d9319c96d93a704f31b5ceda83fdc906bbce448b9",
+            "pair_checks": 1282,
+            "queries": 1282,
+            "table_lookups": 1282,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 134700,
+            "route_ns": 7022000
+          }
+        ]
+      }
+    },
+    {
+      "input": "rules/pic_programmer-rules.kicad_dru",
+      "rules": 2,
+      "clearance_declarations": 1,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 370,
+          "skipped": 333,
+          "queries": 37,
+          "table_lookups": 0,
+          "static_tests": 37,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 13700,
+          "static_rules": 1,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 370,
+          "skipped": 333,
+          "queries": 37,
+          "table_lookups": 37,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 4400,
+          "static_rules": 1,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 37,
+      "native": {
+        "mode": "native",
+        "status": "complete",
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 32,
+            "precompute_tests": 32,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 125,
+            "connections": 125,
+            "expansions": 254711,
+            "ses_sha256": "c836de26054e1afe99b19f85ebc07c91062e1cbee4ad1a83ec64858a9655024c",
+            "pair_checks": 44908983,
+            "queries": 5645744,
+            "table_lookups": 0,
+            "static_tests": 5645744,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 580627500,
+            "route_ns": 3040557700
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 125,
+            "connections": 125,
+            "expansions": 254711,
+            "ses_sha256": "c836de26054e1afe99b19f85ebc07c91062e1cbee4ad1a83ec64858a9655024c",
+            "pair_checks": 44908983,
+            "queries": 5645744,
+            "table_lookups": 0,
+            "static_tests": 5645744,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 626964900,
+            "route_ns": 3396886400
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 125,
+            "connections": 125,
+            "expansions": 254711,
+            "ses_sha256": "c836de26054e1afe99b19f85ebc07c91062e1cbee4ad1a83ec64858a9655024c",
+            "pair_checks": 44908983,
+            "queries": 5645744,
+            "table_lookups": 0,
+            "static_tests": 5645744,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 623384400,
+            "route_ns": 3764632000
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 125,
+            "connections": 125,
+            "expansions": 254711,
+            "ses_sha256": "c836de26054e1afe99b19f85ebc07c91062e1cbee4ad1a83ec64858a9655024c",
+            "pair_checks": 44908983,
+            "queries": 5645744,
+            "table_lookups": 5645744,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 364231400,
+            "route_ns": 2736730400
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 125,
+            "connections": 125,
+            "expansions": 254711,
+            "ses_sha256": "c836de26054e1afe99b19f85ebc07c91062e1cbee4ad1a83ec64858a9655024c",
+            "pair_checks": 44908983,
+            "queries": 5645744,
+            "table_lookups": 5645744,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 311588300,
+            "route_ns": 2503757100
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 125,
+            "connections": 125,
+            "expansions": 254711,
+            "ses_sha256": "c836de26054e1afe99b19f85ebc07c91062e1cbee4ad1a83ec64858a9655024c",
+            "pair_checks": 44908983,
+            "queries": 5645744,
+            "table_lookups": 5645744,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 285317700,
+            "route_ns": 2533152600
+          }
+        ]
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 3
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 32,
+            "precompute_tests": 32,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "a01e528976661e30f3bd762e506eae472a2f2e8dd45bf11a883bc78a153edb17",
+            "pair_checks": 1222,
+            "queries": 1222,
+            "table_lookups": 0,
+            "static_tests": 1222,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 156500,
+            "route_ns": 7044400
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "a01e528976661e30f3bd762e506eae472a2f2e8dd45bf11a883bc78a153edb17",
+            "pair_checks": 1222,
+            "queries": 1222,
+            "table_lookups": 0,
+            "static_tests": 1222,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 155100,
+            "route_ns": 6230300
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "a01e528976661e30f3bd762e506eae472a2f2e8dd45bf11a883bc78a153edb17",
+            "pair_checks": 1222,
+            "queries": 1222,
+            "table_lookups": 0,
+            "static_tests": 1222,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 151000,
+            "route_ns": 5954700
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "a01e528976661e30f3bd762e506eae472a2f2e8dd45bf11a883bc78a153edb17",
+            "pair_checks": 1222,
+            "queries": 1222,
+            "table_lookups": 1222,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 108200,
+            "route_ns": 6280100
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "a01e528976661e30f3bd762e506eae472a2f2e8dd45bf11a883bc78a153edb17",
+            "pair_checks": 1222,
+            "queries": 1222,
+            "table_lookups": 1222,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 106700,
+            "route_ns": 6181100
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 946,
+            "ses_sha256": "a01e528976661e30f3bd762e506eae472a2f2e8dd45bf11a883bc78a153edb17",
+            "pair_checks": 1222,
+            "queries": 1222,
+            "table_lookups": 1222,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 103900,
+            "route_ns": 6291900
+          }
+        ]
+      }
+    },
+    {
+      "input": "tests/fixtures/cross_format/kicad/hr_crossfmt_4l.kicad_dru",
+      "rules": 2,
+      "clearance_declarations": 1,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 3,
+          "skipped": 3,
+          "queries": 0,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 0,
+          "static_rules": 1,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 3,
+          "skipped": 3,
+          "queries": 0,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 0,
+          "static_rules": 1,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 0,
+      "native": {
+        "mode": "native",
+        "status": "complete",
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 36,
+            "precompute_tests": 36,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 5,
+            "connections": 5,
+            "expansions": 52733,
+            "ses_sha256": "9899df041321bc16a5862b868fc00863dbc8a4426003291c1160d6a33aa99040",
+            "pair_checks": 614371,
+            "queries": 611847,
+            "table_lookups": 0,
+            "static_tests": 611847,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 91461400,
+            "route_ns": 398502500
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 5,
+            "connections": 5,
+            "expansions": 52733,
+            "ses_sha256": "9899df041321bc16a5862b868fc00863dbc8a4426003291c1160d6a33aa99040",
+            "pair_checks": 614371,
+            "queries": 611847,
+            "table_lookups": 0,
+            "static_tests": 611847,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 75154700,
+            "route_ns": 250484500
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 5,
+            "connections": 5,
+            "expansions": 52733,
+            "ses_sha256": "9899df041321bc16a5862b868fc00863dbc8a4426003291c1160d6a33aa99040",
+            "pair_checks": 614371,
+            "queries": 611847,
+            "table_lookups": 0,
+            "static_tests": 611847,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 92133200,
+            "route_ns": 345872800
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 5,
+            "connections": 5,
+            "expansions": 52733,
+            "ses_sha256": "9899df041321bc16a5862b868fc00863dbc8a4426003291c1160d6a33aa99040",
+            "pair_checks": 614371,
+            "queries": 611847,
+            "table_lookups": 611847,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 92399900,
+            "route_ns": 334020500
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 5,
+            "connections": 5,
+            "expansions": 52733,
+            "ses_sha256": "9899df041321bc16a5862b868fc00863dbc8a4426003291c1160d6a33aa99040",
+            "pair_checks": 614371,
+            "queries": 611847,
+            "table_lookups": 611847,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 47843500,
+            "route_ns": 169418100
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 5,
+            "connections": 5,
+            "expansions": 52733,
+            "ses_sha256": "9899df041321bc16a5862b868fc00863dbc8a4426003291c1160d6a33aa99040",
+            "pair_checks": 614371,
+            "queries": 611847,
+            "table_lookups": 611847,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 53445800,
+            "route_ns": 165936900
+          }
+        ]
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 1,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 36,
+            "precompute_tests": 36,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 559,
+            "ses_sha256": "87a8b8f3749ac982f2fe1011f3eb2a2c3268f43acfcd0630f30c4aac5944477b",
+            "pair_checks": 682,
+            "queries": 682,
+            "table_lookups": 0,
+            "static_tests": 682,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 56600,
+            "route_ns": 6045100
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 559,
+            "ses_sha256": "87a8b8f3749ac982f2fe1011f3eb2a2c3268f43acfcd0630f30c4aac5944477b",
+            "pair_checks": 682,
+            "queries": 682,
+            "table_lookups": 0,
+            "static_tests": 682,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 56700,
+            "route_ns": 5649800
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 559,
+            "ses_sha256": "87a8b8f3749ac982f2fe1011f3eb2a2c3268f43acfcd0630f30c4aac5944477b",
+            "pair_checks": 682,
+            "queries": 682,
+            "table_lookups": 0,
+            "static_tests": 682,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 56900,
+            "route_ns": 5731600
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 559,
+            "ses_sha256": "87a8b8f3749ac982f2fe1011f3eb2a2c3268f43acfcd0630f30c4aac5944477b",
+            "pair_checks": 682,
+            "queries": 682,
+            "table_lookups": 682,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 52800,
+            "route_ns": 5529900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 559,
+            "ses_sha256": "87a8b8f3749ac982f2fe1011f3eb2a2c3268f43acfcd0630f30c4aac5944477b",
+            "pair_checks": 682,
+            "queries": 682,
+            "table_lookups": 682,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 46200,
+            "route_ns": 5442900
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 559,
+            "ses_sha256": "87a8b8f3749ac982f2fe1011f3eb2a2c3268f43acfcd0630f30c4aac5944477b",
+            "pair_checks": 682,
+            "queries": 682,
+            "table_lookups": 682,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 53200,
+            "route_ns": 5765600
+          }
+        ]
+      }
+    },
+    {
+      "input": "bench/corpus/complex/latentred-switch-engine/switch-engine.kicad_dru",
+      "rules": 1,
+      "clearance_declarations": 0,
+      "area_or_courtyard_declarations": 0,
+      "segment_replay": [
+        {
+          "enabled": 0,
+          "segments": 5740,
+          "skipped": 5326,
+          "queries": 414,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 103700,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        },
+        {
+          "enabled": 1,
+          "segments": 5740,
+          "skipped": 5326,
+          "queries": 414,
+          "table_lookups": 0,
+          "static_tests": 0,
+          "dynamic_tests": 0,
+          "area_tests": 0,
+          "query_ns": 100700,
+          "static_rules": 0,
+          "dynamic_rules": 0,
+          "area_rules": 0,
+          "engine_errors": 0,
+          "warnings": 0
+        }
+      ],
+      "matched_replay_results": 414,
+      "native": {
+        "mode": "slice",
+        "status": "refused",
+        "diagnostics": [
+          "preflight.stack: 283942ef-45c1-4c35-8fc3-0ebb5c639ef3: Unknown copper layer"
+        ],
+        "compiled": [],
+        "ses_bytes_and_expansions_equal": null,
+        "runs": []
+      },
+      "probe": {
+        "mode": "probe",
+        "status": "complete",
+        "net_indices": {
+          "a": 0,
+          "b": 1
+        },
+        "compiled": [
+          {
+            "enabled": 0,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          },
+          {
+            "enabled": 1,
+            "static_rules": 0,
+            "dynamic_rules": 0,
+            "area_rules": 0,
+            "cells": 0,
+            "precompute_tests": 0,
+            "errors": 0,
+            "warnings": 0
+          }
+        ],
+        "ses_bytes_and_expansions_equal": true,
+        "runs": [
+          {
+            "enabled": 0,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cb08cfef26d7e84ebaeb30ab1ecc4409f4aec4ce51d4dda303c6eee20f707a03",
+            "pair_checks": 277,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 6844400
+          },
+          {
+            "enabled": 0,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cb08cfef26d7e84ebaeb30ab1ecc4409f4aec4ce51d4dda303c6eee20f707a03",
+            "pair_checks": 277,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 6435100
+          },
+          {
+            "enabled": 0,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cb08cfef26d7e84ebaeb30ab1ecc4409f4aec4ce51d4dda303c6eee20f707a03",
+            "pair_checks": 277,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 6084800
+          },
+          {
+            "enabled": 1,
+            "threads": 1,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cb08cfef26d7e84ebaeb30ab1ecc4409f4aec4ce51d4dda303c6eee20f707a03",
+            "pair_checks": 277,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 5967900
+          },
+          {
+            "enabled": 1,
+            "threads": 4,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cb08cfef26d7e84ebaeb30ab1ecc4409f4aec4ce51d4dda303c6eee20f707a03",
+            "pair_checks": 277,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 6478000
+          },
+          {
+            "enabled": 1,
+            "threads": 16,
+            "routed": 2,
+            "connections": 2,
+            "expansions": 563,
+            "ses_sha256": "cb08cfef26d7e84ebaeb30ab1ecc4409f4aec4ce51d4dda303c6eee20f707a03",
+            "pair_checks": 277,
+            "queries": 0,
+            "table_lookups": 0,
+            "static_tests": 0,
+            "dynamic_tests": 0,
+            "area_tests": 0,
+            "query_ns": 0,
+            "route_ns": 6314400
+          }
+        ]
+      }
+    }
+  ]
+}

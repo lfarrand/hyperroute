@@ -3,7 +3,6 @@
 #include "kr/cross_format.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -29,6 +28,7 @@
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
+#include "native_copper_writer_internal.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -114,10 +114,9 @@ std::optional<double> parse_power_string_w(std::string_view raw, bool allow_bare
     const std::string num_str = s.substr(0, pos);
     const std::string unit = trim_ascii(std::string_view(s).substr(pos));
     double scale = 1.0;
-    if (unit == "W" || unit == "w") scale = 1.0;
+    if (unit == "W" || unit == "w" || (unit.empty() && allow_bare_watts)) scale = 1.0;
     else if (unit == "mW" || unit == "mw") scale = 1e-3;
     else if (unit == "uW" || unit == "uw" || unit == "\xC2\xB5W") scale = 1e-6;
-    else if (unit.empty() && allow_bare_watts) scale = 1.0;
     else return std::nullopt;
     double val = 0.0;
     const auto res = std::from_chars(num_str.data(), num_str.data() + num_str.size(), val, std::chars_format::general);
@@ -2297,7 +2296,8 @@ FreeAngleFixture make_free_angle_format_fixture(double clearance_margin_um) {
         // Place a radially inward neighbor on the concave side at the midpoint of the middle chord
         // so arc chording (which bows inward) directly impacts the exact clearance.
         const int n_chords = arc_chord_count(def.radius, sw, kArcChordErrorUm, 2);
-        const double chord_mid_frac = (static_cast<double>(n_chords / 2) + 0.5) / static_cast<double>(n_chords);
+        const int middle_chord = n_chords / 2;
+        const double chord_mid_frac = (middle_chord + 0.5) / n_chords;
         const double a_probe = a0 + sw * chord_mid_frac;
         const Vec2 u{std::cos(a_probe), std::sin(a_probe)};
         const double r_near = def.radius - center_sep;
@@ -2727,400 +2727,11 @@ FormatGeometryReport check_free_angle_gerber(const FreeAngleFixture& fixture, in
     return rep;
 }
 
+namespace native_copper {
 
-namespace {
-
-// The writers accept only explicitly identified, little-endian layouts. Keep
-// the source immutable until the independent readers have checked the result.
-void native_require(bool ok, const char* reason = "native.unsupported_record") {
-    if (!ok) throw std::invalid_argument(reason);
-}
-
-std::uint32_t get32(std::string_view bytes, std::size_t offset) {
-    native_require(offset <= bytes.size() && bytes.size() - offset >= 4);
-    std::uint32_t value = 0;
-    for (unsigned i = 0; i < 4; ++i)
-        value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[offset + i])) << (8 * i);
-    return value;
-}
-
-void put32(std::string& bytes, std::size_t offset, std::size_t value) {
-    native_require(value <= UINT32_MAX && offset <= bytes.size() && bytes.size() - offset >= 4);
-    for (unsigned i = 0; i < 4; ++i) bytes[offset + i] = static_cast<char>((value >> (8 * i)) & 255);
-}
-
-void append_le(std::string& out, std::uint64_t value, unsigned count = 4) {
-    for (unsigned i = 0; i < count; ++i) out.push_back(static_cast<char>((value >> (8 * i)) & 255));
-}
-
-std::int64_t native_units(double value, double unit, double limit) {
-    const double n = std::round(value / unit);
-    native_require(std::isfinite(n) && std::abs(n) <= limit && std::abs(n * unit - value) <= 1e-8,
-                   "native.precision_loss");
-    return static_cast<std::int64_t>(n);
-}
-
-struct NativeSegment {
-    int layer;
-    double width;
-    Vec2 start, end;
-    bool arc = false;
-    Vec2 center{};
-    double radius = 0;
-    bool clockwise = false;
-};
-
-template <class Segment, class Via>
-void visit_native(const Board& board, const RouteResult& route, Segment segment, Via via) {
-    for (std::size_t i = 0; i < route.nets.size(); ++i) {
-        const auto& net = route.nets[i];
-        auto emit = [&](const NativeSegment& s) {
-            native_require(s.layer >= 0 && static_cast<std::size_t>(s.layer) < board.layers.size() && s.width > 0 &&
-                               norm(s.start - s.end) > 1e-8,
-                           "native.invalid_track");
-            segment(i, s);
-        };
-        for (const auto& w : net.wires) {
-            native_require(w.pts.size() >= 2, "native.invalid_track");
-            for (std::size_t k = 1; k < w.pts.size(); ++k) emit({w.layer, w.width, w.pts[k - 1], w.pts[k]});
-        }
-        for (const auto& a : net.arcs) {
-            NativeSegment s{a.layer, a.width, a.start, a.end, true};
-            double sweep;
-            native_require(solve_arc_circle(a.start, a.mid, a.end, s.center, s.radius, sweep), "native.invalid_arc");
-            s.clockwise = cross(a.mid - a.start, a.end - a.start) < 0;
-            emit(s);
-        }
-        for (const auto& v : net.vias) {
-            native_require(v.padstack >= 0 && static_cast<std::size_t>(v.padstack) < board.vias.size(),
-                           "native.invalid_via");
-            via(i, v, board.vias[v.padstack]);
-        }
-    }
-}
-
-// The ALGR directory points into the payload by relative offset. Extend the
-// directory and prepend new list heads. No original object or link is edited.
-std::string append_allegro(std::string_view bytes, const AllegroInput& in, const RouteResult& route) {
-    const auto& rec = in.records;
-    const std::size_t dir = get32(bytes, 48), count = get32(bytes, 52);
-    const std::size_t data = get32(bytes, 56), size = get32(bytes, 60);
-    native_require(!rec.big_endian && rec.revision_magic == 0x00140e00 && get32(bytes, 12) <= kAllegroDesignYDown &&
-                       get32(bytes, 40) == kAllegroHeaderBytes && dir == kAllegroHeaderBytes + get32(bytes, 44) &&
-                       dir + 16 * count == data && data + size == bytes.size() && get32(bytes, 108) == 0,
-                   "native.unsupported_section");
-    using Type = AllegroRecordType;
-    static const std::map<Type, unsigned> sizes{
-        {Type::ArcSeg, 64},         {Type::Cline, 16},         {Type::ClineSeg, 48}, {Type::CompInst, 40},
-        {Type::CompDef, 20},        {Type::LayerPly, 32},      {Type::Net, 24},      {Type::Padstack, 44},
-        {Type::PadstackLayer, 116}, {Type::Shape, 32},         {Type::ShapeVoid, 8}, {Type::PinInst, 36},
-        {Type::ViaInst, 36},        {Type::ConstraintSet, 52}, {Type::Property, 12}};
-    std::uint32_t last = 0;
-    std::size_t offset = 0;
-    for (std::size_t i = dir; i < data; i += 16) {
-        last = std::max(last, get32(bytes, i));
-        const auto tag = get32(bytes, i + 4);
-        const auto type = static_cast<Type>(tag & 0xffff);
-        unsigned allowed = 0;
-        if (type == Type::Cline || type == Type::ClineSeg || type == Type::ViaInst || type == Type::Net ||
-            type == Type::PinInst || type == Type::Shape)
-            allowed = kAllegroFlagFixed;
-        if (type == Type::CompInst) allowed = kAllegroFlagFixed | kAllegroFlagMirrored | kAllegroFlagUnfitted;
-        if (type == Type::ArcSeg) allowed = kAllegroFlagFixed | kAllegroFlagClockwise;
-        if (type == Type::LayerPly) allowed = kAllegroFlagInvertedPlane;
-        native_require(sizes.contains(type) && ((tag >> 16) & ~allowed) == 0 && get32(bytes, i + 8) == offset);
-        std::size_t length = sizes.at(type);
-        if (type == Type::PadstackLayer || type == Type::Shape || type == Type::ShapeVoid)
-            length += std::size_t{16} * get32(bytes, data + offset + length - 4);
-        native_require(length == get32(bytes, i + 12));
-        offset += length;
-    }
-    native_require(offset == size, "native.unsupported_section");
-    std::map<std::string, std::uint32_t> nets, vias;
-    for (const auto& n : rec.nets) native_require(nets.emplace(n.name, n.object_id).second);
-    for (const auto& v : rec.padstacks)
-        if (v.is_via) native_require(vias.emplace(v.name, v.object_id).second);
-    std::string directory, payload;
-    auto object = [&](Type type, unsigned flags = 0) {
-        native_require(last < UINT32_MAX && size + payload.size() <= UINT32_MAX);
-        append_le(directory, ++last);
-        append_le(directory, static_cast<unsigned>(type), 2);
-        append_le(directory, flags, 2);
-        append_le(directory, size + payload.size());
-        append_le(directory, sizes.at(type));
-        return last;
-    };
-    auto length = [&](double v) { append_le(payload, native_units(v, rec.dbu_to_um, 9e15), 8); };
-    auto point = [&](Vec2 p) {
-        length(p.x - rec.origin_um.x);
-        length((rec.y_down ? -p.y : p.y) - rec.origin_um.y);
-    };
-    auto cline = get32(bytes, 92), via = get32(bytes, 96);
-    visit_native(
-        in.board, route,
-        [&](std::size_t i, const NativeSegment& s) {
-            const auto id = object(s.arc ? Type::ArcSeg : Type::ClineSeg,
-                                   s.arc && (rec.y_down != s.clockwise) ? unsigned(kAllegroFlagClockwise) : 0u);
-            append_le(payload, 0);
-            append_le(payload, s.layer);
-            length(s.width);
-            point(s.start);
-            point(s.end);
-            if (s.arc) point(s.center);
-            const auto previous = cline;
-            cline = object(Type::Cline);
-            append_le(payload, previous);
-            append_le(payload, nets.at(in.board.nets[i].name));
-            append_le(payload, id);
-            append_le(payload, 0);
-        },
-        [&](std::size_t i, const RoutedVia& v, const ViaPadstack& vp) {
-            const auto id = object(Type::ViaInst);
-            append_le(payload, via);
-            via = id;
-            append_le(payload, nets.at(in.board.nets[i].name));
-            append_le(payload, vias.at(vp.name));
-            point(v.pos);
-            append_le(payload, vp.top);
-            append_le(payload, vp.bot);
-        });
-    std::string out(bytes.substr(0, data));
-    out += directory;
-    out.append(bytes.substr(data));
-    out += payload;
-    put32(out, 52, count + directory.size() / 16);
-    put32(out, 56, data + directory.size());
-    put32(out, 60, size + payload.size());
-    put32(out, 92, cline);
-    put32(out, 96, via);
-    put32(out, 104, out.size());
-    return out;
-}
-
-// Compact MS-CFB v3 layout: root mini-stream, MiniFAT, directory, FAT.
-// Require complete ownership of every sector. An unreachable directory entry,
-// an aliased chain or opaque storage metadata must not disappear on repacking.
-constexpr std::uint32_t cfb_end = 0xfffffffeu;
-constexpr std::uint32_t cfb_free = 0xffffffffu;
-
-void check_compact_cfb(std::string_view b, const AltiumCfbArchive& a) {
-    constexpr auto unsupported = "native.unsupported_section";
-    const std::size_t mini = get32(b, 60), dir = get32(b, 48), fat = get32(b, 76);
-    native_require(a.major_version == 3 && a.mini_sector_size == 64 && get32(b, 56) == 4096 && get32(b, 44) == 1 &&
-                       get32(b, 64) == 1 && get32(b, 68) == cfb_end && get32(b, 72) == 0 &&
-                       b.substr(80, 432) == std::string(432, '\xff') && mini > 0 && dir == mini + 1 && fat > dir &&
-                       fat < 128 && b.size() == 512 * (fat + 2),
-                   unsupported);
-    const auto table = (fat + 1) * 512;
-    for (std::size_t i = 0; i < 128; ++i) {
-        const auto expected = i > fat                                        ? cfb_free
-                              : i == fat                                     ? 0xfffffffdu
-                              : (i + 1 == mini || i == mini || i + 1 == fat) ? cfb_end
-                                                                             : static_cast<std::uint32_t>(i + 1);
-        native_require(get32(b, table + i * 4) == expected, unsupported);
-    }
-    const auto root = (dir + 1) * 512;
-    const std::size_t used = get32(b, root + 120);
-    native_require(get32(b, root + 116) == 0 && (used + 511) / 512 == mini && used % 64 == 0 && used <= 8192,
-                   unsupported);
-    std::set<std::uint32_t> claimed;
-    std::size_t entries = 0;
-    for (auto at = root; at < table; at += 128) {
-        const auto type = b[at + 66];
-        if (!type) {
-            native_require(b.substr(at, 128) == std::string(128, '\0'), unsupported);
-            continue;
-        }
-        ++entries;
-        native_require((type == 1 || type == 2 || (at == root && type == 5)) &&
-                           b.substr(at + 80, 36) == std::string(36, '\0') && get32(b, at + 124) == 0,
-                       unsupported);
-        if (type != 2) continue;
-        auto id = get32(b, at + 116);
-        const auto length = get32(b, at + 120);
-        native_require(length < 4096, unsupported);
-        for (unsigned j = 0; j < length; j += 64) {
-            native_require(id < used / 64 && claimed.insert(id).second, unsupported);
-            id = get32(b, (mini + 1) * 512 + id * 4);
-        }
-        native_require(id == cfb_end, unsupported);
-    }
-    native_require(entries == a.entries.size() + 1 && claimed.size() == used / 64, unsupported);
-    static const std::set<std::string> sections{"Board6",
-                                                "Nets6",
-                                                "Components6",
-                                                "Classes6",
-                                                "Rules6",
-                                                "Pads6",
-                                                "Regions6",
-                                                "Polygons6",
-                                                "Tracks6",
-                                                "Vias6",
-                                                "Arcs6",
-                                                "FileVersionInfo",
-                                                "UniqueIDPrimitiveInformation"};
-    std::set<std::string> paths;
-    for (const auto& e : a.entries) {
-        native_require(paths.insert(e.path).second, unsupported);
-        if (e.path == "FileHeader" && !e.is_storage) continue;
-        const auto slash = e.path.find('/');
-        const auto name = e.path.substr(0, slash);
-        native_require(sections.contains(name) && a.streams.contains(name + "/Data") &&
-                           (e.is_storage ? slash == std::string::npos
-                                         : e.path == name + "/Data" || (e.path == name + "/Header" && e.size == 4)),
-                       unsupported);
-    }
-}
-
-// CFB siblings sort first by UTF-16 length and then by upper-case name.
-// Split at the median and colour only the deepest non-root level red.
-std::string pack_compact_cfb(std::string_view header, const std::map<std::string, std::string>& streams) {
-    std::string directory, mini, links(512, '\xff'), fat(512, '\xff');
-    std::map<std::string, std::vector<std::string>> children;
-    std::map<std::string, std::size_t> ids;
-    auto entry = [&](const std::string& path, char type, std::size_t start, std::size_t length) {
-        auto name = path.substr(path.rfind('/') + 1);
-        const auto at = directory.size();
-        ids[path] = at / 128;
-        directory.resize(at + 128);
-        for (std::size_t i = 0; i < name.size(); ++i) directory[at + i * 2] = name[i];
-        directory[at + 64] = static_cast<char>(2 * (name.size() + 1));
-        directory[at + 66] = type;
-        directory[at + 67] = 1;
-        directory.replace(at + 68, 12, 12, '\xff');
-        put32(directory, at + 116, start);
-        put32(directory, at + 120, length);
-    };
-    const std::string root = "Root Entry";
-    entry(root, 5, 0, 0);
-    for (const auto& [path, content] : streams) {
-        const auto slash = path.find('/');
-        const auto parent = slash == std::string::npos ? root : path.substr(0, slash);
-        if (!ids.contains(parent)) {
-            entry(parent, 1, 0, 0);
-            children[root].push_back(parent);
-        }
-        children[parent].push_back(path);
-        const auto first = mini.size() / 64;
-        const auto count = (content.size() + 63) / 64;
-        native_require(content.size() < 4096 && first + count <= 128, "native.capacity");
-        entry(path, 2, count ? first : cfb_end, content.size());
-        for (std::size_t i = 0; i < count; ++i) put32(links, (first + i) * 4, i + 1 == count ? cfb_end : first + i + 1);
-        mini += content;
-        mini.resize((first + count) * 64);
-    }
-    for (auto& [parent, names] : children) {
-        std::sort(names.begin(), names.end(), [](const auto& x, const auto& y) {
-            return x.size() != y.size() ? x.size() < y.size() : to_upper_ascii(x) < to_upper_ascii(y);
-        });
-        auto build = [&](auto&& self, std::size_t lo, std::size_t hi, int depth) -> std::size_t {
-            if (lo == hi) return cfb_free;
-            const auto mid = (lo + hi) / 2;
-            const auto id = ids.at(names[mid]);
-            if (depth && depth + 1 == static_cast<int>(std::bit_width(names.size()))) directory[id * 128 + 67] = 0;
-            put32(directory, id * 128 + 68, self(self, lo, mid, depth + 1));
-            put32(directory, id * 128 + 72, self(self, mid + 1, hi, depth + 1));
-            return id;
-        };
-        put32(directory, ids.at(parent) * 128 + 76, build(build, 0, names.size(), 0));
-    }
-    put32(directory, 120, mini.size());
-    mini.resize((mini.size() + 511) / 512 * 512);
-    directory.resize((directory.size() + 511) / 512 * 512);
-    const auto m = mini.size() / 512, d = m + 1, f = d + directory.size() / 512;
-    for (std::size_t i = 0; i < f; ++i) put32(fat, i * 4, i + 1 == m || i == m || i + 1 == f ? cfb_end : i + 1);
-    put32(fat, f * 4, 0xfffffffdu);
-    std::string out(header.substr(0, 512));
-    put32(out, 48, d);
-    put32(out, 60, m);
-    put32(out, 76, f);
-    return out + mini + links + directory + fat;
-}
-
-std::string append_altium(std::string_view bytes, const BoardInput& in, const RouteResult& route) {
-    auto archive = read_altium_cfb(bytes);
-    check_compact_cfb(bytes, archive);
-    auto& streams = archive.streams;
-    const auto& rec = std::get<AltiumBoard>(in.records);
-    native_require(rec.file_header == "PCB 6.0 Binary File" && rec.file_version == "6.21",
-                   "native.unsupported_section");
-    std::map<std::string, std::size_t> nets;
-    for (std::size_t i = 0; i < rec.nets.size(); ++i)
-        native_require(i <= INT16_MAX && nets.emplace(rec.nets[i].name, i).second);
-    auto layer = [&](int index) {
-        const auto& name = rec.copper_layers.at(index);
-        if (name == "TopLayer") return 1;
-        if (name == "BottomLayer") return 32;
-        for (int j = 2; j <= 31; ++j)
-            if (name == "MidLayer" + std::to_string(j - 1)) return j;
-        throw std::invalid_argument("native.unsupported_layer");
-    };
-    for (const auto& [kind, size] : std::map<std::string, unsigned>{{"Tracks6", 33}, {"Arcs6", 45}, {"Vias6", 31}}) {
-        const auto data = streams.find(kind + "/Data");
-        if (data == streams.end()) continue;
-        native_require(streams.contains(kind + "/Header"));
-        for (std::size_t at = 0; at < data->second.size(); at += size + 5)
-            native_require(get32(data->second, at + 1) == size &&
-                           (get32(data->second, at + 6) & 0xffffu & ~0x24u) == 0);
-    }
-    auto record = [&](std::size_t i, const std::string& kind, int type, int size, int plane) -> std::string& {
-        auto& header = streams[kind + "/Header"];
-        if (header.empty()) header.resize(4);
-        put32(header, 0, get32(header, 0) + 1);
-        auto& out = streams[kind + "/Data"];
-        append_le(out, type, 1);
-        append_le(out, size);
-        append_le(out, plane, 1);
-        append_le(out, 4, 2); // unlocked
-        append_le(out, nets.at(in.board.nets[i].name), 2);
-        append_le(out, 0, 2);
-        append_le(out, 0xffff, 2); // no component
-        append_le(out, 0xffff, 2); // no polygon
-        append_le(out, 0, 2);
-        return out;
-    };
-    auto length = [](std::string& out, double value) { append_le(out, native_units(value, 0.00254, INT32_MAX)); };
-    auto point = [&](std::string& out, Vec2 p) {
-        length(out, p.x + rec.origin_um.x);
-        length(out, p.y + rec.origin_um.y);
-    };
-    visit_native(
-        in.board, route,
-        [&](std::size_t i, const NativeSegment& s) {
-            if (s.arc) {
-                auto& out = record(i, "Arcs6", 1, 45, layer(s.layer));
-                point(out, s.center);
-                length(out, s.radius);
-                auto angle = [&](Vec2 p) {
-                    const auto d = p - s.center;
-                    double degrees = std::atan2(d.y, d.x) * 180 / kFreeAnglePi;
-                    if (degrees < 0) degrees += 360;
-                    append_le(out, std::bit_cast<std::uint64_t>(degrees), 8);
-                };
-                angle(s.clockwise ? s.end : s.start);
-                angle(s.clockwise ? s.start : s.end);
-                length(out, s.width);
-            } else {
-                auto& out = record(i, "Tracks6", 4, 33, layer(s.layer));
-                point(out, s.start);
-                point(out, s.end);
-                length(out, s.width);
-            }
-        },
-        [&](std::size_t i, const RoutedVia& v, const ViaPadstack& vp) {
-            auto& out = record(i, "Vias6", 3, 31, 74);
-            point(out, v.pos);
-            length(out, vp.diameter);
-            length(out, vp.drill);
-            append_le(out, layer(vp.top), 1);
-            append_le(out, layer(vp.bot), 1);
-        });
-    if (std::all_of(route.nets.begin(), route.nets.end(),
-                    [](const NetRoute& n) { return n.wires.empty() && n.arcs.empty() && n.vias.empty(); }))
-        return std::string(bytes);
-    auto out = pack_compact_cfb(bytes, streams);
-    native_require(read_altium_cfb(out).streams == streams, "native.readback_mismatch");
-    return out;
+bool solve_circle(Vec2 start, Vec2 mid, Vec2 end, Vec2& center, double& radius) {
+    double sweep;
+    return solve_arc_circle(start, mid, end, center, radius, sweep);
 }
 
 // Both readers sort projected copper. Consume one matching object per
@@ -3179,13 +2790,14 @@ void check_native_result(const Board& before, const Board& after, const RouteRes
     for (std::size_t i = 0; i < decoded.nets.size(); ++i) {
         if (decoded.nets[i].wires.empty() && decoded.nets[i].vias.empty()) continue;
         native_require(before.nets[i].name == after.nets[i].name, mismatch);
-        native_require(check_copper_connected(before, decoded, static_cast<int>(i)), "native.disconnected");
+        native_require(check_copper_connected(before, decoded, static_cast<int>(i), true), "native.disconnected");
     }
 }
 
-}  // namespace
+}  // namespace native_copper
 
 std::string write_native_copper(std::string_view source, const Board& board, const RouteResult& route) {
+    using namespace native_copper;
     constexpr auto stale = "native.source_mismatch";
     native_require(board.input && board.input->source.sha256 == input_sha256(source) &&
                        board.input->supplements.empty() && board.nets.size() == route.nets.size(),
@@ -3246,6 +2858,43 @@ std::string write_native_copper(std::string_view source, const Board& board, con
         if (std::string_view(e.what()).starts_with("native.")) throw;
         throw std::invalid_argument(std::string("native.unsupported_input: ") + e.what());
     }
+}
+
+void write_native_copper_file(const std::filesystem::path& destination, std::string_view source,
+                              const Board& board, const RouteResult& route) {
+    namespace fs = std::filesystem;
+    const auto image = write_native_copper(source, board, route);
+    // Claim a fresh staging directory next to the destination. A hard link
+    // publishes the complete, closed file in one operation without replacing
+    // an existing path (including a dangling symlink).
+    struct Staging {
+        fs::path directory;
+        fs::path file;
+        ~Staging() {
+            std::error_code ec;
+            fs::remove(file, ec);
+            fs::remove(directory, ec);
+        }
+    };
+    constexpr auto io = "native.output_io";
+    for (unsigned attempt = 0; attempt < 64; ++attempt) {
+        const auto dir = destination.parent_path() / (".kr-copper-" + std::to_string(attempt));
+        std::error_code ec;
+        if (!fs::create_directory(dir, ec)) {
+            native_copper::native_require(!ec || ec == std::errc::file_exists, io);
+            continue;
+        }
+        const Staging staged{dir, dir / "image"};
+        std::ofstream stream(staged.file, std::ios::binary);
+        stream.write(image.data(), static_cast<std::streamsize>(image.size()));
+        stream.close();
+        native_copper::native_require(stream.good(), io);
+        fs::create_hard_link(staged.file, destination, ec);
+        native_copper::native_require(ec != std::errc::file_exists, "native.output_exists");
+        native_copper::native_require(!ec, io);
+        return;
+    }
+    throw std::invalid_argument(io);
 }
 
 }  // namespace kr

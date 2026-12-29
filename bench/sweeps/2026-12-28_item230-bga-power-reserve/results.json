@@ -1,0 +1,2319 @@
+{
+  "meta": {
+    "item": 230,
+    "commit": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+    "fixture_commit": "3b61438070fe6c5cc81ada2a7f8f567ffc5fbd47",
+    "host": "ub-1",
+    "load": "in use",
+    "compiler": "GCC 15.2.0",
+    "build": "Release -O3 -Werror -ffp-contract=off",
+    "page_mode": "ordinary",
+    "kicad_cli": "10.0.9",
+    "pcbnew": "10.0.9-10.0.9~ubuntu26.04.1",
+    "keep_pours": true,
+    "refill_zones": true,
+    "skip_pour_nets": true,
+    "settings": "Project rules. Stock CLI off. Link wrapper sets RouterOptions::bga_power_reserve true for on. Threads specified per arm.",
+    "sha256": {
+      "off": "16b58b225d01711a20e9c548993b24a0322724559cd2c91a4031803d32180795",
+      "on": "cf850cea0b7b7303c8a0baf1545ea523bcc99032422442284a6a3c22a2a78441"
+    },
+    "date": "2026-12-29",
+    "comparison": "Each arm ran at 1 and 4 threads. Refill and score each imported session independently. Compare new errors with the stripped, refilled board by signature and multiplicity.",
+    "fixtures": [
+      {
+        "pitch_mm": 0.8,
+        "extra_nets": 0,
+        "threads": [
+          1,
+          4,
+          16
+        ],
+        "workers": [
+          1,
+          4,
+          13
+        ],
+        "routed": 16,
+        "expansions": 1152,
+        "escaped_signals": 12,
+        "ground_vias": 4,
+        "session_sha256": "7d15f44792b8c16c1fe3a627669d9bf7d3972ed6d5222801227db0f368544187"
+      },
+      {
+        "pitch_mm": 0.8,
+        "extra_nets": 3,
+        "threads": [
+          1,
+          4,
+          16
+        ],
+        "workers": [
+          1,
+          4,
+          16
+        ],
+        "routed": 19,
+        "expansions": 1185,
+        "escaped_signals": 12,
+        "ground_vias": 4,
+        "session_sha256": "1236323b240462096fa79e9baad36a89bb96041b825d6586588ae444d955abc9"
+      }
+    ]
+  },
+  "summary": {
+    "complete": 29,
+    "waiting": [],
+    "net_gain": 0,
+    "losses": [],
+    "off_identical": 29,
+    "on_identical": 29,
+    "unchanged": 29,
+    "clean_gain": 0,
+    "keep_off": true,
+    "pc_records_complete": false,
+    "zero_new_drc": false,
+    "per_arm": {
+      "routed": 6081,
+      "open": 987,
+      "vias": 3344,
+      "errors": 990,
+      "new_errors": 12,
+      "baseline_errors": 978,
+      "planes": 18,
+      "eligible": 0
+    },
+    "errors_added_by_option": 0,
+    "drc_failures": [
+      "interf_u",
+      "flat_hierarchy"
+    ]
+  },
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "suite": "demo",
+      "board_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "dsn_sha256": "82f16281432255e4170eb5805b38600e74c76118fce1b403d4742446735ecfde",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 1,
+      "eligible": 0,
+      "connections": 14,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 14939,
+          "router_routed": 14,
+          "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 14939,
+          "router_routed": 14,
+          "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 14939,
+          "router_routed": 14,
+          "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 14939,
+          "router_routed": 14,
+          "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 14,
+          "open": 0,
+          "via_count": 0,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "interf_u",
+      "suite": "demo",
+      "board_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "dsn_sha256": "0077198abc5f5f0392972db7da57ea0451714d398b7e1d3b368caf0fdcedbcd8",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 1,
+      "eligible": 0,
+      "connections": 164,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 26901305,
+          "router_routed": 159,
+          "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 26901305,
+          "router_routed": 159,
+          "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 26901305,
+          "router_routed": 159,
+          "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 26901305,
+          "router_routed": 159,
+          "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 146,
+          "open": 18,
+          "via_count": 79,
+          "errors": 7,
+          "new_errors": 7,
+          "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ],
+          "added_signatures": [
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|39aeeaae-2eed-4d6c-be23-9f0865fef6ed",
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|d00cae95-5031-45a5-b976-a291328b8c3b",
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|8cb7e285-44ee-4851-b93e-8c5f42dc4a84",
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|b217f877-fa75-459e-9692-c3fc8dfab4a7",
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|387e8928-4a73-4b3a-ae74-249440996e94",
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|7cc25ef2-8581-477e-8ad4-e0906ba743c8",
+            "starved_thermal|00000000-0000-0000-0000-00004cdec22b|bf1fb912-e805-44cb-8b2a-5e6fb08b80e6"
+          ],
+          "affected_pads": [
+            "PTH pad 1 [GND] of JP1",
+            "PTH pad 10 [GND] of U2",
+            "PTH pad 15 [GND] of JP1",
+            "PTH pad 18 [GND] of P1",
+            "PTH pad C4 [GND] of U9",
+            "PTH pad G2 [GND] of U9",
+            "PTH pad K11 [GND] of U9"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demo",
+      "board_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "dsn_sha256": "997162d275294047c167206bef08323af710df6c01e946090ad0b0e0708c42c1",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 1,
+      "eligible": 0,
+      "connections": 86,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 2306792,
+          "router_routed": 86,
+          "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 2306792,
+          "router_routed": 86,
+          "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 2306792,
+          "router_routed": 86,
+          "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 2306792,
+          "router_routed": 86,
+          "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 84,
+          "open": 2,
+          "via_count": 2,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "StickHub",
+      "suite": "demo",
+      "board_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "dsn_sha256": "a842f2392c39598901aad098e5d834d6161ceb96d0c40f426b8ebcc38ea53d9b",
+      "pour_nets": [
+        "GND",
+        "+5V",
+        "+1V8"
+      ],
+      "planes": 5,
+      "eligible": 0,
+      "connections": 128,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 933487,
+          "router_routed": 105,
+          "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 933487,
+          "router_routed": 105,
+          "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 933487,
+          "router_routed": 105,
+          "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 933487,
+          "router_routed": 105,
+          "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 100,
+          "open": 28,
+          "via_count": 36,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND",
+        "--skip-net",
+        "+5V",
+        "--skip-net",
+        "+1V8"
+      ]
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demo",
+      "board_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "dsn_sha256": "281cb04d4c54dae64c55b68ad655791ddec695c6f801a4947bf4a8f8130227ba",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 2,
+      "eligible": 0,
+      "connections": 136,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 2198751,
+          "router_routed": 136,
+          "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 2198751,
+          "router_routed": 136,
+          "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 2198751,
+          "router_routed": 136,
+          "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 2198751,
+          "router_routed": 136,
+          "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 132,
+          "open": 4,
+          "via_count": 31,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demo",
+      "board_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "dsn_sha256": "86270436c14a1b2b18f5f7133ee98da64f108e9396f0100abb1c22c272ba26fe",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 1,
+      "eligible": 0,
+      "connections": 87,
+      "baseline_errors": 1,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 620312,
+          "router_routed": 87,
+          "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 620312,
+          "router_routed": 87,
+          "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 620312,
+          "router_routed": 87,
+          "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 620312,
+          "router_routed": 87,
+          "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 87,
+          "open": 0,
+          "via_count": 0,
+          "errors": 1,
+          "new_errors": 0,
+          "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demo",
+      "board_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "dsn_sha256": "1c422d45eb9437723032d5f202c8b2a7b6da6b31eec1e49b067f146c9d7ccdd4",
+      "pour_nets": [
+        "GND",
+        "+3.3V"
+      ],
+      "planes": 3,
+      "eligible": 0,
+      "connections": 478,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 144451753,
+          "router_routed": 333,
+          "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 144451753,
+          "router_routed": 333,
+          "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 144451753,
+          "router_routed": 333,
+          "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 144451753,
+          "router_routed": 333,
+          "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 453,
+          "open": 25,
+          "via_count": 446,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND",
+        "--skip-net",
+        "+3.3V"
+      ]
+    },
+    {
+      "board": "video",
+      "suite": "demo",
+      "board_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "dsn_sha256": "6b2ddc44dd645aff01d9abe7cd899744f8fc164a397a7ee92a3c734ec06c987e",
+      "pour_nets": [
+        "GND",
+        "+5V"
+      ],
+      "planes": 2,
+      "eligible": 0,
+      "connections": 1345,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 786314647,
+          "router_routed": 1077,
+          "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 786314647,
+          "router_routed": 1077,
+          "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 786314647,
+          "router_routed": 1077,
+          "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 786314647,
+          "router_routed": 1077,
+          "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 1204,
+          "open": 141,
+          "via_count": 1069,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND",
+        "--skip-net",
+        "+5V"
+      ]
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt",
+      "board_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "dsn_sha256": "aae513bdd63ac40f7e4c4e8d37de5999c5c13701f0b62cbef2ca05205f4e916d",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 4,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 3252,
+          "router_routed": 4,
+          "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 3252,
+          "router_routed": 4,
+          "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 3252,
+          "router_routed": 4,
+          "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 3252,
+          "router_routed": 4,
+          "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 4,
+          "open": 0,
+          "via_count": 0,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt",
+      "board_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "dsn_sha256": "8128417bf40eb53961a78a54414bf7c9608443a12cfa60b5eb01ebcaf7cc9c6b",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 46,
+      "baseline_errors": 1,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 882569,
+          "router_routed": 45,
+          "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 882569,
+          "router_routed": 45,
+          "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 882569,
+          "router_routed": 45,
+          "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 882569,
+          "router_routed": 45,
+          "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 45,
+          "open": 1,
+          "via_count": 14,
+          "errors": 1,
+          "new_errors": 0,
+          "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_sha256": "ba2c2ffaf2b95c21f3dc1204d434ce387bea706ba0aa9244209eac8b13a90429",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 139,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 115,
+          "open": 24,
+          "via_count": 124,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "board_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "dsn_sha256": "35bf4f520af1df8d8e4b7d83867bbff5985008249423504dbb8622174dc4bbc8",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 139,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 127439869,
+          "router_routed": 118,
+          "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 127439869,
+          "router_routed": 118,
+          "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 127439869,
+          "router_routed": 118,
+          "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 127439869,
+          "router_routed": 118,
+          "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 118,
+          "open": 21,
+          "via_count": 115,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_sha256": "a5759d5e0fcd01b32efa97d826fcbdd7ca7030c9e0f04a45c8d119e62be4ade5",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 139,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 155665937,
+          "router_routed": 115,
+          "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 115,
+          "open": 24,
+          "via_count": 124,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "board_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "dsn_sha256": "f89b66d7061126110789aeb84b5470288c7556781671161814e6207e1c96f2c0",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 139,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 117590150,
+          "router_routed": 118,
+          "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 117590150,
+          "router_routed": 118,
+          "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 117590150,
+          "router_routed": 118,
+          "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 117590150,
+          "router_routed": 118,
+          "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 118,
+          "open": 21,
+          "via_count": 103,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ]
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt",
+      "board_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "dsn_sha256": "356014dfc5ab0709eb146d591fb8611b27d596676a1e4c27f5edf1c3a6c84a58",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 1,
+      "eligible": 0,
+      "connections": 87,
+      "baseline_errors": 2,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 3379758,
+          "router_routed": 87,
+          "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 3379758,
+          "router_routed": 87,
+          "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 3379758,
+          "router_routed": 87,
+          "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 3379758,
+          "router_routed": 87,
+          "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 85,
+          "open": 2,
+          "via_count": 1,
+          "errors": 7,
+          "new_errors": 5,
+          "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ],
+          "added_signatures": [
+            "starved_thermal|00000000-0000-0000-0000-000048f6319a|cd03d1bc-316f-4583-b1a9-09445fafccc1",
+            "starved_thermal|00000000-0000-0000-0000-000048f6319a|9a6e214d-193b-4689-b277-ff5479083e6e",
+            "starved_thermal|00000000-0000-0000-0000-000048f6319a|81713af3-386e-4c1b-b356-8eac2959f62c",
+            "starved_thermal|00000000-0000-0000-0000-000048f6319a|761a8f71-c5a9-4151-a74a-0f2bda12ab5f",
+            "starved_thermal|00000000-0000-0000-0000-000048f6319a|5607645c-521a-45a3-8295-32996933be5b"
+          ],
+          "affected_pads": [
+            "PTH pad 10 [GND] of U2",
+            "PTH pad 13 [GND] of U2",
+            "PTH pad 19 [GND] of P2",
+            "PTH pad 5 [GND] of U5",
+            "PTH pad 8 [GND] of P2"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "board_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "dsn_sha256": "e3da8b1cfb8f9a8640709b188f0a214a1d805d39eec7d8f953440659368211ee",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 811,
+      "baseline_errors": 74,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 233218779,
+          "router_routed": 807,
+          "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 233218779,
+          "router_routed": 807,
+          "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 233218779,
+          "router_routed": 807,
+          "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 233218779,
+          "router_routed": 807,
+          "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 739,
+          "open": 72,
+          "via_count": 266,
+          "errors": 74,
+          "new_errors": 0,
+          "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "board_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "dsn_sha256": "a215eeb356a69bd69809bcb5a80e21d2d85aba2d1e96c3a08db3503bfb1f8d10",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "focus": {
+        "ref": "U3",
+        "pads": 529,
+        "ground": 87
+      },
+      "connections": 544,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 2046280318,
+          "router_routed": 336,
+          "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 2046280318,
+          "router_routed": 336,
+          "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 2046280318,
+          "router_routed": 336,
+          "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 2046280318,
+          "router_routed": 336,
+          "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 336,
+          "open": 208,
+          "via_count": 173,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ],
+          "gnd_pads_in_open_items": [
+            "AB5",
+            "AB7",
+            "V17",
+            "Y14",
+            "Y16",
+            "Y18"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt",
+      "board_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "dsn_sha256": "ad0c6c2573e3da36a0d84b5051ed4bb1cb70c6fcfdb03c5097c1e35f3cd65c5e",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 54,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 1547820,
+          "router_routed": 54,
+          "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 1547820,
+          "router_routed": 54,
+          "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 1547820,
+          "router_routed": 54,
+          "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 1547820,
+          "router_routed": 54,
+          "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 54,
+          "open": 0,
+          "via_count": 17,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "board_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "dsn_sha256": "68224f5586306304bcbb2df1ba3870873ed8400248aeb3a938bda3b17c10bf73",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "focus": {
+        "ref": "U4",
+        "pads": 96,
+        "ground": 20
+      },
+      "connections": 735,
+      "baseline_errors": 205,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 220780953,
+          "router_routed": 547,
+          "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 220780953,
+          "router_routed": 547,
+          "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 220780953,
+          "router_routed": 547,
+          "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 220780953,
+          "router_routed": 547,
+          "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 542,
+          "open": 193,
+          "via_count": 124,
+          "errors": 205,
+          "new_errors": 0,
+          "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ],
+          "gnd_pads_in_open_items": [
+            "J2"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "board_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "dsn_sha256": "769a12d863a175127a6a7e375e2d7fbb95e3ad13036b6c554d7b092b8d330cd0",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 4,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 1511886,
+          "router_routed": 4,
+          "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 1511886,
+          "router_routed": 4,
+          "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 1511886,
+          "router_routed": 4,
+          "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 1511886,
+          "router_routed": 4,
+          "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 4,
+          "open": 0,
+          "via_count": 3,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt",
+      "board_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "dsn_sha256": "f09f0cd04fa26de9d6c2e224134e5613430ea0233ea47c4e45985c725f6a2edc",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 1,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 4,
+          "router_routed": 1,
+          "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 4,
+          "router_routed": 1,
+          "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 4,
+          "router_routed": 1,
+          "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 4,
+          "router_routed": 1,
+          "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 1,
+          "open": 0,
+          "via_count": 0,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt",
+      "board_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "dsn_sha256": "84cde724c063e6dc3960447e9d190e1996b133048026f9d6df7ee138196b7db0",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 3,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 38,
+          "router_routed": 3,
+          "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 2,
+          "exit": 0,
+          "expansions": 38,
+          "router_routed": 3,
+          "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 38,
+          "router_routed": 3,
+          "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 2,
+          "exit": 0,
+          "expansions": 38,
+          "router_routed": 3,
+          "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 3,
+          "open": 0,
+          "via_count": 0,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt",
+      "board_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "dsn_sha256": "1bb099dec1a8e4afaadc7d879511fd83c33ea10d1776eed52a77721aa54fed60",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 0,
+      "baseline_errors": 0,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 0,
+          "router_routed": 0,
+          "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 0,
+          "router_routed": 0,
+          "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 0,
+          "router_routed": 0,
+          "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 0,
+          "router_routed": 0,
+          "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 0,
+          "open": 0,
+          "via_count": 0,
+          "errors": 0,
+          "new_errors": 0,
+          "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "board_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "dsn_sha256": "1e4f1e53037ffc64dac7c9413b853c379c0dc69413f5a246d1170807f7ee4cf7",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 227,
+      "baseline_errors": 104,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 98788999,
+          "router_routed": 193,
+          "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 98788999,
+          "router_routed": 193,
+          "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 98788999,
+          "router_routed": 193,
+          "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 98788999,
+          "router_routed": 193,
+          "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 179,
+          "open": 48,
+          "via_count": 79,
+          "errors": 104,
+          "new_errors": 0,
+          "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt",
+      "board_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "dsn_sha256": "f3f0d8de575cf17f3efdaf62e79d203457440f0835b25c4d856f07564441b766",
+      "pour_nets": [
+        "GND"
+      ],
+      "planes": 1,
+      "eligible": 0,
+      "connections": 48,
+      "baseline_errors": 36,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 724077,
+          "router_routed": 44,
+          "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 724077,
+          "router_routed": 44,
+          "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 724077,
+          "router_routed": 44,
+          "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 724077,
+          "router_routed": 44,
+          "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 45,
+          "open": 3,
+          "via_count": 5,
+          "errors": 36,
+          "new_errors": 0,
+          "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": [
+        "--skip-net",
+        "GND"
+      ]
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt",
+      "board_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "dsn_sha256": "35181fe3d207b2f03e9e4d4f702f0bc31ca8fec1add5d49345273aa89741b39f",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 201,
+      "baseline_errors": 5,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 9764432,
+          "router_routed": 201,
+          "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 9764432,
+          "router_routed": 201,
+          "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 9764432,
+          "router_routed": 201,
+          "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 9764432,
+          "router_routed": 201,
+          "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 201,
+          "open": 0,
+          "via_count": 96,
+          "errors": 5,
+          "new_errors": 0,
+          "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "board_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "dsn_sha256": "b02994725912987c043029c03e8d41c300e96f4a172b99d7d4620d03482977a6",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 290,
+      "baseline_errors": 48,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 16395620,
+          "router_routed": 311,
+          "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 16395620,
+          "router_routed": 311,
+          "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 0,
+          "expansions": 16395620,
+          "router_routed": 311,
+          "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 0,
+          "expansions": 16395620,
+          "router_routed": 311,
+          "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 290,
+          "open": 0,
+          "via_count": 108,
+          "errors": 48,
+          "new_errors": 0,
+          "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "131f8b9177b486833f3b09dee8e6dd87d0df8901baec241ec5a081ace40bfaf4",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 827,
+      "baseline_errors": 283,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 502891487,
+          "router_routed": 693,
+          "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 502891487,
+          "router_routed": 693,
+          "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 502891487,
+          "router_routed": 693,
+          "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 502891487,
+          "router_routed": 693,
+          "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 689,
+          "open": 138,
+          "via_count": 256,
+          "errors": 283,
+          "new_errors": 0,
+          "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "board_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "dsn_sha256": "95962a93a1673846b2dd59fca9696c064a3cc93d4eedbe64ea48c938228e036e",
+      "pour_nets": [],
+      "planes": 0,
+      "eligible": 0,
+      "connections": 192,
+      "baseline_errors": 219,
+      "runs": {
+        "off1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 7190299,
+          "router_routed": 178,
+          "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+        },
+        "off4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 7190299,
+          "router_routed": 178,
+          "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+        },
+        "on1": {
+          "threads": 1,
+          "workers": 1,
+          "exit": 2,
+          "expansions": 7190299,
+          "router_routed": 178,
+          "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "reserved": 0
+        },
+        "on4": {
+          "threads": 4,
+          "workers": 4,
+          "exit": 2,
+          "expansions": 7190299,
+          "router_routed": 178,
+          "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "reserved": 0
+        }
+      },
+      "refills": [
+        {
+          "routed": 178,
+          "open": 14,
+          "via_count": 73,
+          "errors": 219,
+          "new_errors": 0,
+          "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "refill_runs": [
+            "off1",
+            "off4",
+            "on1",
+            "on4"
+          ]
+        }
+      ],
+      "off_identical": true,
+      "on_identical": true,
+      "same_output": true,
+      "same_expansions": true,
+      "gain": 0,
+      "rule_options": []
+    }
+  ]
+}

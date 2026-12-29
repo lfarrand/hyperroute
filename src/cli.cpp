@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli.hpp"
+#include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
+#include "kr/worker_protocol.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -76,7 +78,7 @@
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/router.hpp"
 #include "kr/router_session_daemon.hpp"
 #include "router_surface.hpp"
@@ -492,6 +494,8 @@ Options:
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --require-complete     save the session and board only if all required pads connect and checks pass
                          (DSN routing only, incompatible with --checkpoint)
+  --estimate             print grid size, peak memory and StudyPC time range without routing
+                         (writes JSON to --report FILE if given)
   --checkpoint           atomically write the best routed session so far to --output after escape
                          and whenever a negotiation/endgame/cleanup pass improves the score;
                          with --plan or --autoroute and --pcb-in/--pcb-out, atomically write the
@@ -2584,6 +2588,21 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         } else {
             o << "null";
         }
+        if (!p.waves.empty()) {
+            // Item 206: one array per negotiation pool dispatch (RouterOptions::profile_nets).
+            o << ", \"wave_columns\": [\"net\", \"searches\", \"expansions\", \"solo_searches\", \"solo_expansions\"]"
+                 ", \"waves\": [";
+            for (std::size_t w = 0; w < p.waves.size(); ++w) {
+                o << (w ? ", [" : "[");
+                for (std::size_t k = 0; k < p.waves[w].size(); ++k) {
+                    const auto& t = p.waves[w][k];
+                    o << (k ? ", " : "") << "[" << t.net << ", " << t.searches << ", " << t.expansions
+                      << ", " << t.solo_searches << ", " << t.solo_expansions << "]";
+                }
+                o << "]";
+            }
+            o << "]";
+        }
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
@@ -3786,6 +3805,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool place_rounds_set = false;
     bool autoroute = false;
     bool require_complete = false;
+    bool estimate_only = false;
     bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
@@ -5070,6 +5090,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             require_complete = true;
             continue;
         }
+        if (a == "--estimate") {
+            estimate_only = true;
+            continue;
+        }
         if (a == "--checkpoint") {
             opt.checkpoint = true;
             continue;
@@ -6158,7 +6182,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     if (require_complete) {
         const bool native_route_paths = input.empty() && !pcb_in.empty() && !pcb_out.empty();
-        if ((!native_route_paths && (input.empty() || output.empty())) || opt.checkpoint || !resume_file.empty() ||
+        if ((!native_route_paths && (input.empty() || output.empty())) || estimate_only || opt.checkpoint || !resume_file.empty() ||
             !swap_was_is_file.empty() || no_verify_against_input || !eco_in_file.empty() ||
             !native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
             !gen_footprint_spec.empty() || !cross_format_report.empty() || !extract_pex_file.empty() ||
@@ -8994,8 +9018,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
 
-    const bool native_pcb_only = input.empty() && !pcb_in.empty() && !pcb_out.empty();
-    if (!native_pcb_only && (input.empty() || output.empty())) {
+    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
+    if (!native_pcb_only && (input.empty() || (!estimate_only && output.empty()))) {
         err << "error: --input and --output are required. See --help.\n";
         return kExitUsage;
     }
@@ -9641,6 +9665,26 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                               via_protection_label(new_via) + ", and profile " + fab_profile->id +
                               (fab_profile->offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
                               (fab_profile->via_protection_confirmed ? "" : " (no dated source confirms this)");
+        }
+    }
+    if (estimate_only) {
+        try {
+            const RouteResourceEstimate est = estimate_route_resources(board, opt);
+            const std::string json = estimate_json(est);
+            if (!report.empty()) {
+                if (!check_no_path_alias(report, "--report", route_protected_inputs, err)) return kExitUsage;
+                std::string werr;
+                if (!write_file_atomic(fs::path(report), json + "\n", &werr)) {
+                    err << "error: " << werr << "\n";
+                    return fail("output.write", report, werr);
+                }
+                if (job) job->artifacts["report"] = report;
+            }
+            out << estimate_text(est);
+            return kExitOk;
+        } catch (const std::exception& e) {
+            err << "error: --estimate: " << e.what() << "\n";
+            return fail("input.invalid", primary_input, e.what());
         }
     }
     std::unique_ptr<detail::CompleteRoute> complete;
@@ -10850,16 +10894,14 @@ fs::path job_path(const std::string& path) {
     return std::u8string(path.begin(), path.end());
 }
 
-int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err) {
-    if (!request.result_path) return run_cli_args(request.args, out, err, nullptr);
-    const auto path = job_path(*request.result_path);
+int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
+    const auto path = request.result_path ? job_path(*request.result_path) : fs::path{};
     // A fresh destination cannot replace a board, a prior result, or the
     // request itself. Check again after the CLI publishes its own outputs.
-    if (fs::exists(path)) {
+    if (request.result_path && fs::exists(path)) {
         err << "error: result_path must name a new file\n";
         return kExitUsage;
     }
-    JobResult result;
     result.request_id = request.request_id;
     result.revision = request.revision;
     using namespace std::chrono;
@@ -10868,6 +10910,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err)
     result.elapsed_ms = duration<double, std::milli>(steady_clock::now() - start).count();
     if (result.exit_code != kExitPartial || result.status != JobStatus::Cancelled)
         result.status = job_status(result.exit_code);
+    if (!request.result_path) return result.exit_code;
     if (fs::exists(path)) {
         err << "error: result_path conflicts with a job output\n";
         return kExitUsage;
@@ -10879,6 +10922,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err)
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    if (!args.empty() && args.front() == "worker") return worker::serve(args, out, err);
     const auto it = std::find_if(args.begin(), args.end(), [](const auto& a) { return a == "--job-file"; });
     if (it == args.end()) return run_cli_args(args, out, err, nullptr);
     if (it != args.begin() || args.size() != 2 || args.back().empty() || args.back().starts_with('-')) {
@@ -10893,8 +10937,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
 
-    // working_dir is process-wide. Only the one-shot CLI changes it, never
-    // the GUI process. Restore it for callers that embed run_cli.
+    JobResult result;
+    return worker::execute(request, out, err, result);
+}
+
+int worker::execute(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
+    // Only the CLI process changes directory. Restore it for the next job.
     std::optional<fs::path> original;
     int code = kExitError;
     try {
@@ -10902,7 +10950,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             original = fs::current_path();
             fs::current_path(job_path(*request.working_dir));
         }
-        code = execute_job(request, out, err);
+        code = execute_job(request, out, err, result);
     } catch (const std::exception& e) {
         err << "error: --job-file: " << e.what() << '\n';
     }

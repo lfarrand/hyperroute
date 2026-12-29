@@ -1134,7 +1134,7 @@ FindingWitness probe_board_location(const KiCadPcb& pcb,
 }
 
 // ---------------------------------------------------------------------------
-// Electrical-intent obligation evaluator (2026-12-20 Cathode extension)
+// Electrical-intent obligation evaluator (item 170 contract extension)
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -2186,7 +2186,7 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         bundle.primary_witness_id = bundle.witnesses.front().witness_id;
     }
 
-    // 7. Electrical-intent contract obligations (2026-12-20 Cathode extension)
+    // 7. Electrical-intent contract obligations (item 170 contract extension)
     auto inputs = opt.electrical_intent;
     inputs.add_solver_results(board_audit);
     bundle.obligations = evaluate_electrical_intent_obligations(pcb, bundle.geometry, inputs);

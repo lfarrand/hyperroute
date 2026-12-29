@@ -11,6 +11,7 @@ add_executable(kr_tests
   test_board_input.cpp
   test_native_board_model.cpp
   test_cross_format.cpp
+  test_native_copper_writer.cpp
   test_native_order.cpp
   test_allegro_reader.cpp
   test_eagle_reader.cpp
@@ -38,12 +39,13 @@ add_executable(kr_tests
   test_schematic_editor.cpp
   test_sync_sch_pcb_workflow.cpp
   test_select_similar.cpp
+  test_circuit_advisor_bridge.cpp
   test_library_mech_audit.cpp
   test_plug_cable_transit.cpp
   test_multi_layout_project.cpp
   test_schematic_lint.cpp
   test_copperhead.cpp
-  test_copperhead_parity.cpp
+  test_layout_checks.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
   test_hole_distances.cpp
@@ -131,6 +133,7 @@ add_executable(kr_tests
   test_ses_import_compat.cpp
   test_cli.cpp
   test_job_spec.cpp
+  test_worker_protocol.cpp
   test_smooth.cpp
   test_route_quality.cpp
   test_route_tidy.cpp
@@ -141,6 +144,7 @@ add_executable(kr_tests
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
+  test_estimate.cpp
   test_profile.cpp
   test_incremental.cpp
   test_astar_heap.cpp
@@ -257,7 +261,7 @@ add_executable(kr_tests
   test_zone_fill_check.cpp
   test_zone_cutouts.cpp
   test_protected_areas.cpp
-  test_workflow_parity.cpp
+  test_board_workflow_checks.cpp
   test_widen_kept.cpp
   test_arc_chord_error.cpp
   test_free_angle_formats.cpp
@@ -313,6 +317,8 @@ target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
+set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute)
 set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")
@@ -400,6 +406,7 @@ if(KR_BUILD_GUI)
     ../src/gui_quick_canvas.cpp
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
+    test_gui_board_search.cpp ../src/gui_board_search.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS)
@@ -419,11 +426,16 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  set_property(SOURCE test_circuit_advisor_bridge.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_ADVISOR_PYTHON=\"${Python3_EXECUTABLE}\"")
   set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
+  add_test(NAME python_worker_client COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_worker_client.py)
+  set_tests_properties(python_worker_client PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 120)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   kr_link_core(kr_verify_fixture)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -431,6 +443,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_live_scene PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 25)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_fit_estimate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fit_estimate.py)
   add_test(NAME python_complex_dru_dsn COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_complex_dru_dsn.py)
   add_test(NAME python_kicad11_differences COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kicad11_differences.py)
   add_test(NAME python_external_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_external_bench.py)
@@ -689,8 +702,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_fab_sliver_190 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_sliver_190.py)
   set_tests_properties(python_fab_sliver_190 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 115: Copperhead parity capabilities on placement, plane, audit, plan, and corpus modules.
-  add_test(NAME python_copperhead_parity_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead_parity_115.py)
-  set_tests_properties(python_copperhead_parity_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_layout_checks_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_checks_115.py)
+  set_tests_properties(python_layout_checks_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 178: eight-demo missing and full placement scorer.
   add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
   add_test(NAME python_net_weight_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_net_weight_sweep.py)
@@ -705,8 +718,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_decoupling_placement_328 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_decoupling_placement_328.py)
   set_tests_properties(python_decoupling_placement_328 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 126: kicad-pcb-workflow parity checks, survey group tables, zone DRC localization, editor lock.
-  add_test(NAME python_workflow_parity_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_workflow_parity_126.py)
-  set_tests_properties(python_workflow_parity_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_board_workflow_checks_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_board_workflow_checks_126.py)
+  set_tests_properties(python_board_workflow_checks_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
   add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
   set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

@@ -4,19 +4,29 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 594.
+- Items in the plan: 634.
 
-- Done: 512.
+- Done: 519.
 
-- Not done: 82.
+- Not done: 115.
 
-- In progress: 63.
+- In progress: 59.
 
-- Open: 18.
+- Open: 55.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**29 December 2026 (Merge Train 26).** Merge Train 26 lands 7 completed items (**123**, **292**, **384**, **490**, **536**, **541**, **547**), bringing the 634-item plan to **519 done** (pre-run `--estimate` calibrated on `27/29` PC boards in `<= 8.598 ms` and `38/38` measured memory peaks inside `100–125%`, all seven item 384 board-reader/DSN faults closed with KiCad 10.0.9, local Blender assembly import verified to `0.000000 mm`, native Altium `.PcbDoc` and Allegro `.brd` atomic copper writers, RF coupon mesh-vs-VNA uncertainty separation, and KouRoute `0.6.0` 48-board KiCad 10.0.9 referee comparison), advances 12 items in `in progress` (**96**, **146**, **206**, **211** Part 1, **230** kept OFF per kill criterion, **249**, **290**, **295** Phases 3 to 5 persistent private-pipe worker, snapshot cache, cancellation and opt-in KiCad worker client, **405**, **418**, **546**, **587** C++ selection inspector bridge), adds 4 research archives and 40 clean-room open items across Phases BV, BW and BX (items **595 to 634**), renames competitor-named modules (`layout_checks`, `board_workflow_checks`, `BusHeaderSpec`) and removes competitor brand labels from core source and tests while keeping `"FYTA_POWER"` and external benchmark adapters intact, hardens the Windows `test_gui_runner.cpp` sharing-lock teardown check, and registers `test_kicad_roundtrip.py` and `test_mutation.py` in `.github/workflows/ci.yml`.
+
+**29 December 2026. Phase BX (Wave 22, items 620 to 634).** The [research notes](docs/research/local-self-learning-ai-2026-12-29/NOTES.md) identify 15 open items for local AI.
+The plan adds a private worker, device checks and an interactive assistant.
+Three tiers cover immediate recall, neural advice for placement and routing, and local model updates.
+The CPU verifier and KiCad 10.0.9 retain authority over proposed board changes.
+The [plan](docs/PLAN.md#620-supervise-one-offline-ai-worker-per-project) changes no executable or existing item status.
+
+**29 December 2026. Backplane deep refresh and cross-EDA competitor gap analysis (Phases BV and BW, items 595 to 619).** Three independent Parallel CLI `ultra` research reviews ([Backplane refresh](docs/research/backplane-2026-12-29/NOTES.md), [Neon cross-EDA review](docs/research/eda-competitor-gaps-neon-2026-12-29/NOTES.md), and [Codex cross-EDA review](docs/research/eda-competitor-gaps-codex-2026-12-29/NOTES.md)) produced 38 provisional proposals audited and deduplicated against items 1 to 594 and Merge Train 26 (`8997b0ba2`) into **25 clean-room open items** across **Phase BV** (Wave 20, items **595 to 597**: Gerber drill-tool plating/span certification fix for a reproduced `726009933` defect, physical nozzle contact area check, and incremental-vs-complete local copper clearance verification) and **Phase BW** (Wave 21, items **598 to 619**: explainable constraint precedence and change-sensitive waivers, unit-checked formula limits, editable tuning patterns across reload, copper void checks, five-layer library identity and update-set checks, offline project resource transfer verification, linked schematic-and-layout block reuse, declarative release jobsets, IPC-2581C/ODB++ export and audit, associative fabrication/assembly drawings, mask-registration/stencil/tombstoning/wave-shadow DFM/DFA, NFP suppression and controlled-depth backdrill schedules, combined BSDL/ICT/flying-probe/fault DFT coverage, parametric via grids/RF fences/planar RF structures, ordered 3D rigid-flex fold clearance, ProSTEP iViP IDX mechanical proposals, board-to-board multi-board assemblies, cross-variant finite stock allocation, supplier placement revision review, harness wire cut lists, offline EasyEDA Pro import, and heterogeneous rotated panels with audited CPL orientation transforms and offline feeder cost snapshots). Existing item statuses (`1` to `594`) stay unchanged until Merge Train 26 closeout.
 
 **28 December 2026 (Merge Train 25).** Merge Train 25 lands 12 completed items (236, 303, 339, 370, 373, 377, 531, 553, 562, 563, 564, 568), bringing the 594-item plan to **512 done** (including native `.kicad_pcb` routing without DSN on all 29/29 boards at `6,766/7,523` vs `6,729/7,523` DSN with `--pcb-in`/`--pcb-out` CLI dispatch, PyPEEC `5.8.0` live 3D extraction, passive EM-to-SPICE macromodels, switching-stress sweeps, and 3-tier EM validation fixtures), and advances 7 items in `in progress` (207, 295 Phases 1 and 2 under Lee's 2026-12-28 private-pipe supervised worker roadmap, 300, 560, 561, 588, 589).
 
@@ -1285,7 +1295,7 @@ Live KiCad 10.0.9 refill and DRC on the 4-layer buck fixture pass with `0` viola
 Default routing did not change.
 
 **20 December 2026.** [PR #390](https://github.com/lfarrand/hyperroute/pull/390) completes item 126 (`done 2026-12-20`).
-`include/kr/workflow_parity.hpp` and `src/workflow_parity.cpp` add all 19 `kicad-pcb-workflow` parity sub-capabilities and both FYTA thermal additions, with additive hooks in `thermal_dc`, `dru_rules`, `power_planes`, `router_grid`, `pour_cost`, `preflight`, `cli`, `board_audit`, `audit_report`, `placer`, and `tools/compare_routes.py`.
+`include/kr/board_workflow_checks.hpp` and `src/board_workflow_checks.cpp` (originally `workflow_parity`) add all 19 item 126 board workflow checks and thermal/DC via-plating additions, with additive hooks in `thermal_dc`, `dru_rules`, `power_planes`, `router_grid`, `pour_cost`, `preflight`, `cli`, `board_audit`, `audit_report`, `placer`, and `tools/compare_routes.py`.
 Checks confirm `0` warnings under `clang++-18` and `g++`, `95.94%` C++ and `94.06%` Python changed-line coverage, unchanged `[golden]` hashes, `1t == 4t` determinism, and `29/29` read-only corpus audits with `0` new KiCad 10.0.9 DRC violations. Default routing did not change.
 
 **20 December 2026.** [PR #305](https://github.com/lfarrand/hyperroute/pull/305) completes item 108 (`done 2026-12-20`) and removes `i108 --> i126`.
@@ -1325,8 +1335,8 @@ Default routing did not change.
 `tools/qualify_optional_modes.py` qualifies partial vias, native `.kicad_dru`/project rules, bus corridors, layer guides, QFN escape, permitted swaps, post-route audit repairs, and saved `--plan` replay across all 29 boards under KiCad 10.0.9 without SWIG (`pcbnew`), recording full applicability, verdicts, connectivity, vias, expansions, DRC, and Item 173 strict versus escalated separation in [bench/sweeps/2026-12-20_item182-optional-modes/README.md](bench/sweeps/2026-12-20_item182-optional-modes/README.md). Zero optional modes are promoted to default. `tests/test_optional_modes_182.cpp` (100% changed-line C++ coverage) and `tests/python/test_qualify_optional_modes.py` (96.22% Python line coverage) verify negative checks, ECO membership, `1t == 4t` equality, disabled-mode byte identity, and rollback. Default routing did not change.
 
 **20 December 2026.** [PR #380](https://github.com/lfarrand/hyperroute/pull/380) completes item 115 (`done 2026-12-20`) and removes `i115 --> i126`.
-`include/kr/copperhead_parity.hpp` and `src/copperhead_parity.cpp` add the 10 grouped Copperhead parity capabilities with opt-in and additive hooks in `part_data`, `placer`, `region_infer`, `tools/placement_eval.py`, `router_grid`, `router`, `board_audit`, `audit_report`, `routing_plan`, and `cli` (`--auto-stitch`, `--power-width-fallback`, and unified `--fab-profile`; `131` finding codes verified by `tools/check_findings.py` and `153` CLI options verified by `tools/check_options.py`).
-Catch2 suites (`[copperhead_parity]`, `[fab_profile_audit]`, `[cli]`, `[golden]` unchanged, touched modules), `clang++-18` and `g++` zero-warning builds, `97.29%` C++ and `98.04%` Python changed-line coverage, and live KiCad 10.0.9 DRC and `1t == 4t` determinism checks passed.
+`include/kr/layout_checks.hpp` and `src/layout_checks.cpp` (originally `copperhead_parity`) add the 10 grouped item 115 layout checks with opt-in and additive hooks in `part_data`, `placer`, `region_infer`, `tools/placement_eval.py`, `router_grid`, `router`, `board_audit`, `audit_report`, `routing_plan`, and `cli` (`--auto-stitch`, `--power-width-fallback`, and unified `--fab-profile`; `131` finding codes verified by `tools/check_findings.py` and `153` CLI options verified by `tools/check_options.py`).
+Catch2 suites (`[layout_checks]`, `[fab_profile_audit]`, `[cli]`, `[golden]` unchanged, touched modules), `clang++-18` and `g++` zero-warning builds, `97.29%` C++ and `98.04%` Python changed-line coverage, and live KiCad 10.0.9 DRC and `1t == 4t` determinism checks passed.
 Default routing did not change.
 
 **20 December 2026.** [PR #370](https://github.com/lfarrand/hyperroute/pull/370) completes item 93 (`done 2026-12-20`), unblocking item 115 and leaving only item 17 before item 192.
@@ -1915,7 +1925,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 82 -->
     - **82** uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair (in progress).
     <!-- 206 -->
-    - **206** Count waves, searches and phase times on StudyPC for GPU work.
+    - **206** Count waves, searches and phase times on StudyPC for GPU work (in progress).
     <!-- 526 -->
     <!-- 345 -->
     <!-- 421 -->
@@ -1976,7 +1986,6 @@ Beside the waves: item 7 in a separate visible editor session.
     - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count (in progress).
     <!-- 523 -->
     <!-- 123 -->
-    - **123** Pre-run time and memory estimate (`--estimate`) (in progress).
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (in progress).
     <!-- 146 -->
@@ -2003,7 +2012,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 426 -->
     <!-- 275 -->
     <!-- 547 -->
-    - **547** Compare KouRoute on the public boards with KiCad as the referee (in progress).
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
@@ -2075,7 +2083,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
-    - **290** Measure and reduce the cost of custom rules for each search edge.
+    - **290** Measure and reduce the cost of custom rules for each search edge (in progress).
     <!-- 295 -->
     - **295** Keep one engine process for an editor session (in progress; follows 92).
     <!-- 433 -->
@@ -2101,14 +2109,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 273 -->
     - **273** Show the cause and the place of each open connection in the editor (follows 92, 274).
     <!-- 292 -->
-    - **292** Compare the memory estimate with measured peaks (follows 123).
     <!-- 303 -->
     <!-- 316 -->
     - **316** Make the release binaries reproducible (in progress; follows 137).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (in progress; follows 321).
     <!-- 384 -->
-    - **384** Correct seven faults in the board readers and the DSN export (in progress).
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (in progress).
     <!-- 422 -->
@@ -2169,7 +2175,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 482 -->
     <!-- 488 -->
     <!-- 490 -->
-    - **490** Open a local assembly scene in Blender (in progress; follows 417, 455).
     <!-- 493 -->
     <!-- 494 -->
     <!-- 496 -->
@@ -2193,9 +2198,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 533 -->
     <!-- 534 -->
     <!-- 536 -->
-    - **536** Write routed copper directly to native Altium `.PcbDoc` and Cadence Allegro `.brd` files (in progress).
     <!-- 541 -->
-    - **541** Separate mesh error from measurement error on an RF coupon (in progress; follows 540).
     <!-- 545 -->
     <!-- 470 -->
 
@@ -2294,6 +2297,92 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 589 -->
     - **589** Check Core ML for local circuit advice on Apple silicon (in progress; follows 296, 587).
     <!-- 590 -->
+
+20. **Wave 20.** Backplane deep-refresh fabrication and editor clearance checks.
+    <!-- 595 -->
+    - **595** Check the plating and layer span of each drill tool before certification (follows 506, 508).
+    <!-- 596 -->
+    - **596** Check the pickup point in the assembly file against the package.
+    <!-- 597 -->
+    - **597** Check local copper edits against a complete clearance report (follows 437, 470).
+
+21. **Wave 21.** Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels.
+    <!-- 598 -->
+    - **598** Explain effective constraint precedence and manage change-sensitive rule waivers (follows 592).
+    <!-- 599 -->
+    - **599** Evaluate design limits from formulas with units (follows 408).
+    <!-- 600 -->
+    - **600** Keep each length adjustment editable after a board reload (follows 497, 575).
+    <!-- 601 -->
+    - **601** Check copper voids against layer and object limits.
+    <!-- 602 -->
+    - **602** Separate component, package, device and part identities and verify library update sets (follows 443, 449, 485).
+    <!-- 603 -->
+    - **603** Verify all project resources after an offline transfer (follows 449, 453).
+    <!-- 604 -->
+    - **604** Synchronize linked schematic and layout design blocks across repeated channels (follows 422, 483, 512, 602).
+    <!-- 605 -->
+    - **605** Execute and verify declarative offline release jobsets with reproducibility manifests (follows 488, 508, 598, 603).
+    <!-- 606 -->
+    - **606** Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages (follows 506, 605).
+    <!-- 607 -->
+    - **607** Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables (follows 450, 488, 508, 605).
+    <!-- 608 -->
+    - **608** Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows (follows 331, 446, 531).
+    <!-- 609 -->
+    - **609** Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules (follows 574).
+    <!-- 610 -->
+    - **610** Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage (follows 264, 265, 345, 397, 566).
+    <!-- 611 -->
+    - **611** Generate parametric via-stitching grids, track-following RF via fences and planar RF structures (follows 367, 537, 558).
+    <!-- 612 -->
+    - **612** Check 3D clearances through ordered rigid-flex fold sequences (follows 443, 456, 514, 517).
+    <!-- 613 -->
+    - **613** Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX (follows 321, 443, 483).
+    <!-- 614 -->
+    - **614** Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances (follows 443, 455, 456).
+    <!-- 615 -->
+    - **615** Assign approved assembly parts and allocate finite stock across a complete order (follows 432, 433, 463).
+    <!-- 616 -->
+    - **616** Compare the supplier placement revision with the approved assembly (follows 488).
+    <!-- 617 -->
+    - **617** Calculate wire cut lengths and terminal quantities for a harness (follows 456, 458).
+    <!-- 618 -->
+    - **618** Read EasyEDA Pro archives and incremental project records offline through the common input contract (follows 493).
+    <!-- 619 -->
+    - **619** Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (follows 463, 487, 488).
+
+22. **Wave 22.** Local AI, neural routing guidance and device selection.
+    <!-- 620 -->
+    - **620** Supervise one offline AI worker per project (follows 295, 430, 587).
+    <!-- 621 -->
+    - **621** Run approved language and graph models on local devices (follows 587, 589, 620).
+    <!-- 622 -->
+    - **622** Select a local device after a CPU comparison (follows 296, 621).
+    <!-- 623 -->
+    - **623** Check each answer in the interactive design assistant (follows 409, 434, 441, 472, 481, 622).
+    <!-- 624 -->
+    - **624** Tier 1. Find approved examples by graph and vector similarity (follows 481, 586, 622, 623).
+    <!-- 625 -->
+    - **625** Certify local examples and record separate permissions (follows 515, 566, 586, 588).
+    <!-- 626 -->
+    - **626** Tier 2. Link route decisions to conflicts and wave counts (follows 206, 553, 625).
+    <!-- 627 -->
+    - **627** Predict congestion and routability before routing (follows 552, 626).
+    <!-- 628 -->
+    - **628** Propose initial placements and rank legal alternatives (follows 552, 627).
+    <!-- 629 -->
+    - **629** Propose net orders and via costs for separate routing trials (follows 135, 549, 626).
+    <!-- 630 -->
+    - **630** Select portfolio trials from verified family results (follows 135, 626).
+    <!-- 631 -->
+    - **631** Rank conflict regions and repair candidates on copies (follows 548, 553, 626).
+    <!-- 632 -->
+    - **632** Tier 3. Train local low-rank adapters during idle periods (follows 588, 622, 625).
+    <!-- 633 -->
+    - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
+    <!-- 634 -->
+    - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
 
 <!-- plan_graph: end order -->
 

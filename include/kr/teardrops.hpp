@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Native KiCad 8/9/10 Teardrop Generator + Copperhead manufacturing (`fab-rules.max-drill`)
+// Native KiCad 8/9/10 Teardrop Generator + manufacturing (`fab-rules.max-drill`)
 // and decoupling-capacitor proximity (`decoupling-review.net-uncoupled`) power-integrity
 // audits (plan item 71, PR 2).
 //
@@ -168,7 +168,7 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
                                         TeardropPlanResult* out_plan = nullptr);
 
 // ---------------------------------------------------------------------------
-// 2. Copperhead `fab-rules.max-drill` & `min-drill` Manufacturing Audit
+// 2. Manufacturing `fab-rules.max-drill` & `min-drill` Audit
 // ---------------------------------------------------------------------------
 
 enum class DrillEntityKind {
@@ -187,7 +187,7 @@ const char* drill_limit_kind_name(DrillLimitKind kind);
 
 struct FabDrillAuditOptions {
     double min_drill_um = 150.0;   // 0.15 mm default manufacturing minimum
-    double max_drill_um = 6300.0;  // 6.30 mm default manufacturing ceiling (Copperhead fab-rules.max-drill)
+    double max_drill_um = 6300.0;  // 6.30 mm default manufacturing ceiling (fab-rules.max-drill)
     double max_aspect_ratio = 8.0; // Assumed limit for the advisory depth check.
 };
 
@@ -265,7 +265,7 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
                                      const FabDrillAuditOptions& opt = {});
 
 // ---------------------------------------------------------------------------
-// 3. Copperhead `decoupling-review.net-uncoupled` & Proximity PI Audit
+// 3. Decoupling (`decoupling-review.net-uncoupled`) & Proximity PI Audit
 // ---------------------------------------------------------------------------
 
 enum class DecouplingIssueKind {

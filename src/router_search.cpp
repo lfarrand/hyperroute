@@ -7095,15 +7095,17 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
                                   std::vector<int>& path, TreeScanState* tree_state) {
     auto accept = [&] {
         if (!opt_.surface_routing || path.size() < 2) return true;
-        NetRoute candidate, other;
-        // The full layer width also covers each neck. Never project a via onto the front.
-        if (std::any_of(path.begin(), path.end(), [&](int n) { return node_l(n) != 0; })) {
-            ++opt_.surface_routing->rejections;
-            return false;
-        }
-        candidate.wires.push_back(make_wire(path, net_layer_width(net, 0, false), {}));
-        export_copper(1 - net, state_of(cx, 1 - net), other, false);
-        return opt_.surface_routing->accepts(net, candidate, other);
+        // Use the writer's layer transitions, via padstacks and full (unnecked) widths.
+        NetState proposed;
+        auto& connection = proposed.conns.emplace_back();
+        connection.nodes = path;
+        connection.narrow.resize(path.size());
+        NetRoute candidate;
+        export_copper(net, proposed, candidate, false);
+        std::vector<NetRoute> live(states_.size());
+        for (std::size_t n = 0; n < live.size(); ++n)
+            export_copper(n, state_of(cx, static_cast<int>(n)), live[n], false);
+        return opt_.surface_routing->accepts(net, candidate, live);
     };
     Box pbox;
     for (int t : pad_terms) {

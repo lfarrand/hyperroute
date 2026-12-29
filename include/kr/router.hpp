@@ -126,6 +126,8 @@ struct Progress {
     int pass = 0;          // negotiation pass (1-based), 0 outside negotiation
     int nets_in_conflict = 0;
     double seconds = 0;    // since routing started
+    int routed = 0, total = 0;  // provisional until final connectivity verification
+    long long expansions = 0;
 };
 
 // Plan item 33, count 3: order in which a net's pads join its growing tree (measurement option;
@@ -904,6 +906,17 @@ struct PhaseProfile {
     // Attempts -> number of distinct (net, source pad) pairs in this phase. No value: this phase
     // does not count attempts. An empty map: it counts them, and it made none.
     std::optional<std::map<std::size_t, std::size_t>> connection_attempts;
+
+    // profile_nets: one row per negotiation pool dispatch, in dispatch order. Each
+    // slot is one net in the original wave order, independent of worker assignment.
+    // The maximum expansions divided by the sum gives the longest net's share.
+    // Serial retries after the barrier are separate from that parallel work.
+    struct WaveNet {
+        int net = -1;  // board index, or -1 if a time limit prevented the start
+        long long searches = 0, expansions = 0;  // includes coarse expansions
+        long long solo_searches = 0, solo_expansions = 0;
+    };
+    std::vector<std::vector<WaveNet>> waves;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

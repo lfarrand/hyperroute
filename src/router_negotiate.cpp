@@ -1995,6 +1995,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
     std::vector<int> net_of(entry.size(), 0);
     for (std::size_t i = 0; i < entry.size(); ++i) net_of[i] = batches[entry[i][0]].nets[entry[i][1]];
     batch_seeds_.clear();  // no clean seeds in a free pass (route_batch_net)
+    auto* const wave = opt_.profile_nets ? phase_open_.waves.emplace_back(entry.size()).data() : nullptr;
     auto one = [&](Ctx& cx, std::size_t i) {
         const int net = net_of[i];
         const bool clip = batches[entry[i][0]].nets.size() > 1;
@@ -2002,6 +2003,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         cx.concurrent = cx.keys_later = true;
         cx.clip_failed = false;
         if (clip) batch_clip(net, cx.clip);
+        const long long searches_before = cx.searches + cx.corridor_searches;
         const long long e0 = cx.expansions + cx.coarse_expansions;
         cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
         if (pass_corr_prof_) {
@@ -2013,6 +2015,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
         route_net(cx, net);
         if (pass_corr_prof_) cx.corr_pass_order = -1;
         expansions[i] = cx.expansions + cx.coarse_expansions - e0;
+        if (wave) wave[i] = {net, cx.searches + cx.corridor_searches - searches_before, expansions[i]};
         read[i] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[i] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = cx.concurrent = cx.keys_later = false;
@@ -2115,6 +2118,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
             if (!out_of_time()) {
                 ++phase_open_.solo_reroutes;
                 Ctx& c0 = worker_ctx(0);
+                const long long searches_before = c0.searches + c0.corridor_searches;
                 const long long s0 = c0.expansions + c0.coarse_expansions;
                 c0.read_box[0] = read[i0 + k][0], c0.read_box[1] = read[i0 + k][1];
                 c0.read_box[2] = read[i0 + k][2], c0.read_box[3] = read[i0 + k][3];
@@ -2126,6 +2130,11 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
                 route_net(c0, b.nets[k]);
                 if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
+                if (wave) {
+                    auto& task = wave[i0 + k];
+                    task.solo_searches = c0.searches + c0.corridor_searches - searches_before;
+                    task.solo_expansions = solo_expansions[k];
+                }
                 read[i0 + k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
             stamp_net(b.nets[k], +1);
@@ -2425,6 +2434,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
                 const long long e0 = W.size() > 1 ? work_now().expansions : 0;
+                auto* const wave = opt_.profile_nets ? phase_open_.waves.emplace_back(W.size()).data() : nullptr;
                 auto run_wave_net = [&](std::size_t t, std::size_t k) {
                     Ctx& wcx = worker_ctx(t);
                     const int n = W[k];
@@ -2439,8 +2449,13 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                         wcx.corr_seq = 0;
                         wcx.corr_pending_coarse = 0;
                     }
+                    const long long searches_before = wcx.searches + wcx.corridor_searches;
+                    const long long expansions_before = wcx.expansions + wcx.coarse_expansions;
                     if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                     else route_net(wcx, n);
+                    if (wave)
+                        wave[k] = {n, wcx.searches + wcx.corridor_searches - searches_before,
+                                   wcx.expansions + wcx.coarse_expansions - expansions_before};
                     if (pass_corr_prof_) {
                         wcx.corr_pass_order = -1;
                         wcx.corr_pending_coarse = 0;
@@ -2542,6 +2557,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             if (!out_of_time()) {
                 ++phase_open_.solo_reroutes;
                 Ctx& c0 = ctx_[0];
+                const long long searches_before = c0.searches + c0.corridor_searches;
                 const long long s0 = c0.expansions + c0.coarse_expansions;
                 c0.read_box[0] = batch_read_[k][0], c0.read_box[1] = batch_read_[k][1];
                 c0.read_box[2] = batch_read_[k][2], c0.read_box[3] = batch_read_[k][3];
@@ -2553,6 +2569,11 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                 route_batch_net(c0, batch, k);
                 if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
+                if (opt_.profile_nets) {
+                    auto& task = phase_open_.waves.back()[k];
+                    task.solo_searches = c0.searches + c0.corridor_searches - searches_before;
+                    task.solo_expansions = solo_expansions[k];
+                }
                 batch_read_[k] = {c0.read_box[0], c0.read_box[1], c0.read_box[2], c0.read_box[3]};
             }
             stamp_net(batch[k], +1);
@@ -2582,6 +2603,7 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
     std::vector<char> deferred(batch.size(), 0);
     batch_expansions_.assign(batch.size(), 0);
     batch_read_.assign(batch.size(), {0, 0, -1, -1});
+    auto* const wave = opt_.profile_nets ? phase_open_.waves.emplace_back(batch.size()).data() : nullptr;
     const bool several = batch.size() > 1;
     const bool clip = several && clip_nets;
     auto one = [&](Ctx& cx, std::size_t k) {
@@ -2589,6 +2611,7 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
         cx.concurrent = several;
         cx.clip_failed = false;
         if (clip) batch_clip(batch[k], cx.clip);
+        const long long searches_before = cx.searches + cx.corridor_searches;
         const long long e0 = cx.expansions + cx.coarse_expansions;
         cx.read_box[0] = cx.read_box[1] = 0, cx.read_box[2] = cx.read_box[3] = -1;
         if (pass_corr_prof_) {
@@ -2599,6 +2622,7 @@ std::vector<char> GridRouter::run_batch(const std::vector<int>& batch, bool clip
         route_batch_net(cx, batch, k);
         if (pass_corr_prof_) cx.corr_pass_order = -1;
         batch_expansions_[k] = cx.expansions + cx.coarse_expansions - e0;
+        if (wave) wave[k] = {batch[k], cx.searches + cx.corridor_searches - searches_before, batch_expansions_[k]};
         batch_read_[k] = {cx.read_box[0], cx.read_box[1], cx.read_box[2], cx.read_box[3]};
         deferred[k] = cx.clip_failed ? 1 : 0;
         cx.clipped = cx.clip_failed = cx.concurrent = false;
