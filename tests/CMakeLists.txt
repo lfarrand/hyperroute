@@ -46,6 +46,7 @@ add_executable(kr_tests
   test_select_similar.cpp
   test_circuit_advisor_bridge.cpp
   test_ai_answer_verifier.cpp
+  test_ai_schematic_copilot.cpp
   test_library_mech_audit.cpp
   test_idx_exchange.cpp
   test_plug_cable_transit.cpp
@@ -950,6 +951,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_local_circuit_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_llm.py)
   add_test(NAME python_prompt_spec COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_spec.py)
+  add_test(NAME python_prompt_ai_translator COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_ai_translator.py)
   add_test(NAME python_local_certification COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_certification.py)
   set_tests_properties(python_local_certification PROPERTIES ENVIRONMENT "KR_LOCAL_CHECK=$<TARGET_FILE:kr_local_board_check>")
   add_test(NAME python_local_circuit_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_eval.py)
