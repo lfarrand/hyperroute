@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "insulation_surface.hpp"
+#include "router_surface.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -889,7 +890,8 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                                                             check_zone_fills(pcb).ok));
 }
 
-InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec, const IsolationSlotLimits& limits) {
+static InsulationReport audit_copper(const KiCadPcb& pcb, const InsulationSpec& spec,
+                                     const IsolationSlotLimits* limits, const detail::RoutedDomains& extra) {
     InsulationReport report;
     report.construction = spec.construction;
     const std::size_t count = spec.domains.size();
@@ -936,6 +938,15 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
     }
 
     CopperMap copper(pcb, names, owner);
+    // Include proposed copper before computing any distances. A third domain can
+    // shorten a path even for a pair that the candidate does not belong to.
+    for (std::size_t d = 0; d < extra.size(); ++d) {
+        auto& group = copper.groups.at(d);
+        for (const auto& item : extra[d]) {
+            group.box.add(item.box);
+            group.items.push_back(item);
+        }
+    }
     const auto first_unknown = copper.groups.size();
     add_hardware(pcb, spec, report, copper.groups);
     const auto& groups = copper.groups;
@@ -1256,11 +1267,22 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 row.result = std::max(row.result, credit_check.result);
                 row.checks.push_back(std::move(credit_check));
             }
-            detail::propose_isolation_slots(row, limits, pcb, surface_model, groups, a, b,
-                                             min_slot_um, bound.indirect_um, inner_gap_um);
+            if (limits)
+                detail::propose_isolation_slots(row, *limits, pcb, surface_model, groups, a, b,
+                                                min_slot_um, bound.indirect_um, inner_gap_um);
         }
     }
     return report;
+}
+
+InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spec, const IsolationSlotLimits& limits) {
+    return audit_copper(pcb, spec, &limits, {});
+}
+
+InsulationReport detail::audit_routed_insulation(const KiCadPcb& pcb, const InsulationSpec& spec,
+                                                const RoutedDomains& extra) {
+    // Candidate acceptance needs the verdict, never a proposed board modification.
+    return audit_copper(pcb, spec, nullptr, extra);
 }
 
 }  // namespace kr

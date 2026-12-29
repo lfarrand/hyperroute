@@ -6497,19 +6497,28 @@ A file that the program cannot open gives exit code 1. Without `--insulation-dom
 
 #### Check surface distance during a direct route
 
-Use `--route-surface` only for an experimental two-net route.
+Use `--route-surface` for an experimental direct route with two or more voltage domains.
 Supply the native board that gave the DSN file.
 Keep a readable `.kicad_pro` file beside each input. The two project files must be identical.
 The router refuses a DSN track width below the project minimum (`min_track_width`).
 It also checks this minimum on each candidate, the session and the native output.
 Set `min_slot_width_mm` at or above the project minimum groove width.
-Supply one complete record with the full air and surface distances and `min_slot_width_mm`.
+Assign each net to exactly one domain. A domain can contain several nets.
+Supply a complete record for each pair of domains. Give the full air and surface distances
+and `min_slot_width_mm`. If the board has inner copper layers, also give
+`min_inner_clearance_mm` for each pair.
 
 ```bash
 hyperroute --input test.dsn --output test.ses --pcb-in test.kicad_pcb --insulation-domains domains.json --route-surface --report test.route.json
 ```
 
-The board must have two copper layers, one net per domain and only round or rectangular SMD pads on `F.Cu`.
+Use the same copper layers, in the same order, in both files.
+Use round or rectangular SMD pads on `F.Cu` or `B.Cu`.
+Give the board thickness for paths between opposite faces.
+The router checks a through via on both faces and on each inner layer.
+It does not support partial vias or backdrilling in this mode.
+An inner track cannot use the extra surface distance around a slot.
+If the insulation audit cannot measure a required path, the router rejects the candidate.
 Use the same polygon outline and polygon cutouts in both files.
 Do not use existing tracks, vias, zones, hardware envelopes, coating reductions, plans or checkpoints.
 The router uses one worker and checks the full track width.
@@ -6520,13 +6529,15 @@ The file command `tools/kicad_roundtrip.py run` supplies the native board when y
 It checks that the project and custom rule files agree with the originals.
 It omits only the clearance value that represents creepage.
 The router keeps each explicit clearance floor.
-It applies the largest custom clearance minimum to both nets.
-Each custom creepage minimum must fit within the full surface requirement.
+It applies the largest air clearance and custom clearance minimum to all nets.
+Each custom creepage minimum must fit within every pair's full surface requirement.
 The experiment refuses other custom constraints.
 
-The report gives `surface_queries` for segment checks and `surface_rejections` for rejected paths.
-The counts include the checks of the route and session before output.
-The router also checks the native board after coordinate rounding.
+The report gives `surface_queries` for the segments and vias submitted for checking.
+The count includes the route, the rounded session and the native output.
+The router checks the shapes together against all domains, including intermediate copper.
+`surface_rejections` counts rejected candidate paths. To count recovered connections,
+compare connected pad pairs with a run that uses creepage as a clearance.
 A failed final check stops output. An audit without this option does not change routing.
 
 #### Surface distance comparison with KiCad 10.0.9
