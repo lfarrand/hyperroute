@@ -142,12 +142,17 @@ using namespace std::chrono_literals;
 struct ProgressMailbox {
     std::mutex mutex;
     std::condition_variable ready;
-    std::optional<Progress> latest;
+    struct Sample {
+        Progress progress;
+        std::vector<activity::Region> regions;
+    };
+    std::optional<Sample> latest;
     bool done = false;
 
-    void publish(const Progress& p) {
+    void publish(const Progress& p, const std::vector<activity::Region>& regions) {
+        Sample sample{p, regions};
         std::lock_guard lock(mutex);
-        latest = p;
+        latest = std::move(sample);
         ready.notify_one();
     }
 
@@ -169,15 +174,34 @@ struct ProgressMailbox {
             lock.unlock();
             Message event(sample ? Kind::Progress : Kind::Heartbeat, request.id, ++sequence);
             if (sample) {
+                const auto& p = sample->progress;
                 event.progress = DocumentProgress{request.id, sequence, request.route.document.revision,
-                                                  sample->phase, sample->pass, sample->nets_in_conflict,
-                                                  sample->routed, sample->total, sample->expansions};
+                                                  p.phase, p.pass, p.nets_in_conflict, p.routed, p.total,
+                                                  p.expansions, std::move(sample->regions)};
             }
             write_frame(events, encode(event));
             next = Clock::now() + 25ms;
         }
     }
 };
+
+// The DSN Y axis points up. The display uses KiCad coordinates. Bound the
+// work here as well as on the wire, even for a net with thousands of tracks.
+std::vector<activity::Region> wire_regions(const RouteResult& snapshot) {
+    std::vector<activity::Region> regions;
+    for (const auto& net : snapshot.nets) {
+        for (const auto& wire : net.wires) {
+            const auto radius = wire.width / 2;
+            for (std::size_t i = 1; i < wire.pts.size(); ++i) {
+                const auto a = wire.pts[i - 1], b = wire.pts[i];
+                regions.push_back({std::min(a.x, b.x) - radius, -std::max(a.y, b.y) - radius,
+                                   std::max(a.x, b.x) + radius, -std::min(a.y, b.y) + radius});
+                if (regions.size() == activity::Snapshot{}.regions.size()) return regions;
+            }
+        }
+    }
+    return regions;
+}
 
 fs::path companion(fs::path path, const char* extension) {
     return path.replace_extension(extension);
@@ -250,6 +274,7 @@ void publish(DocumentResult& result, const char* key, const std::string& path, s
 }
 
 struct Documents {
+    bool overlay = false;
     // FIFO includes handles, even when several share the same snapshot.
     // Each distinct board owns at most one grid (RouterOptions::max_cells).
     std::deque<Entry> entries;
@@ -309,7 +334,25 @@ struct Documents {
         result.board_cache_hit = true;
         opt.cancel = stop_requested;
         opt.cancel_poll_ms = 10;
-        opt.progress = [&](const Progress& p) { progress.publish(p); };
+        std::vector<activity::Region> regions;
+        std::optional<Progress> negotiation;
+        if (overlay) {
+            // The router reports the pass counters just before the checkpoint
+            // for that pass. Publish both together. Later phases show the last
+            // complete snapshot until the next checkpoint replaces it.
+            opt.checkpoint = true;
+            opt.on_checkpoint = [&](const RouteResult& snapshot, const std::string&, int pass) {
+                regions = wire_regions(snapshot);
+                if (negotiation && negotiation->pass == pass) {
+                    progress.publish(*negotiation, regions);
+                    negotiation.reset();
+                }
+            };
+        }
+        opt.progress = [&](const Progress& p) {
+            if (overlay && p.phase == "negotiate") negotiation = p;
+            else progress.publish(p, regions);
+        };
         detail::SessionGridRequest grid{&cache.board, cache.grid, {}};
         const auto routed = detail::route_with_session_grid(grid, opt);
         result.grid_cache_hit = grid.hit;
@@ -450,6 +493,7 @@ int serve(const std::vector<std::string>& args, std::ostream& out, std::ostream&
         handshake.kind = Kind::Ready;
         write_frame(events, encode(handshake));
         Documents documents;
+        documents.overlay = handshake.overlay;
         while (auto frame = read_frame(requests, token)) {
             const auto request = decode(*frame);
             if (request.kind != Kind::Ping && request.kind != Kind::RunJob && request.kind != Kind::Shutdown &&

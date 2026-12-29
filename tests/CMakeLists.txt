@@ -430,6 +430,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
+  add_test(NAME python_worker_client COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_worker_client.py)
+  set_tests_properties(python_worker_client PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 120)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   kr_link_core(kr_verify_fixture)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)

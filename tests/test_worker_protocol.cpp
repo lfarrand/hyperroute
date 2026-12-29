@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "fixtures.hpp"
 #include "gui_runner.hpp"
@@ -334,6 +335,8 @@ TEST_CASE("Twenty document routes match twenty new CLI processes with a slow rea
         if (i % 2) route.only_nets = {"/SIG"};
         else route.only_nets.clear();
         Id events = 0;
+        const activity::Job job{static_cast<std::uint64_t>(i + 2), static_cast<std::uint64_t>(opened.document.revision)};
+        CHECK(client.display_activity(job).count == 0);
         const auto result = compare_fresh(files, client, route, [&](const DocumentProgress& p) {
             CHECK(p.id == i + 2);
             CHECK(p.revision == opened.document.revision);
@@ -344,8 +347,17 @@ TEST_CASE("Twenty document routes match twenty new CLI processes with a slow rea
             CHECK(p.expansions > 0);
             events = p.sequence;
             if (i == 10) std::this_thread::sleep_for(100ms);
+            CHECK(client.display_activity({job.id, job.revision + 1}).count == 0);
+            CHECK(client.display_activity({job.id - 1, job.revision}).count == 0);
+            const auto frame = client.display_activity(job);
+            REQUIRE(frame.count == p.regions.size());
+            REQUIRE(frame.count > 0);
+            CHECK(frame.count <= 32);
+            CHECK(frame.regions[0].region == p.regions.front());
+            CHECK(frame.regions[0].region.top > 0);
         });
         CHECK(events > 0);
+        CHECK(client.display_activity(job).count == 0);
         CHECK(client.process_id() == pid);
         CHECK(result.fingerprint == opened.fingerprint);
         CHECK(result.board_cache_hit);
@@ -483,7 +495,19 @@ TEST_CASE("Document errors and FIFO eviction do not end the worker", "[worker_pr
     client.ping();
 }
 
-TEST_CASE("Cancel after a negotiation pass preserves the worker and the next route", "[worker_protocol]") {
+void kill_child(WorkerClient& client) {
+#ifdef _WIN32
+    const auto process = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(client.process_id()));
+    REQUIRE(process != nullptr);
+    const auto killed = TerminateProcess(process, 1);
+    CloseHandle(process);
+    REQUIRE(killed);
+#else
+    REQUIRE(::kill(static_cast<pid_t>(client.process_id()), SIGKILL) == 0);
+#endif
+}
+
+TEST_CASE("Cancel after a negotiation pass preserves the worker and the next route", "[worker_protocol][engine_activity]") {
     Workspace files;
     // Impossible crossings on one layer keep negotiation active after pass one.
     krtest::BoardSpec board;
@@ -504,18 +528,38 @@ TEST_CASE("Cancel after a negotiation pass preserves the worker and the next rou
     const auto opened = client.open_document(gui_path_text(files.source));
     REQUIRE(opened.status == JobStatus::Ok);
     auto route = document_route(files, opened.document);
+    const activity::Job job{2, static_cast<std::uint64_t>(opened.document.revision)};
+    const bool crash_worker = GENERATE(false, true);
+    if (crash_worker) {
+        bool killed = false;
+        const auto crash = [&](const DocumentProgress&) {
+            if (killed) return;
+            REQUIRE(client.display_activity(job).count > 0);
+            kill_child(client);
+            killed = true;
+        };
+        CHECK_THROWS_AS(client.route_document(route, crash), WorkerError);
+        CHECK(killed);
+        CHECK(client.display_activity(job).count == 0);
+        return;
+    }
     bool cancelled = false;
     const auto stopped = client.route_document(route, [&](const DocumentProgress& p) {
         if (!cancelled && p.phase == "negotiate" && p.pass > 0 && p.expansions > 0) {
             CHECK(p.total == 12);
             CHECK(p.nets_in_conflict > 0);
             client.cancel(p.id + 1);
+            const auto frame = client.display_activity(job);
+            REQUIRE(frame.count > 0);
+            CHECK(frame.regions[0].phase == activity::Phase::negotiation);
             client.cancel(p.id);
+            CHECK(client.display_activity(job).count == 0);
             cancelled = true;
         }
     });
     REQUIRE(cancelled);
     REQUIRE(stopped.status == JobStatus::Cancelled);
+    CHECK(client.display_activity(job).count == 0);
     CHECK(stopped.exit_code == kExitPartial);
     CHECK(stopped.artifacts.empty());
     CHECK_FALSE(fs::exists(files.session));
@@ -532,6 +576,28 @@ TEST_CASE("Cancel after a negotiation pass preserves the worker and the next rou
     CHECK(partial.exit_code == kExitPartial);
     CHECK(partial.connections > partial.connections_routed);
     CHECK(partial.artifacts.size() == 2);
+}
+
+TEST_CASE("Activity has bounded finite coordinates and a compatible handshake", "[worker_protocol][engine_activity]") {
+    Message hello(Kind::Hello);
+    hello.overlay = false;
+    const auto old = decode(encode(hello));
+    CHECK(old.documents);
+    CHECK_FALSE(old.overlay);
+    Message m(Kind::Progress, 10, 4);
+    m.progress = DocumentProgress{10, 4, 8, "negotiate", 3, 5, 6, 7, 100};
+    m.progress->regions.resize(32, {-2.25, 0, 3, 4});
+    const auto bytes = encode(m);
+    const auto parsed = decode(bytes);
+    REQUIRE(parsed.progress);
+    CHECK(parsed.progress->regions == m.progress->regions);
+    CHECK(parsed.progress->nets_in_conflict == 5);
+    const auto first = bytes.find("[-2.25,0,3,4]");
+    REQUIRE(first != std::string::npos);
+    for (const auto* bad : {"[0,0,1,1],[0,0,1,1]", "[4,0,3,4]", "[0,2,1,0]", "[0,0,1]", "[0,0,1,null]"})
+        CHECK_THROWS_AS(decode(std::string(bytes).replace(first, 13, bad)), std::invalid_argument);
+    m.progress->regions.push_back({});
+    CHECK_THROWS_AS(encode(m), std::invalid_argument);
 }
 
 TEST_CASE("Document frames reject malformed rules and identifiers, and accept legacy hello", "[worker_protocol]") {
@@ -616,15 +682,8 @@ TEST_CASE("Control pipe cancels an active route and detects loss of the owner", 
     SECTION("crash during job and restart") {
         bool killed = false;
         const auto kill_worker = [&](Id, Id, std::string_view) {
-#ifdef _WIN32
-            const auto process = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(client.process_id()));
-            if (process) {
-                killed = TerminateProcess(process, 1) != 0;
-                CloseHandle(process);
-            }
-#else
-            killed = ::kill(static_cast<pid_t>(client.process_id()), SIGKILL) == 0;
-#endif
+            kill_child(client);
+            killed = true;
         };
         CHECK_THROWS_AS(client.run_job(files.job(), kill_worker), WorkerError);
         REQUIRE(killed);

@@ -8,6 +8,7 @@
 
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
@@ -159,8 +160,9 @@ std::string_view payload(std::string_view bytes) {
 }
 
 constexpr std::array capabilities{"ping", "run_job", "cancel", "shutdown",
-                                  "open_document", "close_document", "route_document"};
+                                  "open_document", "close_document", "route_document", "activity"};
 constexpr std::size_t legacy_count = 4;
+constexpr std::size_t document_count = 7;
 
 Id count(const Json& root, const char* key) {
     const auto& value = field(root, key, Json::Kind::Number);
@@ -195,12 +197,31 @@ const std::string& text(const Json& root, const char* key) {
     return s;
 }
 
-std::string length(double value) {
-    require(value >= 0 && value <= 1e6);
+std::string decimal(double value) {
+    require(std::isfinite(value));
     std::array<char, 32> buf{};
     const auto end = std::to_chars(buf.data(), buf.data() + buf.size(), value == 0 ? 0.0 : value);
     require(end.ec == std::errc{});
     return {buf.data(), end.ptr};
+}
+
+std::string length(double value) {
+    require(value >= 0 && value <= 1e6);
+    return decimal(value);
+}
+
+constexpr auto max_regions = activity::Snapshot{}.regions.size();
+
+void parse_regions(const Json& root, DocumentProgress& p) {
+    const auto& regions = field(root, "regions", Json::Kind::Array).arr_val;
+    require(regions.size() <= max_regions);
+    for (const auto& region : regions) {
+        const auto& a = region.arr_val;
+        require(region.kind == Json::Kind::Array && a.size() == 4);
+        for (const auto& v : a) require(v.kind == Json::Kind::Number && std::isfinite(v.num_val));
+        require(a[0].num_val <= a[2].num_val && a[1].num_val <= a[3].num_val);
+        p.regions.push_back({a[0].num_val, a[1].num_val, a[2].num_val, a[3].num_val});
+    }
 }
 
 std::string identity(const Document& doc) {
@@ -319,7 +340,8 @@ std::string encode(const Message& m) {
         s += m.kind == Kind::Hello ? "hello" : "ready";
         s += R"(","engine_version":")" KR_VERSION R"(","max_frame_bytes":)" +
              std::to_string(max_frame_bytes) + R"(,"capabilities":[)";
-        for (std::size_t i = 0; i < (m.documents ? capabilities.size() : legacy_count); ++i) {
+        const auto n = !m.documents ? legacy_count : m.overlay ? capabilities.size() : document_count;
+        for (std::size_t i = 0; i < n; ++i) {
             if (i) s += ',';
             s += quote(capabilities[i]);
         }
@@ -341,6 +363,17 @@ std::string encode(const Message& m) {
                  R"(,"nets_in_conflict":)" + std::to_string(p.nets_in_conflict) +
                  R"(,"routed":)" + std::to_string(p.routed) + R"(,"total":)" + std::to_string(p.total) +
                  R"(,"expansions":)" + std::to_string(p.expansions) + R"(,"revision":)" + std::to_string(p.revision);
+            if (!p.regions.empty()) {
+                require(p.regions.size() <= max_regions);
+                s += R"(,"regions":[)";
+                for (const auto& r : p.regions) {
+                    require(r.left <= r.right && r.top <= r.bottom);
+                    if (s.back() != '[') s += ',';
+                    s += "[" + decimal(r.left) + "," + decimal(r.top) + "," +
+                         decimal(r.right) + "," + decimal(r.bottom) + "]";
+                }
+                s += ']';
+            }
         }
     } else {
         s += "request" + id + R"(,"method":")";
@@ -380,19 +413,21 @@ Message decode(std::string_view bytes) {
         require(size == 5 && number(root, "max_frame_bytes") == static_cast<Id>(max_frame_bytes));
         require(field(root, "engine_version", Json::Kind::String).str_val == KR_VERSION);
         const auto& caps = field(root, "capabilities", Json::Kind::Array).arr_val;
-        require(caps.size() == capabilities.size() || caps.size() == legacy_count);
+        require(caps.size() == capabilities.size() || caps.size() == document_count || caps.size() == legacy_count);
         for (std::size_t i = 0; i < caps.size(); ++i) require(caps[i].str_val == capabilities[i]);
         Message hello(type == "hello" ? Kind::Hello : Kind::Ready);
-        hello.documents = caps.size() == capabilities.size();
+        hello.documents = caps.size() >= document_count;
+        hello.overlay = caps.size() == capabilities.size();
         return hello;
     }
     const Id id = number(root, "id");
     if (type == "cancel" && size == 3) return Message(Kind::Cancel, id);
-    if (type == "event" && size == 12 && text(root, "event") == "progress") {
+    if (type == "event" && (size == 12 || size == 13) && text(root, "event") == "progress") {
         Message m(Kind::Progress, id, number(root, "sequence"));
         m.progress = DocumentProgress{id, m.sequence, count(root, "revision"), text(root, "phase"),
                                       count(root, "pass"), count(root, "nets_in_conflict"), count(root, "routed"),
                                       count(root, "total"), count(root, "expansions")};
+        if (size == 13) parse_regions(root, *m.progress);
         return m;
     }
     if (type == "event" && size == 5) {

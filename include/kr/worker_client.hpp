@@ -18,7 +18,7 @@ class WorkerClient {
 public:
     using ProgressCallback = std::function<void(worker::Id id, worker::Id sequence, std::string_view event)>;
 
-    // One owner issues synchronous calls. Only cancel can run concurrently.
+    // One owner issues synchronous calls. Cancel and one display can run concurrently.
     // Transport failures throw WorkerError. A later start creates a fresh process.
     explicit WorkerClient(std::filesystem::path executable);
     ~WorkerClient();
@@ -33,6 +33,8 @@ public:
     worker::DocumentResult open_document(std::string path, worker::Rules rules = {});
     worker::DocumentResult close_document(worker::Document document);
     worker::DocumentResult route_document(worker::DocumentRoute route, DocumentCallback progress = {});
+    // Read the latest frame for the request ID and document revision from progress.
+    activity::Snapshot display_activity(activity::Job current) const;
     void cancel(worker::Id id);
     void shutdown();
 

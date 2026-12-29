@@ -245,6 +245,7 @@ struct WorkerClient::Impl {
     std::mutex control_mutex;
     Id last = 0;
     Id cancellable = 0;
+    std::shared_ptr<activity::Channel> overlay;
 
     void launch() {
         Endpoint req, evt, ctl, stdout_writer, stderr_writer;
@@ -261,6 +262,7 @@ struct WorkerClient::Impl {
 
     void disconnect() {
         std::lock_guard lock(control_mutex);
+        if (overlay) overlay->finish();
         cancellable = 0;
         controls.close();
     }
@@ -297,10 +299,16 @@ struct WorkerClient::Impl {
             const bool route = request.kind == Kind::RouteDocument;
             const bool document = route || request.kind == Kind::OpenDocument || request.kind == Kind::CloseDocument;
             const bool job = request.kind == Kind::RunJob || route || request.kind == Kind::OpenDocument;
+            std::optional<activity::Channel::Lifetime> lifetime;
             {
                 std::lock_guard lock(control_mutex);
                 ++last;
                 if (job) cancellable = last;
+                if (route) {
+                    overlay = std::make_shared<activity::Channel>(activity::Job{
+                        static_cast<std::uint64_t>(last), static_cast<std::uint64_t>(request.route.document.revision)});
+                    lifetime.emplace(*overlay);
+                }
             }
             write_frame(requests.value, bytes);
             Id sequence = 0;
@@ -321,6 +329,11 @@ struct WorkerClient::Impl {
                 if (reply.progress) {
                     if (!route || reply.progress->revision != request.route.document.revision)
                         throw WorkerError("Unexpected document progress");
+                    const auto& p = *reply.progress;
+                    const auto phase = p.phase == "negotiate" ? activity::Phase::negotiation : activity::Phase::routing;
+                    std::array<activity::Activity, 32> frame{};
+                    for (std::size_t i = 0; i < p.regions.size(); ++i) frame[i] = {p.regions[i], phase, 0};
+                    overlay->try_publish(std::span(frame).first(p.regions.size()));
                     if (document_progress) document_progress(*reply.progress);
                 } else if (progress) {
                     progress(last, sequence, reply.kind == Kind::Progress ? "progress" : "heartbeat");
@@ -386,9 +399,15 @@ worker::DocumentResult WorkerClient::route_document(worker::DocumentRoute route,
     return impl_->call(std::move(message), {}, progress).document_result.value();
 }
 
+activity::Snapshot WorkerClient::display_activity(activity::Job current) const {
+    std::lock_guard lock(impl_->control_mutex);
+    return impl_->overlay ? impl_->overlay->display(current) : activity::Snapshot{};
+}
+
 void WorkerClient::cancel(Id id) {
     std::lock_guard lock(impl_->control_mutex);
     if (!id || id != impl_->cancellable) return;
+    if (impl_->overlay) impl_->overlay->cancel();
     try {
         write_frame(impl_->controls.value, encode(Message(Kind::Cancel, id)));
         impl_->cancellable = 0;

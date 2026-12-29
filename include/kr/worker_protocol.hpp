@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/engine_activity.hpp"
 #include "kr/job_spec.hpp"
 
 #include <chrono>
@@ -53,6 +54,7 @@ struct DocumentProgress {
     Id id, sequence, revision;
     std::string phase;
     Id pass, nets_in_conflict, routed, total, expansions;
+    std::vector<activity::Region> regions{};
 };
 
 struct DocumentResult {
@@ -81,6 +83,7 @@ struct Message {
     std::optional<DocumentProgress> progress;
     std::optional<DocumentResult> document_result;
     bool documents = true;  // Echo the original capability list for a Phase 3 owner.
+    bool overlay = true;    // Phase 4 owners require the original progress fields.
 
     explicit Message(Kind type, Id number = 0, Id seq = 0) : kind(type), id(number), sequence(seq) {}
 };

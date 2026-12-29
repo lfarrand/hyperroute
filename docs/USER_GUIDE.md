@@ -397,6 +397,37 @@ Check the output files before you repeat an interrupted job. The client never re
 5. Call `close_document(document)` when you finish. Open the DSN again after an input or rule change,
    a worker restart or eviction. The worker retains at most four open handles and evicts the oldest first.
 
+For the activity overlay, give one display thread the numeric request ID and revision from the progress callback.
+Call `client.display_activity({id, revision})` with these two unsigned values.
+Replace the complete overlay on each refresh. An empty frame clears it.
+Each frame shows up to 32 segments from the latest route checkpoint in KiCad coordinates (micrometers).
+Cancellation, completion and a lost worker clear the overlay.
+
+#### Python worker for the IPC plugin
+
+The plugin starts a new CLI process for each route by default.
+Set `HYPERROUTE_WORKER=1` to reuse one private worker for HyperRoute jobs in the same plugin process.
+This option keeps the full CLI report and works with candidate previews.
+The plugin closes the worker at process exit. It never repeats a failed job automatically.
+
+For direct access to the document cache, use the standard-library client from the IPC plugin directory.
+The callback receives a dictionary for each progress event or heartbeat.
+
+```python
+from worker_client import WorkerClient
+
+with WorkerClient(router_path) as client:
+    document = client.open_document(dsn_path)
+    if document["status"] != "ok":
+        raise RuntimeError(document["error"])
+    result = client.route_document(document, session_path, report_path, progress=print)
+    client.close_document(document)
+```
+
+Check `result["status"]` and `result["artifacts"]` before you use the output.
+Use `client.cancel(event["id"])` to stop the active job.
+After a transport error, call `start()` and open the document again.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
