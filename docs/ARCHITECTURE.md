@@ -1442,6 +1442,53 @@ modulation waveforms on the bench. The estimates give no read range or complianc
 Set `KR_TEST_ZONE_REFILL=1` with KiCad 10.0.9 to save and check all six layer and
 shape combinations under the `[nfc_coil]` filter.
 
+## Installed antenna sweeps (item 719)
+
+`include/kr/antenna_detuning.hpp` and `src/antenna_detuning.cpp` define
+`AntennaDetuningSweep`. Give it a board, one cutout port, a frequency grid in MHz
+and one operating band with both edges sampled and a maximum allowed step.
+Use a separate sweep for each resonance of interest.
+
+`cutout()` returns the unchanged version 1 package described below. Save
+`manifest(scene)` beside it. This version 1 `kr.em3d.host` JSON records the cutout
+SHA-256, reference impedance, frequency grid and named boxes sorted by ID.
+Use ASCII letters, digits, dots, underscores and hyphens for IDs. Coordinates are
+integer nanometers in the board frame with z increasing out of the top face from zero.
+Model a cable path, bezel or frame with several boxes. Metals and bonds are perfect
+conductors and seams are air. Supply the actual plastic, glass, board and table
+permittivity, loss tangent and their absolute tolerances. The caller must resolve
+intersections and ensure enough air around the entire assembly in the solver.
+The board-only adapters do not consume the sidecar automatically.
+
+For hand, head and pocket poses supply positive tissue loss at every frequency.
+`phantom()` offers the homogeneous simulator in
+[IEC/IEEE 62209-1528:2020](https://ieeexplore.ieee.org/document/9231298), Table 2,
+with linear interpolation inside 4 MHz to 10 GHz. Selecting it explicitly models
+a phantom. It gives no evidence of anatomical properties, exposure or compliance.
+
+Pass one free-space capture and the installed captures to `analyze`. Record the
+manifest SHA-256 at acquisition time and use a distinct run ID for each pose.
+Supply Touchstone 1.x one-port bytes with an explicit RI, MA or DB header, or
+one-port `Em3dSample` values with their reference impedance. Missing or stale
+captures are `unassessed`. The deepest unique interior sample gives the resonance.
+The worst in-band reflection in dB sets mismatch loss. Shifts compare these
+extrema with free space. The bandwidth uses linear interpolation in dB at the
+two threshold crossings around that dip. Clipped crossings stay unknown.
+The proposed free-space target centers the intersection of the shifts that
+would move every measured passband over the operating band. It assumes rigid
+translation and needs a fresh sweep after any tuning change.
+
+Match alone gives `match_only`. Supply separately registered `FdtdRadiation`
+records for every in-band bin, with the run ID as source and consistent powers.
+Compare radiated power with incident power for total efficiency and with accepted
+power for radiation efficiency. Each drop is the worst paired difference in dB.
+Compare linear directivity only on identical angular grids. Keep mesh, calibration,
+repositioning and material bounds separately. Rank by minimum in-band total
+efficiency only if every source has a bound and the intervals formed by summing
+the absolute efficiency bounds are disjoint. `tests/test_antenna_detuning.cpp`
+uses synthetic captures. Physical validation still needs repeated calibrated
+one-port and chamber measurements on the same registered assembly.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
