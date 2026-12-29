@@ -198,6 +198,7 @@ add_library(kr_core STATIC
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
   src/msl_reflow_audit.cpp
+  src/smt_feeder_planner.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp
   src/bsdl.cpp
@@ -1210,6 +1211,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_stencil_tooling.cpp)
   target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
   target_sources(kr_tests PRIVATE tests/test_silk_refdes_placer.cpp)
+  target_sources(kr_tests PRIVATE tests/test_smt_feeder_planner.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
