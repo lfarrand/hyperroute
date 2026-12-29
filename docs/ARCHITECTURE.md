@@ -4627,6 +4627,27 @@ changing the board.
 
 **Pair and part drag** (`include/kr/pair_part_drag.hpp`, `src/pair_part_drag.cpp`). `PairPartDrag` moves one footprint or two coupled spans on a preview board. Supply pad and part locks, pair limits and propagation data. The command checks clearance and connections before it accepts a position. One undo restores the pads and wires.
 
+**Interactive shove** (`include/kr/pns_shove.hpp`, `src/pns_shove.cpp`).
+`PnsShoveEngine` owns the board and a parallel list of true circular arcs.
+Select a fixed wire, arc or via by kind and index. Each preview starts at
+the last commit and rounds the requested displacement to nanometres.
+Walkaround bends a run around an obstacle. Flipping posture changes the
+pass side and exchanges the long and short approaches to pads. Push and
+shove moves connected copper in the drag direction, resolving the tightest
+clearance first and breaking ties by ID. Hug and push also searches for a
+shorter displacement against a wall. The depth and placement limits bound
+the search, so a refusal can occur even if another path exists.
+
+Supply tuning and lock data in `PnsRules` and identify coupled runs by wire
+index. Paired runs move together. The engine checks their gap through the
+bends and total length skew, including the supplied fixed difference.
+The preview reports clearance reserve or the blocking object and shortfall.
+The independent route verifier checks replacements before publication.
+A move must preserve existing contacts and pad connectivity. A refusal or
+posture change drops the draft. Commit and undo exchange whole layouts.
+The batch router does not use this command. The replay and live board
+checks are in `tests/test_pns_shove.cpp`.
+
 **Trace drag** (`include/kr/trace_drag.hpp`, `src/trace_drag.cpp`). Select a
 fixed wire and the first point of one segment. `TraceDrag` keeps both ends
 in place. It tries a parallel path through the cursor and shortens either
