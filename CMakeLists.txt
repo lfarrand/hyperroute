@@ -105,6 +105,7 @@ add_library(kr_core STATIC
   src/diff_pair_concentric.cpp
   src/diff_pair_inspector.cpp
   src/antenna_feed_audit.cpp
+  src/antenna_intent.cpp
   src/diff_channel_audit.cpp
   src/protection_audit.cpp
   src/ground_join_audit.cpp
@@ -1066,6 +1067,7 @@ if(KR_BUILD_TESTS)
   endif()
   add_test(NAME test_hr_asset_format COMMAND test_hr_asset_format)
   target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
+  target_sources(kr_tests PRIVATE tests/test_antenna_intent.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
