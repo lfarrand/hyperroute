@@ -477,6 +477,7 @@ endif()
 
 if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
+    ../src/gui_icon.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
     ../src/gui_layer_grid_canvas.cpp
@@ -901,6 +902,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
   add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
   set_tests_properties(python_reproducible_release PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_brand_assets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_brand_assets.py)
   # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
   add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)
   # Plan item 385: live KiCad 10.0.9 checks for connectivity and plane window handling.

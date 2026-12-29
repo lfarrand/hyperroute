@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480" role="img">
+<title>HyperRoute</title>
+<g transform="translate(130 -16) scale(3.8)">
+<path fill="#43E6DC" fill-rule="evenodd" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+<path fill="#FFAB48" fill-rule="evenodd" transform="rotate(180 50 50)" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+</g>
+<g transform="translate(38.5 344) scale(1)">
+<g fill="#F7F8FA" fill-rule="evenodd">
+  <path transform="translate(0)" d="M0 5L5 0H13V28H44V0H57V65L52 70H44V40H13V70H0Z"/>
+  <path transform="translate(65)" d="M0 18H14L28 55L41 18H54L32 75Q27 91 12 91H5V80H11Q18 80 21 72L22 69Z"/>
+  <path transform="translate(123)" d="M0 18H12V25Q18 17 29 17C44 17 55 28 55 44S44 71 29 71Q18 71 12 63V90H0ZM12 44C12 65 42 65 42 44S12 23 12 44Z"/>
+  <path transform="translate(186)" d="M52 48H13C15 61 31 65 41 55L50 61Q42 71 27 71C11 71 0 60 0 44S11 17 27 17C43 17 54 29 52 48ZM13 39H40C38 23 16 23 13 39Z"/>
+  <path transform="translate(246)" d="M0 18H12V28Q18 16 33 17V30C19 29 13 36 13 48V70H0Z"/>
+  <path transform="translate(288)" d="M0 5L5 0H31C47 0 56 9 56 23Q56 39 40 44L59 70H43L26 46H13V70H0ZM13 12V34H30C47 34 47 12 30 12Z"/>
+  <path transform="translate(351)" d="M0 44C0 8 55 8 55 44S0 80 0 44ZM13 44C13 65 42 65 42 44S13 23 13 44Z"/>
+  <path transform="translate(413)" d="M0 18H13V47Q13 60 24 60Q36 60 36 46V18H49V70H37V63Q31 71 20 71Q0 71 0 49Z"/>
+  <path transform="translate(469)" d="M9 5H22V18H36V29H22V51Q22 59 29 59H36V70H27Q9 70 9 52V29H0V18H9Z"/>
+  <path transform="translate(511)" d="M52 48H13C15 61 31 65 41 55L50 61Q42 71 27 71C11 71 0 60 0 44S11 17 27 17C43 17 54 29 52 48ZM13 39H40C38 23 16 23 13 39Z"/>
+</g>
+</g>
+</svg>
