@@ -108,6 +108,7 @@ add_library(kr_core STATIC
   src/ai_hrpack_bundle.cpp
   src/ai_prompt_refiner.cpp
   src/ai_first_run_qa.cpp
+  src/ai_spatial_tools.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1342,6 +1343,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_prompt_refiner.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_first_run_qa.cpp)
   target_sources(kr_tests PRIVATE tests/test_native_pdf_datasheet.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_spatial_tools.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
