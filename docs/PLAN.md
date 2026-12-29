@@ -2447,6 +2447,21 @@ item's work can be done on a cloud machine.
 | 617 | Calculate wire cut lengths and terminal quantities for a harness | CI | cable_check, cable_assembly, tests | 456, 457, 458 | open |
 | 618 | Read EasyEDA Pro archives and incremental project records offline through the common input contract | CI | easyeda_pro_reader, board_input, cross_format, fuzz, tests | 164, 168, 286, 493 | open |
 | 619 | Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots | CI | panel_build, pick_and_place_audit, variant_cost, tests | 200, 463, 487, 488 | open |
+| 620 | Supervise one offline AI worker per project | CI, PC, Mac | worker, circuit advisor bridge, offline tests | 286, 295, 430, 587 | open |
+| 621 | Run approved language and graph models on local devices | CI, PC, Mac | local model, runtime adapters, device tests | 210, 587, 589, 620 | open |
+| 622 | Select a local device after a CPU comparison | CI, PC, Mac | GPU capability, local comparisons, reports | 210, 296, 621 | open |
+| 623 | Check each answer in the interactive design assistant | CI, PC | inspector, design queries, local advice | 409, 434, 441, 472, 481, 622 | open |
+| 624 | Tier 1. Find approved examples by graph and vector similarity | CI, PC | circuit memory, review records, document index | 157, 412, 481, 586, 622, 623 | open |
+| 625 | Certify local examples and record separate permissions | CI, PC | local evaluation, review records, verification | 45, 134, 286, 404, 406, 515, 566, 586, 588 | open |
+| 626 | Tier 2. Link route decisions to conflicts and wave counts | CI, PC | conflict replay, wave reports, local examples | 206, 209, 553, 625 | open |
+| 627 | Predict congestion and routability before routing | CI, PC | placement evaluation, neural models, local tests | 175, 552, 626 | open |
+| 628 | Propose initial placements and rank legal alternatives | CI, PC | placer, placement trials, local advice | 46, 61, 175, 552, 627 | open |
+| 629 | Propose net orders and via costs for separate routing trials | CI, PC | routing plan, via prices, route trials | 135, 549, 626 | open |
+| 630 | Select portfolio trials from verified family results | CI, PC | variant portfolio, local policy, reports | 134, 135, 626 | open |
+| 631 | Rank conflict regions and repair candidates on copies | CI, PC | router repair, refill checks, local scores | 53, 149, 548, 553, 626 | open |
+| 632 | Tier 3. Train local low-rank adapters during idle periods | CI, PC, Mac | local evaluation, adapter worker, device tests | 588, 622, 625 | open |
+| 633 | Learn from reviewed preferences and verified synthetic cases | CI, PC | local preferences, synthetic cases, evaluation | 623, 624, 625, 632 | open |
+| 634 | Qualify each update and restore the last approved model | CI, PC, Mac | evaluation ledger, reports, rollback tests | 588, 623, 624, 627, 628, 629, 630, 631, 633 | open |
 
 ### Order of work
 
@@ -2489,6 +2504,7 @@ stays in the item table.
 | 19 | Local circuit advice and sparse circuit diagnostics | 586, 587, 588, 589, 590 | Phase BU. Check reuse across projects before model updates. Keep solver diagnostics independent. |
 | 20 | Backplane deep-refresh fabrication and editor clearance checks | 595, 596, 597 | Phase BV. Fix the reproduced drill-tool Gerber certificate defect (595), verify physical nozzle contact (596), and check incremental clearance against a full CPU pass (597). |
 | 21 | Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels | 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619 | Phase BW. Deduplicated offline, deterministic capabilities across Altium, KiCad, EasyEDA, LibrePCB, Cadence and Siemens reviews. |
+| 22 | Local AI, neural routing guidance and device selection | 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634 | Phase BX. Keep advice optional. Require independent checks for each change. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -2939,6 +2955,38 @@ Beside the waves: item 7 in a separate visible editor session.
     - **618** Read EasyEDA Pro archives and incremental project records offline through the common input contract (follows 493).
     <!-- 619 -->
     - **619** Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (follows 463, 487, 488).
+
+22. **Wave 22.** Local AI, neural routing guidance and device selection.
+    <!-- 620 -->
+    - **620** Supervise one offline AI worker per project (follows 295, 430, 587).
+    <!-- 621 -->
+    - **621** Run approved language and graph models on local devices (follows 587, 589, 620).
+    <!-- 622 -->
+    - **622** Select a local device after a CPU comparison (follows 296, 621).
+    <!-- 623 -->
+    - **623** Check each answer in the interactive design assistant (follows 409, 434, 441, 472, 481, 622).
+    <!-- 624 -->
+    - **624** Tier 1. Find approved examples by graph and vector similarity (follows 481, 586, 622, 623).
+    <!-- 625 -->
+    - **625** Certify local examples and record separate permissions (follows 515, 566, 586, 588).
+    <!-- 626 -->
+    - **626** Tier 2. Link route decisions to conflicts and wave counts (follows 206, 553, 625).
+    <!-- 627 -->
+    - **627** Predict congestion and routability before routing (follows 552, 626).
+    <!-- 628 -->
+    - **628** Propose initial placements and rank legal alternatives (follows 552, 627).
+    <!-- 629 -->
+    - **629** Propose net orders and via costs for separate routing trials (follows 135, 549, 626).
+    <!-- 630 -->
+    - **630** Select portfolio trials from verified family results (follows 135, 626).
+    <!-- 631 -->
+    - **631** Rank conflict regions and repair candidates on copies (follows 548, 553, 626).
+    <!-- 632 -->
+    - **632** Tier 3. Train local low-rank adapters during idle periods (follows 588, 622, 625).
+    <!-- 633 -->
+    - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
+    <!-- 634 -->
+    - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
 
 <!-- plan_graph: end order -->
 
@@ -3475,6 +3523,45 @@ flowchart LR
     %% 592
     %% 593
     %% 594
+  %% Lane: Local AI worker
+  subgraph local_ai_worker ["Lane: Local AI worker"]
+    %% 620
+    i620["620 Supervise one offline AI worker per project"]
+    %% 621
+    i621["621 Run approved language and graph models on local devices"]
+    %% 622
+    i622["622 Select a local device after a CPU comparison"]
+    %% 623
+    i623["623 Check each answer in the interactive design assistant"]
+  end
+  %% Lane: Local examples and updates
+  subgraph local_examples_and_updates ["Lane: Local examples and updates"]
+    %% 624
+    i624["624 Tier 1. Find approved examples by graph and vector similarity"]
+    %% 625
+    i625["625 Certify local examples and record separate permissions"]
+    %% 632
+    i632["632 Tier 3. Train local low-rank adapters during idle periods"]
+    %% 633
+    i633["633 Learn from reviewed preferences and verified synthetic cases"]
+    %% 634
+    i634["634 Qualify each update and restore the last approved model"]
+  end
+  %% Lane: Neural design advice
+  subgraph neural_design_advice ["Lane: Neural design advice"]
+    %% 626
+    i626["626 Tier 2. Link route decisions to conflicts and wave counts"]
+    %% 627
+    i627["627 Predict congestion and routability before routing"]
+    %% 628
+    i628["628 Propose initial placements and rank legal alternatives"]
+    %% 629
+    i629["629 Propose net orders and via costs for separate routing trials"]
+    %% 630
+    i630["630 Select portfolio trials from verified family results"]
+    %% 631
+    i631["631 Rank conflict regions and repair candidates on copies"]
+  end
   %% Boards, editor, power, release and demos
     %% 144
     %% 234
@@ -3927,6 +4014,94 @@ flowchart LR
   %% 619 follows 463
   %% 619 follows 487
   %% 619 follows 488
+  %% 620 follows 295
+  i295 --> i620
+  %% 620 follows 430
+  %% 620 follows 587
+  i587 --> i620
+  %% 621 follows 587
+  i587 --> i621
+  %% 621 follows 589
+  i589 --> i621
+  %% 621 follows 620
+  i620 --> i621
+  %% 622 follows 296
+  %% 622 follows 621
+  i621 --> i622
+  %% 623 follows 409
+  %% 623 follows 434
+  %% 623 follows 441
+  %% 623 follows 472
+  %% 623 follows 481
+  %% 623 follows 622
+  i622 --> i623
+  %% 624 follows 481
+  %% 624 follows 586
+  %% 624 follows 622
+  i622 --> i624
+  %% 624 follows 623
+  i623 --> i624
+  %% 625 follows 515
+  %% 625 follows 566
+  %% 625 follows 586
+  %% 625 follows 588
+  i588 --> i625
+  %% 626 follows 206
+  i206 --> i626
+  %% 626 follows 553
+  %% 626 follows 625
+  i625 --> i626
+  %% 627 follows 552
+  %% 627 follows 626
+  i626 --> i627
+  %% 628 follows 552
+  %% 628 follows 627
+  i627 --> i628
+  %% 629 follows 135
+  i135 --> i629
+  %% 629 follows 549
+  %% 629 follows 626
+  i626 --> i629
+  %% 630 follows 135
+  i135 --> i630
+  %% 630 follows 626
+  i626 --> i630
+  %% 631 follows 548
+  %% 631 follows 553
+  %% 631 follows 626
+  i626 --> i631
+  %% 632 follows 588
+  i588 --> i632
+  %% 632 follows 622
+  i622 --> i632
+  %% 632 follows 625
+  i625 --> i632
+  %% 633 follows 623
+  i623 --> i633
+  %% 633 follows 624
+  i624 --> i633
+  %% 633 follows 625
+  i625 --> i633
+  %% 633 follows 632
+  i632 --> i633
+  %% 634 follows 588
+  i588 --> i634
+  %% 634 follows 623
+  i623 --> i634
+  %% 634 follows 624
+  i624 --> i634
+  %% 634 follows 627
+  i627 --> i634
+  %% 634 follows 628
+  i628 --> i634
+  %% 634 follows 629
+  i629 --> i634
+  %% 634 follows 630
+  i630 --> i634
+  %% 634 follows 631
+  i631 --> i634
+  %% 634 follows 633
+  i633 --> i634
 ```
 
 <!-- plan_graph: end graph -->
@@ -4302,6 +4477,9 @@ file before the next writer starts. File order does not add a technical prerequi
 | 3D EM external solvers | `docs/research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md`, `tools/` | **558**, **559**, **560**, **561**, **562**, **563**, **564**, **565**, **566**, **567**, **568** | Local 3D EM cutout extraction, optional Palace/openEMS/PyPEEC backends, passive field-to-SPICE coupling, sensitivity sweeps, pad ground-cut audits and uncertainty-aware verification ledgers. |
 | Local circuit advice | `tools/circuit_memory.py`, `tools/design_query_mcp.py`, `tools/review_anchors.py`, `tests/python/test_offline.py` | **586**, **587**, **588**, **589** | Keep approved examples, model advice and design checks separate. |
 | Complex-board DRC follow-ups | `src/routing_plan.cpp`, `src/dru_rules.cpp`, `tools/kicad_noswig.py`, `src/verify.cpp` | **591**, **592**, **593**, **594** | Close the remaining PR #220 plan issues and item 585 complex-board DRC causes. |
+| Local AI worker | `include/kr/circuit_advisor_bridge.hpp`, `src/circuit_advisor_bridge.cpp`, `tools/local_circuit_llm.py`, `tools/local_circuit_gpu.py`, `tools/local_circuit_coreml.py` | **620**, **621**, **622**, **623** | Supervise local models and check each answer. |
+| Local examples and updates | `tools/circuit_memory.py`, `tools/review_record.py`, `tools/local_circuit_eval.py` | **624**, **625**, **632**, **633**, **634** | Control permissions, evidence, model updates and rollback. |
+| Neural design advice | `include/kr/conflict_replay.hpp`, `tools/placement_eval.py`, `src/variant_portfolio.cpp`, `src/drc_refill_repair.cpp` | **626**, **627**, **628**, **629**, **630**, **631** | Compare frozen proposals on board copies. |
 
 ### Scope and dependency record
 
@@ -24498,6 +24676,419 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 **Done when.** Heterogeneous 2D panels, audited CPL zero-orientation transforms and dated offline feeder/MOQ/attrition estimates pass all geometric, inverse-transform, KiCad 10.0.9 DRC and offline-isolation tests.
 
 **Kill criterion.** Stop if any panel instance shares a net across copies, if a composite CPL coordinate or rotation disagrees with the inverse panel transform, or if an unmapped polarized part is silently marked verified.
+
+## Phase BX (Wave 22): Local Self-Learning AI, Neural Routing Guidance, and Cross-Platform Acceleration
+
+**29 December 2026.** The [source checks and gap analysis](research/local-self-learning-ai-2026-12-29/NOTES.md) define the scope of items 620 to 634.
+Items 587 to 589 retain their original acceptance tests. Phase BX extends those interfaces to more tasks and devices.
+The local language model explains evidence. Separate electronic design automation (EDA) models rank proposals.
+
+**Rules for all items.**
+
+- Use a clean-room design. Use generic HyperRoute names for source files, modules and classes.
+  Keep third-party code, weights and data outside the project. Check separate licenses for each artifact and use.
+
+- Keep all AI functions optional and local. Permit no telemetry, network access, cloud dependency or automatic download.
+  Require project consent. Keep the default CPU path byte-identical with or without the worker.
+
+- Pin the runtime, dependencies, model shards, adapter, tokenizer, schema, prompt, index, inputs, rules and checkers by SHA-256.
+  Record the build, device, driver, precision, seed and limits. Verify the manifest before use.
+  Keep private data outside the project. Put only digests and execution details in the optional AI section of `.route.json`.
+
+- Let models propose actions only. Keep model calls outside placement, routing, pour and DRC loops.
+  Use stable CPU decisions and fixed expansion budgets. Replay the frozen proposal without the model.
+  Require item 625 for every proposed board change and item 634 for each model update.
+  Require designer approval and the usual editor checks before any change. Refuse stale results.
+
+### 620. Supervise one offline AI worker per project
+
+**Status:** open
+
+**Depends on.** 286, 295, 430, 587.
+
+**Why.** The selection helper starts a process for each comparison. A resident model needs a private owner and a clear end to each session.
+
+**Do.** Extend the supervision in item 295 for the optional `hyperroute-ai` process.
+Use private inherited pipes and a versioned protocol for the C++20 and Python clients.
+Give each request a sequence number, a revision digest and a grant for one task.
+Limit frame size, memory, queue depth and execution time.
+Keep the model files outside the project. Give the worker no editor handles, service keys or command interface.
+
+**Tests.** Trace the process tree with an empty cache. Cancel a request, close the parent and change projects during a reply.
+Inject a stale frame, a bad length and an unapproved binary.
+
+**Done when.** No process attempts DNS, a network connection or a download.
+Parent exit stops all children. No state crosses projects. Failure leaves the inspector and CPU router available.
+
+### 621. Run approved language and graph models on local devices
+
+**Status:** open
+
+**Depends on.** 210, 587, 589, 620.
+
+**Why.** The word trigram control cannot establish operator support for a transformer or a graph model.
+
+**Do.** Use the real model from item 587 for advice. Keep the trigram only as a regression fixture.
+Add a GGUF path through llama.cpp and ggml. Add ONNX Runtime for embeddings and neural scores.
+
+Qualify MLX and converted Core ML models separately. Keep a portable CPU reference for each model.
+Check the instruction set before use of AVX2 or AVX-512.
+
+Use this matrix for qualification. Each row lists candidates for a probe.
+
+- Windows — CPU, Vulkan, CUDA, ROCm HIP, DirectML and OpenCL.
+- macOS 15 or later — CPU, Metal, MLX and Core ML with GPU or Apple Neural Engine (ANE) permission.
+- Linux — CPU, CUDA, ROCm HIP, Vulkan, OpenCL and Intel Level Zero through a compatible runtime.
+
+Check SYCL and OpenVINO on Intel devices. Distinguish the driver API from the execution provider.
+Check MIGraphX for current ONNX builds on AMD hardware. Record a legacy ROCm provider only if present.
+
+**Tests.** Run a local prompt and a graph with variable size on each available path.
+Check tokenizer IDs, tensor shapes, precision, operator placement and memory use.
+Include an unsupported operation, a partial CPU transfer and a corrupt conversion.
+
+**Done when.** Each entry names the build, driver, device, model digest and observed operations or a specific gap.
+A preference for the ANE cannot prove device use. Reject an unapproved conversion or a different model.
+
+### 622. Select a local device after a CPU comparison
+
+**Status:** open
+
+**Depends on.** 210, 296, 621.
+
+**Why.** The best device for a short graph can differ from the best device for a long prompt.
+
+**Do.** Extend item 210 with a separate AI profile. Automatically probe each approved runtime at startup.
+Check each model, task, input size and precision against the CPU before use.
+
+Reject nonfinite values, a shape mismatch or an operation on an undeclared device.
+For each finite normalized score, require `abs(device - cpu) <= 0.0001 + 0.001 * abs(cpu)`.
+
+Fix separate bounds for other tensors before the run. Require exact IDs, masks, verified claims, refusals and action order.
+Replay the final decisions on the CPU. Use stable IDs for exact ties.
+If score intervals overlap, use the CPU order.
+
+Run a local microbenchmark on fixed public inputs. Discard a warm-up. Alternate devices for at least three rounds.
+Record cold load, median and range of latency, throughput, transfer cost and peak memory.
+
+Automatically select the lowest median latency within the memory limit. Prefer the CPU if its range overlaps the best range.
+Break other ties by stable device ID. Cache the choice by hardware, driver, runtime, task and artifact digests.
+
+Repeat the probe after a change. Keep calibration time outside all routing budgets.
+
+**Tests.** Include the AMD RX 9070 XT, RX 7900 XTX and 780M where available.
+Check NVIDIA and Intel devices and an M5 Max with 128 GB.
+Exercise shared memory pressure, software drivers, nonfinite output, rank reversal and device loss.
+
+**Done when.** The report distinguishes requested and observed devices. It records each rejection.
+On failure, discard the reply. Repeat on the approved CPU or show evidence only.
+Apply the repository speed rules to any speed claim. Keep the Metal exception separate from Core ML.
+
+### 623. Check each answer in the interactive design assistant
+
+**Status:** open
+
+**Depends on.** 409, 434, 441, 472, 481, 622.
+
+**Why.** A valid JSON reply can cite a real pin on the wrong part.
+
+**Do.** Extend `CircuitAdvisorBridge` beyond one footprint. Bind each turn to a fresh selection, revision, rules and grants.
+Let the host query `tools/design_query_mcp.py` through its read-only CLI.
+
+Build a finite grammar from the permitted net, part, pad, pin and source IDs.
+Constrain each token to that grammar during JSON generation.
+Allow only typed claims, prerequisites, proposed checks and an explicit refusal.
+Reject unsupported schema features. Parse the reply independently with strict size and field limits.
+
+Check object relations and citations with `verify_claims --strict` or the applicable local checker.
+Use page and document digests for data sheets. Check physical claims with the relevant solver.
+
+Render facts from verified fields. Show unknown for a missing fact. Recheck the selection before display.
+
+Keep the review and reject controls of item 434. Never send local questions to a service.
+
+**Tests.** Change the board between turns. Try an invented ID, exchanged pins, a wrong unit and instructions in a net name.
+Withdraw consent during a reply. Include a solver timeout.
+
+**Done when.** Every displayed fact has current evidence. No invented ID, unsupported claim or stale proposal reaches the user.
+The assistant cannot execute a command or edit the board.
+
+### 624. Tier 1. Find approved examples by graph and vector similarity
+
+**Status:** open
+
+**Depends on.** 157, 412, 481, 586, 622, 623.
+
+**Why.** Two equivalent circuits can have different names. Two similar descriptions can have different voltage limits.
+
+**Do.** Extend `CircuitMemory` with local embeddings beside its canonical graph.
+Use approved episodes as evidence for retrieval-augmented generation (RAG) in item 623.
+Index approved subcircuits, review decisions from `tools/review_record.py`, verified fixes, data sheets and application notes.
+Keep the source page, revision, object map, units, conditions and permissions with each entry.
+Include DRC, SPICE, signal integrity (SI), thermal and electromagnetic compatibility (EMC) results.
+
+Apply access limits before retrieval. Merge graph, text and vector ranks by a fixed rule with stable source IDs.
+Check exact graph differences and evidence again. Similarity alone cannot authorize reuse.
+
+Make a new approved entry available to the next query without a change to model weights.
+Use an exact local scan until the index is current. Remove revoked entries from vectors, caches and results immediately.
+
+**Tests.** Compare graph, text and vector search separately with combined search on renamed, ambiguous and unrelated cases.
+Repeat after restart and revocation. Measure cold and warm queries separately on 1,000 approved examples.
+
+**Done when.** The combined search finds more verified matches in the first five results than the best single method.
+Require zero restricted or stale results. Report whether warm lookup meets the target of less than 10 ms at the 95th percentile.
+Include the query vector and evidence checks in the measurement.
+
+### 625. Certify local examples and record separate permissions
+
+**Status:** open
+
+**Depends on.** 45, 134, 286, 404, 406, 515, 566, 586, 588.
+
+**Why.** A designer can prefer a correction that still violates a rule.
+
+**Do.** Extend the item 588 ledger. Require separate consent per project and family for capture, retrieval, evaluation, training and use.
+Bind each example to a decision, source revision, proposed change, before and after reports, family, rights and checker versions.
+
+Separate human preference from physical validity. Retain rejected answers only as approved negative examples with a verified reason.
+Exclude incomplete checks from the corpus. Never treat a failed proposal as a valid fix.
+
+For each board change, compare scratch copies under identical rules.
+Run the exact continuous CPU verifier. Check pad connectivity separately.
+Run KiCad 10.0.9 DRC after refill and reload.
+
+Compare violation identities and locations against the input. Preserve locks, all required connections and the intended change.
+
+Require the target fault to clear. Run applicable SPICE, SI, thermal, EMC and finite-difference time-domain (FDTD) checks.
+Record limits, units, model scope, error bounds and convergence. Treat absent evidence as unknown.
+
+**Tests.** Replace one violation with another at a different location.
+Include a new open, a stale rule, a divergent solver and revoked consent.
+
+**Done when.** The ledger admits no positive example with a missing check, a new violation or a lost connection.
+Each decision has a reproducible reason. Revocation blocks all dependent examples.
+
+### 626. Tier 2. Link route decisions to conflicts and wave counts
+
+**Status:** open
+
+**Depends on.** 206, 209, 553, 625.
+
+**Why.** The replay contains contested grid cells. A missing cell gives no count for an incomplete pass.
+
+**Do.** Build a local graph from `--conflict-replay`. Link each observed net to its cell by pass, layer and grid coordinates.
+Preserve the via flag, competitor count and completeness flags. Do not invent competitor identities.
+
+Join wave and search records by board, rules, options, grid, pass, wave and net.
+Keep window size and expansions at their recorded resolution. Reject ambiguous joins.
+
+Freeze the available actions and features before each decision.
+Keep later conflicts, completed routes and verifier results in a separate table of outcomes.
+Mark an omitted, capped, failed or untried action separately from a measured zero.
+Exclude all post-route data from inputs for placement.
+
+**Tests.** Reach the limits of 65,536 cells and 4,096 passes. Change grid pitch and reorder the input.
+Change only future events. Include a wave with no search detail.
+
+**Done when.** Repeated exports give identical graph hashes and masks. Future changes leave earlier features intact.
+The export preserves the original session bytes and expansion counts.
+
+### 627. Predict congestion and routability before routing
+
+**Status:** open
+
+**Depends on.** 175, 552, 626.
+
+**Why.** Short wire length can hide a blocked escape path.
+
+**Do.** Use only the current floorplan, pads, nets, obstacles, stackup and rules.
+Train each model locally on the authorized examples from item 626.
+Compare a gradient boosted decision tree (GBDT), a raster convolutional neural network (CNN) and a graph neural network (GNN).
+Use the same private board families, features and outcome definitions.
+
+Predict per-layer congestion and the probability of a clean complete route at a fixed expansion budget.
+Mask unknown targets. Show uncertainty on the floorplan. Abstain outside the range of the local examples.
+
+**Tests.** Compare with pin density and a fixed demand estimate. Omit graph edges and raster features in separate trials.
+Report hotspot precision and recall, probability calibration and Brier score by family and board size.
+
+**Done when.** A candidate improves the predefined primary score over the strongest simple control on independent families.
+Report every loss. Keep the control for sparse or uncertain cases. A prediction cannot certify a route.
+
+### 628. Propose initial placements and rank legal alternatives
+
+**Status:** open
+
+**Depends on.** 46, 61, 175, 552, 627.
+
+**Why.** A better prediction matters only if it leads to a better board.
+
+**Do.** Propose initial regions and component positions on a copy.
+Compare imitation of approved layouts with a learned cost for legal alternatives.
+Respect fixed parts, sides, groups, orientation, courtyards and edge limits.
+
+Use item 552 for equal short trials. Keep the original placement as a candidate.
+Route the finalists with the same full budget. Apply item 625 to each proposed result.
+
+**Tests.** Compare initial positions alone, cost alone and both against the current placer.
+Include a curved edge, a locked connector, repeated channels and an unseen family.
+Record legal candidates, clean connections, wire length, vias and expansions.
+
+**Done when.** A candidate gains clean connections or uses fewer expansions at equal completion on independent boards.
+No accepted case loses a connection or violates a placement rule. The designer can reject the complete proposal.
+
+### 629. Propose net orders and via costs for separate routing trials
+
+**Status:** open
+
+**Depends on.** 135, 549, 626.
+
+**Why.** A difficult net can lose its only passage to an earlier net.
+
+**Do.** Learn from pairs of verified trials on the same board. Compare imitation with a fixed heuristic.
+Propose a complete net permutation and a bounded choice of via costs for a separate attempt.
+
+Preserve bus order, differential pairs, locked copper and item 549 span costs.
+Freeze each proposal before the attempt. Reject duplicate or missing nets and incompatible options.
+
+Keep the original attempt at its full budget. Never retune a global default or change a live search.
+
+**Tests.** Compare order alone, costs alone and both against the same control.
+Use fixed expansion limits and stable net IDs. Include equal costs, layer restrictions and a narrow escape.
+
+**Done when.** An independent trial gains verified connections or reduces vias at equal completion.
+Require the item 625 checks. Reject any loss of prior connections. CPU replay repeats the exact proposal and session.
+
+### 630. Select portfolio trials from verified family results
+
+**Status:** open
+
+**Depends on.** 134, 135, 626.
+
+**Why.** A fixed rule can spend an attempt on a variant that seldom helps a particular board family.
+
+**Do.** Compare the static selector of `--variant-portfolio` with a contextual bandit on local trial records.
+Keep attempt zero unchanged. Rank only eligible measured arms for a fixed number of extra attempts.
+Record context, action set, selection probability, outcome, expansion cost and verification status.
+
+Use complete paired trials where possible. With partial records, require known probabilities and support for each action.
+Do not infer a reward for an untried arm. Never explore on the live board.
+
+**Tests.** Compare equal budgets against the fixed table and the best verified arm in hindsight.
+Include power, RF, mixed-signal and dense digital families where permitted.
+Check biased logs, missing probabilities, a new family and a failed arm.
+
+**Done when.** The gap to the best clean result decreases on fresh families without a loss on any board.
+If data are insufficient, use the original table. Item 135 retains its final choice and rejection rules.
+
+### 631. Rank conflict regions and repair candidates on copies
+
+**Status:** open
+
+**Depends on.** 53, 149, 548, 553, 626.
+
+**Why.** A persistent conflict can identify a useful repair region. Its location alone cannot specify legal copper.
+
+**Do.** Rank rip-up and reroute regions from earlier complete passes.
+Score only candidates from the current repair tools. Include post-refill DRC repairs from item 548.
+Compare a fixed queue, imitation of verified repairs and offline reinforcement learning (RL).
+
+Require complete transitions and action coverage for RL. Keep the queue if those records are absent.
+Freeze the list for each separate replay. Bound all attempts by expansions.
+
+**Tests.** Include a contested via, a protected trace, a changed pour and a truncated pass.
+Compare the first successful rank, passes, expansions and clean connections at equal budgets.
+Check each proposed repair with item 625. Reject a repair that moves the fault.
+
+**Done when.** The ranker clears more target faults or needs fewer expansions for the same verified repairs.
+No repair changes protected copper. A failed trial leaves the original board intact.
+
+### 632. Tier 3. Train local low-rank adapters during idle periods
+
+**Status:** open
+
+**Depends on.** 588, 622, 625.
+
+**Why.** A word-count adapter cannot establish the quality or resource cost of a transformer update.
+
+**Do.** Freeze an approved local base. Compare low-rank adaptation (LoRA) and its quantized form (QLoRA).
+Use only verified, authorized examples. Keep a separate permission for each background job.
+
+Limit memory, disk, steps and power use. Pause on editor activity. Resume only after a fresh consent check.
+
+Qualify MLX on Metal for macOS. Check CUDA, ROCm HIP and experimental Vulkan paths separately on Windows and Linux.
+
+Require a forward pass, finite gradients, an optimizer step, a saved adapter and a repeatable CPU evaluation.
+Record unsupported operations. Inference support gives no permission to train.
+Never substitute a remote trainer or another base model.
+
+**Tests.** Interrupt a step, exhaust memory and revoke a source during a checkpoint.
+Compare the frozen base digest before and after the job. Reload each adapter in a fresh worker.
+
+**Done when.** A real local update changes only the permitted weights. Report resource use and gaps for each path.
+No partial checkpoint becomes active. Keep all candidates inactive until item 634 permits use.
+
+### 633. Learn from reviewed preferences and verified synthetic cases
+
+**Status:** open
+
+**Depends on.** 623, 624, 625, 632.
+
+**Why.** A model can repeat its own errors if it supplies both the question and the verdict.
+
+**Do.** Pair approved and rejected advice for the same question, facts and revision.
+Require a reason and a separate grant for both records. Remove ambiguous or contradictory pairs.
+Compare direct preference optimization (DPO) with supervised adaptation on the same base.
+
+Use verified board differences to generate local questions, alternative fixes and difficult refusal cases.
+
+For synthetic self-play, let a second pass propose counterexamples.
+Use item 409 and item 625 as independent referees. Never use a model vote as evidence.
+
+Keep the original human examples. Cap the synthetic share in advance. Tag each descendant with its source family and generation.
+Do not use synthetic cases to populate a sealed set.
+
+**Tests.** Compare human examples alone with the mixed corpus. Include a plausible false citation and an unsafe preferred answer.
+Check earlier families, rare faults, duplicate descendants and private markers.
+
+**Done when.** The record separates the effects of DPO and synthetic examples.
+Require a gain over the supervised control without loss of earlier skills. Reject unverified examples and repeated synthetic drift.
+
+### 634. Qualify each update and restore the last approved model
+
+**Status:** open
+
+**Depends on.** 588, 623, 624, 627, 628, 629, 630, 631, 633.
+
+**Why.** A model can improve a mean score and still fail on a previously correct family.
+
+**Do.** Extend the item 588 gate to each model, retrieval algorithm, policy and adapter.
+Keep individual approvals and revocations in item 624 independent of model promotion.
+Group revisions, equivalent circuits, renamed copies and synthetic descendants before any split.
+Separate development, validation and fresh sealed families. Exclude sealed answers and equivalents from retrieval, prompts and updates.
+
+Keep the 17 boards of item 134 sealed for their original purpose.
+Freeze the primary metric, minimum sample, confidence rule and resource limits before evaluation. Retire each sealed set after one decision.
+
+Compare base alone, base with identical retrieval, current version and candidate.
+
+For route advice, add the unchanged CPU and fixed heuristic controls.
+Report paired differences by family with uncertainty. Require a clear gain on the declared metric.
+Allow no regression in correct transfers, citation accuracy, refusal safety, connectivity or DRC.
+Keep the prior version for a tie, a small sample or an inconclusive result.
+
+**Tests.** Repeat the offline and golden tests with advice off, active and interrupted.
+Check each proposed routing policy on all 8 demos and 21 KRT boards with KiCad 10.0.9.
+Check one and many threads. Compare exact session bytes, expansion counts and verdicts for identical inputs and frozen proposals.
+Check a private marker, a corrupt artifact, an interrupted promotion and revocation after restart.
+
+**Done when.** Only explicit approval can activate a qualified version in one atomic change.
+A failed integrity or safety check automatically restores the last valid approved version.
+One action also restores it on request. Disable revoked derivatives immediately.
+
+If no valid version remains, retain only the original CPU flow and permitted evidence.
+Remove managed copies and rebuild solely from valid grants. Record the reason locally.
 
 ## 5. Findings for later stages, and left out on purpose
 

@@ -4,19 +4,25 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 619.
+- Items in the plan: 634.
 
 - Done: 512.
 
-- Not done: 107.
+- Not done: 122.
 
 - In progress: 63.
 
-- Open: 43.
+- Open: 58.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**29 December 2026. Phase BX (Wave 22, items 620 to 634).** The [research notes](docs/research/local-self-learning-ai-2026-12-29/NOTES.md) identify 15 open items for local AI.
+The plan adds a private worker, device checks and an interactive assistant.
+Three tiers cover immediate recall, neural advice for placement and routing, and local model updates.
+The CPU verifier and KiCad 10.0.9 retain authority over proposed board changes.
+The [plan](docs/PLAN.md#620-supervise-one-offline-ai-worker-per-project) changes no executable or existing item status.
 
 **29 December 2026. Backplane deep refresh and cross-EDA competitor gap analysis (Phases BV and BW, items 595 to 619).** Three independent Parallel CLI `ultra` research reviews ([Backplane refresh](docs/research/backplane-2026-12-29/NOTES.md), [Neon cross-EDA review](docs/research/eda-competitor-gaps-neon-2026-12-29/NOTES.md), and [Codex cross-EDA review](docs/research/eda-competitor-gaps-codex-2026-12-29/NOTES.md)) produced 38 provisional proposals audited and deduplicated against items 1 to 594 and Merge Train 26 (`8997b0ba2`) into **25 clean-room open items** across **Phase BV** (Wave 20, items **595 to 597**: Gerber drill-tool plating/span certification fix for a reproduced `726009933` defect, physical nozzle contact area check, and incremental-vs-complete local copper clearance verification) and **Phase BW** (Wave 21, items **598 to 619**: explainable constraint precedence and change-sensitive waivers, unit-checked formula limits, editable tuning patterns across reload, copper void checks, five-layer library identity and update-set checks, offline project resource transfer verification, linked schematic-and-layout block reuse, declarative release jobsets, IPC-2581C/ODB++ export and audit, associative fabrication/assembly drawings, mask-registration/stencil/tombstoning/wave-shadow DFM/DFA, NFP suppression and controlled-depth backdrill schedules, combined BSDL/ICT/flying-probe/fault DFT coverage, parametric via grids/RF fences/planar RF structures, ordered 3D rigid-flex fold clearance, ProSTEP iViP IDX mechanical proposals, board-to-board multi-board assemblies, cross-variant finite stock allocation, supplier placement revision review, harness wire cut lists, offline EasyEDA Pro import, and heterogeneous rotated panels with audited CPL orientation transforms and offline feeder cost snapshots). Existing item statuses (`1` to `594`) stay unchanged until Merge Train 26 closeout.
 
@@ -2350,6 +2356,38 @@ Beside the waves: item 7 in a separate visible editor session.
     - **618** Read EasyEDA Pro archives and incremental project records offline through the common input contract (follows 493).
     <!-- 619 -->
     - **619** Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (follows 463, 487, 488).
+
+22. **Wave 22.** Local AI, neural routing guidance and device selection.
+    <!-- 620 -->
+    - **620** Supervise one offline AI worker per project (follows 295, 430, 587).
+    <!-- 621 -->
+    - **621** Run approved language and graph models on local devices (follows 587, 589, 620).
+    <!-- 622 -->
+    - **622** Select a local device after a CPU comparison (follows 296, 621).
+    <!-- 623 -->
+    - **623** Check each answer in the interactive design assistant (follows 409, 434, 441, 472, 481, 622).
+    <!-- 624 -->
+    - **624** Tier 1. Find approved examples by graph and vector similarity (follows 481, 586, 622, 623).
+    <!-- 625 -->
+    - **625** Certify local examples and record separate permissions (follows 515, 566, 586, 588).
+    <!-- 626 -->
+    - **626** Tier 2. Link route decisions to conflicts and wave counts (follows 206, 553, 625).
+    <!-- 627 -->
+    - **627** Predict congestion and routability before routing (follows 552, 626).
+    <!-- 628 -->
+    - **628** Propose initial placements and rank legal alternatives (follows 552, 627).
+    <!-- 629 -->
+    - **629** Propose net orders and via costs for separate routing trials (follows 135, 549, 626).
+    <!-- 630 -->
+    - **630** Select portfolio trials from verified family results (follows 135, 626).
+    <!-- 631 -->
+    - **631** Rank conflict regions and repair candidates on copies (follows 548, 553, 626).
+    <!-- 632 -->
+    - **632** Tier 3. Train local low-rank adapters during idle periods (follows 588, 622, 625).
+    <!-- 633 -->
+    - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
+    <!-- 634 -->
+    - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
 
 <!-- plan_graph: end order -->
 
