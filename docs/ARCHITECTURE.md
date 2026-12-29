@@ -238,6 +238,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `supplier_placement` | Item 616. `include/kr/supplier_placement.hpp` and `src/supplier_placement.cpp` compare two local position files with the fitted variant. The comparison uses the declared frames and the package data for each assembly object. It checks the direction of pin 1 or the cathode separately from the pickup offset. Only an explicit half-turn symmetry permits a reversal. Each offset approval identifies the part, both file digests and the review context. See `tests/test_supplier_placement.cpp`. |
 | `open_pin_audit` | Item 379 uses `include/kr/open_pin_audit.hpp` and `src/open_pin_audit.cpp` to find each pin of a fitted part that has no other pin on its net. It groups the pads of one footprint by number and reads the pin type that KiCad saves in the board. It lists typed pads without numbers separately. With an assembly list, it uses only the fitted parts for the check and the connections. An open input is a finding, an open pin that can drive is a note, and a board without pin types gives `not_run`. The result does not change the verdict. |
 | `panel` | Item 268. `include/kr/panel.hpp` and `src/panel.cpp` use one panel profile for the placer, the router and the board audit. The profile gives a separate area for parts and copper at each score line, tab or cutting disc line (item 334). The two engines use Y up. The audit uses the KiCad board frame with Y down. |
+| `panel_packing_opt` | Item 678. `include/kr/panel_packing_opt.hpp` and `src/panel_packing_opt.cpp` search working sheets for complete kits and recheck the transforms and separation plan. See [Working sheet selection](#working-sheet-selection-item-678) and `tests/test_panel_packing_opt.cpp`. |
 | `tools/panel_build.py` | Items 487 and 619. The panel tool uses the parser in `kicad_noswig.py`. It checks the cut envelope in nanometres and places each circuit in the KiCad frame. It replaces the source outlines with one panel outline. It reverses each placement and identity change on the panel text. It compares all circuit fields and checks temporary copies with KiCad before export. See [Production panel and assembly files](#production-panel-and-assembly-files-item-619). |
 | `tool_access_audit` | Item 201 uses `include/kr/tool_access_audit.hpp` and `src/tool_access_audit.cpp`. The board audit passes the fitted parts from item 199 and the specified dimensions to this check. It compares squared radial distances and outward heights. Kahn’s algorithm selects the smallest available object ID. A walk through the remaining predecessors gives a cycle. The check replays each step against the installed bodies before it returns an order. |
 | `passive_entry_audit` | Item 266 uses `include/kr/passive_entry_audit.hpp` and `src/passive_entry_audit.cpp`. The audit reads the local fabrication outline, tracks and saved zone fills. It compares the two pad entries of each small passive part. `BoardAuditOptions::passive_entry` sets the two limits. The findings are advisory. |
@@ -895,6 +896,46 @@ It subdivides uncertain intervals in travel order. The first failure gives the
 step, the signed angle interval and a witness in assembly millimetres at its last
 angle. If the subdivision budget runs out before the check can certify clearance
 or locate the first contact to the requested resolution, it reports `Unresolved`.
+
+## Working sheet selection (item 678)
+
+Call `kr::PanelPackingOptimizer::optimize` with a `PackingOrder`. Choose from
+18 × 24, 16 × 18 and 21 × 24 inch stock and 400 × 500 mm stock with `catalog()`,
+or supply custom sheet dimensions. Replace the example sheet prices with
+supplier quotes. Coordinates use mm from the upper left, with Y increasing
+downward. Give every design its stack and setup identifier, simple outline,
+component envelopes and quantity per kit. The placement origin is the upper
+left of the turned outline bounds. Rotation is counterclockwise. Grain lock
+allows a half turn, placement lock fixes the orientation and the optional
+10 degree weave offset applies to all designs.
+
+The search compares a uniform unturned grid with repeated strips, half-turned
+pairs fitted into notches and a depth-first search on the requested lattice.
+The lattice starts at the usable corner of the sheet and locates the entire
+component envelope. The trial budget applies separately to each sheet and cut
+method. The lattice stops at 32 copies, pair matching at 32 vertices and arrays
+at 4096 copies. `search_limited` flags a truncated search. A completed lattice
+search covers that lattice only. An empty frontier means no candidate passed.
+
+Each proposal goes back through the geometry checker. `legal` also compares
+the supplied cuts and bridge centres with the rebuilt plan. All four rails
+must meet the shop minimum. Use keepout boxes that include the clearance
+around tooling and marks. The centroid check assumes uniform laminate density.
+V-scores require rectangular outlines without overhangs. Every edge extends
+across the sheet and must miss other board interiors and tooling. Pure routing
+reserves a cutter pass on each side of the waste web. Bridge centres follow
+the edge pitch limit, including the distance around corners. These are planning
+estimates. The production exporter below checks actual circuits and supports
+a narrower set of rectangular layouts.
+
+The frontier minimizes order sheet count and cost per ordered kit and maximizes
+outline area divided by total stock area. It keeps one layout per equal result
+and ranks by those objectives in that order. Each X-out costs one kit per sheet.
+Apply the yield in thousandths to the remaining kits across the order and
+round usable kits down. Scrap is unused laminate area per sheet including
+rails. Setup is paid once. Cutting cost uses full score lengths or perimeter
+less the retained bridges. `json` records the baseline and frontier with
+zero-based sheet and design indices. `svg` draws a checked layout.
 
 ## Production panel and assembly files (item 619)
 

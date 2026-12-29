@@ -211,6 +211,7 @@ add_library(kr_core STATIC
   src/emc_audit.cpp
   src/rf_regulatory_ota.cpp
   src/panel.cpp
+  src/panel_packing_opt.cpp
   src/board_audit.cpp
   src/signal_boundary_audit.cpp
   src/outline_shapes.cpp
@@ -1219,6 +1220,7 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_gerber_x3.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_fmeda_safety.cpp)
+  target_sources(kr_tests PRIVATE tests/test_panel_packing_opt.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
