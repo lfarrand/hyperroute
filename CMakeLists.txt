@@ -311,6 +311,7 @@ add_library(kr_core STATIC
   src/complete_route.cpp
   src/preflight.cpp
   src/rule_coverage.cpp
+  src/rule_formula.cpp
   src/kicad_rule_support.cpp
   src/zone_fill_check.cpp
   src/zone_signature.cpp

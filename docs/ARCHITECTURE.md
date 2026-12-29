@@ -249,6 +249,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board_workflow_checks` | `include/kr/board_workflow_checks.hpp` and `src/board_workflow_checks.cpp` implement plan item 126 board workflow checks and thermal/DC via-plating additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
 | `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `gate_loop` | `include/kr/gate_loop.hpp` and `src/gate_loop.cpp` identify gate drives, including those with a series resistor. They build a guide from the return copper and check each loop on the refilled board. The audit uses the connected path between the source and the driver return. |
+| `rule_formula` | Item 599. `include/kr/rule_formula.hpp` and `src/rule_formula.cpp` evaluate a [local table of design limits](#design-limits-from-formulas-item-599). The caller supplies native floors separately. |
 | `rule_coverage` | `include/kr/rule_coverage.hpp` and `src/rule_coverage.cpp` check `.kicad_pro` net-class rules, `.kicad_dru` net, net-class, and differential-pair selectors (plan item 187), and footprint or pad local `(clearance ...)` overrides that a standard Specctra DSN cannot carry (`preflight.dsn-clearance-override`, plan item 235). The analyzer counts matched board nets, finds shadowed patterns and unused net classes, and reports exact sorted slash near-match candidates without modifying project rules. |
 | `kicad_rule_support` | `include/kr/kicad_rule_support.hpp` and `src/kicad_rule_support.cpp` hold the one table of KiCad 10 custom rule types and the stages that apply them: placement, routing and audit (plan item 351). `analyze_kicad_rules` gives the state of each rule of a `.kicad_dru` file for a job. The placement, routing and audit reports use it. `placement_rule_uses` (`src/placement_rules.cpp`) gives the result for the two gap types of item 332. A change that makes a stage apply a type must change the cell of that type and stage. The placement loop recompiles the rule engine after each placement. The KiCad cross-format path compiles from the same board and rule text that it loaded. The search radius includes both drill distances before the exact checks (item 374). |
 | `board_measure` | Item 427 (`include/kr/board_measure.hpp`, `src/board_measure.cpp`). Both views use the same board coordinates. The tool snaps to points, pad and track edges, outline segments, board faces and model triangles. It gives the signed offsets, point distance and minimum gap. It uses Item 247 for air clearance on a common face and for the surface path. It keeps the path in micrometres and shows distances and limits in mm, mil or um. A missing model or an unsupported surface cannot give a pass. |
@@ -4065,6 +4066,48 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
   `rule_changes.status` as `incomplete` (`all_clear: false`). Optional `--rule-approvals` binds
   explicit human reasons and decisions to exact change and rule-file hashes; board approval alone leaves
   every rule change unapproved.
+
+## Design limits from formulas (item 599)
+
+Pass the text of a local table to `evaluate_rule_formulas`. Use one row for each
+input or limit. Give its full name, output unit, an equals sign and an expression.
+
+```text
+path.REF.delay ps = 120 ps
+class.bus.delay ps = path.REF.delay + 10 ps
+region.edge.delay ps = class.bus.delay + 10 ps
+```
+
+The example gives 120, 130 and 140 ps in dependency order. Names start with
+`class.`, `region.` or `path.`. Use ASCII letters, digits and underscores in each
+part of the name. Separate parts with a dot. Names and units are case sensitive.
+Each reference must name one row in this table. There is no implicit scope or
+fallback. To use a board or path measurement, add it as an input row.
+
+Use decimal numbers, an optional decimal exponent, parentheses, unary signs,
+`+`, `-`, `*`, `/`, `min(a,b)`, `max(a,b)` and `clamp(value,low,high)`. A number
+without a unit is a ratio. Use `ratio` for a dimensionless output. The other
+units are `nm um mm cm mil in`, `fs ps ns us ms s`, `Hz kHz MHz GHz`, `mV V`,
+`mA A`, `mOhm Ohm kOhm MOhm`, `mW W` and `oz`. Copper weight has no implicit
+conversion to thickness. Products and quotients combine dimensions. For
+example, `5 V / 10 mA` gives `500 Ohm`. A sum needs two like dimensions.
+
+Pass the native minimum for each protected name as a separate map of literals.
+For example, a floor of `135 ps` on `class.bus.delay` raises the effective class
+limit to 135 ps and the region limit to 145 ps. The table cannot edit the map.
+The trace gives each source expression, calculated value, applicable minimum
+and effective value in the output unit. References use the effective value.
+The evaluator visits names in lexical order and resolves dependencies first,
+from left to right. Evaluate the complete table again after an edit. No values
+persist between calls. The evaluator does not read or change routing state.
+
+Check `ok()` before use. An error discards the entire trace. This includes a
+duplicate name, missing reference or floor target, cycle, unit mismatch, zero
+divisor or overflow. The evaluator uses exact fractions in um, ns, mV, mA and
+oz. The magnitude of each product, numerator and denominator must fit within
+10^18. `text()` gives an exact decimal or a reduced fraction. The table limit
+is 1 MiB. Each line and floor has a limit of 4096 bytes. The expression stack
+has 64 levels, including nested references. See `tests/test_rule_formula.cpp`.
 
 ## Repository path check (item 161)
 
