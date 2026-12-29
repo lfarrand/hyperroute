@@ -2546,6 +2546,23 @@ item's work can be done on a cloud machine.
 | 703 | Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes | CI | fab_profile_audit, zone_fill_check, tests | 108, 325, 329, 373, 414, 598 | open |
 | 704 | Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling | CI | gui_schematic_view, gui_schematic, tests | 419, 421, 450, 454 | open |
 | 705 | Reserve manual reference designator overrides first with compact glyph widening and assembly fallback | CI | designator_placement, gui_app, tests | 197, 337, 450, 655 | open |
+| 706 | Unified installed-antenna intent, frequency-band requirements, evidence ledger, and configuration binding | CI | rf_copper, em3d_contract, audit_report, tests | 400, 481, 537, 558, 602, 642, 643, 644, 645, 646, 647 | open |
+| 707 | Antenna part and topology placement constraints, multi-layer keepouts, edge/corner counterpoise rules, and 3D clearances enforced in placement, pours, and DRC | CI, PC | placement_rules, rf_copper, zone_fill_check, tests | 42, 46, 67, 103, 332, 345, 365, 443, 448, 509, 537, 602, 611 | open |
+| 708 | Discrete non-PCB antenna assembly modeling (ceramic/chip SMT, stamped-metal/spring-contact PIFA, FPC, 3D LDS/MID) resolved into installed electrical and mechanical models | CI | footprint_gen, package_3d, rigid_flex_folds, tests | 401, 443, 456, 457, 481, 537, 602, 612 | open |
+| 709 | Stackup- and solder-mask-aware parametric PCB antenna synthesizer (2.4 GHz IFA/MIFA/PIFA/monopole/dipole/slot, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, UWB monopole/Vivaldi/bowtie) with Chu-Harrington screening, auto-keepouts, and Pi-match pads | CI, PC | rf_copper, em3d_contract, tests | 65, 186, 365, 448, 537, 558, 597, 611, 650 | open |
+| 710 | Coaxial RF connector launch and CPWG transition synthesizer (SMA/RP-SMA/SMP/U.FL/MHF4/MMCX) with center-pad tapers, per-layer antipads, CPWG via-fence rings, and 3D EM return-current sweeps | CI, PC | rf_copper, em3d_contract, footprint_gen, tests | 401, 456, 515, 541, 558, 560, 561, 567, 611, 650 | open |
+| 711 | Radiating 3D EM scene export (kr.em3d.cutout v2 with full ground and physically resolved feed planes) and offline openEMS/Palace/FdtdHuygens complex polarized far-field extraction | CI, PC | em3d_contract, fdtd_radiation, em3d_verify, tests | 538, 539, 540, 541, 542, 543, 545, 558, 559, 560, 561, 565, 568, 611, 650 | open |
+| 712 | Automated lumped matching network synthesis (L/Pi/T/multi-band) with real SMD .s2p parasitics, E-series quantization, tolerance Monte Carlo, VNA de-embedding, interactive Smith Chart, and schematic/PCB/BOM sync | CI, PC | spice_sim, rf_copper, schematic_writer, tests | 400, 404, 478, 479, 513, 515, 541, 542, 544, 545, 555, 563, 568, 602, 664 | open |
+| 713 | Multi-branch RF front-end chain (shunt pads, CPWG, baluns, switches, diplexers, SAW/BAW, harmonic filters, FEMs, Friis NF) and shield-can perimeter fence, notch feed-through, and TE/TM cavity resonance audit | CI, PC | rf_copper, em3d_contract, spice_sim, tests | 406, 537, 558, 611, 650 | open |
+| 714 | 13.56 MHz NFC/HF planar loop coil synthesizer and magnetic-coupling tank tuner (Wheeler/Greenhouse/PyPEEC inductance, Cp/SRF, EMC filter, loaded Q damping, ferrite-backing gates) | CI, PC | rf_copper, spice_sim, em3d_contract, tests | 307, 404, 478, 541, 558, 562, 565, 611 | open |
+| 715 | Coupled multi-band and UWB PCB radiator and matching co-optimization across separate bands and wide pulses | CI, PC | rf_copper, em3d_contract, spice_sim, tests | 478, 541, 543, 544, 558, 559, 565, 611, 650 | open |
+| 716 | GNSS L1/L2/L5 RHCP circular-polarized patches and mmWave (24/60/77-81 GHz) inset/series/corporate phased patch arrays with grating-lobe bounds, scan performance, dispersive roughness coupling (650), and etch-bias sweeps | CI, PC | rf_copper, em3d_contract, fdtd_radiation, tests | 540, 542, 543, 558, 559, 560, 561, 565, 611, 650 | open |
+| 717 | Isolated offline thin-wire MoM (NEC-2) solver adapter for external discrete whips, dipoles, helices, and Yagis with segmentation/radius/ground-model guards and PCB-dielectric refusal | CI, PC | em3d_contract, fdtd_radiation, tests | 286, 541, 543, 559, 568 | open |
+| 718 | Multi-antenna MIMO/diversity and radio coexistence analysis (embedded 3D far-field ECC refusing invalid lossy S-only ECC, MEG, phase-swept TARC, S21 isolation, decoupling audits, blocker/TX-noise/harmonic budgets) | CI, PC | fdtd_radiation, em3d_contract, emc_audit, tests | 479, 541, 542, 543, 558, 560, 561, 563, 566 | open |
+| 719 | Installed enclosure, battery, LCD, cable, and body-proximity detuning sweeps measuring match and radiation shifts across host states | CI, PC | package_3d, fdtd_radiation, em3d_contract, tests | 443, 456, 538, 541, 543, 558, 560, 561, 565, 568, 650, 694 | open |
+| 720 | Standardized tissue-phantom absorbed-power and 1 g / 10 g SAR pre-screening (IEC/IEEE 62209-1528, KDB 865664, KDB 447498 exemption bounds, strictly labeled unvalidated pre-screen) | CI, PC | fdtd_radiation, emc_audit, audit_report, tests | 443, 538, 541, 543, 558, 559, 560, 561, 565, 566, 568, 694 | open |
+| 721 | Intentional-radiator regulatory (FCC, ETSI, ISED), modular grant (KDB 996369), conducted-harmonic plus G_real EIRP risk, and OTA TRP/TIS link-budget pre-screening | CI | emc_audit, audit_report, fdtd_radiation, tests | 406, 479, 543, 566, 568, 667 | open |
+| 722 | Wireless antenna blocks (pcb_antenna, chip_antenna, rf_connector_launch, nfc_coil_antenna) in Prompt-to-PCB Studio (642-647) with verified RF catalog parts, auto-keepouts, 537/558 handoff, and mandatory RF safety banners | CI, PC | tools/prompt_spec.py, tools/prompt_schematic.py, tools/prompt_board_build.py, tests | 537, 611, 642, 643, 644, 645, 646 | open |
 
 ### Order of work
 
@@ -2591,6 +2608,7 @@ stays in the item table.
 | 22 | Local AI, neural routing guidance, device selection, and Prompt-to-PCB Studio | 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 641, 642, 643, 644, 645, 646, 647 | Phase BX and Phase BZ (Prompt-to-PCB Studio, items 642 to 647, all done 2026-12-29). Keep advice optional and require independent KiCad ERC/DRC and SPICE checks. |
 | 23 | Multi-regime SPICE solvers and Cross-EDA Parity Round 2 specialist signoff | 635, 636, 637, 638, 639, 640, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700 | Phase BY (635 to 640) and Phase CA (648 to 700, 53 strictly deduplicated open items from Round 2 research reviews). Keep portable FP64 CPU results authoritative and offline verification deterministic. |
 | 24 | FDTD drift gates, non-pad artwork, dual-limit DRC, schematic overview LOD, and manual-first legends | 701, 702, 703, 704, 705 | Phase CB (items 701 to 705, 5 strictly deduplicated open items). Keep production fabrication gates strict and default exports unchanged. |
+| 25 | PCB and discrete antenna design, matching, 3D radiation, MIMO, and regulatory pre-screening | 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722 | Phase CC (items 706 to 722, 17 strictly deduplicated open items from Codex and Neon antenna studies). Keep SAR and regulatory outputs strictly labeled as offline pre-screens. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3147,6 +3165,42 @@ Beside the waves: item 7 in a separate visible editor session.
     - **704** Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling (follows 419, 421, 450, 454).
     <!-- 705 -->
     - **705** Reserve manual reference designator overrides first with compact glyph widening and assembly fallback (follows 450, 655).
+
+25. **Wave 25.** PCB and discrete antenna design, matching, 3D radiation, MIMO, and regulatory pre-screening.
+    <!-- 706 -->
+    - **706** Unified installed-antenna intent, frequency-band requirements, evidence ledger, and configuration binding (follows 481, 537, 558, 602, 642, 643, 644, 645, 646, 647).
+    <!-- 707 -->
+    - **707** Antenna part and topology placement constraints, multi-layer keepouts, edge/corner counterpoise rules, and 3D clearances enforced in placement, pours, and DRC (follows 345, 443, 509, 537, 602, 611).
+    <!-- 708 -->
+    - **708** Discrete non-PCB antenna assembly modeling (ceramic/chip SMT, stamped-metal/spring-contact PIFA, FPC, 3D LDS/MID) resolved into installed electrical and mechanical models (follows 443, 456, 481, 537, 602, 612).
+    <!-- 709 -->
+    - **709** Stackup- and solder-mask-aware parametric PCB antenna synthesizer (2.4 GHz IFA/MIFA/PIFA/monopole/dipole/slot, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, UWB monopole/Vivaldi/bowtie) with Chu-Harrington screening, auto-keepouts, and Pi-match pads (follows 537, 558, 597, 611, 650).
+    <!-- 710 -->
+    - **710** Coaxial RF connector launch and CPWG transition synthesizer (SMA/RP-SMA/SMP/U.FL/MHF4/MMCX) with center-pad tapers, per-layer antipads, CPWG via-fence rings, and 3D EM return-current sweeps (follows 456, 515, 541, 558, 560, 561, 567, 611, 650).
+    <!-- 711 -->
+    - **711** Radiating 3D EM scene export (kr.em3d.cutout v2 with full ground and physically resolved feed planes) and offline openEMS/Palace/FdtdHuygens complex polarized far-field extraction (follows 538, 539, 540, 541, 542, 543, 545, 558, 559, 560, 561, 565, 568, 611, 650).
+    <!-- 712 -->
+    - **712** Automated lumped matching network synthesis (L/Pi/T/multi-band) with real SMD .s2p parasitics, E-series quantization, tolerance Monte Carlo, VNA de-embedding, interactive Smith Chart, and schematic/PCB/BOM sync (follows 478, 479, 513, 515, 541, 542, 544, 545, 555, 563, 568, 602, 664).
+    <!-- 713 -->
+    - **713** Multi-branch RF front-end chain (shunt pads, CPWG, baluns, switches, diplexers, SAW/BAW, harmonic filters, FEMs, Friis NF) and shield-can perimeter fence, notch feed-through, and TE/TM cavity resonance audit (follows 537, 558, 611, 650).
+    <!-- 714 -->
+    - **714** 13.56 MHz NFC/HF planar loop coil synthesizer and magnetic-coupling tank tuner (Wheeler/Greenhouse/PyPEEC inductance, Cp/SRF, EMC filter, loaded Q damping, ferrite-backing gates) (follows 478, 541, 558, 562, 565, 611).
+    <!-- 715 -->
+    - **715** Coupled multi-band and UWB PCB radiator and matching co-optimization across separate bands and wide pulses (follows 478, 541, 543, 544, 558, 559, 565, 611, 650).
+    <!-- 716 -->
+    - **716** GNSS L1/L2/L5 RHCP circular-polarized patches and mmWave (24/60/77-81 GHz) inset/series/corporate phased patch arrays with grating-lobe bounds, scan performance, dispersive roughness coupling (650), and etch-bias sweeps (follows 540, 542, 543, 558, 559, 560, 561, 565, 611, 650).
+    <!-- 717 -->
+    - **717** Isolated offline thin-wire MoM (NEC-2) solver adapter for external discrete whips, dipoles, helices, and Yagis with segmentation/radius/ground-model guards and PCB-dielectric refusal (follows 541, 543, 559, 568).
+    <!-- 718 -->
+    - **718** Multi-antenna MIMO/diversity and radio coexistence analysis (embedded 3D far-field ECC refusing invalid lossy S-only ECC, MEG, phase-swept TARC, S21 isolation, decoupling audits, blocker/TX-noise/harmonic budgets) (follows 479, 541, 542, 543, 558, 560, 561, 563, 566).
+    <!-- 719 -->
+    - **719** Installed enclosure, battery, LCD, cable, and body-proximity detuning sweeps measuring match and radiation shifts across host states (follows 443, 456, 538, 541, 543, 558, 560, 561, 565, 568, 650, 694).
+    <!-- 720 -->
+    - **720** Standardized tissue-phantom absorbed-power and 1 g / 10 g SAR pre-screening (IEC/IEEE 62209-1528, KDB 865664, KDB 447498 exemption bounds, strictly labeled unvalidated pre-screen) (follows 443, 538, 541, 543, 558, 559, 560, 561, 565, 566, 568, 694).
+    <!-- 721 -->
+    - **721** Intentional-radiator regulatory (FCC, ETSI, ISED), modular grant (KDB 996369), conducted-harmonic plus G_real EIRP risk, and OTA TRP/TIS link-budget pre-screening (follows 479, 543, 566, 568, 667).
+    <!-- 722 -->
+    - **722** Wireless antenna blocks (pcb_antenna, chip_antenna, rf_connector_launch, nfc_coil_antenna) in Prompt-to-PCB Studio (642-647) with verified RF catalog parts, auto-keepouts, 537/558 handoff, and mandatory RF safety banners (follows 537, 611, 642, 643, 644, 645, 646).
 
 <!-- plan_graph: end order -->
 
@@ -3795,6 +3849,49 @@ flowchart LR
     i704["704 Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling"]
     %% 705
     i705["705 Reserve manual reference designator overrides first with compact glyph widening and assembly fallback"]
+  end
+  %% Lane: Antenna intent, placement and synthesis
+  subgraph antenna_intent_placement_and_synthesis ["Lane: Antenna intent, placement and synthesis"]
+    %% 706
+    i706["706 Unified installed-antenna intent, frequency-band requirements, evidence ledger, and configuration binding"]
+    %% 707
+    i707["707 Antenna part and topology placement constraints, multi-layer keepouts, edge/corner counterpoise rules, and 3D clearances enforced in placement, pours, and DRC"]
+    %% 708
+    i708["708 Discrete non-PCB antenna assembly modeling (ceramic/chip SMT, stamped-metal/spring-contact PIFA, FPC, 3D LDS/MID) resolved into installed electrical and mechanical models"]
+    %% 709
+    i709["709 Stackup- and solder-mask-aware parametric PCB antenna synthesizer (2.4 GHz IFA/MIFA/PIFA/monopole/dipole/slot, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, UWB monopole/Vivaldi/bowtie) with Chu-Harrington screening, auto-keepouts, and Pi-match pads"]
+    %% 710
+    i710["710 Coaxial RF connector launch and CPWG transition synthesizer (SMA/RP-SMA/SMP/U.FL/MHF4/MMCX) with center-pad tapers, per-layer antipads, CPWG via-fence rings, and 3D EM return-current sweeps"]
+    %% 714
+    i714["714 13.56 MHz NFC/HF planar loop coil synthesizer and magnetic-coupling tank tuner (Wheeler/Greenhouse/PyPEEC inductance, Cp/SRF, EMC filter, loaded Q damping, ferrite-backing gates)"]
+    %% 716
+    i716["716 GNSS L1/L2/L5 RHCP circular-polarized patches and mmWave (24/60/77-81 GHz) inset/series/corporate phased patch arrays with grating-lobe bounds, scan performance, dispersive roughness coupling (650), and etch-bias sweeps"]
+    %% 722
+    i722["722 Wireless antenna blocks (pcb_antenna, chip_antenna, rf_connector_launch, nfc_coil_antenna) in Prompt-to-PCB Studio (642-647) with verified RF catalog parts, auto-keepouts, 537/558 handoff, and mandatory RF safety banners"]
+  end
+  %% Lane: Antenna 3D EM, matching and RF front-end
+  subgraph antenna_3d_em_matching_and_rf_front_end ["Lane: Antenna 3D EM, matching and RF front-end"]
+    %% 711
+    i711["711 Radiating 3D EM scene export (kr.em3d.cutout v2 with full ground and physically resolved feed planes) and offline openEMS/Palace/FdtdHuygens complex polarized far-field extraction"]
+    %% 712
+    i712["712 Automated lumped matching network synthesis (L/Pi/T/multi-band) with real SMD .s2p parasitics, E-series quantization, tolerance Monte Carlo, VNA de-embedding, interactive Smith Chart, and schematic/PCB/BOM sync"]
+    %% 713
+    i713["713 Multi-branch RF front-end chain (shunt pads, CPWG, baluns, switches, diplexers, SAW/BAW, harmonic filters, FEMs, Friis NF) and shield-can perimeter fence, notch feed-through, and TE/TM cavity resonance audit"]
+    %% 715
+    i715["715 Coupled multi-band and UWB PCB radiator and matching co-optimization across separate bands and wide pulses"]
+    %% 717
+    i717["717 Isolated offline thin-wire MoM (NEC-2) solver adapter for external discrete whips, dipoles, helices, and Yagis with segmentation/radius/ground-model guards and PCB-dielectric refusal"]
+  end
+  %% Lane: Antenna MIMO, detuning, SAR and regulatory screening
+  subgraph antenna_mimo_detuning_sar_and_regulatory_screening ["Lane: Antenna MIMO, detuning, SAR and regulatory screening"]
+    %% 718
+    i718["718 Multi-antenna MIMO/diversity and radio coexistence analysis (embedded 3D far-field ECC refusing invalid lossy S-only ECC, MEG, phase-swept TARC, S21 isolation, decoupling audits, blocker/TX-noise/harmonic budgets)"]
+    %% 719
+    i719["719 Installed enclosure, battery, LCD, cable, and body-proximity detuning sweeps measuring match and radiation shifts across host states"]
+    %% 720
+    i720["720 Standardized tissue-phantom absorbed-power and 1 g / 10 g SAR pre-screening (IEC/IEEE 62209-1528, KDB 865664, KDB 447498 exemption bounds, strictly labeled unvalidated pre-screen)"]
+    %% 721
+    i721["721 Intentional-radiator regulatory (FCC, ETSI, ISED), modular grant (KDB 996369), conducted-harmonic plus G_real EIRP risk, and OTA TRP/TIS link-budget pre-screening"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -4502,6 +4599,159 @@ flowchart LR
   %% 705 follows 450
   %% 705 follows 655
   i655 --> i705
+  %% 706 follows 481
+  %% 706 follows 537
+  %% 706 follows 558
+  %% 706 follows 602
+  %% 706 follows 642
+  %% 706 follows 643
+  %% 706 follows 644
+  %% 706 follows 645
+  %% 706 follows 646
+  %% 706 follows 647
+  %% 707 follows 345
+  %% 707 follows 443
+  %% 707 follows 509
+  %% 707 follows 537
+  %% 707 follows 602
+  %% 707 follows 611
+  %% 708 follows 443
+  %% 708 follows 456
+  %% 708 follows 481
+  %% 708 follows 537
+  %% 708 follows 602
+  %% 708 follows 612
+  %% 709 follows 537
+  %% 709 follows 558
+  %% 709 follows 597
+  %% 709 follows 611
+  %% 709 follows 650
+  i650 --> i709
+  %% 710 follows 456
+  %% 710 follows 515
+  %% 710 follows 541
+  %% 710 follows 558
+  %% 710 follows 560
+  %% 710 follows 561
+  %% 710 follows 567
+  %% 710 follows 611
+  %% 710 follows 650
+  i650 --> i710
+  %% 711 follows 538
+  %% 711 follows 539
+  %% 711 follows 540
+  %% 711 follows 541
+  %% 711 follows 542
+  %% 711 follows 543
+  %% 711 follows 545
+  %% 711 follows 558
+  %% 711 follows 559
+  %% 711 follows 560
+  %% 711 follows 561
+  %% 711 follows 565
+  %% 711 follows 568
+  %% 711 follows 611
+  %% 711 follows 650
+  i650 --> i711
+  %% 712 follows 478
+  %% 712 follows 479
+  %% 712 follows 513
+  %% 712 follows 515
+  %% 712 follows 541
+  %% 712 follows 542
+  %% 712 follows 544
+  %% 712 follows 545
+  %% 712 follows 555
+  %% 712 follows 563
+  %% 712 follows 568
+  %% 712 follows 602
+  %% 712 follows 664
+  i664 --> i712
+  %% 713 follows 537
+  %% 713 follows 558
+  %% 713 follows 611
+  %% 713 follows 650
+  i650 --> i713
+  %% 714 follows 478
+  %% 714 follows 541
+  %% 714 follows 558
+  %% 714 follows 562
+  %% 714 follows 565
+  %% 714 follows 611
+  %% 715 follows 478
+  %% 715 follows 541
+  %% 715 follows 543
+  %% 715 follows 544
+  %% 715 follows 558
+  %% 715 follows 559
+  %% 715 follows 565
+  %% 715 follows 611
+  %% 715 follows 650
+  i650 --> i715
+  %% 716 follows 540
+  %% 716 follows 542
+  %% 716 follows 543
+  %% 716 follows 558
+  %% 716 follows 559
+  %% 716 follows 560
+  %% 716 follows 561
+  %% 716 follows 565
+  %% 716 follows 611
+  %% 716 follows 650
+  i650 --> i716
+  %% 717 follows 541
+  %% 717 follows 543
+  %% 717 follows 559
+  %% 717 follows 568
+  %% 718 follows 479
+  %% 718 follows 541
+  %% 718 follows 542
+  %% 718 follows 543
+  %% 718 follows 558
+  %% 718 follows 560
+  %% 718 follows 561
+  %% 718 follows 563
+  %% 718 follows 566
+  %% 719 follows 443
+  %% 719 follows 456
+  %% 719 follows 538
+  %% 719 follows 541
+  %% 719 follows 543
+  %% 719 follows 558
+  %% 719 follows 560
+  %% 719 follows 561
+  %% 719 follows 565
+  %% 719 follows 568
+  %% 719 follows 650
+  i650 --> i719
+  %% 719 follows 694
+  i694 --> i719
+  %% 720 follows 443
+  %% 720 follows 538
+  %% 720 follows 541
+  %% 720 follows 543
+  %% 720 follows 558
+  %% 720 follows 559
+  %% 720 follows 560
+  %% 720 follows 561
+  %% 720 follows 565
+  %% 720 follows 566
+  %% 720 follows 568
+  %% 720 follows 694
+  i694 --> i720
+  %% 721 follows 479
+  %% 721 follows 543
+  %% 721 follows 566
+  %% 721 follows 568
+  %% 721 follows 667
+  i667 --> i721
+  %% 722 follows 537
+  %% 722 follows 611
+  %% 722 follows 642
+  %% 722 follows 643
+  %% 722 follows 644
+  %% 722 follows 645
+  %% 722 follows 646
 ```
 
 <!-- plan_graph: end graph -->
@@ -4892,6 +5142,9 @@ file before the next writer starts. File order does not add a technical prerequi
 | Harness, MCAD and rigid-flex authoring | `src/rigid_flex_folds.cpp`, `src/idx_exchange.cpp`, `src/harness_cut_list.cpp` | **673**, **690**, **691**, **692**, **693**, **694** | Interactive rigid-flex bends, 1:1 nailboard flattening, 3D bundle routing, shield drain verification, interactive MCAD bridge, and parametric enclosure shells. |
 | Co-editing, extensions and AI remediation | `src/gui_app.cpp`, `src/ai_worker_client.cpp`, `src/drc_refill_repair.cpp` | **695**, **696**, **697**, **698**, **699**, **700** | Peer-to-peer co-editing, sandboxed editor extensions, versioned database binding, new-part workflows, verifier-gated AI remediation, and local next-command suggestions. |
 | Phase CB verification and review polish | `src/fdtd_radiation.cpp`, `src/fdtd_port.cpp`, `src/aperture_check.cpp`, `src/fab_profile_audit.cpp`, `src/gui_schematic_view.cpp`, `src/designator_placement.cpp` | **701**, **702**, **703**, **704**, **705** | FDTD late power-drift provisional gate, independent mask/paste artwork check, dual-limit DRC and cached-fill thermal-spoke audit, schematic overview LOD, and manual-first legend reservation. |
+| Antenna intent, placement and synthesis | `src/rf_copper.cpp`, `src/placement_rules.cpp`, `src/footprint_gen.cpp`, `tools/prompt_spec.py` | **706**, **707**, **708**, **709**, **710**, **714**, **716**, **722** | Installed-antenna intent, keepout/counterpoise placement, discrete models, PCB/NFC/GNSS/mmWave synthesizers, coax launches, and Prompt-to-PCB wireless blocks. |
+| Antenna 3D EM, matching and RF front-end | `src/em3d_contract.cpp`, `src/fdtd_radiation.cpp`, `src/spice_sim.cpp`, `src/em3d_verify.cpp` | **711**, **712**, **713**, **715**, **717** | Radiating 3D EM export and polarized far fields, automated SMD matching and VNA de-embedding, RF front-end and shield-can audits, multi-band co-optimization, and offline NEC-2 thin-wire adapter. |
+| Antenna MIMO, detuning, SAR and regulatory screening | `src/emc_audit.cpp`, `src/package_3d.cpp`, `src/audit_report.cpp` | **718**, **719**, **720**, **721** | Embedded far-field MIMO/coexistence budgets, host/enclosure detuning sweeps, unvalidated tissue-phantom SAR pre-screening, and intentional-radiator regulatory/OTA pre-screening. |
 
 ### Scope and dependency record
 
@@ -26995,6 +27248,316 @@ Five strictly deduplicated offline, deterministic items synthesized from two ind
 **Done when.** Manual reference overrides share exact stroke geometry across 2D, 3D, and Gerber legend export, coalesce interactive drags into one undo step, stay visible when the owning part is offscreen, and pass deterministic two-phase manual-first assembly reservation with an explicit relocation/omission ledger.
 
 **Kill criterion.** Stop if compact lettering allows adjacent ink strokes to bridge after stroke-width expansion, if an invalid manual pose bypasses assembly-profile mask/edge clearances, or if untouched boards change existing item 337 default placement outputs.
+
+## Phase CC (Wave 25): PCB and Discrete Antenna Design Integration (items 706 to 722)
+
+Seventeen strictly deduplicated offline, deterministic items synthesized from two independent antenna design integration studies ([Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)), covering installed-antenna intent, placement keepouts and counterpoise rules, discrete and parametric PCB/NFC/GNSS/mmWave radiators, coaxial launches, radiating 3D EM far-field extraction, automated lumped matching with VNA de-embedding, RF front-end and shield-can audits, offline thin-wire MoM, MIMO/coexistence, installed detuning sweeps, unvalidated SAR and regulatory pre-screening, and Prompt-to-PCB wireless blocks.
+
+### 706. Unified installed-antenna intent, frequency-band requirements, evidence ledger, and configuration binding
+
+**Status:** open
+
+**Priority / Source.** `P0` (C01; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 400, 481, 537, 558, 602, 642, 643, 644, 645, 646, 647.
+
+**Why.** Changing a return plane, antenna population or host can invalidate a result without changing the radio net name.
+
+**Scope.** Define a versioned antenna record with exact band windows, reference and return, polarization, matching sites, host variant, allowed volume, document revision, model validity and evidence per observable. Link verified schematic pins to generated copper or purchased and off-board parts. Add reviewed prompt compilation, preview, edit and undo.
+
+**Tests.** Round-trip a printed radiator and a coax-fed assembly through schematic, layout, refill and reload. Repeat without a prompt. Change only the cable, then only the operating band. Try an ambiguous part and an unspecified return.
+
+**Done when.** Both paths yield identical normalized records for identical inputs. The two edits invalidate every affected result. Undo restores the original record and unrelated boards are unchanged.
+
+**Kill criterion.** Refuse unknown pin roles, invented antenna data, stale evidence or a prompt that suppresses RF review.
+
+### 707. Antenna part and topology placement constraints, multi-layer keepouts, edge/corner counterpoise rules, and 3D clearances enforced in placement, pours, and DRC
+
+**Status:** open
+
+**Priority / Source.** `P0` (C02+N01; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 42, 46, 67, 103, 332, 345, 365, 443, 448, 509, 537, 602, 611.
+
+**Why.** A legal courtyard can conceal an internal pour, a broken counterpoise or metal inside the antenna volume. Item 537 only audits a single manually supplied rectangular microstrip keepout post-hoc, item 103 handles generic board-edge connectors, and item 443 checks rigid mechanical STEP collisions only. Real PCB and discrete antennas require part-specific layer keepouts (all-layer void vs single-layer void vs ground-under-patch vs ground slot), corner vs center-edge mounting, counterpoise length guidance, feed orientation locks, spring-contact compression and plating checks, FPC wall/cable clearances, and 3D molded-carrier exclusion volumes enforced during placement, copper pour refill, and DRC.
+
+**Scope.** Enumerate legal edge, corner, side and orientation choices using part-specific polygons on every copper layer and occupied or forbidden volumes. Model ground connectivity and extent, permitted feed and short contacts, tuning access and explicit exceptions. Reserve the selected space through placement, routing and refill. Define a versioned declarative antenna layout contract (kr_antenna_constraint.json, include/kr/antenna_constraints.hpp, src/antenna_constraints.cpp) attached to library devices (item 602) and parametric PCB antennas specifying: (1) per-layer copper/via/component keepouts and required ground/counterpoise polygons (supporting all-layer voids, ground-under-patch, and deliberate ground slots), (2) valid mounting edges/corners, orientation and mirroring prohibitions, and minimum counterpoise length screening (lambda_0/4 scale warning), (3) discrete mechanical-RF rules for stamped-metal/pogo/C-clip spring contacts (working compression 20-30%, travel tolerance stackup, contact land finish), FPC peel-and-stick wall recess/bend/coax separation, and 3D molded-carrier exclusion envelopes imported from STEP (item 443), and (4) automatic enforcement in placement legalization (items 42, 103), copper zone generation (items 65, 68), and KiCad .kicad_dru rule-area export (item 67).
+
+**Tests.** Mirror and rotate a ground-backed part and an all-layer exclusion part. Insert an inner pour, disconnected island and shield lid. Move a connector into a protected volume and try a board with no feasible edge. Fixtures covering a corner-mounted ceramic chip antenna requiring an all-layer void, an above-metal chip antenna requiring continuous ground beneath it, a rotated/mirrored footprint violating feed orientation, an undersized ground counterpoise, a spring-contact PIFA exceeding compression tolerance, and a 3D molded exclusion envelope intruded by a tall capacitor; verify deterministic placement enforcement, zone refill clearance, zero new KiCad 10.0.9 DRC violations, and explicit refusal when required datasheet dimensions are omitted.
+
+**Done when.** The legal site set equals exhaustive enumeration on small fixtures. All seeded violations identify their object after a second refill. Accepted copies have zero new violations or opens. Part- and topology-specific antenna keepouts, edge/corner constraints, counterpoise screens, and 3D RF exclusion envelopes execute deterministically across placement, zone fill, and DRC with zero silent fallback to generic chip-antenna rules.
+
+**Kill criterion.** Reject a blanket copper-removal rule, an unauthorized exception or a site that loses its return after routing. Stop if a generic all-layer void is silently applied to an above-metal antenna or patch, if rotation/mirroring drops a keepout or flips feed/ground polarity silently, if a missing datasheet clearance emits pass instead of unassessed, or if geometric pass is reported as electrical radiation compliance.
+
+### 708. Discrete non-PCB antenna assembly modeling (ceramic/chip SMT, stamped-metal/spring-contact PIFA, FPC, 3D LDS/MID) resolved into installed electrical and mechanical models
+
+**Status:** open
+
+**Priority / Source.** `P0` (C04; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 401, 443, 456, 457, 481, 537, 602, 612.
+
+**Why.** A land pattern omits the radiator, contact compression, adhesive, chassis and cable that determine installed response.
+
+**Scope.** Bind exact part variants to a host drawing, feed and mechanical pins, orientation and return path. Support ceramic chips, stamped plates, spring contacts, whips, helices, adhesive flex and plated three-dimensional housing paths. Distinguish explicit solids, measured host-specific ports, embedded patterns and unknown interiors.
+
+**Tests.** Compare an anchored floating pad with a real short. Vary spring travel and peel position on a curved carrier. Replace a whip cable, reverse a helix and import a one-port-only packaged antenna.
+
+**Done when.** Reference assemblies reproduce contact positions and allowed travel within drawing tolerances. Every changed host invalidates prior radiation evidence. A port-only device remains usable for matching on its measured host.
+
+**Kill criterion.** Block incompatible mating parts, an unbounded contact or a host-independent gain claim from a footprint or one-port model.
+
+### 709. Stackup- and solder-mask-aware parametric PCB antenna synthesizer (2.4 GHz IFA/MIFA/PIFA/monopole/dipole/slot, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, UWB monopole/Vivaldi/bowtie) with Chu-Harrington screening, auto-keepouts, and Pi-match pads
+
+**Status:** open
+
+**Priority / Source.** `P0` (C03+N02; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 65, 186, 365, 448, 537, 558, 597, 611, 650.
+
+**Why.** Feed-line primitives cannot represent the radiating current path, an intentional short or a negative slot in the return plane. Item 611 generates eight planar transmission-line passives that require solid ground directly beneath the footprint and includes zero radiating PCB antennas. Engineers designing 2.4 GHz, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, and UWB 3.1-10.6 GHz boards need stackup- and solder-mask-aware parametric antenna footprints with automatic keepout, shorting-via, matching-pad, and EM cutout generation.
+
+**Scope.** Generate straight and meandered inverted F, monopole, balanced dipole and slot candidates from documented parameters. Preserve feed and short offsets, explicit authorized net ties, slot voids, finite ground and tuning tabs. Expose elevated top plates only with a height and contact model. Implement an editable parametric PCB antenna footprint generator (include/kr/pcb_antenna_synth.hpp, src/pcb_antenna_synth.cpp, kr_antenna_primitive metadata) producing deterministic KiCad 10 custom-pad footprints for: (1) 2.4 GHz IFA, MIFA, PIFA, folded monopole, planar dipole, and ground-slot topologies from verified reference templates and stackup-aware feed scaling, (2) sub-GHz ISM (433/868/915 MHz) meandered monopole, IFA, and differential loop antennas with Chu-Harrington Q_rad electrical-size feasibility screening, (3) dual- and tri-band (2.4/5/6-7.125 GHz) branched IFA/coupled monopole radiators, and (4) UWB (3.1-10.6 GHz, Channels 5 and 9) elliptical/circular disc monopole with partial ground, tapered slot (Vivaldi), and bow-tie dipole geometries. Automatically synthesize topology-specific multi-layer keepouts or ground slots, low-inductance shorting-via clusters, solder-mask opening options, feed-point Pi/T matching network footprints, and direct Em3dPort handoff (item 558), tagging every generated geometry with its analytical vs mandatory-full-wave verification gate.
+
+**Tests.** Reconstruct independent 868/915 MHz trim variants and a 2.4 GHz reference. Change thickness and regenerate. Remove a short, bridge a slot with refill, mirror a balanced pair and round an undersized feature. Generate each topology on 2-layer 1.6 mm and 4-layer 0.8 mm/1.0 mm stackups (item 650), verify deterministic KiCad 10.0.9 DRC-clean copper, exact metadata round-trip reload, topology-specific keepout/ground-slot correctness, Chu-Harrington screening warnings on electrically tiny 433 MHz boards, clean refusal on missing stackup Dk/height, and valid item 558 cutout export.
+
+**Done when.** Reloaded copper, voids and terminals match fixtures to one board grid unit. Connectivity and refill checks pass on every accepted example and all invalid mutations are rejected. All supported ISM, multi-band, and UWB PCB antenna primitives regenerate cleanly on stackup changes, pass live KiCad 10.0.9 DRC, export valid EM cutouts, and enforce explicit unverified-radiation gates until full-wave EM completes.
+
+**Kill criterion.** Stop if a radiating short needs a global rule waiver, an intentional void closes, or a seed is advertised as tuned. Stop if any synthesized geometry claims verified gain, efficiency, axial ratio, or resonance compliance from closed-form formulas alone, if a universal hardcoded solder-mask shift is applied without stackup mask properties, or if generated copper creates a KiCad DRC violation.
+
+### 710. Coaxial RF connector launch and CPWG transition synthesizer (SMA/RP-SMA/SMP/U.FL/MHF4/MMCX) with center-pad tapers, per-layer antipads, CPWG via-fence rings, and 3D EM return-current sweeps
+
+**Status:** open
+
+**Priority / Source.** `P0` (C09+N03; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 401, 456, 515, 541, 558, 560, 561, 567, 611, 650.
+
+**Why.** Connector pin, dielectric setback and shell bonds make a coax launch different from a differential via pair. Item 567 audits accidental differential-pad capacitance and item 661 targets high-speed differential via transitions, while item 611 generates planar stubs and couplers only. External connectorized antennas (edge-launch and vertical SMA/RP-SMA, SMP, MMCX, TNC, and micro-coax snap receptacles) fail above 3-6 GHz without co-designed center-pad tapers, per-layer reference antipads, CPWG transitions, tight ground-via rings, and 3D EM verification.
+
+**Scope.** Constrain the exact mating interface, board thickness, solder and mask restrictions. Search permitted grounded coplanar tapers, antipads and shell return vias between the coax mode and a board line. Keep common-mode current and mechanical access visible. Implement a parameterized coaxial RF launch generator and verifier (include/kr/rf_launch.hpp, src/rf_launch.cpp, --synthesize-rf-launch) supporting edge-launch and vertical through-hole RF connectors across 6, 18, and 40 GHz classes: (1) stackup-coupled 50-ohm CPWG and microstrip feed-line widths (item 650) with synchronous center-pad and coplanar-gap compensation tapers, (2) per-layer reference-plane antipad sizing and vertical signal-via stub/backdrill checks without blindly stripping return planes, (3) launch perimeter ground-via rings and CPWG via fences pitched below lambda_g/10 to lambda_g/20 respecting fabrication clearances (item 611), (4) mechanical wrench, mating height, bulkhead thickness, and coaxial cable bend-radius keepouts (item 443), and (5) automated item 558/560/561 3D EM launch cutout export and antipad/taper sweep verifying S11, S21, and TDR impedance across the declared band.
+
+**Tests.** Exercise edge and vertical connectors plus a miniature snap-on receptacle. Vary registration and remove a ground tab. Compare two lengths of a back-to-back coupon after removing the intervening line. Synthesize an edge-launch 18 GHz CPWG transition on a 4-layer low-loss stackup, a vertical through-hole launch with seeded stub resonance, and a micro-coax snap launch at 6 GHz; verify zero KiCad 10.0.9 DRC violations, mechanical wrench/bulkhead collision detection, deterministic item 558 cutout export, and live offline Palace/openEMS sweep showing S11 improvement after antipad/taper optimization.
+
+**Done when.** Accepted launches obey drawing and process tolerances with zero new violations. Independently recovered complex reflection and transmission agree within a predeclared coupon uncertainty across the requested band. Edge-launch, vertical through-hole, and micro-coax RF transitions synthesize DRC-clean KiCad 10 footprints with per-layer antipads, via rings, mechanical envelopes, and verified 3D EM launch characterization offline.
+
+**Kill criterion.** Reject incompatible drawings, ambiguous return paths, mode conversion above the project limit or a claimed impedance from nominal line width alone. Stop if connector catalog frequency ratings are reported as verified board-launch performance without 3D EM extraction, if antipads silently sever required return paths, or if a launch footprint fails fabrication clearances.
+
+### 711. Radiating 3D EM scene export (kr.em3d.cutout v2 with full ground and physically resolved feed planes) and offline openEMS/Palace/FdtdHuygens complex polarized far-field extraction
+
+**Status:** open
+
+**Priority / Source.** `P0` (C05+C06+N05; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 538, 539, 540, 541, 542, 543, 545, 558, 559, 560, 561, 565, 568, 611, 650.
+
+**Why.** A clipped feed coupon can remove most of the radiating return. An exported custom pad or point terminal can also be unsupported by a solver. Scalar intensity loses the relative phase required for circular polarization, coherent arrays and field correlation. Current external adapters (tools/em3d_openems.py item 561 and tools/em3d_palace.py item 560) hardcode PEC metal, thin PML_4 or 1st-order ABC, surface-pad lumped ports only, and extract S-parameters/RLGC/TDR with zero far-field radiation patterns or efficiency. Native FdtdHuygens (item 543) discards complex E_theta and E_phi phasors, preventing polarization, axial ratio, MIMO ECC, and UWB delay extraction.
+
+**Scope.** Add a whole-assembly companion to the cutout with exact outline, voids, custom pad polygons, finite media, off-board objects, contacts, bonds and material bands. Resolve gap, balanced, edge and coaxial modal excitations with signed axes and calibrated planes. Check each backend before meshing. Retain complex spherical components per driven port, common phase origin, time convention, units, source normalization, other loads and full angular grid. Extend local time-domain and frequency-domain jobs to record closed-surface fields or native far fields. Reconcile gain, axial ratio, handedness, flux, material loss and port power with the existing radiation check. Upgrade kr.em3d.cutout to v2 (include/kr/em3d_contract.hpp, src/em3d_contract.cpp) adding solder-mask dielectric plies, finite copper conductivity and thickness, discrete lumped matching elements, microstrip/coaxial waveports, and radiation air-box padding (lambda_0/4 guidance). Upgrade: (1) tools/em3d_openems.py with PML_8, finite-conductivity sheets (AddConductingSheet), modulated Gaussian pulse for high-Q narrowband structures, CreateNF2FFBox/CalcNF2FF complex far-field extraction, and decay-margin checks, (2) tools/em3d_palace.py with finite-conductivity surface boundaries, converged 1st/2nd-order Absorbing boundaries (explicitly guarding Palace v0.20.0 lack of PML and enforcing its 1 W incident normalization), WavePort, AdaptiveTol PROM sweep with resonance cross-check, and FarField extraction, (3) native FdtdHuygens (item 543) to retain complex (E_theta, E_phi) spherical phasors, and (4) a unified radiation post-processor (include/kr/em3d_radiation.hpp, src/em3d_radiation.cpp) computing S11/VSWR/-10 dB and -6 dB bandwidth, radiation efficiency (P_rad/P_acc), total efficiency, IEEE gain vs realized gain, 2D E/H/azimuth/elevation cuts, 3D spherical patterns, Ludwig-3 co/cross-pol, RHCP/LHCP gain and Axial Ratio (dB), and UWB impulse response, group delay variation, and System Fidelity Factor (SFF), gated by item 559 two-level mesh refinement (Delta f_res, Delta |S11|, Delta G_real) and P_rad + P_loss <= P_acc power-balance checks.
+
+**Tests.** Pass a generated polygon pad and point-on-fill return through export, conversion and mesh contact checks. Compare occupied sections and topology. Clip a counterpoise, fill a slot, leave the coax shell open and choose an unsupported mode. Compare a dipole, shield and lossy patch across independent methods. Move the integration surface and refine the sphere. Use two quadrature signs, a linear field, a null, a cut-only pattern and an absorber intersection. Canonical offline benchmark ladder (extending item 568): thin half-wave free-space dipole (D = 2.15 dBi +/- 0.3 dB, Z_in near 73 + j42.5 ohm), quarter-wave monopole over infinite PEC (5.15 dBi), 2.4 GHz probe-fed microstrip patch, 2.4 GHz MIFA reference board, circularly polarized patch verifying RHCP/LHCP and axial ratio, and UWB transfer-function group-delay/SFF control; verify power-balance failure downgrades verdict to unresolved and clean unavailable handling when external binaries are absent.
+
+**Done when.** A printed and an external radiator each reach a live solve with verified conductor connectivity, plane and handedness. Unsupported requests identify the object and stop before a solve. Recover 2.15 dBi dipole directivity within 0.3 dB and less than 3% power change on a valid surface move. Quadrature signs exchange circular channels at zero dB axial ratio. Archive calibrated comparison limits for each supported model class. Native FDTD, openEMS, and Palace adapters extract verified complex 3D far-field patterns, efficiency, polarization, axial ratio, and UWB delay/fidelity on canonical benchmarks with strict refinement, passivity, and power-balance gates offline.
+
+**Kill criterion.** Reject dropped solids, silent replacement by a bounding box, a severed return or an automatic change of port kind. Withhold gain for unresolved accepted power, over 5% balance error, missing losses or calibration. Suppress circular results at nulls and full-sphere metrics from cuts. Stop if an adapter assumes unimplemented Palace v0.20.0 PML without version verification, if PEC-only loss is reported as true conductor efficiency, if power-balance error exceeds 5% while emitting valid gain, or if GPL solver code is linked into HyperRoute binaries.
+
+### 712. Automated lumped matching network synthesis (L/Pi/T/multi-band) with real SMD .s2p parasitics, E-series quantization, tolerance Monte Carlo, VNA de-embedding, interactive Smith Chart, and schematic/PCB/BOM sync
+
+**Status:** open
+
+**Priority / Source.** `P0` (C07+C08+N04; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 400, 404, 478, 479, 513, 515, 541, 542, 544, 545, 555, 563, 568, 602, 664.
+
+**Why.** An excellent match can disappear once the test cable, fixture or duplicated mounting lands are removed. Tolerance derivatives and generic value tuning do not choose a realizable network across antenna states. Item 544 only computes first-order sensitivity derivatives of already-placed ideal RLC elements inside an FDTD grid, and item 541 imports VNA data for mesh comparison only. Both PCB and discrete antennas require automated matching network synthesis from simulated or VNA-measured complex impedance using real lossy SMD component S-parameters, stocked value quantization, tolerance yield analysis, and reference-plane de-embedding.
+
+**Scope.** Link raw one- and two-port sweeps to calibration, repeats, physical port order and host state. Move the reference through characterized fixtures with conditioning and uncertainty checks. Track ownership of connector, lands, return vias, feed and cable exactly once. Enumerate both L orientations, pi, T and allowed switched branches against actual sites. Quantize to fitted parts, jumpers and unpopulated sites. Use valid complex component models with finite Q, self-resonance, temperature and tolerance bounds. Rank worst-band reflection, delivered power and loss with a per-step Smith trace. Stage synchronized schematic, population and layout edits. Build a deterministic RF matching network synthesis and measurement-tuning engine (include/kr/rf_matching_synth.hpp, src/rf_matching_synth.cpp, --synthesize-match) supporting: (1) automated L, Pi, T, and multi-band topology synthesis from complex Z_ant(f) or Touchstone .s1p/.s2p to 50 ohm or complex/differential RFIC target impedance, including DC-block and ESD shunt-inductor co-design and generalized Bode-Fano bandwidth screening (item 544), (2) real discrete SMD component library support importing vendor .s2p Touchstone files or parasitic RLC models (frequency-dependent Q, ESR, ESL, SRF) plus stackup-aware 0402/0201/01005 pad-to-ground parasitics, (3) stocked part-catalog and IEC 60063 E-series value quantization with joint return-loss and transducer-gain (network insertion loss) optimization, (4) Monte Carlo and worst-case corner yield sweeps across component tolerances (+/-1%, +/-2%, +/-0.05 pF) and antenna detuning corners (item 664), (5) VNA .s1p/.s2p import with IEEE 370 / open-short-load / 2x-thru fixture de-embedding (explicitly distinguishing simple electrical-delay port extension from full lossy fixture de-embedding), and (6) interactive offline Smith Chart visualization plus atomic schematic/PCB/BOM value back-annotation (item 400).
+
+**Tests.** Embed a known complex load behind an asymmetric two-port, recover it and re-embed it. Repeat with swapped ports and shifted phase. Use an isolation notch, overlapping land models, a missing frequency interval and a cable-sensitive repeat. At 1 GHz match 25 minus j25 ohms to 50 ohms. Cross-check a finite-Q population and a 10 dB matched pad followed by an open. Compare a small two-band catalog with exhaustive search. Include a missing model, out-of-band part, wrong shunt return and correlated corners. Validate L-network analytical match (25 ohm to 50 ohm at 2.4 GHz), Pi/T dual-band match against synthetic dispersive .s1p data, SRF-violation rejection when an inductor operates above self-resonance, transducer-gain penalty reporting for low-Q inductors, VNA open/short/2x-thru de-embedding accuracy on a known lossy fixture, Monte Carlo yield reproducibility, and lossless schematic/BOM update.
+
+**Done when.** Noiseless controls recover complex reflection within 1e-6 over the valid band. Held-out coupon repeats agree within the recorded uncertainty or are explicitly rejected. The ideal control has reflection below 1e-6. The finite-Q power split agrees within 0.001 W at 1 W incident. Every retained population fits the sites and repeats its score in an independent circuit calculation. Automated L/Pi/T/multi-band synthesis, real SMD .s2p optimization, E-series quantization, VNA de-embedding, Smith Chart reporting, and BOM/schematic writeback pass all deterministic analytical and tolerance tests offline.
+
+**Kill criterion.** Withhold ill-conditioned bins, extrapolated models, duplicate parasitics and any transfer without a known physical plane. Reject a dissipative false win, an unmodeled population or a per-band part change without a physical switch. Allow an empty feasible set. Stop if a lossy resistor/low-Q match reports pass based solely on |S11| without disclosing transducer-gain insertion loss, if a component above its SRF is silently accepted as ideal, if simple port extension is labeled full lossy fixture de-embedding, or if matching pass is equated with radiation efficiency.
+
+### 713. Multi-branch RF front-end chain (shunt pads, CPWG, baluns, switches, diplexers, SAW/BAW, harmonic filters, FEMs, Friis NF) and shield-can perimeter fence, notch feed-through, and TE/TM cavity resonance audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (N06; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 406, 537, 558, 611, 650.
+
+**Why.** Item 537 walks only two-pad series parts on a bare microstrip and refuses CPWG, shunt pads, differential feeds, and multi-pin devices. Real wireless front ends require verifying Pi/T shunt-pad stub lengths and ground vias, differential balun symmetry, RF switch/diplexer/SAW/harmonic-filter input-output isolation and grounding, LNA/SAW noise-figure cascades, and shield-can perimeter via fences, notch feed-through transitions, and cavity resonance frequencies.
+
+**Scope.** Extend RF layout verification (include/kr/rf_frontend_audit.hpp, src/rf_frontend_audit.cpp, --audit-rf-frontend) to trace complete multi-branch RF paths from transceiver/FEM pins through baluns, switches (SPDT/SP4T), diplexers/triplexers, SAW/BAW filters, harmonic low-pass filters, and Pi/T/L matching pads to PCB or discrete antenna ports. Check: (1) CPWG and microstrip continuous return planes and via-fence spacing, (2) zero-stub shunt matching pad geometry, inline series alignment, and low-inductance ground vias at shunt returns and filter/FEM exposed pads, (3) differential RFIC-to-balun length/phase symmetry, (4) filter input-to-output spatial bypass coupling risk and Friis cascaded noise-figure / blocker trade-off accounting for pre-LNA vs post-LNA SAW placement, and (5) RF shield-can solder-mask frame openings, perimeter ground-via pitch, microstrip/CPWG wall notch feed-through width/height discontinuities, and rectangular TE/TM cavity modal resonance screening against operating bands and 2nd/3rd harmonics.
+
+**Tests.** Synthetic 4-layer wireless RF front-end fixtures with seeded faults: long unterminated shunt stub on a Pi network, asymmetric differential balun legs, missing exposed-pad ground vias under a SAW filter, shield-can perimeter gap exceeding lambda_g/10, microstrip crossing a shield wall without ceiling clearance, and a shield compartment whose TE101 cavity resonance falls inside the 5.8 GHz band; verify deterministic findings and clean pass after fixes.
+
+**Done when.** Multi-branch RF front-end chain tracing, shunt/balun/filter/FEM layout audits, Friis NF cascade accounting, and shield-can cavity/feed-through checks pass all seeded-fault fixtures offline with explicit analytical limits.
+
+**Kill criterion.** Stop if cavity resonance or via-fence pitch emits a certified shielding-effectiveness dB claim, if differential non-50-ohm pins are silently audited as generic 50-ohm single-ended lines, or if missing component RF specs default to pass.
+
+### 714. 13.56 MHz NFC/HF planar loop coil synthesizer and magnetic-coupling tank tuner (Wheeler/Greenhouse/PyPEEC inductance, Cp/SRF, EMC filter, loaded Q damping, ferrite-backing gates)
+
+**Status:** open
+
+**Priority / Source.** `P1` (C10+N07; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 307, 404, 478, 541, 558, 562, 565, 611.
+
+**Why.** A 13.56 MHz link depends on the loaded resonators, alignment and counterpart. A 50 ohm far-field target misses the design objective. At 13.56 MHz (lambda_0/4 = 5.53 m), NFC/HF RFID coils operate in the magnetoquasistatic near field where GHz microstrip rules and open-box FDTD radiation domains are ineffective. Designers need planar spiral coil generation, accurate self/mutual inductance and SRF calculation, protocol-aware Q-factor damping, EMC low-pass filter sizing, and ferrite-backing detuning checks.
+
+**Scope.** Generate planar turns and crossovers or ingest a measured external coil. Combine winding resistance, self-capacitance, mutual inductance, reader or tag load and ferrite or metal states. Sweep position, angle and loading for resonance, loaded Q and transfer bandwidth. Implement a deterministic 13.56 MHz planar loop coil synthesizer and tank calculator (include/kr/nfc_coil_synth.hpp, src/nfc_coil_synth.cpp, --synthesize-nfc-coil): (1) generate DRC-clean KiCad 10 rectangular, rounded-rectangular, and circular multi-turn planar spiral coils with top/bottom return underpass bridges, feed pads, and keepouts, (2) compute isolated coil inductance via modified Wheeler, circular spiral, and Greenhouse finite-cross-section segment mutual-inductance summation with optional item 562 PyPEEC 3D quasi-static R(f)/L(f) cross-check, (3) model parallel parasitic capacitance C_p and self-resonant frequency (SRF) with minimum SRF margin warnings, (4) synthesize symmetric differential or single-ended EMC low-pass filter (L0, C0 above upper modulation sideband), series/parallel resonant matching capacitors to declared IC target impedance (not hardcoded 50 ohm), mode-specific loaded Q damping resistance (ISO 14443 A/B, ISO 15693, FeliCa user-selected targets), receiver voltage-divider loading, and capacitor voltage/current stress checks via SPICE (item 404), and (5) flag nearby copper/metal eddy-current risk and ferrite-sheet permeability (mu_r', mu_r'') inductance-rise retuning requirements.
+
+**Tests.** Check 1.52 microhenry at 13.56 MHz and a pair of known coupled circuits. Reverse winding, vary separation and approach self-resonance. Compare bare, metal-backed and ferrite-backed captures with an independent coil and modulation fixture. Synthesize square, rectangular, and circular 13.56 MHz coils matching published reference inductances (within 5% vs PyPEEC on isolated coils), verify differential EMC filter pole and SPICE AC resonance/bandwidth/loaded-Q response, verify SRF-too-close and eddy-current metal intrusion warnings, and verify zero KiCad 10.0.9 DRC violations.
+
+**Done when.** Recover 90.63 pF total ideal capacitance within 0.02 pF. Predict fixture resonance and loaded bandwidth within declared measurement and model bounds for each supported state. Planar NFC/HF coils generate DRC-clean KiCad 10 copper with verified Greenhouse/PyPEEC inductance cross-checks, SPICE-verified differential EMC/matching/Q-damping networks, and explicit ferrite/enclosure bench-tuning gates.
+
+**Kill criterion.** Stop quasi-static use outside its domain, with uncharacterized magnetic loss or appreciable distributed effects. Never infer read range from isolated Q. Stop if a universal protocol Q constant or ferrite inductance multiplier is hardcoded, if target matching impedance is forced to 50 ohm for non-50-ohm reader ICs, or if isolated coil formulas claim installed NFC waveform compliance.
+
+### 715. Coupled multi-band and UWB PCB radiator and matching co-optimization across separate bands and wide pulses
+
+**Status:** open
+
+**Priority / Source.** `P1` (C12; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 478, 541, 543, 544, 558, 559, 565, 611, 650.
+
+**Why.** A single resonance or a few samples can hide a narrow failure in a multiband or ultra-wideband design.
+
+**Scope.** Search bounded branch lengths, coupled gaps, slot flares, feeds and permitted populations on a fixed host. Keep separate band masks, efficiency floors and directional constraints. For wide pulses use a defined transmit and receive pair, reference propagation delay, unwrapped transfer phase and pulse fidelity.
+
+**Tests.** Fit two then three wireless bands and disjoint cellular windows. Insert a narrow failure between initial bins. Exercise a tapered slot and balanced bow-tie pair with known added line delay, a transmission null and a failed solve.
+
+**Done when.** Re-evaluate selected geometries on finer frequency and spatial grids with an independent holdout state. Recover known excess delay within one sample and flag all seeded holes. Record every solve against a fixed budget.
+
+**Kill criterion.** No interpolation across missing support, phase nulls or unconverged bins. Never claim intermediate coverage or hide an infeasible band.
+
+### 716. GNSS L1/L2/L5 RHCP circular-polarized patches and mmWave (24/60/77-81 GHz) inset/series/corporate phased patch arrays with grating-lobe bounds, scan performance, dispersive roughness coupling (650), and etch-bias sweeps
+
+**Status:** open
+
+**Priority / Source.** `P1` (C14+N08; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 540, 542, 543, 558, 559, 560, 561, 565, 611, 650.
+
+**Why.** An isolated patch or ideal array factor omits coupling, launch loss, scan mismatch and process variation. GNSS L1/L2/L5 antennas require Right-Hand Circular Polarization (RHCP) with tight zenith and low-elevation Axial Ratio (< 3 dB), while 24/60/77-81 GHz radar/mmWave patch arrays are governed by low-loss substrates, Huray copper roughness, grating-lobe spacing, and micron-scale etch tolerances (+/-15-25 um shifts a 77 GHz patch by ~1.0-1.6 GHz). Neither capability exists in item 611 or 650.
+
+**Scope.** Generate inset patches, dual feeds and finite arrays at 24, 60 and 77 GHz. Sweep pitch, feed position, substrate, registration, radome, quantized drive weights and failure states. Calculate active reflection and scan patterns from phase-referenced embedded solutions. Implement parametric microstrip patch and array synthesizers (include/kr/patch_array_synth.hpp, src/patch_array_synth.cpp, --synthesize-patch-array): (1) GNSS L1 (1575.42 MHz), L2 (1227.60 MHz), and L5 (1176.45 MHz) single-feed truncated-corner/notched and dual-feed 90-degree hybrid RHCP microstrip patches with verified ground-plane backing and probe/inset feed transitions, (2) 24, 60, and 77-81 GHz inset-fed and aperture-coupled patch elements, series-fed linear columns, and corporate-fed arrays combining item 611 Wilkinson dividers, quarter-wave transformers, and mitered bends with grating-lobe spacing enforcement (d < lambda_0_min / (1 + sin(theta_max))) and surface-wave substrate thickness screening, (3) direct coupling to item 650 dispersive low-loss material and Huray/Hammerstad roughness manifests, and (4) mandatory fabrication etch-bias corner generation (nominal, +/- over/under-etch in um, +/- Dk tolerance) exported to item 558/560/561 full-wave EM for Axial Ratio, RHCP/LHCP gain, sidelobe, beam-squint, and center-frequency tolerance verification.
+
+**Tests.** Check a single patch against a closed-form seed and an independently solved reference. Compare broadside, opposite scan angles and grating-lobe onset. Compare a two-element coherent sum with a simultaneous solve. Disable an element and perturb feed phase. Synthesize a 1575.42 MHz truncated-corner RHCP patch and a 77 GHz 4-element series-fed linear patch array on 0.127 mm Dk=3.0 laminate; verify exact analytical starting dimensions, grating-lobe refusal when element spacing exceeds lambda_0_min/(1+sin(theta_max)), etch-corner delta-f sensitivity export (+/-15 um), zero KiCad 10.0.9 DRC violations, and full-wave cutout export.
+
+**Done when.** On a frozen small array the main beam agrees within one refined angular bin and peak realized gain within 0.5 dB of the calibrated simultaneous solution. Publish process sensitivity separately per band. GNSS RHCP patches and mmWave inset/series/corporate arrays generate DRC-clean KiCad 10 geometries with grating-lobe and etch-tolerance sweeps wired cleanly into full-wave EM verification.
+
+**Kill criterion.** Withhold scan claims for an unverified phase reference, omitted coupling, invalid material band or unresolved lobes. Never divide by a zero incident wave. Stop if analytical patch equations report verified RHCP axial ratio, sidelobe level, or 77 GHz center-frequency compliance without full-wave EM extraction, or if etch-tolerance sensitivity is omitted on mmWave arrays.
+
+### 717. Isolated offline thin-wire MoM (NEC-2) solver adapter for external discrete whips, dipoles, helices, and Yagis with segmentation/radius/ground-model guards and PCB-dielectric refusal
+
+**Status:** open
+
+**Priority / Source.** `P1` (C15+N09; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 286, 541, 543, 559, 568.
+
+**Why.** A wire model offers an independent reference for slender radiators without treating a complex dielectric host as free space. HyperRoute has FDTD (items 539, 561), FEM (item 560), and quasi-static PEEC (item 562), but no thin-wire Method-of-Moments (MoM) solver for external discrete wire, whip, monopole, dipole, helical, or Yagi antennas and sub-GHz chassis/earth-ground structures where volumetric meshes are needlessly expensive.
+
+**Scope.** Export documented segments, radii, junctions, feed gaps, loading, ground choices and frequencies to an optional local method-of-moments process. Import complex currents, impedance and polarized patterns with explicit normalization and convergence metadata. Add an optional, strictly offline file-based subprocess adapter (tools/em3d_wire_mom.py, --em-solver wire-mom) wrapping local NEC-2 engines (nec2c, nec2++, or PyNEC, preserving GPL/AGPL isolation without linking) from a versioned wire-antenna manifest (kr.em3d.wire_antenna v1): (1) parametric generators and geometry validation for dipoles, quarter-wave whips over finite radial/chassis wire grids or infinite Sommerfeld-Norton earth, normal- and axial-mode helices, and Yagi-Uda arrays, (2) strict NEC-2 physical validity guards enforcing segment length 0.001*lambda < dl < 0.1*lambda (<= 0.05*lambda at feeds/bends), thin-wire ratio dl >= 4a and 2*pi*a/lambda << 1, non-overlapping wires, and non-zero elevation over Sommerfeld-Norton ground, (3) two-level segmentation convergence and passivity auditing (item 559), (4) unified Touchstone .s1p and complex 3D far-field output matching the shared radiation schema, and (5) explicit refusal when asked to model finite multilayer dielectric PCB substrates.
+
+**Tests.** Use a free-space half-wave dipole and quarter-wave monopole over ideal infinite ground. Refine a helix twice. Break a junction, change wire radius beyond model limits and request a plastic-loaded chip antenna. Canonical thin half-wave free-space dipole (Z_in near 73 + j42.5 ohm, D = 2.15 dBi +/- 0.2 dB), quarter-wave monopole over PEC ground (5.15 dBi), helical wire antenna, seeded thin-wire radius violation (dl < 4a refused), seeded z = 0 Sommerfeld-Norton singularity (refused), seeded multilayer dielectric PCB request (refused), and clean unavailable verdict when local NEC-2 binary is absent.
+
+**Done when.** Ideal directivities approach 2.15 and 5.15 dBi within 0.3 dB respectively. The helix passes fixed current, impedance and pattern refinement limits against a second method. Canonical wire, whip, dipole, and helical antennas run offline through isolated NEC-2 subprocesses, pass segmentation convergence and physical validity gates, emit unified .s1p and 3D complex far-field reports, and refuse invalid PCB dielectric or thin-wire inputs.
+
+**Kill criterion.** Reject invalid segmentation or unsupported dielectric and finite-host substitutions. Drop the adapter if it cannot reproduce the controls. Stop if NEC-2 is applied silently to finite dielectric PCBs, if thin-wire or z = 0 ground violations produce unflagged results, if proprietary NEC-4 is required, or if GPL code is linked into HyperRoute binaries.
+
+### 718. Multi-antenna MIMO/diversity and radio coexistence analysis (embedded 3D far-field ECC refusing invalid lossy S-only ECC, MEG, phase-swept TARC, S21 isolation, decoupling audits, blocker/TX-noise/harmonic budgets)
+
+**Status:** open
+
+**Priority / Source.** `P1` (C13+N10; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 479, 541, 542, 543, 558, 560, 561, 563, 566.
+
+**Why.** Isolation alone cannot predict diversity in a lossy product or receiver desensitization. Item 542 extracts multiport SI S-parameters only. Multi-antenna MIMO and multi-radio boards (e.g., simultaneous 2.4/5/6 GHz WLAN, BLE, GNSS, cellular, and UWB) fail from mutual coupling, correlated lossy patterns, active-match degradation, and aggressor-to-victim blocking unless evaluated with embedded complex far-field ECC, MEG, TARC, decoupling checks, and quantitative coexistence budgets.
+
+**Scope.** Combine embedded complex patterns and multiport data with actual loads, switches, diplexers, baluns, filter states, can bonds and bias conditions. Evaluate isolation, field correlation, mean effective gain and receiver blocker margins under declared angular and polarization distributions. Implement a deterministic multi-antenna MIMO and coexistence analyzer (include/kr/mimo_coexistence.hpp, src/mimo_coexistence.cpp, --analyze-mimo-coex): (1) compute multiport isolation |S_ij(f)| against configurable targets, multi-port phase/amplitude-swept Total Active Reflection Coefficient (TARC), exact 3D embedded complex far-field Envelope Correlation Coefficient (ECC) over isotropic and weighted cross-polarization channels, and environment-weighted Mean Effective Gain (MEG) and branch balance |Delta MEG|, (2) explicitly guard against lossless S-parameter-only ECC distortion by refusing S-only ECC as a pass gate when radiation efficiency is unverified or lossy, (3) audit physical antenna spacing (lambda_0/2 heuristic, orthogonal polarization orientation) and decoupling layout structures (neutralization lines, ground slots/DGS, parasitic scatterers) for keepout and return-path integrity, and (4) evaluate simultaneous-radio aggressor-to-victim coexistence budgets (P_TX - I_ant - A_path <= P_block_allow, TX wideband noise in victim band, 2nd/3rd harmonic and intermodulation overlap, and pre-LNA filter NF cascade F_sys = L * F_LNA) generating deterministic pass/fail/unresolved coexistence ledgers.
+
+**Tests.** Use identical, orthogonal and zero patterns, then change angular weighting and add matched loss. Change an off-port load, open a shield bond and replay a 20 dBm transmitter through 30 dB isolation and 35 dB rejection. Two-port canonical half-wave dipoles at 0.15*lambda and 0.5*lambda spacing verifying far-field ECC drop and |S21| improvement, lossy two-port antenna fixture demonstrating divergence between lossless S-only ECC and true far-field ECC (verifying S-only pass refusal), TARC phase sweep catching active mismatch where passive S11 < -10 dB, and a 2.4 GHz TX + GNSS L1 RX coexistence fixture flagging LNA blocking until SAW/isolation margin is added.
+
+**Done when.** Unit and zero correlation controls agree within 1e-6. The blocker example gives minus 45 dBm and a 5 dB deficit to a minus 50 dBm ceiling. Record receiver tests separately. Far-field ECC, MEG, TARC, isolation, decoupling layout audits, and multi-radio coexistence budgets run deterministically offline, refuse invalid lossless S-only ECC claims on lossy antennas, and produce reproducible JSON/HTML reports.
+
+**Kill criterion.** Withhold correlation without coherent fields and a channel model. Do not infer throughput, nonlinear rejection or sensitivity from passive scattering alone. Stop if lossless S-parameter ECC is emitted as valid for lossy or uncharacterized antennas, if passive S11 pass hides active TARC degradation, or if carrier isolation alone is treated as proof against TX wideband noise or harmonic desensitization.
+
+### 719. Installed enclosure, battery, LCD, cable, and body-proximity detuning sweeps measuring match and radiation shifts across host states
+
+**Status:** open
+
+**Priority / Source.** `P1` (C11+N11a; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 443, 456, 538, 541, 543, 558, 560, 561, 565, 568, 650, 694.
+
+**Why.** Free-space tuning can fail after assembly or when the user grips the product.
+
+**Scope.** Generate paired states with explicit lossy plastic, seams and bonds, battery, display, cables and hand or head phantoms. Register poses and material ranges. Separate changes in mismatch, absorption and pattern from discretization and repositioning effects. Include installed enclosure, battery, LCD, cable, and body-proximity state sweeps measuring S11 and efficiency detuning.
+
+**Tests.** Compare bare and closed cases, alternate cable paths, two grip spacings and an identical control. Repeat a calibrated frequency sweep and a chamber pattern with a registered phantom. Omit tissue loss in a negative test.
+
+**Done when.** Identical states give zero difference on a common grid. Installed changes retain uncertainty by source, and rankings are withheld where intervals overlap or a dominant input is absent.
+
+**Kill criterion.** Reject guessed body properties, reused free-space fields for a new host or a ranking smaller than the numerical and measurement spread.
+
+### 720. Standardized tissue-phantom absorbed-power and 1 g / 10 g SAR pre-screening (IEC/IEEE 62209-1528, KDB 865664, KDB 447498 exemption bounds, strictly labeled unvalidated pre-screen)
+
+**Status:** open
+
+**Priority / Source.** `P2` (C17+N11b; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 443, 538, 541, 543, 558, 559, 560, 561, 565, 566, 568, 694.
+
+**Why.** An installed pattern gives no local electric field inside a nearby body.
+
+**Scope.** Require traceable tissue geometry, density, dispersive loss, validated internal fields, power scaling, duty cycle and a procedure-specific averaging method. Separate local absorption, mass averages and high-frequency power-density routes with independent validation records. Report standardized IEC/IEEE 62209-1528 tissue-phantom 1 g and 10 g SAR and KDB 865664 / KDB 447498 exemption bounds strictly labeled as unvalidated offline pre-screening.
+
+**Tests.** Check a uniform lossy volume with RMS and peak phasors, then refine a heterogeneous phantom with a boundary hotspot. Omit density, cross a procedure frequency limit and change the drive power by a factor of two.
+
+**Done when.** Both conventions reproduce the analytic local result within 0.1%. Absorption scales with power. A validated reference fixture bounds spatial averaging error before any averaged value is shown.
+
+**Kill criterion.** Suppress unsupported exposure metrics or unvalidated peak searches. No safety or regulatory verdict may follow from this screen.
+
+### 721. Intentional-radiator regulatory (FCC, ETSI, ISED), modular grant (KDB 996369), conducted-harmonic plus G_real EIRP risk, and OTA TRP/TIS link-budget pre-screening
+
+**Status:** open
+
+**Priority / Source.** `P2` (C16+N12; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 406, 479, 543, 566, 568, 667.
+
+**Why.** A module approval and a clean board-level emissions screen leave host, antenna type and transmit mode conditions unresolved. Item 406 covers unintentional digital EMC and item 667 models unintentional LISN/cable fixtures, leaving intentional wireless transmitters uncovered. Hardware teams routinely invalidate modular RF grants by altering PCB trace antenna geometry/ground planes or miss jurisdiction-specific EIRP/ERP, UWB mask, restricted-band harmonic, and OTA TRP/TIS link-budget constraints until failed lab testing.
+
+**Scope.** Bind market, equipment class, grant, allowed antenna types, directional gain ceilings and operating states to dated evidence. Combine calibrated source spectra and installed patterns per frequency. Generate lab cases for spurious emissions, total radiated power and receiver sensitivity with measured over-the-air imports. Implement an offline intentional-radiator regulatory and OTA pre-screening module (include/kr/rf_regulatory_prescreen.hpp, src/rf_regulatory_prescreen.cpp, --rf-prescreen): (1) jurisdiction and mode limit profiles (FCC 47 CFR 15.247, 15.249, 15.517 UWB -41.3 dBm/MHz & GPS -85.3 dBm/MHz, 15.205/15.209 restricted bands; ETSI EN 300 328 20 dBm EIRP and EN 300 220-2 ERP/duty-cycle sub-bands; ISED RSS-247/RSS-Gen) computing peak EIRP/ERP margins and gain-above-6-dBi conducted-power back-off without conflating jurisdictions, (2) modular transmitter grant boundary audit (FCC KDB 996369 / 15.212) comparing host PCB antenna dimensions, stackup, keepout, feed trace, and antenna type/gain against the user-supplied module grant record and flagging when Class II permissive change or re-certification review is triggered, (3) out-of-band harmonic EIRP pre-screening combining user-supplied conducted harmonic power with simulated antenna G_real at 2f0/3f0 and restricted bands (preventing double-counted mismatch loss) and computing 3 m field strength risk, and (4) OTA chamber TRP/TIS import and directional link-budget closure (integrating linear power, never averaging dBm) integrated into item 566 bench plans with strict non-certification labeling.
+
+**Tests.** Change type at lower gain and exceed a grant ceiling. Remove the harmonic spectrum and provide only two pattern cuts. Integrate a uniform linear EIRP sphere, vary cable loss once and supply no active receiver data. Fixtures testing FCC 15.247 2.4 GHz DTS with 8 dBi antenna (verifying 2 dB conducted back-off), EU EN 300 328 20 dBm EIRP breach, FCC 15.517 UWB + GPS mask check, KDB 996369 host trace deviation flagging modular grant invalidation, 2.4 GHz second harmonic (4.8 GHz) falling inside FCC 15.205 restricted band, and TRP/link-budget math verification; confirm missing conducted power or grant data reports unassessed.
+
+**Done when.** The sphere integral recovers the reference power within 0.1%. Missing inputs produce named evidence gaps and every grant mutation triggers review. Receiver claims require the applicable active test. Intentional-radiator limit profiles, modular grant boundary audits, harmonic EIRP risk screening, and OTA TRP/TIS link closure produce deterministic JSON/HTML pre-compliance dossiers with explicit non-certification disclaimers.
+
+**Kill criterion.** Never issue an authorization verdict, fabricate harmonics from a linear solve, count mismatch twice or use a universal gain ceiling. Stop if any regulatory screen claims formal FCC/CE/ISED certification pass, if FCC and ETSI limits are conflated, if mismatch loss is double-counted between conducted power and antenna gain, or if a modular grant deviation is silently ignored.
+
+### 722. Wireless antenna blocks (pcb_antenna, chip_antenna, rf_connector_launch, nfc_coil_antenna) in Prompt-to-PCB Studio (642-647) with verified RF catalog parts, auto-keepouts, 537/558 handoff, and mandatory RF safety banners
+
+**Status:** open
+
+**Priority / Source.** `P2` (N13; [Codex Antenna review](research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](research/antenna-design-2026-12-29-neon/NOTES.md)).
+
+**Depends on.** 537, 611, 642, 643, 644, 645, 646.
+
+**Why.** Prompt-to-PCB (items 642-647) compiles 14 non-RF blocks and flags RF prompts as review_required without synthesizing any antenna, matching network, RF connector launch, or keepout. Adding verified PCB and discrete antenna blocks closes the loop from natural-language wireless board briefs to DRC-clean, VNA-tunable, EM-cutout-ready KiCad 10 projects.
+
+**Scope.** Extend kr_board_spec_v1 (tools/prompt_spec.py), the verified component catalog (tools/prompt_schematic.py), and the PCB layout builder (tools/prompt_board_build.py, tools/prompt_to_pcb.py, tools/prompt_studio_ui.py) with four typed wireless blocks: (1) pcb_antenna (2.4 GHz IFA/MIFA, sub-GHz ISM, UWB monopole invoking parametric antenna synthesis), (2) chip_antenna (verified ceramic chip footprints with part-specific keepouts and corner/edge placement), (3) rf_connector_launch (edge SMA / micro-coax snap launch with 50-ohm feed and antipad keepout), and (4) nfc_coil_antenna (13.56 MHz planar loop + differential EMC/matching pads). Automatically wire Pi/T matching network footprints into schematics and BOMs, enforce antenna edge/corner floorplanning and all-layer keepouts during placement and zone fill, run item 537 feed audit and export an item 558 EM cutout package automatically, and preserve mandatory review_required safety banners plus unverified-radiation disclosures in CLI and Browser Studio.
+
+**Tests.** Live offline Prompt-to-PCB fixtures for a 2.4 GHz PCB-MIFA sensor node, a chip-antenna wireless breakout, an edge-SMA external-antenna board, and a 13.56 MHz NFC tag board; verify deterministic BoardSpec compilation, zero KiCad 10.0.9 ERC/DRC/open defects, populated Pi-matching footprints, intact antenna keepouts after zone refill, valid item 558 EM cutout export, and mandatory review_required safety flag preservation.
+
+**Done when.** All four wireless antenna block kinds synthesize end-to-end offline from --prompt through KiCad 10.0.9 ERC, placement, routing, zone refill, DRC, feed audit, and EM cutout export with zero opens and zero unverified-gain claims.
+
+**Kill criterion.** Stop if an RF prompt clears the review_required safety flag, if a wireless block emits unverified footprints or pinouts outside the verified catalog, if zone refill intrudes into an antenna keepout, or if generated output claims verified RF range or certification.
 
 ## 5. Findings for later stages, and left out on purpose
 

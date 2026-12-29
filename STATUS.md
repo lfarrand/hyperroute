@@ -4,21 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 705.
+- Items in the plan: 722.
 
 - Done: 584.
 
-- Not done: 121.
+- Not done: 138.
 
 - In progress: 53.
 
-- Open: 67.
+- Open: 84.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
 
-**29 December 2026 (Merge Train 28, local staging).** Merge Train 28 integrates the remaining blitz completions, all six Phase BZ Prompt-to-PCB Studio items (**642 to 647**), five mixed/disjoint GPU training sweeps, the live `ub-5` AMD XDNA 1 / XRT diagnostic sweep, and four Round 2 research archives onto `merge-train-27` (`9f5214c32`). It completes **10 items** (**179** thermal placement closed-loop validation with Spearman `0.9985`/`0.9955` and `0` DRC; **316** two-path bit-identical `macos-arm64` release build with `19/19` matching artifacts; **331** copper-weight/mask/margin routing at `+11` connections, `0` regressions, `0` DRC; **640** multi-regime SPICE & PDN verification harness passing `12/12` live `ngspice 45.2` + `Xyce 7.10.0` comparisons; and all **6/6** Phase BZ Prompt-to-PCB Studio items **642 to 647** verified live on KiCad `10.0.9` + `ngspice 47` at `262/262` connections across `80/80` nets with `0` ERC, `0` DRC, and `0` opens), advances **4 items** in `in progress` (**279** read-only `--preview-conflicts` awaiting Lee's 10-connection review; **280** `--portfolio-pareto` 29-board sweep showing `17/29` multi-choice and `56/56` zero-DRC sessions awaiting Lee's shipping sign-off; **532** indexed `build_class_tests` and `SpatialIndex` cutting class storage `-87.4%` with `29/29` byte-identical routes awaiting exclusive StudyPC M2 timing; and **641** live `ub-5` XDNA 1 / XRT `2.21.75` & `2.26.89` hardware validation confirming Linux Phoenix Vitis AI EP absence with zero silent CPU fallback), adds **Phase CA (Wave 23, items 648 to 700)** with **53 strictly deduplicated open items** synthesized from [Neon Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-neon-2026-12-29/NOTES.md) and [Codex Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-codex-2026-12-29/NOTES.md), adds both Round 2 AI training-source catalogs (`docs/research/ai-training-sources-round2-neon-2026-12-29/` and `docs/research/ai-training-sources-round2-codex-2026-12-29/`), adds **Phase CB (Wave 24, items 701 to 705)** with **5 strictly deduplicated open items** synthesized from two independent 2026-12-29 deep research updates ([Neon notes](docs/research/copperweft-2026-12-29-neon/NOTES.md) and [Codex notes](docs/research/copperweft-2026-12-29-codex/NOTES.md)), and archives mixed/disjoint GPU training evidence on M5 Max MLX, StudyPC RX 9070 XT DirectML, and `ub-5` RX 7900 XTX ROCm (zero weights or datasets in Git).
+**29 December 2026 (Merge Train 28).** Merge Train 28 integrates the remaining blitz completions, all six Phase BZ Prompt-to-PCB Studio items (**642 to 647**), five mixed/disjoint GPU training sweeps, the live `ub-5` AMD XDNA 1 / XRT diagnostic sweep, and eight research archives onto `origin/main` (`58e4409cb`). It completes **10 items** (**179** thermal placement closed-loop validation with Spearman `0.9985`/`0.9955` and `0` DRC; **316** two-path bit-identical `macos-arm64` release build with `19/19` matching artifacts; **331** copper-weight/mask/margin routing at `+11` connections, `0` regressions, `0` DRC; **640** multi-regime SPICE & PDN verification harness passing `12/12` live `ngspice 45.2` + `Xyce 7.10.0` comparisons; and all **6/6** Phase BZ Prompt-to-PCB Studio items **642 to 647** verified live on KiCad `10.0.9` + `ngspice 47` at `262/262` connections across `80/80` nets with `0` ERC, `0` DRC, and `0` opens), advances **4 items** in `in progress` (**279** read-only `--preview-conflicts` awaiting Lee's 10-connection review; **280** `--portfolio-pareto` 29-board sweep showing `17/29` multi-choice and `56/56` zero-DRC sessions awaiting Lee's shipping sign-off; **532** indexed `build_class_tests` and `SpatialIndex` cutting class storage `-87.4%` with `29/29` byte-identical routes awaiting exclusive StudyPC M2 timing; and **641** live `ub-5` XDNA 1 / XRT `2.21.75` & `2.26.89` hardware validation confirming Linux Phoenix Vitis AI EP absence with zero silent CPU fallback), adds **Phase CA (Wave 23, items 648 to 700)** with **53 strictly deduplicated open items** synthesized from [Neon Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-neon-2026-12-29/NOTES.md) and [Codex Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-codex-2026-12-29/NOTES.md), adds both Round 2 AI training-source catalogs (`docs/research/ai-training-sources-round2-neon-2026-12-29/` and `docs/research/ai-training-sources-round2-codex-2026-12-29/`), adds **Phase CB (Wave 24, items 701 to 705)** with **5 strictly deduplicated open items** synthesized from two independent 2026-12-29 deep research updates ([Neon notes](docs/research/copperweft-2026-12-29-neon/NOTES.md) and [Codex notes](docs/research/copperweft-2026-12-29-codex/NOTES.md)), adds **Phase CC (Wave 25, items 706 to 722)** with **17 strictly deduplicated open items** synthesized from [Codex Antenna review](docs/research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](docs/research/antenna-design-2026-12-29-neon/NOTES.md), and archives mixed/disjoint GPU training evidence on M5 Max MLX, StudyPC RX 9070 XT DirectML, and `ub-5` RX 7900 XTX ROCm (zero weights or datasets in Git).
 
 **29 December 2026 (Merge Train 27).** Merge Train 27 integrates 65 reviewed items and evidence branches onto `origin/main` (`de12c4f`), completes **55 items** (**207**, **258**, **262** closed under kill criterion, **264**, **271**, **273**, **297**, **560**, **561**, **573**, **589**; all **3/3** Phase BV items **595 to 597**; all **22/22** Wave 21 Cross-EDA items **598 to 619**; all **15/15** original Phase BX Local AI items **620 to 634**; and **4/6** Phase BY SPICE items **635 to 638**), bringing the 641-item plan to **574 done**. It adds **Item 641** in Phase BX (Wave 22) for cross-OS AMD XDNA and Intel Core Ultra NPU discovery (`--ai-npus`, live `ub-5` AMD XDNA 1 detected) and ONNX provider qualification, advances **9 items** in `in progress` pending exclusive StudyPC timing, Lee's measurement-boundary confirmation, held-out corpus runs, or physical Windows NPU EP hardware (**135**, **208**, **212**, **217**, **333**, **510**, **546**, **639**, **641**), and adds the Phase BX training-corpus audit (`docs/research/ai-training-circuits-2026-12-29/`), reusable offline model-pack verifier (`tools/ai_model_pack.py`), and three synthetic GPU training and offline replay records on M5 Max MLX, `ub-5` RX 7900 XTX ROCm, and StudyPC RX 9070 XT DirectML (zero weights or datasets in Git; all synthetic candidates kept inactive).
 
@@ -2470,6 +2470,42 @@ Beside the waves: item 7 in a separate visible editor session.
     - **704** Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling (follows 419, 421, 450, 454).
     <!-- 705 -->
     - **705** Reserve manual reference designator overrides first with compact glyph widening and assembly fallback (follows 450, 655).
+
+25. **Wave 25.** PCB and discrete antenna design, matching, 3D radiation, MIMO, and regulatory pre-screening.
+    <!-- 706 -->
+    - **706** Unified installed-antenna intent, frequency-band requirements, evidence ledger, and configuration binding (follows 481, 537, 558, 602, 642, 643, 644, 645, 646, 647).
+    <!-- 707 -->
+    - **707** Antenna part and topology placement constraints, multi-layer keepouts, edge/corner counterpoise rules, and 3D clearances enforced in placement, pours, and DRC (follows 345, 443, 509, 537, 602, 611).
+    <!-- 708 -->
+    - **708** Discrete non-PCB antenna assembly modeling (ceramic/chip SMT, stamped-metal/spring-contact PIFA, FPC, 3D LDS/MID) resolved into installed electrical and mechanical models (follows 443, 456, 481, 537, 602, 612).
+    <!-- 709 -->
+    - **709** Stackup- and solder-mask-aware parametric PCB antenna synthesizer (2.4 GHz IFA/MIFA/PIFA/monopole/dipole/slot, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, UWB monopole/Vivaldi/bowtie) with Chu-Harrington screening, auto-keepouts, and Pi-match pads (follows 537, 558, 597, 611, 650).
+    <!-- 710 -->
+    - **710** Coaxial RF connector launch and CPWG transition synthesizer (SMA/RP-SMA/SMP/U.FL/MHF4/MMCX) with center-pad tapers, per-layer antipads, CPWG via-fence rings, and 3D EM return-current sweeps (follows 456, 515, 541, 558, 560, 561, 567, 611, 650).
+    <!-- 711 -->
+    - **711** Radiating 3D EM scene export (kr.em3d.cutout v2 with full ground and physically resolved feed planes) and offline openEMS/Palace/FdtdHuygens complex polarized far-field extraction (follows 538, 539, 540, 541, 542, 543, 545, 558, 559, 560, 561, 565, 568, 611, 650).
+    <!-- 712 -->
+    - **712** Automated lumped matching network synthesis (L/Pi/T/multi-band) with real SMD .s2p parasitics, E-series quantization, tolerance Monte Carlo, VNA de-embedding, interactive Smith Chart, and schematic/PCB/BOM sync (follows 478, 479, 513, 515, 541, 542, 544, 545, 555, 563, 568, 602, 664).
+    <!-- 713 -->
+    - **713** Multi-branch RF front-end chain (shunt pads, CPWG, baluns, switches, diplexers, SAW/BAW, harmonic filters, FEMs, Friis NF) and shield-can perimeter fence, notch feed-through, and TE/TM cavity resonance audit (follows 537, 558, 611, 650).
+    <!-- 714 -->
+    - **714** 13.56 MHz NFC/HF planar loop coil synthesizer and magnetic-coupling tank tuner (Wheeler/Greenhouse/PyPEEC inductance, Cp/SRF, EMC filter, loaded Q damping, ferrite-backing gates) (follows 478, 541, 558, 562, 565, 611).
+    <!-- 715 -->
+    - **715** Coupled multi-band and UWB PCB radiator and matching co-optimization across separate bands and wide pulses (follows 478, 541, 543, 544, 558, 559, 565, 611, 650).
+    <!-- 716 -->
+    - **716** GNSS L1/L2/L5 RHCP circular-polarized patches and mmWave (24/60/77-81 GHz) inset/series/corporate phased patch arrays with grating-lobe bounds, scan performance, dispersive roughness coupling (650), and etch-bias sweeps (follows 540, 542, 543, 558, 559, 560, 561, 565, 611, 650).
+    <!-- 717 -->
+    - **717** Isolated offline thin-wire MoM (NEC-2) solver adapter for external discrete whips, dipoles, helices, and Yagis with segmentation/radius/ground-model guards and PCB-dielectric refusal (follows 541, 543, 559, 568).
+    <!-- 718 -->
+    - **718** Multi-antenna MIMO/diversity and radio coexistence analysis (embedded 3D far-field ECC refusing invalid lossy S-only ECC, MEG, phase-swept TARC, S21 isolation, decoupling audits, blocker/TX-noise/harmonic budgets) (follows 479, 541, 542, 543, 558, 560, 561, 563, 566).
+    <!-- 719 -->
+    - **719** Installed enclosure, battery, LCD, cable, and body-proximity detuning sweeps measuring match and radiation shifts across host states (follows 443, 456, 538, 541, 543, 558, 560, 561, 565, 568, 650, 694).
+    <!-- 720 -->
+    - **720** Standardized tissue-phantom absorbed-power and 1 g / 10 g SAR pre-screening (IEC/IEEE 62209-1528, KDB 865664, KDB 447498 exemption bounds, strictly labeled unvalidated pre-screen) (follows 443, 538, 541, 543, 558, 559, 560, 561, 565, 566, 568, 694).
+    <!-- 721 -->
+    - **721** Intentional-radiator regulatory (FCC, ETSI, ISED), modular grant (KDB 996369), conducted-harmonic plus G_real EIRP risk, and OTA TRP/TIS link-budget pre-screening (follows 479, 543, 566, 568, 667).
+    <!-- 722 -->
+    - **722** Wireless antenna blocks (pcb_antenna, chip_antenna, rf_connector_launch, nfc_coil_antenna) in Prompt-to-PCB Studio (642-647) with verified RF catalog parts, auto-keepouts, 537/558 handoff, and mandatory RF safety banners (follows 537, 611, 642, 643, 644, 645, 646).
 
 <!-- plan_graph: end order -->
 
