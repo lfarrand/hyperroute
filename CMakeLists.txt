@@ -247,6 +247,7 @@ add_library(kr_core STATIC
   src/layout_match.cpp
   src/layout_template.cpp
   src/designator_placement.cpp
+  src/silk_refdes_placer.cpp
   src/floorplan_svg.cpp
   src/ai_routability.cpp
   src/thermal_placement.cpp
@@ -1208,6 +1209,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_stencil_tooling.cpp)
   target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
+  target_sources(kr_tests PRIVATE tests/test_silk_refdes_placer.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
