@@ -7726,7 +7726,7 @@ pass their SHA-256 to `apply`. The host checks revision and bytes again and stag
 one `GuiCommand`. Undo and redo use the same document history. The in-memory audit
 records the manifest digest and board digests for each preview and history change.
 
-## Native inference worker (items 755 and 762)
+## Native inference worker (items 755, 762 and 773)
 
 `hyperroute-ai-worker` is a separate executable. The host uses
 `kr::ai_worker_proto::NativeWorkerClient` in `include/kr/ai_native_worker_protocol.hpp`
@@ -7764,9 +7764,25 @@ container. A direct Windows launch outside this confinement, a failed sandbox
 or diagnostic `--sandbox=off` reports false and prevents real model loads.
 The sandbox restricts network access. It does not validate model provenance.
 
-Both CMake options default to off. An absent runtime returns `error` with
-`backend_unavailable`. Use `CMAKE_PREFIX_PATH` for local installations. With
-`KR_ENABLE_LLAMACPP=ON`, use a llama.cpp build with the extended batch and
+### Optional runtimes and release archives (item 773)
+
+`cmake/HyperRouteAiRuntime.cmake` searches for no inference SDK by default.
+An absent runtime returns `error` with `backend_unavailable`. Set
+`KR_AI_RUNTIME_AUTO_DETECT=ON` to search installed prefixes, including
+`CMAKE_PREFIX_PATH`. The two required-backend switches are `KR_ENABLE_LLAMACPP`
+and `KR_ENABLE_ONNXRUNTIME`. All three switches default to off. An explicit
+`KR_LLAMA_CPP_ROOT`, `KR_MTMD_ROOT` or `KR_ONNXRUNTIME_ROOT` also requests that
+SDK and fails configuration if it is incomplete. Give installation prefixes
+with headers under include and libraries under lib. A separate mtmd install
+needs the matching llama.cpp prefix as well.
+
+The worker stages shared libraries beside its executable. Use SDKs built with
+relative install names. The worker uses `@loader_path` on macOS, `$ORIGIN` on
+Linux and the executable directory on Windows. The build directory's
+`ai_runtime_manifest.json` lists the platform, loader path, staged library names
+and compiled flags. Device availability comes from a live probe.
+
+Use a llama.cpp build with the extended batch and
 sequence memory APIs (tested at `333ab2e26dcd`) and the desired device backends.
 On POSIX the worker hashes a private temporary snapshot before loading each
 GGUF, so allow temporary space for the weights. Windows holds a deny-write
@@ -7774,7 +7790,45 @@ handle through verification and load. The device holds one KV sequence per
 slot. A board digest selects a slot, then the worker compares actual token IDs
 and removes the old suffix. It replays at least the last prompt token for fresh
 logits. Slots rotate when full and a successful load resets them.
-`KR_ENABLE_ONNXRUNTIME=ON` uses the ONNX Runtime C API (tested with 1.22.0).
+The ONNX backend uses the C API (tested with 1.22.0).
+
+`tools/package_ai_runtime.py` takes trusted local build outputs. Give the
+reviewed conflict GNN, its input width and the complete license and attribution
+text for each component. Combine any third-party notices with that component's
+MIT or Apache-2.0 text. The llama.cpp notice covers ggml and mtmd too. Omit it
+for an ONNX-only build. For example, from a single-configuration build directory
+
+```sh
+python3 "$tool" package worker.zip --manifest ai_runtime_manifest.json \
+  --worker ./hyperroute-ai-worker --model conflict.onnx --feature-count "$width" \
+  --notice model=model.txt --notice onnxruntime=runtime.txt --notice llama_cpp=llama.txt
+python3 "$tool" inspect worker.zip --signing-payload review.json
+python3 "$tool" verify worker.zip --expected-sha256 "$trusted_archive_sha256"
+```
+
+On Windows supply the .exe and pass `--launcher` with the trusted build's
+`kr_ai_package_probe.exe` to package and verify. The launcher uses
+`NativeWorkerClient` to enforce the same AppContainer as the host.
+
+The extracted `tier2_gnn_onnx.json` names a local, self-contained model, its
+SHA-256 and its FP32 input shape. The model, descriptor and model notice
+together fit in 16 MiB. The caller owns the feature order and supplies one
+row per conflict. Packaging requires ONNX Runtime, runs the staged worker's
+capability probe and self-test with its network sandbox enforced and checks
+that a zero row produces a finite score. This checks offline loading and shape.
+Model quality and rights to redistribute need separate review. No weights or
+runtime downloads are part of the source tree.
+
+The default ZIP has `release_approved` false. Inspection checks canonical ZIP
+bytes and payload hashes without executing files. To run a development archive,
+obtain its SHA-256 independently. For release, review and sign the exact
+`review.json` bytes offline with Ed25519. Repeat the same package command with
+`--approve-release --signature review.sig --trusted-key public.pem`. This step
+and inspection or verification of an approved ZIP require OpenSSL 3 or later,
+a raw 64-byte signature and an independently trusted PEM public key. Pass
+`--trusted-key public.pem` to verify the signed ZIP. A key supplied for
+verification always requires a signed archive. Verification authenticates
+the bytes before starting the staged worker. The archive carries no trust key.
 
 `tests/test_ai_native_worker.cpp` starts the real executable. Only the explicit
 `--fixture-mode` switch enables the in-memory test engine. It counts prompt bytes,
@@ -7816,9 +7870,9 @@ prompt processing and streaming. It is request telemetry, not a speed claim.
 ### Local images (item 762)
 
 The optional projector path requires a matching llama.cpp and libmtmd build.
-For the worker target define `KR_HAS_LLAMACPP_MTMD`, expose `mtmd-helper.h`
-and link `libmtmd` in addition to the llama.cpp libraries. The current CMake
-option enables only llama.cpp. Check the `mtmd` flag before loading a projector.
+CMake defines `KR_HAS_LLAMACPP_MTMD` for the worker when it finds
+`mtmd-helper.h`, `mtmd.h` and the mtmd library alongside llama.cpp or in
+`KR_MTMD_ROOT`. Check the `mtmd` flag before loading a projector.
 Without the runtime or a loaded projector, vision returns `vision_unavailable`.
 Reloading the text model also drops its projector.
 
