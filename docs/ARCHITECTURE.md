@@ -1289,6 +1289,79 @@ scan mismatch, beam squint, realized gain and process corners.
 `tests/test_patch_array_synth.cpp` checks dimensions, feed geometry, the scan and
 process bounds, footprint copper and the cutout contract.
 
+## NFC loop and matching tank (item 714)
+
+Call `kr::NfcCoilSynthesizer::synthesize` in `include/kr/nfc_coil_synth.hpp`.
+`src/nfc_coil_synth.cpp` returns a KiCad 10 footprint, a native AC deck and
+a `kr.nfc_coil.v1` JSON report. The library changes no board and runs no external solver.
+An external measurement of series L and AC resistance with parallel capacitance replaces
+the bare winding and omits the footprint. All electrical values use SI units.
+
+The two paths run from their feeds to one plated crossover. The front winds inward.
+The back returns directly or uses a mirrored winding so the fields add in series.
+The net tie joins the return feed away from the hole. Mask openings expose only the feeds.
+A keepout excludes tracks, vias and pours on all copper layers. Check other pads, the
+stackup, project clearances and the enclosure on the installed board. Dimensions and
+centre lines use integer nanometres. Fixed chord samples approximate circular corners.
+Pitch reserves 4% over trace plus gap for the slope of the transitions.
+
+The Greenhouse sum uses signed finite segments, including the leads and return.
+It uses a rectangular trace geometric mean distance of 0.2235 times width plus thickness.
+The barrel has a separate self term. Modified Wheeler uses the average of the two mean
+spans and interpolates the square and circle estimates for rounded corners. A single
+circular layer also reports the mean-radius spiral estimate. The stacked
+estimate reuses the segment sum's interlayer mutual term. The reported absolute
+difference is relative to Greenhouse, which drives the tank. The two estimates share
+assumptions. A supplied item 562 extraction at 13.56 MHz must agree with Greenhouse
+within 5% of the extracted inductance. Compare resistance separately.
+
+The isolated references in `tests/test_nfc_coil_synth.cpp` use PyPEEC 5.8.0 through
+`tools/em3d_pypeec.py`. Use the path segments, round terminal pads and a single
+0.7 mm via with 0.3 mm drill and 25 µm plating. Use 35 µm copper, 140 µm core,
+Dk 4.2, resistivity 1.724e-8 Ω m, a ±22.95 mm square clip and 300 × 300 × 35 µm cells.
+Each three-turn trace is 0.9 mm wide at 1.5 mm pitch. The solid one-cell via and single
+copper ply limit accuracy, especially for resistance. These are single meshes.
+
+| Winding | Greenhouse (nH) | Extracted (nH) |
+| --- | ---: | ---: |
+| 38.1 mm square | 688.14 | 682.79 |
+| 38.1 × 30.3 mm rectangle | 579.56 | 574.49 |
+| 38.1 mm circle | 569.75 | 578.03 |
+
+The 5% check can fail. With 0.6 mm traces, 1.2 mm pitch and a ±19.95 mm clip at
+the same resolution, the 31.8 mm square and 31.8 × 25.8 mm rectangle gave 601.97
+and 516.21 nH against 571.80 and 489.08 nH. Refine the mesh before relying on a value.
+
+The AC loss estimate uses skin depth on both faces and a fill-dependent proximity term.
+Capacitance weights adjacent edge fields and substrate overlap by squared voltage fraction.
+Reject a generated path longer than a tenth of the effective wavelength or any bare,
+installed or peer self-resonance below three times the carrier. The external solver
+has its own stricter length gate. Metal reflects the impedance of a shorted turn.
+Inside the declared keepout a characterized sheet must meet thickness and complex
+permeability limits. Supply its energy participation for that stack. The default
+5 mm keepout and 0.2 mm sheet minimum are screening assumptions. Measure installed
+L, R and SRF and retune with the battery, ferrite and enclosure in place.
+
+The reader sees series L and shunt C per leg, series matching C per leg, then a
+parallel matching capacitor and resistive receiver divider across the pair.
+Each leg adds series damping before the coil. The differential equivalent doubles L,
+halves each per-leg capacitance and doubles the damping resistance. The solver inverts
+the EMC section for a real target at 13.56 MHz and varies damping to reach the loaded
+coil-current half-power bandwidth. The current peak may shift with source resistance.
+The report gives that peak separately. The test replays the equivalent circuit through
+`simulate_spice` and checks the input, divider, bandwidth and capacitor stress.
+The stress screen samples the carrier, peak and both sidebands at the declared RMS drive.
+
+The starting Q values for A, B, vicinity and F modes are 18, 16, 30 and 15.
+The sideband offsets start at carrier/16 for A and B and carrier/32 for the other two.
+Override these design inputs for the actual data rate, IC and allowed loss.
+The sweep projects signed coaxial coupling by tilt and axial distance, reflects a
+series-tuned loaded peer and measures the strongest transfer lobe. At zero coupling
+it reports the reader current bandwidth and zero transfer. Verify the link and
+modulation waveforms on the bench. The estimates give no read range or compliance verdict.
+Set `KR_TEST_ZONE_REFILL=1` with KiCad 10.0.9 to save and check all six layer and
+shape combinations under the `[nfc_coil]` filter.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.

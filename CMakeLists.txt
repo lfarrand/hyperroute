@@ -269,6 +269,7 @@ add_library(kr_core STATIC
   src/pcb_antenna_synth.cpp
   src/rf_frontend_audit.cpp
   src/patch_array_synth.cpp
+  src/nfc_coil_synth.cpp
   src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
@@ -1099,6 +1100,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_patch_array_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_nfc_coil_synth.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
