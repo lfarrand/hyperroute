@@ -4,7 +4,6 @@
 
 #include <compare>
 #include <cstddef>
-#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -15,7 +14,8 @@
 namespace kr {
 
 // A track is one complete polyline. Indices address the current NetRoute,
-// or Board::fixed_wires / fixed_vias when fixed is true.
+// or Board::fixed_wires / fixed_vias when fixed is true. Rebuild a selection
+// after a commit, undo or redo. Joined pieces can change wire indices.
 struct GlossItem {
     int net = -1;
     std::size_t index = 0;
@@ -35,7 +35,8 @@ struct GlossSegment {
     double width_um;
 };
 
-// Both lists are in travel order, including added and removed segments.
+// Both lists are in travel order. A join puts the replacement on one
+// original track and leaves the other consumed tracks' after lists empty.
 struct GlossTrackChange {
     GlossItem track;
     std::vector<GlossSegment> before, after;
@@ -58,7 +59,8 @@ struct GlossPreview {
 };
 
 // Own a board revision. The native document is read only at construction.
-// Supply resolve_diff_pair_rules() results for pairs to be retraced.
+// Supply resolve_diff_pair_rules() results for pairs to be retraced. A
+// RouterOptions::dru_engine, if supplied, must outlive this engine.
 // Apply recomputes and verifies the request against the current revision.
 class InteractiveGlossEngine {
 public:

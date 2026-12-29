@@ -4969,6 +4969,26 @@ At an end, a branch must point away from the leg or form a right angle with it.
 The minimum gap to other nets and the board edge must increase and exceed the supplied floor by at least 10 µm.
 The operation returns the original bytes if it cannot prove the move safe within these limits.
 
+**Interactive Gloss and Retrace** (item 656).
+`InteractiveGlossEngine` holds the original board and the current `RouteResult`.
+The selection is the union of the named net indices and individual wire and via indices.
+An empty selection changes nothing. Pass the native board at construction to protect
+locked copper and the nets owning editable length patterns, including unlocked leads.
+An invalid pattern fails the same ownership check as a pattern edit.
+
+Gloss joins selected pieces of equal width at two-way junctions. Retrace uses the net
+width, active rule bounds and same-span via padstack. For a pair, supply the output of
+`resolve_diff_pair_rules` and select both parallel, horizontal or vertical runs with
+matching extents. The two runs move together and the gap check includes their leads.
+Arcs and partially kept wires stay in place. The preview lists skipped shapes and
+protected items. A failed clearance, gap, session or connectivity check refuses the
+entire gesture.
+
+The preview and apply calls make the same trial on the current revision. Replacing
+existing copper marks its original index removed and writes the replacement as routed
+copper. Read the board and routes together, as for session export. Refresh indices
+after a commit, Undo or Redo. A failed edit leaves both history stacks alone.
+
 **Post-route pad entry** (`--route-tidy`, off by default).
 `include/kr/route_tidy.hpp` and `src/route_tidy.cpp` select only `straight_pad_entry` for the CLI.
 The [29-board check](../bench/sweeps/2026-12-21_item139-29boards/README.md) excluded jog removal and via-pair removal.
