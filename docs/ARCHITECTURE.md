@@ -54,6 +54,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The selector lists verified portfolio results by via count, keeps the automatic choice before Apply and exports the Pareto set as JSON. |
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
+| `ai_route_trace` | Item 626. `include/kr/ai_route_trace.hpp` and `src/ai_route_trace.cpp` save the negotiation choices for a profiled conflict replay. See "Route decisions". |
 | `conflict_replay` | Item 553. `include/kr/conflict_replay.hpp` and `src/conflict_replay.cpp` record conflicts for offline review. See "Conflict locations". |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
@@ -3009,6 +3010,59 @@ The first pass starts with an empty set. A change of layer clears the old positi
 new one. A complete empty pass clears the previous conflicts. A missing or truncated pass
 prevents comparison on both sides of the gap. The next complete snapshot is still available.
 The tool marks an unknown comparison as `missing_data` and gives no change counts.
+
+**Route decisions** (item 626). Add `--profile-nets` and `--report` to a conflict replay.
+Use `--record-wave` for the fine searches of one wide dispatch. The command below uses the first one.
+Get permission for capture before you run this command. Use a local folder that contains the input `board.dsn`.
+
+```sh
+hyperroute --input board.dsn --output board.ses --report report.json --profile-nets \
+  --conflict-replay conflicts.json --record-wave wave.hrwave
+```
+
+The routing thread saves the net order before the pass and the actions before each dispatch.
+The report adds `route_trace` only for this combination of conflict capture and net profiles.
+It contains the grid, the cost settings, the expansion limits and the slot for each scheduled net.
+The pass and dispatch numbers start at one. The net, order and slot indices start at zero.
+Item 209 counts only wide dispatches across the run. The report gives that index and the dispatch
+number within the pass. It copies the fine search windows and results from the selected wave.
+The exporter does not need the binary wave file. It never reads or writes copper from a replay.
+
+Run `python3 tools/ai_route_trace.py --ledger grants.json --output dataset run-a run-b`
+from the source tree. Give one or more run folders. Use a new output directory.
+The exporter needs a current, trusted local snapshot from the independent checker.
+The item 626 input contract for that snapshot is `kr.route-ledger.v1`. It has three fields.
+
+- `schema` gives the contract name. `grants` and `certificates` are arrays.
+- Each grant has `project_sha256`, `family_sha256`, `capture`, `training` and `revoked`.
+  Use one current grant per project. Both permissions must be true for this project and family.
+- Each certificate has the same two identity hashes, `revoked`, `inputs`, `verified`, `connectivity`,
+  `drc_after_refill` and `kicad`. The last field must be `"10.0.9"`. The three checks must be true.
+  They certify the exact CPU check, a separate pad connectivity check and no new DRC violations
+  after refill and reload. Both revocation flags must be false.
+  The `inputs` object gives the SHA-256 of each original file in lower-case hexadecimal.
+  Use the keys `board`, `session`, `report` and `conflicts` for the four files in the command above
+  other than the binary wave. The exporter checks these bindings and the report's verifier list.
+  It cannot issue a certificate or refresh an old grant. Recheck permission before training.
+
+The manifest identifies the board, session, rules, options, grid, graph and each JSONL table.
+The ledger keeps the raw report digest because timings and paths vary. The dataset excludes those fields.
+The family digest as an integer modulo ten selects test for zero, validation for one and training otherwise.
+Two projects in the same family stay together. A board cannot occur in two families.
+The run key covers the board, rules, options and grid. Each decision adds the pass, dispatch and net.
+The exporter rejects duplicate keys. Use only the following inputs for each task.
+
+- `placement.jsonl` refers to the original input board by digest. Do not use the routing tables for placement inputs.
+- `features.jsonl` contains the frozen actions. Group by run and pass for the order and by dispatch for the available nets.
+  A gate on whole-net rip-up has its own flag. A zero expansion limit disables that limit.
+- `labels.jsonl` gives net work and solo retries. A missing net window or search list is null.
+  An empty search list means no recorded fine searches for that net in the selected wave.
+  A failed search, an omitted record and an untried slot have separate states. Never divide a wave total among cells.
+- `graph.jsonl` holds a sorted list of observed net-to-cell edges per pass. Each edge gives layer, X, Y,
+  net, via flag and competitor count. The labels refer to zero-based edge indices in that pass.
+  An incomplete pass keeps its observations and has a null conflict count. A complete empty pass has zero.
+- `runs.jsonl` gives the final connection counts, length in mm, vias, checks, expansions and dispatch count.
+  These labels apply to the whole session. They do not measure the effect of a single action.
 
 **A recorded wave** (plan item 209, `src/router_wave.cpp`, `src/wave_replay.cpp`). All searches of
 a wide-batch wave read the same frozen maps, so each search can run again alone. `route_pass`

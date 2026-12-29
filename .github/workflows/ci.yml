@@ -561,6 +561,7 @@ jobs:
           run_bg test_tail_pricing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tail_pricing.py || rc=1'
           run_bg test_gridless_window_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gridless_window_replay.py || rc=1'
           run_bg test_conflict_graph_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_conflict_graph_replay.py || rc=1'
+          run_bg test_ai_route_trace 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_route_trace.py || rc=1'
           run_bg test_cheap_screens 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cheap_screens.py || rc=1'
           run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
           run_bg test_current_sizing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_current_sizing.py || rc=1'

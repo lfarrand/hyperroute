@@ -5,6 +5,7 @@
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/worker_protocol.hpp"
+#include "kr/ai_route_trace.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -3803,6 +3804,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string preroute_file, box_spec;
     std::string record_wave_file, replay_wave_file;
     std::string conflict_replay_file;
+    std::optional<grid_router::AiRouteTrace> route_trace;
     WaveCapture wave_capture;
     bool wave_index_set = false;
     std::string plan_file, save_plan_file, plan_report_path, resume_file;
@@ -10044,7 +10046,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             if (fab_profile) ctx.fab_profile = fab_profile->id;
             grid_router::ConflictReplay replay(input_sha256(raw_dsn_bytes),
                 input_sha256(build_native_checkpoint_options_json(route_opt, ctx)));
-            res = replay.route(board, route_opt);
+            if (route_opt.profile_nets && !report.empty()) route_trace.emplace();
+            res = replay.route(board, route_opt, route_trace ? &*route_trace : nullptr);
             std::ostringstream json;
             replay.write_json(json);
             if (!write_atomic_bytes(*conflict_path, json.str(), route_protected_inputs, "conflict replay", err))
@@ -10629,6 +10632,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
           << ",\n  \"gpu\": " << detail::gpu_json(res.gpu)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
           << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
+        if (route_trace) r << ",\n  \"route_trace\": " << route_trace->json(text);
         if (opt.stage_hashes) {
 #ifdef KR_TEST_HASH_SALT
             r << ",\n  \"test_hash_salt\": " << KR_TEST_HASH_SALT;

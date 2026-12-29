@@ -225,6 +225,7 @@ add_library(kr_core STATIC
   src/router_repair.cpp
   src/router_speculate.cpp
   src/conflict_replay.cpp
+  src/ai_route_trace.cpp
   src/router_wave.cpp
   src/wave_replay.cpp
   src/router_escape.cpp

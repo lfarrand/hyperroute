@@ -263,6 +263,7 @@ add_executable(kr_tests
   test_checkpoint.cpp
   test_native_checkpoint.cpp
   test_conflict_replay.cpp
+  test_ai_route_trace.cpp
   test_wave_replay.cpp
   test_thermal_placement.cpp
   test_place_route_loop.cpp
@@ -634,6 +635,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_gridless_window_replay PROPERTIES ENVIRONMENT "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>")
   # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
   add_test(NAME python_conflict_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_replay.py)
+  add_test(NAME python_ai_route_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_route_trace.py)
+  set_tests_properties(python_ai_route_trace PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_conflict_graph_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_graph_replay.py)
   # Step R3: four offline cheap screens on saved runs (no KiCad required).
   add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)

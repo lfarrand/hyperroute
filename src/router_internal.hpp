@@ -1646,6 +1646,7 @@ private:
 
     void phase(const std::string& next);
     friend class ConflictReplay;
+    class AiRouteTrace* ai_trace_ = nullptr;
     friend struct ConflictReplayTest;
     friend struct PhaseProfileTest;
     void close_phase_profile();
@@ -3056,6 +3057,8 @@ private:
         std::vector<Conn> conns;
         std::vector<uint8_t> pads;
     };
+    void trace_pass(const std::vector<int>& todo, bool partial) const;
+    void trace_dispatch(const std::vector<int>& nets, const std::vector<Seed>& seeds, bool wide) const;
     std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
     // Per batch entry, written by the worker that routes it: the expansions it took.
     std::vector<long long> batch_expansions_;
