@@ -181,6 +181,7 @@ add_library(kr_core STATIC
   src/fab_padstack.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
+  src/parametric_enclosure.cpp
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp
@@ -1260,6 +1261,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_parts_db_binding.cpp)
   target_sources(kr_tests PRIVATE tests/test_part_library_workflow.cpp)
+  target_sources(kr_tests PRIVATE tests/test_parametric_enclosure.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
