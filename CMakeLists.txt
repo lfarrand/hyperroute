@@ -365,6 +365,7 @@ add_library(kr_core STATIC
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
+  src/gui_schematic_editor.cpp
   src/gui_layer_grid.cpp
   src/gui_options.cpp
   src/gui_quick_view.cpp

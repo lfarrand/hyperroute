@@ -85,7 +85,7 @@ Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dea
 
 On macOS the GUI build also uses Python 3 and Apple's `iconutil` to create the icon in `build/hyperroute-gui.app`. The router stays separate. To start the GUI with this router, run `open build/hyperroute-gui.app --args --router "$PWD/build/hyperroute"`.
 
-Select **View schematic** to open a root `.kicad_sch` file. The read-only viewer shows each sheet instance and its pins.
+Select **Schematic editor** to start a sheet or open a root `.kicad_sch` file. Press **A** to place a part, **W** to wire it and **Esc** to select it. Save before using **Split PCB Cross-Probe**.
 
 Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.
 Part values and board properties use one undo history.
