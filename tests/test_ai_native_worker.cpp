@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <fstream>
 #include <limits>
 
 namespace {
@@ -225,5 +226,229 @@ TEST_CASE("Native frame limits, FP32 replies, child failure and forced reap", "[
     NativeWorkerClient eof(KR_NATIVE_WORKER);
     REQUIRE(exchange_one(eof, request(Operation::shutdown)).event == Event::shutdown);
     REQUIRE_THROWS(eof.read(5s));
+}
+
+TEST_CASE("Native worker verifies full, partial and rejected batches with and without grammar", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    auto r = prompt();
+    r.max_tokens = 8;
+    auto collect = [&](std::vector<std::string>& tokens) {
+        worker.send(r);
+        for (;;) {
+            auto event = receive(worker);
+            REQUIRE(event.id == r.id);
+            if (event.event == Event::done) return event;
+            REQUIRE(event.event == Event::token);
+            tokens.push_back(event.token);
+        }
+    };
+    for (auto grammar : {"", R"(root ::= "AB雪CDEFG")"}) {
+        r.grammar = grammar;
+        load.draft_model_path.clear();
+        REQUIRE(exchange_one(worker, load).event == Event::loaded);
+        std::vector<std::string> target;
+        auto baseline = collect(target);
+        REQUIRE(target.size() == 8);
+        REQUIRE_FALSE(baseline.speculative_enabled);
+        REQUIRE(baseline.speculative_draft_tokens == 0);
+        REQUIRE(baseline.speculative_acceptance_rate == 0);
+        for (auto mode : {"fixture", "fixture-partial", "fixture-zero"}) {
+            load.draft_model_path = mode;
+            REQUIRE(exchange_one(worker, load).event == Event::loaded);
+            std::vector<std::string> actual;
+            auto done = collect(actual);
+            REQUIRE(actual == target);
+            REQUIRE(done.generated_tokens == 8);
+            REQUIRE(done.speculative_enabled);
+            REQUIRE(done.tokens_per_sec > 0);
+            bool full = load.draft_model_path == "fixture";
+            bool partial = load.draft_model_path == "fixture-partial";
+            REQUIRE(done.speculative_draft_tokens == (full ? 8 : partial ? 14 : 26));
+            REQUIRE(done.speculative_accepted_tokens == (full ? 8 : partial ? 4 : 0));
+            REQUIRE(done.speculative_acceptance_rate ==
+                    static_cast<double>(done.speculative_accepted_tokens) / done.speculative_draft_tokens);
+        }
+        r.speculative_k = 0;
+        std::vector<std::string> disabled;
+        REQUIRE_FALSE(collect(disabled).speculative_enabled);
+        REQUIRE(disabled == target);
+        r.speculative_k = 4;
+    }
+    load.draft_model_path = "unknown";
+    REQUIRE(exchange_one(worker, load).error == "incompatible_draft");
+    r.speculative_k = 17;
+    REQUIRE_THROWS(decode_request(encode(r)));
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native worker prewarms slot zero and discards superseded or cancelled prefixes", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.context_size = 131072;
+    load.kv_slots = 2;
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    auto r = prompt();
+    r.grammar = R"(root ::= "ok")";
+    auto warm = r;
+    warm.op = Operation::prewarm_board;
+    warm.prefix_text = "U1\nrules\nbound datasheet\n";
+    warm.id = "prepare";
+    auto line = encode(warm);
+    line.replace(line.find("\"id\""), 4, "\"request_id\"");
+    REQUIRE(decode_request(line).id == warm.id);
+    line.insert(1, R"("id":"conflict",)");
+    REQUIRE_THROWS(decode_request(line));
+    warm.slot_id = 1;
+    REQUIRE_THROWS(decode_request(encode(warm)));
+    warm.slot_id = 0;
+    auto ready = exchange_one(worker, warm);
+    REQUIRE(ready.event == Event::done);
+    REQUIRE(ready.prewarmed);
+    auto first = stream(worker, r, "ok");
+    REQUIRE(first.prewarmed);
+    REQUIRE(first.kv_cache_hit);
+    REQUIRE(first.reused_tokens == static_cast<int>(warm.prefix_text.size()));
+    r.board_sha256[0] = 'b';
+    REQUIRE_FALSE(stream(worker, r, "ok").kv_cache_hit);
+    r.board_sha256 = warm.board_sha256;
+    auto cold = stream(worker, r, "ok");
+    REQUIRE_FALSE(cold.prewarmed);
+    REQUIRE_FALSE(cold.kv_cache_hit);
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    warm.prefix_text.clear();
+    REQUIRE(exchange_one(worker, warm).error == "missing_input");
+    REQUIRE_FALSE(stream(worker, r, "ok").kv_cache_hit);
+    warm.prefix_text.assign(131072, 'p');
+    REQUIRE(exchange_one(worker, warm).error == "context_exceeded");
+    warm.prefix_text.pop_back();
+    worker.send(warm);
+    worker.send(r); // The reader must remain able to cancel the prefix.
+    auto cancel = request(Operation::cancel);
+    cancel.id = warm.id;
+    worker.send(cancel);
+    auto stopped = receive(worker);
+    REQUIRE(stopped.event == Event::done);
+    REQUIRE(stopped.id == warm.id);
+    REQUIRE(stopped.cancelled);
+    REQUIRE(stopped.prewarm_cancelled);
+    REQUIRE_FALSE(stopped.prewarmed);
+    auto skipped = receive(worker);
+    REQUIRE(skipped.id == r.id);
+    REQUIRE(skipped.cancelled);
+    REQUIRE_FALSE(stream(worker, r, "ok").kv_cache_hit);
+    warm.prefix_text.resize(64000);
+    worker.send(warm);
+    worker.send(r);
+    REQUIRE(receive(worker).prewarmed);
+    REQUIRE(receive(worker).token == "o");
+    REQUIRE(receive(worker).token == "k");
+    REQUIRE(receive(worker).prewarmed);
+    worker.send(warm);
+    auto newer = warm;
+    newer.id = "new";
+    newer.board_sha256[0] = 'c';
+    newer.prefix_text = "new board";
+    worker.send(newer);
+    REQUIRE(receive(worker).id == warm.id);
+    REQUIRE(receive(worker).prewarmed);
+    r.board_sha256 = newer.board_sha256;
+    REQUIRE(stream(worker, r, "ok").prewarmed);
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native worker checks projector digest, image bounds and vision availability", "[native-worker]") {
+    auto load = request(Operation::load_vision);
+    auto r = prompt();
+    r.op = Operation::infer_vision;
+    r.geometry_context = "U1 pin 1";
+    r.roi_bounds_mm = {-1.25F, 2, 4, 5};
+    r.image_width = 1;
+    r.image_height = 1;
+    r.rgba_hex = "0011aaff";
+    auto decoded = decode_request(encode(r));
+    REQUIRE(decoded.geometry_context == r.geometry_context);
+    REQUIRE(decoded.roi_bounds_mm == r.roi_bounds_mm);
+    NativeWorkerClient plain(KR_NATIVE_WORKER);
+    REQUIRE(exchange_one(plain, load).error == "vision_unavailable");
+    REQUIRE(exchange_one(plain, r).error == "vision_unavailable");
+    REQUIRE(plain.shutdown());
+
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    REQUIRE(exchange_one(worker, r).error == "vision_unavailable");
+    struct TempFile {
+        std::filesystem::path path;
+        ~TempFile() {
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
+    } file{std::filesystem::path(KR_NATIVE_WORKER).parent_path() /
+           ("vision-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".bin")};
+    auto write = [&](const std::string& data) {
+        std::ofstream out(file.path, std::ios::binary);
+        out << data;
+        out.close();
+        REQUIRE(out.good());
+    };
+    write("abc");
+    auto path = std::filesystem::absolute(file.path).u8string();
+    load.mmproj_path.assign(path.begin(), path.end());
+    load.expected_sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    REQUIRE(exchange_one(worker, load).backend == "fixture");
+    auto valid = exchange_one(worker, r);
+    REQUIRE(valid.event == Event::done);
+    REQUIRE(valid.generated_tokens == 0);
+    r.image_width = 4097;
+    REQUIRE(exchange_one(worker, r).error == "invalid_dimensions");
+    r.image_width = 1;
+    for (auto invalid : {"", "0", "0123", "ffgg0000"}) {
+        r.rgba_hex = invalid;
+        REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    }
+    r.image_path = load.mmproj_path;
+    REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    r.rgba_hex.clear();
+    write("abcd");
+    REQUIRE(exchange_one(worker, r).event == Event::done);
+    r.image_width = r.image_height = 0;
+    REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    write(std::string("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x20\0\0\0\0\1", 24) +
+          std::string(9, 'x') + std::string("\0\0\0\0IEND\xae\x42\x60\x82", 12));
+    REQUIRE(exchange_one(worker, r).error == "invalid_dimensions");
+    // A 32 by 32 RGB PNG. Damage the header CRC, chunk length and data CRC.
+    constexpr char png[] =
+        "\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52"
+        "\x00\x00\x00\x20\x00\x00\x00\x20\x08\x02\x00\x00\x00\xfc\x18\xed"
+        "\xa3\x00\x00\x00\x28\x49\x44\x41\x54\x78\x9c\xed\xcd\xb1\x0d\x00"
+        "\x00\x0c\xc2\x30\xfe\x7f\xba\x7d\x02\x36\x4b\x99\xe3\x5c\x32\x6d"
+        "\x7b\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\xc5\x1e\x32\xc3\xfc"
+        "\x2e\x3c\xbe\x90\x90\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60"
+        "\x82";
+    write(std::string(png, sizeof(png) - 1));
+    REQUIRE(exchange_one(worker, r).error == "vision_unavailable"); // no fixture PNG decoder
+    for (std::size_t offset : {30U, 33U, 84U}) {
+        std::string damaged(png, sizeof(png) - 1);
+        damaged[offset] ^= 1;
+        write(damaged);
+        REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    }
+    write(std::string(16 * 1024 * 1024 + 1, 'x'));
+    REQUIRE(exchange_one(worker, r).error == "invalid_size");
+    for (auto bad : {"../image.png", "foo/../image.png", R"(foo\..\image.png)", "//host/share"}) {
+        r.image_path = bad;
+        REQUIRE(exchange_one(worker, r).error == "invalid_path");
+    }
+    write("tampered");
+    REQUIRE(exchange_one(worker, load).error == "sha256_mismatch");
+    REQUIRE(exchange_one(worker, r).error == "vision_unavailable");
+    load.mmproj_path = "../projector";
+    REQUIRE(exchange_one(worker, load).error == "invalid_path");
+    r.roi_bounds_mm[2] = -2;
+    REQUIRE_THROWS(decode_request(encode(r)));
+    r.roi_bounds_mm.clear();
+    REQUIRE_THROWS(decode_request(encode(r)));
+    REQUIRE(worker.shutdown());
 }
 } // namespace
