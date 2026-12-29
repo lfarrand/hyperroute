@@ -35,7 +35,8 @@ using namespace std::chrono_literals;
 using Value = detail::JsonValue;
 using Kind = Value::Kind;
 constexpr std::array ops{"probe_capabilities", "load_model", "infer_stream", "cancel",
-                         "onnx_score",         "self_test",  "shutdown"};
+                         "onnx_score",         "self_test",  "shutdown", "prewarm_board",
+                         "load_vision", "infer_vision"};
 constexpr std::array events{"capabilities", "loaded", "token", "done", "score", "self_test", "shutdown", "error"};
 
 void check(bool ok) {
@@ -90,7 +91,7 @@ std::string quote(std::string_view text) {
     return out;
 }
 
-std::string number(float f) {
+template <class T> std::string number(T f) {
     check(std::isfinite(f));
     char buf[64];
     auto result = std::to_chars(buf, buf + sizeof(buf), f);
@@ -123,6 +124,13 @@ struct Frame {
         check(v.is_int && v.int_val >= low && v.int_val <= high);
         return static_cast<int>(v.int_val);
     }
+    bool optional_flag(const char* key) const { return root.obj_val.contains(key) && flag(key); }
+    double metric(const char* key) const {
+        if (!root.obj_val.contains(key)) return 0;
+        auto n = field(key, Kind::Number).num_val;
+        check(n >= 0 && std::isfinite(n));
+        return n;
+    }
     bool flag(const char* key) const { return field(key, Kind::Bool).bool_val; }
 };
 
@@ -151,10 +159,28 @@ std::string encode(const Request& r) {
         out += ",\"backend\":" + quote(r.backend) + ",\"context_size\":" + std::to_string(r.context_size) +
                ",\"kv_slots\":" + std::to_string(r.kv_slots) +
                ",\"draft_model_path\":" + quote(r.draft_model_path) + ",\"draft_sha256\":" + quote(r.draft_sha256);
-    } else if (r.op == Operation::infer_stream) {
+    } else if (r.op == Operation::load_vision) {
+        out += ",\"mmproj_path\":" + quote(r.mmproj_path) + ",\"expected_sha256\":" + quote(r.expected_sha256);
+    } else if (r.op == Operation::prewarm_board) {
+        out += ",\"board_sha256\":" + quote(r.board_sha256) + ",\"prefix_text\":" + quote(r.prefix_text) +
+               ",\"slot_id\":" + std::to_string(r.slot_id);
+    } else if (r.op == Operation::infer_stream || r.op == Operation::infer_vision) {
         out += ",\"board_sha256\":" + quote(r.board_sha256) + ",\"prompt\":" + quote(r.prompt) +
                ",\"grammar\":" + quote(r.grammar) + ",\"max_tokens\":" + std::to_string(r.max_tokens) +
                ",\"temperature\":0,\"seed\":0";
+        if (r.op == Operation::infer_stream) {
+            out += ",\"speculative_k\":" + std::to_string(r.speculative_k);
+        } else {
+            out += ",\"image_path\":" + quote(r.image_path) + ",\"rgba_hex\":" + quote(r.rgba_hex) +
+                   ",\"image_width\":" + std::to_string(r.image_width) +
+                   ",\"image_height\":" + std::to_string(r.image_height) +
+                   ",\"geometry_context\":" + quote(r.geometry_context) + ",\"roi_bounds_mm\":[";
+            for (auto v : r.roi_bounds_mm) {
+                if (out.back() != '[') out += ',';
+                out += number(v);
+            }
+            out += ']';
+        }
     } else if (r.op == Operation::onnx_score) {
         out += ",\"features\":[";
         for (auto f : r.features) {
@@ -171,6 +197,11 @@ Request decode_request(std::string_view line) {
     Request r;
     r.op = lookup<Operation>(ops, f.str("op"));
     r.id = f.str("id", "");
+    if (f.root.obj_val.contains("request_id")) {
+        auto alias = f.str("request_id");
+        check(!f.root.obj_val.contains("id") || alias == r.id);
+        r.id = std::move(alias);
+    }
     check(r.id.size() <= 128);
     if (r.op == Operation::load_model || r.op == Operation::onnx_score) {
         r.pack_path = f.str("pack_path", "");
@@ -183,14 +214,36 @@ Request decode_request(std::string_view line) {
         check(r.kv_slots * r.context_size <= 262144);
         r.draft_model_path = f.str("draft_model_path", "");
         r.draft_sha256 = f.str("draft_sha256", "");
-    } else if (r.op == Operation::infer_stream) {
+    } else if (r.op == Operation::load_vision) {
+        r.mmproj_path = f.str("mmproj_path");
+        r.expected_sha256 = f.str("expected_sha256");
+    } else if (r.op == Operation::infer_stream || r.op == Operation::infer_vision ||
+               r.op == Operation::prewarm_board) {
         r.board_sha256 = f.str("board_sha256");
+        check(!r.id.empty() && r.board_sha256.size() == 64 &&
+              r.board_sha256.find_first_not_of("0123456789abcdef") == std::string::npos);
+        if (r.op == Operation::prewarm_board) {
+            r.prefix_text = f.str("prefix_text");
+            r.slot_id = f.integer("slot_id", 0, 0, 0);
+            return r;
+        }
+        if (r.op == Operation::infer_stream) {
+            r.speculative_k = f.integer("speculative_k", 0, 16, r.speculative_k);
+        } else {
+            r.image_path = f.str("image_path", "");
+            r.rgba_hex = f.str("rgba_hex", "");
+            r.image_width = f.integer("image_width", 0, 131072, 0);
+            r.image_height = f.integer("image_height", 0, 131072, 0);
+            r.geometry_context = f.str("geometry_context", "");
+            const auto& bounds = f.field("roi_bounds_mm", Kind::Array).arr_val;
+            check(bounds.size() == 4);
+            for (const auto& v : bounds) r.roi_bounds_mm.push_back(fp32(v));
+            check(r.roi_bounds_mm[0] < r.roi_bounds_mm[2] && r.roi_bounds_mm[1] < r.roi_bounds_mm[3]);
+        }
         r.prompt = f.str("prompt", "");
         r.grammar = f.str("grammar", "");
         r.max_tokens = f.integer("max_tokens", 1, 32768, r.max_tokens);
-        check(!r.id.empty() && r.board_sha256.size() == 64 &&
-              r.board_sha256.find_first_not_of("0123456789abcdef") == std::string::npos &&
-              r.grammar.size() <= 65536);
+        check(r.grammar.size() <= 65536);
         if (f.root.obj_val.contains("temperature")) check(f.field("temperature", Kind::Number).num_val == 0);
         f.integer("seed", 0, 0, 0);
     } else if (r.op == Operation::cancel) {
@@ -217,6 +270,8 @@ std::string encode(const Response& r) {
     case Event::capabilities:
         out += ",\"llamacpp\":";
         out += boolean(r.llamacpp);
+        out += ",\"mtmd\":";
+        out += boolean(r.mtmd);
         out += ",\"onnxruntime\":";
         out += boolean(r.onnxruntime);
         out += ",\"devices\":[";
@@ -239,6 +294,16 @@ std::string encode(const Response& r) {
         out += boolean(r.kv_cache_hit);
         out += ",\"cancelled\":";
         out += boolean(r.cancelled);
+        out += ",\"prewarmed\":";
+        out += boolean(r.prewarmed);
+        out += ",\"prewarm_cancelled\":";
+        out += boolean(r.prewarm_cancelled);
+        out += ",\"speculative_enabled\":";
+        out += boolean(r.speculative_enabled);
+        out += ",\"speculative_draft_tokens\":" + std::to_string(r.speculative_draft_tokens) +
+               ",\"speculative_accepted_tokens\":" + std::to_string(r.speculative_accepted_tokens) +
+               ",\"speculative_acceptance_rate\":" + number(r.speculative_acceptance_rate) +
+               ",\"tokens_per_sec\":" + number(r.tokens_per_sec);
         out += ",\"reused_tokens\":" + std::to_string(r.reused_tokens) +
                ",\"generated_tokens\":" + std::to_string(r.generated_tokens);
         break;
@@ -274,6 +339,7 @@ Response decode_response(std::string_view line) {
     switch (r.event) {
     case Event::capabilities:
         r.llamacpp = f.flag("llamacpp");
+        r.mtmd = f.optional_flag("mtmd");
         r.onnxruntime = f.flag("onnxruntime");
         for (const auto& v : f.field("devices", Kind::Array).arr_val) {
             check(v.kind == Kind::String);
@@ -291,6 +357,17 @@ Response decode_response(std::string_view line) {
         r.reused_tokens = f.integer("reused_tokens", 0, 131072);
         r.generated_tokens = f.integer("generated_tokens", 0, 32768);
         check(r.kv_cache_hit == (r.reused_tokens > 0));
+        r.prewarmed = f.optional_flag("prewarmed");
+        r.prewarm_cancelled = f.optional_flag("prewarm_cancelled");
+        r.speculative_enabled = f.optional_flag("speculative_enabled");
+        r.speculative_draft_tokens = f.integer("speculative_draft_tokens", 0, 16 * 32768, 0);
+        r.speculative_accepted_tokens = f.integer("speculative_accepted_tokens", 0, r.generated_tokens, 0);
+        r.speculative_acceptance_rate = f.metric("speculative_acceptance_rate");
+        r.tokens_per_sec = f.metric("tokens_per_sec");
+        check((!r.prewarm_cancelled || (r.cancelled && !r.prewarmed)) &&
+              (r.speculative_enabled || r.speculative_draft_tokens == 0) &&
+              r.speculative_accepted_tokens <= r.speculative_draft_tokens &&
+              r.speculative_acceptance_rate <= 1);
         break;
     case Event::token:
         r.token = f.str("token");

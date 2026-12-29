@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -36,6 +37,9 @@
 
 #ifdef KR_HAS_LLAMACPP
 #include <llama.h>
+#ifdef KR_HAS_LLAMACPP_MTMD
+#include <mtmd-helper.h>
+#endif
 #endif
 #ifdef KR_HAS_ONNXRUNTIME
 #include <onnxruntime_c_api.h>
@@ -193,6 +197,7 @@ struct Stream {
 template <class Tokens> struct Prefix {
     std::string board;
     Tokens tokens;
+    std::size_t warm = 0;
     int reusable(const std::string& key, const Tokens& prompt) const {
         if (board != key) return 0;
         auto pair = std::mismatch(tokens.begin(), tokens.end(), prompt.begin(), prompt.end() - 1);
@@ -209,25 +214,139 @@ std::size_t select_slot(const std::vector<Prefix<T>>& slots, std::size_t& next, 
     return slot;
 }
 
+// Count every proposal (including an unused suffix), but advance the sampler
+// and the output only through the first mismatch. An empty draft is greedy.
+template <class Token, class Sample, class Emit>
+bool verify(Stream& stream, const std::vector<Token>& draft, Sample sample, Emit output) {
+    auto& stats = stream.done;
+    stats.speculative_draft_tokens += static_cast<int>(draft.size());
+    std::size_t i = 0;
+    do {
+        if (stream.cancel) return false;
+        auto actual = sample(i);
+        if (!output(actual)) return false; // EOG
+        if (draft.empty() || actual != draft[i]) break;
+        ++stats.speculative_accepted_tokens;
+    } while (++i < draft.size());
+    return true;
+}
+
 struct Fixture {
     std::vector<Prefix<std::string>> slots{1};
     std::size_t next = 0;
     int context = 4096;
+    std::string draft;
+    bool vision = false;
+
     void run(const Request& r, Stream& stream) {
+        if (r.op == Operation::prewarm_board) {
+            require(!r.prefix_text.empty(), "missing_input");
+            require(r.prefix_text.size() < static_cast<std::size_t>(context), "context_exceeded");
+            std::string prefix;
+            for (std::size_t i = 0; i < r.prefix_text.size(); i += 128) {
+                if (stream.cancel) return;
+                prefix.append(r.prefix_text, i, 128);
+            }
+            slots.front() = {r.board_sha256, std::move(prefix), r.prefix_text.size()};
+            stream.done.prewarmed = true;
+            return;
+        }
+
         auto output = fixture_output(r);
-        require(r.prompt.size() + r.max_tokens <= static_cast<std::size_t>(context), "context_exceeded");
         auto& slot = slots[select_slot(slots, next, r.board_sha256)];
-        stream.done.reused_tokens = slot.reusable(r.board_sha256, r.prompt);
-        slot = {r.board_sha256, r.prompt};
-        for (std::size_t i = 0;
-             i < output.size() && stream.done.generated_tokens < r.max_tokens && !stream.cancel;) {
+        auto warm = slot.warm;
+        auto input = slot.tokens.substr(0, warm) + r.prompt;
+        require(input.size() + r.max_tokens <= static_cast<std::size_t>(context), "context_exceeded");
+        stream.done.reused_tokens = slot.reusable(r.board_sha256, input);
+        stream.done.prewarmed = warm != 0;
+        slot = {r.board_sha256, std::move(input), warm};
+
+        std::vector<std::string_view> target;
+        for (std::size_t i = 0; i < output.size() && target.size() < static_cast<std::size_t>(r.max_tokens);) {
             auto start = i++;
-            while (i < output.size() && (static_cast<unsigned char>(output[i]) & 192U) == 128)
-                ++i;
-            stream.token(output.substr(start, i - start));
+            while (i < output.size() && (static_cast<unsigned char>(output[i]) & 192U) == 128) ++i;
+            target.push_back(std::string_view(output).substr(start, i - start));
+        }
+        stream.done.speculative_enabled = !draft.empty() && r.speculative_k > 0;
+        while (!stream.cancel && static_cast<std::size_t>(stream.done.generated_tokens) < target.size()) {
+            auto begin = static_cast<std::size_t>(stream.done.generated_tokens);
+            std::vector<std::string_view> proposals;
+            if (stream.done.speculative_enabled) {
+                auto count = std::min(target.size() - begin, static_cast<std::size_t>(r.speculative_k));
+                for (std::size_t i = 0; i < count; ++i) {
+                    bool miss = draft == "fixture-zero" || (draft == "fixture-partial" && i == 1);
+                    proposals.push_back(miss ? std::string_view{} : target[begin + i]);
+                }
+            }
+            verify(stream, proposals, [&](std::size_t i) { return target[begin + i]; },
+                   [&](std::string_view token) {
+                       stream.token(std::string(token));
+                       return true;
+                   });
         }
     }
 };
+
+std::filesystem::path local_file(const std::string& path) {
+    auto file = std::filesystem::path(std::u8string(path.begin(), path.end()));
+    require(!path.empty() && !path.starts_with("//") && !path.starts_with("\\\\") &&
+                std::find(file.begin(), file.end(), "..") == file.end(), "invalid_path");
+    std::error_code ec;
+    require(std::filesystem::is_regular_file(std::filesystem::symlink_status(file, ec)), "invalid_path");
+    return file;
+}
+
+std::string bounded_file(const std::string& path, std::size_t limit) {
+    std::ifstream in(local_file(path), std::ios::binary | std::ios::ate);
+    auto n = static_cast<std::streamoff>(in.tellg());
+    require(n > 0 && n <= static_cast<std::streamoff>(limit), "invalid_size");
+    std::string data(static_cast<std::size_t>(n), '\0');
+    in.seekg(0);
+    require(static_cast<bool>(in.read(data.data(), n)), "read_failed");
+    return data;
+}
+
+struct Image {
+    std::string data;
+    std::uint32_t width, height;
+    bool png;
+};
+
+Image read_image(const Request& r) {
+    constexpr std::size_t limit = 16 * 1024 * 1024;
+    require(r.image_path.empty() != r.rgba_hex.empty(), "invalid_image");
+    Image image{{}, static_cast<std::uint32_t>(r.image_width), static_cast<std::uint32_t>(r.image_height), false};
+    if (!r.image_path.empty()) {
+        image.data = bounded_file(r.image_path, limit);
+        if (!image.width && !image.height) {
+            auto word = [&](std::size_t offset) {
+                std::uint32_t n = 0;
+                for (std::size_t i = 0; i < 4; ++i)
+                    n = (n << 8) | static_cast<unsigned char>(image.data[offset + i]);
+                return n;
+            };
+            require(image.data.size() >= 45 && image.data.starts_with("\x89PNG\r\n\x1a\n") &&
+                        word(8) == 13 && image.data.compare(12, 4, "IHDR") == 0 &&
+                        image.data.ends_with(std::string_view("\0\0\0\0IEND\xae\x42\x60\x82", 12)),
+                    "invalid_image");
+            image.png = true;
+            image.width = word(16);
+            image.height = word(20);
+        }
+    } else {
+        require(r.rgba_hex.size() % 2 == 0, "invalid_image");
+        for (std::size_t i = 0; i < r.rgba_hex.size(); i += 2) {
+            unsigned value = 0;
+            auto first = r.rgba_hex.data() + i;
+            require(std::from_chars(first, first + 2, value, 16).ptr == first + 2, "invalid_image");
+            image.data.push_back(static_cast<char>(value));
+        }
+    }
+    require(image.width && image.height && image.width <= 4096 && image.height <= 4096 &&
+                image.width * image.height <= limit / 4, "invalid_dimensions");
+    require(image.png || image.data.size() == image.width * image.height * 4, "invalid_image");
+    return image;
+}
 
 #if defined(KR_HAS_LLAMACPP) || defined(KR_HAS_ONNXRUNTIME)
 std::filesystem::path pack_file(const std::string& path, const std::string& digest) {
@@ -371,11 +490,11 @@ std::vector<std::string> devices() {
 }
 
 using Weights = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
-Weights load_weights(const std::string& path, const std::string& digest, llama_model_params params) {
+using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+File verified_file(const std::string& path, const std::string& digest) {
     auto file = pack_file(path, digest);
     Sha256 sha;
     std::vector<char> buf(1 << 20);
-    using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
 #ifdef _WIN32
     // Hold a deny-write lease from the first byte through model load. The
     // AppContainer need only have read access to this single GGUF.
@@ -401,6 +520,12 @@ Weights load_weights(const std::string& path, const std::string& digest, llama_m
     require(sha.hex() == digest, "sha256_mismatch");
     auto* raw = snapshot.get();
     require(std::fseek(raw, 0, SEEK_SET) == 0, "snapshot_failed");
+    return snapshot;
+}
+
+Weights load_weights(const std::string& path, const std::string& digest, llama_model_params params) {
+    auto snapshot = verified_file(path, digest);
+    auto* raw = snapshot.get();
 #ifdef __linux__
     const auto fd_path = std::string("/proc/self/fd/") + std::to_string(fileno(raw));
     Weights weights(llama_model_load_from_file(fd_path.c_str(), params), llama_model_free);
@@ -411,12 +536,84 @@ Weights load_weights(const std::string& path, const std::string& digest, llama_m
     return weights;
 }
 
+using Context = std::unique_ptr<llama_context, decltype(&llama_free)>;
+using Sampler = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
+using Tokens = std::vector<llama_token>;
+
+struct Decoder {
+    Context ctx{nullptr, llama_free};
+    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch{nullptr, llama_batch_ext_free};
+
+    void init(llama_model* model, llama_context_params cp) {
+        ctx.reset(llama_init_from_model(model, cp));
+        require(ctx && llama_get_memory(ctx.get()), "context_failed");
+        batch.reset(llama_batch_ext_init(ctx.get()));
+        require(batch != nullptr, "batch_failed");
+    }
+
+    bool trim(llama_seq_id seq, int keep) {
+        auto memory = llama_get_memory(ctx.get());
+        if (keep && (llama_memory_seq_pos_min(memory, seq) != 0 ||
+                     llama_memory_seq_pos_max(memory, seq) < keep - 1)) return false;
+        return llama_memory_seq_rm(memory, seq, keep ? keep : -1, -1);
+    }
+
+    void decode(llama_seq_id seq, const llama_token* input, int length, int pos, bool all = false) {
+        llama_batch_ext_clear(batch.get());
+        for (int i = 0; i < length; ++i) {
+            auto idx = llama_batch_ext_add_token(batch.get(), seq, input[i]);
+            llama_pos at = pos + i;
+            require(idx >= 0 && llama_batch_ext_set_pos(batch.get(), idx, &at) &&
+                        llama_batch_ext_set_output_logits(batch.get(), idx, all || i == length - 1),
+                    "batch_failed");
+        }
+        require(llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0, "decode_failed");
+    }
+};
+
+Sampler greedy_sampler(const llama_vocab* vocab, const std::string& grammar) {
+    Sampler chain(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
+    require(chain != nullptr, "sampler_failed");
+    if (!grammar.empty()) {
+        auto* rule = llama_sampler_init_grammar(vocab, grammar.c_str(), "root");
+        require(rule != nullptr, "invalid_grammar");
+        llama_sampler_chain_add(chain.get(), rule);
+    }
+    auto* greedy = llama_sampler_init_greedy();
+    require(greedy != nullptr, "sampler_failed");
+    llama_sampler_chain_add(chain.get(), greedy);
+    return chain;
+}
+
+struct TextOutput {
+    const llama_vocab* vocab;
+    Stream& stream;
+    std::string pending;
+
+    bool emit_token(llama_token token) {
+        if (llama_vocab_is_eog(vocab, token)) return false;
+        // A single Unicode scalar can span several byte-fallback tokens.
+        char piece[8192];
+        int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        require(n >= 0, "token_too_large");
+        pending.append(piece, static_cast<std::size_t>(n));
+        require(pending.find('\0') == pending.npos, "invalid_token");
+        try {
+            stream.token(pending);
+            pending.clear();
+        } catch (const std::invalid_argument&) {
+            require(pending.size() <= sizeof(piece) + 3, "invalid_token");
+            ++stream.done.generated_tokens;
+        }
+        return true;
+    }
+};
+
 struct Model {
-    using Tokens = std::vector<llama_token>;
     std::string backend;
     ggml_backend_dev_t selected[2]{};
     Weights weights{nullptr, llama_model_free}, draft{nullptr, llama_model_free};
-    std::unique_ptr<llama_context, decltype(&llama_free)> ctx{nullptr, llama_free};
+    Decoder target, proposer;
     std::vector<Prefix<Tokens>> slots;
     std::size_t next = 0;
     int context;
@@ -450,83 +647,191 @@ struct Model {
         cp.offload_kqv = selected[0] != nullptr;
         cp.swa_full = true;
         cp.n_threads = cp.n_threads_batch = 1;
-        ctx.reset(llama_init_from_model(weights.get(), cp));
-        require(ctx && llama_get_memory(ctx.get()), "context_failed");
+        if (draft) {
+            auto* a = llama_model_get_vocab(weights.get());
+            auto* b = llama_model_get_vocab(draft.get());
+            require(llama_vocab_n_tokens(a) == llama_vocab_n_tokens(b) &&
+                        llama_vocab_type(a) == llama_vocab_type(b) && llama_vocab_bos(a) == llama_vocab_bos(b),
+                    "incompatible_draft");
+            for (llama_token i = 0; i < llama_vocab_n_tokens(a); ++i) {
+                require(llama_vocab_is_eog(a, i) == llama_vocab_is_eog(b, i) &&
+                            llama_vocab_get_attr(a, i) == llama_vocab_get_attr(b, i) &&
+                            std::string_view(llama_vocab_get_text(a, i)) == llama_vocab_get_text(b, i),
+                        "incompatible_draft");
+            }
+            for (auto* model : {weights.get(), draft.get()})
+                require(!llama_model_is_recurrent(model) && !llama_model_is_hybrid(model), "rollback_unavailable");
+            proposer.init(draft.get(), cp);
+        }
+        // Keep the target's physical math shape invariant across proposal lengths.
+        // Multi-row kernels can round close logits differently from greedy decode.
+        cp.n_ubatch = 1;
+        target.init(weights.get(), cp);
+    }
+
+    void clear(std::size_t index) {
+        slots[index] = {};
+        auto seq = static_cast<llama_seq_id>(index);
+        require(target.trim(seq, 0) && (!draft || proposer.trim(seq, 0)), "kv_reset_failed");
     }
 
     void run(const Request& r, Stream& stream) {
         const auto* vocab = llama_model_get_vocab(weights.get());
-        Tokens prompt(static_cast<std::size_t>(context));
-        int count = llama_tokenize(vocab, r.prompt.data(), static_cast<int>(r.prompt.size()), prompt.data(),
-                                   context, true, false);
-        require(count > 0 && count <= context - r.max_tokens, "context_exceeded");
-        prompt.resize(static_cast<std::size_t>(count));
-        std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
-            llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
-        require(sampler != nullptr, "sampler_failed");
-        if (!r.grammar.empty()) {
-            auto* grammar = llama_sampler_init_grammar(vocab, r.grammar.c_str(), "root");
-            require(grammar != nullptr, "invalid_grammar");
-            llama_sampler_chain_add(sampler.get(), grammar);
-        }
-        auto* greedy = llama_sampler_init_greedy();
-        require(greedy != nullptr, "sampler_failed");
-        llama_sampler_chain_add(sampler.get(), greedy);
-
-        auto index = select_slot(slots, next, r.board_sha256);
+        bool warming = r.op == Operation::prewarm_board;
+        auto index = warming ? 0 : select_slot(slots, next, r.board_sha256);
         auto seq = static_cast<llama_seq_id>(index);
         auto& slot = slots[index];
-        auto memory = llama_get_memory(ctx.get());
-        int reused = slot.reusable(r.board_sha256, prompt);
-        slot = {}; // A failed or interrupted prefill must never authorize a later hit.
-        if (llama_memory_seq_pos_min(memory, seq) > 0 || llama_memory_seq_pos_max(memory, seq) < reused - 1 ||
-            !llama_memory_seq_rm(memory, seq, reused, -1)) {
-            require(llama_memory_seq_rm(memory, seq, -1, -1), "kv_reset_failed");
+        auto warm = slot.warm;
+        const auto& text = warming ? r.prefix_text : r.prompt;
+        require(!text.empty(), "missing_input");
+        Tokens prompt(static_cast<std::size_t>(context));
+        int size = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()), prompt.data(),
+                                  context, !warm, false);
+        require(size > 0 && size + static_cast<int>(warm) <= context - (warming ? 1 : r.max_tokens),
+                "context_exceeded");
+        prompt.resize(static_cast<std::size_t>(size));
+        prompt.insert(prompt.begin(), slot.tokens.begin(), slot.tokens.begin() + static_cast<int>(warm));
+        auto sampler = greedy_sampler(vocab, r.grammar);
+        int reused = warming ? 0 : slot.reusable(r.board_sha256, prompt);
+        slot = {};
+        if (!target.trim(seq, reused) || (draft && !proposer.trim(seq, reused))) {
+            clear(index);
             reused = 0;
         }
         stream.done.reused_tokens = reused;
-        std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(llama_batch_ext_init(ctx.get()),
-                                                                                llama_batch_ext_free);
-        require(batch != nullptr, "batch_failed");
-        auto decode = [&](const llama_token* input, int length, int pos) {
-            llama_batch_ext_clear(batch.get());
-            for (int i = 0; i < length; ++i) {
-                auto idx = llama_batch_ext_add_token(batch.get(), seq, input[i]);
-                llama_pos at = pos + i;
-                require(idx >= 0 && llama_batch_ext_set_pos(batch.get(), idx, &at) &&
-                            llama_batch_ext_set_output_logits(batch.get(), idx, i == length - 1),
-                        "batch_failed");
-            }
-            require(llama_process(ctx.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0, "decode_failed");
-        };
-        for (int pos = reused; pos < count;) {
+        stream.done.prewarmed = warm && reused >= static_cast<int>(warm);
+        // Keep the last question token pending. It supplies logits for proposal
+        // zero, with the remaining logits coming from the same verification batch.
+        int pos = static_cast<int>(prompt.size()) - (warming ? 0 : 1);
+        for (int i = reused; i < pos;) {
             if (stream.cancel) return;
-            int n = std::min({count - pos, 128, static_cast<int>(llama_n_batch(ctx.get()))});
-            decode(prompt.data() + pos, n, pos);
-            pos += n;
+            int n = std::min({pos - i, 128, static_cast<int>(llama_n_batch(target.ctx.get()))});
+            target.decode(seq, prompt.data() + i, n, i);
+            if (draft) proposer.decode(seq, prompt.data() + i, n, i);
+            i += n;
         }
-        slot = {r.board_sha256, std::move(prompt)};
-        // A single Unicode scalar can span several byte-fallback tokens.
-        std::string pending;
-        for (int i = 0; i < r.max_tokens && !stream.cancel; ++i) {
-            auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
-            if (llama_vocab_is_eog(vocab, token)) break;
-            char piece[8192];
-            int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
-            require(n >= 0, "token_too_large");
-            pending.append(piece, static_cast<std::size_t>(n));
-            require(pending.find('\0') == pending.npos, "invalid_token");
-            try {
-                stream.token(pending);
-                pending.clear();
-            } catch (const std::invalid_argument&) {
-                require(pending.size() <= sizeof(piece) + 3, "invalid_token");
-                ++stream.done.generated_tokens;
+        if (warming) {
+            slot = {r.board_sha256, std::move(prompt), static_cast<std::size_t>(pos)};
+            stream.done.prewarmed = true;
+            return;
+        }
+
+        llama_token pending = prompt.back();
+        slot = {r.board_sha256, std::move(prompt), warm};
+        TextOutput output{vocab, stream, {}};
+        auto& done = stream.done;
+        done.speculative_enabled = draft && r.speculative_k > 0;
+        Sampler guess(done.speculative_enabled ? llama_sampler_init_greedy() : nullptr, llama_sampler_free);
+        require(!done.speculative_enabled || guess, "sampler_failed");
+        while (done.generated_tokens < r.max_tokens && !stream.cancel) {
+            Tokens inputs{pending}, proposals;
+            if (guess) {
+                int k = std::min(r.speculative_k, r.max_tokens - done.generated_tokens);
+                for (int i = 0; i < k; ++i) {
+                    if (stream.cancel) return;
+                    proposer.decode(seq, &inputs.back(), 1, pos + i);
+                    auto token = llama_sampler_sample(guess.get(), proposer.ctx.get(), -1);
+                    proposals.push_back(token);
+                    if (llama_vocab_is_eog(vocab, token)) break;
+                    if (i + 1 < k) inputs.push_back(token);
+                }
             }
-            if (i + 1 < r.max_tokens && !stream.cancel) decode(&token, 1, count + i);
+            target.decode(seq, inputs.data(), static_cast<int>(inputs.size()), pos, true);
+            int before = done.generated_tokens;
+            bool more = verify(stream, proposals, [&](std::size_t i) {
+                return llama_sampler_sample(sampler.get(), target.ctx.get(), static_cast<int>(i));
+            }, [&](llama_token actual) {
+                pending = actual;
+                return output.emit_token(actual);
+            });
+            int used = done.generated_tokens - before;
+            pos += used;
+            // Keep the inputs that produced committed outputs. The correction
+            // itself is pending in both contexts for the next round.
+            if (guess && used < static_cast<int>(inputs.size()))
+                require(target.trim(seq, pos) && proposer.trim(seq, pos), "rollback_failed");
+            if (!more) break;
         }
-        require(pending.empty() || stream.cancel, "invalid_token");
+        require(output.pending.empty() || stream.cancel, "invalid_token");
     }
+#ifdef KR_HAS_LLAMACPP_MTMD
+    std::unique_ptr<mtmd_context, decltype(&mtmd_free)> projector{nullptr, mtmd_free};
+
+    void load_vision(const Request& r) {
+        projector.reset();
+        local_file(r.mmproj_path);
+        auto snapshot = verified_file(r.mmproj_path, r.expected_sha256);
+#ifdef _WIN32
+        // verified_file holds the deny-write lease through initialization.
+        auto path = r.mmproj_path;
+#elif defined(__APPLE__)
+        auto path = "/dev/fd/" + std::to_string(fileno(snapshot.get()));
+#else
+        auto path = "/proc/self/fd/" + std::to_string(fileno(snapshot.get()));
+#endif
+        auto params = mtmd_context_params_default();
+        params.use_gpu = selected[0] != nullptr;
+        params.device = selected[0];
+        params.n_threads = 1;
+        params.image_max_tokens = context;
+        decltype(projector) loaded(mtmd_init_from_file(path.c_str(), weights.get(), params), mtmd_free);
+        require(loaded && mtmd_support_vision(loaded.get()), "vision_unavailable");
+        projector = std::move(loaded);
+    }
+
+    void vision(const Request& r, Stream& stream) {
+        require(projector != nullptr, "vision_unavailable");
+        auto image = read_image(r);
+        std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> bitmap{nullptr, mtmd_bitmap_free};
+        auto* bytes = reinterpret_cast<const unsigned char*>(image.data.data());
+        if (image.png) {
+            auto result = mtmd_helper_bitmap_init_from_buf(projector.get(), bytes, image.data.size(), false,
+                                                           mtmd_helper_init_opt_default());
+            bitmap.reset(result.bitmap);
+        } else {
+            std::vector<unsigned char> rgb;
+            rgb.reserve(image.data.size() / 4 * 3);
+            for (std::size_t i = 0; i < image.data.size(); i += 4)
+                rgb.insert(rgb.end(), bytes + i, bytes + i + 3);
+            bitmap.reset(mtmd_bitmap_init(image.width, image.height, rgb.data()));
+        }
+        require(bitmap && mtmd_bitmap_get_nx(bitmap.get()) == image.width &&
+                    mtmd_bitmap_get_ny(bitmap.get()) == image.height, "invalid_image");
+        std::string text = "\nBoard " + r.board_sha256 + "\nROI (mm)";
+        for (float bound : r.roi_bounds_mm) text += " " + std::to_string(bound);
+        text += "\n" + r.geometry_context + "\n" + r.prompt;
+        mtmd_input_text question{text.data(), text.size(), false, false};
+        mtmd_input_part media{nullptr, bitmap.get()}, query{&question, nullptr};
+        const mtmd_input_part* parts[] = {&media, &query};
+        std::unique_ptr<mtmd_input_chunks, decltype(&mtmd_input_chunks_free)> chunks(
+            mtmd_input_chunks_init(), mtmd_input_chunks_free);
+        require(chunks && !mtmd_tokenize_from_parts(projector.get(), chunks.get(), parts, 2, true),
+                "vision_tokenize_failed");
+        require(mtmd_helper_get_n_tokens(chunks.get()) <= static_cast<std::size_t>(context - r.max_tokens)
+                    && r.max_tokens < context, "context_exceeded");
+        if (stream.cancel) return;
+        // Embeddings never enter a text slot, including on decode failure.
+        Decoder decoder;
+        auto cp = llama_context_default_params();
+        cp.n_ctx = static_cast<std::uint32_t>(context);
+        cp.offload_kqv = selected[0] != nullptr;
+        cp.n_threads = cp.n_threads_batch = 1;
+        decoder.init(weights.get(), cp);
+        auto* vocab = llama_model_get_vocab(weights.get());
+        auto sampler = greedy_sampler(vocab, r.grammar);
+        llama_pos pos = 0;
+        require(!mtmd_helper_eval_chunks(projector.get(), decoder.ctx.get(), chunks.get(), 0, 0,
+                                         static_cast<int>(llama_n_batch(decoder.ctx.get())), true, &pos),
+                "vision_decode_failed");
+        TextOutput output{vocab, stream, {}};
+        for (int i = 0; i < r.max_tokens && !stream.cancel; ++i) {
+            auto token = llama_sampler_sample(sampler.get(), decoder.ctx.get(), -1);
+            if (!output.emit_token(token)) break;
+            if (i + 1 < r.max_tokens) decoder.decode(0, &token, 1, pos++);
+        }
+        require(output.pending.empty() || stream.cancel, "invalid_token");
+    }
+#endif
 };
 #endif
 
@@ -621,6 +926,9 @@ struct Engine {
         if (r.op == Operation::probe_capabilities) {
 #ifdef KR_HAS_LLAMACPP
             out.llamacpp = true;
+#ifdef KR_HAS_LLAMACPP_MTMD
+            out.mtmd = true;
+#endif
             out.devices = devices();
 #endif
 #ifdef KR_HAS_ONNXRUNTIME
@@ -633,7 +941,11 @@ struct Engine {
         } else if (r.op == Operation::load_model) {
             out.event = Event::loaded;
             if (fixture && r.pack_path == "fixture") {
+                require(r.draft_model_path.empty() || r.draft_model_path == "fixture" ||
+                        r.draft_model_path == "fixture-partial" || r.draft_model_path == "fixture-zero",
+                        "incompatible_draft");
                 fake = Fixture{};
+                fake.draft = r.draft_model_path;
                 fake.slots.resize(static_cast<std::size_t>(r.kv_slots));
                 fake.context = r.context_size;
                 out.backend = "fixture";
@@ -647,6 +959,23 @@ struct Engine {
                 throw Failure{"backend_unavailable"};
 #endif
             }
+        } else if (r.op == Operation::load_vision) {
+            out.event = Event::loaded;
+            if (fixture) {
+                fake.vision = false;
+                auto data = bounded_file(r.mmproj_path, 1024 * 1024);
+                require(kr::input_sha256(data) == r.expected_sha256, "sha256_mismatch");
+                fake.vision = true;
+                out.backend = "fixture";
+            } else {
+#if defined(KR_HAS_LLAMACPP) && defined(KR_HAS_LLAMACPP_MTMD)
+                require(sandbox && model, "vision_unavailable");
+                model->load_vision(r);
+                out.backend = model->backend;
+#else
+                throw Failure{"vision_unavailable"};
+#endif
+            }
         } else if (r.op == Operation::onnx_score) {
 #ifdef KR_HAS_ONNXRUNTIME
             require(sandbox && !fixture, "backend_unavailable");
@@ -658,8 +987,39 @@ struct Engine {
         }
         return out;
     }
+    void invalidate(const Request& r) {
+        const bool replace = r.op == Operation::prewarm_board;
+        auto stale = [&](const auto& slot, std::size_t i) {
+            return replace ? (i == 0 || slot.board == r.board_sha256)
+                           : (slot.warm && slot.board != r.board_sha256);
+        };
+        if (fixture) {
+            for (std::size_t i = 0; i < fake.slots.size(); ++i)
+                if (stale(fake.slots[i], i)) fake.slots[i] = {};
+        }
+#ifdef KR_HAS_LLAMACPP
+        else if (model) {
+            for (std::size_t i = 0; i < model->slots.size(); ++i)
+                if (stale(model->slots[i], i)) model->clear(i);
+        }
+#endif
+    }
+
     void run(const Request& r, Stream& stream) {
-        validate_prompt(r);
+        invalidate(r);
+        if (r.op != Operation::prewarm_board) validate_prompt(r);
+        if (r.op == Operation::infer_vision) {
+            if (fixture && fake.vision) {
+                auto image = read_image(r);
+                // Test mode only validates raw pixels. It cannot describe them.
+                require(!image.png, "vision_unavailable");
+                return;
+            }
+#if defined(KR_HAS_LLAMACPP) && defined(KR_HAS_LLAMACPP_MTMD)
+            if (model) return model->vision(r, stream);
+#endif
+            throw Failure{"vision_unavailable"};
+        }
         if (fixture) return fake.run(r, stream);
 #ifdef KR_HAS_LLAMACPP
         require(model != nullptr, "model_not_loaded");
@@ -673,12 +1033,13 @@ struct Engine {
 class Session {
     Engine engine;
     std::mutex state;
-    std::string active;
+    std::string active, warming_board;
     std::atomic<bool> cancel{false};
     std::thread thread;
 
     void infer(const Request& r) {
         Stream stream{reply(r, Event::done), cancel};
+        auto start = std::chrono::steady_clock::now();
         try {
             engine.run(r, stream);
         } catch (const Failure& f) {
@@ -689,6 +1050,23 @@ class Session {
             stream.done.error = "inference_failed";
         }
         std::lock_guard lock(state);
+        auto& done = stream.done;
+        if (r.op == Operation::prewarm_board && (cancel || done.event == Event::error)) {
+            try {
+                engine.invalidate(r);
+            } catch (const Failure& f) {
+                done.event = Event::error;
+                done.error = f.code;
+            }
+            done.prewarm_cancelled = cancel;
+            done.prewarmed = false;
+        }
+        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        if (seconds > 0) done.tokens_per_sec = done.generated_tokens / seconds;
+        if (done.speculative_draft_tokens)
+            done.speculative_acceptance_rate = static_cast<double>(done.speculative_accepted_tokens) /
+                                               done.speculative_draft_tokens;
+        warming_board.clear();
         stream.done.cancelled = cancel;
         stream.done.kv_cache_hit = stream.done.reused_tokens > 0;
         active.clear();
@@ -709,16 +1087,24 @@ class Session {
             emit(reply(r, Event::shutdown));
             return false;
         }
-        std::lock_guard lock(state);
+        std::unique_lock lock(state);
         if (r.op == Operation::cancel) {
             require(active == r.id, "not_active");
             cancel = true;
             return true; // Single terminal done event for the cancelled request.
         }
+        if (!warming_board.empty() && !r.board_sha256.empty()) {
+            // Finish the matching prefix before answering, or supersede it.
+            if (r.op == Operation::prewarm_board || warming_board != r.board_sha256) cancel = true;
+            lock.unlock();
+            thread.join();
+            lock.lock();
+        }
         require(active.empty(), "busy");
         if (thread.joinable()) thread.join();
-        if (r.op == Operation::infer_stream) {
+        if (!r.board_sha256.empty()) {
             cancel = false;
+            if (r.op == Operation::prewarm_board) warming_board = r.board_sha256;
             thread = std::thread(&Session::infer, this, r);
             active = r.id;
         } else {
