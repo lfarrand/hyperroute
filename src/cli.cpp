@@ -37,6 +37,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/finding_order.hpp"
 #include "kr/bypass_reserve.hpp"
+#include "kr/ai_npu.hpp"
 #include "kr/gpu_capability.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
@@ -777,6 +778,7 @@ Options:
   -v, --verbose          progress messages on stderr
   -h, --help             this text
   --job-file FILE        run one kr.job.v1 JSON request (use this option alone)
+  --ai-npus              list local neural accelerators as JSON without loading a model
   --version              print version and build commit
   --doctor[=json]        check the local environment and exit (use alone)
 
@@ -4378,6 +4380,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 err << "error: " << e.what() << "\n";
                 return kExitError;
             }
+        }
+        if (a == "--ai-npus") {
+            if (args.size() != 1) {
+                err << "error: Use --ai-npus alone.\n";
+                return kExitUsage;
+            }
+            out << ai::npu_inventory_json(ai::discover_npus()) << '\n';
+            return kExitOk;
         }
         if (a == "--version") {
             out << "hyperroute " KR_VERSION "\ncommit: " KR_BUILD_COMMIT "\n";

@@ -270,6 +270,7 @@ add_executable(kr_tests
   test_escape_site_density.cpp
   test_gpu_mis.cpp
   test_ai_device_select.cpp
+  test_ai_npu.cpp
   test_gpu_capability.cpp
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp

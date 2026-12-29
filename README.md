@@ -1176,6 +1176,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
 | `--job-file FILE` | | Run one UTF-8 `kr.job.v1` request. Use this option alone. |
+| `--ai-npus` | | List local AMD and Intel neural accelerators, driver access and firmware as JSON. Runs alone and loads no model or execution provider. Qualification requires an approved local runtime and CPU comparison. |
 | `--version` | | Print the version on the first line and the build commit on the second line, then exit. |
 | `--doctor[=json]` | | Check the local environment. Use this option alone. Use `--doctor=json` for JSON on standard output. |
 

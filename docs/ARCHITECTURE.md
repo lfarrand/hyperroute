@@ -240,6 +240,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130) and bare-board obstacle attributions (plan item 229). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. For each bare-board proof, `explain_bare_board_obstacles()` in `src/router_repair.cpp` finds an inclusion-minimal set of static objects or rules whose removal opens a bare-board path and classifies each object as `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`. |
 | `unrouted_explain_pool` | `src/unrouted_explain_pool.cpp` runs pad searches with private worker marks and merges the results in net order. `include/kr/unrouted_explain_pool.hpp` describes batches of equal search windows. |
 | `region_infer` | Deterministic functional-region & net classification, hierarchical/hypergraph clustering, and placement weight/constraint synthesis (`include/kr/region_infer.hpp`, `src/region_infer.cpp`; plan item 47, PR 1 of 2): self-contained netlist/hierarchy model plus read-only `KiCadPcb` adapter, rail-aligned net-role classification (`power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable`, `digital_signal`), 4-tier cascade (floorplan hints → KiCad `(group ...)` → multi-sheet hierarchy → deterministic Louvain modularity clustering with decoupling-cap and pull-resistor attachment), smooth evidence-based `RegionKind` inference (`power`, `digital`, `analog_rf`, `mixed`, `other` with Decision 36 `other_parts` accounting), `PlacementRuleSet` synthesis (`keep_away`, signal-flow `adjacency`, cohesion/thermal/escape/switching-loop weights), and locale-independent JSON reporting. Item 335 keeps the type of each pair when a floorplan distance takes priority. After placement, `place_route_loop` records the four settings and the minimum gap between courtyard boxes in `PlacerSpacingReport`. |
+| `ai_npu` | Item 641. `include/kr/ai_npu.hpp` and `src/ai_npu.cpp` inventory Linux accelerator nodes and Windows ComputeAccelerator devices. The selector checks each approved provider separately. |
 | `ai_device_select` | Item 622. `include/kr/ai_device_select.hpp` and `src/ai_device_select.cpp` check local AI devices against the CPU before use. See the startup procedure below. |
 | `gpu_capability` | The workloads that a GPU can do, the result class of each (A to D), the variants, and the rule that selects one (`include/kr/gpu_capability.hpp`, `src/gpu_capability.cpp`; plan item 210). `include/kr/gpu_device.hpp` has the capability flags that cross the module boundary. This code needs no GPU SDK. The route report writes its `gpu` object in each build. |
 | `gpu_mis` | Item 83. `include/kr/gpu_mis.hpp` and `src/gpu_mis.cpp` define the conflict graph, fixed-point scores, and maximal independent set (MIS). With `--gpu-mis`, `src/router_negotiate.cpp` compares new and previous routes in wide batches. The optional HIP backend (`src/gpu_mis_hip.hpp`, `src/gpu_mis_hip.hip`) selects a discrete `gfx1201` adapter by capability. It checks the time after each dispatch. The CPU rejects incorrect scores and proposals that change its priority order. The exact clearance check still applies to the final routes. |
@@ -4538,6 +4539,36 @@ The in-memory cache holds one choice. A change to the workload, artifacts, devic
 driver, runtime or available memory starts a new comparison. A live reply still needs a CPU
 check. Discard a failed reply and use the verified CPU result. If the CPU fails, show evidence
 only. No calibration step calls the router or consumes an expansion.
+
+### Local neural accelerators (item 641)
+
+Run `hyperroute --ai-npus` to print the local inventory. Linux reads the PCI attributes in
+`/sys/class/accel` and checks read and write access under `/dev/accel`. It uses the driver
+module source version when the driver exposes no version number. Windows enumerates present
+ComputeAccelerator instances through SetupAPI and checks whether the device started.
+The command loads no provider and grants no model permission. A ready driver can therefore
+appear alongside `runtime_unavailable`. Other platforms return an empty list.
+
+For each approved local provider, return an `ai_device_profile` binding the current
+`NpuDevice`, provider and version to the runtime and its digest. The host must disable
+network access, synchronize execution and enforce cancellation at `Workload::npu_timeout_ns`.
+The selector also rejects reported network access and late returns. A driver or firmware
+change, a different provider or a different public input invalidates the in-memory verdict.
+If the driver has no version identifier, repeat qualification on every request.
+
+Set the class and format from the verified manifest. For ONNX embeddings, routability,
+placement, repair and portfolio scores, prefer the fastest qualified NPU whose entire
+measurement range beats the CPU. Otherwise compare discrete and shared-memory GPUs by
+the same median and CPU overlap rule as item 622. Unclassified workloads and GGUF models
+always skip NPUs. A local ONNX language model can enter the ordinary comparison only with
+explicit opt-in, declared provider support and a known footprint within both memory limits.
+
+Besides the CPU bounds above, an NPU must preserve the CPU ranking and reach cosine
+similarity 0.999 for scores and each named tensor. A zero vector matches only another zero
+vector. Every measured output must equal the warm-up output. The trial JSON records the
+provider, qualification and rejection for that model and class. A failed private reply
+invalidates the verdict and triggers CPU replay. `tests/test_ai_npu.cpp` exercises both
+platform inventories, provider bindings, fallback and cache invalidation.
 
 ## Small cases for defect reports (item 281)
 

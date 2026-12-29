@@ -11,9 +11,13 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/ai_npu.hpp"
 #include "kr/gpu_device.hpp"
 
 namespace kr::ai {
+
+enum class WorkloadClass { Generic, Embedding, Routability, Placement, Repair, Portfolio, LocalLlm };
+enum class ModelFormat { Unknown, Onnx, Gguf };
 
 // The caller verifies the local manifest and project grant before it supplies these inputs.
 // The manifest covers all dependencies, adapters, rules and checkers. Use one fixed public
@@ -24,6 +28,11 @@ struct Workload {
     std::string public_input;
     std::map<std::string, double> tensor_bounds;  // absolute error by output name
     unsigned rounds = 3;
+    WorkloadClass workload_class = WorkloadClass::Generic;
+    ModelFormat format = ModelFormat::Unknown;
+    bool allow_npu_llm = false;
+    std::uint64_t required_bytes = 0;  // mandatory footprint for an opted-in LLM
+    std::uint64_t npu_timeout_ns = 30'000'000'000;
     bool operator==(const Workload&) const = default;
 };
 
@@ -32,15 +41,20 @@ struct DeviceProfile {
     bool software_driver = false;
     bool shared_memory = false;
     std::uint64_t available_bytes = 0;  // include current shared memory pressure
+    std::optional<NpuBackend> npu{};
     bool operator==(const DeviceProfile&) const = default;
 };
 
 DeviceProfile ai_device_profile(const gpu::Device& device, std::string runtime, std::string runtime_sha256,
                                 std::uint64_t available_bytes, bool software_driver);
 
+DeviceProfile ai_device_profile(NpuBackend backend, std::string runtime, std::string runtime_sha256,
+                                std::uint64_t available_bytes);
+
 struct Tensor {
     std::vector<std::uint64_t> shape;
     std::vector<double> values;
+    bool operator==(const Tensor&) const = default;
 };
 
 struct Output {
@@ -48,6 +62,7 @@ struct Output {
     std::map<std::string, Tensor> tensors;
     std::vector<std::string> ids, verified_claims, refusals, actions;
     std::vector<std::uint8_t> masks;
+    bool operator==(const Output&) const = default;
 };
 
 // The runtime must synchronize before return. Trace each operation in execution order.
@@ -57,6 +72,7 @@ struct Sample {
     std::vector<std::string> observed_devices;
     std::uint64_t cold_load_ns = 0, transfer_ns = 0, peak_bytes = 0;
     std::string failure;
+    bool network_access = false;
 };
 
 enum class Phase { Warmup, Measure, Reply };
@@ -77,6 +93,7 @@ struct Trial {
     std::string rejection;
     std::uint64_t cold_load_ns = 0, peak_bytes = 0;
     double min_ns = 0, median_ns = 0, max_ns = 0, transfer_ns = 0, units_per_second = 0;
+    NpuStatus npu_status = NpuStatus::RuntimeUnavailable;
     bool operator==(const Trial&) const = default;
 };
 

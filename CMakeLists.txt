@@ -251,6 +251,7 @@ add_library(kr_core STATIC
   src/ai_portfolio_selector.cpp
   src/gpu_mis.cpp
   src/ai_device_select.cpp
+  src/ai_npu.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
   src/rf_copper.cpp
@@ -470,7 +471,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv setupapi cfgmgr32)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
