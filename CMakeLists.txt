@@ -104,6 +104,7 @@ add_library(kr_core STATIC
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
   src/idx_review.cpp
+  src/mcad_interactive_bridge.cpp
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
   src/harness_3d_router.cpp
@@ -1291,6 +1292,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_autofix_studio_bridge.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_tool_reasoning_loop.cpp)
   target_sources(kr_tests PRIVATE tests/test_inductive_sensor_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mcad_interactive_bridge.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
