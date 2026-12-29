@@ -57,6 +57,18 @@ struct Report {
     std::map<std::pair<Id, Check>, Evidence> rows;
     std::size_t critical = 0, warnings = 0;
 
+    bool relaxed() const {
+        return std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.second.rules_relaxed; });
+    }
+
+    std::string delta_from(const Report& before) const {
+        const auto difference = [](std::size_t old, std::size_t now) {
+            return now < old ? "-" + to_string(old - now) : to_string(now - old);
+        };
+        return "{\"critical\":" + difference(before.critical, critical) +
+               ",\"warnings\":" + difference(before.warnings, warnings) + "}";
+    }
+
     std::string json() const {
         return "{\"critical\":" + to_string(critical) + ",\"warnings\":" + to_string(warnings) +
                ",\"checks\":" + array_json(rows, [](const auto& row) {
@@ -98,9 +110,9 @@ std::optional<Report> verify_all(const Boards& boards, const Suite& suite) {
 }
 
 std::string regression(const Report& before, const Report& after) {
+    if (after.relaxed()) return "rules_relaxed";
     for (const auto& [key, now] : after.rows) {
         const auto& old = before.rows.at(key);
-        if (now.rules_relaxed) return "rules_relaxed";
         for (Id connection : old.connections)
             if (!now.connections.contains(connection)) return "lost_connection";
         for (const auto& [id, level] : now.findings) {
@@ -229,9 +241,9 @@ RemediationPromptSanitizer::Data RemediationPromptSanitizer::sanitize(std::strin
     return out;
 }
 
-remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, const Suite& suite,
-                                           unsigned max_iterations, const Model& model, const Approve& approve) {
-    std::string tokens;
+remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, Suite suite,
+                                           unsigned max_iterations, const Model& model, Approve approve) {
+    std::string tokens = "[";
     std::vector<std::string> events;
     for (const auto& [id, board] : boards) {
         for (std::size_t i = 0; i < board.metadata.size(); ++i) {
@@ -239,7 +251,8 @@ remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, const Sui
             const auto data = RemediationPromptSanitizer::sanitize(m.text);
             const auto location = "\"board\":" + to_string(id) + ",\"field\":" +
                                   to_string(static_cast<int>(m.field)) + ",\"index\":" + to_string(i);
-            tokens += "{" + location + ",\"token\":\"" + data.tagged + "\"}\n";
+            if (tokens.size() > 1) tokens += ',';
+            tokens += "{" + location + ",\"token\":\"" + data.tagged + "\"}";
             for (const auto& pattern : data.blocked)
                 events.push_back("{\"event\":\"prompt_injection_blocked\"," + location +
                                  ",\"pattern\":\"" + pattern + "\"}");
@@ -247,6 +260,7 @@ remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, const Sui
     }
 
     const auto choices = catalog(scope);
+    const auto prompt = "{\"metadata\":" + tokens + "],\"scope\":" + choices + ",\"before\":";
     std::string audit = "{\"version\":1,\"max_iterations\":" + to_string(max_iterations) +
                         ",\"initial\":" + snapshots(boards) + ",\"scope\":" + choices +
                         ",\"alerts\":" + array_json(events, [](const auto& e) { return e; }) +
@@ -259,14 +273,16 @@ remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, const Sui
     for (unsigned i = 0; stop.empty() && i < max_iterations; ++i) {
         const auto before = verify_all(boards, suite);
         const auto baseline = before ? before->json() : "null";
-        std::string proposal = "null", trial = "null", after_json = "null", reason;
+        std::string proposal = "null", trial = "null", after_json = "null", delta = "null", reason;
         Scope edits;
         if (!before) {
             stop = "verification_incomplete";
+        } else if (before->relaxed()) {
+            stop = "rules_relaxed";
         } else if (before->critical == 0 && before->warnings == 0) {
             stop = "clean";
         } else {
-            const auto answer = model ? model(tokens + choices + "\n" + baseline) : std::nullopt;
+            const auto answer = model ? model(prompt + baseline + "}") : std::nullopt;
             if (!answer) {
                 stop = "model_unavailable";
             } else if (answer->size() > max_edits) {
@@ -295,6 +311,7 @@ remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, const Sui
                 reason = stop = "verification_incomplete";
             } else {
                 after_json = after->json();
+                delta = after->delta_from(*before);
                 reason = regression(*before, *after);
                 if (reason.empty()) {
                     if (!approve || !approve(boards, transaction.trial_, edits)) {
@@ -311,7 +328,8 @@ remediation::Result AiRemediationLoop::run(Boards boards, Scope scope, const Sui
         const char* decision = reason == "verified_and_approved" ? "commit" :
                                trial == "null" ? "refuse" : "rollback";
         audit += "{\"proposal\":" + proposal + ",\"before\":" + baseline + ",\"trial\":" + trial +
-                 ",\"after\":" + after_json + ",\"decision\":\"" + decision + "\",\"reason\":\"" +
+                 ",\"after\":" + after_json + ",\"delta\":" + delta +
+                 ",\"decision\":\"" + decision + "\",\"reason\":\"" +
                  reason + "\",\"snapshot\":" + snapshots(boards) + "}";
     }
     if (stop.empty()) stop = "iteration_limit";

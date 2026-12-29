@@ -6368,10 +6368,11 @@ edits. The model can select up to 16 indices per turn for at most 64 turns.
 An edit has no rule, waiver, file or command field. A pin swap covers both
 pins. A stitch via requires a host-defined site.
 
-Put project text in the metadata list. `RemediationPromptSanitizer` sends only
-tagged SHA-256 tokens, numeric handles, the edit table and verifier evidence
-to the model. A detected directive stops the run before inference and records
-each match without copying the text into the ledger.
+Put project text in the metadata list. `RemediationPromptSanitizer` replaces
+each field with a tagged SHA-256 token. The model receives a JSON object with
+`metadata`, the indexed `scope` and the `before` verifier evidence. A detected
+directive stops the run before inference and records each match without
+copying the text into the ledger.
 
 Supply trusted deterministic ERC, DRC, DFM, SI, EMC and mating checks. Each
 receives one board ID and the whole assembly, including untouched partners.
@@ -6383,7 +6384,8 @@ host approval of that verified transition replaces the in-memory snapshot.
 The host retains file ownership and must check revisions before publishing.
 
 The JSON ledger binds the initial and final board digests, scope, alerts,
-proposal indices, trial digests, before and after evidence and decisions.
+proposal indices, trial digests, before and after evidence, count deltas
+and decisions.
 `AiRemediationLoop::replay` takes the original boards, scope and checkers,
 recomputes the ledger on a disposable copy and compares every byte. It
 cannot approve an edit. See `tests/test_ai_remediation_loop.cpp`.
