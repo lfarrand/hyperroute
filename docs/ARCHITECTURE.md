@@ -6358,6 +6358,36 @@ retains all approval controls. No router or service calls this interface by
 default. See `tests/test_ai_answer_verifier.cpp` and
 `tests/python/test_ai_answer_evidence.py`.
 
+## Review a multi-board repair (item 699)
+
+`include/kr/ai_remediation_loop.hpp` and `src/ai_remediation_loop.cpp` provide
+`AiRemediationLoop::run`. Give it a private projection of every linked board,
+including the frozen design, rules, harness and variant bytes, stable numeric
+object and net handles, and inherited locks. The host supplies up to 256 exact
+edits. The model can select up to 16 indices per turn for at most 64 turns.
+An edit has no rule, waiver, file or command field. A pin swap covers both
+pins. A stitch via requires a host-defined site.
+
+Put project text in the metadata list. `RemediationPromptSanitizer` sends only
+tagged SHA-256 tokens, numeric handles, the edit table and verifier evidence
+to the model. A detected directive stops the run before inference and records
+each match without copying the text into the ledger.
+
+Supply trusted deterministic ERC, DRC, DFM, SI, EMC and mating checks. Each
+receives one board ID and the whole assembly, including untouched partners.
+Use stable finding and connection IDs and return no evidence on an incomplete
+check. `MultiBoardTransactionGuard` stages the entire proposal on one copy.
+Reject new or escalated findings, lost connections and rule relaxation.
+Critical count must fall, or stay equal while warnings fall. Only an explicit
+host approval of that verified transition replaces the in-memory snapshot.
+The host retains file ownership and must check revisions before publishing.
+
+The JSON ledger binds the initial and final board digests, scope, alerts,
+proposal indices, trial digests, before and after evidence and decisions.
+`AiRemediationLoop::replay` takes the original boards, scope and checkers,
+recomputes the ledger on a disposable copy and compares every byte. It
+cannot approve an edit. See `tests/test_ai_remediation_loop.cpp`.
+
 ## Compile a board brief (item 642)
 
 `tools/prompt_spec.py` turns a short brief into a `kr_board_spec_v1` JSON document.
