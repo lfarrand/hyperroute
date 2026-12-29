@@ -315,6 +315,7 @@ add_library(kr_core STATIC
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/pin_assignment.cpp
+  src/fpga_pin_exchange.cpp
   src/bus_router.cpp
   src/swap_contract.cpp
   src/swap_change_record.cpp
@@ -1153,6 +1154,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_antenna_coopt.cpp)
   target_sources(kr_tests PRIVATE tests/test_fab_padstack.cpp)
   target_sources(kr_tests PRIVATE tests/test_schematic_harnesses.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
