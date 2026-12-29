@@ -15,7 +15,9 @@
 //    compact ASTs and per-(net, layer) / pairwise / spatial lookup tables so hot-loop
 //    queries never re-parse condition expressions.
 
+#include <atomic>
 #include <cstddef>
+#include <memory>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -462,6 +464,19 @@ struct FabRuleCheck {
 // Engine configuration and compiled rule engine
 // ---------------------------------------------------------------------------
 
+// Optional counters for PolicyContext pair queries only. Read after workers join.
+// Timings sum elapsed intervals across workers and include instrumentation overhead.
+struct DruClearanceMetrics {
+    std::atomic<std::uint64_t> pair_checks{0}, queries{0}, table_lookups{0};
+    std::atomic<std::uint64_t> static_tests{0}, dynamic_tests{0}, area_tests{0};
+    std::atomic<std::uint64_t> query_ns{0};
+};
+
+struct DruClearanceTableInfo {
+    std::size_t static_rules = 0, dynamic_rules = 0, area_rules = 0;
+    std::size_t cells = 0, precompute_tests = 0;
+};
+
 struct DruEngineConfig {
     // Optional raw .kicad_dru text (parsed with full priority/disallow/via_span support).
     // When non-empty, it is treated as the authoritative custom-rule source rather than
@@ -497,6 +512,10 @@ struct DruEngineConfig {
     // Legacy alias kept for convenience: effective mask clearance uses max(solder_mask_to_copper_clearance_um, default_mask_clearance_um).
     double default_mask_clearance_um = 0.0;
     double netless_pad_clearance_floor_um = 0.0;
+
+    // Item 290 experiment. Leave off until the PC timing gate is settled.
+    bool precompute_pair_clearance = false;
+    std::shared_ptr<DruClearanceMetrics> clearance_metrics;
 };
 
 struct ClearanceQuery {
@@ -575,6 +594,9 @@ public:
     // Hot-loop rule resolution queries (no string parsing at query time!)
     ResolvedScalarRule query_track_width(const WidthQuery& q) const;
     ResolvedScalarRule query_clearance(const ClearanceQuery& q) const;
+    ResolvedScalarRule query_edge_clearance(const ClearanceQuery& q) const;
+    DruClearanceMetrics* clearance_metrics() const;
+    DruClearanceTableInfo clearance_table_info() const;
     // Upper bound for copper pairs without a pad or footprint ID, inclusive of local rule areas.
     double pair_clearance_bound_um() const;
     // Upper bound for clearances that can apply to `net_idx` against any other net or item.

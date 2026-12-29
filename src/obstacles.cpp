@@ -1638,6 +1638,7 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
     ctx.nl = static_cast<int>(b.layers.size());
     ctx.nn = static_cast<int>(b.nets.size());
     ctx.dru = opt.dru_engine;
+    if (ctx.dru) ctx.clearance_metrics = ctx.dru->clearance_metrics();
     ctx.dru_active = (opt.dru_engine != nullptr);
 
     // Map Board layers and nets to DruRuleEngine indices.
@@ -2260,6 +2261,7 @@ double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, 
     const int dl = (layer >= 0 && layer < nl) ? board_to_dru_layer[static_cast<std::size_t>(layer)] : -1;
     if (dna < 0 && dnb < 0) return need;
 
+    if (clearance_metrics) clearance_metrics->pair_checks.fetch_add(1, std::memory_order_relaxed);
     // Fast path: when no custom .kicad_dru clearance rule can match (net_a, net_b), use the
     // precomputed per-(net, layer) base clearances without running AST evaluation.
     if (net_a >= 0 && net_a < nn && net_b >= 0 && net_b < nn && !pair_has_custom_dru_rule(net_a, net_b)) {
@@ -2286,7 +2288,7 @@ double PolicyContext::effective_pair_clearance(int net_a, int net_b, int layer, 
     else cq.point_um = k_a;
     if (dnb < 0) cq.point_b_um = k_a;
 
-    const ResolvedScalarRule cl = dru->query_clearance(cq);
+    const ResolvedScalarRule cl = dru->query_edge_clearance(cq);
     if (cl.effective_um <= 0.0) return need;
 
     // Respect disclosed fab-floor escalation on escalated nets (while preserving hard keep-away).
