@@ -396,6 +396,8 @@ if(KR_BUILD_GUI)
   endif()
 endif()
 if(MSVC)
+  set_property(SOURCE test_gui_schematic_editor.cpp test_gui_workspace.cpp
+    APPEND PROPERTY COMPILE_OPTIONS /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
   set_source_files_properties(test_hr_format.cpp test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
   target_link_libraries(kr_tests PRIVATE dxgi)
   target_compile_options(kr_tests PRIVATE /bigobj)

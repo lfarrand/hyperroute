@@ -143,6 +143,23 @@ SchematicEditor::SchematicEditor(std::string root, Files files, std::string proj
     visit(visit, {root_, "/", ""});
 }
 
+void SchematicEditor::rename_root(const std::string& name) {
+    if (name == root_) return;
+    require(sheet_file({}, name) == name && !fs::path(name).has_parent_path() && !files_.contains(name),
+            "Choose a root filename distinct from the child sheets.");
+    auto file = files_.extract(root_);
+    file.key() = name;
+    files_.insert(std::move(file));
+    auto root = instances_.extract(root_);
+    root.key() = name;
+    for (auto& instance : root.mapped()) instance.file = name;
+    instances_.insert(std::move(root));
+    for (auto* stack : {&undo_, &redo_})
+        for (auto& step : *stack) if (step.file == root_) step.file = name;
+    root_ = name;
+    invalidate();
+}
+
 SheetImpact SchematicEditor::preview(const std::string& file) const {
     return {revision_, instances_.at(file)};
 }

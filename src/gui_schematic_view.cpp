@@ -340,7 +340,23 @@ void GuiSchematicView::replace_document() {
         drag_.reset();
         sync_.clear();
         search_.clear();
+        draft_.id.clear();
         if (request == Request::Discard) ImGui::CloseCurrentPopup();
+    });
+}
+
+void GuiSchematicView::save_document(bool save_as) {
+    attempt([&] {
+        if (save_as || editor_.path().empty()) {
+            std::string path;
+            if (!gui_pick_path_dialog(GuiDialogMode::SaveFile, "Save schematic", "Schematic (*.kicad_sch)",
+                                      editor_.path().string(), path)) return;
+            auto file = from_utf8(path);
+            if (!file.has_extension()) file += ".kicad_sch";
+            editor_.save_as(file);
+        } else editor_.save();
+        split_ = false;
+        sync_.clear();
     });
 }
 
@@ -356,10 +372,14 @@ void GuiSchematicView::dialogs() {
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
+        if (ImGui::Button("Save")) save_document(false);
+        ImGui::SameLine();
         const bool discard = ImGui::Button("Discard changes");
-        if (discard) ImGui::CloseCurrentPopup();
+        const bool proceed = discard || !editor_.dirty();
+        if (proceed) ImGui::CloseCurrentPopup();
+        if (!error_.empty()) ImGui::TextWrapped("%s", error_.c_str());
         ImGui::EndPopup();
-        if (discard) replace_document();
+        if (proceed) replace_document();
     }
     if (editor_.pending()) ImGui::OpenPopup("Shared sheet");
     if (ImGui::BeginPopupModal("Shared sheet", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -391,18 +411,7 @@ void GuiSchematicView::toolbar() {
     const bool save = ImGui::Button("Save") || (keys && io.KeyCtrl && pressed(ImGuiKey_S));
     ImGui::SameLine();
     const bool save_as = ImGui::Button("Save As");
-    if (save || save_as) attempt([&] {
-        if (save_as || e.path().empty()) {
-            std::string path;
-            if (!gui_pick_path_dialog(GuiDialogMode::SaveFile, "Save schematic", "Schematic (*.kicad_sch)",
-                                      e.path().string(), path)) return;
-            auto file = from_utf8(path);
-            if (!file.has_extension()) file += ".kicad_sch";
-            e.save_as(file);
-        } else e.save();
-        split_ = false;
-        sync_.clear();
-    });
+    if (save || save_as) save_document(save_as);
     ImGui::SameLine();
     ImGui::BeginDisabled(split_ || !e.document().preview_undo());
     if (ImGui::Button("Undo") || (keys && !split_ && io.KeyCtrl && !io.KeyShift && pressed(ImGuiKey_Z)))
@@ -705,17 +714,26 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     for (double x = first(origin.x, tl.x); x < br.x; x += pitch)
         for (double y = first(origin.y, tl.y); y < br.y; y += pitch)
             list.AddCircleFilled({static_cast<float>(x), static_cast<float>(y)}, 1, dot, 4);
+    const Point move = drag_ && !box_ ? Point{std::round(delta.x / e.grid()) * e.grid(),
+                                             std::round(delta.y / e.grid()) * e.grid()} : Point{};
     auto draw = [&](const Sheet& scene, Point offset) {
+        const auto preview = [&](const std::string& id) {
+            if (&scene != &sheet || !drag_ || box_) return offset;
+            const auto first = id.find('/'), last = id.rfind('/');
+            return e.selection().contains(id.substr(0, first)) ||
+                   (last != std::string::npos && e.selection().contains(id.substr(last + 1))) ? move : offset;
+        };
         std::vector<ImVec2> points;
         for (const auto& stroke : scene.strokes) {
             points.clear();
-            for (auto v : stroke.points) points.push_back(pixel(v + offset));
+            const auto shift = preview(stroke.id);
+            for (auto v : stroke.points) points.push_back(pixel(v + shift));
             draw_stroke(list, stroke, points, theme, cam.scale);
         }
         for (const auto& pin : scene.pins)
-            list.AddCircle(pixel(pin.contact + offset), 2.5f, color(theme.accent_secondary_fg));
+            list.AddCircle(pixel(pin.contact + preview(pin.symbol_id)), 2.5f, color(theme.accent_secondary_fg));
         for (const auto& t : scene.texts)
-            draw_text(list, pixel(t.at + offset), t, cam.scale, ink(t.ink, theme));
+            draw_text(list, pixel(t.at + preview(t.style.id)), t, cam.scale, ink(t.ink, theme));
     };
     draw(sheet, {});
     const auto accent = color(theme.focus_ring);
@@ -726,7 +744,7 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     for (const auto& o : e.objects()) {
         const bool selected = e.selection().contains(o.id);
         if (!selected && over != &o) continue;
-        const auto offset = selected && drag_ && !box_ ? delta : Point{};
+        const auto offset = selected ? move : Point{};
         const auto a = pixel(o.a + offset), b = pixel(o.b + offset);
         if (o.segment()) list.AddLine(a, b, accent, 2);
         else list.AddCircle(a, static_cast<float>(std::max(7.0, cam.scale * 1.6)), accent, 0, 1.5f);

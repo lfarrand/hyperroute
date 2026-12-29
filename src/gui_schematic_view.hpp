@@ -26,6 +26,7 @@ private:
     void inspector();
     void edit_canvas(const GuiThemeTokens& theme);
     void dialogs();
+    void save_document(bool save_as);
     void replace_document();
     template<class F> void attempt(F action) {
         try {

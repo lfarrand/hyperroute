@@ -413,12 +413,12 @@ struct Hierarchy {
 
     void load(const fs::path& file, std::size_t index) {
         if (ancestors.size() >= 64) throw std::runtime_error("Sheet depth exceeds 64.");
+        if (!memory && (file.extension() != ".kicad_sch" || !fs::is_regular_file(file)))
+            throw std::runtime_error("Missing or invalid schematic: " + utf8(file.filename()));
         const auto real = memory ? file.lexically_normal() : fs::canonical(file);
         if (ancestors.contains(real)) throw std::runtime_error("Recursive sheet: " + utf8(file.filename()));
         std::string bytes;
         if (!memory) {
-            if (file.extension() != ".kicad_sch" || !fs::is_regular_file(file))
-                throw std::runtime_error("Missing or invalid schematic: " + utf8(file.filename()));
             std::ifstream in(file, std::ios::binary);
             if (!in) throw std::runtime_error("Cannot open " + utf8(file.filename()));
             bytes.resize(fs::file_size(file));
@@ -488,6 +488,8 @@ void Viewer::open_memory(const std::string& root, const std::map<std::string, st
     tree.project = fs::path(root).stem().string();
     tree.sheets.emplace_back().name = tree.project;
     tree.load(root, 0);
+    // Save As can change the root name without changing any instance UUID.
+    if (!sheets_.empty() && sheets_.front().path == tree.sheets.front().path) file_ = root;
     replace(root, std::move(tree.sheets));
 }
 
