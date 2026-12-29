@@ -231,3 +231,47 @@ TEST_CASE("A pin and its net share the samples and keep separate thresholds", "[
     CHECK_FALSE(failed.trials.at(0).error.empty());
     CHECK(failed.trials.at(0).tabs.empty());
 }
+
+TEST_CASE("One preparation per tab supplies every full trace and reduced plot", "[schematic_sweeps][item639]") {
+    const auto source = filter();
+    auto spec = sweep(source);
+    spec.values = {500, -1, 2000, 500};
+    const auto serial = kr::run_schematic_sweep(source, spec);
+    REQUIRE(serial.preparations.size() == 2);
+    for (const auto& counts : serial.preparations) {
+        CHECK(counts.preparations == 1);
+        CHECK(counts.plans == 1);
+        CHECK(counts.solves == 3);
+        CHECK(counts.arena_bytes > 0);
+        CHECK(counts.stamp_bytes > 0);
+    }
+    REQUIRE(serial.trials.size() == 4);
+    CHECK(serial.trials.front() == serial.trials.back());
+    CHECK(serial.trials[1].error == "Invalid SPICE element: r1");
+    for (std::size_t threads : {4u, 8u}) {
+        const auto parallel = kr::run_schematic_sweep(source, spec, threads);
+        REQUIRE(parallel == serial);
+        CHECK(kr::schematic_sweep_csv(source, parallel) == kr::schematic_sweep_csv(source, serial));
+        for (std::size_t i = 0; i < spec.tabs.size(); ++i)
+            CHECK(kr::schematic_sweep_svg(source, parallel, i) == kr::schematic_sweep_svg(source, serial, i));
+    }
+    auto netlist = kr::extract_schematic_netlist_memory(source.root, source.sheets);
+    for (auto& part : netlist.components)
+        if (part.reference == "R1") part.value = "500";
+    kr::SpiceOptions opts;
+    opts.schematic = &netlist;
+    for (std::size_t i = 0; i < spec.tabs.size(); ++i) {
+        const auto& tab = spec.tabs[i];
+        const auto deck = source.model+"\n"+tab.analysis+"\n.probe OUT"+(i ? " IN" : "");
+        opts.max_points = tab.plot_points;
+        const auto fresh = kr::simulate_spice(deck, opts);
+        const auto& traces = serial.trials.front().tabs.at(i);
+        for (std::size_t j = 0; j < traces.size(); ++j) {
+            REQUIRE(traces[j].plot_x == fresh.axis);
+            for (std::size_t k = 0; k < fresh.axis.size(); ++k) {
+                const auto v = fresh.probes[j].samples[k];
+                REQUIRE(traces[j].plot_v[k] == (i ? v.real() : std::abs(v)));
+            }
+        }
+    }
+}

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/spice_sim.hpp"
+
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -75,6 +77,7 @@ struct SweepTrial {
 struct SweepResult {
     SchematicSweep spec;
     std::vector<SweepTrial> trials;
+    std::vector<SpicePreparation> preparations;  // In tab order.
     bool stale(const SweepSource& source) const;
     bool operator==(const SweepResult&) const = default;
 };
@@ -84,7 +87,7 @@ SchematicSweep bind_schematic_sweep(const SweepSource& source, std::string refer
 std::string schematic_sweep_json(const SchematicSweep& spec);
 SchematicSweep parse_schematic_sweep(std::string_view json);
 // If the saved inputs changed, return no trials. Bind a new specification to run again.
-SweepResult run_schematic_sweep(const SweepSource& source, const SchematicSweep& spec);
+SweepResult run_schematic_sweep(const SweepSource& source, const SchematicSweep& spec, std::size_t threads = 1);
 std::string schematic_sweep_csv(const SweepSource& source, const SweepResult& result);
 std::string schematic_sweep_svg(const SweepSource& source, const SweepResult& result,
                                 std::size_t tab);

@@ -928,6 +928,34 @@ DC policy, RMS and maximum errors, minimum sampled passivity margin, port map an
 checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
 Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
 
+## Prepare a native SPICE sweep (item 639)
+
+Use `PreparedSpice` in `include/kr/spice_sim.hpp` for one fixed deck and one
+analysis. The request owns a snapshot of the schematic, ports and models.
+Make a new request if any of these inputs change. Call `run` in trial order.
+Specify positive SI values for resistors, capacitors and uncoupled inductors
+in the deck or schematic. Each trial starts with the original values. For a
+fresh comparison, write each changed value with `std::to_chars` in general
+format. This preserves the exact deck and experiment digests.
+
+The loader in `src/spice_sim.cpp` keeps card ranges, tokens and source offsets
+in flat arrays. It limits each deck and PEX input to 32 MiB and four million
+tokens. A circuit can have one million devices and 250,000 rows with ground.
+The stamp plan sorts matrix terms by column, row and insertion order. It
+sorts right-side terms by row and insertion order. Each worker adds all
+terms for its assigned destinations. A trial can use 1 to 64 workers.
+The sparse solver checks the column offsets and row indices after zero
+sums are removed. A change of right-side buffer keeps the same plan.
+
+`src/schematic_sweeps.cpp` prepares one circuit per tab. It selects plot
+rows from the full samples. Standard-value tuning also uses one native
+plan. Each trial has its own factors, history and diagnostics. IBIS changes
+the matrix during iteration, so it uses a fresh solve. The preparation
+record gives the reason, the number of preparations, plans and attempted
+solves, and the bytes for the main arena and stamp arrays. These counts
+exclude solver factors, nested strings, input attachments and reports.
+Pass a `TransientRecord` to `run` to check all samples before plot reduction.
+
 ## Compare two transient runs (item 635)
 
 Use `simulate_transient_record` in `include/kr/spice_sim.hpp` to keep all samples

@@ -210,34 +210,37 @@ std::vector<double> ordinates(const SpiceProbe& probe, bool ac) {
     return volts;
 }
 
-std::vector<SweepTrace> analyse(const ExtractedSchematicNetlist& circuit, const std::string& model,
-                                const SweepTab& tab, std::size_t& remaining) {
-    std::string deck = model + "\n" + tab.analysis + "\n.probe";
+struct PreparedTab {
     std::vector<std::string> nets;
-    // A pin and a net can select the same signal with two different thresholds.
     std::map<std::string, std::size_t> channels;
-    for (const auto& p : tab.probes) {
-        nets.push_back(resolve(circuit, p));
-        if (channels.emplace(nets.back(), channels.size()).second) deck += " " + nets.back();
+    std::unique_ptr<PreparedSpice> simulation;
+
+    PreparedTab(const ExtractedSchematicNetlist& circuit, const std::string& model,
+                const SweepTab& tab, std::size_t threads) {
+        std::string deck = model + "\n" + tab.analysis + "\n.probe";
+        // A pin and a net can select the same signal with two different thresholds.
+        for (const auto& p : tab.probes) {
+            nets.push_back(resolve(circuit, p));
+            if (channels.emplace(nets.back(), channels.size()).second) deck += " " + nets.back();
+        }
+        SpiceOptions options;
+        options.schematic = &circuit;
+        options.max_points = std::numeric_limits<std::size_t>::max();
+        simulation = std::make_unique<PreparedSpice>(deck, options, threads);
     }
-    SpiceOptions options;
-    options.schematic = &circuit;
-    // The solver can remove duplicate extrema. Only a full series gives the true count.
-    constexpr std::size_t limit = 200000;
-    options.max_points = std::numeric_limits<std::size_t>::max();
-    const auto full = simulate_spice(deck, options);
+};
+
+std::vector<SweepTrace> analyse(PreparedTab& prepared, const SweepTab& tab,
+                                const SpiceParameter& change, std::size_t& remaining) {
+    const auto& nets = prepared.nets;
+    const auto& channels = prepared.channels;
+    const auto full = prepared.simulation->run(std::span(&change, 1));
     check(full.passed && full.probes.size() == channels.size(), "The SPICE trial failed");
-    check(full.axis.size() <= limit, "The trial exceeds 200000 samples");
+    check(full.axis.size() <= 200000, "The trial exceeds 200000 samples");
     check(full.axis.size() <= remaining / nets.size(), "The sweep exceeds eight million probe samples");
     remaining -= full.axis.size() * nets.size();
-    SpiceResult reduced;
-    if (full.axis.size() > tab.plot_points) {
-        options.max_points = tab.plot_points;
-        reduced = simulate_spice(deck, options);
-        check(reduced.passed, "The SPICE plot failed");
-    }
-    const auto& plot = reduced.axis.empty() ? full : reduced;
     const bool ac = tab.analysis.starts_with(".ac ");
+    const auto rows = spice_plot_rows(full, tab.plot_points, ac);
     const bool log = tab.analysis.starts_with(".ac dec ");
     std::vector<SweepTrace> traces;
     for (std::size_t i = 0; i < nets.size(); ++i) {
@@ -246,8 +249,15 @@ std::vector<SweepTrace> analyse(const ExtractedSchematicNetlist& circuit, const 
         const auto channel = channels.at(trace.net);
         trace.x = full.axis;
         trace.volts = ordinates(full.probes.at(channel), ac);
-        trace.plot_x = plot.axis;
-        trace.plot_v = ordinates(plot.probes.at(channel), ac);
+        if (rows.empty()) {
+            trace.plot_x = trace.x;
+            trace.plot_v = trace.volts;
+        } else {
+            for (auto row : rows) {
+                trace.plot_x.push_back(trace.x[row]);
+                trace.plot_v.push_back(trace.volts[row]);
+            }
+        }
         const SpiceWaveform wave(trace.x, trace.volts, log);
         trace.dx = tab.x2 - tab.x1;
         trace.dy = wave.at(tab.x2).real() - wave.at(tab.x1).real();
@@ -262,28 +272,46 @@ std::vector<SweepTrace> analyse(const ExtractedSchematicNetlist& circuit, const 
 }
 }  // namespace
 
-SweepResult run_schematic_sweep(const SweepSource& source, const SchematicSweep& spec) {
+SweepResult run_schematic_sweep(const SweepSource& source, const SchematicSweep& spec, std::size_t threads) {
     validate(spec);
-    SweepResult result{spec, {}};
+    SweepResult result{spec, {}, {}};
     if (result.stale(source)) return result;
-    const auto nominal = extract_schematic_netlist_memory(source.root, source.sheets);
+    auto circuit = extract_schematic_netlist_memory(source.root, source.sheets);
+    const auto matches = [&](const auto& c) { return !c.dnp && c.reference == spec.reference; };
+    const auto fitted = std::count_if(circuit.components.begin(), circuit.components.end(), matches);
+    std::vector<PreparedTab> tabs;
+    tabs.reserve(spec.tabs.size());
+    std::string error;
+    try {
+        check(fitted == 1, "Specify one fitted component");
+        auto& part = *std::find_if(circuit.components.begin(), circuit.components.end(), matches);
+        check(std::string_view("RrLlCc").find(part.reference.front()) != std::string_view::npos,
+              "Specify a resistor, inductor or capacitor");
+        // The nominal text can be a placeholder. The trial supplies this value.
+        const auto first = std::find_if(spec.values.begin(), spec.values.end(), [](double v) { return v > 0; });
+        check(first != spec.values.end(), "Specify a positive SPICE value");
+        auto number = stream();
+        number << *first;
+        part.value = number.str();
+        for (const auto& tab : spec.tabs)
+            tabs.emplace_back(circuit, source.model, tab, threads);
+    } catch (const std::runtime_error& e) {
+        error = e.what();
+    } catch (const std::invalid_argument& e) {
+        error = e.what();
+    }
+    if (!error.empty()) {
+        for (double value : spec.values) result.trials.push_back({value, error, {}});
+        return result;
+    }
     std::size_t remaining = 8000000;
     for (double value : spec.values) {
         SweepTrial trial{value, {}, {}};
         try {
-            auto circuit = nominal;
-            auto matches = [&](const auto& c) { return !c.dnp && c.reference == spec.reference; };
-            check(std::count_if(circuit.components.begin(), circuit.components.end(), matches) == 1,
-                  "Specify one fitted component");
-            auto& part = *std::find_if(circuit.components.begin(), circuit.components.end(), matches);
-            check(std::string_view("RrLlCc").find(part.reference.front()) != std::string_view::npos,
-                  "Specify a resistor, inductor or capacitor");
-            auto number = stream();
-            number << value;
-            part.value = number.str();
             auto available = remaining;
-            for (const auto& tab : spec.tabs)
-                trial.tabs.push_back(analyse(circuit, source.model, tab, available));
+            const SpiceParameter change{spec.reference, value};
+            for (std::size_t i = 0; i < tabs.size(); ++i)
+                trial.tabs.push_back(analyse(tabs[i], spec.tabs[i], change, available));
             remaining = available;
         } catch (const std::runtime_error& e) {
             trial = {value, e.what(), {}};
@@ -292,6 +320,7 @@ SweepResult run_schematic_sweep(const SweepSource& source, const SchematicSweep&
         }
         result.trials.push_back(std::move(trial));
     }
+    for (const auto& tab : tabs) result.preparations.push_back(tab.simulation->counts());
     return result;
 }
 

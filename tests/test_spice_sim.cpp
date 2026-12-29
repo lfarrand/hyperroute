@@ -25,7 +25,10 @@
 #endif
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -231,8 +234,8 @@ TEST_CASE("Sparse SPICE resolves both probes of a large coupled PEX circuit", "[
     CHECK(wave.probes[1].metrics.at("crosstalk_peak") > .01);
     REQUIRE(wave.axis.size() == 2001);
     kr::detail::JsonValue report;
-    std::string error;
-    REQUIRE(kr::detail::StrictJsonParser(wave.json).parse(report, error));
+    std::string parse_error;
+    REQUIRE(kr::detail::StrictJsonParser(wave.json).parse(report, parse_error));
     const auto& stats = report.obj_val.at("convergence").obj_val;
     CHECK(stats.at("fill").num_val < 10*stats.at("nonzeros").num_val);
     CHECK(stats.at("factorizations").num_val == 2);
@@ -666,7 +669,6 @@ TEST_CASE("SPICE GUI uses separate analysis and local model checks", "[spice_sim
     state.set_string("spice", "");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
-
 #ifdef KR_TEST_SPICE_ACCELERATE
 TEST_CASE("Accelerate advances independent circuit histories and preserves assertions",
           "[sparse_lu_accelerate][lu_parity][lu_circuits]") {
@@ -805,3 +807,206 @@ TEST_CASE("Accelerate advances independent circuit histories and preserves asser
     CHECK(pex.wave.probes.at(1).metrics.at("crosstalk_peak") > .01);
 }
 #endif
+
+namespace {
+void identical_spice(const kr::SpiceResult& actual, const kr::SpiceResult& fresh) {
+    REQUIRE(actual.json == fresh.json);
+    CHECK(actual.html == fresh.html);
+    CHECK(actual.diagnostic == fresh.diagnostic);
+    CHECK(actual.passed == fresh.passed);
+    REQUIRE(actual.axis == fresh.axis);
+    REQUIRE(actual.probes.size() == fresh.probes.size());
+    for (std::size_t i = 0; i < fresh.probes.size(); ++i) {
+        const auto& a = actual.probes[i];
+        const auto& b = fresh.probes[i];
+        CHECK(a.metrics == b.metrics);
+        REQUIRE(a.samples.size() == b.samples.size());
+        for (std::size_t j = 0; j < b.samples.size(); ++j) {
+            REQUIRE(std::bit_cast<std::uint64_t>(a.samples[j].real()) ==
+                    std::bit_cast<std::uint64_t>(b.samples[j].real()));
+            REQUIRE(std::bit_cast<std::uint64_t>(a.samples[j].imag()) ==
+                    std::bit_cast<std::uint64_t>(b.samples[j].imag()));
+        }
+    }
+}
+
+std::string shunt_grid(int count) {
+    std::string deck;
+    for (int i = 0; i < count; ++i)
+        deck += "Rp" + std::to_string(i) + " n" + std::to_string(i%2000) + " 0 1k\n";
+    return deck;
+}
+}  // namespace
+
+TEST_CASE("Prepared AC and transient sweeps preserve addition order and full records", "[spice_sim][item639]") {
+    const std::string model = "* mixed case and continuations\r\nV1 IN 0 AC 1 PULSE(0,1,0,\r\n"
+        "+ 0.1 0.1 2 4)\nI1 OUT 0 2m\nI2 0 OUT 1m\nR2 in mid 5k\nC2 out 0 10m\n"
+        "E1 copy 0 out 0 2\nG1 out 0 copy 0 1m\n.probe out copy in\n";
+    const std::string base = "R1 in mid 1meg\nL1 mid out 2m\nC1 out 0\n+ 100u\n";
+    const std::string changed = "R1 in mid 2\nL1 mid out 3\nC1 out 0\n+ 4\n";
+    const kr::SpiceParameter point[]{{"C1", 4}, {"r1", 2}, {"L1", 3}};
+    kr::SpiceOptions opts;
+    opts.max_points = 14;
+    for (const std::string analysis : {".ac lin 29 1 80", ".tran .25 7.125"}) {
+        const auto expected = kr::simulate_spice(model+changed+analysis, opts);
+        for (std::size_t threads : {1u, 4u, 8u}) {
+            CAPTURE(analysis, threads);
+            kr::PreparedSpice trial(model+base+analysis, opts, threads);
+            kr::TransientRecord record;
+            const bool tran = analysis.starts_with(".tran");
+            identical_spice(trial.run(point, tran ? &record : nullptr), expected);
+            if (tran) {
+                const auto ref = kr::simulate_transient_record(model+changed+analysis, opts);
+                REQUIRE(record.time_s.back() == 7.125);
+                CHECK(record.time_s.size() > expected.axis.size());
+                CHECK(record.volts == ref.volts);
+                const kr::TransientLimits exact{{}, 0, 0, {{"in", 0, 7.125, .5, 0, 0, .25}}};
+                const auto verdict = kr::transient_equivalence_check(ref, record, exact);
+                INFO(verdict.json);
+                REQUIRE(verdict.verdict == "pass");
+                CHECK(verdict.json == kr::transient_equivalence_check(ref, ref, exact).json);
+            }
+            identical_spice(trial.run(), kr::simulate_spice(model+base+analysis, opts));
+            identical_spice(trial.run(point), expected);
+            CHECK(trial.counts().preparations == 1);
+            CHECK(trial.counts().plans == 1);
+            CHECK(trial.counts().solves == 3);
+            CHECK(trial.counts().fallback.empty());
+        }
+    }
+}
+
+TEST_CASE("Prepared trials reset failed solves and reject unsupported edits", "[spice_sim][item639]") {
+    const std::string deck = "I1 0 out 1\nG1 out 0 out 0 -1\nR1 out 0 2\nC1 out 0 1\n.tran 1 3.5\n.probe out";
+    kr::PreparedSpice trial(deck, {}, 4);
+    const auto fresh = kr::simulate_spice(deck);
+    identical_spice(trial.run(), fresh);
+    const kr::SpiceParameter singular[]{{"R1", 1}};
+    kr::TransientRecord failed;
+    failed.accepted_points = 7;
+    REQUIRE_THROWS_WITH(trial.run(singular, &failed), Catch::Matchers::ContainsSubstring("Singular SPICE matrix"));
+    CHECK(failed.accepted_points == 0);
+    identical_spice(trial.run(), fresh);
+    const kr::SpiceParameter overflow[]{{"R1", std::numeric_limits<double>::denorm_min()}};
+    REQUIRE_THROWS(trial.run(overflow));
+    identical_spice(trial.run(), fresh);
+    const std::vector<std::vector<kr::SpiceParameter>> invalid{
+        {{"R1", 3}, {"r1", 4}}, {{"C1", 0}}, {{"C1", -1}}, {{"R1", INFINITY}}, {{"R1", NAN}},
+        {{"I1", 1}}, {{"G1", 1}}, {{"other", 1}}, {{"out", 1}}};
+    for (const auto& changes : invalid) CHECK_THROWS(trial.run(changes));
+    identical_spice(trial.run(), fresh);
+    CHECK(trial.counts().solves == 6);
+    CHECK(trial.counts().plans == 1);
+    kr::PreparedSpice coils("L1 a 0 1\nL2 b 0 2\nK1 L1 L2 .3\nI1 0 a 1\n.tran 1 4\n.probe b");
+    const kr::SpiceParameter coil[]{{"L2", 3}};
+    CHECK_THROWS_WITH(coils.run(coil), "Cannot tune a coupled inductor");
+    identical_spice(coils.run(), kr::simulate_spice("L1 a 0 1\nL2 b 0 2\nK1 L1 L2 .3\nI1 0 a 1\n.tran 1 4\n.probe b"));
+}
+
+TEST_CASE("The arena rejects invalid cards and keeps strict continuation diagnostics", "[spice_sim][item639]") {
+    const std::string end = "\n.op\n.probe out";
+    for (const std::string start : {"+ out", "* comment\n+ (X,Y)", "R1 out 0", "R1 out 0 1kk",
+                                    "R1 out 0 1k extra", "R1 out 0 1\nr1 out 0 2", "R1 out 0 1\n.end",
+                                    "R1 out 0 1\n+extra", "I1 out 0 +-1", "I1 out 0 pulse(1,2,3)", "X1 out 0 1"})
+        CHECK_THROWS_AS(kr::PreparedSpice(start+end), std::runtime_error);
+    CHECK_THROWS_WITH(kr::PreparedSpice("R1 out 0 1"+end+"\n.end extra"), "Invalid SPICE .end");
+    CHECK_THROWS_WITH(kr::PreparedSpice("* comment\n+ (X,Y)"), "Unexpected continuation: +  X Y ");
+    CHECK_THROWS_WITH(kr::PreparedSpice(std::string(32*1024*1024+1, ' ')), "SPICE input exceeds 32 MiB");
+    CHECK_THROWS(kr::PreparedSpice("R1 out 0 1"+end, {}, 0));
+    CHECK_THROWS(kr::PreparedSpice("R1 out 0 1"+end, {}, 65));
+}
+
+TEST_CASE("Sparse gather compacts cancellations with equal nonzero counts", "[spice_sim][item639][sparse_lu]") {
+    const auto base = shunt_grid(1100) + "V1 in 0 ac 1\nG1 a 0 in 0 1\nG2 b 0 in 0 1\n"
+        "Ra a 0 1\nRb b 0 1\n.ac lin 3 1 3\n.probe a b\n";
+    const std::string left = "R1 a in 1\nR2 b in 2\n", right = "R1 a in 2\nR2 b in 1\n";
+    const kr::SpiceParameter move[]{{"R1", 2}, {"R2", 1}};
+    for (std::size_t threads : {1u, 4u, 8u}) {
+        kr::PreparedSpice trial(base+left, {}, threads);
+        identical_spice(trial.run(), kr::simulate_spice(base+left));
+        identical_spice(trial.run(move), kr::simulate_spice(base+right));
+        identical_spice(trial.run(), kr::simulate_spice(base+left));
+        CHECK(trial.counts().plans == 1);
+    }
+}
+
+TEST_CASE("A 100000 element PDN reuses one bounded stamp plan", "[spice_sim][item639][sparse_lu]") {
+    const auto deck = shunt_grid(99998) + "Iload 0 n0 1\nRfeed n0 n1 1\n.tran 1 2.5\n.probe n0 n1";
+    const auto fresh = kr::simulate_spice(deck);
+    const auto modified = deck.substr(0, deck.find("Rfeed")) + "Rfeed n0 n1 2\n.tran 1 2.5\n.probe n0 n1";
+    const auto changed = kr::simulate_spice(modified);
+    const kr::SpiceParameter point[]{{"Rfeed", 2}};
+    for (std::size_t threads : {1u, 4u, 8u}) {
+        kr::PreparedSpice prepared(deck, {}, threads);
+        identical_spice(prepared.run(), fresh);
+        identical_spice(prepared.run(point), changed);
+        const auto& counts = prepared.counts();
+        CHECK(counts.preparations == 1);
+        CHECK(counts.plans == 1);
+        CHECK(counts.solves == 2);
+        CHECK(counts.arena_bytes > deck.size());
+        CHECK(counts.arena_bytes <= 128*1024*1024);
+        CHECK(counts.stamp_bytes > 0);
+        CHECK(counts.stamp_bytes <= 32*1024*1024);
+    }
+}
+
+TEST_CASE("Each request owns its schematic and PEX port map", "[spice_sim][item639]") {
+    const auto file = schematic();
+    auto netlist = kr::extract_schematic_netlist_memory(file.relative_path, {{file.relative_path, file.content}});
+    kr::SpiceOptions options;
+    options.schematic = &netlist;
+    options.pex = coupled_pex();
+    const std::string deck = "V1 IN 0 pulse(0 1 10p 10p 10p 1n 3n)\n.tran 3p 100p\n.probe r2.1 r4.1";
+    kr::PreparedSpice prepared(deck, options, 4);
+    const kr::SpiceParameter point[]{{"R1", 75}};
+    for (auto& part : netlist.components)
+        if (part.reference == "R1") part.value = "75";
+    const auto fresh = kr::simulate_spice(deck, options);
+    const auto reference = kr::simulate_transient_record(deck, options);
+    options.pex = ".subckt pins R1.2 R2.1\nC1 R1.2 R2.1 1p\n.ends";
+    CHECK_THROWS_WITH(kr::PreparedSpice(deck, options), "PEX connectivity differs at r2.1");
+    netlist.components.clear();
+    kr::TransientRecord record;
+    identical_spice(prepared.run(point, &record), fresh);
+    CHECK(kr::transient_equivalence_check(reference, record, {}).verdict == "pass");
+    CHECK(prepared.counts().plans == 1);
+}
+
+TEST_CASE("Nonlinear buffer trials report a fresh solve and keep model inputs local", "[spice_sim][item639]") {
+    const std::string path = KR_SOURCE_DIR "/bench/sweeps/2026-12-26_item480-ibis/";
+    auto deck = kr::read_file(path+"pair.cir");
+    kr::SpiceOptions options;
+    options.pex = kr::read_file(path+"line.spice");
+    options.ibis = kr::read_file(path+"pair.ibs");
+    kr::PreparedSpice prepared(deck, options, 8);
+    REQUIRE_FALSE(prepared.counts().fallback.empty());
+    CHECK(prepared.counts().plans == 0);
+    const kr::SpiceParameter point[]{{"Rload", 100}};
+    deck.replace(deck.find("150"), 3, "100");
+    const auto expected = kr::simulate_spice(deck, options);
+    options.ibis.clear();
+    CHECK_THROWS(kr::PreparedSpice(deck, options));
+    identical_spice(prepared.run(point), expected);
+}
+
+TEST_CASE("Prepared noise and DC sweeps reset the adjoint and source drive", "[spice_sim][item639]") {
+    const std::string deck = "V1 in 0 dc 1 ac 2\nR1 in out 10\nC1 out 0 1n\nR2 out 0 30\n";
+    const kr::SpiceParameter edit[]{{"R1", 20}};
+    for (const std::string analysis : {".noise v(out) V1 lin 5 10 100", ".dc V1 -2 2 1\n.probe out"}) {
+        auto changed = deck;
+        changed.replace(changed.find("10"), 2, "20");
+        kr::PreparedSpice trial(deck+analysis, {}, 4);
+        identical_spice(trial.run(edit), kr::simulate_spice(changed+analysis));
+        identical_spice(trial.run(), kr::simulate_spice(deck+analysis));
+    }
+}
+
+TEST_CASE("Coupled history terms keep card order across opposite coils", "[spice_sim][item639]") {
+    const std::string deck = "V1 in 0 pulse(0 1 0 .03 .07 1 2)\n"
+        "R1 in a 3\nR2 in b 7\nR3 in c 11\nL1 a 0 2\nL2 b 0 3\nL3 c 0 5\n"
+        "K13 L1 L3 -.15\nK12 L1 L2 .45\nK32 L3 L2 .2\n.tran .1 3.25\n.probe a b c";
+    const auto fresh = kr::simulate_spice(deck);
+    for (std::size_t workers : {1u, 4u, 8u})
+        identical_spice(kr::PreparedSpice(deck, {}, workers).run(), fresh);
+}

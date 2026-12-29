@@ -4,6 +4,7 @@
 
 #include <complex>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <span>
@@ -102,6 +103,34 @@ struct TransientRecord {
 
 // Run one fixed .tran deck. Return all accepted samples before plot reduction.
 TransientRecord simulate_transient_record(std::string_view deck, const SpiceOptions& options = {});
+
+struct SpiceParameter {
+    std::string reference;
+    double value;  // Positive SI value of a resistor, capacitor or uncoupled inductor.
+};
+
+struct SpicePreparation {
+    std::size_t preparations{}, solves{}, plans{}, arena_bytes{}, stamp_bytes{};
+    std::string fallback;
+    bool operator==(const SpicePreparation&) const = default;
+};
+
+// One request owns its input snapshot and scratch space. Run trials in order.
+// Each run starts from nominal values. A record keeps all transient samples.
+class PreparedSpice {
+public:
+    PreparedSpice(std::string_view deck, const SpiceOptions& options = {}, std::size_t threads = 1);
+    ~PreparedSpice();
+    SpiceResult run(std::span<const SpiceParameter> changes = {}, TransientRecord* record = nullptr);
+    const SpicePreparation& counts() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> state;
+};
+
+// Select common plot rows from a full result. An empty list means keep every row.
+std::vector<std::size_t> spice_plot_rows(const SpiceResult& result, std::size_t limit, bool phasors);
 
 enum class TransientDifference { engine, version, solver, step };
 
