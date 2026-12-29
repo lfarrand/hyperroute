@@ -23,7 +23,10 @@ struct AntennaSite {
 };
 
 enum class AntennaPolicy {
-    AllLayerCopperVoid, SingleLayerClearance, PatchSolidGroundRequired, SlotGroundAperture
+    AllLayerCopperVoid,
+    SingleLayerClearance,
+    PatchSolidGroundRequired,
+    SlotGroundAperture
 };
 enum class AntennaMount { Anywhere, Edge, CentreEdge, Corner };
 enum class AntennaPart { Printed, Ceramic, StampedPifa, Fpc, Lds, CoaxLaunch };
@@ -62,7 +65,8 @@ struct AntennaConstraint {
     std::int64_t height = -1, side_gap = -1, vertical_gap = -1;
 
     // Single-layer clearance uses the mounting face. A patch needs ground
-    // throughout element + margin. A slot clears only the reference layer.
+    // throughout element + margin. A slot needs a ground frame of width
+    // margin around its aperture on the reference layer.
     std::string reference_layer, ground_net;
     std::int64_t margin = -1;
     std::optional<exact::Point> return_point;  // local point in the connected fill
@@ -106,10 +110,11 @@ public:
     // Exhaust both faces and all four rotations at each supplied origin.
     std::vector<AntennaSite> legal_sites(const KiCadPcb&, const AntennaScene&,
                                          const std::vector<exact::Point>& origins) const;
-    // Reserve on a copy. Return only after two refills, a fresh geometric
+    // Reserve on a copy. Return after two refills (if pours exist), a geometric
     // audit, and comparison of KiCad DRC and opens with the original.
     std::string reserve(ZoneRefillInput, const AntennaScene&, AntennaSite,
                         const ZoneRefillRunner& = kicad_zone_runner()) const;
+
 private:
     AntennaConstraint rule_;
 };
