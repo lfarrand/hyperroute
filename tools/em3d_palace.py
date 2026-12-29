@@ -218,7 +218,7 @@ class Model:
                 return i
         return AIR
 
-    def geo(self, size):
+    def geo(self, size, edge_mesh=None):
         """Fragment all solids and port sheets together. Tag the conformal cells in mesh()."""
         x, y, X, Y = self.clip
         d = self.air
@@ -254,20 +254,41 @@ class Model:
             surface([a, u, b, v])
             emit("sheets() += {s};")
         emit("BooleanFragments{ Volume{1}; Delete; }{ Volume{vols()}; Surface{sheets()}; Delete; }")
+        if edge_mesh:
+            # Keep a common edge target while refining the surrounding volume.
+            edge, reach = edge_mesh
+            gap = mm(self.request.get("plating_nm") or 0)
+            require(0 < edge <= size and 0 <= gap < reach, "Invalid edge mesh size or range")
+            emit("Mesh.MeshSizeExtendFromBoundary = 0;")
+            emit(f"edges() = Curve In BoundingBox {{{x-.001},{y-.001},-0.001,"
+                 f"{X+.001},{Y+.001},{self.depth+.001}}};")
+            emit("Field[1] = Distance; Field[1].CurvesList = {edges()}; Field[1].Sampling = 100;")
+            emit("Field[2] = Threshold; Field[2].InField = 1;")
+            emit(f"Field[2].SizeMin = {edge}; Field[2].SizeMax = {size};")
+            emit(f"Field[2].DistMin = {gap}; Field[2].DistMax = {reach}; Background Field = 2;")
         return "\n".join(lines) + "\n"
 
 
-def mesh(folder, model):
+def mesh(folder, model, max_elements=1000000, memory_mib=None):
     """Convert Gmsh ASCII MSH2 to a Palace mesh with explicit domain and face attributes."""
-    lines = (folder / "raw.msh").read_text().splitlines()
-    start = lines.index("$Nodes") + 1
+    raw = folder / "raw.msh"
+    if memory_mib:
+        require(raw.stat().st_size * 8 <= memory_mib * 1024**2, "Raw mesh exceeds memory cap")
+    lines = raw.read_text().splitlines()
+    start = lines.index("$Elements") + 1
+    # Budget all raw elements, including discarded copper and lower dimensions.
+    total = int(lines[start])
+    require(total <= max_elements, f"Mesh has {total} elements, cap is {max_elements}")
+    if memory_mib:
+        # Allow 2 KiB per raw element for Python objects, nodes and face adjacency.
+        require(total * 2048 <= memory_mib * 1024**2, "Mesh exceeds memory cap")
+    node_start = lines.index("$Nodes") + 1
     nodes = {}
-    for line in lines[start+1:start+1+int(lines[start])]:
+    for line in lines[node_start+1:node_start+1+int(lines[node_start])]:
         i, x, y, z = line.split()
         nodes[int(i)] = tuple(number(float(t)) for t in (x, y, z))
-    start = lines.index("$Elements") + 1
     cells, faces = [], {}
-    for line in lines[start+1:start+1+int(lines[start])]:
+    for line in lines[start+1:start+1+total]:
         _, kind, n, *data = map(int, line.split())
         if kind != 4:
             require(kind in (1, 2, 15), "Expected first-order tetrahedra")
@@ -333,10 +354,34 @@ def mesh(folder, model):
         for i, (kind, tag, ids) in enumerate(cells, 1):
             print(i, kind, 2, tag, tag, *(remap[k] for k in ids), file=out)
         print("$EndElements", file=out)
-    return dict(elements=count, invalid_elements=0, nodes=len(used), port_area_mm2=areas)
+    return dict(elements=count, raw_elements=total, invalid_elements=0, nodes=len(used), port_area_mm2=areas)
 
 
-def config(model, mode, hz, ohm, drive):
+def slice_grid(model, count):
+    """Sample the first dielectric at cell centers, with y varying fastest."""
+    x, y, X, Y = model.clip
+    a, b, _ = model.plies[0]
+    return ({"x": [x+(i+.5)*(X-x)/count for i in range(count)],
+             "y": [y+(i+.5)*(Y-y)/count for i in range(count)]}, (a+b)/2)
+
+
+def export_slice(folder, model, count, hz):
+    axes, z = slice_grid(model, count)
+    with (folder / "out1/probe-E.csv").open(newline="") as stream:
+        header, *rows = csv.reader(stream)
+    require("GHz" in header[0] and rows and math.isclose(float(rows[-1][0])*1e9, hz, rel_tol=5e-9),
+            "Wrong field frequency")
+    names = [f"{part}{{E_{axis}[{i}]}} (V/m)" for i in range(1, count**2+1)
+             for axis in "xyz" for part in ("Re", "Im")]
+    require(names == [col.strip() for col in header[1:]] and len(rows[-1]) == len(header),
+            "Invalid Palace electric field probes")
+    values = list(map(float, rows[-1][1:]))
+    write_json(folder / "out1/E.field.json",
+               dict(field="|E|", units="V/m", hz=hz, drive=1, axes_mm=axes, z_mm=z,
+                    values=[math.hypot(*values[k:k+6]) for k in range(0, len(values), 6)]))
+
+
+def config(model, mode, hz, ohm, drive, order=1, short_last=False, grid=0):
     materials = [{"Attributes": [AIR], "Permittivity": 1.0, "Permeability": 1.0}]
     for i, (_, _, ply) in enumerate(model.plies, 2):
         materials.append(dict(Attributes=[i], Permittivity=ply["dk"], Permeability=1.0,
@@ -344,7 +389,15 @@ def config(model, mode, hz, ohm, drive):
     metal = list(range(2, 2+len(model.nets)))
     ports = [dict(Index=p["index"], Attributes=[p["attribute"]], Direction=p["direction"])
              for p in model.ports]
-    solver = {"Order": 1}
+    solver = {"Order": order}
+    domains = {"Materials": materials}
+    if grid and drive == 1:
+        axes, z = slice_grid(model, grid)
+        probes = []
+        for x, y in itertools.product(*axes.values()):
+            require(model.material(x, y, z) > 0, "Field probe in copper")
+            probes.append(dict(Index=len(probes)+1, Center=[x, y, z]))
+        domains["Postprocessing"] = {"Probe": probes}
     if mode == "Driven":
         boundary = {"PEC": {"Attributes": metal}, "Absorbing": {"Attributes": [OUTER], "Order": 1},
                     "LumpedPort": [dict(p, R=ohm, Excitation=p["Index"] == drive) for p in ports]}
@@ -358,11 +411,14 @@ def config(model, mode, hz, ohm, drive):
                                  for i, net in enumerate(signals, 1)]}
         solver[mode] = {"Save": len(ports)}
     else:
+        if short_last:
+            # The PEC sheet closes the current loop at the far end of a through line.
+            metal.extend(ports.pop()["Attributes"])
         boundary = {"PEC": {"Attributes": [OUTER] + metal}, "SurfaceCurrent": ports}
         solver[mode] = {"Save": len(ports)}
     return {"Problem": {"Type": mode, "Output": f"out{drive}"},
             "Model": {"Mesh": "mesh.msh", "L0": 0.001},
-            "Domains": {"Materials": materials}, "Boundaries": boundary, "Solver": solver}
+            "Domains": domains, "Boundaries": boundary, "Solver": solver}
 
 
 def order(n):
@@ -420,8 +476,12 @@ def driven(folder, n, ohm, hz):
             with (folder / f"out{j+1}/port-S.csv").open(newline="") as stream:
                 header, *rows = csv.reader(stream)
             require("GHz" in header[0] and len(rows) == len(hz), "Wrong Palace frequency grid")
+            # Palace prints nine significant digits. Never accept repeated rounded rows.
+            previous = 0
             for (f, matrix), row in zip(samples, rows):
-                require(math.isclose(float(row[0])*1e9, f), "Wrong Palace frequency")
+                actual = float(row[0])*1e9
+                require(actual > previous and math.isclose(actual, f, rel_tol=5e-9), "Wrong Palace frequency")
+                previous = actual
                 for i in range(n):
                     key = f"S[{i+1}][{j+1}]"
                     db, = [float(row[k]) for k, name in enumerate(header) if key in name and "dB" in name]
@@ -595,21 +655,38 @@ def fields(folder):
     return files
 
 
-def invoke(argv, cwd, timeout):
-    proc = subprocess.run(argv, cwd=cwd, env=dict(os.environ, OMP_NUM_THREADS="1", LC_ALL="C"),
+def invoke(argv, cwd, timeout, memory_mib=None):
+    kwargs = {}
+    if memory_mib:
+        import resource
+        limit = memory_mib * 1024**2
+
+        def set_limit():
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+        kwargs["preexec_fn"] = set_limit
+    proc = subprocess.run(argv, cwd=cwd, **kwargs,
+                          env=dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", LC_ALL="C"),
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
                           text=True, errors="replace", check=False)
-    require(proc.returncode == 0, f"{Path(argv[0]).name} exit {proc.returncode}: {proc.stdout[-1500:]}")
+    cap = f" (memory cap {memory_mib} MiB)" if memory_mib else ""
+    require(proc.returncode == 0, f"{Path(argv[0]).name} exit {proc.returncode}{cap}: {proc.stdout[-1500:]}")
+    for line in proc.stdout.splitlines():
+        require("did not converge" not in line.lower() and not re.match(r"^Error\s*:", line), line)
     return proc.stdout.strip()
 
 
 def solve(folder, model, configs, binaries, options, hz):
     start = time.monotonic()
-    invoke([binaries["gmsh"], "-3", "-nt", "1", "model.geo", "-o", "raw.msh"], folder, options.timeout)
-    stats = mesh(folder, model)
+    invoke([binaries["gmsh"], "-3", "-nt", "1", "model.geo", "-o", "raw.msh"],
+           folder, options.timeout, options.memory_mib)
+    stats = mesh(folder, model, options.max_elements, options.memory_mib)
     for name in configs:
-        invoke([binaries["palace"], "-np", "1", name], folder, options.timeout)
-    n = len(model.ports)
+        invoke([binaries["palace"], "-np", "1", name], folder, options.timeout, options.memory_mib)
+    active = model.ports[:-1] if options.short_last_port else model.ports
+    n = len(active)
+    if options.slice_grid:
+        export_slice(folder, model, options.slice_grid, hz[-1])
     if options.mode == "Driven":
         samples = driven(folder, n, options.ohm, hz)
         checks = audit(samples, options.scattering_tolerance)
@@ -626,7 +703,7 @@ def solve(folder, model, configs, binaries, options, hz):
     return dict(stats, **checks, metric=number(metric), min_dc_resistance_ohm=low,
                 runtime_s=time.monotonic()-start, threads=1, end_energy_fraction=None,
                 solver_version="Palace " + invoke([binaries["palace"], "--version"], folder, 15),
-                ports=[dict(name=p["name"], ohm=options.ohm) for p in model.ports],
+                ports=[dict(name=p["name"], ohm=options.ohm) for p in active],
                 frequencies_hz=[f for f, _ in samples], fields=fields(folder), rlgc=f"{folder.name}/rlgc.json")
 
 
@@ -659,14 +736,32 @@ def run(options):
         report["metric"] = (f"|S[{len(model.ports)}][1]| at {hz[-1]} Hz" if driven_mode else
                             ("C11 (F)" if options.mode == "Electrostatic" else "L11 (H)"))
         stage = "deck"
+        require(options.max_elements > 0, "Invalid element cap")
+        if options.memory_mib is not None:
+            require(sys.platform.startswith("linux") and options.memory_mib > 0,
+                    "Memory cap requires Linux and a positive MiB value")
+        if options.short_last_port:
+            require(options.mode == "Magnetostatic" and len(model.ports) == 2 and
+                    all(model.ports[0][k]["net"] == model.ports[1][k]["net"] for k in ("signal", "return")),
+                    "Short requires a two-port magnetostatic through line")
+            manifest["shorted_port"] = model.ports[-1]["name"]
+        if options.slice_grid:
+            require(driven_mode and 2 <= options.slice_grid <= 64, "Driven slice needs 2 to 64 points per axis")
+        if options.edge_mesh_mm:
+            for v in options.edge_mesh_mm:
+                number(v)
+        manifest["mesh"] = dict(max_mm=options.mesh_mm, edge_mesh_mm=options.edge_mesh_mm,
+                                order=options.order, max_elements=options.max_elements,
+                                memory_mib=options.memory_mib)
         configs = {}
         for drive in range(1, 1+(len(model.ports) if driven_mode else 1)):
             name = "palace.json" if drive == 1 else f"palace-{drive}.json"
-            configs[name] = config(model, options.mode, hz, options.ohm, drive)
+            configs[name] = config(model, options.mode, hz, options.ohm, drive, options.order,
+                                   options.short_last_port, options.slice_grid)
         for level, factor in (("coarse", 1), ("fine", 0.5)):
             folder = root / level
             folder.mkdir()
-            (folder / "model.geo").write_bytes(model.geo(options.mesh_mm*factor).encode())
+            (folder / "model.geo").write_bytes(model.geo(options.mesh_mm*factor, options.edge_mesh_mm).encode())
             for name, deck in configs.items():
                 write_json(folder / name, deck)
         stage = "tools"
@@ -683,6 +778,12 @@ def run(options):
                 require(version, f"Missing {name} version")
                 manifest["tools"][name]["version"] = version
         if not missing:
+            stage = "mesh budget"
+            x, y, X, Y = model.clip
+            d = 2*model.air
+            volume = (X-x+d)*(Y-y+d)*(model.depth+d)
+            require(volume <= options.max_elements*(options.mesh_mm/2)**3,
+                    "Fine mesh estimate exceeds element cap")
             for stage in ("coarse", "fine"):
                 level = solve(root / stage, model, configs, binaries, options, hz)
                 require(level["solver_version"] == "Palace " + manifest["tools"]["palace"]["version"],
@@ -711,6 +812,15 @@ def main(argv=None):
     parser.add_argument("--points", type=int, default=11)
     parser.add_argument("--ohm", type=float, default=50)
     parser.add_argument("--mesh-mm", type=float, default=0.25)
+    parser.add_argument("--edge-mesh-mm", type=float, nargs=2, metavar=("SIZE", "RANGE"),
+                        help="Target size at board edges and distance to the bulk size, in mm")
+    parser.add_argument("--order", type=int, choices=(1, 2), default=1, help="Palace finite element order")
+    parser.add_argument("--short-last-port", action="store_true",
+                        help="Close a magnetostatic through line with a PEC sheet at port 2")
+    parser.add_argument("--slice-grid", type=int, default=0,
+                        help="Sample |E| on an N by N grid at the last driven frequency (requires GSLIB)")
+    parser.add_argument("--max-elements", type=int, default=1000000, help="Cap on raw Gmsh elements")
+    parser.add_argument("--memory-mib", type=int, help="Linux address space cap per solver process in MiB")
     parser.add_argument("--relative-tolerance", type=float, default=0.05)
     parser.add_argument("--scattering-tolerance", type=float, default=0.001)
     parser.add_argument("--timeout", type=float, default=1800)

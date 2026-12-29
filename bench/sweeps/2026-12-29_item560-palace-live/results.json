@@ -1,0 +1,2532 @@
+{
+  "base_commit": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+  "cases": {
+    "coupled_Driven": {
+      "artifacts": {
+        "coarse": {
+          "field_slice": {
+            "axes_mm": {
+              "x": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ],
+              "y": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ]
+            },
+            "drive": 1,
+            "field": "|E|",
+            "hz": 1000000000.0,
+            "units": "V/m",
+            "values": [
+              10655.507733732726,
+              20205.135625368697,
+              23810.16218799938,
+              10208.787674019011,
+              2783.5760407741623,
+              1224.5531568491292,
+              972.2626621853988,
+              1456.561370206213,
+              17106.336863868994,
+              37742.236961798575,
+              40307.541516192076,
+              20134.144981459376,
+              4472.109732709794,
+              477.0505689344361,
+              232.34689261322106,
+              925.8238536755833,
+              21102.2364786187,
+              39274.22139770848,
+              40378.24035880786,
+              19318.667566650776,
+              4988.205412266843,
+              336.6765229492499,
+              193.80838218309447,
+              766.5727028583473,
+              20226.8409878504,
+              40241.757427699384,
+              40106.10792605334,
+              22158.62229223127,
+              4624.695451202796,
+              382.7884841614791,
+              196.06845364908332,
+              777.0060799609751,
+              20288.001264006158,
+              40231.511021518985,
+              40356.319545518745,
+              22332.157083882525,
+              4773.226417450586,
+              676.0101064375808,
+              214.47802976977505,
+              842.3777620908537,
+              20702.79211606015,
+              40485.46113001361,
+              39818.62556374905,
+              21679.117477240474,
+              4874.776579911779,
+              318.3369018460242,
+              216.95478787971982,
+              863.6701409894868,
+              19029.16148402239,
+              39675.27976462646,
+              38719.34166186712,
+              21220.73410877688,
+              4832.070208986773,
+              442.3730898760053,
+              257.319397317508,
+              951.0344694097192,
+              12260.77754801165,
+              22121.970583111055,
+              18706.709965536913,
+              11274.034389158558,
+              3153.9709410398937,
+              1259.8043670505438,
+              1027.9307512354314,
+              1401.1723534852351
+            ],
+            "z_mm": 0.28500000000000003
+          },
+          "identical_sha256": {
+            "mesh.msh": "d06571275ce1581c5b0ba19e577ec6bf339b6254b9bdd662e36ef2ab7710a04c",
+            "model.geo": "a9594f78aacf7943196dc208e9920ac833c084ea408b98d435f4fce8bb732646",
+            "network.s2p": "97f1cb63c7797491e205e670be4d4f11bcf73829d21b005010a1a3994ce2bf27",
+            "out1/E.field.json": "34c9e069bb9c19205003c1e99a9c6970888866bc5e6c39362cc888987a3710ee",
+            "out1/port-S.csv": "a3cb70e61ea38d6e247fc1ad1f0b63859ffecdf6095e0ad8c1c1731bd519ccfe",
+            "out2/port-S.csv": "72b080c0c51cd6deb675644c3bbe45c7df07cc340e0ea27f0ae4802941ccd6de",
+            "palace-2.json": "6a6cb95a76ee7ed3596c20e34bf4fecc530bf5c4354345bc21b45e10c95e6331",
+            "palace.json": "67f61ad392a9173a3f6d19d7bf2582a7e2cf6675fa2cbcce8f1c451fc6e0609f",
+            "rlgc.json": "d3cdc0c7b42825797e7ac8e8549d9a640d89615a56c57a380b614902d076a7c6"
+          },
+          "rlgc": {
+            "model": "series Zii and parallel Yii port equivalents",
+            "rows": [
+              {
+                "C_F": 4.3335323561673403e-13,
+                "G_S": 3.473378678009453e-08,
+                "L_H": -0.05851370375694313,
+                "R_ohm": 4686.990351862169,
+                "hz": 1000000.0,
+                "port": 1
+              },
+              {
+                "C_F": 4.324510101026085e-13,
+                "G_S": 3.421169197270757e-08,
+                "L_H": -0.0586360272074573,
+                "R_ohm": 4635.802850709113,
+                "hz": 1000000.0,
+                "port": 2
+              },
+              {
+                "C_F": 4.3365794164326384e-13,
+                "G_S": 1.8651835166378917e-05,
+                "L_H": -2.3343127352222933e-07,
+                "R_ohm": 10.070559100683695,
+                "hz": 500500000.0,
+                "port": 1
+              },
+              {
+                "C_F": 4.328194582324414e-13,
+                "G_S": 1.8612547097749398e-05,
+                "L_H": -2.3388350554367012e-07,
+                "R_ohm": 10.088326607436516,
+                "hz": 500500000.0,
+                "port": 2
+              },
+              {
+                "C_F": 4.3492398192119836e-13,
+                "G_S": 4.005291416913082e-05,
+                "L_H": -5.8303977654630565e-08,
+                "R_ohm": 5.391057811600808,
+                "hz": 1000000000.0,
+                "port": 1
+              },
+              {
+                "C_F": 4.3407580413505246e-13,
+                "G_S": 3.995931386384655e-05,
+                "L_H": -5.841791251758445e-08,
+                "R_ohm": 5.399508096748895,
+                "hz": 1000000000.0,
+                "port": 2
+              }
+            ]
+          },
+          "touchstone": "# Hz S RI R 50\n1000000 0.99999648951319509 -0.00027228291603669956 1.916390191775047e-07 9.4731288915101788e-06 1.1659462929809137e-07 9.523982812970137e-06 0.99999654187668541 -0.00027171604721388588\n500500000 0.9888949071195503 -0.13548878144521131 0.00064372559885713797 0.0047992809887358167 0.00064366024293194897 0.0047992495223374669 0.98893426873303425 -0.13522975076966873\n1000000000 0.95952184581758559 -0.26719301265138812 0.0025007474196331995 0.0093008253589639649 0.0025007629585148874 0.0093008320608688466 0.9596700580808567 -0.26669333311632376\n"
+        },
+        "fine": {
+          "field_slice": {
+            "axes_mm": {
+              "x": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ],
+              "y": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ]
+            },
+            "drive": 1,
+            "field": "|E|",
+            "hz": 1000000000.0,
+            "units": "V/m",
+            "values": [
+              10806.031151684667,
+              19869.175949629447,
+              21799.595757448296,
+              9702.422369191374,
+              2994.0845041099833,
+              1242.6637474721765,
+              1005.0177747778795,
+              1447.338059925123,
+              20112.556058907936,
+              39020.903099090865,
+              37481.00106135584,
+              19415.95299087203,
+              4186.808957407032,
+              536.6427479967734,
+              208.22699292527648,
+              852.9105163944876,
+              21648.333983913188,
+              39620.84634211335,
+              39777.67428275497,
+              20925.453921893393,
+              4932.846526021162,
+              638.333859817727,
+              199.1374235824437,
+              801.4652883674387,
+              20485.65434859261,
+              40861.75583620491,
+              37125.55197973675,
+              19727.501127020692,
+              5328.848467911433,
+              528.5000224542405,
+              197.5842693098892,
+              840.5162648657954,
+              21244.62258753101,
+              39745.52336821832,
+              40688.33577457077,
+              20381.21363703633,
+              4739.5286739173835,
+              359.1128392008415,
+              200.85238774152086,
+              853.2225888488585,
+              20261.753963600222,
+              40011.256226737176,
+              39813.45697652168,
+              20053.900184490816,
+              4790.795990038008,
+              545.8257373659723,
+              194.67518104201483,
+              839.431443350388,
+              21581.691340609796,
+              40607.38448182598,
+              39465.705070244665,
+              18499.939063063524,
+              4456.21334289838,
+              587.4571181335735,
+              271.28443762937565,
+              945.7724615967309,
+              26612.70956131255,
+              19662.674667514675,
+              21151.85098297229,
+              10210.999142784878,
+              3302.3588922372346,
+              1230.7662921463138,
+              991.9699119496057,
+              1424.47845907591
+            ],
+            "z_mm": 0.28500000000000003
+          },
+          "identical_sha256": {
+            "mesh.msh": "46a0c31cc8c92defc4eb6cdb471bc8205ca76dd181c7b71c839d45db4e18a619",
+            "model.geo": "5ee383df6bd121b08f170645c57989764732b96998faddb6e17d8538e1bd98e4",
+            "network.s2p": "dee1edfeb6ac998e14d4ae226eea193fcb7e898591c09b0ba63b11af34486b36",
+            "out1/E.field.json": "4c1c249f2b9b53d38870fe25affa3f2b8ff74c1c45c17bece6a83a53665b1821",
+            "out1/port-S.csv": "22e4564917f93936528f90e7a96058bdfc369a10f9fd6480ec2dd5a902f75e17",
+            "out2/port-S.csv": "730c3759ad1d5de7dd69409453a8b194d959b5de1b3ffb77863100e8255ad2df",
+            "palace-2.json": "6a6cb95a76ee7ed3596c20e34bf4fecc530bf5c4354345bc21b45e10c95e6331",
+            "palace.json": "67f61ad392a9173a3f6d19d7bf2582a7e2cf6675fa2cbcce8f1c451fc6e0609f",
+            "rlgc.json": "f5a6e0d69ed5a048a8dab631c6e1f16f20e8886e8e7517c2dfa856b80b938d16"
+          },
+          "rlgc": {
+            "model": "series Zii and parallel Yii port equivalents",
+            "rows": [
+              {
+                "C_F": 4.25892564848555e-13,
+                "G_S": 3.279060643901488e-08,
+                "L_H": -0.059542295075255276,
+                "R_ohm": 4590.489949640392,
+                "hz": 1000000.0,
+                "port": 1
+              },
+              {
+                "C_F": 4.260372903822511e-13,
+                "G_S": 3.283367853157415e-08,
+                "L_H": -0.05952205104735914,
+                "R_ohm": 4593.3900818176835,
+                "hz": 1000000.0,
+                "port": 2
+              },
+              {
+                "C_F": 4.262387457975327e-13,
+                "G_S": 1.8316709123107343e-05,
+                "L_H": -2.374851948730517e-07,
+                "R_ohm": 10.23563943611766,
+                "hz": 500500000.0,
+                "port": 1
+              },
+              {
+                "C_F": 4.265180306999109e-13,
+                "G_S": 1.833563743612654e-05,
+                "L_H": -2.3732965552293023e-07,
+                "R_ohm": 10.232789899878735,
+                "hz": 500500000.0,
+                "port": 2
+              },
+              {
+                "C_F": 4.274587212603873e-13,
+                "G_S": 3.931035138867056e-05,
+                "L_H": -5.931987524191741e-08,
+                "R_ohm": 5.476507768357464,
+                "hz": 1000000000.0,
+                "port": 1
+              },
+              {
+                "C_F": 4.277382621096095e-13,
+                "G_S": 3.934587608412699e-05,
+                "L_H": -5.928110142577487e-08,
+                "R_ohm": 5.474288708293584,
+                "hz": 1000000000.0,
+                "port": 2
+              }
+            ]
+          },
+          "touchstone": "# Hz S RI R 50\n1000000 0.99999668509565753 -0.00026759530779562436 1.20883903382398e-07 9.4535319358194371e-06 -6.9930699783907239e-09 9.6028622663845082e-06 0.99999668076412473 -0.00026768624007427095\n500500000 0.98924033116612142 -0.13319623498421415 0.0006136320557648499 0.0046525421215328679 0.00061367438791890114 0.0046525994937462994 0.98922682781555371 -0.13328247944651847\n1000000000 0.96081270308290145 -0.26279020234674966 0.0023875241049766916 0.0090266541191840501 0.0023875181872418843 0.0090266383071094889 0.96076408204534125 -0.26295507687185588\n"
+        }
+      },
+      "manifest": {
+        "mesh": {
+          "edge_mesh_mm": [
+            0.24,
+            1.4
+          ],
+          "max_elements": 50000,
+          "max_mm": 1.6,
+          "memory_mib": 2048,
+          "order": 2
+        },
+        "mode": "Driven",
+        "ports": [
+          {
+            "attribute": 5,
+            "direction": "+Z",
+            "hi_mm": [
+              1.0,
+              1.5,
+              0.5349999999999999
+            ],
+            "index": 1,
+            "lo_mm": [
+              1.0,
+              0.5,
+              0.035
+            ],
+            "name": "P1",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J1"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "A",
+              "pad": {
+                "number": "1",
+                "ref": "J1"
+              }
+            }
+          },
+          {
+            "attribute": 6,
+            "direction": "+Z",
+            "hi_mm": [
+              3.0,
+              3.5,
+              0.5349999999999999
+            ],
+            "index": 2,
+            "lo_mm": [
+              3.0,
+              2.5,
+              0.035
+            ],
+            "name": "P2",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J2"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "B",
+              "pad": {
+                "number": "1",
+                "ref": "J2"
+              }
+            }
+          }
+        ],
+        "schema": "kr.em3d.palace",
+        "schema_version": 1,
+        "status": "pass",
+        "tools": {
+          "gmsh": {
+            "available": true,
+            "license": "GPL-2.0-or-later",
+            "version": "4.14.0-git"
+          },
+          "palace": {
+            "available": true,
+            "license": "Apache-2.0",
+            "version": "Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0"
+          }
+        },
+        "verification": {
+          "coarse": {
+            "elements": 6407,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "axes": [
+                  "x",
+                  "y"
+                ],
+                "dimension": 2,
+                "field": "|E|",
+                "maximum": 40485.46113001361,
+                "minimum": 193.80838218309447,
+                "path": "coarse/out1/E.field.json",
+                "units": "V/m"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 5802223,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 5802223,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 5802223,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 1512964,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2115728,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2115728,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2115728,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/driven_boundary.pvd"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 5802223,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 5802223,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 5802223,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 1512964,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2115728,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2115728,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2115728,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/driven_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0,
+              500500000.0,
+              1000000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 9.065198166741305e-08,
+            "max_sigma_upper": 0.9999967085838594,
+            "metric": 0.009631152060618152,
+            "min_dc_resistance_ohm": 4635.802850709113,
+            "nodes": 1591,
+            "port_area_mm2": [
+              0.4999999999999999,
+              0.49999999999999994
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              },
+              {
+                "name": "P2",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 12220,
+            "rlgc": "coarse/rlgc.json",
+            "runtime_s": 37.89330774900736,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1,
+            "touchstone": "coarse/network.s2p"
+          },
+          "cutout_sha256": "d1a45fc498d9328b0f78c7ca06f90ebf537e839e150029379b3087ac69d68b87",
+          "diagnostics": [],
+          "fine": {
+            "elements": 9569,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "axes": [
+                  "x",
+                  "y"
+                ],
+                "dimension": 2,
+                "field": "|E|",
+                "maximum": 40861.75583620491,
+                "minimum": 194.67518104201483,
+                "path": "fine/out1/E.field.json",
+                "units": "V/m"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 8664888,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 8664888,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 8664888,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 2259196,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2608569,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2608569,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2608569,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/driven_boundary.pvd"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 8664888,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 8664888,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 8664888,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 2259196,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2608569,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2608569,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2608569,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/driven_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0,
+              500500000.0,
+              1000000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 1.966012918131243e-07,
+            "max_sigma_upper": 0.9999968111806724,
+            "metric": 0.009337063560843266,
+            "min_dc_resistance_ohm": 4590.489949640392,
+            "nodes": 2224,
+            "port_area_mm2": [
+              0.4999999999999999,
+              0.4999999999999999
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              },
+              {
+                "name": "P2",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 16503,
+            "rlgc": "fine/rlgc.json",
+            "runtime_s": 48.862505678029265,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1,
+            "touchstone": "fine/network.s2p"
+          },
+          "max_end_energy_fraction": null,
+          "metric": "|S[2][1]| at 1000000000.0 Hz",
+          "relative_delta": 0.03149689384232122,
+          "relative_tolerance": 0.05,
+          "scattering_tolerance": 0.001,
+          "schema": "kr.em3d.verify",
+          "schema_version": 1,
+          "verdict": "pass"
+        }
+      },
+      "manifest_sha256": [
+        "c4254f82276b17913c957864bd78e0cf584c08ad72ff7cd5c0dff182d8f193b7",
+        "132cd39af1307d7e236fb53a3de71bf53099571736a1f8d4dc1830982da1a46b"
+      ],
+      "repeat_runtime_s": {
+        "coarse": 26.923612075974233,
+        "fine": 46.938988572976086
+      }
+    },
+    "coupled_Electrostatic": {
+      "artifacts": {
+        "coarse": {
+          "identical_sha256": {
+            "mesh.msh": "d06571275ce1581c5b0ba19e577ec6bf339b6254b9bdd662e36ef2ab7710a04c",
+            "model.geo": "a9594f78aacf7943196dc208e9920ac833c084ea408b98d435f4fce8bb732646",
+            "out1/terminal-C.csv": "0a6531f764ec20ab14bd70386424a2b2b9d747236299a94171cc03cc69f119a3",
+            "palace.json": "6fbc9eae98debb6b50b26725db552176ccdfd2e9dcc42ed8f21f287b4ccc90bf",
+            "rlgc.json": "097190ca7cdabdcb10157609393fd73de70f79e0a60b15e119556bb746cdf974"
+          },
+          "rlgc": {
+            "C_F": [
+              [
+                4.402304375573e-13,
+                -7.370477046558e-15
+              ],
+              [
+                -7.370477046558e-15,
+                4.393720188727e-13
+              ]
+            ],
+            "model": "lossless static equivalent"
+          }
+        },
+        "fine": {
+          "identical_sha256": {
+            "mesh.msh": "46a0c31cc8c92defc4eb6cdb471bc8205ca76dd181c7b71c839d45db4e18a619",
+            "model.geo": "5ee383df6bd121b08f170645c57989764732b96998faddb6e17d8538e1bd98e4",
+            "out1/terminal-C.csv": "8933c108b8bdb043e270fbd24e32bbfd0920b930357926042e9bf9e08f57f82a",
+            "palace.json": "6fbc9eae98debb6b50b26725db552176ccdfd2e9dcc42ed8f21f287b4ccc90bf",
+            "rlgc.json": "665f53f353096b474571908268b7b53350b88e7007587f4cd2b5522b016f0f3c"
+          },
+          "rlgc": {
+            "C_F": [
+              [
+                4.326321122e-13,
+                -7.06599067914e-15
+              ],
+              [
+                -7.06599067914e-15,
+                4.329477116573e-13
+              ]
+            ],
+            "model": "lossless static equivalent"
+          }
+        }
+      },
+      "manifest": {
+        "mesh": {
+          "edge_mesh_mm": [
+            0.24,
+            1.4
+          ],
+          "max_elements": 50000,
+          "max_mm": 1.6,
+          "memory_mib": 2048,
+          "order": 2
+        },
+        "mode": "Electrostatic",
+        "ports": [
+          {
+            "attribute": 5,
+            "direction": "+Z",
+            "hi_mm": [
+              1.0,
+              1.5,
+              0.5349999999999999
+            ],
+            "index": 1,
+            "lo_mm": [
+              1.0,
+              0.5,
+              0.035
+            ],
+            "name": "P1",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J1"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "A",
+              "pad": {
+                "number": "1",
+                "ref": "J1"
+              }
+            }
+          },
+          {
+            "attribute": 6,
+            "direction": "+Z",
+            "hi_mm": [
+              3.0,
+              3.5,
+              0.5349999999999999
+            ],
+            "index": 2,
+            "lo_mm": [
+              3.0,
+              2.5,
+              0.035
+            ],
+            "name": "P2",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J2"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "B",
+              "pad": {
+                "number": "1",
+                "ref": "J2"
+              }
+            }
+          }
+        ],
+        "schema": "kr.em3d.palace",
+        "schema_version": 1,
+        "status": "pass",
+        "tools": {
+          "gmsh": {
+            "available": true,
+            "license": "GPL-2.0-or-later",
+            "version": "4.14.0-git"
+          },
+          "palace": {
+            "available": true,
+            "license": "Apache-2.0",
+            "version": "Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0"
+          }
+        },
+        "verification": {
+          "coarse": {
+            "elements": 6407,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "bytes": 1017,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2726213,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1017,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2726213,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 1512964,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 378,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic/electrostatic.pvd"
+              },
+              {
+                "bytes": 1098,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 812302,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1098,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 812302,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 294,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/electrostatic_boundary/electrostatic_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 8.47032972497849e-22,
+            "max_sigma_upper": 0.9999999999999999,
+            "metric": 4.402304375573e-13,
+            "min_dc_resistance_ohm": 0.0,
+            "nodes": 1591,
+            "port_area_mm2": [
+              0.4999999999999999,
+              0.49999999999999994
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              },
+              {
+                "name": "P2",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 12220,
+            "rlgc": "coarse/rlgc.json",
+            "runtime_s": 4.607576169015374,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1
+          },
+          "cutout_sha256": "d1a45fc498d9328b0f78c7ca06f90ebf537e839e150029379b3087ac69d68b87",
+          "diagnostics": [],
+          "fine": {
+            "elements": 9569,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "bytes": 1017,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 4071118,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1017,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 4071118,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2259196,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 378,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic/electrostatic.pvd"
+              },
+              {
+                "bytes": 1098,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 1001446,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1098,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 1001446,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 294,
+                "dimension": 3,
+                "path": "fine/out1/paraview/electrostatic_boundary/electrostatic_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 2.0679515313825692e-25,
+            "max_sigma_upper": 1.0,
+            "metric": 4.326321122e-13,
+            "min_dc_resistance_ohm": 0.0,
+            "nodes": 2224,
+            "port_area_mm2": [
+              0.4999999999999999,
+              0.4999999999999999
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              },
+              {
+                "name": "P2",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 16503,
+            "rlgc": "fine/rlgc.json",
+            "runtime_s": 5.3936913989600725,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1
+          },
+          "max_end_energy_fraction": null,
+          "metric": "C11 (F)",
+          "relative_delta": 0.017563017499235924,
+          "relative_tolerance": 0.05,
+          "scattering_tolerance": 0.001,
+          "schema": "kr.em3d.verify",
+          "schema_version": 1,
+          "verdict": "pass"
+        }
+      },
+      "manifest_sha256": [
+        "85ad0ac6404541765c984f50325338d527c76ffd9d48fe3b479f8a565793dbee",
+        "a96630e2ddd457e65d19322059b627eab0ec7e1ad9507c139820565b82e4a2a3"
+      ],
+      "repeat_runtime_s": {
+        "coarse": 2.988776768965181,
+        "fine": 3.765685656981077
+      }
+    },
+    "microstrip_Driven": {
+      "artifacts": {
+        "coarse": {
+          "field_slice": {
+            "axes_mm": {
+              "x": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ],
+              "y": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ]
+            },
+            "drive": 1,
+            "field": "|E|",
+            "hz": 1000000000.0,
+            "units": "V/m",
+            "values": [
+              5463.100591703373,
+              10299.083367766614,
+              12192.223552271018,
+              4878.198200718559,
+              1808.1800957192413,
+              815.6538566707052,
+              658.4982497593796,
+              802.7036925454618,
+              10199.498950514884,
+              18988.335819875156,
+              20374.997674756636,
+              9967.327459434031,
+              2472.9749478947197,
+              789.9478563977981,
+              493.49768884364033,
+              598.0321042783336,
+              10856.949504675904,
+              19798.879649032995,
+              19683.8154606107,
+              10603.307519723821,
+              2803.4643802272344,
+              799.3365507130572,
+              472.1537873626699,
+              558.3010753164574,
+              10438.007134497377,
+              20030.707281808067,
+              19970.746038673537,
+              10868.407895821827,
+              2652.6203156554707,
+              729.4054127681243,
+              481.0959448822016,
+              549.9542368987914,
+              9802.095441274128,
+              20060.964595890542,
+              20342.128959797847,
+              10175.455889372672,
+              2864.3910814084775,
+              793.708460289892,
+              446.58740963824266,
+              558.2973926800647,
+              10601.419265227973,
+              19795.863440712557,
+              19803.46605469041,
+              10190.556970971758,
+              2885.698324515539,
+              892.045765031793,
+              462.73149523909973,
+              561.0289249895849,
+              10474.6178042585,
+              19814.807501519394,
+              17912.646344124343,
+              9789.534561649363,
+              2226.5114778880306,
+              836.724193054006,
+              494.20058025017227,
+              615.1572160064766,
+              5427.375643873698,
+              9418.735247974262,
+              10676.991142816587,
+              4885.006993480868,
+              1836.5028849583455,
+              831.3921984867393,
+              650.6765408326385,
+              808.4452869700052
+            ],
+            "z_mm": 0.28500000000000003
+          },
+          "identical_sha256": {
+            "mesh.msh": "84079304c61c430d5e15e878db21d27f0665266ac421c246c5d81bc874d6888a",
+            "model.geo": "e3f0d1736ba6fb1641b8d8aea17cf7ee6bde0fb115af977b3e69b69380f06ac4",
+            "network.s2p": "9764ad3f12791514762832114112332a78439833543fd96d8208451aa6170751",
+            "out1/E.field.json": "da3b0c43237f36508aa89cadfff6fac4b44d1a1b222126ba9dd52c26fce9879e",
+            "out1/port-S.csv": "733959191985a288562515114e189caf1b73a2074691ad0004140c83a3683bd4",
+            "out2/port-S.csv": "6ab15d1aa7ee9036759421f0c88585f0a27d3b4929a0904f11eb29ba5cbb219d",
+            "palace-2.json": "a24c8713af3256a515c249cf48951177e8a7880d542f581d327f5ba3924d4b9d",
+            "palace.json": "0f5143d790586759f99b1fa93973b3916e6806ef5d2d570a4509db7daee93795",
+            "rlgc.json": "9081d241521a5efeff2f0f583d161e5a3a1484ee8ada275fe27ab7ffc8820eb8"
+          },
+          "rlgc": {
+            "model": "series Zii and parallel Yii port equivalents",
+            "rows": [
+              {
+                "C_F": -3.492223827721176e-05,
+                "G_S": 0.03915460719947018,
+                "L_H": -0.05887278802214269,
+                "R_ohm": 4541.807391843324,
+                "hz": 1000000.0,
+                "port": 1
+              },
+              {
+                "C_F": -3.49222382796802e-05,
+                "G_S": 0.039154639300396366,
+                "L_H": -0.05887278801808553,
+                "R_ohm": 4541.807337410291,
+                "hz": 1000000.0,
+                "port": 2
+              },
+              {
+                "C_F": -1.3924211875546278e-10,
+                "G_S": 0.00023307974312527957,
+                "L_H": -2.3488210008116973e-07,
+                "R_ohm": 10.137116649613109,
+                "hz": 500500000.0,
+                "port": 1
+              },
+              {
+                "C_F": -1.3924136660872141e-10,
+                "G_S": 0.0002330969838030228,
+                "L_H": -2.3488336898593704e-07,
+                "R_ohm": 10.137140200766515,
+                "hz": 500500000.0,
+                "port": 2
+              },
+              {
+                "C_F": -3.476186905509145e-11,
+                "G_S": 0.0002352328186148922,
+                "L_H": -5.866837451856609e-08,
+                "R_ohm": 5.433135557357716,
+                "hz": 1000000000.0,
+                "port": 1
+              },
+              {
+                "C_F": -3.4761116166936256e-11,
+                "G_S": 0.00023529465144039196,
+                "L_H": -5.866964545767397e-08,
+                "R_ohm": 5.433140271443082,
+                "hz": 1000000000.0,
+                "port": 2
+              }
+            ]
+          },
+          "touchstone": "# Hz S RI R 50\n1000000 -8.2400782830441272e-07 -2.1999789850202916e-05 0.99999915559160124 -0.00011314797355607264 0.9999991554843991 -0.00011314812568945564 -8.2407855484144168e-07 -2.1999936126528326e-05\n500500000 -0.0010742578254044563 -0.010935931677743612 0.99786370715775885 -0.056550769130374802 0.99786376246014641 -0.056550839908103959 -0.0010688783438614886 -0.010936278652973686\n1000000000 -0.003411847208854007 -0.021609119542676077 0.99234751288900025 -0.11269922077496498 0.99234751502305418 -0.1126992392900438 -0.0033905208650364714 -0.021611845553248604\n"
+        },
+        "fine": {
+          "field_slice": {
+            "axes_mm": {
+              "x": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ],
+              "y": [
+                0.25,
+                0.75,
+                1.25,
+                1.75,
+                2.25,
+                2.75,
+                3.25,
+                3.75
+              ]
+            },
+            "drive": 1,
+            "field": "|E|",
+            "hz": 1000000000.0,
+            "units": "V/m",
+            "values": [
+              5382.780012035361,
+              10004.016752494856,
+              11039.594887345696,
+              5568.272094093345,
+              1702.0484379314241,
+              807.841049582055,
+              646.551335631171,
+              784.5826589684488,
+              10046.511994592287,
+              19679.93471845602,
+              19059.872212496306,
+              9458.752894633992,
+              2589.431945440255,
+              752.7597600529261,
+              486.16430142364237,
+              598.0326807944544,
+              10890.0599584077,
+              19901.901685427285,
+              19799.08499875937,
+              10438.43170020353,
+              2564.3243841079625,
+              814.0258201340043,
+              459.9272261287177,
+              565.2651969121351,
+              10074.90234858618,
+              20118.13321152851,
+              20166.328027956846,
+              9780.584158598049,
+              2540.018860639324,
+              898.6739303274452,
+              455.0133525159146,
+              558.8565725664448,
+              11910.408714555453,
+              20012.198979029723,
+              19934.536616834357,
+              9543.609559860777,
+              2565.9117623081956,
+              831.4859195623783,
+              456.02104846054004,
+              561.3950850918825,
+              10918.652007670717,
+              19999.45264993489,
+              19969.599392526572,
+              10455.278550768397,
+              2297.134969131596,
+              820.5060765061627,
+              468.6550012094831,
+              559.0871926564256,
+              10970.82078597035,
+              20051.589474845467,
+              18771.50448730693,
+              9659.600477741249,
+              2313.749547584411,
+              806.3585365031814,
+              483.08637858108096,
+              598.6624337508839,
+              5251.383502817794,
+              10431.24082736489,
+              9887.733852294328,
+              4872.280733547639,
+              1606.4823381172475,
+              811.3502972845866,
+              651.9050554662583,
+              833.6861390693543
+            ],
+            "z_mm": 0.28500000000000003
+          },
+          "identical_sha256": {
+            "mesh.msh": "e207b242f74f1af78aa38df1e66b9fb0743e94d2273157180c5974189233101f",
+            "model.geo": "9d29bdbe0c9c872a2f1083d0b37320ff70c8d8c9eda5751331e8dbad9025c069",
+            "network.s2p": "93bf263823976b168492c2dd10f7584eda35e8ce347a46c3879622b84177b58b",
+            "out1/E.field.json": "33fa9b4be4d012bc6f3567a5a6ab833d41a97fbbeb60e14bb77945b28e73b5b2",
+            "out1/port-S.csv": "d7730b39e7fe60f1d433aa86ca478123c1d8e51240dd0babab7974839fab62fd",
+            "out2/port-S.csv": "dbb35bd2771b7888c985f5be63113dc10046129a2e518473d62c56d2d412b22b",
+            "palace-2.json": "a24c8713af3256a515c249cf48951177e8a7880d542f581d327f5ba3924d4b9d",
+            "palace.json": "0f5143d790586759f99b1fa93973b3916e6806ef5d2d570a4509db7daee93795",
+            "rlgc.json": "c0bb017aa746799b3a387a4338ecba5da0fbc6d98eba66548c34e43431e2c6bd"
+          },
+          "rlgc": {
+            "model": "series Zii and parallel Yii port equivalents",
+            "rows": [
+              {
+                "C_F": -3.4790277235808506e-05,
+                "G_S": 0.0701087143490456,
+                "L_H": -0.0599606752860606,
+                "R_ohm": 4576.640202734847,
+                "hz": 1000000.0,
+                "port": 1
+              },
+              {
+                "C_F": -3.479027723243679e-05,
+                "G_S": 0.07010864320464152,
+                "L_H": -0.059960675291640904,
+                "R_ohm": 4576.6403257837765,
+                "hz": 1000000.0,
+                "port": 2
+              },
+              {
+                "C_F": -1.3871241319091214e-10,
+                "G_S": 0.00022685440596701412,
+                "L_H": -2.390909940787453e-07,
+                "R_ohm": 10.312637744334374,
+                "hz": 500500000.0,
+                "port": 1
+              },
+              {
+                "C_F": -1.3871232366318048e-10,
+                "G_S": 0.00022685329922636388,
+                "L_H": -2.3909114838594986e-07,
+                "R_ohm": 10.31264605559079,
+                "hz": 500500000.0,
+                "port": 2
+              },
+              {
+                "C_F": -3.463101124174179e-11,
+                "G_S": 0.0002334438565696173,
+                "L_H": -5.97226504748751e-08,
+                "R_ohm": 5.522023839898472,
+                "hz": 1000000000.0,
+                "port": 1
+              },
+              {
+                "C_F": -3.46309205833426e-11,
+                "G_S": 0.00023344691211686807,
+                "L_H": -5.972280683327614e-08,
+                "R_ohm": 5.522031972257357,
+                "hz": 1000000000.0,
+                "port": 2
+              }
+            ]
+          },
+          "touchstone": "# Hz S RI R 50\n1000000 -7.9367545979704322e-07 -2.0601361664839097e-05 0.99999917281590756 -0.00011209524745935378 0.99999917287016871 -0.00011209496645578728 -7.9357840365708721e-07 -2.0601036243079601e-05\n500500000 -0.001020020361581346 -0.010257189391166582 0.99790808251188312 -0.0560463075526864 0.99790809367172961 -0.056046322795154313 -0.0010193771461526697 -0.010257223302163186\n1000000000 -0.0032103976636178393 -0.020268401367318806 0.99250785919849827 -0.11170310312821184 0.99250787366441118 -0.1117030749793473 -0.0032078170563717896 -0.020268708389289944\n"
+        }
+      },
+      "manifest": {
+        "mesh": {
+          "edge_mesh_mm": [
+            0.24,
+            1.4
+          ],
+          "max_elements": 50000,
+          "max_mm": 1.6,
+          "memory_mib": 2048,
+          "order": 2
+        },
+        "mode": "Driven",
+        "ports": [
+          {
+            "attribute": 4,
+            "direction": "+Z",
+            "hi_mm": [
+              1.0,
+              1.5,
+              0.5349999999999999
+            ],
+            "index": 1,
+            "lo_mm": [
+              1.0,
+              0.5,
+              0.035
+            ],
+            "name": "P1",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J1"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "A",
+              "pad": {
+                "number": "1",
+                "ref": "J1"
+              }
+            }
+          },
+          {
+            "attribute": 5,
+            "direction": "+Z",
+            "hi_mm": [
+              3.0,
+              1.5,
+              0.5349999999999999
+            ],
+            "index": 2,
+            "lo_mm": [
+              3.0,
+              0.5,
+              0.035
+            ],
+            "name": "P2",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J2"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "A",
+              "pad": {
+                "number": "1",
+                "ref": "J2"
+              }
+            }
+          }
+        ],
+        "schema": "kr.em3d.palace",
+        "schema_version": 1,
+        "status": "pass",
+        "tools": {
+          "gmsh": {
+            "available": true,
+            "license": "GPL-2.0-or-later",
+            "version": "4.14.0-git"
+          },
+          "palace": {
+            "available": true,
+            "license": "Apache-2.0",
+            "version": "Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0"
+          }
+        },
+        "verification": {
+          "coarse": {
+            "elements": 5792,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "axes": [
+                  "x",
+                  "y"
+                ],
+                "dimension": 2,
+                "field": "|E|",
+                "maximum": 20374.997674756636,
+                "minimum": 446.58740963824266,
+                "path": "coarse/out1/E.field.json",
+                "units": "V/m"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 5245443,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 5245443,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 5245443,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 1367824,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 1867087,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 1867087,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 1867087,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/driven_boundary/driven_boundary.pvd"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 5245443,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 5245443,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 5245443,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 1367824,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 1867087,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 1867087,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 1867087,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "coarse/out2/paraview/driven_boundary/driven_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0,
+              500500000.0,
+              1000000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 8.982116128297069e-08,
+            "max_sigma_upper": 0.9999999837351927,
+            "metric": 0.998726539499311,
+            "min_dc_resistance_ohm": 4541.807337410291,
+            "nodes": 1428,
+            "port_area_mm2": [
+              0.5,
+              0.49999999999999994
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              },
+              {
+                "name": "P2",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 10838,
+            "rlgc": "coarse/rlgc.json",
+            "runtime_s": 33.71981576998951,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1,
+            "touchstone": "coarse/network.s2p"
+          },
+          "cutout_sha256": "433a7c83389ee0878dda4b8f34efb4709679a2f37558d9bf9a50d10220f059cd",
+          "diagnostics": [],
+          "fine": {
+            "elements": 8553,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "axes": [
+                  "x",
+                  "y"
+                ],
+                "dimension": 2,
+                "field": "|E|",
+                "maximum": 20166.328027956846,
+                "minimum": 455.0133525159146,
+                "path": "fine/out1/E.field.json",
+                "units": "V/m"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 7745064,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 7745064,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 7745064,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 2019412,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2331816,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2331816,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2331816,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "fine/out1/paraview/driven_boundary/driven_boundary.pvd"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 7745064,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 7745064,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 1579,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 7745064,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000004/data.pvtu"
+              },
+              {
+                "bytes": 2019412,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/Cycle000004/proc000000.vtu"
+              },
+              {
+                "bytes": 470,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven/driven.pvd"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2331816,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2331816,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 2035,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000003/data.pvtu"
+              },
+              {
+                "bytes": 2331816,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/Cycle000003/proc000000.vtu"
+              },
+              {
+                "bytes": 386,
+                "dimension": 3,
+                "path": "fine/out2/paraview/driven_boundary/driven_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0,
+              500500000.0,
+              1000000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 3.1648399825905905e-08,
+            "max_sigma_upper": 0.9999999706555547,
+            "metric": 0.9987739653291219,
+            "min_dc_resistance_ohm": 4576.640202734847,
+            "nodes": 1988,
+            "port_area_mm2": [
+              0.49999999999999983,
+              0.49999999999999983
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              },
+              {
+                "name": "P2",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 14630,
+            "rlgc": "fine/rlgc.json",
+            "runtime_s": 42.76421235699672,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1,
+            "touchstone": "fine/network.s2p"
+          },
+          "max_end_energy_fraction": null,
+          "metric": "|S[2][1]| at 1000000000.0 Hz",
+          "relative_delta": 4.7484046898687904e-05,
+          "relative_tolerance": 0.05,
+          "scattering_tolerance": 0.001,
+          "schema": "kr.em3d.verify",
+          "schema_version": 1,
+          "verdict": "pass"
+        }
+      },
+      "manifest_sha256": [
+        "df2cb41b52e6bdb40ba465aa64784e3fe6fa65398a270343f930b7de2f12d54a",
+        "9a718b3bb39a5f6331630c223675ce59618f7e23750645e5592714b334a802c4"
+      ],
+      "repeat_runtime_s": {
+        "coarse": 22.928335739008617,
+        "fine": 37.667760407028254
+      }
+    },
+    "microstrip_Magnetostatic": {
+      "artifacts": {
+        "coarse": {
+          "identical_sha256": {
+            "mesh.msh": "84079304c61c430d5e15e878db21d27f0665266ac421c246c5d81bc874d6888a",
+            "model.geo": "e3f0d1736ba6fb1641b8d8aea17cf7ee6bde0fb115af977b3e69b69380f06ac4",
+            "out1/terminal-M.csv": "e2f086b3e58e22d2b6a7bea61f360eceb3b706c5a9991e0f92aa902ba05e6c5f",
+            "palace.json": "784dd10447072c326011ec102cc62c519a4708712ae8abf8f386c93569d7f045",
+            "rlgc.json": "bd9beebcffb1e53639f648491d7a2ca434cbd78c4b9365318adcaa4b89d9b26e"
+          },
+          "rlgc": {
+            "L_H": [
+              [
+                6.830954567708e-10
+              ]
+            ],
+            "model": "lossless static equivalent"
+          }
+        },
+        "fine": {
+          "identical_sha256": {
+            "mesh.msh": "e207b242f74f1af78aa38df1e66b9fb0743e94d2273157180c5974189233101f",
+            "model.geo": "9d29bdbe0c9c872a2f1083d0b37320ff70c8d8c9eda5751331e8dbad9025c069",
+            "out1/terminal-M.csv": "ecab30da7a69cbcfb79ba32486152b67a3b31fba920fa293e924d0842d79d1ef",
+            "palace.json": "784dd10447072c326011ec102cc62c519a4708712ae8abf8f386c93569d7f045",
+            "rlgc.json": "12b305b174d83c8ffeb8da7fd8e4f4ed51e768a0fc99beb892c852f065c41e10"
+          },
+          "rlgc": {
+            "L_H": [
+              [
+                6.861119957162e-10
+              ]
+            ],
+            "model": "lossless static equivalent"
+          }
+        }
+      },
+      "manifest": {
+        "mesh": {
+          "edge_mesh_mm": [
+            0.24,
+            1.4
+          ],
+          "max_elements": 50000,
+          "max_mm": 1.6,
+          "memory_mib": 2048,
+          "order": 2
+        },
+        "mode": "Magnetostatic",
+        "ports": [
+          {
+            "attribute": 4,
+            "direction": "+Z",
+            "hi_mm": [
+              1.0,
+              1.5,
+              0.5349999999999999
+            ],
+            "index": 1,
+            "lo_mm": [
+              1.0,
+              0.5,
+              0.035
+            ],
+            "name": "P1",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J1"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "A",
+              "pad": {
+                "number": "1",
+                "ref": "J1"
+              }
+            }
+          },
+          {
+            "attribute": 5,
+            "direction": "+Z",
+            "hi_mm": [
+              3.0,
+              1.5,
+              0.5349999999999999
+            ],
+            "index": 2,
+            "lo_mm": [
+              3.0,
+              0.5,
+              0.035
+            ],
+            "name": "P2",
+            "return": {
+              "layer": "B.Cu",
+              "net": "GND",
+              "pad": {
+                "number": "2",
+                "ref": "J2"
+              }
+            },
+            "signal": {
+              "layer": "F.Cu",
+              "net": "A",
+              "pad": {
+                "number": "1",
+                "ref": "J2"
+              }
+            }
+          }
+        ],
+        "schema": "kr.em3d.palace",
+        "schema_version": 1,
+        "shorted_port": "P2",
+        "status": "pass",
+        "tools": {
+          "gmsh": {
+            "available": true,
+            "license": "GPL-2.0-or-later",
+            "version": "4.14.0-git"
+          },
+          "palace": {
+            "available": true,
+            "license": "Apache-2.0",
+            "version": "Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0"
+          }
+        },
+        "verification": {
+          "coarse": {
+            "elements": 5792,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "bytes": 1073,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 2928049,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 1367824,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 295,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic/magnetostatic.pvd"
+              },
+              {
+                "bytes": 1210,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 958910,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 211,
+                "dimension": 3,
+                "path": "coarse/out1/paraview/magnetostatic_boundary/magnetostatic_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 0,
+            "max_sigma_upper": 1.0,
+            "metric": 6.830954567708e-10,
+            "min_dc_resistance_ohm": 0.0,
+            "nodes": 1428,
+            "port_area_mm2": [
+              0.5,
+              0.49999999999999994
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 10838,
+            "rlgc": "coarse/rlgc.json",
+            "runtime_s": 4.257439315028023,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1
+          },
+          "cutout_sha256": "433a7c83389ee0878dda4b8f34efb4709679a2f37558d9bf9a50d10220f059cd",
+          "diagnostics": [],
+          "fine": {
+            "elements": 8553,
+            "end_energy_fraction": null,
+            "fields": [
+              {
+                "bytes": 1073,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 4323270,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 891,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic/Cycle000002/data.pvtu"
+              },
+              {
+                "bytes": 2019412,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic/Cycle000002/proc000000.vtu"
+              },
+              {
+                "bytes": 295,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic/magnetostatic.pvd"
+              },
+              {
+                "bytes": 1210,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic_boundary/Cycle000001/data.pvtu"
+              },
+              {
+                "bytes": 1197558,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic_boundary/Cycle000001/proc000000.vtu"
+              },
+              {
+                "bytes": 211,
+                "dimension": 3,
+                "path": "fine/out1/paraview/magnetostatic_boundary/magnetostatic_boundary.pvd"
+              }
+            ],
+            "frequencies_hz": [
+              1000000.0
+            ],
+            "invalid_elements": 0,
+            "max_reciprocity_error": 0,
+            "max_sigma_upper": 0.9999999999999997,
+            "metric": 6.861119957162e-10,
+            "min_dc_resistance_ohm": 0.0,
+            "nodes": 1988,
+            "port_area_mm2": [
+              0.49999999999999983,
+              0.49999999999999983
+            ],
+            "ports": [
+              {
+                "name": "P1",
+                "ohm": 50
+              }
+            ],
+            "raw_elements": 14630,
+            "rlgc": "fine/rlgc.json",
+            "runtime_s": 4.98900122201303,
+            "solver_version": "Palace Palace version: v0.20.0\nSchema version: 6-0-0\n\nDependencies:\n  MPI: MPICH Version:      4.3.2\n  MFEM: MFEM v4.10.0 (release)\n  libCEED: 1.0.1\n  HYPRE: 3.2.0\n  LAPACK API: 3.12.0\n  OpenBLAS: OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY USE_OPENMP Cooperlake MAX_THREADS=64\n  SLEPc: 3.26.0\n  PETSc: 3.26.0\n  ARPACK-NG: 3.9.1\n  MUMPS: 5.9.1\n  SUNDIALS: 7.9.0\n  GSLIB: 1.0.9\n  METIS: 5.1.0\n  libxsmm: 2.1.0\n  zlib: 1.3.1\n  Eigen: 5.0.1\n  fmt: 12.1.0\n  scn: 4.0.1\n  nlohmann/json-schema-validator: 2.4.1\n  nlohmann/json: 3.12.0",
+            "threads": 1
+          },
+          "max_end_energy_fraction": null,
+          "metric": "L11 (H)",
+          "relative_delta": 0.004396569312639931,
+          "relative_tolerance": 0.05,
+          "scattering_tolerance": 0.001,
+          "schema": "kr.em3d.verify",
+          "schema_version": 1,
+          "verdict": "pass"
+        }
+      },
+      "manifest_sha256": [
+        "950c2aff6f82ff15e93e9deac2a1d74f21666cc50201f94762677fb3cd53e89e",
+        "d7265c516f146e87734835da55df9dfae9bee56c6b0fb1d1ad263ee01c7da60a"
+      ],
+      "repeat_runtime_s": {
+        "coarse": 2.976567318022717,
+        "fine": 3.956858169985935
+      }
+    }
+  },
+  "controls": {
+    "missing-gmsh-only": {
+      "diagnostics": [
+        "Missing local executable: palace"
+      ],
+      "status": "unavailable"
+    },
+    "missing-no-tools": {
+      "diagnostics": [
+        "Missing local executable: gmsh, palace"
+      ],
+      "status": "unavailable"
+    },
+    "missing-palace-only": {
+      "diagnostics": [
+        "Missing local executable: gmsh"
+      ],
+      "status": "unavailable"
+    },
+    "refuse1": {
+      "diagnostics": [
+        "mesh budget: Fine mesh estimate exceeds element cap"
+      ],
+      "status": "unresolved"
+    },
+    "refuse1000": {
+      "diagnostics": [
+        "coarse: Mesh has 10838 elements, cap is 1000"
+      ],
+      "status": "unresolved"
+    },
+    "refuse16": {
+      "diagnostics": [
+        "coarse: gmsh exit 127 (memory cap 16 MiB): /usr/bin/gmsh: error while loading shared libraries: libgmsh.so.4.14: failed to map segment from shared object\n"
+      ],
+      "status": "unresolved"
+    }
+  },
+  "coupled_reference": {
+    "abs_S21_at_1_GHz": 0.008943103851788396,
+    "config": {
+      "Boundaries": {
+        "Absorbing": {
+          "Attributes": [
+            1
+          ],
+          "Order": 1
+        },
+        "LumpedPort": [
+          {
+            "Attributes": [
+              5
+            ],
+            "Direction": "+Z",
+            "Excitation": true,
+            "Index": 1,
+            "R": 50
+          },
+          {
+            "Attributes": [
+              6
+            ],
+            "Direction": "+Z",
+            "Excitation": false,
+            "Index": 2,
+            "R": 50
+          }
+        ],
+        "PEC": {
+          "Attributes": [
+            2,
+            3,
+            4
+          ]
+        }
+      },
+      "Domains": {
+        "Materials": [
+          {
+            "Attributes": [
+              1
+            ],
+            "Permeability": 1.0,
+            "Permittivity": 1.0
+          },
+          {
+            "Attributes": [
+              2
+            ],
+            "LossTan": 0.015,
+            "Permeability": 1.0,
+            "Permittivity": 4
+          }
+        ],
+        "Postprocessing": {
+          "Probe": [
+            {
+              "Center": [
+                1.0,
+                1,
+                0.285
+              ],
+              "Index": 1
+            },
+            {
+              "Center": [
+                1.1,
+                1,
+                0.285
+              ],
+              "Index": 2
+            },
+            {
+              "Center": [
+                1.2,
+                1,
+                0.285
+              ],
+              "Index": 3
+            }
+          ]
+        }
+      },
+      "Model": {
+        "L0": 0.001,
+        "Mesh": "mesh.msh"
+      },
+      "Problem": {
+        "Output": "out1",
+        "Type": "Driven"
+      },
+      "Solver": {
+        "Driven": {
+          "FreqStep": 0.999,
+          "MaxFreq": 1.0,
+          "MinFreq": 0.001,
+          "SaveStep": 1
+        },
+        "Linear": {
+          "MaxIts": 300,
+          "Tol": 1e-09,
+          "Type": "AMS"
+        },
+        "Order": 3
+      }
+    },
+    "mesh_sha256": "d06571275ce1581c5b0ba19e577ec6bf339b6254b9bdd662e36ef2ab7710a04c",
+    "port_S_csv": "        f (GHz),             |S[1][1]| (dB),        arg(S[1][1]) (deg.),             |S[2][1]| (dB),        arg(S[2][1]) (deg.)\n 1.00000000e-03,        -2.892709335637e-05,        -1.502073376323e-02,        -1.009183041687e+02,        +8.981716287691e+01\n 1.00000000e+00,        -3.309649979690e-02,        -1.499081297229e+01,        -4.097023451948e+01,        +7.551661864607e+01\n",
+    "relative_magnitude_difference": 0.04405178734182849
+  },
+  "date": "2026-12-29",
+  "gmsh_package": "4.14.0+ds1-1build4",
+  "host": "ub-5",
+  "microstrip_reference": {
+    "effective_permittivity": 3.0669467095138407,
+    "impedance_ohm": 51.03739018250297,
+    "phase_deg_at_1_GHz": -6.308936663745727,
+    "phase_difference_deg": -0.11247059659727299
+  },
+  "network_interfaces": [
+    "lo"
+  ],
+  "os": "Ubuntu 26.04.1 LTS x86_64",
+  "palace_wheel": "palace-solver==0.20.0.post2"
+}
