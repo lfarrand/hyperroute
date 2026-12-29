@@ -226,6 +226,7 @@ add_executable(kr_tests
   test_bus_router.cpp
   test_swap_contract.cpp
   test_pin_permutation.cpp
+  test_joint_pin_escape.cpp
   test_channel_swap.cpp
   test_swap_change_record.cpp
   test_swap_schematic_apply.cpp

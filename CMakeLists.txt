@@ -699,6 +699,10 @@ kr_link_core(hyperroute)
 add_executable(kr_pin_permutation EXCLUDE_FROM_ALL tools/pin_permutation.cpp)
 kr_link_core(kr_pin_permutation)
 
+# Item 262 uses one synthetic array, outside the router.
+add_executable(kr_joint_pin_escape EXCLUDE_FROM_ALL tools/joint_pin_escape.cpp)
+kr_link_core(kr_joint_pin_escape)
+
 if(KR_BUILD_GUI)
   set(KR_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
   set(KR_IMGUI_SOURCES
