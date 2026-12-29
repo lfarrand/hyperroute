@@ -336,6 +336,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `project_resources` | Item 603. `include/kr/project_resources.hpp` and `src/project_resources.cpp` check the files and embedded data that a project needs after an offline transfer. See "Offline project transfer". |
 | `scene_asset_cache` | Item 453 (`include/kr/scene_asset_cache.hpp`, `src/scene_asset_cache.cpp`). A worker supplies the component or sheet instance ID, all relative file paths, the transform, the board datum and thickness, and the exporter version. The cache checks each path in the approved directory. It uses SHA-256 for each file and a separate value for a failed read. It keeps the geometry and object links together. Copper stays outside the cache. Workers share one export per key and revision. A new revision cancels pending work. A file change removes all dependent entries when the worker checks the file or calls `refresh()`. The cache removes complete entries in first-request order to keep the keys and data within the byte limit. The limit excludes temporary input files in memory, active jobs and copies that callers keep. |
 | `coedit_coordinator` | `include/kr/coedit_coordinator.hpp` and `src/coedit_coordinator.cpp` coordinate UUID and region leases, keep undo groups per actor and recover pending and confirmed batches from a checkout-local journal. |
+| `collab_oplog` | Item 695. `include/kr/collab_oplog.hpp` and `src/collab_oplog.cpp` exchange causal layout edits between peers, quarantine conflicts and replay the board after a partition. |
 | `step_mesh_solder` | Item 517 (`include/kr/step_mesh_solder.hpp`, `src/step_mesh_solder.cpp`). Builds instanced display meshes with face-local normals and camera focus refinement. Keeps optional illustrative solder for matched two-pad SMD resistors and capacitors separate from source geometry. |
 | `native_shell` | Item 518. `include/kr/native_shell.hpp` and `src/native_shell.cpp` specify the native frame and top toolbar for AppKit and SwiftUI, WinUI 3 and Win32, and Qt 6. The shell reads the document, options and theme from the GUI models. It keeps at least 480 pt for the canvas when space permits. Each side pane uses 180 to 480 pt and a 1 pt divider. The host stores the version 1 JSON record in user preferences. The shell fits the window to the monitor work area. `tests/test_native_shell.cpp` checks the model without a display. The native hosts still have to connect the controls and the GPU canvas. |
 | `native_menus` | Item 519. `include/kr/native_menus.hpp` and `src/native_menus.cpp` build the global AppKit menu or a menu for each Win32 or Qt window. The host supplies the shell, window width, document and workspace state. Use the same menu for key lookup, the command palette and Help search. Search keeps disabled commands in the list. Key lookup skips them and leaves system keys to the OS. `tests/test_native_menus.cpp` checks the model without a display. The native hosts must still install the menus and connect the commands. |
@@ -726,6 +727,74 @@ must delete any saved copies and clear its previous-command state as well.
 frozen model and the same shortcut map. It compares top-one and top-three
 hits against training frequencies for the same mode, selection and tool.
 Each project must improve top-three recall by at least five percentage points.
+
+## Offline peer layout sessions (item 695)
+
+A host opts in by constructing a `CollabSessionEngine` for a stable peer ID and
+common genesis bytes. The engine opens no sockets, starts no discovery and reads
+no clock. Peers share one immutable base board and ruleset. Genesis identifies
+those bytes. Seed the editable layout once with ordinary operations and share
+that prefix before branching. The engine projects the editable fields, without
+parsing the base file or checking copper outside that projection.
+
+**Causality and recovery.** Each local edit names the sorted hashes of the
+current heads. The SHA-256 digest binds the protocol version, genesis digest,
+Lamport tick, peer ID, sequence, parents and typed edit. Integers occupy eight
+big-endian bytes. Strings have a byte length and the version one change tag
+is the index in `collab::Change`. Each log entry carries the componentwise
+maximum of its parents' vectors with its author's sequence advanced by one.
+The tick is one plus the maximum parent tick. A receiver verifies both before
+publishing an edit. Up to 512 out-of-order operations wait for parents.
+A full queue signals the sender to retry. Missing parents can still enter.
+Stale or invalid buffered claims are counted in `rejected_pending()`.
+
+Exchange a `sync_offer` and `sync_delta` in each direction until both pages
+are empty. The offer carries the frontier, version vector and cursor.
+Known heads identify shared history. The vector also identifies the shared
+prefix beneath unfamiliar heads after a partition. Each page contains at most
+64 missing operations in causal order. Length and SHA-256 protect each frame
+of at most 1 MiB. The receiver stages a page before publishing it. A caller
+can append accepted pages to a binary stream with `checkpoint` and its last
+returned offset, then `recover` into a fresh session. The caller owns durable
+storage and flushing to disk. A torn frame fails recovery without publishing
+a partial board. A valid but truncated prefix needs an external checkpoint
+or another peer to detect the missing suffix.
+
+**Convergence argument.** Assume one writer per peer ID, a common genesis,
+at most 128 peers, collision-free digests and eventual delivery or retry of
+every valid operation after editing stops. SHA-256 detects changed bytes.
+Peer authentication and protection against a writer forking its own history
+belong to the host transport. For any finite log, ticks strictly increase on
+every parent edge. By induction on ticks, all replicas accept the same roots,
+then each child once its identical parents arrive. Duplicate delivery adds
+nothing. Each nonempty sync page advances a missing prefix, so repeated
+exchanges on a connected network supply that same set after a partition.
+
+Replay first retracts the named edits of their own authors. It visits remaining
+operations in descending `(lamport_tick, peer_id, seq)` order. A later vector
+observes an earlier edit exactly when its component for that author covers
+the earlier sequence. This distinguishes causal field replacement from
+concurrent writes to the same entity. Independent net property keys compose.
+Tracks, through vias and rectangular zones use integer nanometres and exact
+segment predicates. Unlike nets sharing a layer must clear both radii plus
+the larger clearance. A losing concurrent edit is retained with the winner
+in a `CONCURRENT_CONFLICT_RECORD`. Ordered clearance violations also produce
+a review record. Tombstones suppress prior tracks without occupying copper.
+
+At each replay step the previously selected fields and the candidate are
+identical on every replica, so the predicate and resulting selection agree
+by induction. Sorting the surviving encoded fields and hashing them with
+the genesis digest therefore yields identical bytes and SHA-256 on every
+peer. Arrival order, presence, leases and journal offsets never enter this
+calculation. The tests in `tests/test_collab_oplog.cpp` exercise all 24 orders
+of a small history and 128 seeded three-peer partition and recovery runs.
+
+**Advisory state.** A host supplies monotone ticks to track silence since a
+peer's last offer and expire leases. `RegionLeaseManager` reports other owners
+of intersecting closed boxes in millimetres or matching functional groups on
+compatible layers. Overlap warns without blocking offline work. Entity locks
+are replicated layout fields. The host enforces editor policy and runs full
+board checks before accepting the reconciled layout.
 
 ## Describe Your Board (item 646)
 
