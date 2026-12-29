@@ -195,7 +195,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `nozzle_pickup_audit` | Item 596 uses `include/kr/nozzle_pickup_audit.hpp` and `src/nozzle_pickup_audit.cpp`. The position reader shares the displacement from the anchor through `src/position_samples.hpp`. The separate contact report checks the entire nozzle disk against the local package profile. |
 | `open_pin_audit` | Item 379 uses `include/kr/open_pin_audit.hpp` and `src/open_pin_audit.cpp` to find each pin of a fitted part that has no other pin on its net. It groups the pads of one footprint by number and reads the pin type that KiCad saves in the board. It lists typed pads without numbers separately. With an assembly list, it uses only the fitted parts for the check and the connections. An open input is a finding, an open pin that can drive is a note, and a board without pin types gives `not_run`. The result does not change the verdict. |
 | `panel` | Item 268. `include/kr/panel.hpp` and `src/panel.cpp` use one panel profile for the placer, the router and the board audit. The profile gives a separate area for parts and copper at each score line, tab or cutting disc line (item 334). The two engines use Y up. The audit uses the KiCad board frame with Y down. |
-| `tools/panel_build.py` | Item 487. The separate panel tool uses the parser in `kicad_noswig.py`. It checks the cut envelope in nanometers and translates each circuit in the KiCad frame. It replaces the source outlines with one panel outline. It reverses each translation and identity change on the panel text. It compares all circuit fields and checks temporary copies with KiCad before export. |
+| `tools/panel_build.py` | Items 487 and 619. The panel tool uses the parser in `kicad_noswig.py`. It checks the cut envelope in nanometres and places each circuit in the KiCad frame. It replaces the source outlines with one panel outline. It reverses each placement and identity change on the panel text. It compares all circuit fields and checks temporary copies with KiCad before export. See [Production panel and assembly files](#production-panel-and-assembly-files-item-619). |
 | `tool_access_audit` | Item 201 uses `include/kr/tool_access_audit.hpp` and `src/tool_access_audit.cpp`. The board audit passes the fitted parts from item 199 and the specified dimensions to this check. It compares squared radial distances and outward heights. Kahn’s algorithm selects the smallest available object ID. A walk through the remaining predecessors gives a cycle. The check replays each step against the installed bodies before it returns an order. |
 | `passive_entry_audit` | Item 266 uses `include/kr/passive_entry_audit.hpp` and `src/passive_entry_audit.cpp`. The audit reads the local fabrication outline, tracks and saved zone fills. It compares the two pad entries of each small passive part. `BoardAuditOptions::passive_entry` sets the two limits. The findings are advisory. |
 | `part_heights` | `include/kr/part_heights.hpp` and `src/part_heights.cpp` read the height plan and select a height for each part in board order. The fixture reader uses `src/height_plan.hpp` to read the same height plan and calls `resolve_part_heights()` (item 264). With `KR_STEP_HEIGHTS`, `src/step_height.cpp` reads the upper Z of a STEP box. The audit and the placer use the same area test in `src/placement_rules.cpp` (item 345). |
@@ -375,6 +375,89 @@ It subdivides uncertain intervals in travel order. The first failure gives the
 step, the signed angle interval and a witness in assembly millimetres at its last
 angle. If the subdivision budget runs out before the check can certify clearance
 or locate the first contact to the requested resolution, it reports `Unresolved`.
+
+## Production panel and assembly files (item 619)
+
+For a production panel, give `tools/panel_build.py` the limits file and the
+source boards in index order. Use the existing `--limits` and `--output` options.
+The row modes (`score` and `tabs`) keep their original inputs and output.
+The following example uses two 20 mm wide boards. The first is 20 mm high.
+The second is 27 mm high. All positions start at the upper left and Y increases
+down the board. Dimensions in the limits file are integer micrometres.
+
+```json
+{
+  "method": "production",
+  "rail_um": 8000, "fiducial_um": 1000, "tool_hole_um": 2000,
+  "copper_gap_um": 500, "part_gap_um": 2500, "score_width_um": 400,
+  "cutter_um": 2000, "tab_um": 4000, "drill_um": 500, "pitch_um": 800,
+  "layout": {
+    "width_um": 85000, "height_um": 40000, "slots_um": [28000],
+    "instances": [
+      {"source": 0, "revision": "A", "x_um": 8000, "y_um": 0, "rotation": 0,
+       "flip": false, "rows": 2, "columns": 2, "marks_um": [[3000, 3000]]},
+      {"source": 1, "revision": "B", "x_um": 50000, "y_um": 0, "rotation": 90,
+       "flip": true, "rows": 2}
+    ]
+  }
+}
+```
+
+Each instance gives the upper left corner of the transformed outline. A flip
+reflects local Y and exchanges the two faces before a counterclockwise quarter
+turn (0, 90, 180 or 270 degrees). Use a two-layer board with equal face treatments,
+a symmetric layer stack and no 3D models for a flip. All sources must use the same
+stack, layer list and setup. Supply standalone boards with rectangular outlines.
+The tool rejects shapes it cannot check. It uses the anchor, pad and fabrication
+or courtyard bounds for the part check. Supply the actual body outline.
+
+The grid repeats in row order. Each slot starts at the specified X position,
+uses the cutter width and has two perforated tabs per row. Other internal
+edges and rail joins use full V-scores. Fill the space between the two rails.
+A gap, overlap, cut through a board or insufficient clearance stops export.
+Give local fiducial centres relative to the original board outline in
+`marks_um`. The two rails carry the global marks and tooling holes.
+
+Put `kr_cpl_orientations.json` beside the limits file. Use the exact footprint
+identifier (including any library prefix), MPN and polarity pad number. This
+example is test data. Approve each entry against the package drawing before use.
+
+```json
+{
+  "schema_version": 1, "assembler": "Line 2", "bottom": "negate",
+  "entries": [
+    {"family": "QFN", "mpn": "QFN-1", "pin": "1", "ipc_zero_deg": 0, "offset_deg": 90},
+    {"family": "Diode", "mpn": "Diode-1", "pin": "1", "ipc_zero_deg": 0, "offset_deg": 90}
+  ]
+}
+```
+
+The CPL uses mm, Y up, with the panel origin at the upper left. Subtract the
+IPC-7351B zero angle from the board angle. For a bottom part with `negate`,
+negate X and subtract this angle from 180 degrees. With `normal`, keep X and
+the angle. Add the assembler offset and reduce the result modulo 360 degrees.
+Use 0, 90, 180 or 270 for either table angle. Component angles can be fractional.
+The C++ position audit accepts the same table in `orientations_json`. Select
+the matching profile, for example `mm,all,board,negate,all,include,exclude`.
+
+Check `.assembly.json` for the board hashes, revisions, instance transforms,
+table hash, rule and polarity pad position. Compare the top view in `.pins.svg`
+with the polarity marks. An absent rule or missing unique pad gives
+`orientation_unverified` and a blank rotation. Do not send those rows to a
+placement machine. The tool checks the combined `.cpl.csv` and the separate
+`.top.csv` and `.bottom.csv` against each source. It groups the `.bom.csv`
+by manufacturer, MPN, package, value and face. DNP and applicable export
+exclusions apply before output. KiCad 10.0.9 must report no violations or
+unconnected items on each source and on the panel.
+
+For an offline estimate, pass an `AssemblyCatalog` to `calculate_assembly_cost`.
+Give the snapshot date, channel, currency, part offers and all fees in
+millionths of the currency unit. Add the fixed cut-tape or reel loss once per
+distinct fitted part before the minimum order and pack rounding. The subtotal
+includes one feeder fee for an extended part, even if both sides use it.
+Add setup once per fitted side. Each selected quote must have the catalog date.
+A stale or unknown snapshot or incomplete calculation gives no total.
+
 ## Sparse circuit sweeps
 
 `SparseSweepDiagnostics<T>::observe` takes the original compressed columns, right side and optional solution from one real or complex FP64 circuit.

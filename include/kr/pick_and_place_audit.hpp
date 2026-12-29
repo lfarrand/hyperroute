@@ -10,6 +10,8 @@ struct PickAndPlaceOptions {
     std::string csv;
     // units,side,origin,bottom-x,smd,through-hole,dnp. No implicit defaults.
     std::string profile;
+    // Local schema 1 table. Absence selects the native position format.
+    std::optional<std::string> orientations_json = {};
 };
 
 enum class PositionIssue { Unassessed, Missing, Extra, Duplicate, Excluded, Package, Side, X, Y, Rotation };
@@ -24,6 +26,7 @@ struct PositionFinding {
 
 struct PickAndPlaceReport {
     std::string profile, csv_sha256;
+    std::string orientations_sha256, assembler;
     std::string status = "verified";
     std::size_t expected = 0, matched = 0;
     std::vector<PositionFinding> findings;

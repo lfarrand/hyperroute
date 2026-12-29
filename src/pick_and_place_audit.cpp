@@ -4,6 +4,7 @@
 
 #include "assembly_csv.hpp"
 #include "position_samples.hpp"
+#include "strict_json.hpp"
 #include "kr/board_input.hpp"
 #include "kr/finding_witness.hpp"
 
@@ -34,6 +35,40 @@ const char* position_issue_code_name(PositionIssue issue) {
 namespace {
 
 using Issue = PositionIssue;
+
+struct Orientation {
+    std::int64_t zero, offset;
+    std::string pin;
+};
+using OrientationTable = std::map<std::pair<std::string, std::string>, Orientation>;
+
+bool parse_orientations(const std::string& text, bool negate, OrientationTable& table, std::string& assembler) {
+    using Json = detail::JsonValue;
+    using Kind = Json::Kind;
+    Json root;
+    std::string error;
+    if (!detail::StrictJsonParser(text).parse(root, error) || root.obj_val.size() != 4) return false;
+    const auto label = [](const Json& field) {
+        return field.kind == Kind::String && field.str_val.find_first_not_of(" \t\r\n") != std::string::npos;
+    };
+    const auto angle = [](const Json& field) {
+        return field.is_int && field.int_val >= 0 && field.int_val < 360 && field.int_val % 90 == 0;
+    };
+    const auto& version = root.obj_val["schema_version"];
+    const auto& rows = root.obj_val["entries"];
+    if (!version.is_int || version.int_val != 1 || rows.kind != Kind::Array ||
+        !label(root.obj_val["assembler"]) || root.obj_val["bottom"].str_val != (negate ? "negate" : "normal"))
+        return false;
+    for (auto& row : root.obj_val["entries"].arr_val) {
+        auto& fields = row.obj_val;
+        if (fields.size() != 5 || !label(fields["family"]) || !label(fields["mpn"]) || !label(fields["pin"]) ||
+            !angle(fields["ipc_zero_deg"]) || !angle(fields["offset_deg"])) return false;
+        const Orientation entry{fields["ipc_zero_deg"].int_val, fields["offset_deg"].int_val, fields["pin"].str_val};
+        if (!table.emplace(std::pair{fields["family"].str_val, fields["mpn"].str_val}, entry).second) return false;
+    }
+    assembler = root.obj_val.at("assembler").str_val;
+    return true;
+}
 
 struct Profile {
     bool inches, drill, negate, smd_only, exclude_th, exclude_dnp;
@@ -131,6 +166,14 @@ PickAndPlaceReport detail::check_positions(const KiCadPcb& pcb, const AssemblyVa
         add(Issue::Unassessed, nullptr, "", 0, !profile ? "Incomplete or unknown position export profile"
                                                         : "Assembly list belongs to another board");
         return result;
+    }
+    OrientationTable table;
+    if (options.orientations_json) {
+        result.orientations_sha256 = input_sha256(*options.orientations_json);
+        if (!parse_orientations(*options.orientations_json, profile->negate, table, result.assembler)) {
+            add(Issue::Unassessed, nullptr, "", 0, "orientation_unverified: invalid table or bottom convention");
+            return result;
+        }
     }
     std::int64_t ox = 0, oy = 0;
     if (const auto* setup = pcb.root.find("setup"); profile->drill && setup) {
@@ -263,7 +306,9 @@ PickAndPlaceReport detail::check_positions(const KiCadPcb& pcb, const AssemblyVa
                 auto& axis = issue == Issue::X ? sample->displacement_um.x : sample->displacement_um.y;
                 axis = static_cast<double>(delta) / 1e7;
             }
-            const auto limit = scale * printed->step / 2;
+            // The panel file uses exact mm and degree tokens, even for whole numbers.
+            const auto limit = options.orientations_json && (rotation || !profile->inches)
+                                   ? 0 : scale * printed->step / 2;
             if (delta < -limit || delta > limit)
                 add(issue, part, ref, i + 1, rows.front()[column] + " outside rounding limit",
                     static_cast<double>(delta) / 1e10, static_cast<double>(limit) / 1e10, rotation ? "deg" : "mm");
@@ -271,7 +316,22 @@ PickAndPlaceReport detail::check_positions(const KiCadPcb& pcb, const AssemblyVa
         check(Issue::X, 3, at->atom_at(1), ox, back && profile->negate);
         check(Issue::Y, 4, at->atom_at(2), oy, true);
         const auto angle = at->size() > 3 ? at->atom_at(3) : "0";
-        check(Issue::Rotation, 5, angle == "unlocked" ? "0" : angle, 0, false);
+        std::int64_t correction = 0;
+        const bool mirror = options.orientations_json && back && profile->negate;
+        if (options.orientations_json) {
+            const auto match = table.find({part->package, part->mpn});
+            const auto pads = it->second.node->find_all("pad");
+            if (match == table.end() || std::count_if(pads.begin(), pads.end(), [&](const auto* pad) {
+                    return pad->atom_at(1) == match->second.pin && pad->find("at");
+                }) != 1) {
+                fault(Issue::Unassessed, "orientation_unverified: missing mapping or unique polarity pad");
+                continue;
+            }
+            // Undo the assembler offset, the bottom X reflection and the IPC zero.
+            const auto& entry = match->second;
+            correction = (entry.zero + (mirror ? 180 + entry.offset : -entry.offset)) * 1'000'000'000LL;
+        }
+        check(Issue::Rotation, 5, angle == "unlocked" ? "0" : angle, correction, mirror);
     }
     for (const auto& [ref, entry] : parts)
         if (entry.part && entry.excluded.empty() && !seen.contains(ref))

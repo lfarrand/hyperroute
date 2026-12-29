@@ -2,6 +2,9 @@
 # Copyright (C) 2026 Lee Farrand
 """Synthetic panels for item 487."""
 import contextlib
+import csv
+import hashlib
+import xml.etree.ElementTree as ET
 import io
 import json
 import os
@@ -39,6 +42,207 @@ SCORE = dict(method="score", rail_um=8000, fiducial_um=1000, tool_hole_um=2000,
              copper_gap_um=500, part_gap_um=2500, score_width_um=400)
 TABS = dict(SCORE, method="tabs", cutter_um=2000, tab_um=4000, drill_um=500, pitch_um=800)
 del TABS["score_width_um"]
+
+
+def polarized(family="QFN", height=20, rotation=0):
+    text = board().replace('footprint "Conn"', f'footprint "{family}"')
+    text = text.replace("(end 25 25)", f"(end 25 {height+5})")
+    text = text.replace('(35 "F.Fab" user)', '(35 "F.Fab" user) (36 "B.Fab" user)')
+    text = text.replace('(pad "1"', f'''(property "MPN" "{family}-1" (at 0 0) (layer "F.Fab") (hide yes)
+        (uuid "{panel.uid("mpn")}")) (pad "1"''')
+    return text.replace("(at 15 15)", f"(at 15 15 {rotation})")
+
+
+def production():
+    a = dict(source=0, revision="A", x_um=8000, y_um=0, rotation=0, flip=False,
+             rows=2, columns=2, marks_um=[[3000, 3000]])
+    b = dict(source=1, revision="B", x_um=50000, y_um=0, rotation=90, flip=True, rows=2)
+    layout = dict(width_um=85000, height_um=40000, slots_um=[28000], instances=[a, b])
+    return dict(TABS, method="production", score_width_um=400, layout=layout)
+
+
+def database():
+    path = Path(__file__).resolve().parents[1] / "fixtures" / "kr_cpl_orientations.json"
+    return json.loads(path.read_bytes())
+
+
+def make_panel(profile=None, table=None, boards=None):
+    return panel.production(boards or [polarized(), polarized("Diode", 27)],
+                            profile or production(), json.dumps(table or database()).encode(),
+                            ["control.kicad_pcb", "power.kicad_pcb"])
+
+
+class Production(unittest.TestCase):
+    def test_quarter_turns_and_arbitrary_part_angles(self):
+        for rotation, flip, position in [(0, False, (3, 5)), (90, False, (5, -3)),
+                                         (180, False, (-3, -5)), (270, False, (-5, 3)),
+                                         (90, True, (-5, -3)), (270, True, (5, 3))]:
+            frame = panel.Frame((0, 0), rotation // 90, flip)
+            self.assertEqual(frame.point((3, 5)), position)
+            self.assertEqual(frame.point(position, True), (3, 5))
+            profile = production()
+            profile["layout"]["instances"][0].update(rotation=rotation, flip=flip)
+            text, files = make_panel(profile, boards=[polarized(rotation=33.125), polarized("Diode", 27)])
+            expected = (rotation + (-33.125 if flip else 33.125)) % 360
+            fp = parse_sexpr(text)[0].find("footprint")
+            self.assertEqual(fp.find("at").num(3), expected)
+            self.assertEqual(fp.find("pad").find("at").num(3), rotation)
+            cpl = list(csv.reader(io.StringIO(files[".cpl.csv"])))
+            self.assertEqual(float(cpl[1][5]), ((180 - expected if flip else expected) + 90) % 360)
+
+    def test_unmapped_has_no_rotation(self):
+        table = database()
+        table["entries"].pop()
+        for data in (table, dict(table, entries=[dict(table["entries"][0], pin="K")])):
+            _, files = make_panel(table=data)
+            self.assertIn("orientation_unverified", files[".assembly.json"])
+            self.assertIn("-67,-10,,bottom", files[".bottom.csv"])
+            self.assertNotIn("P5_U1", files[".pins.svg"])
+        for bad in (dict(table, schema_version=True), dict(table, entries=table["entries"] * 2),
+                    dict(table, entries=[dict(table["entries"][0], offset_deg=45)]),
+                    dict(table, bottom="unknown")):
+            with self.assertRaises(ValueError):
+                make_panel(table=bad)
+
+    def test_offline_output_and_no_unverified_default(self):
+        boards = [polarized(), polarized("Diode", 27)]
+        with mock.patch("socket.socket.connect", side_effect=AssertionError("network access")), \
+                mock.patch.object(panel, "run_hidden", side_effect=AssertionError("external process")):
+            text, files = panel.production(boards, production(), None, ["a", "b"])
+            self.assertEqual(panel.construct(boards, production()), text)
+            self.assertEqual(json.loads(files[".assembly.json"])["orientations"], {})
+            self.assertTrue(all(row[5] == "" for row in list(csv.reader(io.StringIO(files[".cpl.csv"])))[1:]))
+            self.assertEqual(files[".assembly.json"].count("orientation_unverified"), 6)
+            self.assertFalse(ET.fromstring(files[".pins.svg"]).findall("{*}g"))
+
+    def test_export_stops_before_writing_any_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b, out = (Path(tmp) / (n + ".kicad_pcb") for n in ("a", "b", "panel"))
+            a.write_bytes(polarized().encode())
+            b.write_bytes(polarized("Diode", 27).encode())
+            with mock.patch.object(panel, "check_drc", side_effect=[None, None, ValueError("panel DRC")]):
+                with self.assertRaisesRegex(ValueError, "panel DRC"):
+                    panel.export([a, b], production(), out)
+            self.assertEqual(list(Path(tmp).glob("panel.*")), [])
+            out.with_suffix(".bom.csv").write_bytes(b"existing")
+            with self.assertRaisesRegex(ValueError, "new assembly"):
+                panel.export([a, b], production(), out)
+            self.assertEqual(out.with_suffix(".bom.csv").read_bytes(), b"existing")
+
+    def test_reject_cpl_damage(self):
+        emit = panel.csv_text
+        for before, after in (("-67,-10,", "-67,-10.001,"), ("180,bottom", "90,bottom"),
+                              ("180,bottom", "180,top"), ("P5_U1", "P1_U1")):
+            with mock.patch.object(panel, "csv_text", side_effect=lambda rows: emit(rows).replace(before, after)):
+                with self.assertRaisesRegex(ValueError, "CPL"):
+                    make_panel()
+
+    def test_geometric_refusals(self):
+        for change, reason in [
+                (dict(x_um=49000), "overlap"), (dict(x_um=51000), "boundary"),
+                (dict(y_um=100), "boundary"), (dict(rotation=45), "quarter"),
+                (dict(marks_um=[[10000, 10000]]), "fiducial"),
+                (dict(marks_um=[[100, 100]]), "near cut"), (dict(rows=1), "Unassigned")]:
+            p = production()
+            p["layout"]["instances"][1].update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                make_panel(p)
+        p = production()
+        p["layout"]["instances"][0]["x_um"] = 7000
+        with self.assertRaisesRegex(ValueError, "Rail"):
+            make_panel(p)
+        p = production()
+        p["layout"]["slots_um"] = [27000]
+        with self.assertRaisesRegex(ValueError, "Mouse-bite"):
+            make_panel(p)
+        with self.assertRaisesRegex(ValueError, "V-score"):
+            panel.cut_plan([(8, 0, 28, 20), (8, 20, 28, 40), (28, 0, 48, 40)], 56, 40, [],
+                           dict(rail=8, cutter=2))
+        with self.assertRaisesRegex(ValueError, "copper"):
+            make_panel(boards=[polarized().replace("(start 13 15)", "(start 13 5.71)"), polarized("Diode", 27)])
+        with self.assertRaisesRegex(ValueError, "stackup"):
+            make_panel(boards=[s.replace("(general", "(setup (stackup (layer X))) (general")
+                               for s in (polarized(), polarized("Diode", 27))])
+
+    def test_symmetric_stack_and_bottom_fiducials(self):
+        p = production()
+        p["layout"]["instances"][1]["marks_um"] = [[3000, 3000]]
+        stack = ('(setup (stackup (layer "F.Cu" (type "copper") (thickness 0.035)) '
+                 '(layer "dielectric 1" (type "core") (thickness 1.53)) '
+                 '(layer "B.Cu" (type "copper") (thickness 0.035)))) ')
+        boards = [s.replace("(general", stack + "(general") for s in (polarized(), polarized("Diode", 27))]
+        text, _ = make_panel(p, boards=boards)
+        root, = parse_sexpr(text)
+        mark, = [fp for fp in root.find_all("footprint") if fp.find("property").atom(2) == "LOCAL5"]
+        self.assertEqual(mark.find("layer").atom(1), "B.Cu")
+        self.assertEqual(mark.find("pad").find("layers").atom(1), "B.Cu")
+        self.assertEqual(panel.xy(mark.find("at")), (74000000, 17000000))
+        with self.assertRaisesRegex(ValueError, "Asymmetric stackup"):
+            make_panel(p, boards=[b.replace("0.035", "0.07", 1) for b in boards])
+
+    def test_rotated_rectangle_checks_all_corners(self):
+        drawing = (f'(fp_rect (start -1 -7) (end 7 1) (stroke (width 0.1)) (layer "F.CrtYd") '
+                   f'(uuid "{panel.uid("body")}"))')
+        board_a = polarized(rotation=45).replace('(pad "1"', drawing + '(pad "1"')
+        with self.assertRaisesRegex(ValueError, "part too near"):
+            make_panel(boards=[board_a, polarized("Diode", 27)])
+
+    def test_composite(self):
+        text, files = make_panel()
+        self.assertEqual((text, files), make_panel())
+        audit = json.loads(files[".assembly.json"])
+        self.assertEqual(len(audit["instances"]), 6)
+        self.assertEqual(audit["instances"][4]["revision"], "B")
+        digest = hashlib.sha256(polarized("Diode", 27).encode()).hexdigest()
+        self.assertEqual(audit["instances"][4]["source_sha256"], digest)
+        self.assertEqual(audit["parts"][4]["pin_nm"], [67000000, 12000000])
+        self.assertTrue(all(p["status"] == "verified" for p in audit["parts"]))
+        self.assertEqual(audit["orientations"]["sha256"], hashlib.sha256(json.dumps(database()).encode()).hexdigest())
+        rows = list(csv.reader(io.StringIO(files[".cpl.csv"])))
+        self.assertEqual(rows[1][3:], ["18", "-10", "90", "top"])
+        self.assertEqual(rows[4][3:], ["40", "-30", "90", "top"])
+        self.assertEqual(rows[5][3:], ["-67", "-10", "180", "bottom"])
+        self.assertEqual(rows[6][3:], ["-67", "-30", "180", "bottom"])
+        self.assertEqual(len(files[".top.csv"].splitlines()), 5)
+        self.assertEqual(len(files[".bottom.csv"].splitlines()), 3)
+        self.assertIn('top,4,"P1_U1,P2_U1,P3_U1,P4_U1"', files[".bom.csv"])
+        self.assertIn('bottom,2,"P5_U1,P6_U1"', files[".bom.csv"])
+        svg = ET.fromstring(files[".pins.svg"])
+        self.assertEqual(len(svg.findall("{*}g")), 6)
+        self.assertIn("P5_U1 bottom pin 1 180 deg", files[".pins.svg"])
+        root, = parse_sexpr(text)
+        refs = [p.find("property").atom(2) for p in root.find_all("footprint")]
+        self.assertEqual(sum(r.startswith("MB") for r in refs), 24)
+        self.assertEqual(sum(r.startswith("LOCAL") for r in refs), 4)
+        self.assertEqual(root.find_all("segment")[4].find("layer").atom(1), "B.Cu")
+        self.assertEqual(panel.xy(root.find_all("segment")[4].find("start")), (67000000, 12000000))
+
+    @unittest.skipUnless(shutil.which("kicad-cli") or os.environ.get("KR_REQUIRE_LIVE") == "1",
+                         "Requires KiCad 10.0.9")
+    def test_live_production(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b, out = (Path(tmp) / (n + ".kicad_pcb") for n in ("control", "power", "panel"))
+            for path, source in ((a, polarized()), (b, polarized("Diode", 27))):
+                path.write_bytes(source.encode())
+                panel.run_hidden(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board",
+                                  "--output", str(path.with_suffix(".rpt")), str(path)],
+                                 capture_output=True, check=True)
+            limits = Path(tmp) / "shop.json"
+            limits.write_text(json.dumps(production()))
+            limits.with_name("kr_cpl_orientations.json").write_text(json.dumps(database()))
+            panel.main(["--limits", str(limits), "--output", str(out), str(a), str(b)])
+            self.assertIn("-67,-10,180,bottom", out.with_suffix(".bottom.csv").read_text())
+            panel.run_hidden(["kicad-cli", "pcb", "drc", "--refill-zones", "--save-board",
+                              "--exit-code-violations", "--output", str(out.with_suffix(".rpt")), str(out)],
+                             capture_output=True, check=True)
+            root, = parse_sexpr(out.read_text())
+            nets = sorted(n.atom(1) for n in panel.walk(root) if n.head == "net" and n.atom(1))
+            self.assertEqual(nets, [f"P{i}/GND" for i in range(1, 7) for _ in range(3)])
+            flipped = [fp for fp in root.find_all("footprint") if fp.find("layer").atom(1) == "B.Cu"]
+            self.assertEqual(len(flipped), 2)
+            for fp in flipped:
+                value, = [p for p in fp.find_all("property") if p.atom(1) == "Value"]
+                self.assertEqual(value.find("effects").find("justify").atom(1), "mirror")
 
 
 class Panels(unittest.TestCase):

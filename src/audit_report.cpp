@@ -2632,8 +2632,11 @@ std::string format_pick_and_place_json(const PickAndPlaceReport& report) {
     o.imbue(std::locale::classic());
     o << "{\"status\":" << json_escape(report.status)
       << ",\"profile\":" << json_escape(report.profile)
-      << ",\"csv_sha256\":" << json_escape(report.csv_sha256)
-      << ",\"expected\":" << report.expected << ",\"matched\":" << report.matched
+      << ",\"csv_sha256\":" << json_escape(report.csv_sha256);
+    if (!report.orientations_sha256.empty())
+        o << ",\"orientations_sha256\":" << json_escape(report.orientations_sha256)
+          << ",\"assembler\":" << json_escape(report.assembler);
+    o << ",\"expected\":" << report.expected << ",\"matched\":" << report.matched
       << ",\"findings\":[";
     bool first = true;
     for (const auto& f : report.findings) {
