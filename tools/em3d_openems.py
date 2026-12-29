@@ -172,6 +172,15 @@ def geometry(cut):
         require(start[d] < stop[d] if forward else start[d] > stop[d], "overlapping terminals")
         for axis, lo, hi in zip(axes, start, stop):
             axis.update([lo, hi])
+        # Resolve the transverse launch even when the pitch exceeds its width.
+        for i in range(2):
+            if i != d:
+                quarter = min(max(a[i])-min(a[i]), max(b[i])-min(b[i])) / 4
+                for sign in (-1, 1):
+                    for offset in (quarter, 2.5*quarter):
+                        line = start[i] + sign*offset
+                        if box[i] < line < box[i+2]:
+                            axes[i].add(line)
         ports.append(dict(name=name, start=start, stop=stop, direction="xyz"[d], ohm=50))
     require(ports, "missing ports")
     return dict(plies=plies, shapes=shapes, ports=ports), axes
@@ -182,8 +191,11 @@ def grade(knots, pitch, limit):
     edges = sorted(knots)
     grid = [edges[0]]
     for a, b in zip(edges, edges[1:]):
+        # Leave air between the four absorbing layers and the model.
         n = math.ceil((b-a) / pitch)
-        require(len(grid)+n <= limit+1, "mesh exceeds cell or memory cap")
+        if a == edges[0] or b == edges[-1]:
+            n = max(n, 5)
+        require(len(grid)+n+2*(n > 1) <= limit, "mesh exceeds cell or memory cap")
         step = (b-a)/n
         if n > 1:
             grid.append(a + step/2)
@@ -192,7 +204,7 @@ def grade(knots, pitch, limit):
             grid.append(b - step/2)
         grid.append(b)
     while True:
-        require(len(grid)-1 <= limit, "graded mesh exceeds cell or memory cap")
+        require(len(grid) <= limit, "graded mesh exceeds cell or memory cap")
         widths = [b-a for a, b in zip(grid, grid[1:])]
         require(min(widths) > 0, "degenerate cell")
         finer = [grid[0]]
@@ -209,17 +221,19 @@ def mesh(axes, pitch, max_cells, max_mib):
     cells, lines = 1, []
     # Budget fields, material coefficients, and solver scratch storage per cell.
     cap = min(max_cells, max_mib * 2**20 // 256)
-    # Bound the whole product before allocating even one axis.
-    lower = math.prod(max(len(a)-1, math.ceil((max(a)-min(a))/pitch)) for a in axes)
+    # openEMS counts one field site per grid line on each axis, including
+    # the outer boundary. Reserve space for the remaining axes before grading.
+    lower = math.prod(max(len(a), 1+math.ceil((max(a)-min(a))/pitch)) for a in axes)
     require(lower <= cap, f"mesh needs at least {lower} cells, cell or memory cap allows {cap}")
-    for axis in axes:
-        grid = grade(axis, pitch, cap // cells)
-        cells *= len(grid)-1
+    for i, axis in enumerate(axes):
+        remaining = math.prod(len(a) for a in axes[i+1:])
+        grid = grade(axis, pitch, cap // (cells * remaining))
+        cells *= len(grid)
         lines.append(grid)
     widths = [min(b-a for a, b in zip(g, g[1:])) * 1e-9 for g in lines]
     dt = .95 / (299792458 * math.sqrt(sum(w**-2 for w in widths)))
-    return lines, dict(elements=cells, invalid_elements=0, cells_xyz=[len(g)-1 for g in lines],
-                       estimated_bytes=cells*256, dt_s=dt, pitch_nm=pitch)
+    return lines, dict(elements=cells, invalid_elements=0, cells_xyz=[len(g) for g in lines],
+                       estimated_bytes=cells*256, estimated_dt_s=dt, pitch_nm=pitch)
 
 
 # Only the generated child process loads the solver and its libraries.
@@ -244,9 +258,9 @@ if sys.argv[1] == "probe":
 drive = int(sys.argv[1])
 job = json.loads(Path("model.json").read_bytes())
 pulse = job["pulse"]
-fdtd = Solver(NrTS=job["steps"], EndCriteria=job["end_criteria"], TimeStep=job["dt_s"])
+fdtd = Solver(NrTS=job["steps"], EndCriteria=job["end_criteria"]["final"])
 fdtd.SetGaussExcite(pulse["f0_hz"], pulse["fc_hz"])
-fdtd.SetBoundaryCond(["MUR"] * 6)
+fdtd.SetBoundaryCond(["PML_4"] * 6)
 csx = ContinuousStructure()
 fdtd.SetCSX(csx)
 grid = csx.GetGrid()
@@ -255,11 +269,11 @@ for axis, lines in zip("xyz", job["lines_nm"]):
     grid.AddLine(axis, np.array(lines, dtype=float))
 for i, p in enumerate(job["plies"]):
     mat = csx.AddMaterial("ply" + str(i))
-    conductivity = 2*np.pi*pulse["fc_hz"]/2 * 8.8541878128e-12*p["dk"]*p["df"]
+    conductivity = 2*np.pi*job["frequencies_hz"][-1]/2 * 8.8541878128e-12*p["dk"]*p["df"]
     mat.SetMaterialProperty(epsilon=p["dk"], kappa=conductivity)
     mat.AddBox(p["start"], p["stop"], priority=1)
 metal = csx.AddMetal("copper")
-air = csx.AddMaterial("drill")
+air = csx.AddMaterial("drill") if any(g.get("hole") for g in job["shapes"]) else None
 for g in job["shapes"]:
     top, bottom = g["z"]
     if "points" in g:
@@ -273,10 +287,15 @@ for i, p in enumerate(job["ports"]):
     ports.append(fdtd.AddLumpedPort(i+1, p["ohm"], p["start"], p["stop"], p["direction"],
                                     excite=int(i == drive), priority=6))
 folder = str(Path("drive-" + str(drive)).resolve())
-fdtd.Run(folder, numThreads=job["threads"], verbose=3)
+if sys.argv[2] == "write":
+    for name, limit in job["end_criteria"].items():
+        fdtd.SetEndCriteria(limit)
+        if not fdtd.Write2XML(str(Path(folder) / (name + ".xml"))):
+            raise RuntimeError("could not write solver input")
+    sys.exit(0)
 freq = np.array(job["frequencies_hz"])
 for port in ports:
-    port.CalcPort(folder, freq, ref_impedance=50)
+    port.CalcPort(str(Path(folder) / "final"), freq, ref_impedance=50)
 waves = []
 for port in ports:
     wave = port.uf_ref / ports[drive].uf_inc
@@ -287,19 +306,40 @@ Path("waves-" + str(drive) + ".json").write_text(json.dumps(dict(
 '''
 
 
-def energy(log, limit):
-    """Use total field energy from the solver, never the voltage at one port."""
-    end = re.search(r"Excitation signal length is:\s*(\d+)\s+timesteps", log, re.I)
-    require(end, "missing excitation length")
-    readings = [(int(step), float(v)) for step, v in re.findall(
-        r"Timestep:\s*(\d+)[^\r\n]*?Energy:\s*~?\s*(\S+)", log, re.I)
-        if int(step) >= int(end[1])]
-    require(all(a[0] < b[0] for a, b in zip(readings, readings[1:])), "unordered energy samples")
-    samples = [v for _, v in readings]
-    require(len(samples) >= 2 and samples[0] > 0 and
-            all(math.isfinite(x) and x >= 0 for x in samples), "invalid or missing post-drive energy")
-    require(all(b <= a for a, b in zip(samples, samples[1:])), "post-drive energy rose")
-    require(samples[-1]/samples[0] <= limit, f"end-energy fraction {samples[-1]/samples[0]} > {limit}")
+def endpoint(log, level, threads):
+    """Read the fixed-step total field energy. Progress lines depend on host load."""
+    size = re.search(r"FDTD simulation size: (\d+)x(\d+)x(\d+) --> (\S+) FDTD cells", log)
+    require(size and list(map(int, size.groups()[:3])) == level["cells_xyz"] and
+            math.isclose(float(size[4]), level["elements"], rel_tol=1e-5), "solver grid changed")
+    dt = re.search(r"FDTD timestep is: (\S+) s", log)
+    require(dt and 0 < float(dt[1]) < math.inf, "invalid solver timestep")
+    require(level.setdefault("dt_s", float(dt[1])) == float(dt[1]), "solver timestep changed")
+    count = re.search(r"fixed number of threads:\s*(\d+)", log)
+    require(count and int(count[1]) == threads, "solver thread count changed")
+    version = re.search(r"openEMS .*? -- version (\S+)", log)
+    require(version, "missing binary version")
+    require(level.setdefault("binary_version", version[1]) == version[1], "binary version changed")
+    pulse = re.search(r"Excitation signal length is:\s*(\d+) timesteps", log)
+    stop = re.search(r"RunFDTD: end-criteria of -\S+dB reached after (\d+) timesteps \(-([\d.eE+-]+)dB\)", log)
+    require(pulse and stop and "Exact-endcriteria:" in log, "missing fixed-step energy endpoint")
+    require(int(stop[1]) >= int(pulse[1]) > 0, "energy endpoint precedes pulse end")
+    # openEMS prints two decimal places after its first progress message.
+    decay = round(float(stop[2]), 2)
+    require(math.isfinite(decay) and decay >= 0, "invalid energy endpoint")
+    return dict(pulse_steps=int(pulse[1]), step=int(stop[1]), decay_db=decay)
+
+
+def energy(readings, limit):
+    """Compare two post-drive energies on the same grid, relative to the pulse peak."""
+    first, last = readings
+    require(first["pulse_steps"] == last["pulse_steps"] and first["step"] < last["step"],
+            "unordered energy samples")
+    samples = [10**(-r["decay_db"]/10) for r in readings]
+    require(all(math.isfinite(x) and 0 < x <= 1 for x in samples), "invalid post-drive energy")
+    require(samples[-1] <= samples[0], "post-drive energy rose")
+    # Allow for half a displayed unit of rounding in each endpoint.
+    upper = samples[-1]/samples[0] * 10**(.01/10)
+    require(upper <= limit, f"end-energy fraction upper bound {upper} > {limit}")
     return samples
 
 
@@ -404,19 +444,38 @@ def extract(folder, job, matrices, level, tol, want_tdr):
                                        time_s_impedance_ohm=profiles))
 
 
-def solve(folder, job, level, args, version):
+def solve(folder, job, level, args, version, executable):
     start = time.monotonic()
     n = len(job["ports"])
     grid = job["frequencies_hz"]
     matrices = [[[0j]*n for _ in range(n)] for _ in grid]
     traces = []
+    level["energy_endpoints"] = []
     for drive in range(n):
-        proc = subprocess.run([args.python, "solve.py", str(drive)], cwd=folder,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=args.timeout)
-        (folder / f"drive-{drive}.log").write_bytes(proc.stdout)
-        log = proc.stdout.decode(errors="replace")
-        require(proc.returncode == 0, f"drive {drive} failed: {log[-1200:]}")
-        traces.append(energy(log, args.end_energy))
+        directory = folder / f"drive-{drive}"
+        directory.mkdir()
+        deadline = time.monotonic() + args.timeout
+
+        def execute(cmd, cwd, log):
+            proc = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  timeout=deadline-time.monotonic())
+            (directory / log).write_bytes(proc.stdout)
+            output = proc.stdout.decode(errors="replace")
+            require(proc.returncode == 0, f"drive {drive} {log} failed: {output[-1200:]}")
+            return output
+
+        script = [args.python, "solve.py", str(drive)]
+        execute([*script, "write"], folder, "write.log")
+        readings = []
+        for name in ("reference", "final"):
+            work = directory / name
+            work.mkdir()
+            cmd = [executable, str(directory / (name+".xml")), f"--numThreads={args.threads}", "--exact-endcriteria"]
+            log = execute(cmd, work, name+".log")
+            readings.append(endpoint(log, level, args.threads))
+        level["energy_endpoints"].append(readings)
+        traces.append(energy(readings, args.end_energy))
+        execute([*script, "read"], folder, "read.log")
         data = json.loads((folder / f"waves-{drive}.json").read_bytes())
         require(data["solver_version"] == version, "solver version changed")
         require(data["drive"] == drive and data["ports"] == job["ports"], "port order or reference changed")
@@ -427,7 +486,7 @@ def solve(folder, job, level, args, version):
             for matrix, pair in zip(matrices, row):
                 real, imag = pair
                 matrix[i][drive] = complex(real, imag)
-    level.update(solver_version=version, runtime_s=time.monotonic()-start, energy=traces,
+    level.update(solver_version=version, threads=args.threads, runtime_s=time.monotonic()-start, energy=traces,
                  end_energy_fraction=max(t[-1]/t[0] for t in traces))
     extract(folder, job, matrices, level, args.scattering_tolerance, args.tdr)
 
@@ -441,7 +500,7 @@ def run(args):
                   metric="peak matched-load |Zin| (ohm), first port", relative_delta=None)
     stage = "cutout"
     try:
-        require(0 <= args.scattering_tolerance < 1 and 0 < args.end_energy < 1 and
+        require(0 <= args.scattering_tolerance < 1 and 0 < args.end_energy < 1 and args.end_energy * .06 > 0 and
                 math.isfinite(args.relative_tolerance) and args.relative_tolerance >= 0,
                 "invalid verification limits")
         require(min(args.max_cells, args.max_mib, args.pitch_nm, args.threads, args.steps,
@@ -454,17 +513,27 @@ def run(args):
         digest = hashlib.sha256(raw).hexdigest()
         (folder / "cutout.json").write_bytes(raw)
         freqs = [args.bandwidth_hz*i/args.bins for i in range(1, args.bins+1)]
-        pulse = dict(type="Gaussian", f0_hz=0, fc_hz=args.bandwidth_hz)
-        report.update(cutout_sha256=digest, pulse=pulse, threads=args.threads, steps=args.steps,
+        # Keep the measurement band inside the pulse spectrum. The short
+        # drive also leaves a useful reference after the source switches off.
+        pulse = dict(type="Gaussian", f0_hz=0, fc_hz=2.5*args.bandwidth_hz)
+        report.update(cutout_sha256=digest, pulse=pulse, boundary="PML_4", threads=args.threads, steps=args.steps,
                       max_cells=args.max_cells, max_mib=args.max_mib, ports=model["ports"],
                       relative_tolerance=args.relative_tolerance, scattering_tolerance=args.scattering_tolerance,
                       max_end_energy_fraction=args.end_energy, frequencies_hz=freqs)
+        # A short replay gives a post-pulse reference. Leave margin for the
+        # discrete interval between energy checks and rounded dB readings.
+        criteria = dict(reference=.4, final=args.end_energy * .06)
+        report["end_criteria"] = criteria
         jobs = {}
         for stage, pitch in (("coarse", args.pitch_nm), ("fine", args.pitch_nm/2)):
             lines, level = mesh(axes, pitch, args.max_cells, args.max_mib)
+            air = cut["request"]["boundary_padding_nm"]
+            for axis in lines:
+                require(axis[4] < axis[0]+air and axis[-5] > axis[-1]-air,
+                        "need more than four air cells on each face for PML")
             report[stage] = level
             job = dict(model, lines_nm=lines, threads=args.threads, pulse=pulse, frequencies_hz=freqs,
-                       cutout_sha256=digest, steps=args.steps, end_criteria=args.end_energy, dt_s=level["dt_s"])
+                       cutout_sha256=digest, steps=args.steps, end_criteria=criteria)
             jobs[stage] = job
             (folder / stage).mkdir()
             save(folder / stage / "model.json", job)
@@ -475,6 +544,10 @@ def run(args):
             return report
         stage = "probe"
         report["executable"] = shutil.which("openEMS")
+        if not report["executable"]:
+            report["verdict"] = "unavailable"
+            raise ValueError("openEMS not found on PATH")
+        report["executable"] = str(Path(report["executable"]).resolve())
         probe = subprocess.run([args.python, "solve.py", "probe"], cwd=folder / "coarse",
                                capture_output=True, timeout=args.timeout)
         if probe.returncode:
@@ -487,8 +560,10 @@ def run(args):
         require(version.startswith("openEMS ") and version[8:].strip(), "missing solver version")
         report["solver_version"] = version
         for stage, job in jobs.items():
-            solve(folder / stage, job, report[stage], args, version)
+            solve(folder / stage, job, report[stage], args, version, report["executable"])
         stage = "refinement"
+        require(report["fine"]["binary_version"] == report["coarse"]["binary_version"],
+                "binary version changed between meshes")
         a, b = report["coarse"]["metric"], report["fine"]["metric"]
         require(math.isfinite(a) and math.isfinite(b) and (a == b or b != 0), "undefined relative delta")
         delta = 0 if a == b else abs(a-b)/abs(b)
@@ -516,7 +591,7 @@ def main(argv=None):
     parser.add_argument("--tdr", action="store_true")
     parser.add_argument("--max-cells", type=int, default=8_000_000)
     parser.add_argument("--max-mib", type=int, default=2048)
-    parser.add_argument("--pitch-nm", type=int, default=400_000)
+    parser.add_argument("--pitch-nm", type=int, default=800_000)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--steps", type=int, default=100_000)
     parser.add_argument("--timeout", type=int, default=1800, help="Seconds per drive")

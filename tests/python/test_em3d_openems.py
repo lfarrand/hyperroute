@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Exercise the file boundary, including the generated script, without an installed solver."""
+"""Exercise the file boundary with test doubles and with a local solver when available."""
 
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import nullcontext, redirect_stdout, redirect_stderr
 import hashlib
 import io
 import json
@@ -108,24 +108,42 @@ class Port:
             self.uf_ref.append(2*wave)
 
 class openEMS:
-    def __init__(self, NrTS, EndCriteria, TimeStep):
-        assert NrTS > 0 and 0 < EndCriteria < 1 and TimeStep > 0
+    def __init__(self, NrTS, EndCriteria):
+        assert NrTS > 0 and 0 < EndCriteria < 1
         self.active = []
     def SetGaussExcite(self, f0, fc): assert f0 == 0 and fc > 0
-    def SetBoundaryCond(self, bc): assert len(bc) == 6
+    def SetBoundaryCond(self, bc): assert bc == ["PML_4"]*6
     def SetCSX(self, csx): self.csx = csx
     def AddLumpedPort(self, i, r, start, stop, direction, excite, priority):
         assert r == 50 and start[2] > stop[2] and direction == "z"
         if excite: self.active.append(i-1)
         return Port(excite)
-    def Run(self, folder, numThreads, verbose):
-        assert self.active == [int(folder[-1])] and numThreads == model["threads"]
+    def SetEndCriteria(self, limit):
+        self.limit = limit
+    def Write2XML(self, filename):
+        assert self.active == [int(Path(filename).parent.name.split("-")[1])]
         if mode == "crash": raise RuntimeError("field error")
-        print("Excitation signal length is: 800 timesteps ( 1e-9 s )")
-        print("Timestep: 200 || Energy: ~0.1 (-10dB)")
-        print("Timestep: 900 || Energy: ~1.0 (0dB)")
-        print("Timestep: 950 || Energy: ~0.2 (-7dB)")
-        print("Timestep: 990 || Energy: ~", 0.3 if mode == "rise" else 1e-7)
+        final = Path(filename).stem == "final"
+        # The mock executable is Python. Give it a program that checks the
+        # command line and emits a solver log with no progress messages.
+        log = [
+            " | openEMS 64bit -- version test",
+            "openEMS - fixed number of threads: " + str(model["threads"]),
+            "FDTD simulation size: " + "x".join(str(len(g)) for g in model["lines_nm"])
+            + " --> " + str(math.prod(map(len, model["lines_nm"]))) + " FDTD cells",
+            "FDTD timestep is: 1.23e-13 s",
+            "Excitation signal length is: 800 timesteps ( 1e-9 s )",
+            "Exact-endcriteria: evaluating the end criteria every 50 timestep(s)",
+        ]
+        step = 990 if final else 900
+        decay = (10 if mode == "rise" else 95) if final else 25
+        if mode != "truncated":
+            log.append(f"RunFDTD: end-criteria of -{-10*math.log10(self.limit)}dB reached after "
+                       f"{step} timesteps (-{decay}dB)")
+        flags = ["--numThreads=" + str(model["threads"]), "--exact-endcriteria"]
+        Path(filename).write_text("import sys\\nassert sys.argv[1:] == " + repr(flags)
+                                  + "\\nprint(" + repr("\\n".join(log)) + ")\\n")
+        return True
 """
 
 
@@ -146,7 +164,8 @@ class Adapter(unittest.TestCase):
         self.out = self.root / str(self.count)
         self.input.write_text(json.dumps(cut), encoding="utf-8")
         env = {} if live else dict(PYTHONPATH=str(self.modules), TEST_EM=mode)
-        with mock.patch.dict(os.environ, env), redirect_stdout(io.StringIO()) as output:
+        binary = nullcontext() if live else mock.patch.object(em.shutil, "which", return_value=sys.executable)
+        with binary, mock.patch.dict(os.environ, env), redirect_stdout(io.StringIO()) as output:
             rc = em.main([str(self.input), str(self.out), "--em-solver", "openems", *flags])
         report = json.loads(output.getvalue())
         self.assertEqual(report, json.loads((self.out / "run.json").read_bytes()))
@@ -164,6 +183,15 @@ class Adapter(unittest.TestCase):
             level = result[name]
             self.assertLessEqual(level["end_energy_fraction"], result["max_end_energy_fraction"])
             self.assertLessEqual(level["max_sigma_upper"], 1.01)
+            self.assertLessEqual(level["max_reciprocity_error"], .01)
+            self.assertGreater(level["dt_s"], 0)
+            self.assertEqual(level["threads"], result["threads"])
+            self.assertEqual(level["elements"], math.prod(level["cells_xyz"]))
+            self.assertEqual(level["estimated_bytes"], 256*level["elements"])
+            for start, end in level["energy_endpoints"]:
+                self.assertGreaterEqual(start["step"], start["pulse_steps"])
+                self.assertGreater(end["step"], start["step"])
+                self.assertGreater(end["decay_db"] - start["decay_db"], 50)
             folder = self.out / name
             touch = (folder / "ports.s2p").read_text().splitlines()
             self.assertEqual(touch[0], "# Hz S RI R 50")
@@ -190,7 +218,7 @@ class Adapter(unittest.TestCase):
             self.check_line(result, pad)
             self.assertEqual(result["solver_version"], "openEMS test")
             self.assertEqual(result["license"], "GPL-3.0")
-            self.assertEqual(result["coarse"]["energy"], [[1, .2, 1e-7]]*2)
+            self.assertAlmostEqual(result["coarse"]["end_energy_fraction"], 1e-7, places=12)
             self.assertEqual(result["threads"], 2)
             self.assertEqual(result["relative_delta"], 0)
             if pad:
@@ -206,6 +234,13 @@ class Adapter(unittest.TestCase):
             self.skipTest(line["diagnostics"][0])
         self.check_line(line, False)
         self.check_line(self.invoke(fixture(True), "--tdr", live=True), True)
+
+    def test_missing_executable(self):
+        with mock.patch.dict(os.environ, {"PATH": ""}), \
+                mock.patch.object(em.subprocess, "run", side_effect=AssertionError):
+            result = self.invoke(fixture(), live=True)
+        self.assertEqual(result["verdict"], "unavailable")
+        self.assertIn("PATH", result["diagnostics"][0])
 
     def test_unavailable(self):
         result = self.invoke(fixture(), "--python", str(self.root / "missing"))
@@ -240,8 +275,9 @@ class Adapter(unittest.TestCase):
             model = json.loads((self.out/stage/"model.json").read_bytes())
             self.assertEqual(min(p[0] for p in model["shapes"][0]["points"]), 0)
             self.assertIn(5_170_000, model["lines_nm"][0])
+            self.assertEqual(first[stage]["cells_xyz"], list(map(len, model["lines_nm"])))
             self.assertEqual(first[stage]["elements"], math.prod(first[stage]["cells_xyz"]))
-            self.assertGreater(first[stage]["dt_s"], 0)
+            self.assertGreater(first[stage]["estimated_dt_s"], 0)
             for axis in model["lines_nm"]:
                 widths = [b-a for a, b in zip(axis, axis[1:])]
                 self.assertGreater(min(widths), 0)
@@ -269,14 +305,26 @@ class Adapter(unittest.TestCase):
         self.assertIn("fine:", result["diagnostics"][0])
         self.assertIn("cap", result["diagnostics"][0])
 
+    def test_boundary_cells_count_against_both_caps(self):
+        prepared = self.invoke(fixture(), "--prepare")
+        size = prepared["fine"]["elements"]
+        with mock.patch.object(em.subprocess, "run", side_effect=AssertionError):
+            for flag, limit in (("--max-cells", size-1), ("--max-mib", (size-1)//4096)):
+                result = self.invoke(fixture(), flag, str(limit))
+                self.assertEqual(result["verdict"], "unresolved")
+                self.assertRegex(result["diagnostics"][0], "fine: .*cap")
+        self.assertEqual(self.invoke(fixture(), "--prepare", "--max-cells", str(size))["verdict"],
+                         "prepared")
+
     def test_solver_failures(self):
         for mode, message in (("active", "passivity"), ("rise", "energy rose"),
-                              ("drift", "relative delta"), ("crash", "field error")):
+                              ("drift", "relative delta"), ("crash", "field error"),
+                              ("truncated", "missing fixed-step energy")):
             result = self.invoke(fixture(), mode=mode)
             self.assertEqual(result["verdict"], "unresolved")
             self.assertIn(message, result["diagnostics"][0])
             if mode == "rise":
-                self.assertFalse((self.out/"fine/drive-0.log").exists())
+                self.assertFalse((self.out/"fine/drive-0").exists())
 
     def test_reject_inconsistent_child_results(self):
         original = json.loads
@@ -345,13 +393,31 @@ class Adapter(unittest.TestCase):
         cut["schema_version"] = 2
         self.assertIn("cutout v1", self.invoke(cut)["diagnostics"][0])
 
+    def test_solver_metadata_and_pulse_end(self):
+        log = """ | openEMS 64bit -- version test
+openEMS - fixed number of threads: 2
+FDTD simulation size: 8x9x10 --> 720 FDTD cells
+FDTD timestep is: 1e-13 s
+Excitation signal length is: 800 timesteps
+Exact-endcriteria: evaluating the end criteria every 50 timestep(s)
+RunFDTD: end-criteria of -3.9794dB reached after 900 timesteps (-7.33294dB)"""
+        level = dict(cells_xyz=[8, 9, 10], elements=720)
+        reading = em.endpoint(log, level, 2)
+        self.assertEqual(reading, dict(pulse_steps=800, step=900, decay_db=7.33))
+        self.assertEqual(level["dt_s"], 1e-13)
+        for old, new, error in (("8x9", "9x8", "grid"), ("720", "721", "grid"),
+                                ("1e-13", "0", "timestep"), ("1e-13", "2e-13", "timestep"),
+                                ("threads: 2", "threads: 1", "thread count"),
+                                ("version test", "version other", "binary version"),
+                                ("900", "700", "pulse end"), ("Exact-endcriteria", "", "fixed-step")):
+            with self.assertRaisesRegex(ValueError, error):
+                em.endpoint(log.replace(old, new), level, 2)
+
     def test_energy_evidence(self):
-        prefix = "Excitation signal length is: 5 timesteps\n"
-        for log in ("", prefix, prefix+"Timestep: 5 Energy: ~0\nTimestep: 6 Energy: ~0",
-                    prefix+"Timestep: 7 Energy: ~1\nTimestep: 6 Energy: ~0",
-                    prefix+"Timestep: 5 Energy: ~1\nTimestep: 6 Energy: ~0.1"):
+        reference = dict(pulse_steps=5, step=6, decay_db=20)
+        for change in (dict(step=6), dict(pulse_steps=4), dict(decay_db=22), dict(decay_db=1e9)):
             with self.assertRaises(ValueError):
-                em.energy(log, 1e-5)
+                em.energy([reference, {**reference, "step": 9, "decay_db": 80, **change}], 1e-5)
 
     def test_singular_matched_input_despite_invertible_impedance_matrix(self):
         job = dict(ports=["a", "b"], frequencies_hz=[1., 2.], cutout_sha256="abc")

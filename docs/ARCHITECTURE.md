@@ -850,38 +850,55 @@ The live test needs both executables. Only that test can confirm the two line ex
 
 Run `python tools/em3d_openems.py cutout.json run --em-solver openems --tdr` with a new or
 empty output folder. Use `--prepare` to write the models and scripts without a solver.
-Use `--python` to select a local interpreter with NumPy, CSXCAD and openEMS.
-Only the child process loads the GPL-3.0 solver. The adapter does not download files.
-The router and the plugin do not start it.
+Put the openEMS 0.37 executable on `PATH`. Use `--python` to select an interpreter
+with NumPy, CSXCAD and the openEMS bindings. The Python child writes the XML input
+and reads the port probes. The adapter runs the GPL-3.0 executable in a separate
+process. It does not download files. The router and the plugin do not start a solve.
 
 The adapter keeps the cutout bytes, in nanometers with Y and depth increasing down.
 It clips tracks, pads and zone fills to the box. It uses eight chords per quadrant for
-round edges, perfect conductors, and dielectric conductivity at half the pulse bandwidth.
-It models circular holes and plated barrels. It refuses track arcs, slots, offset pads
-and holes or vias that cross the box. Each 50 ohm lumped port needs two solid,
-axis-aligned pads with centers on one Cartesian axis. All six air faces use Mur boundaries.
+round edges, perfect conductors, and dielectric conductivity at half the requested
+bandwidth. It models circular holes and plated barrels. It refuses track arcs, slots,
+offset pads and holes or vias that cross the box. Each 50 ohm lumped port needs two
+solid, axis-aligned pads with centers on one Cartesian axis.
 
-The coarse and fine folders each contain `model.json` and `solve.py`. The fine grid halves
-the maximum pitch. Grid lines follow material interfaces and copper edges. Adjacent
-cell widths differ by at most a factor of two, within rounding error. The time step
-is 95% of the vacuum Courant limit. Both grids must fit `--max-cells` and `--max-mib`
-before the first solve. The memory estimate uses 256 bytes per cell. It does not limit
-the resident memory of the process.
+The coarse and fine folders each contain `model.json` and `solve.py`. The fine grid
+halves the maximum pitch (800000 nm to 400000 nm by default). Grid lines follow
+material interfaces and copper edges. Extra lines resolve the field inside and
+outside each launch pad. The outer four cells on each face form a perfectly matched
+layer (PML) in the air gap. Adjacent cell widths differ by at most a factor of two,
+within rounding error. Both grids must fit `--max-cells` and `--max-mib` before
+the first solve. The estimate uses 256 bytes per field site, including boundary
+sites. It does not limit resident memory. The adapter checks the grid dimensions
+against the solver log. It records the solver time step as `dt_s`. The vacuum
+Courant estimate at 95 percent is for planning only.
 
-Each drive writes a solver log and a column of S. The adapter applies the item 559
-checks in Python. It needs at least two total energy readings after each pulse.
-It checks the first positive frequency for negative driving-point resistance.
-The refinement metric is the peak magnitude of input impedance at the first port
-with matched loads. The version 1 `kr.em3d.openems` report in `run.json` gives the
-limits and verdict. Missing bindings give `unavailable`. A failed check, missing energy
-data or a solver error gives `unresolved`. Use results only if the verdict is `pass`.
+Each drive uses a Gaussian pulse with a cutoff at 2.5 times the requested bandwidth.
+The shorter pulse ends before the reference measurement on the test lines.
+Each `drive-N` folder holds two XML files, logs and separate probe files.
+The solver saves the excitation in `et` and `ht`. The adapter uses
+`--exact-endcriteria` to check total field energy at fixed intervals.
+It runs the same drive to two stopping points. It asks for 40 percent of peak
+energy first and 0.06 times the end-energy limit second. Both measurements must
+follow the pulse. The ratio of the two measured energies must meet `--end-energy`,
+with 0.01 dB allowed for rounding in the conservative direction. Only the final
+run supplies the column of S. This avoids dependence on progress messages that
+the solver prints at intervals of four seconds.
+
+The adapter applies the item 559 checks in Python. It tests passivity and
+reciprocity at each frequency and checks the first positive frequency for negative
+driving-point resistance. The refinement metric is the peak magnitude of input
+impedance at the first port with matched loads. The version 1 `kr.em3d.openems`
+report in `run.json` gives the limits and verdict. A missing executable or missing
+bindings give `unavailable`. A failed check, missing energy data or a solver error
+gives `unresolved`. Use results only if the verdict is `pass`.
 
 Each mesh gives Touchstone 1.0 `ports.sNp` in Hz and real and imaginary pairs.
 Version 1 `rl.json` gives the real and imaginary parts of the Z matrix, equivalent
 L as Im(Z)/(2πf), and return loss in dB (null for zero reflection).
 With `--tdr`, version 1 `tdr.json` gives time in seconds and impedance in ohms per port.
 It integrates the inverse Fourier transform of the reflection coefficient and uses
-the real part of the first bin at DC. The result has the bandwidth of the pulse.
+the real part of the first bin at DC. The result has the requested bandwidth.
 `tests/python/test_em3d_openems.py` checks a line and a pad discontinuity with test
 bindings and runs the same fixtures with local bindings when available.
 
