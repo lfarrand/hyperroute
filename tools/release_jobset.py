@@ -267,8 +267,7 @@ def normalize(path):
     return text.encode()
 
 
-def certify(router, folder, board, pins):
-    """Use only this run's plots. The pinned oracle supplies no file names."""
+def _cert_manifest(folder, board):
     layers, _, _ = freshness._settings(board)
     plots = freshness._read(folder, freshness._through(layers))
     require(not plots.errors and not plots.unknown, "invalid plots")
@@ -284,11 +283,17 @@ def certify(router, folder, board, pins):
             copy = folder / (name + ".cert")
             copy.write_bytes((folder / name).read_bytes().replace(b"\nFMAT,2\n", b"\n"))
             lines.append(plating.lower() + " " + copy.name)
+    return lines
+
+
+def certify(router, folder, board, pins):
+    """Use only this run's plots. The pinned oracle supplies no file names."""
+    lines = _cert_manifest(folder, board)
     oracle = pins.decode().splitlines()
     require(all(line.startswith(("pin ", "tie ")) for line in oracle), "expected only pin or tie rows")
     (folder / "pins.txt").write_bytes(("\n".join(lines + oracle) + "\n").encode())
     result = decode(command(folder, router, "--certify-gerber-netlist", "pins.txt"))
-    require(verify_gerber_netlist.verify(result) == "certified", "netlist failed")
+    require(verify_gerber_netlist.verify(result, folder / "pins.txt") == "certified", "netlist failed")
     return encode(result)
 
 
@@ -440,7 +445,7 @@ def bundle(spec, jobs, outputs, versions):
     return {MANIFEST: manifest, name: payload, SUMS: sums}
 
 
-def verify(folder, spec, jobs, trusted=None):
+def verify(folder, spec, jobs, trusted=None, board=None):
     """Read the exact inventory without extracting files or starting a tool."""
     name = jobs[-1]["output"]
     require(folder.is_dir() and not folder.is_symlink(), "missing or linked release")
@@ -459,7 +464,7 @@ def verify(folder, spec, jobs, trusted=None):
             and versions["runner"] == 1 and isinstance(versions["hyperroute"], str)
             and versions["hyperroute"], "stale tools")
     payload = (folder / name).read_bytes()
-    outputs, parts = {}, {}
+    outputs, plots, parts = {}, {}, {}
     with zipfile.ZipFile(io.BytesIO(payload)) as z:
         members = set(z.namelist())
         require(len(members) == len(z.infolist()), "duplicate archive member")
@@ -493,10 +498,22 @@ def verify(folder, spec, jobs, trusted=None):
             elif kind == "verify":
                 require(decode(files["freshness.json"])["status"] == "fresh", f"{key}: obsolete plots")
             elif kind == "netlist_cert":
-                require(verify_gerber_netlist.verify(decode(files["certificate.json"])) == "certified",
-                        f"{key}: invalid certificate")
+                cert = decode(files["certificate.json"])
+                with tempfile.TemporaryDirectory(prefix="kr-cert-") as temp:
+                    work = Path(temp)
+                    for plot_name, plot_raw in plots.items():
+                        (work / plot_name).write_bytes(plot_raw)
+                    manifest = None
+                    if board is not None and plots:
+                        manifest = work / "pins.txt"
+                        manifest.write_bytes(("\n".join(_cert_manifest(work, board)) + "\n").encode())
+                    require(verify_gerber_netlist.verify(cert, manifest) == "certified",
+                            f"{key}: invalid certificate")
             else:
                 check_export(kind, files)
+                if kind in PLOTS:
+                    require(not (files.keys() & plots.keys()), f"{key}: duplicate plot")
+                    plots.update(files)
             outputs[key] = files
     # Rebuild the canonical bytes to check entry order, duplicate names, metadata and trailing data.
     for artifact, content in bundle(spec, jobs, outputs, versions).items():
@@ -514,11 +531,12 @@ def release(file, output, *, verify_only=False, allow_external=False, trusted=No
     check_resources(data)
     root = Path(output).resolve()
     folder = root / spec["release_id"]
+    board = file.parent / (spec["project"] + ".kicad_pcb")
     if verify_only:
-        return verify(folder, spec, jobs, trusted)
+        return verify(folder, spec, jobs, trusted, board=board)
     root.mkdir(parents=True, exist_ok=True)
     if folder.exists() or folder.is_symlink():
-        verify(folder, spec, jobs, trusted)
+        verify(folder, spec, jobs, trusted, board=board)
     with tempfile.TemporaryDirectory(dir=root, prefix=".jobset-") as temp:
         work = Path(temp)
         outputs, versions = execute(spec, jobs, data, work, cli, router)
@@ -527,10 +545,10 @@ def release(file, output, *, verify_only=False, allow_external=False, trusted=No
         try:
             for name, content in bundle(spec, jobs, outputs, versions).items():
                 (stage / name).write_bytes(content)
-            sha = verify(stage, spec, jobs, trusted)
+            sha = verify(stage, spec, jobs, trusted, board=board)
             require(file.read_bytes() == raw and read_inputs(file.parent, spec) == data, "obsolete inputs")
             if folder.exists():
-                require(verify(folder, spec, jobs) == sha, "conflicting contents for approved release ID")
+                require(verify(folder, spec, jobs, board=board) == sha, "conflicting contents for approved release ID")
             else:
                 stage.rename(folder)
             return sha
