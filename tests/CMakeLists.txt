@@ -274,6 +274,7 @@ add_executable(kr_tests
   test_native_checkpoint.cpp
   test_conflict_replay.cpp
   test_ai_route_trace.cpp
+  test_ai_repair_ranker.cpp
   test_wave_replay.cpp
   test_thermal_placement.cpp
   test_place_route_loop.cpp
@@ -392,6 +393,7 @@ if(MSVC)
   target_compile_options(kr_tests PRIVATE /bigobj)
   set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
   set_source_files_properties(test_idx_exchange.cpp PROPERTIES COMPILE_OPTIONS /W4)
+  set_source_files_properties(test_ai_repair_ranker.cpp PROPERTIES COMPILE_OPTIONS /W4)
   if(KR_WERROR)
     target_compile_options(kr_tests PRIVATE /WX)
   endif()
