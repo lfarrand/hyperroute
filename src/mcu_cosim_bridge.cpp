@@ -21,6 +21,17 @@
 #endif
 #include <windows.h>
 #include <userenv.h>
+#else
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <fcntl.h>
+#include <poll.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 namespace kr::mcu_cosim {
@@ -394,7 +405,220 @@ PinResult verify_pins(const Board& board, const Firmware& firmware, const Trace&
     return result;
 }
 
+namespace {
+std::string encode_step(const Step& step) {
+    std::ostringstream line;
+    line.imbue(std::locale::classic());
+    const auto& r = step.registers;
+    line << step.step_index << ' ' << step.virtual_time_us << ' ' << r.gpio << ' '
+         << r.adc << ' ' << r.pwm << ' ' << r.dac << '\n';
+    return line.str();
+}
+
+std::optional<Reply> parse_reply(const std::string& response) {
+    const auto last = response.find_last_of(" \t");
+    if (last == response.npos || response.find_first_not_of("0123456789 \t") < last)
+        return std::nullopt;
+    std::istringstream fields(response);
+    fields.imbue(std::locale::classic());
+    Reply reply;
+    auto& s = reply.output;
+    auto& out = s.registers;
+    std::string extra;
+    if (!(fields >> s.step_index >> s.virtual_time_us >> out.gpio >> out.adc >> out.pwm >>
+          out.dac >> reply.latched >> reply.unmodeled_peripheral) || fields >> extra)
+        return std::nullopt;
+#ifndef _WIN32
+    // Formatted extraction accepts "1-" as a bool and a string. Require
+    // the whole final token to be the peripheral on the POSIX wire.
+    if (reply.unmodeled_peripheral.size() != response.size() - last - 1) return std::nullopt;
+#endif
+    if (reply.unmodeled_peripheral == "-") reply.unmodeled_peripheral.clear();
+    return reply;
+}
+
+#ifndef _WIN32
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+constexpr auto exchange_timeout = 2s;
+
+struct Pipe {
+    int reader = -1, writer = -1;
+    Pipe() = default;
+    Pipe(const Pipe&) = delete;
+    Pipe& operator=(const Pipe&) = delete;
+    ~Pipe() { reset(); }
+
+    void reset() {
+        close_writer();
+        if (reader >= 0) close(std::exchange(reader, -1));
+    }
+
+    void close_writer() {
+        if (writer >= 0) close(std::exchange(writer, -1));
+    }
+
+    bool open(bool write_to_child) {
+        int ends[2];
+#ifdef __linux__
+        if (pipe2(ends, O_CLOEXEC) != 0) return false;
+#else
+        if (pipe(ends) != 0) return false;
+#endif
+        reader = ends[0];
+        writer = ends[1];
+#ifndef __linux__
+        if (fcntl(reader, F_SETFD, FD_CLOEXEC) < 0 || fcntl(writer, F_SETFD, FD_CLOEXEC) < 0)
+            return false;
+#endif
+        const int host = write_to_child ? writer : reader;
+        return fcntl(host, F_SETFL, O_NONBLOCK) == 0;
+    }
+};
+
+// Retry interrupted or short transfers against the same deadline, including
+// when a peer keeps a partial line alive by sending one byte at a time.
+bool ready(int fd, short events, Clock::time_point deadline, std::stop_token cancel) {
+    pollfd descriptor{fd, events, 0};
+    while (!cancel.stop_requested() && Clock::now() < deadline) {
+        const int rc = poll(&descriptor, 1, 10);
+        if (rc > 0) return Clock::now() < deadline && (descriptor.revents & (events | POLLHUP)) != 0;
+        if (rc < 0 && errno != EINTR) return false;
+    }
+    return false;
+}
+
+class Adapter {
+    // Keep the request reader open in the parent too. Even if the adapter
+    // exits between poll and write, the host cannot receive SIGPIPE. Closing
+    // the writer still delivers EOF, and the response pipe detects exit.
+    Pipe request, response;
+    pid_t pid = -1;
+
+    std::optional<Reply> transfer(std::string_view message, std::stop_token cancel) {
+        const auto deadline = Clock::now() + exchange_timeout;
+        while (!message.empty()) {
+            if (!ready(request.writer, POLLOUT, deadline, cancel)) return std::nullopt;
+            const auto n = write(request.writer, message.data(), message.size());
+            if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+            if (n <= 0) return std::nullopt;
+            message.remove_prefix(static_cast<std::size_t>(n));
+        }
+        char buffer[256];
+        std::size_t used = 0;
+        while (used < sizeof(buffer) && ready(response.reader, POLLIN, deadline, cancel)) {
+            const auto n = read(response.reader, buffer + used, sizeof(buffer) - used);
+            if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+            if (n <= 0) return std::nullopt;
+            used += static_cast<std::size_t>(n);
+            const std::string_view line(buffer, used);
+            const auto end = line.find('\n');
+            if (end == line.npos) continue;
+            if (end + 1 != used || line.find_first_of("\r\0", 0, 2) != line.npos)
+                return std::nullopt;
+            return parse_reply(std::string(line.substr(0, end)));
+        }
+        return std::nullopt;
+    }
+
+public:
+    ~Adapter() { stop(); }
+
+    void stop() {
+        if (pid <= 0) return;
+        // The child may not have reached setpgid yet on immediate cancellation.
+        if (kill(-pid, SIGKILL) != 0) kill(pid, SIGKILL);
+        while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+        pid = -1;
+        request.reset();
+        response.reset();
+    }
+
+    bool start(const std::filesystem::path& path) {
+        std::error_code error;
+        if (!path.is_absolute() || path.native().find('\0') != std::string::npos ||
+            !std::filesystem::is_regular_file(path, error) || access(path.c_str(), X_OK) != 0)
+            return false;
+        const long limit = sysconf(_SC_OPEN_MAX);
+        if (limit <= 0 || limit > std::numeric_limits<int>::max() ||
+            !request.open(true) || !response.open(false)) return false;
+        auto program = path.string();
+        char* argv[] = {program.data(), nullptr};
+        char locale[] = "LC_ALL=C", search[] = "PATH=/usr/bin:/bin";
+        char* env[] = {locale, search, nullptr};
+        pid = fork();
+        if (pid == 0) {
+            // Only async-signal-safe operations until exec. If stdin was
+            // already closed, dup2(0, 0) alone would leave CLOEXEC set.
+            if (setpgid(0, 0) != 0 || dup2(request.reader, STDIN_FILENO) < 0 ||
+                fcntl(STDIN_FILENO, F_SETFD, 0) < 0 ||
+                dup2(response.writer, STDOUT_FILENO) < 0 ||
+                dup2(response.writer, STDERR_FILENO) < 0) _exit(126);
+#ifdef SYS_close_range
+            if (syscall(SYS_close_range, 3U, ~0U, 0U) != 0)
+#endif
+            {
+                for (int fd = 3; fd < limit; ++fd) close(fd);
+            }
+            execve(argv[0], argv, env);
+            _exit(127);
+        }
+        response.close_writer();
+        return pid > 0;
+    }
+
+    std::optional<Reply> exchange(const Step& step, std::stop_token cancel) {
+        if (pid <= 0) return std::nullopt;
+        auto reply = transfer(encode_step(step), cancel);
+        if (!reply || cancel.stop_requested()) {
+            stop();
+            return std::nullopt;
+        }
+        return reply;
+    }
+
+    // The last reply alone cannot establish success. Require a clean EOF
+    // and exit code, keeping the leader waitable until group cleanup.
+    bool finish(std::stop_token cancel) {
+        request.close_writer();
+        const auto deadline = Clock::now() + exchange_timeout;
+        while (ready(response.reader, POLLIN, deadline, cancel)) {
+            char extra;
+            const auto n = read(response.reader, &extra, 1);
+            if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+            if (n != 0) return false;
+            while (!cancel.stop_requested() && Clock::now() < deadline) {
+                siginfo_t info{};
+                if (waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) < 0) {
+                    if (errno == EINTR) continue;
+                    return false;
+                }
+                if (info.si_pid == pid) return info.si_code == CLD_EXITED && info.si_status == 0;
+                poll(nullptr, 0, 1);
+            }
+            break;
+        }
+        return false;
+    }
+};
+
+struct PosixEmulator {
+    std::shared_ptr<Adapter> process;
+    std::stop_token cancel;
+    std::optional<Reply> operator()(const Step& step) const { return process->exchange(step, cancel); }
+};
+
+struct SessionEnd {
+    const PosixEmulator* adapter;
+    ~SessionEnd() { if (adapter) adapter->process->stop(); }
+};
+#endif
+}  // namespace
+
 Simulation simulate(const Scenario& scenario, const Plant& plant, const Emulator& emulator) {
+#ifndef _WIN32
+    const SessionEnd session{emulator.target<PosixEmulator>()};
+#endif
     Simulation result;
     result.identity = scenario.identity;
     result.max_trip_time_us = scenario.max_trip_time_us;
@@ -428,6 +652,10 @@ Simulation simulate(const Scenario& scenario, const Plant& plant, const Emulator
         if (result.trip_time_us && *result.trip_time_us > scenario.max_trip_time_us)
             return stop(Status::Fail, "late trip");
     }
+#ifndef _WIN32
+    if (session.adapter && !session.adapter->process->finish(session.adapter->cancel))
+        return stop(Status::Unavailable, "emulator did not exit cleanly");
+#endif
     if (!result.trip_time_us) return stop(Status::Unassessed, "stimulus ended before deadline");
     result.status = Status::Pass;
     return result;
@@ -531,12 +759,7 @@ public:
     std::optional<Reply> exchange(const Step& step, std::stop_token cancel) {
         std::stop_callback interrupt(cancel, [this] { TerminateProcess(process.value, 1); });
         if (cancel.stop_requested()) return std::nullopt;
-        std::ostringstream line;
-        line.imbue(std::locale::classic());
-        const auto& r = step.registers;
-        line << step.step_index << ' ' << step.virtual_time_us << ' ' << r.gpio << ' '
-             << r.adc << ' ' << r.pwm << ' ' << r.dac << '\n';
-        const std::string message = line.str();
+        const std::string message = encode_step(step);
         DWORD size = 0;
         if (!WriteFile(input.value, message.data(), static_cast<DWORD>(message.size()), &size, nullptr) ||
             size != message.size()) return std::nullopt;
@@ -548,20 +771,7 @@ public:
             if (ch == '\n') break;
             response += ch;
         }
-        const auto last = response.find_last_of(" \t");
-        if (last == response.npos || response.find_first_not_of("0123456789 \t") < last)
-            return std::nullopt;
-        std::istringstream fields(response);
-        fields.imbue(std::locale::classic());
-        Reply reply;
-        auto& s = reply.output;
-        auto& out = s.registers;
-        std::string extra;
-        if (!(fields >> s.step_index >> s.virtual_time_us >> out.gpio >> out.adc >> out.pwm >>
-              out.dac >> reply.latched >> reply.unmodeled_peripheral) || fields >> extra)
-            return std::nullopt;
-        if (reply.unmodeled_peripheral == "-") reply.unmodeled_peripheral.clear();
-        return reply;
+        return parse_reply(response);
     }
 };
 }  // namespace
@@ -569,14 +779,13 @@ public:
 
 Emulator isolated_emulator(const std::filesystem::path& adapter, std::stop_token cancel) {
     if (cancel.stop_requested()) return {};
-#ifdef _WIN32
     auto process = std::make_shared<Adapter>();
-    if (process->start(adapter))
-        return [process, cancel](const Step& step) { return process->exchange(step, cancel); };
+    if (!process->start(adapter)) return {};
+#ifdef _WIN32
+    return [process, cancel](const Step& step) { return process->exchange(step, cancel); };
 #else
-    (void)adapter;
+    return PosixEmulator{process, cancel};
 #endif
-    return {};
 }
 
 Status Scorecard::overall() const {
