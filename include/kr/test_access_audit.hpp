@@ -13,6 +13,16 @@
 
 namespace kr {
 
+struct ProbeFace {
+    std::string type;
+    double tip_radius_um = 0;
+    double slope = 0;  // Radial increase per unit of height.
+    double shaft_radius_um = 0;
+    double grid_um = 0;  // Zero permits any position.
+    Vec2 origin_um{};
+    std::vector<Box> keepouts_um;
+};
+
 struct TestFixtureProfile {
     std::string name;
     std::string source;
@@ -23,6 +33,7 @@ struct TestFixtureProfile {
     // Key 0 gives the base rule. Each higher key applies strictly above that height.
     std::map<double, double> body_clearance_um;
     std::string side;  // F.Cu, B.Cu or Both
+    std::map<std::string, ProbeFace> probes{};  // One per enabled side for a 3D fixture.
 };
 
 TestFixtureProfile default_test_fixture_profile();
@@ -51,6 +62,7 @@ struct NetTestAccess {
     std::vector<ProbeTarget> targets;  // Selected together across the whole fixture.
     std::vector<ProbeTarget> unknown_mask;  // Unverified faces never count.
     std::vector<ProbeTarget> pitch_conflicts;
+    std::vector<ProbeTarget> off_grid, in_keepout, shadowed;
 };
 
 struct TestAccessReport {

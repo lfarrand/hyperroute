@@ -279,6 +279,91 @@ Another selection can give access to more nets.
 The result measures physical access only. It gives no fault coverage and does not
 change the board or its verdict.
 
+## Check assembly fault coverage
+
+Use the default fitted assembly of a KiCad board. Put the JSON plan and the BSDL files
+in one local directory. Run either command. The first writes JSON to standard output.
+The second includes the same data in the board audit. Neither command changes the board
+or its verdict.
+
+```bash
+build/hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json
+build/hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json --audit-json audit.json --report-html audit.html
+```
+
+This synthetic plan has two required faults. The open has a planned scan check and a
+recorded ICT result. The optical check has no result.
+
+```json
+{
+  "revision": "A",
+  "bsdl": {"U1": "logic.bsdl", "U2": "receiver.bsdl"},
+  "fixtures": {
+    "ict": {
+      "name": "Front fixture", "source": "Example limits", "date": "2026-12-29",
+      "side": "F.Cu", "min_diameter_um": 900, "min_pitch_um": 2540,
+      "body_clearance_um": [[0, 500]],
+      "probes": {
+        "F.Cu": {"type": "spring", "tip_radius_um": 200, "slope": 0.2,
+                 "shaft_radius_um": 2000, "grid_um": [1270, 0, 0],
+                 "keepouts_um": [[8000, 0, 9000, 4000]]}
+      }
+    }
+  },
+  "do_not_probe": ["HV"],
+  "heights": {"parts_mm": {"ABC123": 6.1}},
+  "faults": [
+    {"ref": "U1", "net": "DATA", "fault": "open", "checks": [
+      {"method": "bsdl", "stimulus": "Drive U1.2 high",
+       "observation": "Capture U2.4", "limit": "Bit is 1"},
+      {"method": "ict", "stimulus": "Inject 1 mA", "observation": "Measure voltage",
+       "limit": "Below 5 mV", "result": {"revision": "A", "evidence_id": "run-42", "detected": true}}
+    ]},
+    {"ref": "D1", "net": "HV", "fault": "reversed", "checks": [
+      {"method": "aoi", "stimulus": "Illuminate D1", "observation": "Locate band",
+       "limit": "Band at pad 1"}
+    ]}
+  ]
+}
+```
+
+Supply `revision` and `faults`. Give each combination of fitted reference, connected net and
+fault once. Use `missing`, `reversed`, `open` or `short`. List all checks for that fault
+together. Use an empty array for a fault without a check. The report counts each fault
+once if any eligible check has a result with a nonempty evidence ID, the current
+revision and `detected` set to true. This records evidence that the check detected the
+fault. It does not say the assembly passed. Keep the original results when you change
+the plan revision. Old results remain visible and lose credit. The audit trusts the
+supplied records. It does not run a tester or authenticate the evidence.
+
+Only `ict` and `flying_probe` require a selected target on the net. Supply a separate
+profile for each method under `fixtures`. Use the seven fields from the physical
+access check and add a `probes` entry for each enabled side, `F.Cu` or `B.Cu`.
+Give the probe type and the three cone limits. At height Z in µm the probe radius
+is the smaller of `shaft_radius_um` and `tip_radius_um + slope × Z`. The cone
+must clear the body at its full height. Contact blocks the probe. An unknown height
+uses the shaft radius. Check each entry in `missing_body_outline` by hand. The audit
+cannot check a gap without a body outline or courtyard. The tip diameter must fit the land. Check drilled land fit
+separately. An optional square `grid_um` gives the pitch and the X and Y origin.
+Omit it for free movement. Each optional `keepouts_um` box gives the minimum X and Y,
+then the maximum X and Y in board coordinates. The audit expands each edge by the tip
+radius. See `shadowed`, `off_grid` and `in_keepout` for excluded targets.
+
+For `bsdl`, map references to local file names. The reader accepts one IEEE 1149.1
+entity, scalar BIT ports, BIT_VECTOR ports, a literal PIN_MAP or a PHYSICAL_PIN_MAP
+with a PIN_MAP_STRING constant, and BOUNDARY_REGISTER cells of types BC_1 to BC_10.
+Other cell types give no control or observation. Select the correct
+package for the fitted part. The report lists control and observation by reference,
+pad number and net. A scan check needs two distinct pins on that net, one to drive
+and one to sense. The reference under test must supply one of them. A missing file
+or assignment gives no scan credit. See `unknown_bsdl` for fitted U or IC references,
+assigned models and scan checks without files. The audit skips DNP components.
+
+Use `aoi`, `axi` or `functional` for optical, X-ray or functional checks.
+These checks keep their own results without probe or scan access.
+Read `uncovered_nets` for nets without assigned faults and nets with any required
+fault that still lacks evidence.
+
 ## Find an input pin without a connection
 
 An open input can float and change the function of the circuit. The board audit finds such a pin:

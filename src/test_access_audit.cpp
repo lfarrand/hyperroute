@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "height_plan.hpp"
+#include "test_fixture.hpp"
 #include "kr/placement_io.hpp"
 
 namespace kr {
@@ -31,9 +32,66 @@ void validate(const TestFixtureProfile& p) {
     for (const auto& [height, gap] : p.body_clearance_um)
         if (!std::isfinite(height) || height < 0 || !std::isfinite(gap) || gap < 0)
             throw std::invalid_argument("Use finite, nonnegative heights and clearances.");
+    if (p.probes.empty()) return;
+    for (const auto& [side, face] : p.probes) {
+        if ((side != "F.Cu" && side != "B.Cu") || (side != p.side && p.side != "Both") ||
+            face.type.empty() || !std::isfinite(face.tip_radius_um) || face.tip_radius_um <= 0 ||
+            !std::isfinite(face.shaft_radius_um) || face.shaft_radius_um < face.tip_radius_um ||
+            !std::isfinite(face.slope) || face.slope <= 0 || !std::isfinite(face.grid_um) || face.grid_um < 0 ||
+            !std::isfinite(face.origin_um.x) || !std::isfinite(face.origin_um.y))
+            throw std::invalid_argument("Check the probe side, type, cone radii, slope and grid.");
+        for (const auto& box : face.keepouts_um)
+            if (!std::isfinite(box.x0) || !std::isfinite(box.x1) || !std::isfinite(box.y0) ||
+                !std::isfinite(box.y1) || box.x0 >= box.x1 || box.y0 >= box.y1)
+                throw std::invalid_argument("Give each no-probe box in order from minimum to maximum.");
+    }
+    if (p.side == "Both" && p.probes.size() != 2)
+        throw std::invalid_argument("Give one probe for each enabled side.");
 }
 
-TestFixtureProfile read_profile(const detail::JsonValue& value) {
+ProbeFace read_face(const detail::JsonValue& value) {
+    using Kind = detail::JsonValue::Kind;
+    ProbeFace face;
+    const auto number = [](const auto& v) {
+        if (v.kind != Kind::Number) throw std::invalid_argument("Give a number for the probe limit.");
+        return v.num_val;
+    };
+    for (const auto& [key, field] : value.obj_val) {
+        if (key == "type") face.type = field.str_val;
+        else if (key == "tip_radius_um") face.tip_radius_um = number(field);
+        else if (key == "shaft_radius_um") face.shaft_radius_um = number(field);
+        else if (key == "slope") face.slope = number(field);
+        else if (key == "grid_um" && field.arr_val.size() == 3) {
+            face.grid_um = number(field.arr_val[0]);
+            if (face.grid_um <= 0) throw std::invalid_argument("Give a positive grid pitch.");
+            face.origin_um = {number(field.arr_val[1]), number(field.arr_val[2])};
+        } else if (key == "keepouts_um" && field.kind == Kind::Array) {
+            for (const auto& entry : field.arr_val) {
+                const auto& b = entry.arr_val;
+                if (b.size() != 4) throw std::invalid_argument("Give four coordinates for each no-probe box.");
+                face.keepouts_um.push_back({number(b[0]), number(b[1]), number(b[2]), number(b[3])});
+            }
+        } else throw std::invalid_argument("Check the probe field and type: " + key);
+    }
+    return face;
+}
+
+}  // namespace
+
+// The native reader resolves the attribute and property. As in the assembly
+// verification matrix, an explicit footprint flag takes precedence.
+bool detail::fitted_for_test(const KiCadPcb& pcb, const KiCadFootprint& fp) {
+    const auto flags = pcb.root.items.at(fp.top_level_index).find_all("dnp");
+    if (flags.empty()) return !fp.dnp;
+    const auto& flag = *flags.front();
+    if (flags.size() == 1 && flag.size() <= 2) {
+        if (flag.size() == 1 || flag.atom_at(1) == "yes" || flag.atom_at(1) == "true") return false;
+        if (flag.atom_at(1) == "no" || flag.atom_at(1) == "false") return true;
+    }
+    throw std::invalid_argument("Check the DNP flag on " + fp.reference);
+}
+
+TestFixtureProfile detail::read_fixture_profile(const JsonValue& value) {
     using Kind = detail::JsonValue::Kind;
     const auto& fields = value.obj_val;
     const auto field = [&](const char* name, Kind kind) -> const detail::JsonValue& {
@@ -55,10 +113,17 @@ TestFixtureProfile read_profile(const detail::JsonValue& value) {
             !p.body_clearance_um.emplace(pair[0].num_val, pair[1].num_val).second)
             throw std::invalid_argument("Give one [height_mm, clearance_um] pair for each height.");
     }
-    if (fields.size() != 7) throw std::invalid_argument("Unknown fixture field.");
+    if (fields.contains("probes")) {
+        const auto& probes = field("probes", Kind::Object).obj_val;
+        if (probes.empty()) throw std::invalid_argument("Give at least one probe.");
+        for (const auto& [side, face] : probes) p.probes.emplace(side, read_face(face));
+    }
+    if (fields.size() != (p.probes.empty() ? 7U : 8U)) throw std::invalid_argument("Unknown fixture field.");
     validate(p);
     return p;
 }
+
+namespace {
 
 bool test_pad(const KiCadFootprint& fp, const KiCadSExpr* node) {
     const auto* prop = node ? node->find("property") : nullptr;
@@ -73,6 +138,7 @@ struct Obstacle {
     const PlacementCourtyard& outline;
     bool front;
     double clearance;
+    double radius;
 };
 
 std::vector<Obstacle> obstacles(const KiCadPcb& pcb, const PlacementBoard& board,
@@ -84,7 +150,7 @@ std::vector<Obstacle> obstacles(const KiCadPcb& pcb, const PlacementBoard& board
     for (std::size_t i = 0; i < board.parts.size(); ++i) {
         const auto& part = board.parts[i];
         const auto& fp = pcb.footprints.at(i);
-        if (fp.dnp) continue;
+        if (!detail::fitted_for_test(pcb, fp)) continue;
         // A bare test pad can have a courtyard of its own. It has no part body.
         if (fp.pads.size() == 1 &&
             (fp.pads.front().pad_type == "smd" || fp.pads.front().pad_type == "connect") &&
@@ -102,7 +168,17 @@ std::vector<Obstacle> obstacles(const KiCadPcb& pcb, const PlacementBoard& board
             for (const auto& [above, gap] : limits)
                 if (*height > above) clearance = gap;
         }
-        result.push_back({outline, part.side == PlacementSide::Front, clearance});
+        const bool front = part.side == PlacementSide::Front;
+        double radius = 0;
+        const auto& probes = report.profile.probes;
+        if (const auto it = probes.find(front ? "F.Cu" : "B.Cu"); it != probes.end()) {
+            // The body is a vertical extrusion. The widest section that can touch it
+            // is at its top, or at the cylindrical shaft if the cone ends lower.
+            const auto& face = it->second;
+            radius = face.shaft_radius_um;
+            if (height) radius = std::min(radius, face.tip_radius_um + *height * 1000 * face.slope);
+        }
+        result.push_back({outline, front, clearance, radius});
     }
     return result;
 }
@@ -110,10 +186,10 @@ std::vector<Obstacle> obstacles(const KiCadPcb& pcb, const PlacementBoard& board
 bool blocked(const ProbeTarget& target, const std::vector<Obstacle>& bodies) {
     for (const auto& body : bodies) {
         if (body.front != (target.side == "F.Cu") ||
-            !body.outline.bbox_um.inflated(body.clearance).contains(target.position_um)) continue;
+            !body.outline.bbox_um.inflated(std::max(body.clearance, body.radius)).contains(target.position_um)) continue;
         for (const auto& shape : body.outline.shapes_world) {
             const double gap = dist_point_shape(target.position_um, shape);
-            if (gap == 0 || gap < body.clearance) return true;
+            if (gap <= body.radius || gap < body.clearance) return true;
         }
     }
     return false;
@@ -151,8 +227,27 @@ void collect(const KiCadPcb& pcb, const std::vector<Obstacle>& bodies, Candidate
         }
         // Positive mask expansion cannot increase the copper diameter.
         target.diameter_um += 2 * std::min(0.0, margin);
-        if (target.diameter_um >= report.profile.min_diameter_um && target.diameter_um > drill &&
-            !blocked(target, bodies)) choices[net].push_back(std::move(target));
+        if (!(target.diameter_um >= report.profile.min_diameter_um && target.diameter_um > drill)) return;
+        if (!report.profile.probes.empty()) {
+            const auto& face = report.profile.probes.at(target.side);
+            if (target.diameter_um < 2 * face.tip_radius_um) return;
+            const auto offset = target.position_um - face.origin_um;
+            const auto off = [&](double d) { return std::abs(std::remainder(d, face.grid_um)) > 1e-6; };
+            if (face.grid_um > 0 && (off(offset.x) || off(offset.y))) {
+                row.off_grid.push_back(std::move(target));
+                return;
+            }
+            for (const auto& box : face.keepouts_um) {
+                if (!box.inflated(face.tip_radius_um).contains(target.position_um)) continue;
+                row.in_keepout.push_back(std::move(target));
+                return;
+            }
+        }
+        if (blocked(target, bodies)) {
+            if (!report.profile.probes.empty()) row.shadowed.push_back(std::move(target));
+            return;
+        }
+        choices[net].push_back(std::move(target));
     };
     for (bool front : {true, false}) {
         const std::string side = front ? "F.Cu" : "B.Cu";
@@ -249,7 +344,7 @@ TestAccessOptions parse_test_access_options(std::string_view text) {
     TestAccessOptions options;
     for (const auto& [key, value] : root.obj_val) {
         if (key == "profile") {
-            options.profile = read_profile(value);
+            options.profile = detail::read_fixture_profile(value);
         } else if (key == "heights") {
             options.heights = detail::read_height_plan(value);
         } else if (key == "do_not_probe" && value.kind == Kind::Array) {

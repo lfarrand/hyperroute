@@ -162,6 +162,8 @@ add_library(kr_core STATIC
   src/assembly_placement_audit.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp
+  src/bsdl.cpp
+  src/dft_coverage.cpp
   src/test_point_inserter.cpp
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp

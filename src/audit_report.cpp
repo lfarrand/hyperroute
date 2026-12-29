@@ -2500,7 +2500,26 @@ std::string format_test_access_json(const TestAccessReport& report) {
       << ",\"min_pitch_um\":" << p.min_pitch_um << ",\"body_clearance_um\":[";
     for (const auto& [height, gap] : p.body_clearance_um)
         o << (height == 0 ? "" : ",") << '[' << height << ',' << gap << ']';
-    o << "]},\"nets\":{";
+    o << ']';
+    if (!p.probes.empty()) {
+        o << ",\"probes\":{";
+        for (const auto& [side, face] : p.probes) {
+            if (side != p.probes.begin()->first) o << ',';
+            o << json_escape(side) << ":{\"type\":" << json_escape(face.type)
+              << ",\"tip_radius_um\":" << face.tip_radius_um << ",\"slope\":" << face.slope
+              << ",\"shaft_radius_um\":" << face.shaft_radius_um;
+            if (face.grid_um > 0)
+                o << ",\"grid_um\":[" << face.grid_um << ',' << face.origin_um.x << ',' << face.origin_um.y << ']';
+            o << ",\"keepouts_um\":[";
+            for (const auto& box : face.keepouts_um) {
+                if (&box != &face.keepouts_um.front()) o << ',';
+                o << '[' << box.x0 << ',' << box.y0 << ',' << box.x1 << ',' << box.y1 << ']';
+            }
+            o << "]}";
+        }
+        o << '}';
+    }
+    o << "},\"nets\":{";
     std::size_t net_count = 0, selected = 0, excluded = 0;
     for (const auto& [name, row] : report.nets) {
         if (net_count++) o << ',';
@@ -2512,6 +2531,14 @@ std::string format_test_access_json(const TestAccessReport& report) {
         write_probes(o, row.pitch_conflicts);
         o << ",\"unknown_mask\":";
         write_probes(o, row.unknown_mask);
+        if (!p.probes.empty()) {
+            o << ",\"off_grid\":";
+            write_probes(o, row.off_grid);
+            o << ",\"in_keepout\":";
+            write_probes(o, row.in_keepout);
+            o << ",\"shadowed\":";
+            write_probes(o, row.shadowed);
+        }
         o << '}';
     }
     o << "},\"net_count\":" << net_count << ",\"nets_with_access\":" << report.nets_with_access()
@@ -2522,6 +2549,54 @@ std::string format_test_access_json(const TestAccessReport& report) {
     o << ",\"missing_body_outline\":";
     write_string_array_json(o, report.missing_body_outline);
     o << '}';
+    return o.str();
+}
+
+std::string format_dft_coverage_json(const DftCoverageReport& r) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << "{\"revision\":" << json_escape(r.revision)
+      << ",\"required\":" << r.faults.size() << ",\"covered\":" << r.covered << ",\"uncovered_nets\":";
+    write_string_array_json(o, r.uncovered_nets);
+    o << ",\"fixtures\":{";
+    for (const auto& [method, access] : r.fixtures) {
+        if (method != r.fixtures.begin()->first) o << ',';
+        o << json_escape(method) << ':' << format_test_access_json(access);
+    }
+    o << "},\"entities\":{";
+    for (const auto& [ref, entity] : r.entities) {
+        if (ref != r.entities.begin()->first) o << ',';
+        o << json_escape(ref) << ':' << json_escape(entity);
+    }
+    o << "},\"unknown_bsdl\":";
+    write_string_array_json(o, r.unknown_bsdl);
+    o << ",\"endpoints\":[";
+    for (const auto& pin : r.endpoints) {
+        if (&pin != &r.endpoints.front()) o << ',';
+        o << "{\"ref\":" << json_escape(pin.ref) << ",\"pin\":" << json_escape(pin.pin)
+          << ",\"net\":" << json_escape(pin.net) << ",\"control\":" << pin.access.control
+          << ",\"observe\":" << pin.access.observe << '}';
+    }
+    o << "],\"faults\":[";
+    for (const auto& f : r.faults) {
+        if (&f != &r.faults.front()) o << ',';
+        o << "{\"ref\":" << json_escape(f.ref) << ",\"net\":" << json_escape(f.net)
+          << ",\"fault\":" << json_escape(f.fault) << ",\"covered\":" << f.covered << ",\"checks\":[";
+        for (const auto& check : f.checks) {
+            if (&check != &f.checks.front()) o << ',';
+            o << "{\"method\":" << json_escape(check.method) << ",\"stimulus\":" << json_escape(check.stimulus)
+              << ",\"observation\":" << json_escape(check.observation) << ",\"limit\":" << json_escape(check.limit)
+              << ",\"status\":" << json_escape(check.status) << ",\"result\":";
+            if (const auto& result = check.result)
+                o << "{\"revision\":" << json_escape(result->revision)
+                  << ",\"evidence_id\":" << json_escape(result->evidence_id)
+                  << ",\"detected\":" << result->detected << '}';
+            else o << "null";
+            o << '}';
+        }
+        o << "]}";
+    }
+    o << "]}";
     return o.str();
 }
 
@@ -2687,6 +2762,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"pour_connections\": " << pour_connections_json(res.pour_connections) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
+    if (res.board_audit.dft_coverage)
+        o << "  \"dft_coverage\": " << format_dft_coverage_json(*res.board_audit.dft_coverage) << ",\n";
     if (res.board_audit.test_access)
         o << "  \"test_access\": " << format_test_access_json(*res.board_audit.test_access) << ",\n";
     if (!res.board_audit.connector_mating.findings.empty()) {
@@ -4125,10 +4202,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n</div>\n";
     }
 
-    if (const auto& access = res.board_audit.test_access) {
-        const auto& p = access->profile;
+    const auto test_access = [&](const TestAccessReport& access) {
+        const auto& p = access.profile;
         o << "<h2>Test access</h2>\n<div class=\"panel\">\n<p>" << html_escape(p.name)
-          << " &middot; " << access->metric << " &middot; " << html_escape(p.side)
+          << " &middot; " << access.metric << " &middot; " << html_escape(p.side)
           << " &middot; Minimum diameter " << p.min_diameter_um << " um, pitch " << p.min_pitch_um
           << " um</p>\n<p>" << html_escape(p.source) << " (" << html_escape(p.date) << ")</p>\n";
         for (const auto& [height, gap] : p.body_clearance_um) {
@@ -4137,19 +4214,26 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             else o << " above " << height << " mm";
             o << ".</p>\n";
         }
+        for (const auto& [side, face] : p.probes)
+            o << "<p>" << html_escape(side) << " " << html_escape(face.type)
+              << " &middot; Tip radius " << face.tip_radius_um << " um, slope " << face.slope
+              << ", shaft radius " << face.shaft_radius_um << " um, grid " << face.grid_um
+              << " um, no-probe boxes " << face.keepouts_um.size() << "</p>\n";
         const auto parts = [&](const char* label, const auto& refs) {
             if (refs.empty()) return;
             o << "<p>" << label;
             for (const auto& ref : refs) o << " " << html_escape(ref);
             o << "</p>\n";
         };
-        parts("Unknown height. Use the largest clearance for", access->unknown_height);
-        parts("Missing body outline. No gap check for", access->missing_body_outline);
-        o << "<p>Nets with access " << access->nets_with_access() << " &middot; Nets without access "
-          << access->no_access.size() << "</p>\n"
+        parts("Unknown height. Use the largest clearance for", access.unknown_height);
+        parts("Missing body outline. No gap check for", access.missing_body_outline);
+        o << "<p>Nets with access " << access.nets_with_access() << " &middot; Nets without access "
+          << access.no_access.size() << "</p>\n"
           << "<table><thead><tr><th>Net</th><th>Selected targets (X, Y and diameter in um)</th>"
-          << "<th>Pitch conflicts</th><th>Unknown mask</th></tr></thead><tbody>\n";
-        for (const auto& [name, row] : access->nets) {
+          << "<th>Pitch conflicts</th><th>Unknown mask</th>";
+        if (!p.probes.empty()) o << "<th>Fixture exclusions</th>";
+        o << "</tr></thead><tbody>\n";
+        for (const auto& [name, row] : access.nets) {
             o << "<tr><td>" << html_escape(name) << "</td><td>";
             if (row.targets.empty()) o << (row.do_not_probe ? "Do not probe" : "No access");
             for (const auto& t : row.targets)
@@ -4158,9 +4242,54 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             o << "</td><td>" << row.pitch_conflicts.size() << "</td><td>";
             for (const auto& t : row.unknown_mask)
                 o << html_escape(t.id) << " " << html_escape(t.side) << "<br>";
-            o << "</td></tr>\n";
+            o << "</td>";
+            if (!p.probes.empty()) {
+                o << "<td>";
+                for (const auto& t : row.shadowed) o << "Shadowed " << html_escape(t.id) << " " << t.side << "<br>";
+                for (const auto& t : row.off_grid) o << "Off grid " << html_escape(t.id) << " " << t.side << "<br>";
+                for (const auto& t : row.in_keepout) o << "Keepout " << html_escape(t.id) << " " << t.side << "<br>";
+                o << "</td>";
+            }
+            o << "</tr>\n";
         }
         o << "</tbody></table>\n</div>\n";
+    };
+    if (res.board_audit.test_access) test_access(*res.board_audit.test_access);
+    if (const auto& dft = res.board_audit.dft_coverage) {
+        o << "<h2>Assembly fault coverage</h2>\n<div class=\"panel\"><p>Revision " << html_escape(dft->revision)
+          << " &middot; Covered " << dft->covered << " of " << dft->faults.size() << " required faults</p>\n"
+          << "<p>Uncovered nets";
+        for (const auto& net : dft->uncovered_nets) o << " " << html_escape(net);
+        o << "</p><p>unknown_bsdl";
+        for (const auto& ref : dft->unknown_bsdl) o << " " << html_escape(ref);
+        o << "</p>\n";
+        for (const auto& [ref, entity] : dft->entities)
+            o << "<p>" << html_escape(ref) << " &middot; " << html_escape(entity) << "</p>\n";
+        for (const auto& pin : dft->endpoints)
+            o << "<p>" << html_escape(pin.ref) << "." << html_escape(pin.pin) << " " << html_escape(pin.net)
+              << (pin.access.control ? " control" : "") << (pin.access.observe ? " observe" : "") << "</p>\n";
+        o << "<table><thead><tr><th>Reference</th><th>Net</th><th>Fault</th><th>Coverage</th>"
+          << "<th>Method, stimulus, observation, limit, status and recorded result</th></tr></thead><tbody>\n";
+        for (const auto& f : dft->faults) {
+            o << "<tr><td>" << html_escape(f.ref) << "</td><td>" << html_escape(f.net) << "</td><td>"
+              << html_escape(f.fault) << "</td><td>" << (f.covered ? "Covered" : "Uncovered") << "</td><td>";
+            for (const auto& check : f.checks) {
+                o << html_escape(check.method) << " &middot; " << html_escape(check.stimulus) << " &middot; "
+                  << html_escape(check.observation) << " &middot; " << html_escape(check.limit)
+                  << " &middot; " << html_escape(check.status);
+                if (const auto& result = check.result)
+                    o << " &middot; " << html_escape(result->evidence_id) << " (revision "
+                      << html_escape(result->revision) << (result->detected ? ", detected)" : ", not detected)");
+                else o << " (planned)";
+                o << "<br>";
+            }
+            o << "</td></tr>\n";
+        }
+        o << "</tbody></table></div>\n";
+        for (const auto& [method, access] : dft->fixtures) {
+            o << "<h3>" << html_escape(method) << "</h3>\n";
+            test_access(access);
+        }
     }
 
     // Pins without a connection (plan item 379)

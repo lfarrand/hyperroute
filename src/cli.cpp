@@ -182,6 +182,7 @@ Usage:
              [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --explain-rule board.kicad_pcb clearance|track_width LAYER kind:ID [kind:ID]
+  hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json [--audit-json audit.json] [--report-html audit.html]
   hyperroute --pcb-in board.kicad_pcb --test-access fixture.json [--audit-json audit.json] [--report-html audit.html]
   hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
@@ -294,6 +295,7 @@ Options:
   --position-csv FILE    check a KiCad position CSV against the selected assembly
   --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
   --explain-rule BOARD ...  read-only clearance or track_width precedence trace (put first; see README)
+  --dft-coverage FILE    report probe access, boundary scan and assembly fault evidence for a JSON plan
   --test-access FILE     report physical probe access per net with a JSON fixture ({} selects the default)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --regulator-feedback FILE  check fitted sense links, dividers and voltage limits
@@ -1185,6 +1187,9 @@ void print_audit_summary(std::ostream& out,
         const auto& pos = *ures.board_audit.pick_and_place;
         out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
     }
+    if (const auto& dft = ures.board_audit.dft_coverage)
+        out << ", dft_coverage=" << dft->covered << "/" << dft->faults.size()
+            << ", unknown_bsdl=" << dft->unknown_bsdl.size();
     if (const auto& access = ures.board_audit.test_access)
         out << ", test_access=" << detail::single_line(access->profile.name) << " (" << access->metric
             << "), nets_with_access=" << access->nets_with_access()
@@ -3772,7 +3777,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string surface_conflict;
     std::string copper_overlap_path;
     std::string xsignals_path;
-    std::string test_access_file;
+    std::string test_access_file, access_option;
+    std::optional<DftPlan> dft_plan;
     std::optional<TestAccessOptions> test_access;
     bool test_access_conflict = false;
     std::string tool_access_path;
@@ -3903,11 +3909,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool trial_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
-        if (a == "--test-access") {
+        if (a == "--test-access" || a == "--dft-coverage") {
             if (!test_access_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
-                err << "error: Give one fixture file for --test-access.\n";
+                err << "error: Give one file for " << a << ".\n";
                 return kExitUsage;
             }
+            access_option = a;
             test_access_file = args[i];
             list_file_inputs.emplace_back(test_access_file);
             continue;
@@ -6137,19 +6144,29 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     if (!test_access_file.empty()) {
         if (pcb_in.empty() || test_access_conflict) {
-            err << "error: Use --test-access with --pcb-in and optional --audit-board, --audit-json or --report-html.\n";
+            err << "error: Use " << access_option << " with --pcb-in and optional --audit-board, --audit-json or --report-html.\n";
             return kExitUsage;
         }
         try {
-            test_access = parse_test_access_options(read_file(test_access_file));
-            if (!audit_board_flag) {
-                const auto access_report = audit_test_access(read_kicad_pcb_file(pcb_in), test_access->profile,
-                                                             test_access->do_not_probe, test_access->heights);
-                out << format_test_access_json(access_report) << '\n';
-                return kExitOk;
+            const auto text = read_file(test_access_file);
+            if (access_option == "--dft-coverage") {
+                dft_plan = parse_dft_plan(text, fs::path(test_access_file).parent_path());
+                for (const auto& file : dft_plan->bsdl) list_file_inputs.push_back(file.second);
+                if (!audit_board_flag) {
+                    out << format_dft_coverage_json(audit_dft_coverage(read_kicad_pcb_file(pcb_in), *dft_plan)) << '\n';
+                    return kExitOk;
+                }
+            } else {
+                test_access = parse_test_access_options(text);
+                if (!audit_board_flag) {
+                    const auto access_report = audit_test_access(read_kicad_pcb_file(pcb_in), test_access->profile,
+                                                                 test_access->do_not_probe, test_access->heights);
+                    out << format_test_access_json(access_report) << '\n';
+                    return kExitOk;
+                }
             }
         } catch (const std::exception& e) {
-            err << "error: --test-access: " << e.what() << "\n";
+            err << "error: " << access_option << ": " << e.what() << "\n";
             return kExitError;
         }
     }
@@ -8995,6 +9012,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
         UnifiedAuditResult ures;
         try {
+            uopt.board_audit.dft_coverage = std::move(dft_plan);
             uopt.board_audit.test_access = std::move(test_access);
             if (assembly_list) {
                 assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
