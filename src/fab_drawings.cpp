@@ -507,7 +507,7 @@ struct Data {
 void symbol(Page& p, const std::string& id, Point center, std::size_t code) {
     p.box(id, center - Point{0.55, 0.55}, center + Point{0.55, 0.55});
     for (unsigned i = 0; i < 8; ++i) {
-        if (!(code & (1U << i))) continue;
+        if (!(code & (std::size_t{1} << i))) continue;
         const auto d = rotate({1, 0}, i * 45.0);
         p.line(id, center + Point{d.x, d.y} * 0.65, center + Point{d.x, d.y} * 2.1, 0.35);
     }
