@@ -1988,6 +1988,13 @@ class ControllerLogUiAndPackagingTest(unittest.TestCase):
             self.assertEqual(len(fake_wx.pages), 8)
             self.assertEqual(fake_wx.destroyed, 1)
 
+            # Launching a separate studio must not dispatch a routing or settings action.
+            studio_wx = FakeNotebookWx(click_label="Describe Your Board")
+            with mock.patch("prompt_studio.launch_studio") as launch:
+                self.assertEqual(pt.open_tabs_dialog(ctrl, wx=studio_wx), "cancelled")
+                launch.assert_called_once_with()
+                self.assertEqual(studio_wx.ended, [])
+
             fake_wx_close = FakeNotebookWx(click_label="Close")
             self.assertEqual(pt.open_tabs_dialog(ctrl, wx=fake_wx_close), "cancelled")
 

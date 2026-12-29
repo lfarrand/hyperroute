@@ -1,0 +1,358 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Exercise the studio over real loopback HTTP, without a GUI, router, or external service."""
+import hashlib
+import html
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import threading
+import types
+import unittest
+from unittest import mock
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from kicad_plugin.hyperroute_ipc import prompt_studio as bridge
+from tools import prompt_studio_ui as ui
+
+
+PCB = """(kicad_pcb
+ (gr_rect (start 0 0) (end 25 15) (layer "Edge.Cuts"))
+ (gr_text "A<&>" (at 12 2 90) (layer "F.SilkS") (effects (font (size 1 1))))
+ (gr_line (start 5 4) (end 6 4) (layer "F.SilkS"))
+ (footprint "Test:R" (layer "F.Cu") (at 5 6 90)
+   (property "Reference" "R1" (at 0 -2) (layer "F.SilkS"))
+   (property "Value" "Hidden" (at 0 2) (layer "F.SilkS") (hide yes))
+   (fp_circle (center 0 0) (end 0 1) (layer "F.SilkS"))
+   (pad "1" smd rect (at 0 0 90) (size 1 2) (layers "F.Cu") (net "IN")))
+ (segment (start 5 6) (end 12 6) (width 0.25) (layer "F.Cu") (net "IN"))
+ (via (at 12 6) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "IN")))"""
+PART = {"ref": "R1", "value": "10k", "pinout": ["IN", "OUT"], "verified": True, "footprint": "Test:R"}
+
+
+def generate(prompt, out_dir, *, progress_cb, edit_from=None):
+    for stage in ("history", "spec", "parts", "schematic", "placement", "routing", "verification", "complete"):
+        progress_cb(stage, 50, stage)
+    if edit_from:
+        (out_dir / "history").mkdir()
+        (out_dir / "history" / "before.kicad_pcb").write_bytes((edit_from / "test.kicad_pcb").read_bytes())
+    (out_dir / "test.kicad_pcb").write_bytes(PCB.replace("25 15", "20 15" if edit_from else "25 15").encode())
+    (out_dir / "test.kicad_pro").write_bytes(b"{}")
+    (out_dir / "bom.json").write_text(json.dumps({"parts": [PART]}))
+    (out_dir / "spec.json").write_text(json.dumps({"clarifying_questions": ["Which connector?"]}))
+    return {"status": "verified", "assumptions": ["Two layers"], "warnings": [],
+            "drc_summary": {"violations": 0, "unconnected": 0}, "routing_summary": {"routed": 2, "total": 2},
+            "spice": {"status": "passed"}, "stages": [{"stage": "spice", "status": "passed"}]}
+
+
+class ControllerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.opened = []
+        self.controller = bridge.PromptStudioController(self.root, generate, self.opened.append)
+
+    def test_edit_undo_and_explicit_open_are_isolated(self):
+        active = self.root / "open.kicad_pcb"
+        active.write_bytes(b"original")
+        c = self.controller
+        self.assertEqual(len(c.list_templates()), 5)
+        with self.assertRaises(ValueError):
+            c.submit_edit("edit")
+        with self.assertRaises(ValueError):
+            c.submit_prompt(" ")
+        with self.assertRaises(ValueError):
+            c.open_generated_project()
+        first = c.submit_prompt("LED")
+        self.assertEqual(first["status"], "verified")
+        second = c.submit_edit("5 mm narrower")
+        self.assertNotEqual(first["folder"], second["folder"])
+        self.assertIn("20 15", c.board_text())
+        c.submit_edit("4 layers")
+        second["edits"].clear()
+        self.assertEqual(c.undo_last_edit()["edits"], ["5 mm narrower"])
+        self.assertEqual(c.undo_last_edit(), first)
+        self.assertEqual(c.board_text(), PCB)
+        self.assertEqual(self.opened, [])
+        self.assertEqual(c.open_generated_project(), Path(first["project"]))
+        self.assertEqual(self.opened, [Path(first["folder"]) / "test.kicad_pro"])
+        self.assertEqual(active.read_bytes(), b"original")
+
+    def test_proof_requires_consistent_evidence(self):
+        for overrides in ({"drc_summary": {}}, {"drc_summary": {"violations": False, "unconnected": 0}},
+                          {"drc_summary": {"violations": 0, "unconnected": 1}},
+                          {"routing_summary": {"routed": 1, "total": 2}},
+                          {"routing_summary": {"routed": 0, "total": 0}},
+                          {"status": "incomplete"}, {"stages": [{"status": "failed"}]},
+                          {"sha256": {"test.kicad_pcb": "bad"}}, {"spice": {"status": "skipped"}},
+                          {"spice": {"status": "failed", "passed": True}},
+                          {"bom": [dict(PART, verified=False)]}):
+            with self.subTest(overrides=overrides):
+                def inconsistent(*args, **kwargs):
+                    return dict(generate(*args, **kwargs), **overrides)
+                self.controller.runner = inconsistent
+                self.assertEqual(self.controller.submit_prompt("LED")["status"], "review")
+        self.controller.runner = lambda *a, **kw: {"status": "verified"}
+        self.assertIn("Expected one", self.controller.submit_prompt("LED")["warnings"][0])
+
+    def test_default_pipeline_contract_and_missing_installation(self):
+        module = types.ModuleType("tools.prompt_to_pcb")
+        module.run_prompt_to_pcb = mock.Mock(side_effect=generate)
+        c = bridge.PromptStudioController(self.root)
+        with mock.patch.dict(sys.modules, {"tools.prompt_to_pcb": module}):
+            first = c.submit_prompt("LED")
+            c.submit_edit("Switch to 4 layers")
+        args, kwargs = module.run_prompt_to_pcb.call_args
+        self.assertEqual(args[0], "Switch to 4 layers")
+        self.assertEqual(kwargs["edit_from"], Path(first["folder"]))
+        self.assertNotEqual(args[1], kwargs["edit_from"])
+        with mock.patch.dict(sys.modules, {"tools.prompt_to_pcb": None}):
+            with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                c.submit_prompt("LED")
+
+    def test_launcher_and_openers_use_argument_vectors(self):
+        with mock.patch.dict(os.environ, HYPERROUTE_SOURCE=str(ROOT)), mock.patch.object(bridge.subprocess, "Popen") as run:
+            bridge.launch_studio()
+            self.assertEqual(run.call_args.args[0], [sys.executable, str(ROOT / "tools/prompt_studio_ui.py"),
+                                                   "--port", "0", "--browser"])
+            for platform, command in (("darwin", "open"), ("linux", "xdg-open")):
+                with mock.patch.object(sys, "platform", platform):
+                    bridge._open(self.root)
+                    run.assert_called_with([command, str(self.root)])
+        with mock.patch.dict(os.environ, HYPERROUTE_SOURCE=str(self.root)), self.assertRaises(FileNotFoundError):
+            bridge.launch_studio()
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "startfile", create=True) as start:
+            bridge._open(self.root)
+            start.assert_called_once_with(self.root)
+
+    def test_links_cannot_select_an_external_project(self):
+        external = self.root / "external.kicad_pro"
+        external.write_bytes(b"{}")
+        current = self.controller.submit_prompt("LED")
+        project = Path(current["project"])
+        project.unlink()
+        os.link(external, project)
+        with self.assertRaisesRegex(ValueError, "Unsafe"):
+            self.controller.open_generated_project()
+        self.assertFalse(self.opened)
+
+    def test_replaced_edit_source(self):
+        c = self.controller
+        folder = Path(c.submit_prompt("LED")["folder"])
+        with mock.patch.object(Path, "resolve", return_value=self.root):
+            with self.assertRaisesRegex(ValueError, "Unsafe edit source"):
+                c.submit_edit("move left")
+        self.assertEqual(c.current["folder"], str(folder))
+
+    def test_netlist_pins_catalog_and_board_only_opener(self):
+        def board_only(prompt, folder, **kwargs):
+            report = generate(prompt, folder, **kwargs)
+            (folder / "test.kicad_pro").unlink()
+            parts = [{"ref": "J1", "pins": ["GND"], "catalog_verified": True}]
+            (folder / "netlist.json").write_text(json.dumps({"components": parts}))
+            return report
+        self.controller.runner = board_only
+        job = self.controller.submit_prompt("LED")
+        part = job["details"]["bom"][0]
+        self.assertTrue(part["verified"])
+        self.assertEqual(part["pinout"], ["GND"])
+        self.assertEqual(self.controller.open_generated_project(), Path(job["board"]))
+
+    def test_script_entrypoint(self):
+        args = ["prompt_studio_ui.py", "--output", str(self.root), "--port", "0"]
+        with mock.patch.object(sys, "argv", args), mock.patch("builtins.print"), \
+                mock.patch.object(ui.ThreadingHTTPServer, "serve_forever") as serve:
+            runpy.run_path(ui.__file__, run_name="__main__")
+        serve.assert_called_once()
+
+    def test_cli(self):
+        with mock.patch.object(ui, "StudioServer") as server, mock.patch.object(ui.webbrowser, "open") as browser:
+            session = server.return_value.__enter__.return_value
+            session.serve_forever.side_effect = KeyboardInterrupt
+            with mock.patch("builtins.print"):
+                ui.main(["--output", str(self.root), "--browser"])
+            server.assert_called_once_with(self.root, 8765)
+            browser.assert_called_once_with(session.origin)
+
+
+class HTTPTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.opener = mock.Mock()
+        self.server = ui.StudioServer(self.root, 0, generate, self.opener)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.01,))
+        self.thread.start()
+        self.addCleanup(self.close)
+
+    def close(self):
+        self.server.shutdown()
+        self.thread.join(timeout=5)
+        self.assertFalse(self.thread.is_alive())
+        self.server.server_close()
+
+    def request(self, path, data=None, status=200, **headers):
+        client = HTTPConnection(*self.server.server_address, timeout=5)
+        if data is not None:
+            headers.setdefault("X-CSRF-Token", self.server.token)
+            headers.setdefault("Content-Type", "application/json")
+            if not isinstance(data, bytes):
+                data = json.dumps(data).encode()
+        try:
+            client.request("GET" if data is None else "POST", path, body=data, headers=headers)
+            response = client.getresponse()
+            body = response.read().decode()
+            self.assertEqual(response.status, status, body)
+            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertIn("frame-ancestors 'none'", response.getheader("Content-Security-Policy"))
+            return json.loads(body) if response.headers.get_content_type() == "application/json" else body
+        finally:
+            client.close()
+
+    def submit(self, prompt="LED", edit=False):
+        action, field = ("edit", "edit") if edit else ("generate", "prompt")
+        pending = self.request("/api/" + action, {field: prompt}, 202)
+        self.assertEqual(pending["status"], "running")
+        # Queue a barrier behind the generation instead of guessing how long a job takes.
+        self.server.worker.submit(lambda: None).result(timeout=5)
+        return self.request("/api/job/" + pending["id"])
+
+    def test_local_page_and_templates(self):
+        host, port = self.server.server_address
+        self.assertEqual(host, "127.0.0.1")
+        self.assertGreater(port, 0)
+        page = self.request("/")
+        self.assertNotRegex(page, r"https?://|(?:src|href)=|@import")
+        for label in ("Describe Your Board", "Generate PCB", "Follow-Up Refinement", "Undo Previous Revision",
+                      'role="status"', 'aria-label="Zoom out"', 'for="prompt"', 'role="tabpanel"',
+                      "prefers-color-scheme", "REFUSED · Safety Gate", "REVIEW REQUIRED", self.server.token):
+            self.assertIn(label, page)
+        for item in self.request("/api/templates"):
+            self.assertIn(html.escape(item["title"]), page)
+        for stage in ui.STAGES:
+            self.assertIn(html.escape(stage), page)
+        self.assertEqual(self.request("/api/job/current"), {})
+        self.request("/api/stop", {})
+        self.thread.join(5)
+        self.assertFalse(self.thread.is_alive())
+
+    def test_generate_inspect_edit_and_restore_exact_snapshot(self):
+        first = self.submit()
+        self.assertEqual(first["status"], "verified")
+        self.assertEqual(first["stage"], 6)
+        self.assertEqual(first["details"]["bom"], [PART])
+        self.assertEqual(first["details"]["questions"], ["Which connector?"])
+        self.assertEqual(first["details"]["assumptions"], ["Two layers"])
+        files = {f["path"]: f["sha256"] for f in first["files"]}
+        self.assertEqual(files[first["board"]], hashlib.sha256(PCB.encode()).hexdigest())
+        url = "/api/preview/" + first["id"] + "/board.svg"
+        preview = self.request(url)
+        ET.fromstring(preview)
+        for tag in ("<rect", "<line", "<circle", "<polyline", "A&lt;&amp;&gt;", "R1"):
+            self.assertIn(tag, preview)
+        self.assertNotIn("Hidden", preview)
+        second = self.submit("5 mm narrower", edit=True)
+        self.assertNotEqual(self.request(url.replace(first["id"], second["id"])), preview)
+        self.request("/api/open", {"id": first["id"]}, 409)
+        self.assertFalse(self.opener.called)
+        self.assertEqual(self.request("/api/undo", {"id": second["id"]}), first)
+        self.assertEqual(self.request("/api/job/current"), first)
+        self.assertEqual(self.request(url), preview)
+        self.request("/api/folder", {})
+        self.opener.assert_called_with(Path(first["folder"]))
+        self.request("/api/open", {"path": "bogus"})
+        self.opener.assert_called_with(Path(first["project"]))
+        self.opener.side_effect = OSError("No local opener")
+        self.request("/api/open", {}, 500)
+
+    def test_running_and_single_writer(self):
+        started, finish = threading.Event(), threading.Event()
+        def run(prompt, out_dir, **kwargs):
+            kwargs["progress_cb"]("placement", 61, "Placing C1")
+            started.set()
+            self.assertTrue(finish.wait(5))
+            return generate(prompt, out_dir, **kwargs)
+        self.server.controller.runner = run
+        try:
+            job = self.request("/api/generate", {"prompt": "LED"}, 202)
+            self.assertTrue(started.wait(5))
+            state = self.request("/api/job/" + job["id"])
+            self.assertEqual((state["stage"], state["percent"], state["message"]), (4, 61, "Placing C1"))
+            self.request("/api/undo", {}, 409)
+            self.request("/api/generate", {"prompt": "other"}, 409)
+        finally:
+            finish.set()
+
+    def test_errors_invalid_json_and_security(self):
+        for data in (b"[", b"[]", b"\xff", {}, {"prompt": " "}, {"prompt": 123}, b"x"*65537):
+            self.request("/api/generate", data, 400)
+        self.request("/api/edit", {"edit": "move"}, 400)
+        self.request("/api/undo", {}, 400)
+        self.request("/api/not-a-route", {}, 404)
+        self.request("/", status=403, Host="elsewhere.invalid")
+        for headers in ({"X-CSRF-Token": "wrong"}, {"Origin": "null"}, {"Host": "localhost"}):
+            self.request("/api/generate", {"prompt": "LED"}, 403, **headers)
+        for path in ("/api/job/"+"0"*32, "/api/preview/../board.svg", "/api/preview/%2e%2e/board.svg",
+                     "/api/preview/"+"0"*32+"/../../private", "/../test.kicad_pro", "/api/job/%2f"):
+            self.request(path, status=404)
+        self.assertIsNone(self.server.controller.current)
+
+    def test_safety_and_runner_refusals(self):
+        runner = self.server.controller.runner = mock.Mock(return_value={"status": "refused", "warnings": ["Unsafe"]})
+        for prompt in ("AC mains", "230 VAC", "medical controller"):
+            job = self.submit(prompt)
+            self.assertEqual(job["status"], "refused")
+            self.assertFalse(job["board"])
+            self.request("/api/preview/"+job["id"]+"/board.svg", status=404)
+            self.request("/api/open", {}, 400)
+        runner.assert_not_called()
+        runner.return_value = {"safety": {"status": "refused", "warnings": ["Unsafe"]}}
+        self.assertEqual(self.submit()["warnings"], ["Unsafe"])
+
+    def test_review_and_generation_failure(self):
+        def warn(*args, **kwargs):
+            result = generate(*args, **kwargs)
+            result["warnings"] = ["Check thermal limits"]
+            result["stages"][0]["warnings"] = ["SPICE missing"]
+            return result
+        self.server.controller.runner = warn
+        first = self.submit()
+        self.assertEqual(first["status"], "review")
+        self.assertEqual(first["warnings"], ["Check thermal limits", "SPICE missing"])
+        self.server.controller.runner = mock.Mock(side_effect=RuntimeError("Routing failed"))
+        failed = self.submit("move", edit=True)
+        self.assertEqual(failed["status"], "error")
+        self.assertEqual(failed["warnings"], ["Routing failed"])
+        self.assertEqual(self.request("/api/job/current"), first)
+
+    def test_bad_preview_and_external_symlink(self):
+        def bad(prompt, folder, **kwargs):
+            result = generate(prompt, folder, **kwargs)
+            (folder / "test.kicad_pcb").write_bytes(b"not a board")
+            return result
+        self.server.controller.runner = bad
+        job = self.submit()
+        self.assertEqual(job["status"], "review")
+        self.assertIn("Preview unavailable", job["warnings"][-1])
+        def escape(prompt, folder, **kwargs):
+            (folder / "outside.kicad_pcb").symlink_to(ROOT / "README.md")
+            return {}
+        self.server.controller.runner = escape
+        job = self.submit()
+        if os.name != "nt":
+            self.assertEqual(job["warnings"], ["Unsafe generated file"])
+        self.assertEqual(job["status"], "error")
+        self.assertFalse(job.get("files"))
+
+
+if __name__ == "__main__":
+    unittest.main()

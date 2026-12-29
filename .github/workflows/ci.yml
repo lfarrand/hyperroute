@@ -501,6 +501,7 @@ jobs:
           run_bg test_pick_and_place 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pick_and_place.py || rc=1'
           run_bg test_zone_cutouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_cutouts.py || rc=1'
           run_bg test_route_preview 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1'
+          run_bg test_prompt_studio_ui 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_studio_ui.py || rc=1'
           run_bg test_reload_provenance 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reload_provenance.py || rc=1'
           run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
           run_bg test_npth_slot_edge_clearance 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_npth_slot_edge_clearance.py || rc=1'

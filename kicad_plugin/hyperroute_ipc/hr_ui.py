@@ -977,6 +977,7 @@ class WxUi:
         any_id = getattr(wx, "ID_ANY", -1)
         compare_btn = wx.Button(dialog, any_id, "Compare Default and Autoroute")
         pair_btn = wx.Button(dialog, any_id, "Inspect Selected Pair")
+        studio_btn = wx.Button(dialog, any_id, "Describe Your Board")
         preview_btn = wx.Button(dialog, wx.ID_OK, "Preview Route")
         autoroute_btn = wx.Button(dialog, any_id, "Run Autoroute (--autoroute)")
         plan_btn = wx.Button(dialog, any_id, "Run Plan (--plan)")
@@ -1016,6 +1017,15 @@ class WxUi:
         def on_close(event):
             dialog.EndModal(wx.ID_CANCEL)
 
+        def on_studio(event):
+            import prompt_studio
+            try:
+                prompt_studio.launch_studio()
+            except OSError as exc:
+                self.error(str(exc))
+
+        studio_btn.Bind(wx.EVT_BUTTON, on_studio)
+        tools_row.Add(studio_btn, 0, wx.ALL, 6)
         compare_btn.Bind(wx.EVT_BUTTON, make_action("compare"))
         pair_btn.Bind(wx.EVT_BUTTON, make_action("pair"))
         tools_row.Add(compare_btn, 0, wx.ALL, 6)

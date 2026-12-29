@@ -355,6 +355,33 @@ The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
+## Describe Your Board (item 646)
+
+Run `python3 tools/prompt_studio_ui.py --browser` or choose **Describe Your Board** in the
+KiCad IPC plugin's Routing Settings dialog. The standalone server listens on `127.0.0.1:8765`.
+The dialog in `kicad_plugin/hyperroute_ipc/hr_ui.py` uses `--port 0` to ask the OS for a free
+loopback port. For a plugin installed outside a checkout, set `HYPERROUTE_SOURCE` to the
+absolute path of a local checkout containing the studio and generator. **Stop studio** ends
+the session and leaves the generated files under `~/HyperRoute/Boards` or the chosen
+`--output` directory.
+
+The page contains its own styles and script. It checks progress by polling a job ID.
+One worker runs generation at a time. A POST requires the session token, an exact Host
+and a matching Origin when present. The preview route accepts only an opaque job ID and
+the literal name `board.svg`. It serves an in-memory rendering of the generated KiCad board
+using `tools/visual_report.py`. The viewer shows all copper layers together with silk drawings
+and text. It never embeds a generator-supplied SVG or accepts a filesystem path from the page.
+
+`PromptStudioController` in `kicad_plugin/hyperroute_ipc/prompt_studio.py` calls
+`tools.prompt_to_pcb.run_prompt_to_pcb` with a fresh output directory, the preceding directory
+as `edit_from` for refinements, and a progress callback. A missing generator produces an
+explicit error. Undo restores the prior report, preview and paths without rerunning the
+pipeline. Only an explicit open action invokes the desktop file association. The controller
+never takes an editor handle. A verified badge requires a verified report, matching evidence,
+verified parts, a passing SPICE result, complete routing, zero DRC violations and zero opens.
+Warnings stay visible. `tests/python/test_prompt_studio_ui.py` exercises the controller and
+HTTP API with a local runner and a stand-in for the desktop opener.
+
 ## Assembly stock
 
 Call `allocate_assembly_stock` with an `AssemblyOrder`. Supply one batch for each
