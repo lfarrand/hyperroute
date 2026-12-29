@@ -5,6 +5,7 @@
 #include "kr/geometry.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ struct ApertureLimits {
     std::map<std::string, std::vector<Shape>> protected_copper;  // F.Mask and B.Mask
     double stencil_um = 0;
     double min_area_ratio = 0;
+    // Tighten the plot rounding allowance independently of process limits.
+    // Zero requests exact agreement on the reader's polygon representation.
+    std::optional<double> max_tolerance_um;
 };
 
 struct ApertureViolation {
@@ -40,7 +44,7 @@ struct ApertureViolation {
 
 struct ApertureLayerReport {
     ApertureStatus status = ApertureStatus::Unknown;  // Plot agreement only.
-    double precision_um = 0;
+    double precision_um = 0, tolerance_um = 0;
     double expected_um2 = 0, plotted_um2 = 0;
     std::vector<ApertureDifference> differences;
     std::vector<std::string> unknown;
