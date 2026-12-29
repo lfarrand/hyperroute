@@ -125,6 +125,7 @@ TEST_CASE("Unequal contacts and repeated boards carry both sides of daisy-chain 
         CHECK(std::abs(metric(a, "onward_a") - 1.5) < 1e-6);
         CHECK(std::abs(metric(row(rows, "connector", "a/J1/b", side), "current_a") - 1.5) < 1e-6);
     }
+    CHECK(row(rows, "instance", "b").details.at("path_to_source") == "a/J1/b/1 <- src/J1/a/1");
     CHECK(std::abs(metric(row(rows, "instance", "b"), "drop_mv") - 45) < 1e-3);
     CHECK(std::abs(metric(row(rows, "instance", "b", "return"), "drop_mv") - 35) < 1e-3);
     const auto& ret = row(rows, "contact", "src/J1/a/3", "return");
@@ -149,6 +150,20 @@ TEST_CASE("Mesh currents follow resistance and ratings follow ambient temperatur
     CHECK(std::abs(metric(row(rows, "contact", "b/J2/src/4"), "current_a") - 1) < 1e-6);
     CHECK(std::abs(metric(row(rows, "instance", "b"), "drop_mv") - 17.5) < 1e-3);
     CHECK(std::abs(metric(row(rows, "instance", "b", "return"), "onward_a") - 1.5) < 1e-6);
+}
+
+TEST_CASE("Source demand and idle branches are independent of mate order", "[reliability]") {
+    auto n = chain();
+    n.instances[0].local_a = .25;
+    n.instances[1].local_a = n.instances[2].local_a = 0;
+    for (auto& c : n.connectors) std::swap(c.from, c.to);
+    const auto rows = audit_network(n);
+    for (const auto rail : {"supply", "return"}) {
+        CHECK(metric(row(rows, "instance", "src", rail), "current_a") == .25);
+        CHECK(metric(row(rows, "instance", "src", rail), "kcl_error_a") == 0);
+        CHECK(metric(row(rows, "instance", "b", rail), "current_a") == 0);
+        CHECK(row(rows, "instance", "b", rail).verdict == Verdict::Pass);
+    }
 }
 
 TEST_CASE("Network faults retain explicit diagnoses", "[reliability]") {
@@ -248,7 +263,13 @@ TEST_CASE("Live hot-plug sweep separates a ringing rail from a clamped rail", "[
     REQUIRE(report.findings.size() == 2);
     const auto& high = report.findings.front();
     const auto& safe = report.findings.back();
-    if (high.verdict == Verdict::Unavailable && !std::getenv("KR_TEST_NGSPICE")) SKIP("ngspice unavailable");
+#ifdef _WIN32
+    std::size_t size = 0;
+    const bool required = getenv_s(&size, nullptr, 0, "KR_TEST_NGSPICE") == 0 && size > 1;
+#else
+    const bool required = std::getenv("KR_TEST_NGSPICE") != nullptr;
+#endif
+    if (high.verdict == Verdict::Unavailable && !required) SKIP("ngspice unavailable");
     INFO(to_json(report));
     REQUIRE(high.verdict == Verdict::Fail);
     REQUIRE(safe.verdict == Verdict::Pass);
@@ -342,11 +363,12 @@ TEST_CASE("Single offline report preserves escaped facts, counts and stable orde
     CHECK(root.obj_val.at("overall").str_val == "fail");
     const auto& counts = root.obj_val.at("counts").obj_val;
     CHECK(counts.at("warn").int_val == 1);
-    CHECK(counts.at("fail").int_val == 4);
+    CHECK(counts.at("fail").int_val == 5);
     CHECK(counts.at("unassessed").int_val == 1);
     const auto& rows = root.obj_val.at("findings").arr_val;
     REQUIRE(rows.size() == report.findings.size());
     CHECK(rows.front().obj_val.at("subject").str_val == c.reference);
+    CHECK(to_json({{audit_crystal({})}}).find("missing f0_hz") != std::string::npos);
     CHECK(to_json({}).find("\"overall\":\"unassessed\"") != std::string::npos);
     CHECK(to_json({{audit_crystal(c)}}).find("\"overall\":\"warn\"") != std::string::npos);
     CHECK(to_json({{audit_crystal(oscillator())}}).find("\"overall\":\"pass\"") != std::string::npos);

@@ -167,12 +167,14 @@ Parameter capacity(const Contact& c, double ambient) {
 struct Load {
     double incoming = 0, onward = 0, power = 0, utilization = -1;
     string limiting;
-    void add(double amps, double mw, double pct, const string& path) {
+    std::size_t upstream = 0;
+    void add(double amps, double mw, double pct, const string& path, std::size_t from = 0) {
         incoming += amps;
         power += mw;
         if (pct > utilization) {
             utilization = pct;
             limiting = path;
+            upstream = from;
         }
     }
     void report(Finding& row, double drop) const {
@@ -192,8 +194,11 @@ Findings rail_rows(const Network& net, const Index& ids, Rail rail) {
     const string side = rail == Rail::Supply ? "supply" : "return";
     const auto n = ids.size() - 1;
     Matrix a(n, std::vector<double>(n + 1));
-    for (const auto& b : net.instances)
+    double demand = 0;
+    for (const auto& b : net.instances) {
+        demand += b.local_a + b.downstream_a;
         if (b.instance_id != net.source_id) a[ids.at(b.instance_id)][n] = b.local_a + b.downstream_a;
+    }
     std::vector<std::vector<std::size_t>> adj(n + 1);
     for (const auto& c : net.connectors) {
         const auto u = ids.at(c.from), v = ids.at(c.to);
@@ -208,17 +213,19 @@ Findings rail_rows(const Network& net, const Index& ids, Rail rail) {
             }
         }
     }
-    std::vector<bool> reached(n + 1);
-    reached[n] = true;
+    // At exactly zero drop, orient idle branches in breadth-first order.
+    // Every unloaded node then still has an acyclic path to the source.
+    std::vector<std::size_t> order(n + 1, n + 1);
+    order[n] = 0;
     std::vector<std::size_t> queue{n};
     for (std::size_t k = 0; k < queue.size(); ++k)
         for (auto next : adj[queue[k]])
-            if (!reached[next]) {
-                reached[next] = true;
+            if (order[next] == n + 1) {
+                order[next] = queue.size();
                 queue.push_back(next);
             }
     for (const auto& [id, i] : ids)
-        if (!reached[i]) return {finding("network", id, "open " + side + " path to " + net.source_id, Verdict::Fail)};
+        if (order[i] == n + 1) return {finding("network", id, "open " + side + " path to " + net.source_id, Verdict::Fail)};
 
     std::vector<double> drop(n + 1);
     if (!solve(a, drop)) return {finding("network", side, "singular conductance matrix")};
@@ -226,7 +233,7 @@ Findings rail_rows(const Network& net, const Index& ids, Rail rail) {
     std::vector<Load> loads(n + 1);
     for (const auto& c : net.connectors) {
         auto u = ids.at(c.from), v = ids.at(c.to);
-        if (drop[u] > drop[v]) std::swap(u, v);
+        if (std::tie(drop[u], order[u]) > std::tie(drop[v], order[v])) std::swap(u, v);
         const double mv = drop[v] - drop[u];
         Load total;
         const auto link = link_name(c);
@@ -249,7 +256,8 @@ Findings rail_rows(const Network& net, const Index& ids, Rail rail) {
             rows.push_back(std::move(row));
             total.add(amps, power, pct, path);
             loads[u].onward += amps;
-            loads[v].add(amps, power, pct, path);
+            loads[v].add(amps, power, pct, path, u);
+            if (u == n) loads[n].add(0, power, pct, path, n);
         }
         if (total.utilization < 0) continue;
         auto row = finding("connector", link);
@@ -259,7 +267,8 @@ Findings rail_rows(const Network& net, const Index& ids, Rail rail) {
     }
     for (const auto& b : net.instances) {
         const auto i = ids.at(b.instance_id);
-        if (i == n) continue;
+        // The ideal source also supplies any sinks declared on its own board.
+        if (i == n) loads[n].incoming = demand;
         const auto& load = loads[i];
         const double residual = load.incoming - load.onward - b.local_a - b.downstream_a;
         if (!std::isfinite(residual) || std::abs(residual) > 1e-6 || load.utilization < 0)
@@ -268,6 +277,16 @@ Findings rail_rows(const Network& net, const Index& ids, Rail rail) {
         load.report(row, drop[i]);
         row.details["rail"] = side;
         row.details["board_ref"] = b.board_ref;
+        // Follow the most utilized incoming contact at each hop. In a mesh
+        // this is a witness, not an assertion that all current took that path.
+        string witness;
+        for (auto j = i; j != n; j = loads[j].upstream) {
+            if (loads[j].utilization < 0)
+                return {finding("network", b.instance_id, side + " path unresolved")};
+            if (!witness.empty()) witness += " <- ";
+            witness += loads[j].limiting;
+        }
+        row.details["path_to_source"] = i == n ? net.source_id : witness;
         row.measurements["kcl_error_a"] = residual;
         row.measurements["local_a"] = b.local_a;
         row.measurements["onward_a"] = load.onward + b.downstream_a;
@@ -639,7 +658,7 @@ string label(Verdict verdict) {
     case Verdict::FirmwareWorkaroundRequired: return "firmware_workaround_required";
     case Verdict::Unassessed: return "unassessed";
     }
-    return "unassessed";
+    throw std::invalid_argument("invalid verdict");
 }
 
 struct Summary {
