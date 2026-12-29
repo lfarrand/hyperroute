@@ -289,6 +289,7 @@ add_library(kr_core STATIC
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
+  src/wire_antenna_mom.cpp
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp
   src/em3d_verify.cpp
@@ -696,7 +697,12 @@ target_link_libraries(kr_spice_regimes PUBLIC kr_core)
 add_executable(spice_regime_bench src/spice_regime_main.cpp)
 target_link_libraries(spice_regime_bench PRIVATE kr_spice_regimes)
 
-foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench kr_hr_assets hyperroute-asset)
+# Offline deck and response translation. No external solver dependency.
+add_executable(kr_wire_antenna src/wire_antenna_mom.cpp)
+target_compile_definitions(kr_wire_antenna PRIVATE KR_WIRE_ANTENNA_TOOL)
+kr_link_core(kr_wire_antenna)
+
+foreach(target kr_wire_antenna kr_worker_io kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench kr_hr_assets hyperroute-asset)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
   else()
@@ -1110,6 +1116,14 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_ipc_d356a.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_compliance_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_wire_antenna_mom.cpp)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME python_wire_antenna_nec2 COMMAND "${Python3_EXECUTABLE}"
+             "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_wire_antenna_nec2.py")
+    set_tests_properties(python_wire_antenna_nec2 PROPERTIES
+                         ENVIRONMENT "KR_WIRE_ANTENNA=$<TARGET_FILE:kr_wire_antenna>")
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
