@@ -3,6 +3,7 @@
 """Item 772. Local worker protocol, independent fidelity checks and refusal paths."""
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -53,17 +54,23 @@ class Translation(unittest.TestCase):
 
     def test_real_stdio(self):
         with tempfile.TemporaryDirectory() as tmp:
-            worker = Path(tmp) / "hyperroute-ai-worker"
-            worker.write_text(f"#!{sys.executable}\n" + """
-import json, sys
+            body = """import json, sys
 req = json.load(sys.stdin)
 assert req['grammar'].startswith('root ::= ')
 assert req['prompt'] == '3.3V I2C with 4.7k pull-ups'
 spec = req['spec']
 spec['project_name'] = 'local_bus'
 print(json.dumps(spec))
-""", encoding="utf-8")
-            worker.chmod(0o700)
+"""
+            if os.name == "nt":
+                script = Path(tmp) / "worker.py"
+                script.write_text(body, encoding="utf-8")
+                worker = Path(tmp) / "hyperroute-ai-worker.cmd"
+                worker.write_text(f'@"{sys.executable}" "{script}"\n', encoding="utf-8")
+            else:
+                worker = Path(tmp) / "hyperroute-ai-worker"
+                worker.write_text(f"#!{sys.executable}\n" + body, encoding="utf-8")
+                worker.chmod(0o700)
             path = Path(tmp) / "spec.json"
             self.assertEqual(ai.main(["--prompt", "3.3V I2C with 4.7k pull-ups", "--worker", str(worker),
                                       "--out", str(path)]), 0)
