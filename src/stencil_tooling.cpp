@@ -30,7 +30,7 @@ void require(bool valid, const char* reason) {
 bool length(double n) { return n > 0 && n < 1e7; }
 
 StencilRelease release(double area, double perimeter, double width, double foil) {
-    require(length(foil) && length(width) && std::isfinite(area) && area > 0 && perimeter > 0,
+    require(foil >= 0.001 && length(foil) && length(width) && std::isfinite(area) && area > 0 && perimeter > 0,
             "Invalid aperture or foil");
     return {area, perimeter, width, area / (perimeter * foil), width / foil};
 }
@@ -148,6 +148,8 @@ struct Land {
 
 Cut source_cut(const KiCadPad& pad, const KiCadSExpr& node, Land& land, Vec2 margin) {
     const auto& shape = pad.pad_shape;
+    require(length(pad.size_um.x) && length(pad.size_um.y) && std::isfinite(pad.rotation_deg),
+            "Invalid pad dimensions or rotation");
     require(!node.find("chamfer") && !node.find("padstack"), "Unsupported pad stack or chamfer");
     land.size = pad.size_um + margin * 2;
     const auto half = land.size * 0.5;
@@ -200,6 +202,7 @@ bool via_clear(const KiCadPcb& board, StencilFace face, const Shape& image, doub
     const auto* layer = face == top ? "F.Cu" : "B.Cu";
     for (const auto& via : board.vias) {
         if (via.via_type != "through" && via.start_layer != layer && via.end_layer != layer) continue;
+        require(length(via.drill_um), "Unknown via drill");
         if (dist_point_shape(via.position_um, image) + kZeroGap < via.drill_um / 2 + gap) return false;
     }
     return true;
@@ -210,7 +213,7 @@ std::vector<Cut> panes(const KiCadPcb& board, const StencilProcess& p, const Lan
     require(r.rows >= 1 && r.columns >= 1 && r.rows <= 64 && r.columns <= 64 &&
             r.rows * r.columns > 1 && r.target_coverage >= 0.55 && r.target_coverage <= 0.70 &&
             r.pane_web_um >= 250 && length(r.pullback_um), "Invalid window-pane rules");
-    const double web = std::max(r.pane_web_um, p.min_web_um);
+    const double web = std::max({r.pane_web_um, p.min_web_um, r.min_web_um});
     const auto cell = [&](double d, int count) { return (d - 2 * r.pullback_um - (count - 1) * web) / count; };
     const Vec2 size{cell(l.size.x, r.columns), cell(l.size.y, r.rows)};
     require(length(size.x) && length(size.y), "Infeasible window web");
@@ -228,7 +231,7 @@ std::vector<Cut> panes(const KiCadPcb& board, const StencilProcess& p, const Lan
     const double low = std::max(0.55, r.min_coverage), high = std::min(0.70, r.max_coverage);
     require(r.target_coverage >= low && r.target_coverage <= high, "Target outside coverage limits");
     const double guard = std::min(0.00002, (high - low) / 2);
-    const double target = std::clamp(r.target_coverage, low + guard, high - guard);
+    const double target = std::max(low + guard, std::min(r.target_coverage, high - guard));
     while (!cells.empty()) {
         const double scale = std::sqrt(l.source.nominal.area_um2 * target /
                                        (double(cells.size()) * size.x * size.y));
@@ -336,13 +339,14 @@ void check_steps(const StencilProcess& p, StencilFace face, const Shape& s) {
 
 void validate(const StencilProcess& p) {
     require(p.evidence.find_first_not_of(" \t\r\n") != std::string::npos, "Missing process evidence");
-    require(length(p.foil_um) && length(p.min_web_um) && length(p.min_aspect) &&
+    require(length(p.foil_um) && p.min_web_um >= 0.001 && length(p.min_web_um) && length(p.min_aspect) &&
             p.step_clearance_um >= 3000 && length(p.step_clearance_um) && length(p.via_clearance_um),
             "Invalid stencil process");
     (void)powder_width(p);
     for (const auto& pocket : p.pockets) {
         const auto& b = pocket.bounds_um;
-        require(length(b.x1 - b.x0) && length(b.y1 - b.y0) && length(pocket.foil_um), "Invalid foil pocket");
+        require((pocket.face == top || pocket.face == bottom) && length(b.x1 - b.x0) &&
+                length(b.y1 - b.y0) && length(pocket.foil_um), "Invalid foil pocket");
         for (const auto& other : p.pockets) {
             if (&other == &pocket) break;
             const auto& a = other.bounds_um;
@@ -358,6 +362,14 @@ void check_graphics(const KiCadSExpr& parent) {
             require(!on_face(node, top) && !on_face(node, bottom), "Non-pad paste artwork");
 }
 
+// The native copper helper only bounds standard pads. In particular the
+// size of a custom pad is its anchor, which may be far smaller than its copper.
+Shape guard_shape(const KiCadPad& pad) {
+    require(pad.pad_shape == "rect" || pad.pad_shape == "roundrect" ||
+            pad.pad_shape == "circle" || pad.pad_shape == "oval", "Unsupported neighbouring copper shape");
+    return pad.copper_shape_world();
+}
+
 void collect(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& lands, StencilTooling& out) {
     check_graphics(board.root);
     const auto* setup = board.root.find("setup");
@@ -368,6 +380,7 @@ void collect(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& 
         const auto& fp = board.footprints[f];
         require(fp.top_level_index < board.root.items.size(), "Missing native footprint");
         const auto& footprint = board.root.items[fp.top_level_index];
+        require(footprint.head() == "footprint" || footprint.head() == "module", "Missing native footprint");
         check_graphics(footprint);
         const auto nodes = footprint.find_all("pad");
         require(nodes.size() == fp.pads.size(), "Incomplete pad records");
@@ -381,12 +394,17 @@ void collect(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& 
                 l.id = {f, i, face};
                 const auto it = p.exceptions.find(l.id);
                 const bool pin = it != p.exceptions.end() && it->second.pattern == Pattern::PinInPaste;
+                // Even unprinted lands must clear a step. A copper bounding
+                // rectangle is conservative for a rounded rectangular pad.
+                if (!p.pockets.empty() && pad.on_layer(face == top ? "F.Cu" : "B.Cu"))
+                    check_steps(p, face, guard_shape(pad));
                 if (!on_face(node, face) && !pin) continue;
                 if (lib != p.library.end()) l.rule = lib->second;
                 if (it != p.exceptions.end()) {
                     ++used;
                     l.rule = it->second;
                 }
+                require(l.rule.min_web_um == 0 || length(l.rule.min_web_um), "Invalid local web");
                 require(!l.rule.package.empty() && l.rule.min_coverage >= 0 &&
                         l.rule.max_coverage >= l.rule.min_coverage && std::isfinite(l.rule.max_coverage),
                         "Invalid package coverage limits");
@@ -404,7 +422,8 @@ void collect(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& 
                 check_steps(p, face, l.source.image);
                 l.first = out.openings.size();
                 for (auto& cut : compensate(board, p, l))
-                    out.openings.push_back({l.id, l.foil, cut.nominal, {}, std::move(cut.image)});
+                    out.openings.push_back({l.id, l.foil, std::max(l.rule.min_web_um, p.min_web_um),
+                                            cut.nominal, {}, std::move(cut.image)});
                 l.count = out.openings.size() - l.first;
                 lands.push_back(std::move(l));
             }
@@ -500,11 +519,13 @@ std::string id_text(const StencilPad& id) {
 
 void verify(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& lands, StencilTooling& out) {
     auto& openings = out.openings;
+    double widest = p.min_web_um;
+    for (const auto& o : openings) widest = std::max(widest, o.min_web_um);
     const detail::GerberBoxIndex index(openings.size(), [&](std::size_t i) { return openings[i].image.bbox(); });
     for (auto& l : lands) {
         const auto& r = l.rule;
         const auto tag = id_text(l.id);
-        const double web = r.pattern == Pattern::WindowPane ? std::max(r.pane_web_um, p.min_web_um) : p.min_web_um;
+        const double pane_web = r.pattern == Pattern::WindowPane ? r.pane_web_um : 0;
         for (std::size_t i = l.first; i < l.first + l.count; ++i) {
             const auto& o = openings[i];
             const auto& s = o.image;
@@ -516,10 +537,10 @@ void verify(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& l
                 out.violations.push_back(tag + " aspect ratio");
             if (o.plotted.width_um + kZeroGap < powder_width(p)) out.violations.push_back(tag + " powder size");
             if (!via_clear(board, l.id.face, s, p.via_clearance_um)) out.violations.push_back(tag + " via clearance");
-            for (auto j : index.query(s.bbox(), web, i + 1)) {
+            for (auto j : index.query(s.bbox(), std::max(widest, pane_web), i + 1)) {
                 const auto& other = openings[j];
                 if (other.source.face != l.id.face) continue;
-                const double limit = other.source == l.id ? web : p.min_web_um;
+                const double limit = std::max({o.min_web_um, other.min_web_um, other.source == l.id ? pane_web : 0.0});
                 if (dist_shape_shape(s, other.image) + kZeroGap < limit)
                     out.violations.push_back(tag + " web to " + id_text(other.source));
             }
@@ -528,7 +549,7 @@ void verify(const KiCadPcb& board, const StencilProcess& p, std::vector<Land>& l
                 for (const auto& fp : board.footprints)
                     for (const auto& pad : fp.pads)
                         if (&pad != &own && pad.on_layer(l.id.face == top ? "F.Cu" : "B.Cu") &&
-                            dist_shape_shape(s, pad.copper_shape_world()) + kZeroGap < p.min_web_um)
+                            dist_shape_shape(s, guard_shape(pad)) + kZeroGap < o.min_web_um)
                             out.violations.push_back(tag + " overprint near " + fp.reference + "." + pad.pad_number);
             }
         }
@@ -567,6 +588,7 @@ std::string report(const KiCadPcb& board, const StencilProcess& p, const std::ve
         json << "{\"id\":" << plot_json_string(id_text(l.id)) << ",\"reference\":" << plot_json_string(fp.reference)
              << ",\"pad\":" << plot_json_string(fp.pads[l.id.pad].pad_number)
              << ",\"package\":" << plot_json_string(l.rule.package) << ",\"foil_um\":" << l.foil
+             << ",\"min_web_um\":" << out.openings[l.first].min_web_um
              << ",\"source_um2\":" << source << ",\"plotted_um2\":" << l.area << ",\"coverage\":" << l.area / source
              << ",\"paste_volume_delta_pct\":" << 100 * (l.area / source - 1) << ",\"openings\":[";
         for (std::size_t i = l.first; i < l.first + l.count; ++i) {

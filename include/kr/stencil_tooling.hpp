@@ -28,6 +28,7 @@ struct StencilRule {
     StencilPattern pattern = StencilPattern::Original;
     std::string package = "original";
     double min_coverage = 0, max_coverage = 1; // Fraction of source paste area. Set >1 for overprint.
+    double min_web_um = 0; // Can tighten the global web on either side of a gap.
     double pullback_um = 75;
     int columns = 2, rows = 2;
     double target_coverage = 0.62, pane_web_um = 300;
@@ -60,7 +61,7 @@ struct StencilRelease {
 
 struct StencilOpening {
     StencilPad source;
-    double foil_um;
+    double foil_um, min_web_um;
     StencilRelease design, plotted;
     Shape image; // Reimported, in native board coordinates.
 };
