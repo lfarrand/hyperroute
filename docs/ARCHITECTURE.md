@@ -137,6 +137,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `sparse_solver_dispatch` | Offline sparse LU selection (item 636, `src/sparse_solver_dispatch.hpp`, `src/sparse_solver_dispatch.cpp`). The [complete job comparison](#sparse-job-comparison) checks the dimension, requested reuse and estimated fill before a trial. |
 | `sparse_lu_accelerate` | Optional comparison for item 573 (`src/sparse_lu_accelerate.hpp`, `src/sparse_lu_accelerate.cpp`). `KR_SPICE_ACCELERATE` defaults to `OFF`. The trial requires the macOS 15.5 SDK and runtime for LU with threshold partial pivots. It accepts the library order, AMD or METIS. MT-METIS and both Hungarian options require 26.0. The combined Hungarian option repeats symbolic analysis for each change of coefficients. The report gives phase times and peak minimum factor and workspace sizes in bytes. The fill count is unavailable. The comparison checks each column against the original equations and discards all trial data on failure. It always returns the portable solution. The normal simulator uses only the portable solver for sparse circuits. The [Apple comparison tests](../bench/sweeps/2026-12-29_item573-apple-accelerate/README.md) run the same sample loop with independent transient histories and check the probe assertions. No timing enters a simulator report or selects a solver. |
 | `ibis` | Local IBIS models (`src/ibis.hpp`, `src/ibis.cpp`, item 480). The reader checks each pin and corner. The native transient solver adds the package and die capacitance at each selected PEX port. It solves the piecewise linear I/V equations at each step and checks the residual with the actual currents. |
+| `serdes_com` | [Offline SerDes channel simulation](#offline-serdes-channel-simulation-item-651) (`include/kr/serdes_com.hpp`, `src/serdes_com.cpp`, `tests/test_serdes_com.cpp`). Touchstone channel qualification, AMI reference equalizers, statistical and PRBS eyes, and Annex 93A channel operating margin. |
 | `routing_plan` | Declarative versioned JSON routing plan schema and headless multi-stage pipeline orchestrator (`include/kr/routing_plan.hpp`, `src/routing_plan.cpp`; plan item 72): strict RFC 8259 JSON parser with unknown-key rejection, canonical deterministic serializer, step-level improvement gate with automatic pre-stage `RouteResult` rollback, single consolidated verdict/JSON report, and built-in/injectable stage adapters. |
 | `bus_guidance` | Deterministic endpoint-clustered bus corridors, user-layer guide polylines, and allow-listed Hungarian pin/target swapping (`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`; plan item 70 PR 1): co-located signal-bus clustering with middle-out routing order, parallel offset corridor lanes, neighbour-attraction cost scoring, pre-route stub layer-swap crossing elimination, KiCad `User.*` (`gr_line`/`gr_poly`/`gr_arc`/`gr_text`) guide parsing with soft/hard corridor scoring, exact integer Kuhn–Munkres pin/channel/diff-pair-polarity swapping with strict allow-list enforcement, deterministic `schema_version: 1` ECO JSON reporting, and lossless `.kicad_pcb` pad-net byte-span rewriting. Plan item 131 adds `BusLaneOrder` and `compute_bus_lane_order()` for opt-in `--bus-lane-orders` candidate evaluation in `router.cpp` and `router_negotiate.cpp`. |
 | `bus_router` | High-level bus corridor, `User.*` guide polyline, BGA/QFN escape parity, and allow-listed pre-route pin-swap + ECO routing orchestrator (`include/kr/bus_router.hpp`, `src/bus_router.cpp`; plan item 70 PR 2): wires endpoint-clustered bus corridors, middle-out pass-1 scheduling, neighbour attraction, and Soft/Hard `User.*` guide waypoints into `GlobalRouter` and `GridRouter::negotiate()`, adds opt-in QFN under-pad/paired-channel escapes (`plan_qfn_underpad_escapes`) and BGA multi-ring ordering (`compute_bga_multi_ring_order`), atomically syncs allow-listed pin swaps onto both `Board` and `.kicad_pcb`, exports lossless routed `.kicad_pcb` copper, and reports guide adherence, bus crossing, and baseline via-savings telemetry. |
@@ -1844,6 +1845,39 @@ DC policy, RMS and maximum errors, minimum sampled passivity margin, port map an
 `tests/test_em3d_macromodel.cpp` compares a two-port step with the direct RLC circuit,
 checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
 Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
+
+## Offline SerDes channel simulation (item 651)
+
+`SerdesChannel::read` takes full single-ended Touchstone 1.x S data. Give each
+lane's TX and RX pairs in polarity order, victim first, using every port once.
+Use `add_aggressor` for separate NEXT and FEXT measurements on the same grid.
+The reader checks the power of every incident wave combination at each frequency.
+The negative-time energy check uses the second half of the inverse transform.
+A sweep must resolve the propagation delay within the first half. This finite-band
+check cannot certify causality outside the sweep. ILD uses a least-squares fit
+in 1, √f, f and f². ICR uses the summed NEXT and FEXT power at the victim RX.
+
+`IbisAmiEngine` accepts a data-only AMI 7.2 Init subset. Model-specific inputs
+are `TX_FFE` and `RX_DFE` groups with consecutive `Tap_0`, `Tap_1`, … floating
+inputs, and `CTLE_Zero_Hz` and `CTLE_Pole_Hz`. No external library is loaded.
+On Linux, `isolated_init` runs the built-in filter twice in restricted child
+processes and checks all returned samples. Other hosts refuse that option.
+The eye bounds include bounded distortion. The BER bathtub also includes
+Gaussian noise and random jitter. PRBS7 and PRBS15 use all-ones seeds and
+Gray-coded PAM4. Zero observed errors give a one-sided 95% upper bound
+under an independent-trials assumption.
+
+`ComAnalyzer::analyze` reports 20 log10 of the signal divided by the interference
+quantile at the chosen detector error ratio. Supply the channel at the intended
+reference planes, including any package networks, and specify the equalizer,
+noise, jitter and threshold. `ComAnalyzer::optimize` compares the declared FFE and CTLE
+settings, trains the DFE and clock for each, and records the trials. The JSON
+and SVG are reference screening results.
+For an offline comparison, unpack the six [IEEE 802.3bj channel files](https://www.ieee802.org/3/100GCU/public/ChannelData/kochuparambil_3bj_02_0913.zip)
+and run `kr_tests "[serdes-reference]"` in that directory. The test uses a fixed
+equalizer and a declared 10% negative-energy limit for the band-limited records.
+It compares the decisions and margins with [cases D and E on slide 9](https://www.ieee802.org/3/bj/public/sep13/kochuparambil_3bj_01_0913.pdf).
+The published draft package sweep differs from the file-port calculation.
 
 ## Prepare a native SPICE sweep (item 639)
 
