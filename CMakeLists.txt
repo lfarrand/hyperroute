@@ -324,6 +324,7 @@ add_library(kr_core STATIC
   src/widen_kept.cpp
   src/route_quality.cpp
   src/route_tidy.cpp
+  src/interactive_gloss.cpp
   src/topology_lock.cpp
   src/auto_part_move.cpp
   src/clearance_metrics.cpp
@@ -1130,6 +1131,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_via_transition_synth.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_via_transition_synth.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_interactive_gloss.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_interactive_gloss.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
