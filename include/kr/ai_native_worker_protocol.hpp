@@ -15,7 +15,8 @@ namespace kr::ai_worker_proto {
 inline constexpr int protocol_version = 1;
 inline constexpr std::size_t max_line = 1 << 20;
 
-enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown };
+enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown,
+                       prewarm_board, load_vision, infer_vision };
 enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
 
 struct Request {
@@ -26,6 +27,13 @@ struct Request {
     std::string board_sha256, prompt, grammar;
     int max_tokens = 256;
     std::vector<float> features;
+    int speculative_k = 4; // zero selects target-only decoding
+    std::string prefix_text;
+    int slot_id = 0;
+    std::string mmproj_path, expected_sha256, image_path, geometry_context;
+    std::vector<float> roi_bounds_mm; // x_min, y_min, x_max, y_max
+    int image_width = 0, image_height = 0;
+    std::string rgba_hex;
 };
 
 struct Response {
@@ -37,6 +45,9 @@ struct Response {
     bool kv_cache_hit = false, cancelled = false;
     int reused_tokens = 0, generated_tokens = 0;
     float score = 0;
+    bool prewarmed = false, prewarm_cancelled = false, speculative_enabled = false, mtmd = false;
+    int speculative_draft_tokens = 0, speculative_accepted_tokens = 0;
+    double speculative_acceptance_rate = 0, tokens_per_sec = 0;
 };
 
 // One UTF-8 JSON object, without the line terminator. Invalid frames throw.
