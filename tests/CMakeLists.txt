@@ -833,6 +833,10 @@ if(Python3_Interpreter_FOUND)
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
   add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
   # Plan item 270: release package manifest and lost-intent refusal.
+  target_sources(kr_tests PRIVATE test_mfg_package_export.cpp)
+  set_property(SOURCE test_mfg_package_export.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
+  add_test(NAME python_mfg_package COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_mfg_package.py)
   add_test(NAME python_release_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_manifest.py)
   set_tests_properties(python_release_manifest PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_release_jobset COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_jobset.py)

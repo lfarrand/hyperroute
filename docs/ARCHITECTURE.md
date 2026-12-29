@@ -2516,6 +2516,38 @@ files without KiCad.
 - **[Offline release jobsets](RELEASE_JOBSET.md) (item 605).** `tools/release_jobset.py` checks the pinned project files,
   runs the declared jobs in dependency order and publishes a verified ZIP and its SHA-256 manifest in one directory rename.
   The verifier reads the release without running project commands.
+- **Intelligent manufacturing packages (item 606).** Run
+  `python tools/verify_mfg_package.py export BOARD OUTPUT`. Use a new path. Use
+  `.xml` for IPC-2581 Revision C, `.zip` for an ODB++ archive, or a directory
+  name for an ODB++ job. Replace `export` with `verify` to check a saved package.
+  The tool runs offline. It does not change routing or issue a release certificate.
+  `tools/mfg_board.py` uses the native S-expression reader. It keeps integer nm
+  coordinates, changes the sign of Y and calculates arc centres with integer
+  arithmetic. Use one closed outline, an explicit copper, dielectric and mask
+  stack, circular or rectangular pads, round drills, orthogonal part rotations
+  and filled polygon zones. Use the fitted board for the selected variant.
+  The DNP flag sets the fitted quantity to zero. The board property
+  `Impedance_USB_P_USB_N` with value `90 ohm` specifies the target for that pair.
+  The tool does not infer a variant, a fill, a stack or a rule from a project file.
+  It rejects unsupported features such as slots, custom pads and cutouts.
+  `tools/mfg_ipc.py` writes the layer and material specifications, pad stacks,
+  profile, BOM, parts, logical nets and physical features. The history uses a
+  fixed epoch. The package outline is the land envelope. `tools/mfg_odb.py`
+  links EDA subnets to layer features and component pins. The ODB++ job requires
+  `user/stackup.json` for the laminate properties, finish and electrical intent.
+  A reader that ignores this extension cannot verify the stack.
+  `tools/verify_mfg_package.py` reads the records back, compares the net and
+  feature counts and geometry with the board and checks plated wall contact
+  with the integer predicate from item 506. This is a transfer check. It does
+  not certify the design against a schematic. The closed profile also compares
+  XML elements and attributes or ODB++ files with the canonical output.
+  It refuses unknown records and XML declarations that can define entities.
+  The size limit is 16 MB, including the expanded data in a ZIP file.
+  Use `cross-check` for the common data in KiCad 10.0.9 exports (millimetres,
+  precision 6, revision C or a ZIP file). This checks the layer order, copper,
+  pads, drill spans, part positions, population and pin nets. It cannot
+  approve release. External files can use different outlines, metadata and
+  laminate records. Run `tests/python/test_mfg_package.py` for both live exports.
 - **Release package (item 270).** `tools/release_manifest.py` reads the board file and the exported
   files without `pcbnew`. It has no table of what a format can carry. It looks for each special
   feature of the board (drill class, via protection, backdrill, stackup value, assembly variant) in
