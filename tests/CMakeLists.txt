@@ -715,6 +715,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_gerber_view PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_aperture_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_aperture_check.py)
   set_tests_properties(python_aperture_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_plugin_ai_copilot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_ai_copilot.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
   set_tests_properties(python_plugin_tabs PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
