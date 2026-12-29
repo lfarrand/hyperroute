@@ -3,6 +3,7 @@
 #include "sparse_lu.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <queue>
@@ -10,6 +11,21 @@
 
 namespace kr {
 namespace {
+// Compile out the clock in the normal build.
+class PhaseTimer {
+#ifdef KR_SPICE_ACCELERATE
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point start = Clock::now();
+    double& seconds;
+public:
+    explicit PhaseTimer(double& total) : seconds(total) {}
+    ~PhaseTimer() { seconds += std::chrono::duration<double>(Clock::now()-start).count(); }
+#else
+public:
+    explicit PhaseTimer(double&) {}
+#endif
+};
+
 struct SpicePivotError {
     const char* reason;
     std::size_t row;
@@ -164,13 +180,23 @@ std::vector<T> SpiceSparseLU<T>::solve(const SpiceCsc<T>& a, const std::vector<T
     const std::size_t n = rhs.size();
     if (a.offsets.empty() || n != a.offsets.size() - 1 || n > SpiceCsc<T>::max_rows)
         throw std::invalid_argument("Invalid SPICE right side");
-    if (a.offsets != offsets_ || a.rows != rows_) analyze(a);
+    if (a.offsets != offsets_ || a.rows != rows_) {
+        PhaseTimer timer(stats_.symbolic_seconds);
+        analyze(a);
+    }
     bool refactor = !coefficients_.empty() && coefficients_ != a.values;
     for (;;) {
         try {
-            if (coefficients_.empty() || refactor) factor(a, refactor);
+            if (coefficients_.empty() || refactor) {
+                PhaseTimer timer(stats_.numeric_seconds);
+                factor(a, refactor);
+            }
             ++stats_.solves;
-            auto x = substitute(rhs, transpose);
+            std::vector<T> x;
+            {
+                PhaseTimer timer(stats_.solve_seconds);
+                x = substitute(rhs, transpose);
+            }
             auto delta = rhs;
             std::vector<double> scale(n);
             for (std::size_t i = 0; i < n; ++i) {

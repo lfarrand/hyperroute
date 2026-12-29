@@ -3,6 +3,10 @@
 #include "kr/spice_sim.hpp"
 #include "ibis.hpp"
 #include "sparse_lu.hpp"
+#ifdef KR_SPICE_ACCELERATE
+#include "sparse_lu_accelerate.hpp"
+#include <chrono>
+#endif
 
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
@@ -668,9 +672,8 @@ Vector solve_buffers(const Circuit& c, const Matrix& a, Vector& b, const Vector&
 template<class T>
 struct SparseCircuit {
     std::optional<SpiceCsc<T>> matrix;
-    SpiceSparseLU<T> lu;
-
-    Vector solve(const Circuit& c, Complex s, bool restamp, const Vector& b, std::size_t sample) {
+    Vector solve(const Circuit& c, Complex s, bool restamp, const Vector& b, std::size_t sample,
+                 auto& lu) {
         auto scalar = [](Complex z) -> T {
             if constexpr (std::is_same_v<T, double>) return z.real();
             else return z;
@@ -685,7 +688,7 @@ struct SparseCircuit {
         }
         std::vector<T> rhs(b.size());
         std::transform(b.begin(), b.end(), rhs.begin(), scalar);
-        const auto x = lu.solve(*matrix, rhs, sample, c.voltage_rows, c.mode == "noise");
+        const auto x = lu(*matrix, std::move(rhs), sample, c.voltage_rows, c.mode == "noise");
         return Vector(x.begin(), x.end());
     }
 };
@@ -726,14 +729,11 @@ struct DenseCircuit {
     }
 };
 
-void native(const Circuit& c, SpiceResult& result, Stats& stats) {
-    DenseCircuit dense;
+void native_steps(const Circuit& c, SpiceResult& result, auto solve) {
     Vector previous;
     double last_dt = 0;
     const bool noise = c.mode == "noise";
     const bool frequency = noise || c.mode == "ac";
-    SparseCircuit<double> real;
-    SparseCircuit<Complex> complex;
     for (std::size_t i = 0; i < result.axis.size(); ++i) {
         const double x = result.axis[i];
         double dt = 0;
@@ -744,19 +744,40 @@ void native(const Circuit& c, SpiceResult& result, Stats& stats) {
         last_dt = dt;
         Vector b = noise ? Vector(c.size) : excitation(c, x, previous, dt);
         if (noise) b[c.nodes.at(c.probes.front())] = 1;
-        if (c.size > dense_rows) {
-            previous = frequency ? complex.solve(c, s, restamp, b, i) : real.solve(c, s, restamp, b, i);
-        } else {
-            previous = dense.solve(c, s, restamp, b, previous, x, i, stats);
-        }
+        previous = solve(s, restamp, b, previous, x, i);
         for (auto& probe : result.probes)
             probe.samples.push_back(noise ? noise_density(c, previous) : previous[c.nodes.at(probe.node)]);
     }
+}
+
+template<class T>
+void sparse_steps(const Circuit& c, SpiceResult& result, auto solve) {
+    SparseCircuit<T> circuit;
+    native_steps(c, result, [&](Complex s, bool restamp, Vector& b, const Vector&, double, std::size_t i) {
+        return circuit.solve(c, s, restamp, b, i, solve);
+    });
+}
+
+template<class T>
+SpiceSparseStats portable_steps(const Circuit& c, SpiceResult& result) {
+    SpiceSparseLU<T> lu;
+    sparse_steps<T>(c, result, [&](const auto&... args) { return lu.solve(args...); });
+    return lu.stats();
+}
+
+void native(const Circuit& c, SpiceResult& result, Stats& stats) {
     if (c.size > dense_rows) {
         stats.solver = "sparse-lu";
-        stats.sparse = frequency ? complex.lu.stats() : real.lu.stats();
+        stats.sparse = c.mode == "noise" || c.mode == "ac" ? portable_steps<Complex>(c, result)
+                                                            : portable_steps<double>(c, result);
         stats.factors = stats.sparse.factorizations;
         stats.worst = stats.sparse.worst;
+    } else {
+        DenseCircuit dense;
+        native_steps(c, result, [&](Complex s, bool restamp, Vector& b, const Vector& previous,
+                                    double x, std::size_t i) {
+            return dense.solve(c, s, restamp, b, previous, x, i, stats);
+        });
     }
 }
 
@@ -1254,6 +1275,14 @@ void plot(std::ostream& html, const SpiceProbe& probe, const std::vector<double>
     html << "\"/></svg><p>" << x.front() << " to " << x.back() << "</p>";
 }
 
+double assertion_value(const SpiceResult& result, const Limit& limit) {
+    const auto it = std::find_if(result.probes.begin(), result.probes.end(),
+                                 [&](const SpiceProbe& p) { return p.node == limit.node; });
+    require(it != result.probes.end() && it->metrics.contains(limit.metric) && limit.low <= limit.high,
+            "Invalid or unavailable SPICE assertion: " + limit.metric + " " + limit.node);
+    return it->metrics.at(limit.metric);
+}
+
 void reports(const Circuit& c, const SpiceOptions& options, std::string_view deck,
              const Stats& stats, SpiceResult& result) {
     std::ostringstream json, html;
@@ -1341,11 +1370,7 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     }
     json << "],\"assertions\":[";
     for (const auto& limit : c.limits) {
-        const auto it = std::find_if(result.probes.begin(), result.probes.end(),
-                                     [&](const SpiceProbe& p) { return p.node == limit.node; });
-        require(it != result.probes.end() && it->metrics.contains(limit.metric) && limit.low <= limit.high,
-                "Invalid or unavailable SPICE assertion: " + limit.metric + " " + limit.node);
-        const double value = it->metrics.at(limit.metric);
+        const double value = assertion_value(result, limit);
         const bool ok = limit.low <= value && value <= limit.high;
         result.passed &= ok;
         if (&limit != &c.limits.front()) json << ',';
@@ -1360,6 +1385,43 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     result.html = html.str() + (result.passed ? "<strong>PASS</strong>\n" : "<strong>FAIL</strong>\n");
 }
 }  // namespace
+
+#ifdef KR_SPICE_ACCELERATE
+detail::CircuitTrial detail::trial_spice_lu(std::string_view deck, const SpiceOptions& options,
+                                            const AccelerateOptions* accelerate) {
+    using Clock = std::chrono::steady_clock;
+    const auto c = compile(deck, options);
+    require(options.engine == "native" && options.tune.empty() && c.buffers.empty() && !c.optional_analysis(),
+            "Expected a linear native circuit");
+    CircuitTrial trial;
+    trial.rows = c.size;
+    auto& wave = trial.wave;
+    wave.axis = grid(c);
+    for (const auto& node : c.probes) wave.probes.push_back({node, {}, {}});
+    reserve_samples(wave, wave.axis.size());
+    auto run = [&]<class T>() {
+        if (!accelerate) {
+            trial.portable = portable_steps<T>(c, wave);
+            return;
+        }
+        with_accelerate<T>(*accelerate, trial.stats, [&](const StepSolver<T>& solve) {
+            sparse_steps<T>(c, wave, [&](const auto& a, auto rhs, auto sample, const auto& rows, bool transpose) {
+                return solve({a, std::move(rhs), sample, rows, transpose});
+            });
+        });
+    };
+    const auto start = Clock::now();
+    if (c.mode == "ac" || c.mode == "noise") run.operator()<Complex>();
+    else run.operator()<double>();
+    trial.seconds = std::chrono::duration<double>(Clock::now()-start).count();
+    for (auto& probe : wave.probes) measure(c, wave.axis, probe);
+    for (const auto& limit : c.limits) {
+        const double value = assertion_value(wave, limit);
+        wave.passed &= limit.low <= value && value <= limit.high;
+    }
+    return trial;
+}
+#endif
 
 SpiceWaveform::SpiceWaveform(std::span<const double> x, std::span<const double> y, bool log_x)
     : axis(x), real(y), log_axis(log_x) {

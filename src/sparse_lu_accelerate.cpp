@@ -78,8 +78,7 @@ struct API_AVAILABLE(macos(15.5)) SparseOwner {
 
 template<class T>
 API_AVAILABLE(macos(15.5))
-void run_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions options,
-                    std::vector<T>& output, AccelerateStats& stats) {
+void with_factors(AccelerateOptions options, AccelerateStats& stats, auto run) {
     using Clock = std::chrono::steady_clock;
     constexpr bool real = std::is_same_v<T, double>;
     using Matrix = std::conditional_t<real, SparseMatrix_Double, SparseMatrix_Complex_Double>;
@@ -104,19 +103,20 @@ void run_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions opt
     }
 #endif
     const bool combined = options.scaling == AccelerateScaling::hungarian_and_order;
-    const SpiceCsc<T>* previous = nullptr;
+    // A circuit can restamp its matrix in place between calls. Keep our own pattern.
     std::vector<long> offsets;
     std::vector<int> rows;
     std::vector<T> values;
     std::optional<SparseOwner<Factor>> factor;
-    for (const auto& step : steps) {
+    run([&](const SpiceLUStep<T>& step, std::vector<T>& output) {
         const auto& a = step.matrix;
         // An empty column is singular. Do not pass null data to Accelerate.
         for (std::size_t j = 1; j < a.offsets.size(); ++j)
             if (a.offsets[j] == a.offsets[j-1]) throw AccelerateStatus::factor;
         const auto n = static_cast<int>(a.offsets.size()-1);
-        const bool changed = !previous || previous->offsets != a.offsets || previous->rows != a.rows;
-        if (changed || previous->values != a.values) {
+        const bool changed = !factor || !std::ranges::equal(offsets, a.offsets) ||
+                             !std::ranges::equal(rows, a.rows);
+        if (changed || values != a.values) {
             if (changed || combined) factor.reset();
             if (changed) {
                 offsets.assign(a.offsets.begin(), a.offsets.end());
@@ -148,7 +148,6 @@ void run_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions opt
             constexpr std::size_t multiplier = real ? 1 : 2;
             stats.factor_bytes = std::max(stats.factor_bytes, multiplier*sizes.factorSize_Double);
             stats.workspace_bytes = std::max(stats.workspace_bytes, multiplier*sizes.workspaceSize_Double);
-            previous = &a;
         }
 
         const auto columns = static_cast<int>(step.rhs.size()/n);
@@ -172,10 +171,57 @@ void run_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions opt
         }
         stats.solve_seconds += std::chrono::duration<double>(Clock::now()-start).count();
         stats.solves += columns;
-    }
+    });
+}
+
+template<class T>
+API_AVAILABLE(macos(15.5))
+void run_accelerate(std::span<const SpiceLUStep<T>> steps, AccelerateOptions options,
+                    std::vector<T>& output, AccelerateStats& stats) {
+    with_factors<T>(options, stats, [&](auto solve) {
+        for (const auto& step : steps) solve(step, output);
+    });
 }
 #endif
+bool supported(AccelerateSupport support, AccelerateOptions options) {
+    return support == AccelerateSupport::lu26 ||
+           (support == AccelerateSupport::lu && options.order != AccelerateOrder::mt_metis &&
+            options.scaling == AccelerateScaling::standard);
+}
 }  // namespace
+
+#ifdef KR_SPICE_ACCELERATE
+template<class T>
+void detail::with_accelerate(AccelerateOptions options, AccelerateStats& stats,
+                             const std::function<void(const StepSolver<T>&)>& run) {
+#ifdef KR_HAS_ACCELERATE_LU
+    if (__builtin_available(macOS 15.5, *)) {
+        if (!supported(spice_accelerate_support(), options)) throw AccelerateStatus::unavailable;
+        with_factors<T>(options, stats, [&](auto solve) {
+            run([&](const SpiceLUStep<T>& step) {
+                if (step.rhs.empty() || step.rhs.size()+1 != step.matrix.offsets.size())
+                    throw AccelerateStatus::solve;
+                std::vector<T> x;
+                solve(step, x);
+                check_column<T>(step, step.rhs, x, stats);
+                return x;
+            });
+        });
+        return;
+    }
+#else
+    (void)options;
+    (void)stats;
+    (void)run;
+#endif
+    throw AccelerateStatus::unavailable;
+}
+
+template void detail::with_accelerate<double>(AccelerateOptions, AccelerateStats&,
+    const std::function<void(const StepSolver<double>&)>&);
+template void detail::with_accelerate<std::complex<double>>(AccelerateOptions, AccelerateStats&,
+    const std::function<void(const StepSolver<std::complex<double>>&)>&);
+#endif
 
 template<class T>
 SpiceLUComparison<T> detail::check_spice_accelerate(std::span<const SpiceLUStep<T>> steps,
@@ -189,9 +235,7 @@ SpiceLUComparison<T> detail::check_spice_accelerate(std::span<const SpiceLUStep<
             step.rhs.size()/n > std::numeric_limits<int>::max())
             throw std::invalid_argument("Invalid SPICE right side");
     }
-    const bool needs26 = options.order == AccelerateOrder::mt_metis ||
-                         options.scaling != AccelerateScaling::standard;
-    if (run && support != AccelerateSupport::unavailable && (!needs26 || support == AccelerateSupport::lu26)) {
+    if (run && supported(support, options)) {
         try {
             run(steps, options, result.trial, result.stats);
             std::span<const T> remaining(result.trial);

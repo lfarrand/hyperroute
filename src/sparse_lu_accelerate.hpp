@@ -2,8 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/spice_sim.hpp"
 #include "sparse_lu.hpp"
 
+#include <functional>
 #include <span>
 
 namespace kr {
@@ -48,6 +50,28 @@ SpiceLUComparison<T> compare_spice_accelerate(std::span<const SpiceLUStep<T>> st
                                               AccelerateOptions options = {});
 
 namespace detail {
+#if defined(KR_SPICE_ACCELERATE) || defined(KR_TEST_SPICE_ACCELERATE)
+// Diagnostic runs only. Each solver advances its own transient history.
+// No trial waveform is used by simulate_spice or written to a user report.
+template<class T>
+using StepSolver = std::function<std::vector<T>(const SpiceLUStep<T>&)>;
+
+template<class T>
+void with_accelerate(AccelerateOptions options, AccelerateStats& stats,
+                     const std::function<void(const StepSolver<T>&)>& run);
+
+struct CircuitTrial {
+    SpiceResult wave;
+    AccelerateStats stats;
+    SpiceSparseStats portable;
+    std::size_t rows{};
+    double seconds{};
+};
+
+CircuitTrial trial_spice_lu(std::string_view deck, const SpiceOptions& options,
+                            const AccelerateOptions* accelerate);
+#endif
+
 // Separate the platform call from the checks so all hosts can exercise rejection.
 template<class T>
 using AccelerateTrial = void (*)(std::span<const SpiceLUStep<T>>, AccelerateOptions,

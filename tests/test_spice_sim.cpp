@@ -14,6 +14,16 @@
 #include "kr/spice_sim.hpp"
 #include "strict_json.hpp"
 
+#ifdef KR_TEST_SPICE_ACCELERATE
+#include "sparse_lu_accelerate.hpp"
+#include <bit>
+#include <cstdint>
+#include <cstring>
+#include <iomanip>
+#include <iostream>
+#include <sys/resource.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -656,3 +666,142 @@ TEST_CASE("SPICE GUI uses separate analysis and local model checks", "[spice_sim
     state.set_string("spice", "");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
+
+#ifdef KR_TEST_SPICE_ACCELERATE
+TEST_CASE("Accelerate advances independent circuit histories and preserves assertions",
+          "[sparse_lu_accelerate][lu_parity][lu_circuits]") {
+    using namespace kr;
+    if (spice_accelerate_support() == AccelerateSupport::unavailable) SKIP("No sparse LU");
+    auto compare = [](const char* name, const std::string& deck, const SpiceOptions& options = {},
+                      AccelerateOptions config = {}) {
+        CAPTURE(name, config.order, config.scaling);
+        const auto run = [&](const AccelerateOptions* backend) {
+            try {
+                return detail::trial_spice_lu(deck, options, backend);
+            } catch (AccelerateStatus status) {
+                FAIL("Accelerate rejected circuit with status " << static_cast<int>(status));
+                throw;
+            }
+        };
+        detail::CircuitTrial a, b;
+        if (std::getenv("KR_ACCELERATE_FIRST")) {
+            b = run(&config);
+            a = run(nullptr);
+        } else {
+            a = run(nullptr);
+            b = run(&config);
+        }
+        const auto& stats = b.stats;
+        REQUIRE(a.wave.passed);
+        REQUIRE(b.wave.passed == a.wave.passed);
+        REQUIRE(b.wave.axis == a.wave.axis);
+        REQUIRE(b.wave.probes.size() == a.wave.probes.size());
+        CHECK(stats.solves == a.wave.axis.size());
+        CHECK(stats.worst <= 1);
+        CHECK(a.portable.worst <= 1);
+        CHECK(stats.factor_bytes > 0);
+        CHECK(stats.workspace_bytes > 0);
+        double peak = 0, rms = 0;
+        std::size_t equal = 0, samples = 0;
+        for (std::size_t p = 0; p < a.wave.probes.size(); ++p) {
+            const auto& x = a.wave.probes[p].samples;
+            const auto& y = b.wave.probes[p].samples;
+            REQUIRE(x.size() == y.size());
+            double squares = 0;
+            for (std::size_t i = 0; i < x.size(); ++i) {
+                const double error = std::abs(x[i] - y[i]);
+                REQUIRE(error <= 1e-9 + 1e-6*std::abs(x[i]));
+                squares += error*error;
+                peak = std::max(peak, error);
+                equal += std::memcmp(&x[i], &y[i], sizeof(x[i])) == 0;
+                ++samples;
+            }
+            rms = std::max(rms, std::sqrt(squares/x.size()));
+        }
+        CHECK(rms <= .001);
+        CHECK(peak <= .005);
+        if (std::getenv("KR_ACCELERATE_REPORT")) {
+            rusage usage{};
+            REQUIRE(getrusage(RUSAGE_SELF, &usage) == 0);
+            std::ostringstream log;
+            log << std::setprecision(17) << "LU circuit name=" << name << " rows=" << a.rows
+                << " order=" << static_cast<int>(config.order) << " scaling=" << static_cast<int>(config.scaling)
+                << " peak_rss_bytes=" << usage.ru_maxrss << " factor_bytes=" << stats.factor_bytes
+                << " workspace_bytes=" << stats.workspace_bytes << " fill=unavailable"
+                << " symbolic_s=" << stats.symbolic_seconds << " numeric_s=" << stats.numeric_seconds
+                << " combined_s=" << stats.combined_seconds << " solve_s=" << stats.solve_seconds
+                << " analyses=" << stats.analyses << " factors=" << stats.factorizations
+                << " solves=" << stats.solves << " residual=" << stats.worst
+                << " portable_residual=" << a.portable.worst << " portable_fill=" << a.portable.fill
+                << " portable_symbolic_s=" << a.portable.symbolic_seconds
+                << " portable_numeric_s=" << a.portable.numeric_seconds
+                << " portable_solve_s=" << a.portable.solve_seconds
+                << " portable_s=" << a.seconds << " accelerate_s=" << b.seconds
+                << " rms=" << rms << " peak=" << peak << " exact=" << equal << " samples=" << samples;
+            for (const auto* wave : {&a.wave, &b.wave}) {
+                log << "\nLU trial";
+                for (const auto& probe : wave->probes)
+                    for (auto v : probe.samples)
+                        log << ' ' << std::bit_cast<std::uint64_t>(v.real())
+                            << ' ' << std::bit_cast<std::uint64_t>(v.imag());
+            }
+            std::cout << log.str() << '\n';
+        }
+        return b;
+    };
+
+    const std::string rc = "Vin in 0 dc 1 ac 1\nR1 in out 1k\nC1 out 0 100n\n.probe out\n";
+    compare("cutoff", rc + ".ac dec 100 1 1meg\n.assert bandwidth out 1590 1593");
+    compare("sweep", rc + ".dc Vin 1 -1 -.5\n.assert dc_voltage out -1.01 -.99");
+    const std::string amp = "V1 in 0 .1 ac 1\nRin in neg 1k\nRf out neg 10k\n"
+                            "E1 raw 0 0 neg 100k\nRp raw out 1\nCp out 0 1u\n.probe out\n";
+    compare("bias", amp + ".op\n.assert dc_voltage out -1.001 -.999");
+    compare("gain", amp + ".ac lin 5 1 5\n.assert gain out 9.99 10.01");
+    compare("phase", "V1 in 0 ac 1\nG1 0 out in 0 .1\nR1 out 0 1k\nC1 out 0 1u\n"
+                     ".ac dec 60 1 1meg\n.probe out\n.assert phase_margin out 90 91");
+    const auto noise = compare("noise", "V1 in 0 ac 1 white 3n\nR1 in a 1k\nEamp out 0 a 0 10\n"
+                     ".noise v(out) V1 dec 50 10 10k\n.assert rms_noise out 5u 5.1u");
+    const double density = 10*std::sqrt(4*1.380649e-23*300.15*1000+9e-18);
+    CHECK(noise.wave.probes.front().metrics.at("spot_noise") == Approx(density).epsilon(.01));
+
+    const std::string parts = "V1 in 0 1 ac 1 pulse(0 1 0 2n 2n 1n 6n)\n"
+        "R1 in a 1m\nR2 a b .1m\nC1 b 0 1p\nE1 d 0 b 0 2\nG1 0 out b 0 .002\n"
+        "L1 d out 2n\nL2 y 0 3n\nK1 L1 L2 .3\nR3 y out 10\nR4 out 0 50\n";
+    compare("coils-dc", parts + ".dc V1 -1 1 .5\n.probe out b");
+    compare("coils-ac", parts + ".ac lin 5 1k 1meg\n.probe out b");
+    compare("coils-noise", parts + ".noise v(out) V1 lin 5 1k 1meg");
+    const bool modern = spice_accelerate_support() == AccelerateSupport::lu26;
+    for (auto order : {AccelerateOrder::automatic, AccelerateOrder::amd, AccelerateOrder::metis,
+                       AccelerateOrder::mt_metis}) {
+        if (!modern && order == AccelerateOrder::mt_metis) continue;
+        for (auto scaling : {AccelerateScaling::standard, AccelerateScaling::hungarian,
+                             AccelerateScaling::hungarian_and_order}) {
+            if (!modern && scaling != AccelerateScaling::standard) continue;
+            const auto transient = compare("coils-tran", parts + ".tran 1n 7.5n\n.probe out b", {}, {order, scaling});
+            CHECK(transient.wave.axis.back() == Approx(7.5e-9));
+            CHECK(transient.stats.factorizations == 3);
+            CHECK(transient.stats.analyses == (scaling == AccelerateScaling::hungarian_and_order ? 3 : 2));
+        }
+        for (int n : {64, 1024, 4096}) {
+            std::ostringstream deck;
+            deck << "V1 n0 0 ac 1\n";
+            for (int i = 1; i <= n; ++i)
+                deck << "R" << i << " n" << i-1 << " n" << i << " 1k\nC" << i << " n" << i << " 0 1p\n";
+            deck << ".probe n" << n << "\n.ac lin 3 1 30";
+            const auto ladder = compare("ladder", deck.str(), {}, {order});
+            CHECK(ladder.stats.analyses == 1);
+            CHECK(ladder.stats.factorizations == 3);
+        }
+    }
+    const auto file = schematic();
+    const auto netlist = extract_schematic_netlist_memory(file.relative_path, {{file.relative_path, file.content}});
+    SpiceOptions options;
+    options.schematic = &netlist;
+    options.pex = coupled_pex(true);
+    const auto pex = compare("pex", "V1 IN 0 pulse(0 1 10p 200p 200p 3n 5n)\n.tran .5p 1n\n"
+                            ".probe r2.1 r4.1\n.assert final_voltage r2.1 .49 .51", options);
+    CHECK(pex.rows > 1024);
+    CHECK(pex.stats.factorizations == 2);
+    CHECK(pex.wave.probes.at(1).metrics.at("crosstalk_peak") > .01);
+}
+#endif
