@@ -2513,6 +2513,9 @@ files without KiCad.
   islands first, then loads Item 107's IPC-D-356 netlist to report opens, shorts, unmatched
   test points, missing plated drills, X2/X3 label mismatches and an optional second-opinion
   verdict from `klayout` or `pcb-rnd`.
+- **[Offline release jobsets](RELEASE_JOBSET.md) (item 605).** `tools/release_jobset.py` checks the pinned project files,
+  runs the declared jobs in dependency order and publishes a verified ZIP and its SHA-256 manifest in one directory rename.
+  The verifier reads the release without running project commands.
 - **Release package (item 270).** `tools/release_manifest.py` reads the board file and the exported
   files without `pcbnew`. It has no table of what a format can carry. It looks for each special
   feature of the board (drill class, via protection, backdrill, stackup value, assembly variant) in

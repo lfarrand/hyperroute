@@ -17,6 +17,7 @@ add_executable(kr_tests
   test_eagle_reader.cpp
   test_altium_reader.cpp
   test_gerber_netlist_cert.cpp
+  test_release_jobset.cpp
   test_easyeda_reader.cpp
   test_easyeda_pro_reader.cpp
   test_gerber_reader.cpp
@@ -834,6 +835,8 @@ if(Python3_Interpreter_FOUND)
   # Plan item 270: release package manifest and lost-intent refusal.
   add_test(NAME python_release_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_manifest.py)
   set_tests_properties(python_release_manifest PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_release_jobset COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_jobset.py)
+  set_tests_properties(python_release_jobset PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 127: filed continuous-geometry pad-access ledger checks.
   add_test(NAME python_pad_access_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_access_ledger.py)
   # Plan item 244: free-angle segments (10 angles) and 3 arcs across SES, KiCad PCB, and Gerber.
