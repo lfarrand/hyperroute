@@ -184,6 +184,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `regulator_feedback` | Item 461 adds a separate check in `include/kr/regulator_feedback.hpp` and `src/regulator_feedback.cpp`. The check joins the selected assembly to the board by footprint index. It traces the fitted pins and uses the resistance parser from `current_infer`. The check uses explicit data sheet limits. The nominal rail estimate and the router do not participate. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
+| `assembly_stock` | `include/kr/assembly_stock.hpp` and `src/assembly_stock.cpp` allocate local stock for one order (item 615). See [Assembly stock](#assembly-stock). |
 | `assembly_checklist` | `tools/assembly_checklist.py` checks the board hash against the assembly audit (item 489). It joins fitted parts to the geometry from `tools/visual_report.py` by UUID and instance path. The exporter embeds both sides in `tools/assembly_checklist.html`. Each browser record and JSON backup identifies the design, variant and physical copy. Each mark identifies the part, its position, side, angle and pads. |
 | `pick_and_place_audit` | Item 200 uses `include/kr/pick_and_place_audit.hpp` and `src/pick_and_place_audit.cpp` to compare the KiCad CSV with the selected assembly. Both assembly checks use `src/assembly_csv.hpp`. The position check reads the original decimal tokens at the footprint anchor. Integer arithmetic keeps the half-digit limit exact in both units. Each mismatch links to the item 170 witness for the footprint when the reference is unique. |
 | `nozzle_pickup_audit` | Item 596 uses `include/kr/nozzle_pickup_audit.hpp` and `src/nozzle_pickup_audit.cpp`. The position reader shares the displacement from the anchor through `src/position_samples.hpp`. The separate contact report checks the entire nozzle disk against the local package profile. |
@@ -295,6 +296,35 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Assembly stock
+
+Call `allocate_assembly_stock` with an `AssemblyOrder`. Supply one batch for each
+board and variant. Give the board count and the assembly report for that batch.
+For each fitted reference, give the pin numbers and signal names in
+`by_reference`. List only the alternate parts that you approve for that reference.
+The base assembly has an empty variant name. The allocator ignores parts marked
+DNP. It includes fitted parts even if the export profile omits them.
+
+Supply local public offers with a stock date in the inclusive date range.
+A channel and offer ID identify one stock pool. Repeated IDs in the same channel
+make the input invalid. The manufacturer, order code and package must identify
+the fitted part or an approved alternate. The package and the full pin map must
+match the fitted part. The allocator does not use prices or contact a supplier.
+
+The search processes board, variant and reference names in that order. It tries
+the fitted part first, then alternates in part key order. It checks offers in
+channel and ID order. A shortest path can move earlier assignments to other
+approved offers to fit more units. Each candidate offer check and each edge
+inspection in the search uses one step of `search_limit`. If the limit stops
+the search, the result is `unknown` and has no assignments.
+
+`format_assembly_stock_json` gives the required quantity and shortage for each
+reference. Each assignment gives the number of fitted units and a zero-based
+index into `purchases`. Each purchase gives the stock date as [year, month, day].
+The allocator applies the minimum order and rounds up to full packs once for all
+units assigned to an offer. The purchase cannot exceed the stock. A shortage
+report retains the maximum number of units that the order can fit.
 
 ## Sparse circuit sweeps
 

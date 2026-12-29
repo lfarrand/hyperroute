@@ -240,6 +240,7 @@ add_executable(kr_tests
   test_finding_order.cpp
   test_assembly_variant.cpp
   test_variant_cost.cpp
+  test_assembly_stock.cpp
   test_pick_and_place_audit.cpp
   test_nozzle_pickup_audit.cpp
   test_passive_entry_audit.cpp
