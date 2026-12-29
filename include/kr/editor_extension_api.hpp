@@ -71,6 +71,8 @@ public:
     using TestAction = std::function<std::string(std::string_view)>;
 
     EditorExtensionHost(GuiDocument&, ExtensionManifest, ExtensionPolicy, Verifier = {});
+    // Supply a canonical, absolute path from trusted editor settings. On Linux
+    // and macOS stdout and stderr together must fit max_payload_bytes.
     ExtensionPreview propose(const std::filesystem::path& approved_executable, const Selection&);
     // Trusted test code only. Never load a plugin into the editor process.
     ExtensionPreview propose_for_test(std::string_view image, const Selection&, const TestAction&);
