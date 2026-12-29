@@ -52,8 +52,9 @@ std::optional<std::size_t> HdiLaminationGraph::drill_step(LayerSpan span, std::s
         if (span != step.span) continue;
         if (step.operation == HdiOperation::Laser && type == "micro") return i;
         if (step.operation != HdiOperation::Mechanical) continue;
-        if (step.cycle == sequential_presses ? type == "through" : type == "blind" || type == "buried")
-            return i;
+        const bool final_press = step.cycle == sequential_presses;
+        if (final_press && type == "through") return i;
+        if (!final_press && (type == "blind" || type == "buried")) return i;
     }
     return std::nullopt;
 }
@@ -143,6 +144,12 @@ HdiCouponLedger HdiCouponLedger::from_json(std::string_view text) {
     ledger.binding = {json::text(root, "stackup_sha256"), json::text(root, "geometry_sha256"),
                       json::text(root, "profile_sha256"), json::text(root, "fabricator"),
                       json::text(root, "revision"), integer(root, "class")};
+    const auto& b = ledger.binding;
+    for (const auto* digest : {&b.stackup_sha256, &b.geometry_sha256, &b.profile_sha256})
+        if (digest->size() != 64 || digest->find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::invalid_argument("invalid HDI binding digest");
+    lookup<HdiRevision>(revisions, b.revision);
+    if (b.product_class != 2 && b.product_class != 3) throw std::invalid_argument("invalid HDI class");
     ledger.coupon = json::text(root, "coupon");
     ledger.signer = json::text(root, "signer");
     ledger.signature = json::text(root, "signature");
@@ -285,6 +292,9 @@ std::vector<Drill> inspect_vias(HdiAudit& out, const KiCadPcb& pcb, const HdiPro
                                 const HdiProfile& profile, const std::vector<std::string>& names,
                                 const std::vector<Gap>& gaps) {
     std::vector<Drill> drills;
+    // One bit per dielectric gap. Sharing an endpoint is legal, drilling the
+    // same gap twice at the same centre (including a later through drill) is not.
+    std::map<std::pair<double, double>, std::uint32_t> occupied;
     Digest key;
     auto layer = [&](const std::string& name) {
         return static_cast<int>(std::find(names.begin(), names.end(), name) - names.begin());
@@ -292,8 +302,8 @@ std::vector<Drill> inspect_vias(HdiAudit& out, const KiCadPcb& pcb, const HdiPro
     for (std::size_t i = 0; i < pcb.vias.size(); ++i) {
         const auto& v = pcb.vias[i];
         const auto span = normalize_span(layer(v.start_layer), layer(v.end_layer));
-        const auto step = out.graph.drill_step(span, v.via_type);
-        if (!step) {
+        out.drill_steps[i] = out.graph.drill_step(span, v.via_type);
+        if (!out.drill_steps[i]) {
             out.findings.push_back({"impossible_drill_span", i});
             continue;
         }
@@ -302,6 +312,10 @@ std::vector<Drill> inspect_vias(HdiAudit& out, const KiCadPcb& pcb, const HdiPro
             out.findings.push_back({"invalid_via_geometry", i});
             continue;
         }
+        auto& used = occupied[{v.position_um.x, v.position_um.y}];
+        const auto mask = ((std::uint32_t{1} << span.layer_step()) - 1) << span.from;
+        if (used & mask) out.findings.push_back({"overlapping_drills", i});
+        used |= mask;
         const auto it = process.overrides.find(i);
         const auto& spec = it == process.overrides.end() ? process.standard : it->second;
         const auto protection = pcb.effective_protection(v);
@@ -334,19 +348,20 @@ void inspect_interfaces(HdiAudit& out, const KiCadPcb& pcb, const HdiProfile& p,
     std::map<int, std::vector<const Drill*>> ending;
     for (auto& lower : drills) {
         const auto& b = pcb.vias[lower.index];
+        bool direct = false;
         const Drill* nearest = nullptr;
         double pitch = std::numeric_limits<double>::infinity();
         for (const auto* upper : ending[lower.span.from]) {
             if (!upper->laser && !lower.laser) continue;
             const auto& a = pcb.vias[upper->index];
-            const auto delta = a.position_um - b.position_um;
-            const double distance = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+            const double distance = norm(a.position_um - b.position_um);
             if (distance == 0) {
+                direct = true;
                 if (a.net_name != b.net_name) out.findings.push_back({"interface_net_mismatch", lower.index});
                 const bool stack = upper->laser && lower.laser;
                 if (stack) lower.levels = std::max(lower.levels, upper->levels + 1);
                 out.interfaces.push_back({stack ? HdiInterfaceKind::Stacked : HdiInterfaceKind::OnBuried,
-                                          upper->index, lower.index, 0, lower.levels});
+                                          upper->index, lower.index, 0, std::max(upper->levels, lower.levels)});
                 if (out.evidence != HdiStatus::Pass && (!stack || lower.levels > p.max_unqualified_stack))
                     out.findings.push_back({stack ? "stack_coupon_required" : "buried_coupon_required",
                                             lower.index});
@@ -355,7 +370,7 @@ void inspect_interfaces(HdiAudit& out, const KiCadPcb& pcb, const HdiProfile& p,
                 nearest = upper;
             }
         }
-        if (nearest) {
+        if (!direct && nearest) {
             out.interfaces.push_back({HdiInterfaceKind::Staggered, nearest->index, lower.index, pitch, 1});
             if (pitch < p.min_stagger_um) out.findings.push_back({"stagger_pitch", lower.index});
         }
@@ -367,6 +382,7 @@ void inspect_interfaces(HdiAudit& out, const KiCadPcb& pcb, const HdiProfile& p,
 HdiAudit HdiReliabilityAuditor::audit(const KiCadPcb& pcb, const HdiProfile& p,
                                       const HdiProcess& process, const HdiQualification& q) {
     HdiAudit out;
+    out.drill_steps.resize(pcb.vias.size());
     const auto names = pcb.copper_layer_names();
     out.graph = HdiLaminationGraph::build(static_cast<int>(names.size()), process.build);
     if (out.graph.steps.empty()) {

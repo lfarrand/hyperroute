@@ -122,12 +122,14 @@ struct HdiInterface {
     HdiInterfaceKind kind;
     std::size_t upper, lower;  // via indices in physical top-to-bottom order
     double pitch_um;
-    int levels;  // contiguous laser levels ending at lower
+    int levels;  // contiguous laser levels at this interface
 };
 
 struct HdiAudit {
     HdiLaminationGraph graph;
     HdiBinding binding;
+    // Index into graph.steps for each pcb.vias entry, absent for an impossible span.
+    std::vector<std::optional<std::size_t>> drill_steps;
     std::vector<HdiFinding> findings;
     std::vector<HdiInterface> interfaces;
     HdiStatus evidence = HdiStatus::Missing;
