@@ -261,6 +261,7 @@ add_library(kr_core STATIC
   src/gpu_capability.cpp
   src/power_planes.cpp
   src/rf_copper.cpp
+  src/coax_launch_synth.cpp
   src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
@@ -1068,6 +1069,7 @@ if(KR_BUILD_TESTS)
   add_test(NAME test_hr_asset_format COMMAND test_hr_asset_format)
   target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
   target_sources(kr_tests PRIVATE tests/test_antenna_intent.cpp)
+  target_sources(kr_tests PRIVATE tests/test_coax_launch_synth.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

@@ -990,6 +990,43 @@ Copy each `RfPort::em` into `Em3dCutout::ports` for item 558.
 The two terminals use the same X and Y coordinates on separate copper layers.
 Set `KR_TEST_ZONE_REFILL=1` to run the live tests in `tests/test_rf_copper.cpp`.
 
+## Coaxial launches (item 710)
+
+Use `CoaxLaunchSynthesizer` in `include/kr/coax_launch_synth.hpp` and `src/coax_launch_synth.cpp`
+for SMA and RP-SMA edge launches, vertical SMA, SMP, U.FL, MHF4 and MMCX.
+Supply the actual drawing ID, centre and shell lands, permitted board thickness and
+mated access envelope including the wrench. The family selects mounting constraints.
+The synthetic dimensions in `tests/test_coax_launch_synth.cpp` are for tests only.
+Use micrometres relative to the centre pin, with the feed along positive X.
+An edge launch faces negative X. Supply the rectangular board and obstructions in that frame.
+
+`synthesize` searches coplanar slots and uses the board audit inverse and forward solvers
+for a 50 ohm bare grounded coplanar line on the nanometre grid. The dielectric has one
+relative permittivity. Give the depth to each subsequent copper layer, measured from the
+underside of the top foil. Each must carry ground locally. A cubic taper changes both
+width and slot with zero end slopes. The relief estimate counts only the nearest plane
+under each strip of the pad. It stops opening deeper planes when the projected capacitance
+reaches that of an equal length of line. A through pin needs clearance on every plane.
+The estimate excludes fringing and barrel capacitance. A quarter-wave check rejects a
+residual stub resonance inside the band. Specify any planned backdrill separately to the fabricator.
+
+The KiCad 10 library footprint uses pin 1 for signal and pins 2 and 3 for the two shell rails.
+Assign both shell pins to ground. Mask and paste apertures follow the surface lands.
+The rule areas exclude pours from the coplanar slots and the selected reference apertures.
+Plated pads stitch each rail along the feed and around the rear where there is board.
+The spacing along each run is at most one tenth of the guided wavelength at the upper band edge.
+The two rows stop independently at a mating edge.
+
+Refill and run DRC with the project rules. Call `audit_returns` on the saved unrotated part.
+It checks the stack, relief centres, rail contacts and plated bonds. It requires a common non-island fill on each
+reference layer under the uniform line and all bonds. Pass its translated `Em3dCutout`
+to `export_em3d_cutout`. The two surface ports locate the pin and line against the adjacent rail.
+The `kr.coax_launch.v1` JSON records the dimensions, estimates and local port coordinates.
+These point terminals and custom polygons need a compatible solver adapter. The footprint
+does not model the mating coax, shield current or cable. Verify the installed transition
+and any claimed bandwidth with the full 3D geometry or measured coupons.
+Set `KR_TEST_ZONE_REFILL=1` for the live KiCad 10.0.9 coupon tests.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
