@@ -127,7 +127,7 @@ TEST_CASE("Dense metric rows and measured KPI extents reflow at every text scale
         CHECK(t.tabular_nums);
         const std::array tiles{KpiTile{"Peak Copper", "24.8 °C", 90 * scale},
                                KpiTile{"Total Joule Loss", "1.2 W", 140 * scale}};
-        for (float width : {160, 320, 540, 1024}) {
+        for (float width : {160.f, 320.f, 540.f, 1024.f}) {
             const auto [left, right] = layout_kpis(t, width, tiles);
             CHECK(left.width >= tiles[0].content_width + 24);
             CHECK(right.width >= tiles[1].content_width + 24);

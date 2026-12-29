@@ -305,7 +305,7 @@ EnclosureMesh decode_text(const std::string& data, bool obj) {
             auto& p = points.emplace_back();
             REQUIRE(bool(row >> p[0] >> p[1] >> p[2]));
         } else if (obj && tag == "f") {
-            size_t i, j, k;
+            size_t i = 0, j = 0, k = 0;
             REQUIRE(bool(row >> i >> j >> k));
             mesh.push_back({points.at(i - 1), points.at(j - 1), points.at(k - 1)});
         } else if (!obj && tag == "endfacet") {
