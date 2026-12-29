@@ -535,6 +535,19 @@ Use the settled limits in section 3. Measure a hypothesis before relying on it.
 
 ## 1. Reassessment
 
+### 2026-12-29. Local circuit event checks, sweep reuse, PEX reduction, and multi-regime SPICE solvers (Phase BY, items 635 to 640)
+
+Two independent Parallel CLI `ultra` deep-research reviews and primary-source audits on `https://note.com/jun1okamura/n/n7e5442a74fbd`, its four figures, `Xyce-accel` (`a86c763a`), `ngspice-accel` (`e0d76f73`), `OpenYield` (`05f34cdb`), `BeGAN-benchmarks`, Sandia `Xyce`, and `TR-1um` (`79d27a16`) ([Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md), run `trun_a9856c0370424028afb79a6a535997ba`, `5` provisional proposals; [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md), run `trun_a9856c0370424028acc6f682be7171e0`, `3` provisional proposals) were audited and deduplicated against items `1` to `634` (`2aabd609f`) into **6 clean-room open items** in **Phase BY (Wave 23, items 635 to 640)**:
+
+- **Transient operation equivalence (635):** compare complete transient records on the union of sample breakpoints before plot reduction, verify ordered threshold events and sample-gap bounds, and treat changed start conditions (`UIC`) as separate experiments.
+- **Structural sparse LU gating and complete-job backend cost (636):** gate optional supernodal sparse LU by deterministic dimension (`min_n`) and symbolic fill ratio (`fill_est`), add per-phase SPICE counters, and compare portable, fixed, dimension-only, and structure+reuse rules on separated circuit families without wall-clock dispatch.
+- **Process-isolated external Xyce reference (637):** add an optional out-of-process Sandia Xyce CLI adapter alongside `ngspice` for independent `.op`, `.dc`, `.ac`, and `.tran` cross-checks with zero GPL library linking.
+- **Path-bounded DC-accurate PEX RC reduction (638):** add cumulative super-node DC resistance bounds (`reduce_r_path_max_ohm`) to fix unbounded series-chain collapse in `src/pex_extract.cpp` Pass A and extend opt-in Pass B to bounded-degree (`<= 4`) first-order TICER star-mesh elimination.
+- **Arena netlist loading, gather-by-destination stamping, and zero-reparse sweeps (639):** prepare one immutable native circuit per compatible sweep tab in a contiguous arena, pre-compile zero-atomic deterministic gather-by-destination CSC/RHS stamp plans (keyed strictly on topology, never RHS pointers), isolate per-trial failures, and derive plots from full results without re-solving.
+- **Multi-regime SPICE and PDN verification suite (640):** verify residuals, transient equivalence (635), structural gates (636), cross-engine parity (637), TICER parity (638), and zero-reparse sweep parity (639) across tiny schematics, high-fill RC-PEX, large irregular PDN meshes, and ultra-sparse single-block active topologies.
+
+Wall-clock solver gating (`R_est`), naive device `bypass=1`, unverified AI-mutated solver code, resistance floors (`RESMIN`), IC foundry PDKs, and 7nm transistor compact models remain excluded (Section 5). Items `1` to `634` keep their numbers, order, and statuses.
+
 ### 2026-12-29. Backplane deep refresh and cross-EDA competitor gap analysis (Phases BV and BW, items 595 to 619)
 
 Three independent Parallel CLI `ultra` research reviews audited against HyperRoute `726009933` (items `1` to `594`) and Merge Train 26 (`0f631677a..8997b0ba2`) produced 38 provisional proposals (`4` from [Backplane refresh](research/backplane-2026-12-29/NOTES.md), run `trun_a9856c03704240288e5b175a60ac62b8`; `14` from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026-12-29/NOTES.md), runs `trun_a9856c0370424028b83c267f4e553365` and `trun_a9856c03704240288b011d72c76b381c`; and `20` from [Codex cross-EDA review](research/eda-competitor-gaps-codex-2026-12-29/NOTES.md), run `trun_a9856c037042402892c8237006d43d23`).
@@ -2462,6 +2475,12 @@ item's work can be done on a cloud machine.
 | 632 | Tier 3. Train local low-rank adapters during idle periods | CI, PC, Mac | local evaluation, adapter worker, device tests | 588, 622, 625 | open |
 | 633 | Learn from reviewed preferences and verified synthetic cases | CI, PC | local preferences, synthetic cases, evaluation | 623, 624, 625, 632 | open |
 | 634 | Qualify each update and restore the last approved model | CI, PC, Mac | evaluation ledger, reports, rollback tests | 588, 623, 624, 627, 628, 629, 630, 631, 633 | open |
+| 635 | Check that two transient runs perform the same circuit operation | CI | spice_sim, waveform checks, tests | 404, 513 | open |
+| 636 | Gate optional supernodal sparse LU by structure and check total job cost across backends | CI, PC, Mac | sparse_lu_accelerate, sparse_sweep_diag, spice_sim, tests | 404, 572, 573, 590, 635 | open |
+| 637 | Add an optional process-isolated external Xyce SPICE reference engine | CI, PC | spice_sim, cli, offline tests | 286, 404, 479, 513, 635 | open |
+| 638 | Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX | CI | pex_extract, spice_sim, tests | 403, 404, 635 | open |
+| 639 | Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps | CI, PC | spice_sim, schematic_sweeps, sparse_lu, tests | 404, 478, 513, 572, 635 | open |
+| 640 | Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes | CI, PC, Mac | spice_sim, sparse_lu, pex_extract, tests | 403, 404, 572, 573, 635, 636, 637, 638, 639 | open |
 
 ### Order of work
 
@@ -2505,6 +2524,7 @@ stays in the item table.
 | 20 | Backplane deep-refresh fabrication and editor clearance checks | 595, 596, 597 | Phase BV. Fix the reproduced drill-tool Gerber certificate defect (595), verify physical nozzle contact (596), and check incremental clearance against a full CPU pass (597). |
 | 21 | Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels | 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619 | Phase BW. Deduplicated offline, deterministic capabilities across Altium, KiCad, EasyEDA, LibrePCB, Cadence and Siemens reviews. |
 | 22 | Local AI, neural routing guidance and device selection | 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634 | Phase BX. Keep advice optional. Require independent checks for each change. |
+| 23 | Local circuit event checks, sweep reuse, PEX reduction and multi-regime SPICE solvers | 635, 636, 637, 638, 639, 640 | Phase BY. Deduplicated from two independent reviews of the jun1okamura SPICE acceleration note. Keep portable FP64 CPU results authoritative and dispatch structural and deterministic. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -2980,6 +3000,20 @@ Beside the waves: item 7 in a separate visible editor session.
     - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
     <!-- 634 -->
     - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
+
+23. **Wave 23.** Local circuit event checks, sweep reuse, PEX reduction and multi-regime SPICE solvers.
+    <!-- 635 -->
+    - **635** Check that two transient runs perform the same circuit operation (follows 513).
+    <!-- 636 -->
+    - **636** Gate optional supernodal sparse LU by structure and check total job cost across backends (follows 572, 573, 590, 635).
+    <!-- 637 -->
+    - **637** Add an optional process-isolated external Xyce SPICE reference engine (follows 479, 513, 635).
+    <!-- 638 -->
+    - **638** Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX (follows 635).
+    <!-- 639 -->
+    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (follows 478, 513, 572, 635).
+    <!-- 640 -->
+    - **640** Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes (follows 572, 573, 635, 636, 637, 638, 639).
 
 <!-- plan_graph: end order -->
 
@@ -3544,6 +3578,24 @@ flowchart LR
     %% 631
     i631["631 Rank conflict regions and repair candidates on copies"]
   end
+  %% Lane: Circuit events and sweeps
+  subgraph circuit_events_and_sweeps ["Lane: Circuit events and sweeps"]
+    %% 635
+    i635["635 Check that two transient runs perform the same circuit operation"]
+    %% 637
+    i637["637 Add an optional process-isolated external Xyce SPICE reference engine"]
+    %% 638
+    i638["638 Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX"]
+    %% 639
+    i639["639 Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps"]
+  end
+  %% Lane: SPICE solver acceleration
+  subgraph spice_solver_acceleration ["Lane: SPICE solver acceleration"]
+    %% 636
+    i636["636 Gate optional supernodal sparse LU by structure and check total job cost across backends"]
+    %% 640
+    i640["640 Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes"]
+  end
   %% Boards, editor, power, release and demos
     %% 144
     %% 234
@@ -4083,6 +4135,37 @@ flowchart LR
   i631 --> i634
   %% 634 follows 633
   i633 --> i634
+  %% 635 follows 513
+  %% 636 follows 572
+  %% 636 follows 573
+  i573 --> i636
+  %% 636 follows 590
+  %% 636 follows 635
+  i635 --> i636
+  %% 637 follows 479
+  %% 637 follows 513
+  %% 637 follows 635
+  i635 --> i637
+  %% 638 follows 635
+  i635 --> i638
+  %% 639 follows 478
+  %% 639 follows 513
+  %% 639 follows 572
+  %% 639 follows 635
+  i635 --> i639
+  %% 640 follows 572
+  %% 640 follows 573
+  i573 --> i640
+  %% 640 follows 635
+  i635 --> i640
+  %% 640 follows 636
+  i636 --> i640
+  %% 640 follows 637
+  i637 --> i640
+  %% 640 follows 638
+  i638 --> i640
+  %% 640 follows 639
+  i639 --> i640
 ```
 
 <!-- plan_graph: end graph -->
@@ -4461,6 +4544,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Local AI worker | `include/kr/circuit_advisor_bridge.hpp`, `src/circuit_advisor_bridge.cpp`, `tools/local_circuit_llm.py`, `tools/local_circuit_gpu.py`, `tools/local_circuit_coreml.py` | **620**, **621**, **622**, **623** | Supervise local models and check each answer. |
 | Local examples and updates | `tools/circuit_memory.py`, `tools/review_record.py`, `tools/local_circuit_eval.py` | **624**, **625**, **632**, **633**, **634** | Control permissions, evidence, model updates and rollback. |
 | Neural design advice | `include/kr/conflict_replay.hpp`, `tools/placement_eval.py`, `src/variant_portfolio.cpp`, `src/drc_refill_repair.cpp` | **626**, **627**, **628**, **629**, **630**, **631** | Compare frozen proposals on board copies. |
+| Circuit events and sweeps | `include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, `src/schematic_sweeps.cpp`, `src/pex_extract.cpp` | **635**, **637**, **638**, **639** | Check complete transient operations, add isolated Xyce reference, bound PEX RC reduction, and reuse arena-prepared sweeps. |
+| SPICE solver acceleration | `src/sparse_lu.cpp`, `src/sparse_lu_accelerate.cpp`, `src/sparse_sweep_diag.cpp` | **636**, **640** | Gate optional backends by structure, compare complete job costs, and verify all four matrix regimes. |
 
 ### Scope and dependency record
 
@@ -25109,7 +25194,159 @@ One action also restores it on request. Disable revoked derivatives immediately.
 If no valid version remains, retain only the original CPU flow and permitted evidence.
 Remove managed copies and rebuild solely from valid grants. Record the reason locally.
 
+## Phase BY (Wave 23): Local Circuit Event Checks, Sweep Reuse, PEX Reduction, and Multi-Regime SPICE Solvers (items 635 to 640)
+
+**29 December 2026.** Deduplicated from two independent primary-source reviews of `https://note.com/jun1okamura/n/n7e5442a74fbd`: [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md) (5 provisional items) and [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md) (3 provisional items).
+Keep portable FP64 CPU results authoritative, keep all dispatch decisions structural and deterministic, keep external simulators isolated behind CLI subprocesses, and copy zero upstream code, models, or datasets.
+
+### 635. Check that two transient runs perform the same circuit operation
+
+**Status:** open
+
+**Depends on.** 404, 513.
+
+**Motivation.** Two transient traces can agree over a short prefix while one stops early, or a small voltage error near a threshold can reverse a switching decision. Item 513 measures one trace and item 405 compares samples on a common grid, but neither checks complete circuit operation across two runs with different sample times or start conditions.
+
+**Primary-source reference.** `https://note.com/jun1okamura/n/n7e5442a74fbd`; `jun1okamura/Xyce-accel` (`a86c763a`, `docs/step5_began_and_openyield.md`, sense-enable peak change after `UIC` start conversion); [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md#comparison-limits).
+
+**Scope.**
+- Add a clean-room local comparison of two complete transient records before plot reduction (`transient_equivalence_check` in `src/spice_sim.cpp` and `include/kr/spice_sim.hpp`).
+- Freeze the circuit, models, port map, stimulus, initial state, analysis interval, units, and probe identities. Require an explicit list of permitted solver differences; report a different start procedure (such as `UIC` versus DC operating point) as a different experiment.
+- Match each probe by identity. Require finite values, strict time order, and full interval coverage. Compare piecewise linear traces on the union of their sample breakpoints without extrapolation; compute RMS as the square root of the squared-difference integral divided by duration, and record maximum absolute error at each breakpoint.
+- Use item 513 measurements to compare direction, count, order, and time of declared threshold events, final state, and maximum sample gap inside each event window. Define threshold equality, dwell time, and time tolerance before the run. Report the first mismatch; mark an excessive sample gap as inconclusive.
+
+**Clean-room and determinism boundary.** Use original fixtures and local records only. Keep fixed probe ordering and bounded memory. Never alter solver output or board files, and keep the CPU verifier authoritative for every decision.
+
+**Tests.** Verify that a ramp on two different sample grids yields identical events and zero error, and a constant offset yields its exact magnitude for both RMS and peak error. Reject a missing probe, a truncated trace, a changed start state, and a reversed threshold decision within voltage tolerance. Detect an extra pulse in a finer trace between two coarse samples, refuse an event verdict for an excessive gap, and confirm byte-identical reports across probe reorderings and thread counts.
+
+**Done when.** All equivalence checks pass deterministically, incomplete traces or excessive gaps never pass silently, and existing item 404 and item 513 tests stay unchanged.
+
+**Kill criterion.** Reject the comparator if a common prefix, a reduced plot subset, or a small RMS hides a failed circuit operation or changed initial condition.
+
+### 636. Gate optional supernodal sparse LU by structure and check total job cost across backends
+
+**Status:** open
+
+**Depends on.** 404, 572, 573, 590, 635.
+
+**Motivation.** Calling an optional supernodal sparse LU backend (such as Apple Accelerate in item 573) on small (`N < 1,000`) or ultra-sparse (`fill_est < 6.0`) circuits causes real slowdowns compared to scalar sparse LU, and single-solve jobs can be parse-bound rather than factorization-bound. Without per-phase counters and an independent complete-job cost comparison, neither users nor backend gates can judge whether an optional solver pays on total runtime.
+
+**Primary-source reference.** `https://note.com/jun1okamura/n/n7e5442a74fbd`; `jun1okamura/ngspice-accel` (`8685516`, `NGSPICE_ACCEL_MIN_FILL=6.0`, `docs/began_openyield_benchmarks.md`); `jun1okamura/Xyce-accel` (`fefe4d2`, `5fbd78b`, `XYCE_ACCEL_MIN_FILL=6.0`, `XYCE_ACCEL_MIN_N=1000`); [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md); [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md).
+
+**Scope.**
+- Add a clean-room structural dispatch gate (`sparse_solver_dispatch`) in the optional supernodal path (`src/sparse_lu_accelerate.cpp`) that evaluates two deterministic structural checks: matrix dimension `N >= min_n` before symbolic analysis, and symbolic fill ratio `fill_est = estimated_factor_elements / nnz >= min_fill` before numeric factorization (keeping `min_n` and `min_fill` explicit configurable options with a `0` disable override for controlled experiments). Never use elapsed wall-clock time (such as refactor-to-solve ratios) to select a backend or iterative reuse path.
+- Add structured per-phase counters in `src/spice_sim.cpp` and `src/sparse_sweep_diag.cpp` recording `input/parse`, `setup`, `stamp/assembly`, `symbolic`, `numeric`, `solve`, `verify`, `output`, matrix `N`, `nnz`, estimated factor bytes separately from actual fill, fallback reason, and optional local wall timings (kept strictly outside deterministic JSON digest fields).
+- Add an offline complete-job backend comparison harness comparing four fixed policies on separated development and independent test families (charging all analysis and probing costs even on fallback): portable CPU reference, fixed candidate (item 405 or 573), dimension-only rule, and structure-plus-reuse rule (using only facts fixed before selection, recording `unknown` and falling back to CPU when any fact is missing).
+
+**Clean-room and determinism boundary.** Re-derive dispatch logic, phase counters, and offline evaluation independently in HyperRoute C++20. Keep the portable CPU solver (item 572) as the sole default and authoritative reference. Produce identical gate decisions across platforms, thread counts, and repeated runs.
+
+**Tests.** Test a tiny matrix (`N < min_n`), a large ultra-sparse matrix (`N >= min_n`, `fill_est < min_fill`), a fill-heavy matrix (`N >= min_n`, `fill_est >= min_fill`), a single DC solve, repeated transient solves, and a singular control. Verify exact fallback reasons, item 572 residuals, item 635 transient equivalence, byte-identical deterministic JSON reports, and zero change to portable reference solutions. Record any PC or Apple timing comparison only under the [measurement rules](../AGENTS.md#speed-is-measured-on-lees-pc) and item 573 limits, reporting paired ranges and the cost of every wrong choice (treating overlap as unresolved).
+
+**Done when.** Both structural gates route small and low-fill circuits back to scalar sparse LU deterministically, phase counters classify parse-bound, stamp-bound, and LU-bound fixtures accurately, the offline experiment reproduces decisions without a clock and reports total job costs on independent families, and changed-line coverage is at least 90%.
+
+**Kill criterion.** Reject any dispatch rule that depends on wall-clock time or future data, breaches memory limits, degrades item 572 residual or item 635 equivalence bounds, or alters any portable CPU solution byte. If complete jobs show no clear benefit over both fixed paths and the dimension-only rule on the independent set, retain only the evidence and keep the portable default unchanged.
+
+### 637. Add an optional process-isolated external Xyce SPICE reference engine
+
+**Status:** open
+
+**Depends on.** 286, 404, 479, 513, 635.
+
+**Motivation.** HyperRoute currently verifies its native SPICE solver only against `ngspice`. Single-simulator verification leaves blind spots in model defaults, operating-point convergence, and large-netlist parsing on extracted PCB and PDN decks.
+
+**Primary-source reference.** `https://note.com/jun1okamura/n/n7e5442a74fbd`; Sandia Xyce (`https://xyce.sandia.gov/`, `GPL-3.0`); `jun1okamura/Xyce-accel` Step 5 (`BeGAN` PDN parse comparison); [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md).
+
+**Scope.**
+- Add a clean-room, process-isolated external SPICE adapter (`external_spice_adapter`, wired behind `--spice-engine xyce` in `src/spice_sim.cpp` and `src/cli.cpp`) that invokes a user-installed Sandia Xyce CLI binary in a private temporary directory with zero network access and zero GPL library linking.
+- Emit canonical netlists and `.PRINT` directives for `.op`, `.dc`, `.ac`, and `.tran`, parse standard tabular/CSV outputs back into `SpiceResult`, and explicitly refuse unsupported commands or syntax instead of silently ignoring directives.
+- Record executable version, command options, input SHA-256 digests, convergence counts, and cross-engine delta metrics (using item 635 for transients) against `native` and `ngspice` in the JSON report.
+- Keep `native` as the offline default and refuse cleanly when the optional external binary is absent.
+
+**Clean-room and determinism boundary.** Never copy code, headers, patches, or netlists from `Xyce` or `Xyce-accel`. Never link `libxyce` or Trilinos into HyperRoute. Enforce the offline subprocess isolation checks of item 286.
+
+**Tests.** Run deterministic RC filter, op-amp, coupled PEX transmission-line, and DC PDN fixtures through a mock external CLI runner in CI and through a real local Xyce binary when available. Verify refusal on missing binary, malformed output, non-zero exit code, and unsupported directives, and verify parity with `native` and `ngspice` within item 404 and item 635 tolerances.
+
+**Done when.** All four supported analyses round-trip cleanly through the isolated subprocess adapter, unsupported directives fail explicitly, offline tests confirm zero network calls, and default `native` and `ngspice` outputs stay byte-identical.
+
+**Kill criterion.** Stop if the adapter silently drops a circuit directive, leaks temporary files, or links any external GPL library into `kr_core`.
+
+### 638. Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX
+
+**Status:** open
+
+**Depends on.** 403, 404, 635.
+
+**Motivation.** Inspection of `src/pex_extract.cpp` (lines 2417 to 2514) showed two concrete defects in HyperRoute's opt-in passive RC reduction: Pass A (`reduce_r_ohm`) shorts branches without a cumulative path-resistance limit, allowing a long series chain of small resistors to collapse to `0 Ω` and distort DC IR drop; Pass B (`reduce_tau_ps`) skips every internal node of degree greater than `2`, leaving degree-3 and degree-4 internal PCB pour and mesh nodes unreduced.
+
+**Primary-source reference.** `https://note.com/jun1okamura/n/n7e5442a74fbd`; Sheehan (1999) TICER passive RC reduction; `jun1okamura/ngspice-accel` `bench/rcr_reduce.py` path-bounded short-R specification; [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md).
+
+**Scope.**
+- Extend `PexOptions` and opt-in reduction in `src/pex_extract.cpp` with an explicit cumulative DC path-resistance budget (`reduce_r_path_max_ohm`, defaulting to exact DC preservation when `0` or unset) tracked per merged super-node so Pass A never merges two super-nodes if their combined shorted resistance exceeds the budget.
+- Extend Pass B with deterministic bounded-degree (`max_deg <= 4`) first-order TICER star-mesh elimination for uncoupled internal RC nodes whose local time constant `tau = C_i / G_i` sits below `reduce_tau_ps` (and optional frequency ceiling `f_max`), protecting all port, probed, source, and coupled-inductor nodes.
+- Enforce exact total-capacitance conservation (within `1e-12` relative error) and strict passivity (every emitted `R > 0`, `C >= 0`, zero negative conductances), and keep full unreduced PEX extraction as the exact default.
+- Record merged node counts, eliminated star-mesh node counts, worst cumulative shorted path resistance, and before/after DC resistance bounds in the PEX JSON manifest.
+
+**Clean-room and determinism boundary.** Implement both passes from first principles in HyperRoute C++20 using deterministic node ordering (sorted by degree, time constant, and canonical node ID). Copy zero code from `rcr_reduce.py` or `ngspice-47-cuda-cudss.patch`.
+
+**Tests.** Build synthetic unit tests including a 200-segment series chain of `0.04 Ω` resistors (verifying cumulative DC resistance stays within `reduce_r_path_max_ohm` instead of collapsing to `0 Ω`), a 2D degree-3/4 RC pour mesh (verifying node reduction, exact DC port resistance under `r_short=0`, total capacitance conservation to `1e-12`, and full transient equivalence via item 635 within `max(10 µV, 0.05% full scale)` against the unreduced circuit), plus byte-identical repeated output and unchanged default unreduced extraction.
+
+**Done when.** Series-chain DC collapse is eliminated, degree-3/4 RC mesh reduction passes passivity, charge conservation, DC resistance, and item 635 transient parity gates, and default unreduced PEX output stays byte-identical.
+
+**Kill criterion.** Reject any reduction pass that drops a port or probed node, emits a negative resistance or capacitance, breaks total capacitance conservation, or exceeds the stated DC or transient error limit against the unreduced circuit.
+
+### 639. Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps
+
+**Status:** open
+
+**Depends on.** 404, 478, 513, 572, 635.
+
+**Motivation.** `src/spice_sim.cpp` parses cards line by line with `std::istringstream` and `std::map` lookups and rebuilds triplet maps on each `restamp`. Meanwhile `src/schematic_sweeps.cpp` (item 478) copies and re-parses the full circuit for every sweep value and can repeat a simulation solely to produce a reduced plot.
+
+**Primary-source reference.** `https://note.com/jun1okamura/n/n7e5442a74fbd`; `jun1okamura/ngspice-accel` (`5ad2cc9` zero-atomic destination-sorted gather cache excluding transient RHS pointers from cache keys; `Arena CKTsetup` paged COO concept); `jun1okamura/Xyce-accel` Step 5 (`BeGAN` `92%–97%` parse share); [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md); [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md).
+
+**Scope.**
+- Build a clean-room contiguous arena netlist loader and flat node/device index (`spice_arena_loader`) in `src/spice_sim.cpp` preserving exact SPICE continuation, comment, unit suffix, and strict error-reporting semantics while removing per-card stream and tree-map overhead. Limit memory before allocation and keep the cache scoped to one local request.
+- Prepare one immutable native circuit per compatible analysis tab for `src/schematic_sweeps.cpp` (item 478) and item 513. Give each trial private element values, initial conditions, RHS buffers, and failure state. Derive reduced plots from full trial results without repeating the solve.
+- Pre-compile a deterministic gather-by-destination CSC matrix and RHS stamp plan mapping each fixed matrix coordinate and RHS index to its sorted contributing terms in original addition order. Permit independent destinations to run across workers with zero atomics and identical IEEE-754 FP64 sums across `1` and `N` threads. Key cache validity strictly on topology and matrix structure (checking actual sparse pattern after cancellation and never using transient RHS pointers as identity); fall back cleanly to a fresh trial and report the reason when the map cannot apply.
+
+**Clean-room and determinism boundary.** Re-implement arena allocation, gather-plan sorting, and sweep state updates cleanly in HyperRoute C++20 with zero copied code. Keep external engines and source schematics unchanged. Guarantee bit-identical FP64 matrices, full samples, plots, diagnostics, and item 635 verdicts between `1` and `N` threads and between prepared and fresh runs.
+
+**Tests.** Compare arena loading, gather stamping, and prepared sweeps against fresh runs across item 404, 478, 480, and 572 tests, resistor/capacitor/inductor AC and transient sweeps with a short final step and duplicate destinations, a failed trial placed between two valid trials, a synthetic `100,000`-element PDN deck, and topology/port/model/pattern mutations (including pattern changes with equal nonzero count). Confirm one preparation per compatible tab, one solve per trial even for reduced plots, zero rebuilds across RHS pointer swaps, and identical results across 1, 4, and 8 threads.
+
+**Done when.** All SPICE and sweep tests produce bit-identical FP64 solutions across thread counts, zero-reparse sweeps match fresh runs byte for byte with complete failure isolation and recorded preparation/solve/memory counts, and PC wall times (measured under the PC timing protocol) improve cleanly on the `100,000`-element fixture.
+
+**Kill criterion.** Discard reuse or parallel gather assembly if any state survives a failed trial, if any matrix entry, plot, or item 635 verdict differs from a fresh run or across thread counts, if RHS pointer swaps trigger cache rebuilds, if storage exceeds declared limits, or if arena parsing accepts invalid syntax.
+
+### 640. Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes
+
+**Status:** open
+
+**Depends on.** 403, 404, 572, 573, 635, 636, 637, 638, 639.
+
+**Motivation.** Single-regime testing on a 1D RC ladder or one high-fill PEX mesh hides major regressions: supernodal sparse LU can slow ultra-sparse circuits (`fill_est < 3.5×`) by more than `25%`, and one-shot `100k+`-node PDN solves are dominated by parsing rather than factorization.
+
+**Primary-source reference.** `https://note.com/jun1okamura/n/n7e5442a74fbd`; `UMN-EDA/BeGAN-benchmarks` (`BSD-3-Clause`, `9.7k`–`280k` irregular PDN meshes); `ShenShan123/OpenYield` (`Apache-2.0`, low-fill single-irreducible-BTF-block 6T SRAM topology); [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md); [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md).
+
+**Scope.**
+- Build an offline, deterministic multi-regime SPICE and PDN verification harness (`spice_regime_bench`) with four clean-room synthetic fixture families plus an optional external manifest loader for pinned local `BSD-3-Clause`/`Apache-2.0` decks:
+  1. Tiny schematic control (`N < 1,000`, verifies `min_n` gate skips supernodal overhead).
+  2. High-fill 3D RC-PEX coupled mesh (`fill_est >= 10×`, LU-bound transient and AC).
+  3. Large irregular DC/transient PDN IR-drop mesh (`10k` to `250k` nodes, parse-dominated `.op` and multi-load zero-reparse sweep).
+  4. Ultra-sparse, many-element, single-irreducible-BTF-block network (`fill_est < 3.5×`, stamp-bound, verifies `min_fill` gate prevents supernodal regression).
+- Verify for every fixture: scaled residual `<= 1.0`, full transient equivalence (item 635), structural gate verdicts and phase breakdowns (item 636), cross-engine parity (`native` vs `ngspice` and optional `Xyce` from item 637; optional `Accelerate` on macOS from items 573 and 636), opt-in TICER reduction parity (item 638), zero-reparse sweep parity (item 639), and byte-identical deterministic reports across thread counts.
+- Emit structured JSON summaries separating parse, stamp, symbolic, numeric, solve, and output phases, peak memory, `fill_est`, and gate verdicts. Record PC/Mac speed comparisons only under the PC and Apple timing protocols.
+
+**Clean-room and determinism boundary.** Generate all built-in fixtures cleanly inside HyperRoute's test tree without vendoring third-party benchmarks or PDK models into `src/`. Keep timing comparisons strictly separate from deterministic CI functional gates.
+
+**Tests.** Run scaled-down CI versions of all four fixture regimes in `ctest` and full-scale fixtures in an opt-in offline harness. Confirm that toggling supernodal dispatch reproduces expected gate verdicts, every scaled residual stays `<= 1.0`, and all cross-engine probes pass item 404 and item 635 accuracy limits.
+
+**Done when.** All four structural regimes run offline deterministically in CI (scaled) and full-scale locally with zero residual violations, verified gate routing for every regime, cross-engine parity records, and repeatable phase breakdowns.
+
+**Kill criterion.** Stop if any regime fails residual, item 635 equivalence, or cross-engine parity checks, if the ultra-sparse or tiny regime bypasses its fallback gate silently, or if any fixture requires network access or vendored third-party models.
+
 ## 5. Findings for later stages, and left out on purpose
+
+- **Wall-clock solver gating, naive device bypass, unverified AI solver mutations, and IC-only flows (2026-12-29, [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md) and [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md)).** Wall-clock adaptive `R_est` gating (`t_refac_ms / t_solve_ms`) for stale-LU right-preconditioned GMRES (`L2-K`) is excluded because elapsed-time dispatch breaks determinism (and forced `L2-K` tripled Newton iterations on `OpenYield 16×16`). Naive MOSFET `bypass=1` is excluded after controlled A/B tests showed `+6.7%` slowdown and `3.25e-4 V` RMS error. Unverified AI-generated runtime or per-circuit solver patches are excluded in favor of deterministic phase profiling, transient operation checks, and verified cross-engine checks (items 635, 636, 637, 640). Resistance clamping (`RESMIN`), Metal FP64 sparse LU emulation, `OpenSUSI/TR-1um` IC PDK flows, 7nm FinFET `BSIM-CMG` OSDI, and ARM64 NEON `BSIM4v5` compact models stay outside HyperRoute's PCB/package EDA scope. Low-rank (`L2-W`) and Krylov (`L2-K`) factor reuse remain deferred pending measured item 590 workload evidence and strictly deterministic non-time budgets.
 
 - **Bounded shove with its own expansion budget (item 233, 2026-12-25, removed).** Tested `--shove` with a dedicated `2,000,000`-expansion budget (`240,000` per probe, shared repair budget untouched) across all 35 boards (`8` KiCad `10.0.9` demos, `21` KRT boards, and `6` `bench/corpus/large` boards; `PC in use, functional/expansion counts only`, ordinary pages, uncapped runs; [sweep](../bench/sweeps/2026-12-25_item233-bounded-shove-budget/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`192` attempts, `0` recoveries, `192` rollbacks, `2,029,533` shove expansions), `3,924/4,688` -> `3,924/4,688` on KRT (`196` attempts, `0` recoveries, `196` rollbacks, `16,436,199` shove expansions), and `13,421/14,444` -> `13,421/14,444` on the 6 large boards (`42` attempts, `0` recoveries, `42` rollbacks, `6,976,079` shove expansions), total `20,150/21,967` -> `20,150/21,967` (`+0` net KiCad-clean connections, `0` losses, `0/35` new KiCad `10.0.9` DRC violations, `430` attempts, `0` recoveries, `430` rollbacks, `25,441,811` shove expansions, `35/35` byte-identical `.ses` files). Because `0 < 10`, the Kill criterion removed `--shove` cleanly. Fixed-offset lateral slides of 1 or 2 straight runs do not clear the multi-blocker pin-field congestion that stays after negotiation, endgame, rip-up repair, and witnessed repair. Revisit only with a topological push-and-shove engine (or a different board class where single-corridor lateral shifts are shown to close at least 10 clean connections on a full multi-board corpus).
 - **Transactional bounded shove as a default repair move (item 129, 2026-12-20, not kept).** Tested `--shove` across all 29 benchmark boards (`8` KiCad `10.0.9` demos and `21` KRT boards, `PC in use`, ordinary pages; [sweep](../bench/sweeps/2026-12-20_item129-bounded-shove/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions on `interf_u` and `StickHub`) and `3,940/4,688` -> `3,940/4,688` on KRT (`0` attempts because the shared repair allowance was already exhausted or no legal terminal existed), total `6,745/7,523` -> `6,745/7,523` (`+0` net KiCad-clean connections, `0` losses, `0/29` new KiCad `10.0.9` DRC violations, `29/29` byte-identical `.ses`). This triggered the Kill gate (`0 < 10`), so `--shove` stays off by default. Per `AGENTS.md`, this does not rule out bounded shove on larger boards: it targets larger designs with sparse single-open corridors and remaining or dedicated shove budget. Measure it on item 132's large-board corpus or with an independent shove budget before revisiting.
@@ -25156,6 +25393,8 @@ Remove managed copies and rebuild solely from valid grants. Record the reason lo
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**2026-12-29, Phase BY.** We archived both independent Parallel CLI `ultra` research folders verbatim: [jun1okamura-n7e5442a74fbd-neon-2026-12-29/](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md) (run `trun_a9856c0370424028afb79a6a535997ba`, 5 provisional proposals) and [jun1okamura-n7e5442a74fbd-codex-2026-12-29/](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md) (run `trun_a9856c0370424028acc6f682be7171e0`, 3 provisional proposals), audited directly against `https://note.com/jun1okamura/n/n7e5442a74fbd`, all four figures, `jun1okamura/Xyce-accel` (`a86c763a`, `GPL-3.0-or-later`), `jun1okamura/ngspice-accel` (`e0d76f73`, `BSD-3-Clause`), `ShenShan123/OpenYield` (`05f34cdb`, `Apache-2.0`), `OpenSUSI/TR-1um` (`79d27a16`, `Apache-2.0`), `Xyce/Xyce` (`GPL-3.0`), `UMN-EDA/BeGAN-benchmarks` (`BSD-3-Clause`), and HyperRoute `2aabd609f` (items `1` to `634`). All 8 provisional proposals were deduplicated into 6 clean-room open items (`635` to `640`). We did not build or run `ngspice-accel`, `Xyce-accel`, `Xyce`, `OpenYield`, or `BeGAN`, copied zero upstream code, models, or netlists, compiled no C++ code, and routed or timed no board or circuit for this plan update.
 
 **2026-12-29, Phases BV and BW.** We archived all three research folders verbatim: [backplane-2026-12-29/](research/backplane-2026-12-29/NOTES.md) (Parallel CLI `ultra` run `trun_a9856c03704240288e5b175a60ac62b8`, plus a local reproduction of the Gerber drill-tool plating defect on `src/gerber_netlist_cert.cpp` at `726009933`), [eda-competitor-gaps-neon-2026-12-29/](research/eda-competitor-gaps-neon-2026-12-29/NOTES.md) (Parallel CLI `ultra` runs `trun_a9856c0370424028b83c267f4e553365` and `trun_a9856c03704240288b011d72c76b381c`), and [eda-competitor-gaps-codex-2026-12-29/](research/eda-competitor-gaps-codex-2026-12-29/NOTES.md) (Parallel CLI `ultra` run `trun_a9856c037042402892c8237006d43d23` with `REPORT.json`).
 All 38 provisional proposals (`4 + 14 + 20`) were independently audited and deduplicated against HyperRoute `726009933` (items `1` to `594`) and Merge Train 26 (`0f631677a..8997b0ba2`) into 25 open items (`595` to `619`).

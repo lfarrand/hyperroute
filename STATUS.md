@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 634.
+- Items in the plan: 640.
 
 - Done: 519.
 
-- Not done: 115.
+- Not done: 121.
 
 - In progress: 59.
 
-- Open: 55.
+- Open: 61.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**29 December 2026. Phase BY (Wave 23, items 635 to 640).** Two independent Parallel CLI `ultra` reviews of `https://note.com/jun1okamura/n/n7e5442a74fbd` ([Neon review](docs/research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md), 5 provisional items; [Codex review](docs/research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md), 3 provisional items) were audited and deduplicated against items 1 to 634 into **6 clean-room open items** covering complete transient operation equivalence (**635**), deterministic size/fill-ratio sparse LU dispatch gates and complete-job backend cost checks (**636**), optional process-isolated external Sandia Xyce reference (**637**), path-bounded DC-accurate and bounded-degree TICER PEX RC reduction (**638**), arena-prepared native SPICE sweeps with zero-atomic gather-by-destination stamping (**639**), and a four-regime SPICE/PDN verification suite (**640**). Items 1 to 634 keep their statuses (`519` done).
 
 **29 December 2026 (Merge Train 26).** Merge Train 26 lands 7 completed items (**123**, **292**, **384**, **490**, **536**, **541**, **547**), bringing the 634-item plan to **519 done** (pre-run `--estimate` calibrated on `27/29` PC boards in `<= 8.598 ms` and `38/38` measured memory peaks inside `100–125%`, all seven item 384 board-reader/DSN faults closed with KiCad 10.0.9, local Blender assembly import verified to `0.000000 mm`, native Altium `.PcbDoc` and Allegro `.brd` atomic copper writers, RF coupon mesh-vs-VNA uncertainty separation, and KouRoute `0.6.0` 48-board KiCad 10.0.9 referee comparison), advances 12 items in `in progress` (**96**, **146**, **206**, **211** Part 1, **230** kept OFF per kill criterion, **249**, **290**, **295** Phases 3 to 5 persistent private-pipe worker, snapshot cache, cancellation and opt-in KiCad worker client, **405**, **418**, **546**, **587** C++ selection inspector bridge), adds 4 research archives and 40 clean-room open items across Phases BV, BW and BX (items **595 to 634**), renames competitor-named modules (`layout_checks`, `board_workflow_checks`, `BusHeaderSpec`) and removes competitor brand labels from core source and tests while keeping `"FYTA_POWER"` and external benchmark adapters intact, hardens the Windows `test_gui_runner.cpp` sharing-lock teardown check, and registers `test_kicad_roundtrip.py` and `test_mutation.py` in `.github/workflows/ci.yml`.
 
@@ -2383,6 +2385,20 @@ Beside the waves: item 7 in a separate visible editor session.
     - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
     <!-- 634 -->
     - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
+
+23. **Wave 23.** Local circuit event checks, sweep reuse, PEX reduction and multi-regime SPICE solvers.
+    <!-- 635 -->
+    - **635** Check that two transient runs perform the same circuit operation (follows 513).
+    <!-- 636 -->
+    - **636** Gate optional supernodal sparse LU by structure and check total job cost across backends (follows 572, 573, 590, 635).
+    <!-- 637 -->
+    - **637** Add an optional process-isolated external Xyce SPICE reference engine (follows 479, 513, 635).
+    <!-- 638 -->
+    - **638** Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX (follows 635).
+    <!-- 639 -->
+    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (follows 478, 513, 572, 635).
+    <!-- 640 -->
+    - **640** Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes (follows 572, 573, 635, 636, 637, 638, 639).
 
 <!-- plan_graph: end order -->
 
