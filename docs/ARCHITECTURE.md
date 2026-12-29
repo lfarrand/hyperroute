@@ -371,13 +371,15 @@ the footprint and the schematic and layout nets. Supported feed pin functions ar
 Apply and undo compare the current record with the preview to avoid overwriting another edit.
 
 Save the canonical JSON and ledger together in the hidden `HyperRoute.Antenna` property
-on a symbol or footprint. The caller supplies current SHA-256 digests of the physical board
-(including fills and excluding the property), stackup, populated feed, installed scene and
-any cable. Refresh those inputs after an edit or refill before checking evidence. Each
-result binds one band and one host to all shared inputs. A changed band or host affects
-only that band or host. A changed shared input invalidates all results. Reload retains
-old records and derives staleness again. The hash chain checks record integrity. The
-caller verifies artifact provenance and the reported bounds.
+on the feed symbol or footprint. Reload checks the reference and footprint identity.
+Use `antenna_board_sha256` on saved board bytes. It includes
+fills and skips the antenna properties. The caller supplies current SHA-256 digests of
+the stackup, populated feed, installed scene and any cable. Refresh those inputs after
+an edit or refill before checking evidence. Each result binds one band and one host to
+all shared inputs. A changed band or host affects only that band or host. A changed
+shared input invalidates all results. Reload retains old records and derives staleness
+again. The hash chain and saved head check record integrity. The caller verifies
+artifact provenance and the reported bounds.
 
 Supply conservative whole-band observations including uncertainty. `certified` requires
 current measurements meeting every specified limit and polarization for every band and

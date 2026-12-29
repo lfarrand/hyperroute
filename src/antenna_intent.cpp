@@ -46,10 +46,19 @@ constexpr auto names(AntennaState) {
 }
 constexpr auto names(Method) { return std::array{"Analytical", "VnaMeasured", "FullWaveEm", "OtaChamber"}; }
 
+std::string head_hash(const std::vector<AntennaEvidence>& records) {
+    return records.empty() ? input_sha256("antenna-ledger-v1") : records.back().record_sha256;
+}
+
 struct LedgerData {
-    int schema_version = 1;
+    int schema_version = AntennaEvidenceLedger::schema_version;
     std::vector<AntennaEvidence> records;
+    std::string head_sha256;
 };
+
+LedgerData snapshot(const AntennaEvidenceLedger& ledger) {
+    return {ledger.schema_version, ledger.records(), head_hash(ledger.records())};
+}
 
 struct InstallationData {
     AntennaIntent intent;
@@ -128,6 +137,7 @@ void fields(T& v, auto field) {
     } else if constexpr (std::is_same_v<Type, LedgerData>) {
         field("schema_version", v.schema_version);
         field("records", v.records);
+        field("head_sha256", v.head_sha256);
     } else {
         static_assert(std::is_same_v<Type, InstallationData>);
         field("intent", v.intent);
@@ -321,7 +331,7 @@ std::string seal(AntennaEvidence record, const std::vector<AntennaEvidence>& pri
     require(record.kind != Method::VnaMeasured || !radiation, "Network data cannot establish radiation");
     // Link each record to its predecessor. This detects accidental edits and
     // reordering. Authentication of the source artifact belongs to the caller.
-    record.record_sha256 = prior.empty() ? input_sha256("antenna-ledger-v1") : prior.back().record_sha256;
+    record.record_sha256 = head_hash(prior);
     return input_sha256(encode(record));
 }
 
@@ -360,6 +370,23 @@ bool covers(const AntennaBand& band, const std::vector<const AntennaObservation*
 
 }  // namespace
 
+std::string antenna_board_sha256(std::string_view board) {
+    const auto root = parse_kicad_sexpr(board);
+    require(root.head() == "kicad_pcb", "Expected saved KiCad board");
+    std::string physical;
+    std::size_t start = 0;
+    for (const auto* fp : root.find_all("footprint")) {
+        for (const auto* p : fp->find_all("property")) {
+            if (p->size() < 2 || p->items[1].atom != "HyperRoute.Antenna") continue;
+            physical.append(board.substr(start, p->byte_start - start));
+            start = p->byte_end;
+        }
+    }
+    if (!start) return input_sha256(board);
+    physical.append(board.substr(start));
+    return input_sha256(physical);
+}
+
 std::string format_antenna_intent_json(const AntennaIntent& intent) {
     return encode(checked(intent));
 }
@@ -385,6 +412,7 @@ AntennaPreview::AntennaPreview(const AntennaIntent& current, const AntennaIntent
                                const SchematicNetlist& schematic, const KiCadPcb& board)
     : before_(current), after_(checked(proposed)) {
     require(current.id == proposed.id, "Edit targets another antenna");
+    require(proposed.board_sha256 == antenna_board_sha256(board.raw_text), "Antenna targets a different board");
     const auto& launch = footprint(board, proposed.feed.ref);
     require(launch.library_id == proposed.footprint_id, "Wrong antenna footprint");
     check_pin(proposed.feed, launch, schematic, true);
@@ -438,14 +466,20 @@ bool AntennaEvidenceLedger::certified(const AntennaIntent& current) const {
 }
 
 std::string AntennaEvidenceLedger::json() const {
-    return encode(LedgerData{1, records_});
+    return encode(snapshot(*this));
 }
 
 AntennaEvidenceLedger AntennaEvidenceLedger::from_json(std::string_view json) {
     auto data = parse<LedgerData>(json);
-    require(data.schema_version == 1, "Expected antenna ledger version 1");
+    return restore(data.schema_version, std::move(data.records), data.head_sha256);
+}
+
+AntennaEvidenceLedger AntennaEvidenceLedger::restore(int version, std::vector<AntennaEvidence> records,
+                                                       const std::string& head) {
+    require(version == schema_version, "Expected antenna ledger version 1");
+    require(head == head_hash(records), "Antenna evidence head mismatch");
     AntennaEvidenceLedger result;
-    for (auto& r : data.records) {
+    for (auto& r : records) {
         require(r.record_sha256 == seal(r, result.records_), "Broken antenna evidence chain");
         result.records_.push_back(std::move(r));
     }
@@ -453,7 +487,7 @@ AntennaEvidenceLedger AntennaEvidenceLedger::from_json(std::string_view json) {
 }
 
 std::string format_antenna_property(const AntennaInstallation& installation, bool schematic) {
-    const auto value = encode(InstallationData{checked(installation.intent), {1, installation.ledger.records()}});
+    const auto value = encode(InstallationData{checked(installation.intent), snapshot(installation.ledger)});
     return "(property \"HyperRoute.Antenna\" " + quote_kicad_string(value) +
            (schematic ? " (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))"
                       : " (at 0 0) (layer \"F.Fab\") (hide yes))");
@@ -462,14 +496,26 @@ std::string format_antenna_property(const AntennaInstallation& installation, boo
 AntennaInstallation read_antenna_property(const KiCadSExpr& owner) {
     require(owner.head() == "symbol" || owner.head() == "footprint", "Expected a symbol or footprint");
     const KiCadSExpr* property = nullptr;
+    const KiCadSExpr* reference = nullptr;
     for (const auto* p : owner.find_all("property")) {
-        if (p->size() < 2 || p->items[1].atom != "HyperRoute.Antenna") continue;
+        if (p->size() < 2) continue;
+        if (p->items[1].atom == "Reference") {
+            require(!reference && p->size() >= 3, "Ambiguous or malformed antenna reference");
+            reference = p;
+        }
+        if (p->items[1].atom != "HyperRoute.Antenna") continue;
         require(!property && p->size() >= 3 && p->items[2].quoted, "Ambiguous or malformed antenna property");
         property = p;
     }
     require(property != nullptr, "Missing antenna property");
     auto data = parse<InstallationData>(property->items[2].atom);
-    return {checked(std::move(data.intent)), AntennaEvidenceLedger::from_json(encode(data.ledger))};
+    require(reference && reference->items[2].atom == data.intent.feed.ref, "Antenna property on wrong part");
+    if (owner.head() == "footprint")
+        require(owner.items[1].atom == data.intent.footprint_id, "Antenna property on wrong footprint");
+    auto& ledger = data.ledger;
+    auto restored = AntennaEvidenceLedger::restore(ledger.schema_version, std::move(ledger.records),
+                                                    ledger.head_sha256);
+    return {checked(std::move(data.intent)), std::move(restored)};
 }
 
 }  // namespace kr

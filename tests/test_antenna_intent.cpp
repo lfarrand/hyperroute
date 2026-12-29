@@ -19,6 +19,8 @@ using namespace kr;
 using Method = AntennaEvidenceKind;
 using Pol = AntennaPolarization;
 
+std::string board(const std::string& property = {});
+
 AntennaIntent sample(AntennaKind kind = AntennaKind::Pcb) {
     AntennaIntent a;
     a.id = "ANT1";
@@ -36,7 +38,7 @@ AntennaIntent sample(AntennaKind kind = AntennaKind::Pcb) {
     a.ground = AntennaGround::Counterpoise;
     a.keepout = AntennaKeepout::AllLayers;
     a.allowed_um = {-4000, -2500, -10, 3000, 1000, 1600};
-    a.board_sha256 = input_sha256("board with pours");
+    a.board_sha256 = antenna_board_sha256(board());
     a.stackup_sha256 = input_sha256("stackup");
     a.feed_sha256 = input_sha256("feed");
     a.bands = {{"low", 2400000000, 2483500000, -10, 2, 0.6, Pol::RHCP, 3, "array", 0.25}};
@@ -51,7 +53,7 @@ void qualify(AntennaEvidenceLedger& ledger, const AntennaIntent& a) {
     ledger.append(a, "low", "case", Method::OtaChamber, measured(), "chamber trace");
 }
 
-std::string board(const std::string& property = {}) {
+std::string board(const std::string& property) {
     return R"((kicad_pcb (version 20260206) (generator "pcbnew")
  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user) (35 "F.Fab" user))
  (gr_rect (start 0 0) (end 12 8) (stroke (width 0.1) (type default)) (fill no) (layer "Edge.Cuts"))
@@ -180,7 +182,15 @@ TEST_CASE("Only measured whole-band observables qualify an installed antenna", "
     auto bad = json;
     bad.replace(bad.find("0.6"), 3, "0.7");
     CHECK_THROWS_AS(AntennaEvidenceLedger::from_json(bad), std::invalid_argument);
-    CHECK_THROWS_AS(AntennaEvidenceLedger::from_json(R"({"schema_version":2,"records":[]})"), std::invalid_argument);
+    auto empty = AntennaEvidenceLedger{}.json();
+    CHECK(AntennaEvidenceLedger::from_json(empty).records().empty());
+    empty.replace(empty.find('1'), 1, "2");
+    CHECK_THROWS_AS(AntennaEvidenceLedger::from_json(empty), std::invalid_argument);
+    auto truncated = json;
+    const auto last = truncated.rfind(",{\"band_id\"");
+    REQUIRE(last != std::string::npos);
+    truncated.erase(last, truncated.find(']', last) - last);
+    CHECK_THROWS_AS(AntennaEvidenceLedger::from_json(truncated), std::invalid_argument);
 }
 
 TEST_CASE("A passing result cannot hide a contradictory measurement", "[antenna_intent]") {
@@ -285,6 +295,7 @@ TEST_CASE("Prompt and preview reject ambiguous sources and unknown roles", "[ant
     auto pcb = read_kicad_pcb(board());
     auto pins = schematic();
     SECTION("another antenna") { next.id = "ANT2"; }
+    SECTION("wrong board") { next.board_sha256 = input_sha256("another board"); }
     SECTION("wrong part") { next.footprint_id = "Other"; }
     SECTION("ambiguous part") { pcb.footprints.push_back(pcb.footprints[0]); }
     SECTION("unfitted") { pcb.footprints[0].dnp = true; }
@@ -303,15 +314,21 @@ TEST_CASE("Schematic and layout properties preserve historical evidence", "[ante
         qualify(installation.ledger, installation.intent);
         ++installation.intent.bands[0].f_min_hz;
         const auto property = format_antenna_property(installation, true);
-        const auto symbol = parse_kicad_sexpr("(symbol " + property + ")");
+        const auto symbol = parse_kicad_sexpr("(symbol (property \"Reference\" \"A1\") " + property + ")");
         const auto from_symbol = read_antenna_property(symbol);
         const auto layout = board(format_antenna_property(from_symbol, false));
+        CHECK(antenna_board_sha256(layout) == installation.intent.board_sha256);
         const auto pcb = read_kicad_pcb(layout);
         REQUIRE(pcb.root.find("footprint"));
         const auto result = read_antenna_property(*pcb.root.find("footprint"));
         CHECK(result.ledger.stale(0, result.intent));
         CHECK_FALSE(result.ledger.certified(result.intent));
         CHECK(format_antenna_property(result, true) == property);
+        const auto wrong = parse_kicad_sexpr("(symbol (property \"Reference\" \"A2\") " + property + ")");
+        CHECK_THROWS_AS(read_antenna_property(wrong), std::invalid_argument);
+        auto swapped = *pcb.root.find("footprint");
+        swapped.items.at(1).atom = "Test:Different";
+        CHECK_THROWS_AS(read_antenna_property(swapped), std::invalid_argument);
         CHECK_THROWS_AS(read_antenna_property(pcb.root), std::invalid_argument);
         CHECK_THROWS_AS(read_antenna_property(parse_kicad_sexpr("(symbol)")), std::invalid_argument);
         const auto duplicate = parse_kicad_sexpr("(symbol " + property + property + ")");
@@ -336,15 +353,19 @@ TEST_CASE("KiCad refill retains printed and coaxial antenna properties", "[anten
     for (auto kind : {AntennaKind::Pcb, AntennaKind::CoaxLaunch}) {
         AntennaInstallation a{sample(kind), {}};
         qualify(a.ledger, a.intent);
-        const auto symbol = parse_kicad_sexpr("(symbol " + format_antenna_property(a, true) + ")");
+        const auto symbol = parse_kicad_sexpr("(symbol (property \"Reference\" \"A1\") " + format_antenna_property(a, true) + ")");
         const auto property = format_antenna_property(read_antenna_property(symbol), false);
         const auto result = runner({board(property), {}, {}}, ZoneCheck::Refill, {});
         CHECK(findings(result) == baseline);
         const auto pcb = read_kicad_pcb(result.board);
         REQUIRE_FALSE(pcb.zones.at(0).filled_polygons.empty());
         REQUIRE(pcb.root.find("footprint"));
-        const auto loaded = read_antenna_property(*pcb.root.find("footprint"));
+        auto loaded = read_antenna_property(*pcb.root.find("footprint"));
         CHECK(format_antenna_property(loaded, false) == property);
+        loaded.intent.board_sha256 = antenna_board_sha256(result.board);
+        CHECK(loaded.ledger.stale(0, loaded.intent));
+        CHECK_FALSE(loaded.ledger.certified(loaded.intent));
+        qualify(loaded.ledger, loaded.intent);
         CHECK(loaded.ledger.certified(loaded.intent));
     }
 }
