@@ -231,6 +231,7 @@ add_library(kr_core STATIC
   src/commutation_loop.cpp
   src/emc_audit.cpp
   src/rf_regulatory_ota.cpp
+  src/emc_system_receiver.cpp
   src/panel.cpp
   src/panel_packing_opt.cpp
   src/board_audit.cpp
@@ -1319,6 +1320,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_project_memory.cpp)
   set_source_files_properties(tests/test_ai_project_memory.cpp TARGET_DIRECTORY kr_tests
     PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
+  target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

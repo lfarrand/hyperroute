@@ -277,6 +277,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `commutation_loop` | Read-only switching commutation-loop geometry audit (`include/kr/commutation_loop.hpp`, `src/commutation_loop.cpp`; plan items 196 and 307). It traces the minimum-impedance closed AC copper path for declared or topology-inferred buck, boost, and half-bridge loops across routed tracks, refilled pours, vias, and the nearest continuous return plane. It reports planar loop area, vertical flux area, copper lengths, pulsed-path vias, and return-plane slot crossings linked to item 191. Item 307 calibrated the item 196 closed-form partial-inductance estimate against PyPEEC 5.8.0 (MPL-2.0) on six loop fixtures, found errors above the 30% kill limit, and removed the inductance and overshoot figures from the audit report. `check_input_capacitor` (plan item 380) looks for a ceramic capacitor near the input pin of each step-down converter, with `classify_capacitor_kind` for the kind. `region_infer` finds the external diode and the input pin. A finding is a warning witness. |
 | `rf_regulatory_ota` | `include/kr/rf_regulatory_ota.hpp` and `src/rf_regulatory_ota.cpp` screen one intentional transmitter state and its installed antenna (item 721). The library produces advisory JSON and offline HTML with named evidence gaps and lab cases. |
 | `emc_audit` | Read-only unified EMC pre-compliance screening engine (`include/kr/emc_audit.hpp`, `src/emc_audit.cpp`; plan item 406). It aggregates findings from items 140, 191, 193, 196, 338, 340, 341 and 344 into one severity-ranked EMC risk model, maps clock and switching-regulator odd harmonics up to `f_knee = 0.5 / t_r` against FCC Part 15 Class A/B, CISPR 32 Class A/B and CISPR 25 frequency bands, checks board-edge stitching vias (`<= lambda / 20`), plane-slot antenna resonance and external I/O connector ESD/filter proximity, and writes deterministic JSON and offline HTML reports with explicit analytical uncertainty bounds and an ordered pre-compliance lab test plan. Advisory only; missing clock frequency or rise time reports `emc.unassessed`, and findings never alter `BoardVerdict` or exit codes. |
+| `emc_system_receiver` | Item 667. [System fixture and receiver](#system-fixture-and-receiver-item-667) for calibrated switching harmonics at a pair of LISN terminals or a broadside field probe. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits, [inside radii of outlines and slots](FABRICATION_AUDIT.md), connectivity-preserving stub/via pruning, lexicographic rollback gate and versioned JSON reporting. The advisory reference transition check uses local plane islands, exact circular arc and circle contacts, and connected return vias or capacitors checked for reactance at frequency (items 140 and 308). It does not affect the score. |
 | `signal_boundary_audit` | Fast-signal plane-edge and board-edge proximity audit, and foreign-region crossing audit (`include/kr/signal_boundary_audit.hpp`, `src/signal_boundary_audit.cpp`; plan item 341): measures exact track-edge distances to reference-plane boundaries (filtering KiCad keyhole bridges and own-net via antipads) and `Edge.Cuts` outlines in units of stackup dielectric height `H`, and clips signal tracks against inferred functional-region hulls (`region_infer`) while excluding nets with a pin in the target region. Advisory only; does not alter routing or verdict exit codes. |
 | `PourIntrusion` | [Item 116](USER_GUIDE.md#check-foreign-copper-in-a-power-pour) adds an eleventh hygiene check to the ten from item 71. It clips tracks and arcs to each zone layer and checks via spans. The DC solver compares the same copper with and without the foreign copper masks. |
@@ -1947,6 +1948,60 @@ Route 1H limits by subsystem type and hardware fault tolerance. It conservativel
 checks undetected plus common FIT against the high-demand upper limits of
 10,000, 1,000, 100 and 10 FIT for SIL 1 through 4. A system PFH calculation,
 independence review and certification remain separate engineering work.
+
+## System fixture and receiver (item 667)
+
+`kr::EmcSystemReceiverModel` in `include/kr/emc_system_receiver.hpp` and
+`src/emc_system_receiver.cpp` screens a caller-supplied fixture. It runs independently
+of the geometry audit. Call `measure` for one switching harmonic or `spectrum` for a list
+of orders. Every result carries `prescreen_model_only: true`. Accredited EMC chamber
+verification is required. The model issues no verdict and never changes the board.
+
+Supply signed open-circuit steps on the line and return, a reference conductor,
+cable geometry, modal impedances and separate source and detector calibrations.
+Each calibration gives a frequency interval and an additive correction in dB.
+Both must cover the whole dither interval. A missing input, overlapping ramps,
+unresolved harmonic, exact spectral null, singular network or unsupported observation
+leaves the reading empty with a reason. The detector correction applies to indications
+only. The complex phasors describe the physical network before detector weighting.
+
+* The Fourier coefficients use linear rise and fall ramps centred on the duty edges.
+  The cable is a lossless transmission line with independent common and differential modes.
+  Enter filter components in their modal equivalents. Either shunt can be omitted for
+  an LC or choke stage. The series branch includes winding resistance and parallel
+  capacitance. Each shunt includes ESR and ESL. The input ferrite loads only common mode.
+* Conducted measurements terminate each conductor in an ideal 50 ohm receiver in parallel
+  with 50 µH for mains (150 kHz to 30 MHz) or 5 µH for automotive (150 kHz to 108 MHz).
+  The supply is an RF ground. Reconstruct the two terminal voltages as
+  `Vcm ± Vdm/2` and report the larger magnitude in dBuV.
+* For radiation at 30 MHz to 1 GHz, the specified far-end resistances set the standing waves.
+  Integrate both cable currents and add the two transverse fields coherently, including the
+  reflected path from the image pair. The probe looks broadside at the horizontal pair at
+  cable height. Use 3 or 10 m for an open site or semi-anechoic chamber, 1 m for automotive,
+  and a reflection coefficient of zero for free space. The estimate in dBuV/m assumes
+  separation at most a tenth wavelength and distance at least `2 length² / wavelength`.
+  It omits antenna scans, enclosure coupling, cable bends and mode conversion.
+* Uniform dense dither distributes power over twice the fractional deviation times the
+  harmonic frequency. The network and limits are sampled at the centre. This assumes a
+  locally flat response. Resolve sharp resonances separately. A continuous tone reads
+  equally on all detectors. For repetitive impulses the average assumes an effective
+  pulse width of one inverse RBW. Quasi-peak interpolates the CISPR 16-1-1
+  [relative response points](https://rfmw.cmi.gov.cz/documents/meetings/pulse/02_Meas_Receivers_QP_Det.pdf)
+  in log repetition rate using the [reference offsets](https://www.schwarzbeck.com/Datenblatt/EMIRcvrCISPR16.pdf).
+  Below 1 Hz it holds the 1 Hz weight. Above the last reference it approaches peak
+  at the nominal bandwidth. The 200 Hz, 9 kHz, 120 kHz and 1 MHz settings are available
+  for exploration. Only the standard bandwidth for the observation yields margins.
+* Margins subtract the indication from the applicable CISPR 32 or FCC Part 15 Class A/B
+  limit. The FCC field lines use 47 CFR 15.109 and inverse-distance extrapolation.
+  CISPR 25 Classes 3 and 5 use the [voltage](https://emccalc.com/limits/cispr25-cev)
+  and [1 m field](https://emccalc.com/limits/cispr25-re) service bands. For each detector
+  the strictest overlapping line applies. Absent limits leave the margin empty.
+
+`tests/test_emc_system_receiver.cpp` compares the complex terminal waves with a matched
+generator and a load reflection over both LISN bands (1 dB target). It checks a short
+matched radiator against the free-space dipole at 30, 100, 300 and 1000 MHz at both
+site distances (3 dB target). These are analytical checks. They do not establish the
+accuracy of a particular harness or chamber.
 
 ## Via grids, RF fences and planar copper (item 611)
 
