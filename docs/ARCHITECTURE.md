@@ -186,6 +186,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Optional services | `tools/part_data_fetch.py` loads the disk cache into memory before a search. Each service starts in the off state. `tools/service_isolation.py` shows the address and fields for each request. After approval it reads the key for that origin from the system store and starts one child process. A private pipe carries the request. Only this child connects to the service. It checks the address and the TLS certificate and refuses redirects. A stop command or a change of endpoint cancels the request. `tools/layout_template.py` uses the same control for a separate PDF request without a key. The router and the plugin use local files. |
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the fetcher and auditor in `tools/part_data_fetch.py`). The local PDF source (item 157) disables online clients and stores each citation in the rating's `conditions` and the part's source list (schema 1). Item 176 qualifies automated local PDF extraction across part types in the [50-field datasheet audit](../bench/part-data/2026-12-20_datasheet-audit/README.md) and records the [29-board public census](../bench/part-data/2026-12-19/README.md) using `placement_part_thermal_specs` without routing. |
 | `board_cavities_inlays` | Item 668. `BoardCavityInlayEngine` (`include/kr/board_cavities_inlays.hpp`, `src/board_cavities_inlays.cpp`) audits stepped pockets, embedded parts, hatched returns and thermal inlays on a `ThermalDcBoard`. It returns per-feature JSON, layer callouts and equivalent thermal contacts. See [Construction audit](#construction-audit). |
+| `ecxml_thermal_cfd` | Item 670. `include/kr/ecxml_thermal_cfd.hpp` and `src/ecxml_thermal_cfd.cpp` exchange ECXML thermal models, screen enclosure airflow and solve packages with board-bound CFD films. See [enclosure thermal exchange](#enclosure-thermal-exchange-item-670). |
 | `thermal_airflow` | Laminar flat-plate forced-air surface convection, streamwise air warming, and asymmetric forced-air placement scoring (`include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`; plan item 154). Computes exact cell-averaged laminar forced-convection coefficients (`Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)`), marches air temperature along lateral strips with exact cell NTU heat balance, and scores upstream-to-downstream air warming during placement. Zero air speed skips forced air completely. |
 | `thermal_contacts` | Opt-in rated heatsinks and explicit chassis contacts (`include/kr/thermal_contacts.hpp`, `src/thermal_contacts.cpp`; plan item 169): attaches confirmed case-top (`θJC`) and outer-face board-region contacts to shared heatsink or lumped chassis nodes with constant or piecewise-linear natural-convection `R_sa(Q)` curves, explicit ambient or enclosure temperatures, single-counted covered-area masking for convection and radiation, unit and parameter validation refusals, explicit zero-credit rules for unconfirmed or gapped contacts, and simulated temperature comparisons with and without the sink. |
 | `interval_verify` | Item 507. `include/kr/interval_verify.hpp` and `src/interval_verify.cpp` check independent input ranges. Two 64-bit words hold exact products. Division rounds the lower limit down and the upper limit up. The slot check uses integer direction vectors. The rail check uses one signed current per copper edge. It verifies the capacity of each edge, the current balance at each node and the equality of the maximum flow and the cut capacity. This check uses a separate input file and does not call the router. |
@@ -2958,6 +2959,63 @@ IPC-9701B cycling and shake-table correlation.
 - `mesh` supplies a local quadrilateral grid with support flags, layer data and
   point masses on grid lines. The analytical screens are independent of mesh
   spacing. Any downstream structural solve needs its own convergence check.
+
+## Enclosure thermal exchange (item 670)
+
+Construct `EcxmlThermalHandoff` with the exact board bytes (`KiCadPcb::raw_text`).
+The caller supplies the rectangular PCB, ordered ply thicknesses and copper fill,
+package positions and dissipations, material data and fluid boundaries. All lengths
+are metres in the enclosure frame. The origin is the outside lower corner.
+The board lies in XY and packages sit on its +Z face. The orientation flag changes
+the direction of gravity relative to the board. Every package needs a unique
+reference and a zone. Identifiers use up to 64 ASCII letters, digits or `_.+-`.
+
+The bounded JEP181 ECXML profile writes `neutralXML` with a solution domain,
+orthotropic PCB, uniform underside loss, two-resistor packages, TIM solids, heatsink parts, enclosure,
+two grilles and an optional fan curve. The PCB uses the thickness-weighted
+arithmetic and harmonic means of the ply conductivities. Each ply mixes copper
+and FR4 by area. The two-resistor paths define package heat transfer. The
+package material's nominal conductivity is 1 W/(m K).
+XML processing instructions named `kr-*` carry the SHA-256 digest, stackup,
+fluid data, loss mapping, thermal limits and additional compact branches.
+Readers that skip these instructions see only the base geometry and two-resistor
+paths. Keep them for a lossless round trip. The parser accepts only this ordered
+profile, including its UTF-8 declaration. It rejects DTDs, entities, unknown
+fields and inconsistent derived geometry. Limits are 2 MiB, 12 levels, 24,000
+elements and instructions, 128 plies, 128 fan points and 32 packages. This is
+a profile roundtrip test, without certification against the full JEDEC schema.
+
+`prescreen` reports `reduced_order_enclosure_prescreen`. The fan drives +X
+flow against the duct and the two free-area losses. A blocked vent gives zero
+flow. Each streamwise station mixes its air before passing the net convected
+heat downstream. Devices at the same X share one air temperature. In still
+air a single air node exchanges heat with the prescribed inner wall. Local
+films combine vertical or horizontal buoyancy with flat-plate forced convection.
+The top surface includes isothermal fins. Each package spreads heat into its
+own board tile, its footprint plus an equal share of unused area. The tile
+rejects heat through its underside. Both surfaces radiate to the wall.
+The screen omits lateral coupling between tiles, recirculation and flow
+shadowing. Wall conductivity goes to the external solver. The screen takes
+wall temperature as a boundary condition.
+
+`solve_imported` reports `imported_cfd_boundary_conditions`. Supply an unquoted
+CSV with header `board_sha256,target,h_conv_top,h_conv_bot,T_fluid_ref` or a
+JSON array of objects with those exact keys. Use the lowercase digest on
+every row, a package reference or `zone:NAME`, two positive films in W/(m² K)
+and a fluid temperature in °C. Each device must match exactly once. Imported
+films and temperatures replace the air model. The reported internal air
+temperature is the mean of the device fluid references. Only forced flow
+predicts an outlet temperature. The two surface fluxes include radiation and
+are positive outwards in W/m². A negative junction margin exceeds the limit.
+Both modes rebuild the nonlinear heat balances at the reported temperatures.
+They return only below 1e-9 W maximum nodal residual and 1e-6 W absolute
+system imbalance, with a limit of 120 iterations.
+
+`tests/test_ecxml_thermal_cfd.cpp` checks a heated duct, shutoff, the compact
+network, digest binding and an analytic imported-film solution. An independent
+one-dimensional laminar duct mesh refines from 128 to 1,024 cells. At full
+and quarter outlet area the 1.5 W fixture peaks differ from the refined mesh
+by less than 3 K. The comparison applies only to this fixture.
 
 ## Thermal model and reference cases (item 150)
 
