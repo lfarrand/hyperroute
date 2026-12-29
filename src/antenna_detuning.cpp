@@ -316,10 +316,10 @@ std::vector<TissueSample> AntennaDetuningSweep::phantom() const {
     return result;
 }
 
-std::string AntennaDetuningSweep::manifest(const AntennaScene& scene) const {
+std::string AntennaDetuningSweep::manifest(const DetuningScene& scene) const {
     const auto host = static_cast<std::size_t>(scene.host);
     require(identifier(scene.id) && host < hosts.size() &&
-            (scene.host == AntennaHost::FreeSpace) == scene.volumes.empty(), "Invalid host or pose");
+            (scene.host == DetuningHost::FreeSpace) == scene.volumes.empty(), "Invalid host or pose");
     std::map<std::string, const HostVolume*> ordered;
     bool tissue = false, table = false;
     for (const auto& v : scene.volumes) {
@@ -327,8 +327,8 @@ std::string AntennaDetuningSweep::manifest(const AntennaScene& scene) const {
         tissue |= v.part == HostPart::Tissue;
         table |= v.part == HostPart::Table;
     }
-    require(tissue == (scene.host >= AntennaHost::HandGrip) &&
-            (scene.host != AntennaHost::OnTable || table), "Missing or unexpected proximity material");
+    require(tissue == (scene.host >= DetuningHost::HandGrip) &&
+            (scene.host != DetuningHost::OnTable || table), "Missing or unexpected proximity material");
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<double>::max_digits10)
@@ -358,13 +358,13 @@ DetuningReport AntennaDetuningSweep::analyze(const std::vector<DetuningCapture>&
     for (const auto& c : captures) {
         require(ids.insert(c.scene.id).second, "Duplicate scene ID");
         ++acquisitions[c.acquisition];
-        references += c.scene.host == AntennaHost::FreeSpace;
+        references += c.scene.host == DetuningHost::FreeSpace;
         order.push_back(&c);
     }
     require(references == 1, "Expected exactly one free-space reference");
     std::sort(order.begin(), order.end(), [](const auto* a, const auto* b) {
-        if (a->scene.host == AntennaHost::FreeSpace) return b->scene.host != AntennaHost::FreeSpace;
-        return b->scene.host != AntennaHost::FreeSpace && a->scene.id < b->scene.id;
+        if (a->scene.host == DetuningHost::FreeSpace) return b->scene.host != DetuningHost::FreeSpace;
+        return b->scene.host != DetuningHost::FreeSpace && a->scene.id < b->scene.id;
     });
     std::optional<Radiation> baseline;
     for (const auto* c : order) {

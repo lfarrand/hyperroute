@@ -39,14 +39,14 @@ enum class PartState {
 
 enum class PartDisposition { Approve, Reject, Deprecate };
 
-struct PartMatch {
+struct LibraryPartMatch {
     std::string request_id;
     bool same_order_code = false, similar_mpn = false, equivalent_parameters = false;
 };
 
 struct PartSubmission {
     std::string canonical_id;
-    std::vector<PartMatch> matches;
+    std::vector<LibraryPartMatch> matches;
     std::string conflict;  // Nonempty means the request was recorded but cannot be used.
 };
 

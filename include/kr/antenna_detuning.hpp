@@ -14,7 +14,7 @@
 
 namespace kr {
 
-enum class AntennaHost { FreeSpace, InEnclosure, OnTable, HandGrip, HeadNextToEar, PocketWear };
+enum class DetuningHost { FreeSpace, InEnclosure, OnTable, HandGrip, HeadNextToEar, PocketWear };
 enum class HostPart {
     ABS, PC, PA6_GF30, FR4, Glass, Table, LiPo, LcdFrame, OledFrame, UsbCable, Coax,
     Bezel, Seam, Bond, Tissue
@@ -35,9 +35,9 @@ struct HostVolume {
     std::vector<TissueSample> tissue{};  // Explicit, one value per sweep frequency.
 };
 
-struct AntennaScene {
+struct DetuningScene {
     std::string id;
-    AntennaHost host = AntennaHost::FreeSpace;
+    DetuningHost host = DetuningHost::FreeSpace;
     std::vector<HostVolume> volumes;
 };
 
@@ -56,7 +56,7 @@ struct DetuningUncertainty {
 };
 
 struct DetuningCapture {
-    AntennaScene scene;
+    DetuningScene scene;
     std::string manifest_sha256, acquisition;  // Unique run or calibrated capture ID.
     std::string s1p;  // Touchstone 1.x bytes, or supply one-port EM samples below.
     std::vector<Em3dSample> samples;
@@ -110,7 +110,7 @@ public:
     // Opt in explicitly. This is neither anatomical tissue nor a measured grip.
     std::vector<TissueSample> phantom() const;
     const std::string& cutout() const { return cutout_; }
-    std::string manifest(const AntennaScene&) const;
+    std::string manifest(const DetuningScene&) const;
     DetuningReport analyze(const std::vector<DetuningCapture>&) const;
 
 private:

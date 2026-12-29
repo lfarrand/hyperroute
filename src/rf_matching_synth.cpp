@@ -249,13 +249,13 @@ bool VnaDeembedder::agrees(const VnaSweep& a, const VnaSweep& b, double uncertai
 }
 
 namespace {
-double reactance(RfKind kind, double w, double value) {
-    return kind == RfKind::inductor ? w * value : -1 / (w * value);
+double reactance(MatchPartKind kind, double w, double value) {
+    return kind == MatchPartKind::inductor ? w * value : -1 / (w * value);
 }
 
 // A measured two-port is traversed in full for a series site. At a shunt
 // site its second port terminates in the physical return to ground.
-Abcd component(const RfStage& stage, double hz, double offset) {
+Abcd component(const MatchStage& stage, double hz, double offset) {
     const auto& [site, part] = stage;
     const auto& m = part.model;
     const double w = tau * hz;
@@ -282,7 +282,7 @@ Abcd component(const RfStage& stage, double hz, double offset) {
         require(m.q > 0 && m.esr_ohm >= 0 && m.esl_h >= 0, "Missing or invalid part model");
         const double ws = tau * m.srf_hz;
         C z(m.esr_ohm + std::abs(x) / m.q, x);
-        if (part.kind == RfKind::capacitor) {
+        if (part.kind == MatchPartKind::capacitor) {
             const double l = std::max(m.esl_h, 1 / (ws * ws * part.value));
             require(w * w * l * value < 0.49, "Capacitor near series resonance");
             z += C(0, w * l);
@@ -306,7 +306,7 @@ Abcd component(const RfStage& stage, double hz, double offset) {
     return branch;
 }
 
-void validate_parts(const std::vector<RfStage>& stages) {
+void validate_parts(const std::vector<MatchStage>& stages) {
     for (const auto& stage : stages)
         if (const auto& s = stage.part.model.measured) validate(*s, true);
 }
@@ -317,7 +317,7 @@ struct Power {
 
 // The search evaluates many rejected populations. Only build the complete
 // trajectory for the winner or a direct evaluation.
-Power calculate(const RfLoad& load, C source, const std::vector<RfStage>& stages,
+Power calculate(const RfLoad& load, C source, const std::vector<MatchStage>& stages,
                 const std::vector<double>& offsets = {}, SmithChartTrace* out = nullptr) {
     const bool open = load.ohm == C(infinity);
     require(positive(load.hz) && (open || finite_complex(load.ohm)) && load.ohm.real() >= 0 &&
@@ -392,7 +392,7 @@ double RfMatchingSynthesizer::snap(double value, RfSeries series) {
 }
 
 SmithChartTrace RfMatchingSynthesizer::evaluate(const RfLoad& load, C source,
-                                                const std::vector<RfStage>& stages) {
+                                                const std::vector<MatchStage>& stages) {
     validate_parts(stages);
     SmithChartTrace out{};
     calculate(load, source, stages, {}, &out);
@@ -412,7 +412,7 @@ double gain_floor(const RfMatchRequest& r) {
     return std::max(r.limits.min_gain, bare - 1e-14);
 }
 
-bool fits(const std::vector<RfStage>& stages, const RfMatchRequest& r) {
+bool fits(const std::vector<MatchStage>& stages, const RfMatchRequest& r) {
     if (!r.sites.empty() && r.sites.size() != stages.size()) return false;
     bool block = false, esd = false;
     for (std::size_t i = 0; i < stages.size(); ++i) {
@@ -421,8 +421,8 @@ bool fits(const std::vector<RfStage>& stages, const RfMatchRequest& r) {
         if (site.reference.empty() || (site.shunt && site.return_net != r.ground)) return false;
         for (std::size_t j = 0; j < i; ++j)
             if (stages[j].site.reference == site.reference) return false;
-        block |= !site.shunt && part.kind == RfKind::capacitor;
-        esd |= site.shunt && part.kind == RfKind::inductor;
+        block |= !site.shunt && part.kind == MatchPartKind::capacitor;
+        esd |= site.shunt && part.kind == MatchPartKind::inductor;
     }
     return (!r.dc_block || block) && (!r.shunt_inductor || esd);
 }
@@ -435,7 +435,7 @@ struct Search {
 
     // Minimize the worst undelivered power plus worst reflected power.
     // Limits remain hard filters even when a continuous seed violates them.
-    double score(RfTopology topology, const std::vector<RfStage>& stages, bool retain) {
+    double score(RfTopology topology, const std::vector<MatchStage>& stages, bool retain) {
         if (!fits(stages, r)) return infinity;
         double peak = 0, gain = 1;
         try {
@@ -459,7 +459,7 @@ struct Search {
         return cost;
     }
 
-    void enumerate(RfTopology topology, std::vector<RfStage>& stages, std::size_t i = 0) {
+    void enumerate(RfTopology topology, std::vector<MatchStage>& stages, std::size_t i = 0) {
         if (i == stages.size()) {
             score(topology, stages, true);
             return;
@@ -481,7 +481,7 @@ struct Search {
         }
     }
 
-    void refine(RfTopology topology, std::vector<RfStage> stages) {
+    void refine(RfTopology topology, std::vector<MatchStage> stages) {
         const bool continuous = r.series == RfSeries::continuous;
         double cost = score(topology, stages, continuous);
         if (!std::isfinite(cost)) return;
@@ -520,7 +520,7 @@ struct Search {
         auto stage = [&](std::size_t i, double x) {
             const bool inductive = sites[i].shunt ? x < 0 : x > 0;
             const double value = (x > 0 ? x : -1 / x) / w;
-            return RfStage{sites[i], {"", inductive ? RfKind::inductor : RfKind::capacitor,
+            return MatchStage{sites[i], {"", inductive ? MatchPartKind::inductor : MatchPartKind::capacitor,
                                       value, inductive ? r.inductor : r.capacitor}};
         };
         for (double scale : {-4., -2., -1., -0.5, 0.5, 1., 2., 4.}) {
@@ -534,7 +534,7 @@ struct Search {
                     const double x = total - z.imag();
                     const double y = end.imag() - (1. / C(z.real(), total)).imag();
                     if (!x || !y) continue;
-                    std::vector<RfStage> stages;
+                    std::vector<MatchStage> stages;
                     if (three) stages.push_back(stage(0, first));
                     stages.push_back(stage(stages.size(), x));
                     stages.push_back(stage(stages.size(), y));
@@ -568,7 +568,7 @@ std::optional<RfMatch> RfMatchingSynthesizer::synthesize(const RfMatchRequest& r
             }
             if (sites.size() != count) continue;
             if (!r.stock.empty()) {
-                std::vector<RfStage> stages(count);
+                std::vector<MatchStage> stages(count);
                 for (std::size_t i = 0; i < count; ++i) stages[i].site = sites[i];
                 search.enumerate(topology, stages);
             } else {
@@ -593,7 +593,7 @@ std::optional<RfMatch> RfMatchingSynthesizer::synthesize(const RfMatchRequest& r
 }
 
 RfSensitivity RfMatchingSynthesizer::sensitivity(const RfMatchRequest& r,
-        const std::vector<RfStage>& stages, std::size_t trials, std::uint64_t seed) {
+        const std::vector<MatchStage>& stages, std::size_t trials, std::uint64_t seed) {
     const double min_gain = gain_floor(r);
     require(trials && !stages.empty() && stages.size() <= 3 && fits(stages, r),
             "Expected a feasible ladder and a positive trial count");
@@ -653,7 +653,7 @@ std::string RfMatch::patch_json() const {
         first = false;
         out << R"({"reference":)";
         quote(site.reference);
-        out << R"(,"schematic":{"kind":")" << (part.kind == RfKind::inductor ? "L" : "C")
+        out << R"(,"schematic":{"kind":")" << (part.kind == MatchPartKind::inductor ? "L" : "C")
             << R"(","value_si":)" << part.value << R"(},"pcb":{"connection":")"
             << (site.shunt ? "shunt" : "series") << '"';
         if (site.shunt) {

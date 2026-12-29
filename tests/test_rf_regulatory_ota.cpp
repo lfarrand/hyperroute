@@ -31,7 +31,7 @@ RfRegulatoryOtaInput radio(P profile = P::fcc_247_dts, double f = 2440) {
     return i;
 }
 
-RfFinding get(const RfRegulatoryOtaReport& r, std::string_view name) {
+RfOtaFinding get(const RfRegulatoryOtaReport& r, std::string_view name) {
     INFO(name);
     auto it = std::find_if(r.findings.begin(), r.findings.end(), [&](const auto& f) { return f.name == name; });
     REQUIRE(it != r.findings.end());
