@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_input.hpp"
+#include "kr/hr_format.hpp"
 #include "kr/easyeda_pro_reader.hpp"
 #include "kr/allegro_reader.hpp"
 #include "kr/eagle_reader.hpp"
@@ -17,6 +18,7 @@ namespace kr {
 const char* board_format_name(BoardFormatKind kind) {
     switch (kind) {
         case BoardFormatKind::SpecctraDsn: return "dsn";
+        case BoardFormatKind::HyperRouteHr: return "hr";
         case BoardFormatKind::KiCadPcb: return "kicad";
         case BoardFormatKind::AltiumPcbDoc: return "altium";
         case BoardFormatKind::AltiumProject: return "altium_project";
@@ -31,6 +33,7 @@ const char* board_format_name(BoardFormatKind kind) {
 }
 
 BoardFormatKind detect_board_format(const std::filesystem::path& path, std::string_view prefix) {
+    if (prefix.starts_with(hr_magic)) return BoardFormatKind::HyperRouteHr;
     // XML comments can put arbitrary text at the Allegro magic offset.
     if (is_eagle_xml(prefix)) return BoardFormatKind::EagleXml;
     if (!prefix.empty() && prefix.front() == '\x10' && detect_brd_dialect(prefix) == BrdDialect::EagleBinary)
@@ -73,6 +76,7 @@ BoardFormatKind detect_board_format(const std::filesystem::path& path, std::stri
             name.starts_with("PCB/") || name.starts_with("FOOTPRINT/"))
             return BoardFormatKind::EasyEdaPro;
     }
+    if (ext == ".hr") return BoardFormatKind::HyperRouteHr;
     if (ext == ".dsn") return BoardFormatKind::SpecctraDsn;
     if (ext == ".kicad_pcb") return BoardFormatKind::KiCadPcb;
     if (ext == ".pcbdoc") return BoardFormatKind::AltiumPcbDoc;
@@ -236,13 +240,18 @@ std::vector<InputPad> BoardInput::reference_pads() const {
     return pads;
 }
 
+BoardInput read_hr_input(std::string_view bytes, std::string source) {
+    if (!bytes.starts_with(hr_magic)) throw HrError("hr.magic: expected HRPCB");
+    return read_kicad_input(bytes, std::move(source));
+}
+
 BoardInput read_kicad_input(std::string_view text, std::string source) {
     using F = InputFact;
     InputBudget{}.member(text.size(), text.size());
     auto pcb = read_kicad_pcb(text);
     Board board;
     auto& facts = board.input.emplace();
-    facts.source = {std::move(source), input_sha256(text), "kicad_pcb"};
+    facts.source = {std::move(source), input_sha256(text), text.starts_with(hr_magic) ? "hr" : "kicad_pcb"};
     facts.unit = "mm";
     facts.precision_um = 0.001;
     facts.y_down = true;

@@ -35,13 +35,12 @@ float q_btn_w(const char* label, float min_w = 0.0f) {
     return std::max(min_w, std::ceil(ts.x + st.FramePadding.x * 2.0f + 4.0f));
 }
 
-bool q_is_kicad_pcb(const std::string& path) {
-    if (path.size() < 10) return false;
+bool q_is_native_pcb(const std::string& path) {
     std::string ext = fs::path(path).extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) {
         return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch);
     });
-    return ext == ".kicad_pcb";
+    return ext == ".hr" || ext == ".kicad_pcb";
 }
 
 bool q_zoom_mod_held(const ImGuiIO& io) {
@@ -469,11 +468,11 @@ void gui_render_quick_start_body(
         ImGui::SameLine(0.0f, std::round(14.0f * s));
         ImGui::BeginGroup();
         if (fonts.title) ImGui::PushFont(fonts.title);
-        ImGui::TextColored(q_imvec4(tokens.text_primary), "Open a KiCad Board");
+        ImGui::TextColored(q_imvec4(tokens.text_primary), "Open a Board");
         if (fonts.title) ImGui::PopFont();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(120.0f, card_w - icon_sz - std::round(76.0f * s)));
         ImGui::TextColored(q_imvec4(tokens.text_secondary),
-                           "Select a .kicad_pcb file to inspect it in 2D, 3D, and per-layer copper views and start routing.");
+                           "Select a .hr or .kicad_pcb file to inspect it in 2D, 3D, and per-layer copper views and start routing.");
         ImGui::PopTextWrapPos();
         ImGui::EndGroup();
 
@@ -497,7 +496,7 @@ void gui_render_quick_start_body(
 
         // Primary CTA button
         {
-            const char* cta = "Open KiCad Board (.kicad_pcb)...";
+            const char* cta = "Open Board (.hr, .kicad_pcb)...";
             ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.accent_primary));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.accent_primary_hover));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, q_imvec4(tokens.accent_primary_active));
@@ -512,10 +511,10 @@ void gui_render_quick_start_body(
             ImGui::PopStyleColor(5);
         }
 
-        // Recent KiCad boards list (when non-empty)
+        // Recent boards list (when non-empty)
         std::vector<std::string> recent_pcbs;
         for (const auto& p : recent_inputs) {
-            if (q_is_kicad_pcb(p) && recent_pcbs.size() < 5) recent_pcbs.push_back(p);
+            if (q_is_native_pcb(p) && recent_pcbs.size() < 5) recent_pcbs.push_back(p);
         }
         if (!recent_pcbs.empty()) {
             ImGui::Dummy(ImVec2(0, std::round(14.0f * s)));

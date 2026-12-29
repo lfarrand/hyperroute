@@ -712,7 +712,9 @@ NativeBoardModel make_native_board_for_routing(BoardInput input, KiCadDesignRule
 }
 
 NativeBoardModel load_native_board_for_routing(const std::string& pcb_path) {
-    auto input = read_kicad_input(read_file(pcb_path), pcb_path);
+    const auto bytes = read_file(pcb_path);
+    auto input = detect_board_format(pcb_path, bytes) == BoardFormatKind::HyperRouteHr
+        ? read_hr_input(bytes, pcb_path) : read_kicad_input(bytes, pcb_path);
     KiCadDesignRules rules;
     MaskRules mask;
     auto& sources = input.board.input->supplements;

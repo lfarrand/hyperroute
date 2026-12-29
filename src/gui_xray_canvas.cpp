@@ -190,8 +190,8 @@ void XrayCanvas::controls(float scale) {
         std::error_code ec;
         if (browse || !std::filesystem::is_regular_file(path, ec)) {
             std::string selection;
-            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Compare KiCad board",
-                                     "KiCad Board (*.kicad_pcb)", path, selection)) picked = selection;
+            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Compare board",
+                                     "Board (*.kicad_pcb;*.hr)", path, selection)) picked = selection;
             path = std::move(selection);
         }
         if (!path.empty()) {

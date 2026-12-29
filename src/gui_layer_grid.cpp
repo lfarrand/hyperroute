@@ -14,6 +14,7 @@
 
 #include "board_shapes.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "native_records.hpp"
 
 namespace fs = std::filesystem;
 
@@ -1369,14 +1370,7 @@ bool gui_load_layer_grid_file(const std::string& path,
     }
     try {
         const fs::path p(path);
-        std::ifstream in(p, std::ios::binary);
-        if (!in) {
-            error = "Cannot open board file '" + path + "'.";
-            return false;
-        }
-        std::ostringstream ss;
-        ss << in.rdbuf();
-        if (!gui_load_layer_grid_text(ss.str(), p.filename().string(), out, error)) {
+        if (!gui_load_layer_grid_text(detail::read_native_bytes(p), p.filename().string(), out, error)) {
             return false;
         }
         out.file_path = path;

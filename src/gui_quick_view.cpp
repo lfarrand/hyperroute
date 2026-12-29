@@ -13,6 +13,7 @@
 #include "board_shapes.hpp"
 #include "gui_runner.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "native_records.hpp"
 
 namespace fs = std::filesystem;
 
@@ -666,14 +667,7 @@ bool gui_load_quick_board_file(const std::string& path, GuiQuickBoardScene& out,
     }
     try {
         const auto p = gui_path(path);
-        std::ifstream in(p, std::ios::binary);
-        if (!in) {
-            error = "Cannot open board file '" + path + "'.";
-            return false;
-        }
-        std::ostringstream ss;
-        ss << in.rdbuf();
-        if (!gui_load_quick_board_text(ss.str(), gui_path_text(p.filename()), out, error)) {
+        if (!gui_load_quick_board_text(detail::read_native_bytes(p), gui_path_text(p.filename()), out, error)) {
             return false;
         }
         out.file_path = path;
@@ -688,7 +682,7 @@ bool gui_load_quick_board_file(const std::string& path, GuiQuickBoardScene& out,
 std::string gui_default_routed_pcb_path(const std::string& pcb_in_path) {
     if (pcb_in_path.empty()) return {};
     auto p = gui_path(pcb_in_path);
-    return gui_path_text(p.replace_extension(".routed.kicad_pcb"));
+    return gui_path_text(p.replace_extension(p.extension() == ".hr" ? ".routed.hr" : ".routed.kicad_pcb"));
 }
 
 bool gui_quick_open_board(const std::string& path,

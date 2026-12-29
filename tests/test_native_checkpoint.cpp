@@ -20,6 +20,7 @@
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
 #include "native_checkpoint.hpp"
+#include "kr/hr_format.hpp"
 #include "native_plan.hpp"
 #include "route_checks.hpp"
 #include "strict_json.hpp"
@@ -1151,6 +1152,18 @@ TEST_CASE("native_checkpoint: full state round-trip with vias, power planes, vio
     CHECK(loaded.result.power_planes.thermal_pad_overrides.size() == 1);
     CHECK(loaded.stages[0].violations.size() == 1);
     CHECK(detail::track_shortfalls_json(loaded.stages[0].shortfalls) == detail::track_shortfalls_json(st.stages[0].shortfalls));
+
+    // A binary checkpoint restores the same editable revision.
+    {
+        auto binary = cfg;
+        binary.pcb_out_path.replace_extension(".hr");
+        binary.state_json_path += ".hr.json";
+        REQUIRE(write_native_plan_checkpoint(binary, st, err));
+        CHECK(read_hr_file(binary.pcb_out_path).raw_text == st.native_pcb_text);
+        NativeCheckpointRunnerState restored;
+        REQUIRE(load_and_verify_native_checkpoint(binary.state_json_path, board, parsed.plan, ci, opts_json, restored, err));
+        CHECK(restored.native_pcb_text == st.native_pcb_text);
+    }
 
     // Exercise companion file mismatch branches (modified and missing).
     {
