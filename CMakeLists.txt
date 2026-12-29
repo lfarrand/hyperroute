@@ -129,6 +129,7 @@ add_library(kr_core STATIC
   src/current_sizing.cpp
   src/current_infer.cpp
   src/part_data.cpp
+  src/board_cavities_inlays.cpp
   src/thermal_airflow.cpp
   src/thermal_contacts.cpp
   src/interval_verify.cpp
@@ -1173,6 +1174,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_rf_regulatory_ota.cpp)
   target_sources(kr_tests PRIVATE tests/test_external_schematic_import.cpp)
   target_sources(kr_tests PRIVATE tests/test_live_process_rules.cpp)
+  target_sources(kr_tests PRIVATE tests/test_board_cavities_inlays.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
