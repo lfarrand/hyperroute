@@ -326,6 +326,7 @@ add_library(kr_core STATIC
   src/em3d_contract.cpp
   src/wire_antenna_mom.cpp
   src/em3d_radiation.cpp
+  src/em3d_field_slices.cpp
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp
   src/em3d_verify.cpp
@@ -1239,6 +1240,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_harness_3d_router.cpp)
   target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
   target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
+  target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
