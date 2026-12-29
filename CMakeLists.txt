@@ -222,6 +222,7 @@ add_library(kr_core STATIC
   src/outline_shapes.cpp
   src/fab_price_tier.cpp
   src/workbench_palette_drawer.cpp
+  src/command_predictor.cpp
   src/fab_profile_audit.cpp
   src/dual_limit_drc.cpp
   src/factory_process_dfm.cpp
@@ -1237,6 +1238,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ecxml_thermal_cfd.cpp)
   target_sources(kr_tests PRIVATE tests/test_harness_3d_router.cpp)
   target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
+  target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

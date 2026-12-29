@@ -33,6 +33,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `workbench_palette_drawer.cpp`, `workbench_palette_drawer.hpp` | Item 440. Command search, drawer state, grouped parts, check revisions and reversible KiCad fabrication rule edits. |
 | `dual_limit_drc.cpp`, `dual_limit_drc.hpp` | Item 703. The read-only comparison keeps the production fabrication audit intact and attributes measured gaps and widths against explicit project minima in integer nanometres. Only project errors enter the tolerance band. The cached-fill audit counts continuous copper contacts around straight and circular pad edges and distinct same-net track exits on each layer. Solid, disabled, missing-fill and unsupported pads have no spoke verdict. `format_dual_limit_drc_json` reports both audits without a refill or a KiCad subprocess. |
 | `factory_process_dfm.cpp`, `factory_process_dfm.hpp` | Item 674. Library calls check selective-wave travel, paste metal volume, press tooling, coating and wick paths, specialty finishes and depaneling strain in panel coordinates. Missing profiles give unknown. For a reviewed list of sensitive nets and regions, the generator uses the item 269 density grid to add isolated copper graphics up to a per-cell target on one layer. It reserves whole zone outlines and projects protected copper through the stack. The reported change is geometric area, without a warp prediction. The caller supplies project clearance floors and checks the edited board in KiCad. |
+| `command_predictor.cpp`, `command_predictor.hpp` | Item 700. [Local command suggestions](#local-command-suggestions-item-700) rank enabled palette actions using the editor state and opt-in history. |
 | `fab_profile_audit.cpp`, `fab_profile_audit.hpp` | Items 190, 373, 392, 399, 414. Dated fabrication capability profiles, strict user-supplied fabrication limit files (`--fab-limits-file`, explicit `mm`/`um` units, `source: "user-supplied"`, item 414), explicit sorted `unchecked_limits` reporting across built-in and custom profiles, hole-class clearance rules (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), straight plated slot width and length-to-width ratio checks in drill files (`below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, item 399), process-option surcharge classification (`small_via_surcharge`, `filled_capped_via_required`), via protection types that a profile offers (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), kept separate from hard capability failures, and width-eroded physical Gerber connectivity with exact continuous erosion, tangent-circle width measurement for islands and bridges, and narrow dead-end branch detection (`fragile_sliver_connection`, `below_min_track_width`, without net-label repair). |
 | `outline_shapes.cpp`, `board_shapes.hpp` | Item 377. The one reader of the `Edge.Cuts` shapes (line, arc, circle, rectangle with radius, polygon with arcs, Bezier curve) for the audits, the placer, the teardrops, the length tuner, the pair tools and the finding locations. `outline_shape()` in `tools/kicad_noswig.py` is the same reader for the Python tools. |
 | `fab_margin_route.cpp` | Item 331. With `--fab-recommended`, the first pass uses the preferred via ring and component hole clearance on the outer layers. The second pass keeps the first copper fixed. It tries only open connections at the minimum and checks the combined route. |
@@ -694,6 +695,37 @@ Limits are 4 MiB, 50,000 lines, 4,096 bytes per line, 256 fields per line, 256
 bytes per field, 400,000 tokens, 25,000 signal nodes, 10,000 points per polygon,
 25,000 expanded objects and 12 MiB of native output. Input coordinates are limited
 to ±1,000 mm. A nonzero dimension that rounds to zero blocks conversion.
+
+## Local command suggestions (item 700)
+
+`kr::LocalCommandPredictor` is a headless ranker. The host maps the stable IDs
+from `command_ids()` to its commands and supplies only the IDs currently
+enabled, the undo and redo flags, the mode, selection, tool and last two
+commands. Start each session with empty predecessors. The ranker checks
+availability and applicability before scoring. Only the host handles an
+explicit choice and rechecks it before dispatch.
+
+The default profile uses workflow priorities. After opt-in, call `record`
+with the pre-action context for each successful user command. Within each
+editor state the model smooths recent frequency toward the workflow prior,
+then bigrams toward that estimate and trigrams toward the bigrams. Each
+level adds two observations from the previous distribution. Recent weights
+decay by 31/32 per edit, including for the separate session-start estimate.
+The integer score combines the resulting 0–10,000 points with prefix,
+initials or subsequence matches. Ties use ascending command ID. Empty
+queries return at most five actions with reason tags.
+
+The engine performs no I/O. Its version 1 JSON stores up to 256 transitions
+in least-recently-used order within 32 KiB. Each row holds mode, selection,
+tool, two previous IDs, next ID, count and recent weight. Only catalogue IDs
+can enter history. Queries and project data never enter the snapshot.
+`clear_history()` and opting out clear the in-memory profile. The host
+must delete any saved copies and clear its previous-command state as well.
+
+`tests/test_command_predictor.cpp` replays two synthetic projects with a
+frozen model and the same shortcut map. It compares top-one and top-three
+hits against training frequencies for the same mode, selection and tool.
+Each project must improve top-three recall by at least five percentage points.
 
 ## Describe Your Board (item 646)
 
