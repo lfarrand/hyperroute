@@ -824,6 +824,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("explain_rule", "--explain-rule", "Explain Rule Precedence", C::FabAssembly, "Rule Audits & Waivers", T::String)
             .adv().hint("board.kicad_pcb clearance F.Cu net:CLK net:GND")
             .desc("Standalone read-only rule precedence query for clearance or track_width."));
+    add(SpecBuilder("dft_coverage", "--dft-coverage", "Assembly DFT Coverage Plan JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .adv().filter("DFT Coverage Plan JSON (*.json)").hint("plan.json")
+            .desc("Report probe access, boundary scan and revision-bound assembly fault evidence for a JSON plan."));
     add(SpecBuilder("test_access", "--test-access", "Physical Test Access Fixture JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
             .adv().filter("Test Access Fixture JSON (*.json)").hint("fixture.json")
             .desc("Report physical probe access per net on --pcb-in using a named JSON fixture ({} for default)."));
@@ -1088,7 +1091,7 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("lint_spice_model", "--lint-spice-model", "Check Model", C::AuditsSignoff, "SPICE", T::FilePath)
             .desc("Check a local model alone and write its .source.json record."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
-            .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
+            .choices({"native", "ngspice", "xyce"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("sim_triage", "--sim-triage", "Simulation Triage", C::AuditsSignoff, "Signal Integrity", T::FilePath)
             .filter("JSON (*.json)").hint("request.json")
             .desc("Select a simulation method and estimate sweep costs for --pcb-in from a JSON request."));
