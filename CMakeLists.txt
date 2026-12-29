@@ -381,6 +381,7 @@ add_library(kr_core STATIC
   src/preflight.cpp
   src/rule_coverage.cpp
   src/rule_formula.cpp
+  src/constraint_workbook.cpp
   src/kicad_rule_support.cpp
   src/zone_fill_check.cpp
   src/zone_signature.cpp
@@ -1206,6 +1207,7 @@ if(KR_BUILD_TESTS)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_em3d_radiation.py")
   endif()
   target_sources(kr_tests PRIVATE tests/test_stencil_tooling.cpp)
+  target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
