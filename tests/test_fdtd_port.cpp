@@ -254,7 +254,7 @@ TEST_CASE("A second reader recovers the reference and complex samples", "[fdtd_p
     std::ifstream in(path);
     in.imbue(std::locale::classic());
     std::string option, unit, parameter, format, reference;
-    double impedance;
+    double impedance = 0.0;
     REQUIRE(static_cast<bool>(in >> option >> unit >> parameter >> format >> reference >> impedance));
     CHECK(option == "#");
     CHECK(unit == "Hz");
@@ -263,7 +263,7 @@ TEST_CASE("A second reader recovers the reference and complex samples", "[fdtd_p
     CHECK(reference == "R");
     CHECK(impedance == p.z0);
     for (std::size_t i = 0; i < rows.size(); ++i) {
-        double hz, re, im;
+        double hz = 0.0, re = 0.0, im = 0.0;
         REQUIRE(static_cast<bool>(in >> hz >> re >> im));
         CHECK(hz == p.frequencies_hz.at(i));
         CHECK(Complex(re, im) == r.bins.at(i).s11.value());
