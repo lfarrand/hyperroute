@@ -372,4 +372,44 @@ TEST_CASE("Reopened OBJ, both STL encodings and JSON reproduce both solids", "[e
         CHECK(Author::verify(json, half.verification.bounds).valid());
     }
 }
+
+TEST_CASE("Native fabrication drawing, height and plated mount ignore satellite drills", "[enclosure]") {
+    auto pcb = board(rectangle, R"(
+       (footprint "MountingHole:M3" (layer "F.Cu")(at 20 20)
+        (property "Reference" "MH1")
+        (pad "1" thru_hole circle (at 0 0) (size 7 7) (drill 3.2) (layers "*.Cu"))
+        (pad "1" thru_hole circle (at 2.5 0) (size 0.7 0.7) (drill 0.3) (layers "*.Cu")))
+       (footprint "Sensor" (layer "F.Cu") (at 40 20)
+        (property "Reference" "U1") (property "Height" "18 mm")
+        (fp_rect (start -2 -1) (end 2 1) (layer "F.Fab"))))");
+    auto r = Author::build(pcb);
+    REQUIRE(r.bosses.size() == 1);
+    CHECK(r.bosses[0].screw == "M3");
+    REQUIRE(r.collisions.size() == 1);
+    CHECK(r.collisions[0].interference_mm == Approx(2));
+    auto blank = board(rectangle, R"((footprint "Socket" (layer "F.Cu") (at 36 2)
+        (property "Reference" "J1") (property "EnclosureBody" "6 6 6") (property "EnclosurePort" "")))");
+    CHECK_THROWS_WITH(Author::build(blank), "Missing or invalid enclosure dimensions for J1");
+}
+
+TEST_CASE("Only the shoulders of a rotated body overlap the cutout jambs", "[enclosure]") {
+    auto pcb = board();
+    part(pcb, "U1", 20, 0).rotation_deg = 45;
+    EnclosureOptions o;
+    o.bodies["U1"] = {4, 4, 3};
+    o.ports["U1"] = {EnclosurePort::TerminalBlock, 2, 4, 1.5, 2, 3};
+    auto r = Author::build(pcb, o);
+    REQUIRE(r.collisions.size() == 1);
+    CHECK(r.collisions[0].interference_mm == Approx(std::sqrt(8.) - 1.3 - .6));
+}
+
+TEST_CASE("Crossing internal contours and a collapsed binary face are refused", "[enclosure]") {
+    auto pcb = board(
+        std::string(rectangle) +
+        "(gr_rect (start 2 2)(end 10 10)(layer Edge.Cuts))(gr_rect (start 8 8)(end 12 14)(layer Edge.Cuts))");
+    CHECK_THROWS_WITH(Author::build(pcb), "Crossing board outlines");
+    EnclosureHalf shell;
+    shell.mesh.push_back({{{1000, 0, 0}, {1000.000001, 0, 0}, {1000, 1, 0}}});
+    CHECK_THROWS_WITH(shell.binary_stl(), "Degenerate export triangle");
+}
 } // namespace

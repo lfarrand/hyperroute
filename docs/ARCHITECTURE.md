@@ -817,6 +817,7 @@ properties. The maps take precedence. Dimensions are in millimetres.
 
 - `EnclosureBody` holds width, depth and height, for example `8 4 3`. Each fitted
   part needs its rectangular envelope. The footprint rotation and face locate it.
+  A `Height` in mm and the bounds of the fabrication drawing also supply this envelope.
   The base can grow to clear the tallest back part. Board thickness defaults to
   1.6 mm if the file omits it. Body clashes give a reference, surface and
   interference in millimetres.
@@ -828,8 +829,9 @@ properties. The maps take precedence. Dimensions are in millimetres.
   round connectors. Use `PortEnvelope` for repeated vent slots. Fit is added
   on each side. Short overhangs get a wider outside recess limited by the
   remaining wall. A blocked plug or thin ligament stops the build.
-- `EnclosureMount` set to `yes`, a MountingHole footprint or a single unplated
-  hole at least 2 mm across selects a mount. Each round drill locates one boss
+- The placement reader identifies mounting holes on footprints without body or port
+  annotations. Set `EnclosureMount` to `yes` to mark a mounting footprint explicitly.
+  Small stitching drills are skipped. Each screw drill locates one boss
   with a blind insert pilot. Check the selected pilot and outside diameters
   against the insert drawing. Regenerating reads the current drill positions.
 
