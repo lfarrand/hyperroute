@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,7 +17,7 @@ enum class Status { Ok, InvalidPdf, EncryptedUnsupported, Unsupported, LimitExce
 
 struct Limits {
     std::size_t max_stream_bytes = 16u << 20;
-    std::size_t max_total_bytes = 64u << 20; // decoded page content, including repeated references
+    std::size_t max_total_bytes = 64u << 20; // all decoded streams, including repeated page content
     std::size_t max_pages = 2000;
     std::size_t max_file_bytes = 128u << 20;
 };
@@ -49,6 +50,15 @@ struct ThermalValue : Location {
     double value;
 };
 
+// The callback receives the original bytes and a one-based page. It returns
+// positioned UTF-8 spans in PDF coordinates. The extractor assigns the page.
+using OcrPageCallback = std::function<std::vector<TextSpan>(std::string_view, std::size_t)>;
+
+struct PageExtraction {
+    std::string extraction_source = "native_pdf";
+    bool needs_ocr = false;
+};
+
 struct Extraction {
     Status status = Status::InvalidPdf;
     std::string pdf_sha256;
@@ -62,16 +72,19 @@ struct Extraction {
     std::vector<TextSpan> application_notes;
     std::size_t sanitized_spans = 0;
     std::vector<std::string> missing_sections;
+    std::vector<PageExtraction> pages; // in media_boxes order
 };
 
 struct Citation : Location {
     std::string snippet_text, pdf_sha256;
 };
 
-// Classic xref PDFs with plain or Flate page streams. Text is untrusted data,
+// Classic and stream xref PDFs with plain or Flate page streams. Text is untrusted data,
 // even after suspicious rows have been removed. No actions or URLs are followed.
 Extraction extract(std::string_view pdf_bytes, Limits limits = {});
 Extraction extract_file(const std::filesystem::path& path, Limits limits = {});
+Extraction extract(std::string_view pdf_bytes, Limits limits, const OcrPageCallback& ocr);
+Extraction extract_file(const std::filesystem::path& path, Limits limits, const OcrPageCallback& ocr);
 std::optional<Citation> resolve_citation(const Extraction&, std::size_t page);
 std::optional<Citation> resolve_citation(const Extraction&, std::string_view query);
 std::string to_json(const Extraction&);

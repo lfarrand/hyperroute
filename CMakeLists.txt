@@ -102,6 +102,7 @@ add_library(kr_core STATIC
   src/ai_tool_reasoning_loop.cpp
   src/ai_copilot_controller.cpp
   src/ai_project_memory.cpp
+  src/ai_bom_datasheet_indexer.cpp
   src/ai_vlm_board_critique.cpp
   src/ai_house_style_learner.cpp
   src/ai_ambient_coach.cpp
