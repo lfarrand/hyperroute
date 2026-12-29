@@ -14,7 +14,7 @@ from data import CHOICES, MISSING, SEED, split
 
 RUNS = {"small4": (0, 4, 2e-5), "small8": (0, 8, 1e-5),
         "large4": (1, 4, 2e-5), "large8": (1, 8, 1e-5)}
-DATA = "cd6f972e28a12e3ee314b7e6055f735a4c7bb8960c44c3dc7039248078c403ce"
+DATA = "79b59ed2d5532207b373b54028dcf85549389b104f7b2f2f24f5a7c0cd63303f"
 BETA = 0.1
 
 

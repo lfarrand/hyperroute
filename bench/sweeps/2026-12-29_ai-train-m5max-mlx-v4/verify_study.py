@@ -5,7 +5,7 @@ from pathlib import Path
 import math
 
 from audit import sources
-from data import CHOICES, MISSING, SEED, generated, split
+from data import CHOICES, MISSING, circuit_id, fresh, previous, split
 from evidence import SPLIT, check, read
 from qualify import ARMS, live, sign, verify
 from train import rejection
@@ -15,11 +15,13 @@ def training():
     sources()
     table = live(SPLIT["train"])
     counts = Counter()
+    stream, seen = fresh(), previous()
     for r in split("train"):
         bad, kind = rejection(r)
         check(CHOICES[bad] != r["target"], "No preference")
         if r["task"] == "synthetic":
-            check(generated(r["seed"]-SEED-2000) == r, "Changed native result")
+            check(next(stream) == r and circuit_id(r) not in seen, "Changed or repeated native result")
+            seen.add(circuit_id(r))
         else:
             claim = verify(table, r, r["target"])
             check(bool(claim) == (r["task"] not in MISSING), "Chosen result")

@@ -7,7 +7,7 @@ import math
 from stage import AUDITS, CANDIDATES, M, PRIOR, R, ROOT, check, manifest, pin, read, sha
 from screen import exclusions
 from evidence import SPLIT, consent, digest, encode
-from data import split
+from data import circuit_id, previous, split
 from train import rejection
 
 
@@ -75,7 +75,14 @@ def sources():
             check(reason and key not in reasons, "Unhandled row "+key)
             reasons[key] = reason
     check(len(reasons) == 190 and len(candidates) == 51, "Unexpected audits")
+    synthetic = [r for r in split("train") if r["task"] == "synthetic"]
+    ids = {circuit_id(r) for r in synthetic}
+    prior_ids = previous()
+    check(len(ids) == len(synthetic) == len({r["source"] for r in synthetic}) == 127 and
+          ids.isdisjoint(prior_ids), "Synthetic overlap")
     return dict(manifests=pins, rows=len(reasons), pcb_or_kicad_owners=len(candidates),
+                synthetic_unique=len(ids), prior_synthetic_unique=len(prior_ids),
+                prior_synthetic_sha256=sha(encode(sorted(prior_ids))), synthetic_overlap=0,
                 counts=dict(Counter(reasons.values())), disposition=reasons,
                 reserved_set_sha256=sha(encode(sorted(blocked))),
                 heldout_manifests={k: digest(ROOT/"bench/corpus"/k/"manifest.json")
