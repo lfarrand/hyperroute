@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "board_shapes.hpp"
+#include "rule_json.hpp"
 #include "kr/cli.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/geometry.hpp"
@@ -1758,6 +1759,273 @@ void ElectricalIntentInputs::add_solver_results(const BoardAuditReport& audit) {
     }
 }
 
+std::string RuleWaiver::to_json() const {
+    std::ostringstream o;
+    o << "{\"anchor\":{\"view\":\"pcb\",\"document\":" << json_escape(document)
+      << ",\"kind\":" << json_escape(kind);
+    if (kind == "net") {
+        o << ",\"net\":" << json_escape(target);
+    } else {
+        o << ",\"ref\":" << json_escape(target) << ",\"uuid\":" << json_escape(uuid);
+        if (kind == "pad") o << ",\"pad\":" << json_escape(pad);
+    }
+    o << "},\"code\":" << json_escape(code) << ",\"object_ids\":";
+    write_string_array_json(o, object_ids);
+    o << ",\"geometry_digest\":" << json_escape(geometry_digest)
+      << ",\"rule_digest\":" << json_escape(rule_digest)
+      << ",\"net_class_digest\":" << json_escape(net_class_digest)
+      << ",\"fab_digest\":" << json_escape(fab_digest)
+      << ",\"reviewer\":" << json_escape(reviewer) << ",\"rationale\":" << json_escape(rationale) << "}";
+    return o.str();
+}
+
+std::string RuleWaiverReport::to_json() const {
+    auto list = [](const std::vector<RuleWaiver>& rows) {
+        std::string result = "[";
+        for (const auto& row : rows) {
+            if (result.size() > 1) result += ',';
+            result += row.to_json();
+        }
+        return result + "]";
+    };
+    return "{\"schema_version\":1,\"source_digest\":" + json_escape(source_digest) +
+           ",\"candidates\":" + list(candidates) +
+           ",\"active_waived\":" + list(active_waived) + ",\"stale_waiver\":" + list(stale_waiver) + "}";
+}
+
+namespace {
+
+// The displayed profile rounds lengths. Preserve every limit at full precision for review.
+std::string profile_digest(const FabCapabilityProfile& p) {
+    FabProfileAuditReport limits;
+    limits.profile = p;
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << format_fab_profile_audit_json(limits) << p.expected_copper_layers << ' ' << p.ring_and_drill_min_layers
+      << std::setprecision(std::numeric_limits<double>::max_digits10);
+    for (const auto v : {p.min_track_width_um, p.min_copper_spacing_um, p.pth_to_copper_outer_um,
+                         p.pth_to_copper_inner_um, p.npth_to_copper_um, p.pth_to_hole_um, p.via_to_via_um,
+                         p.via_to_copper_um, p.min_via_drill_um, p.min_via_pad_um, p.min_pth_annular_ring_um,
+                         p.small_via_drill_surcharge_um, p.small_via_mid_drill_max_um, p.small_via_mid_pad_min_um})
+        o << ' ' << v;
+    for (const auto v : {p.min_via_annular_ring_um, p.min_copper_to_routed_edge_um, p.min_copper_to_vcut_edge_um,
+                         p.min_plated_slot_width_um, p.min_plated_slot_length_ratio, p.min_surface_pad_width_um}) {
+        o << '|';
+        if (v) o << *v;
+    }
+    return compute_board_digest_sha256(o.str());
+}
+
+std::string class_revision(const KiCadDesignRules& rules, const std::string& net) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(std::numeric_limits<double>::max_digits10) << json_escape(net);
+    for (const auto& name : rules.net_classes_for_net(net)) {
+        o << json_escape(name);
+        const auto* c = rules.find_net_class(name);
+        if (!c) continue;
+        o << c->priority << json_escape(c->tuning_profile);
+        for (const auto v : {c->clearance_um, c->track_width_um, c->via_diameter_um, c->via_drill_um,
+                             c->microvia_diameter_um, c->microvia_drill_um, c->diff_pair_width_um,
+                             c->diff_pair_gap_um, c->diff_pair_via_gap_um}) {
+            o << '|';
+            if (v) o << *v;
+        }
+    }
+    return compute_board_digest_sha256(o.str());
+}
+
+RuleWaiver read_waiver(const rule_json::Value& row) {
+    using namespace rule_json;
+    fields(row, {"anchor", "code", "object_ids", "geometry_digest", "rule_digest", "net_class_digest",
+                 "fab_digest", "reviewer", "rationale"});
+    const auto& anchor = get(row, "anchor", Kind::Object);
+    fields(anchor, {"view", "document", "kind", "net", "ref", "pad", "uuid"});
+    RuleWaiver w;
+    w.document = text(anchor, "document");
+    w.kind = text(anchor, "kind");
+    w.target = text(anchor, w.kind == "net" ? "net" : "ref");
+    if (w.kind != "net") w.uuid = text(anchor, "uuid");
+    if (w.kind == "pad") w.pad = text(anchor, "pad");
+    if (text(anchor, "view") != "pcb" || (w.kind != "net" && w.kind != "pad" && w.kind != "component"))
+        throw std::invalid_argument("invalid waiver anchor");
+    w.code = text(row, "code");
+    for (const auto& id : get(row, "object_ids", Kind::Array).arr_val) w.object_ids.push_back(text(id));
+    std::sort(w.object_ids.begin(), w.object_ids.end());
+    if (w.object_ids.empty() || std::adjacent_find(w.object_ids.begin(), w.object_ids.end()) != w.object_ids.end())
+        throw std::invalid_argument("expected distinct waiver object IDs");
+    auto digest = [&](const char* key) {
+        const auto& value = text(row, key);
+        if (value.size() != 64 || value.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::invalid_argument("invalid waiver digest");
+        return value;
+    };
+    w.geometry_digest = digest("geometry_digest");
+    w.rule_digest = digest("rule_digest");
+    w.net_class_digest = digest("net_class_digest");
+    w.fab_digest = digest("fab_digest");
+    w.reviewer = text(row, "reviewer");
+    w.rationale = text(row, "rationale");
+    return w;
+}
+
+// A net anchor covers that net's copper, including its pads. A pad or part anchor
+// covers only the named object. An absent or ambiguous UUID cannot grant a waiver.
+struct WaiverObject {
+    std::string id, net, geometry;
+};
+
+using WaiverScope = std::pair<std::string, std::string>;
+
+std::map<WaiverScope, std::vector<WaiverObject>> waiver_objects(const KiCadPcb& pcb) {
+    std::map<WaiverScope, std::vector<WaiverObject>> objects;
+    std::map<std::string, int> counts, references, nets;
+    for (const auto& net : pcb.nets) ++nets[net.name];
+    auto shape = [&](const auto& item) {
+        std::ostringstream o;
+        o.imbue(std::locale::classic());
+        o << std::setprecision(std::numeric_limits<double>::max_digits10);
+        // Retain pad primitives, cutouts, via stacks and other file-only geometry.
+        if (item.byte_end <= pcb.raw_text.size() && item.byte_end > item.byte_start)
+            o << json_escape(std::string_view(pcb.raw_text).substr(item.byte_start, item.byte_end - item.byte_start));
+        ++counts[item.uuid];
+        return o;
+    };
+    auto copper = [&](const auto& item, const std::string& geometry) {
+        if (!item.net_name.empty())
+            objects[{"net", item.net_name}].push_back({item.uuid, item.net_name, compute_board_digest_sha256(geometry)});
+    };
+    auto tracks = [&](const auto& items) {
+        for (const auto& t : items) {
+            auto o = shape(t);
+            o << json_escape(t.layer) << ' ' << t.start_um.x << ' ' << t.start_um.y << ' ' << t.end_um.x
+              << ' ' << t.end_um.y << ' ' << t.width_um;
+            if constexpr (requires { t.mid_um; }) o << ' ' << t.mid_um.x << ' ' << t.mid_um.y;
+            copper(t, o.str());
+        }
+    };
+    tracks(pcb.segments);
+    tracks(pcb.arcs);
+    for (const auto& v : pcb.vias) {
+        auto o = shape(v);
+        o << v.position_um.x << ' ' << v.position_um.y << ' ' << v.size_um << ' ' << v.drill_um
+          << json_escape(v.start_layer) << json_escape(v.end_layer);
+        copper(v, o.str());
+    }
+    for (const auto& z : pcb.zones) {
+        auto o = shape(z);
+        for (auto p : z.outline_um) o << ' ' << p.x << ' ' << p.y;
+        copper(z, o.str());
+    }
+    for (const auto& fp : pcb.footprints) {
+        ++references[fp.reference];
+        auto part = shape(fp);
+        part << fp.position_um.x << ' ' << fp.position_um.y << ' ' << fp.rotation_deg << json_escape(fp.layer);
+        auto& component = objects[{"component", fp.reference}];
+        component.push_back({fp.uuid, "", compute_board_digest_sha256(part.str())});
+        for (const auto& p : fp.pads) {
+            auto o = shape(p);
+            o << json_escape(fp.uuid) << json_escape(fp.layer) << ' ' << p.position_um.x << ' ' << p.position_um.y
+              << ' ' << p.size_um.x << ' ' << p.size_um.y << ' ' << p.rotation_deg << ' ' << p.drill_um;
+            WaiverObject pad{p.uuid, p.net_name, compute_board_digest_sha256(o.str())};
+            objects[{"pad", fp.reference + "." + p.pad_number}].push_back(pad);
+            component.push_back(pad);
+            if (!p.net_name.empty()) objects[{"net", p.net_name}].push_back(pad);
+        }
+    }
+    for (auto& [scope, items] : objects) {
+        if ((scope.first == "component" && references[scope.second] != 1) ||
+            (scope.first == "net" && nets[scope.second] > 1) ||
+            (scope.first == "pad" && items.size() != 1) ||
+            std::any_of(items.begin(), items.end(), [&](const auto& obj) {
+                return obj.id.empty() || counts.at(obj.id) != 1;
+            })) items.clear();
+        // The first item of a component is the footprint itself.
+        if (!items.empty()) std::sort(items.begin() + (scope.first == "component" ? 1 : 0), items.end(),
+                                      [](const auto& a, const auto& b) { return a.id < b.id; });
+    }
+    return objects;
+}
+
+}  // namespace
+
+RuleWaiverReport review_rule_waivers(const KiCadPcb& pcb, const KiCadDesignRules& rules,
+                                     const FindingOrder& findings, const FabCapabilityProfile& profile,
+                                     std::string_view document, std::string_view raw_dru_text) {
+    RuleWaiverReport result;
+    result.source_digest = rules.project_revision;
+    const auto objects = waiver_objects(pcb);
+    const auto fab = profile_digest(profile);
+    std::map<std::string, std::string> class_revisions;
+    const auto revision = compute_board_digest_sha256(rules.project_revision +
+        (raw_dru_text.empty() ? rules.rule_revision : compute_board_digest_sha256(raw_dru_text)));
+    std::map<std::string, int> matches;
+    for (const auto& row : findings.rows) for (const auto& f : row.findings) {
+        if (f.check == "drc" || f.code.empty()) continue;
+        RuleWaiver w;
+        w.kind = f.reference.empty() ? "net" : f.pad.empty() ? "component" : "pad";
+        w.target = f.reference.empty() ? f.net : f.reference;
+        w.pad = f.pad;
+        auto it = objects.find({w.kind, w.kind == "pad" ? f.reference + "." + f.pad : w.target});
+        if (w.target.empty() || it == objects.end() || it->second.empty()) continue;
+        if (w.kind != "net") w.uuid = it->second.front().id;
+        w.document = document;
+        w.code = f.code;
+        w.fab_digest = fab;
+        w.rule_digest = revision;
+        auto items = it->second;
+        auto peer = objects.find({"net", f.other});
+        for (std::string_view prefix : {"track:", "arc:", "via:", "zone:"})
+            if (f.other.starts_with(prefix)) peer = objects.find({"net", f.other.substr(prefix.size())});
+        if (peer == objects.end()) peer = objects.find({"pad", f.other});
+        if (peer == objects.end()) peer = objects.find({"component", f.other});
+        if (!f.other.empty() && peer != objects.end() && peer != it) {
+            if (peer->second.empty()) continue;
+            items.insert(items.end(), peer->second.begin(), peer->second.end());
+        }
+        std::ostringstream geometry, classes;
+        geometry.imbue(std::locale::classic());
+        geometry << std::setprecision(std::numeric_limits<double>::max_digits10)
+                 << json_escape(f.check) << json_escape(f.object) << json_escape(f.other) << json_escape(f.layer)
+                 << json_escape(f.severity) << json_escape(f.units) << json_escape(f.limit_kind);
+        for (auto p : {f.position_um, f.end_um}) {
+            geometry << '|';
+            if (p) geometry << p->x << ' ' << p->y;
+        }
+        for (auto value : {f.measured, f.limit}) {
+            geometry << '|';
+            if (value) geometry << *value;
+        }
+        for (const auto& obj : items) {
+            w.object_ids.push_back(obj.id);
+            geometry << json_escape(obj.id) << obj.geometry;
+            auto [i, fresh] = class_revisions.try_emplace(obj.net);
+            if (fresh) i->second = class_revision(rules, obj.net);
+            classes << i->second;
+        }
+        std::sort(w.object_ids.begin(), w.object_ids.end());
+        w.object_ids.erase(std::unique(w.object_ids.begin(), w.object_ids.end()), w.object_ids.end());
+        w.geometry_digest = compute_board_digest_sha256(geometry.str());
+        w.net_class_digest = compute_board_digest_sha256(classes.str());
+        ++matches[w.to_json()];
+        result.candidates.push_back(std::move(w));
+    }
+    if (!rules.rule_waivers_json) return result;
+    const auto root = rule_json::parse(*rules.rule_waivers_json, {"schema_version", "waivers"});
+    std::set<std::string> seen;
+    for (const auto& row : rule_json::get(root, "waivers", rule_json::Kind::Array).arr_val) {
+        auto w = read_waiver(row);
+        auto key = w;
+        key.reviewer.clear();
+        key.rationale.clear();
+        const auto identity = key.to_json();
+        if (!seen.insert(identity).second) throw std::invalid_argument("duplicate waiver");
+        auto& group = matches[identity] == 1 ? result.active_waived : result.stale_waiver;
+        group.push_back(std::move(w));
+    }
+    return result;
+}
+
 UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                                            const KiCadDesignRules* rules,
                                            const UnifiedAuditOptions& opt) {
@@ -2152,6 +2420,11 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     res.drc_unique_count = dsum.unique_total;
     res.drc_critical_count = dsum.critical_raw;
     res.drc_advisory_count = dsum.advisory_raw;
+    if (rules && rules->rule_waivers_json) {
+        const auto& stem = rules->source_stem.empty() ? opt.board_name : rules->source_stem;
+        res.rule_waivers = review_rule_waivers(state.pcb, *rules, res.finding_order, res.board_audit.fab_profile.profile,
+                                               stem + ".kicad_pcb", opt.raw_dru_text);
+    }
 
     return res;
 }
@@ -2507,6 +2780,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  },\n";
 
     o << "  \"finding_order\": " << format_finding_order_json(res.finding_order) << ",\n";
+    if (res.rule_waivers) o << "  \"rule_waivers\": " << res.rule_waivers->to_json() << ",\n";
     // finding_witnesses (Item 170 object-linked locations + electrical-intent obligations)
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(res.finding_witnesses) << ",\n";
 
@@ -2988,6 +3262,18 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     o << "</div>\n<div><span class=\"badge " << verdict_badge_class(res.verdict.verdict) << "\">"
       << html_escape(vname) << "</span></div>\n</header>\n" << render_finding_order_html(res.finding_order);
+    if (res.rule_waivers) {
+        auto section = [&](const char* title, const auto& rows) {
+            o << "<h2>" << title << "</h2><ul>";
+            for (const auto& w : rows)
+                o << "<li>" << html_escape(w.code) << " " << html_escape(w.target)
+                  << (w.kind == "pad" ? "." + html_escape(w.pad) : "") << " ("
+                  << html_escape(w.reviewer) << ") " << html_escape(w.rationale) << "</li>";
+            o << "</ul>";
+        };
+        section("Active waivers", res.rule_waivers->active_waived);
+        section("Stale waivers", res.rule_waivers->stale_waiver);
+    }
 
     // Summary Cards
     o << "<section class=\"cards\">\n";

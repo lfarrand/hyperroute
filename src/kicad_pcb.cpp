@@ -27,6 +27,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/exact_geometry.hpp"
 #include "kr/placement_rules.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr {
@@ -376,6 +377,7 @@ struct JsonVal {
     std::string sval;
     std::vector<JsonVal> arr;
     std::map<std::string, JsonVal> obj;
+    int line = 0;
 
     const JsonVal* get(const std::string& key) const {
         if (type != Type::Object) return nullptr;
@@ -535,6 +537,7 @@ private:
         }
         JsonVal j;
         j.type = JsonVal::Type::Number;
+        j.line = line_;
         j.nval = v;
         return j;
     }
@@ -565,6 +568,7 @@ private:
         ++pos_;  // '{'
         JsonVal j;
         j.type = JsonVal::Type::Object;
+        j.line = line_;
         skip_ws();
         if (pos_ < text_.size() && text_[pos_] == '}') {
             ++pos_;
@@ -3756,6 +3760,8 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
     if (const auto* board = root.get("board")) {
         if (const auto* ds = board->get("design_settings")) {
             if (const auto* r = ds->get("rules")) {
+                for (const std::string key : {"min_clearance", "min_track_width"})
+                    if (const auto* v = r->get(key)) rules.project_lines.emplace_back("board_rules." + key, v->line);
                 read_opt_mm(r, "min_track_width", rules.board_rules.min_track_width_um);
                 read_opt_mm(r, "min_clearance", rules.board_rules.min_clearance_um);
                 read_opt_mm(r, "min_via_diameter", rules.board_rules.min_via_diameter_um);
@@ -3834,7 +3840,10 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
                 read_opt_mm(&c, "diff_pair_gap", nc.diff_pair_gap_um);
                 read_opt_mm(&c, "diff_pair_via_gap", nc.diff_pair_via_gap_um);
                 if (const auto* tp = c.get("tuning_profile")) tp->as_string(nc.tuning_profile);
-                if (!nc.name.empty()) rules.net_classes.push_back(std::move(nc));
+                if (!nc.name.empty()) {
+                    rules.project_lines.emplace_back("net_class:" + nc.name, c.line);
+                    rules.net_classes.push_back(std::move(nc));
+                }
             }
         }
         if (const auto* pats = ns->get("netclass_patterns"); !legacy && pats && pats->type == JsonVal::Type::Array) {
@@ -3872,6 +3881,7 @@ std::vector<KiCadDruRule> parse_kicad_dru_rules(std::string_view dru_text,
         if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
         KiCadDruRule rule;
         rule.name = form.atom_at(1);
+        rule.source_line = form.line;
         if (const auto* lf = form.find("layer"); lf && (lf->size() == 1 ||
             (!lf->items[1].is_list && lf->items[1].atom.empty()))) continue;
         if (const auto* lf = form.find("layer"); lf && lf->size() >= 2 && !lf->items[1].is_list) {
@@ -3914,9 +3924,8 @@ std::vector<KiCadDruRule> parse_kicad_dru_rules(std::string_view dru_text,
     return out;
 }
 
-std::optional<std::string> load_companion_project(const std::string& pcb_path) {
+static std::optional<std::string> read_companion(const std::filesystem::path& project) {
     namespace fs = std::filesystem;
-    const auto project = fs::path(pcb_path).replace_extension(".kicad_pro");
     std::error_code ec;
     if (fs::symlink_status(project, ec).type() == fs::file_type::not_found) return std::nullopt;
     const auto type = fs::status(project, ec).type();
@@ -3928,10 +3937,26 @@ std::optional<std::string> load_companion_project(const std::string& pcb_path) {
     return read_file(project.string());
 }
 
+std::optional<std::string> load_companion_project(const std::string& pcb_path) {
+    return read_companion(std::filesystem::path(pcb_path).replace_extension(".kicad_pro"));
+}
+
 KiCadDesignRules load_kicad_design_rules(const std::string& pcb_path) {
     KiCadDesignRules rules;
-    if (const auto project = load_companion_project(pcb_path)) rules = parse_kicad_project_rules(*project);
-    const std::string dru = load_companion_dru_text(pcb_path);
+    const auto project = load_companion_project(pcb_path);
+    if (project) rules = parse_kicad_project_rules(*project);
+    rules.source_stem = std::filesystem::path(pcb_path).stem().string();
+    const std::string dru = load_companion_dru_text(pcb_path, &rules.constraint_set_lines);
+    rules.rule_waivers_json = read_companion(std::filesystem::path(pcb_path).replace_extension(".kr_waivers.json"));
+    if (rules.rule_waivers_json) {
+        auto digest = [](const std::optional<std::string>& file) {
+            return file ? compute_board_digest_sha256(*file) : "-";
+        };
+        const auto native = read_companion(std::filesystem::path(pcb_path).replace_extension(".kicad_dru"));
+        const auto sets = read_companion(std::filesystem::path(pcb_path).replace_extension(".kr_cset.json"));
+        rules.project_revision = compute_board_digest_sha256(digest(project) + digest(native) + digest(sets));
+        rules.rule_revision = compute_board_digest_sha256(dru);
+    }
     rules.custom_rules = parse_kicad_dru_rules(dru, &rules.warnings);
     rules.placement_rules = parse_placement_rules(dru);
     return rules;

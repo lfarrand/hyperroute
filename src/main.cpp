@@ -42,5 +42,7 @@ int main(int argc, char** argv) {
     {
         args.assign(argv + 1, argv + argc);
     }
+    if (!args.empty() && args.front() == "--explain-rule")
+        return kr::explain_rule_cli(args, std::cout, std::cerr);
     return kr::run_cli(args, std::cout, std::cerr);
 }

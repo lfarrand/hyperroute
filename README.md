@@ -392,6 +392,61 @@ copper or `--reroute-box DPA_P@1000,2000,9000,8000` to limit removal on one net.
 The box does not limit the new route. Use neither option with whole-net removal,
 pruning, normalization, session replacement, plan execution or native board output.
 
+### Explain a rule and review a waiver
+
+Use a read-only query to show the effective limit in micrometres. Put
+`--explain-rule` first. Supply a board, `clearance` or `track_width`, a copper
+layer and an object. Clearance accepts a second object. Use `net:NAME`,
+`pad:UUID`, `track:UUID`, `via:UUID` or `region:UUID`. A net query has no
+position. A track query uses its centre line. A region query samples the first
+point of its outline. Use a track or pad to check a particular place in a region.
+
+```bash
+hyperroute --explain-rule board.kicad_pcb clearance F.Cu net:CLK net:GND
+hyperroute --explain-rule board.kicad_pcb track_width F.Cu net:CLK
+```
+
+The JSON lists each base limit, local override and compiled candidate for
+the requested constraint. Custom rules run in decreasing priority. At equal
+priority, the last declaration wins. The trace checks lower priority rules
+after the decision. Use the source file and line to distinguish rules with
+the same name. Line zero means no source line is available. The effective
+value includes the board minimum. A conflict stays visible.
+
+To reuse limits, put an optional file named `board.kr_cset.json` beside the
+board. All values are positive micrometres. The example applies two inherited
+limits to CLK on the front layer.
+
+```json
+{
+  "schema_version": 1,
+  "sets": {
+    "base": {"clearance_um": 180},
+    "clock": {"extends": ["base"], "track_width_um": 220}
+  },
+  "apply": [{"set": "clock", "layer": "F.Cu", "condition": "A.NetName == 'CLK'"}]
+}
+```
+
+Omit the layer or condition for an unrestricted binding. Bindings follow
+the custom rules at priority zero, in list order. The reader rejects missing
+parents, cycles, different values for one inherited limit and repeated
+bindings of the same limit to the same scope before routing.
+
+To record a review, put `{"schema_version":1,"waivers":[]}` in
+`board.kr_waivers.json` and run the board audit. Copy one entry from
+`rule_waivers.candidates` in the audit JSON into `waivers`. Set `reviewer`
+and `rationale` to non-empty plain text. Keep the anchor, code, sorted object
+IDs and digests unchanged. Use the stem of the board under review, including
+`.routed` for a routed copy. The audit never writes either companion file.
+
+The next audit and the review record separate `active_waived` from
+`stale_waiver`. A net anchor covers that net's copper and pads. A pad or
+component anchor covers the named object. Missing or ambiguous identities,
+a change to the finding or copper, a changed project, rule revision, net
+class or fabrication profile require a new review. Neither list changes
+the findings, DRC results, verdict or exit code.
+
 ### Apply design rules and power constraints
 
 ```bash

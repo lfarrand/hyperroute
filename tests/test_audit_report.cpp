@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -2138,4 +2139,175 @@ TEST_CASE("A positive vertical rect_delta widens the bottom of the pad", "[item3
             (segment (start )" + x + " " + y + ") (end " + end + R"( 10) (width 0.1) (layer "F.Cu") (net 1))))";
         CHECK(grade_kicad_pcb(read_kicad_pcb(text)).unrouted_connections == (std::string(y) == "9.6" ? 1 : 0));
     }
+}
+
+TEST_CASE("Local constraint bindings and standalone rule queries are read-only", "[explain_rule][constraint_sets]") {
+    TempDir tmp("explain");
+    const auto board = make_synthetic_audit_pcb();
+    const auto path = tmp.write("demo.kicad_pcb", board);
+    tmp.write("demo.kicad_dru", "(version 1)\n(rule \"base\" (constraint clearance (min 125um)))");
+    tmp.write("demo.kicad_pro", R"({"board":{"design_settings":{"rules":{
+        "min_clearance":0.1}}},"net_settings":{"classes":[
+        {"name":"Default","clearance":0.17}]}})");
+    tmp.write("demo.kr_cset.json", R"({
+        "schema_version":1,
+        "sets":{"base":{"clearance_um":310},"fine":{"extends":["base"],"track_width_um":220}},
+        "apply":[
+            {"set":"fine","condition":"A.NetName == 'SIG_A'","layer":"F.Cu"}
+        ]})");
+    auto run = [&](std::vector<std::string> args, int expected = kExitOk) {
+        std::ostringstream out, err;
+        const int code = explain_rule_cli(args, out, err);
+        INFO(err.str());
+        CHECK(code == expected);
+        if (expected != kExitOk) CHECK(out.str().empty());
+        return expected == kExitOk ? out.str() : err.str();
+    };
+    const std::string flag = "--explain-rule";
+    const std::string track = "track:55555555-5555-4555-8555-555555555501";
+    const std::string via = "via:55555555-5555-4555-8555-555555555502";
+    const std::string pad = "pad:11111111-1111-4111-8111-111111111104";
+    for (const auto& a : {track, via, pad, std::string("net:SIG_A")}) {
+        const auto result = run({flag, path, "clearance", "F.Cu", a, "net:GND"});
+        CHECK_THAT(result, ContainsSubstring("\"effective_um\":310"));
+        CHECK_THAT(result, ContainsSubstring("\"source_file\":\"demo.kicad_pro\",\"line\":2"));
+        CHECK_THAT(result, ContainsSubstring("\"source_file\":\"demo.kicad_pro\",\"line\":3"));
+        CHECK_THAT(result, ContainsSubstring("\"source_file\":\"demo.kr_cset.json\",\"line\":5"));
+        CHECK_THAT(result, ContainsSubstring("\"source_file\":\"demo.kicad_dru\",\"line\":2"));
+    }
+    CHECK_THAT(run({flag, path, "track_width", "F.Cu", track}), ContainsSubstring("\"effective_um\":220"));
+    CHECK_THAT(run({flag, path, "clearance", "B.Cu", "net:SIG_A"}), ContainsSubstring("\"effective_um\":125"));
+    CHECK_THAT(run({flag, path, "clearance", "In1.Cu", "region:66666666-6666-4666-8666-666666666601"}),
+               ContainsSubstring("\"effective_um\":125"));
+    run({flag}, kExitUsage);
+    run({flag, path, "clearance", "F.Cu", "missing"}, kExitError);
+    run({flag, path, "clearance", "F.Cu", "net:missing"}, kExitError);
+    run({flag, path, "clearance", "B.Cu", track}, kExitError);
+    run({flag, path, "clearance", "unknown", track}, kExitError);
+    CHECK(read_text(path) == board);
+    tmp.write("demo.kr_cset.json", R"({"schema_version":1,"sets":{"a":{"extends":["a"]}},"apply":[]})");
+    CHECK_THROWS_WITH(load_kicad_design_rules(path), ContainsSubstring("cycle"));
+    CHECK_THAT(run({flag, path, "clearance", "F.Cu", track}, kExitError), ContainsSubstring("cycle"));
+}
+
+TEST_CASE("Rule waivers follow the reviewed copper and rule revision", "[rule_waivers]") {
+    auto pcb = read_kicad_pcb(make_synthetic_audit_pcb());
+    KiCadDesignRules rules;
+    FabCapabilityProfile profile;
+    profile.id = "test";
+    KiCadNetClass signal;
+    signal.name = "Signal";
+    signal.clearance_um = 120;
+    rules.net_classes = {signal};
+    rules.netclass_assignments = {{"SIG_A", {"Signal"}}};
+    std::string dru = "(rule \"gap\" (constraint clearance (min 100um)))";
+    FindingRecord f;
+    f.net = "SIG_A";
+    f.code = "width";
+    f.check = "fab_profile";
+    f.layer = "F.Cu";
+    f.position_um = pcb.segments.front().start_um;
+    f.measured = 250;
+    f.limit = 300;
+    FindingOrder order;
+    order.rows.push_back({1, {f}});
+    auto review = [&] { return review_rule_waivers(pcb, rules, order, profile, "demo.kicad_pcb", dru); };
+    auto candidate = review();
+    REQUIRE(candidate.candidates.size() == 1);
+    auto approved = candidate.candidates.front();
+    REQUIRE(approved.object_ids.size() >= 5);
+    approved.reviewer = "Ada";
+    approved.rationale = "Probe <access> only";
+    auto file = [](const std::string& rows) { return "{\"schema_version\":1,\"waivers\":[" + rows + "]}"; };
+    rules.rule_waivers_json = file(approved.to_json());
+    REQUIRE(review().active_waived.size() == 1);
+    SECTION("unrelated copper") {
+        auto other = std::find_if(pcb.segments.begin(), pcb.segments.end(),
+                                  [](const auto& t) { return t.net_name == "GND"; });
+        REQUIRE(other != pcb.segments.end());
+        other->start_um.x += 10;
+        CHECK(review().active_waived.size() == 1);
+        CHECK(review().stale_waiver.empty());
+        return;
+    }
+    SECTION("pad anchor and other net on a pair") {
+        auto& finding = order.rows.front().findings.front();
+        finding.reference = "U1";
+        finding.pad = "4";
+        finding.other = "GND";
+        const auto report = review();
+        REQUIRE(report.candidates.size() == 1);
+        auto pair = report.candidates.front();
+        pair.reviewer = "Ada";
+        pair.rationale = "Review both sides";
+        CHECK_THAT(pair.to_json(), ContainsSubstring("\"ref\":\"U1\",\"uuid\":"));
+        rules.rule_waivers_json = file(pair.to_json());
+        CHECK(review().active_waived.size() == 1);
+        pcb.zones.front().outline_um.front().x += 10;
+        CHECK(review().stale_waiver.size() == 1);
+        return;
+    }
+    SECTION("ten micrometres") { pcb.segments.front().start_um.x += 10; }
+    SECTION("replacement with identical geometry") { pcb.segments.front().uuid = "changed"; }
+    SECTION("no identity") { pcb.segments.front().uuid.clear(); }
+    SECTION("duplicate identity") { pcb.segments.back().uuid = pcb.segments.front().uuid; }
+    SECTION("rule text only") { dru += " # revised"; }
+    SECTION("net class only") { rules.netclass_assignments = {{"SIG_A", {"Power"}}}; }
+    SECTION("same class with a new limit") { rules.net_classes[0].clearance_um = 121; }
+    SECTION("profile limit under same name") { profile.min_track_width_um += 0.001; }
+    SECTION("other violation") { order.rows.front().findings.front().code = "new"; }
+    SECTION("no current finding") { order.rows.clear(); }
+    SECTION("ambiguous finding") { order.rows.front().findings.push_back(f); }
+    SECTION("external DRC") { order.rows.front().findings.front().check = "drc"; }
+    SECTION("invalid files fail closed") {
+        rules.rule_waivers_json = file(approved.to_json() + "," + approved.to_json());
+        CHECK_THROWS(review());
+        for (int i = 0; i < 5; ++i) {
+            auto bad = approved;
+            if (i == 0) bad.reviewer = " ";
+            if (i == 1) bad.rationale.clear();
+            if (i == 2) bad.fab_digest = "x";
+            if (i == 3) bad.kind = "any";
+            if (i == 4) bad.object_ids.clear();
+            rules.rule_waivers_json = file(bad.to_json());
+            CHECK_THROWS(review());
+        }
+        return;
+    }
+    const auto report = review();
+    CHECK(report.active_waived.empty());
+    REQUIRE(report.stale_waiver.size() == 1);
+    CHECK(report.stale_waiver.front().to_json() == approved.to_json());
+}
+
+TEST_CASE("The audit reports active and stale waivers without changing its verdict", "[rule_waivers]") {
+    TempDir tmp("waivers");
+    const auto path = tmp.write("demo.kicad_pcb", make_synthetic_audit_pcb());
+    const auto pcb = read_kicad_pcb_file(path);
+    const auto baseline = run_unified_board_audit(pcb);
+    REQUIRE_FALSE(baseline.rule_waivers);
+    auto audit = [&](const std::string& rows) {
+        tmp.write("demo.kr_waivers.json", "{\"schema_version\":1,\"waivers\":[" + rows + "]}");
+        const auto rules = load_kicad_design_rules(path);
+        return run_unified_board_audit(pcb, &rules);
+    };
+    auto initial = audit("");
+    REQUIRE(initial.rule_waivers);
+    REQUIRE_FALSE(initial.rule_waivers->candidates.empty());
+    auto active = initial.rule_waivers->candidates.front();
+    active.reviewer = "<Ada>";
+    active.rationale = "Keep & check";
+    auto stale = active;
+    stale.rule_digest = std::string(64, '0');
+    auto checked = audit(active.to_json() + "," + stale.to_json());
+    REQUIRE(checked.rule_waivers->active_waived.size() == 1);
+    REQUIRE(checked.rule_waivers->stale_waiver.size() == 1);
+    CHECK(checked.drc_violations == baseline.drc_violations);
+    CHECK(cli_exit_code_for_verdict(checked.verdict) == cli_exit_code_for_verdict(baseline.verdict));
+    CHECK(format_finding_order_json(checked.finding_order) == format_finding_order_json(baseline.finding_order));
+    CHECK_THAT(format_unified_audit_json(checked), ContainsSubstring("\"active_waived\":[{"));
+    CHECK_THAT(format_unified_audit_json(checked), ContainsSubstring("\"stale_waiver\":[{"));
+    CHECK_THAT(render_unified_audit_html(checked), ContainsSubstring("&lt;Ada&gt;"));
+    tmp.write("demo.kicad_dru", "(version 1)\n# rule revision");
+    CHECK(audit(active.to_json()).rule_waivers->active_waived.empty());
 }

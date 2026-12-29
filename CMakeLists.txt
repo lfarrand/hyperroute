@@ -87,6 +87,7 @@ add_library(kr_core STATIC
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
   src/dru_rules.cpp
+  src/rule_query.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp
   src/operating_power.cpp

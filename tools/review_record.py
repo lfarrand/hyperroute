@@ -93,7 +93,7 @@ AUDITS = {
 # Parts of the audit file that are not an audit of the board, or that the record gives elsewhere.
 NOT_AUDITS = {
     "board_name", "drc_counts", "drc_violations", "finding_order", "finding_witnesses", "gate_history",
-    "input_board_sha256",
+    "input_board_sha256", "rule_waivers",
     "output_board_sha256", "pcb_modified", "read_only", "report_meta", "rule_coverage",
     "schema_version", "stackup_impedances", "teardrops", "unverified_pad_shapes", "verdict",
 }
@@ -575,6 +575,59 @@ def _lists(section, skip=(), prefix=""):
         elif isinstance(value, list) and value and key not in skip:
             out[prefix + key] = len(value)
     return out
+
+
+def _rule_waivers(section, document, board, folder):
+    """Only keep an approval for one exact current target. DRC data stays independent."""
+    if (not isinstance(section, dict) or type(section.get("schema_version")) is not int
+            or section["schema_version"] != 1
+            or not all(isinstance(section.get(k), list) for k in ("candidates", "active_waived", "stale_waiver"))):
+        raise ReviewRecordError("Invalid rule waiver report")
+    # Match the semantic identity from the review catalog. Never migrate an approval
+    # to another UUID, even when a review note could follow a renamed part.
+    stem = os.path.join(folder, os.path.splitext(document)[0])
+    inputs = "".join(kr.file_sha256(stem + ext) or "-" for ext in (".kicad_pro", ".kicad_dru", ".kr_cset.json"))
+    same_rules = hashlib.sha256(inputs.encode("ascii")).hexdigest() == section.get("source_digest")
+    objects, _ = review_anchors._pcb(board, document)
+    targets = {}
+    for obj in objects:
+        keys = ("view", "document", "kind", "net") if obj["kind"] == "net" else (
+            "view", "document", "kind", "ref", "uuid")
+        anchor = {k: obj[k] for k in keys}
+        if obj["kind"] == "pad":
+            anchor["pad"] = obj["pad"]
+        key = _canonical_sha256(anchor)
+        targets[key] = targets.get(key, 0) + 1
+    current = {}
+    for item in section["candidates"]:
+        key = _canonical_sha256(item)
+        current[key] = current.get(key, 0) + 1
+    active, stale = [], []
+    for group in ("stale_waiver", "active_waived"):
+        for row in section[group]:
+            if (not isinstance(row, dict) or not isinstance(row.get("anchor"), dict)
+                    or not all(isinstance(row.get(k), str) and row[k].strip()
+                               for k in ("code", "reviewer", "rationale"))):
+                raise ReviewRecordError("Invalid rule waiver record")
+            key = _canonical_sha256(dict(row, reviewer="", rationale=""))
+            if (same_rules and group == "active_waived" and current.get(key) == 1
+                    and targets.get(_canonical_sha256(row["anchor"])) == 1):
+                active.append(row)
+            else:
+                stale.append(row)
+    return dict(schema_version=1, active_waived=active, stale_waiver=stale)
+
+
+def _waiver_html(section):
+    if not section:
+        return ""
+    body = ["<p>Waivers do not change the audit verdict or the DRC results.</p>"]
+    for key, title in (("active_waived", "Active waivers"), ("stale_waiver", "Stale waivers")):
+        body.append(f"<h2>{title}</h2>")
+        body.append(_table(("Code", "Target", "Reviewer", "Rationale"),
+                           [(r["code"], r["anchor"], r["reviewer"], r["rationale"])
+                            for r in section[key]]))
+    return "".join(body)
 
 
 def audit_rows(audit):
@@ -3225,6 +3278,8 @@ def build_record(run_path, *, router=None, audit_path=None, baseline_project=Non
             record["gerber_freshness"] = gerber_freshness.check(stem + ".routed.kicad_pcb", gerber_dir, kicad_cli)
         except (ValueError, RuntimeError) as exc:
             raise ReviewRecordError(str(exc)) from exc
+    if "rule_waivers" in audit:
+        record["rule_waivers"] = _rule_waivers(audit["rule_waivers"], files["output_board"]["name"], board, folder)
     if include_anchors or review_notes or baseline_review:
         try:
             record["review_anchors"] = review_anchors.review(
@@ -3575,6 +3630,7 @@ def record_html(record):
         + _list(result["router_notes"]) + "</details>",
         _rule_changes_html(rc),
         _order_html(record["finding_order"]),
+        _waiver_html(record.get("rule_waivers")),
         review_anchors.html(record.get("review_anchors"), _table),
         "<h2>Reviewer</h2>", "<p>The program never completes these fields.</p>",
         _table(("Field", "Completed by the reviewer"),

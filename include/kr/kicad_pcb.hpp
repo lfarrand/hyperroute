@@ -579,6 +579,7 @@ struct KiCadDruRule {
     std::string condition;
     std::string severity = "error";
     std::vector<KiCadDruConstraint> constraints;
+    int source_line = 0;
 };
 
 // A custom rule with courtyard_clearance or physical_clearance (plan item 332).
@@ -607,6 +608,14 @@ struct KiCadDesignRules {
     std::vector<std::string> project_component_classes;
     bool sheet_component_classes = false;
     std::vector<std::string> warnings;
+
+    // Local companions for explanations and review. Never store absolute paths in reports.
+    std::string source_stem;
+    std::vector<std::pair<std::string, int>> project_lines;
+    std::optional<std::string> rule_waivers_json;
+    std::string project_revision;
+    std::string rule_revision;
+    std::vector<int> constraint_set_lines;  // source lines of the appended bindings
 
     std::vector<std::string> net_classes_for_net(std::string_view net_name) const;
     const KiCadNetClass* find_net_class(std::string_view name) const;

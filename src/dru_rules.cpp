@@ -10,7 +10,9 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <memory>
 #include <queue>
@@ -764,6 +766,39 @@ struct EvalEnv {
     const DruRuleEngine::AreaPadHole* pad_b = nullptr;
 };
 
+EvalEnv environment(const ClearanceQuery& q) {
+    EvalEnv env;
+    env.net_a = q.net_a;
+    env.net_b = q.net_b;
+    env.nets_known = true;
+    env.layer_a = q.layer_idx;
+    env.layer_b = q.layer_idx;
+    env.layer_mask_a = q.layer_mask_a;
+    env.layer_mask_b = q.layer_mask_b;
+    env.type_a = q.type_a;
+    env.type_b = q.type_b;
+    env.fp_a = q.footprint_ref_a;
+    env.fp_b = q.footprint_ref_b;
+    env.pad_uuid_a = q.pad_uuid_a;
+    env.pad_uuid_b = q.pad_uuid_b;
+    env.point_a_um = q.point_um;
+    env.segment_a_um = q.segment_um;
+    env.point_b_um = q.point_b_um;
+    env.segment_b_um = q.segment_b_um;
+    return env;
+}
+
+EvalEnv environment(const WidthQuery& q) {
+    EvalEnv env;
+    env.net_a = q.net_idx;
+    env.layer_a = q.layer_idx;
+    env.layer_b = q.layer_idx;
+    env.type_a = q.item_type;
+    env.point_a_um = q.point_um;
+    env.segment_a_um = q.segment_um;
+    return env;
+}
+
 // Prove whether `e` strictly requires at least one area overlap to evaluate to True.
 // Negations (`!A.insideArea(...)`) and disjunctions with non-area branches return false!
 bool analyze_required_area_overlap(const CompiledExpr& e,
@@ -1090,18 +1125,23 @@ bool parse_kelvin_group_name(std::string_view group_name, std::string& out_ref, 
     return !out_ref.empty() && !out_pad.empty();
 }
 
-std::string load_companion_dru_text(const std::string& pcb_path) {
+std::string load_companion_dru_text(const std::string& pcb_path, std::vector<int>* binding_lines) {
     std::string stem = pcb_path;
     const std::size_t dot = stem.rfind('.');
     if (dot != std::string::npos) stem = stem.substr(0, dot);
     const std::string path = stem + ".kicad_dru";
     std::error_code ec;
     const auto type = std::filesystem::status(path, ec).type();
-    if (type == std::filesystem::file_type::not_found) return {};
-    // Some C++ libraries read a directory as an empty file.
     if (type == std::filesystem::file_type::directory)
         throw std::runtime_error("cannot read '" + path + "': it is a directory");
-    return read_file(path);
+    std::string result = type == std::filesystem::file_type::not_found ? "" : read_file(path);
+    const auto sets = stem + ".kr_cset.json";
+    if (binding_lines) binding_lines->clear();
+    if (std::filesystem::symlink_status(sets, ec).type() != std::filesystem::file_type::not_found) {
+        if (!std::filesystem::is_regular_file(sets)) throw std::runtime_error("cannot read " + sets);
+        result += constraint_set_rules(read_file(sets), binding_lines);
+    }
+    return result;
 }
 
 std::uint64_t dru_layer_mask(std::string_view clause, const std::vector<std::string>& copper_layers) {
@@ -1134,6 +1174,7 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
         if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
         DruRule rule;
         rule.name = form.atom_at(1);
+        rule.source_line = form.line;
         rule.source_order = order++;
         if (const auto* pr = form.find("priority"); pr && pr->size() >= 2 && !pr->items[1].is_list) {
             double pv = 0.0;
@@ -1275,6 +1316,7 @@ std::vector<DruRule> convert_kicad_dru_rules(const std::vector<KiCadDruRule>& ru
     for (const auto& r : rules) {
         DruRule dr;
         dr.name = r.name;
+        dr.source_line = r.source_line;
         dr.priority = 0;
         dr.source_order = order++;
         dr.layer_filter = r.layer_filter;
@@ -1390,6 +1432,13 @@ struct DruRuleEngine::Impl {
 
     // Board design rules snapshot
     KiCadBoardRules board_rules;
+    std::string source_stem;
+    std::map<std::string, int> source_lines;
+
+    int source_line(const std::string& name) const {
+        auto i = source_lines.find(name);
+        return i == source_lines.end() ? 0 : i->second;
+    }
     std::vector<KiCadNetClass> class_defs;
     std::map<std::string, std::size_t> class_def_map;
     std::vector<KiCadLayerConstraint> layer_constraints;
@@ -2559,7 +2608,15 @@ struct DruRuleEngine::Impl {
     // -----------------------------------------------------------------------
     // Base (non-area) rule resolvers used to populate pre-compiled tables
     // -----------------------------------------------------------------------
-    ResolvedScalarRule compute_base_width(int net_idx, int layer_idx) const {
+    void record_base(RuleExplanation* trace, const ResolvedScalarRule& out) const {
+        if (!trace) return;
+        const auto file = out.source_kind == RuleSourceKind::Default ? "" : source_stem + ".kicad_pro";
+        trace->candidates.push_back({out.source_name, file, source_line(out.source_name), 0, 0,
+                                     "overridden", out.min_um, out.opt_um, out.max_um});
+    }
+
+    ResolvedScalarRule compute_base_width(int net_idx, int layer_idx,
+                                           RuleExplanation* trace = nullptr) const {
         const double board_min = board_rules.min_track_width_um.value_or(0.0);
         ResolvedScalarRule out;
         if (board_min > 0.0) {
@@ -2574,6 +2631,7 @@ struct DruRuleEngine::Impl {
             out.source_name = "default_track_width";
         }
 
+        if (!out.source_name.empty()) record_base(trace, out);
         if (net_idx >= 0 && net_idx < static_cast<int>(net_classes.size())) {
             for (const auto& cname : net_classes[static_cast<std::size_t>(net_idx)]) {
                 const auto* nc = find_net_class(cname);
@@ -2582,6 +2640,7 @@ struct DruRuleEngine::Impl {
                     out.effective_um = std::max(*nc->track_width_um, board_min);
                     out.source_kind = RuleSourceKind::NetClass;
                     out.source_name = "net_class:" + cname;
+                    record_base(trace, out);
                     break;
                 }
             }
@@ -2607,9 +2666,11 @@ struct DruRuleEngine::Impl {
                 apply_scalar_bounds(out, tmp, board_min, true,
                                     lc.name.empty() ? ("layer:" + lc.layer_pattern) : lc.name, 0);
                 out.source_kind = RuleSourceKind::LayerConstraint;
+                record_base(trace, out);
             }
         }
 
+        if (trace) return out;  // Custom rules are traced below with the actual geometry.
         EvalEnv env;
         env.net_a = net_idx;
         env.layer_a = layer_idx;
@@ -2633,7 +2694,8 @@ struct DruRuleEngine::Impl {
         return out;
     }
 
-    ResolvedScalarRule compute_base_single_clearance(int net_idx, int layer_idx) const {
+    ResolvedScalarRule compute_base_single_clearance(int net_idx, int layer_idx,
+                                                      RuleExplanation* trace = nullptr) const {
         const double board_min = board_rules.min_clearance_um.value_or(0.0);
         ResolvedScalarRule out;
         if (board_min > 0.0) {
@@ -2648,6 +2710,7 @@ struct DruRuleEngine::Impl {
             out.source_name = "default_clearance";
         }
 
+        if (!out.source_name.empty()) record_base(trace, out);
         if (net_idx >= 0 && net_idx < static_cast<int>(net_classes.size())) {
             for (const auto& cname : net_classes[static_cast<std::size_t>(net_idx)]) {
                 const auto* nc = find_net_class(cname);
@@ -2656,6 +2719,7 @@ struct DruRuleEngine::Impl {
                     out.effective_um = *out.min_um;
                     out.source_kind = RuleSourceKind::NetClass;
                     out.source_name = "net_class:" + cname;
+                    record_base(trace, out);
                     break;
                 }
             }
@@ -2678,6 +2742,7 @@ struct DruRuleEngine::Impl {
                 out.effective_um = *out.min_um;
                 out.source_kind = RuleSourceKind::LayerConstraint;
                 out.source_name = lc.name.empty() ? ("layer:" + lc.layer_pattern) : lc.name;
+                record_base(trace, out);
             }
         }
         enforce_board_min_floor(out, board_min);
@@ -2919,6 +2984,52 @@ struct DruRuleEngine::Impl {
         return nullptr;
     }
 
+    void trace_custom(RuleExplanation& trace, const EvalEnv& env, bool pair) const {
+        const auto& effective = trace.effective;
+        bool need_winner = effective.source_kind == RuleSourceKind::CustomDruRule;
+        const auto first_custom = trace.candidates.size();
+        for (const auto& r : compiled_rules) {
+            const DruConstraint* limit = nullptr;
+            if (trace.constraint == "clearance") {
+                limit = clearance_min(r);
+            } else {
+                for (const auto& c : r.raw.constraints) if (c.kind == trace.constraint) {
+                    limit = &c;
+                    break;
+                }
+            }
+            if (!limit) continue;
+            const auto& raw = r.raw;
+            RuleCandidate candidate{raw.name, raw.source_file, raw.source_line, raw.priority, raw.source_order,
+                                    "not_matched", limit->min_um, limit->opt_um, limit->max_um,
+                                    raw.condition, raw.layer_filter};
+            if (!pair && r.uses_b) {
+                candidate.status = "requires_pair";
+            } else if (rule_matches(r, env, pair)) {
+                // Names need not be unique. Only the first match in compiled order can win.
+                candidate.status = need_winner ? "winner" : "overridden";
+                need_winner = false;
+            }
+            trace.candidates.push_back(std::move(candidate));
+        }
+        // Width starts from the precompiled track table even for a different item type.
+        if (need_winner) {
+            EvalEnv base;
+            base.net_a = env.net_a;
+            base.layer_a = base.layer_b = env.layer_a;
+            for (const auto& r : compiled_rules) {
+                if (r.uses_area || r.uses_b || r.raw.name != effective.source_name || !rule_matches(r, base, false))
+                    continue;
+                for (auto i = first_custom; i < trace.candidates.size(); ++i) {
+                    auto& c = trace.candidates[i];
+                    if (c.source_order != r.raw.source_order) continue;
+                    c.status = "winner";
+                    return;
+                }
+            }
+        }
+    }
+
     ResolvedScalarRule resolve_clearance_impl(const ClearanceQuery& q, bool apply_local_overrides,
                                                DruClearanceMetrics* counts = nullptr) const {
         const double board_min = board_rules.min_clearance_um.value_or(0.0);
@@ -2965,25 +3076,7 @@ struct DruRuleEngine::Impl {
             // 3. Evaluate matching .kicad_dru custom rules (priority DESC, source_order DESC),
             //    testing BOTH (A, B) and (B, A) orientations for full symmetry when item B is present.
             const bool has_b_item = !q.single_net;
-            EvalEnv env;
-            env.net_a = q.net_a;
-            env.net_b = q.net_b;
-            env.nets_known = true;
-            env.layer_a = q.layer_idx;
-            env.layer_b = q.layer_idx;
-            env.layer_mask_a = q.layer_mask_a;
-            env.layer_mask_b = q.layer_mask_b;
-            env.type_a = q.type_a;
-            env.type_b = q.type_b;
-            env.fp_a = q.footprint_ref_a;
-            env.fp_b = q.footprint_ref_b;
-            env.pad_uuid_a = q.pad_uuid_a;
-            env.pad_uuid_b = q.pad_uuid_b;
-            env.point_a_um = q.point_um;
-            env.segment_a_um = q.segment_um;
-            env.point_b_um = q.point_b_um;
-            env.segment_b_um = q.segment_b_um;
-
+            const EvalEnv env = environment(q);
             if (const auto* r = match_clearance(env, has_b_item, counts))
                 apply_scalar_bounds(res, *clearance_min(*r), board_min, false, r->raw.name, r->raw.priority);
             enforce_board_min_floor(res, board_min);
@@ -3692,6 +3785,8 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     Impl& d = *eng.impl_;
 
     d.board_rules = rules.board_rules;
+    d.source_stem = rules.source_stem;
+    d.source_lines.insert(rules.project_lines.begin(), rules.project_lines.end());
     d.class_defs = rules.net_classes;
     for (std::size_t i = 0; i < d.class_defs.size(); ++i) {
         d.class_def_map[d.class_defs[i].name] = i;
@@ -3886,6 +3981,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                     double mm = 0.0;
                     if (parse_number(clr->items[1].atom, mm) && mm > 0.0 && !fp_ref.empty()) {
                         d.fp_clearance_by_ref[fp_ref] = mm * 1000.0;
+                        d.source_lines["footprint:" + fp_ref] = clr->line;
                     }
                 }
                 // Pad local clearances & exact oval/circular drills
@@ -3898,7 +3994,10 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                         double mm = 0.0;
                         if (parse_number(clr->items[1].atom, mm) && mm > 0.0) {
                             const double um = mm * 1000.0;
-                            if (!puuid.empty()) d.pad_clearance_by_uuid[puuid] = um;
+                            if (!puuid.empty()) {
+                                d.pad_clearance_by_uuid[puuid] = um;
+                                d.source_lines["pad_uuid:" + puuid] = clr->line;
+                            }
                             if (!fp_ref.empty()) d.pad_clearance_by_ref_pin[{fp_ref, pad_num}] = um;
                         }
                     }
@@ -4231,6 +4330,17 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         for (auto& r : convert_kicad_dru_rules(rules.custom_rules, next_order)) {
             next_order = r.source_order + 1;
             all_dru.push_back(std::move(r));
+        }
+    }
+    // The local bindings follow the native declarations. Keep the original JSON source locations.
+    for (std::size_t i = 0; i < all_dru.size(); ++i) {
+        auto& r = all_dru[i];
+        const auto remaining = all_dru.size() - i;
+        if (remaining <= rules.constraint_set_lines.size() && r.name.starts_with("set:")) {
+            r.source_file = rules.source_stem + ".kr_cset.json";
+            r.source_line = rules.constraint_set_lines[rules.constraint_set_lines.size() - remaining];
+        } else {
+            r.source_file = rules.source_stem + ".kicad_dru";
         }
     }
     for (auto r : config.extra_rules) {
@@ -4827,14 +4937,7 @@ ResolvedScalarRule DruRuleEngine::query_track_width(const WidthQuery& q) const {
         }
     }
 
-    EvalEnv env;
-    env.net_a = q.net_idx;
-    env.layer_a = q.layer_idx;
-    env.layer_b = q.layer_idx;
-    env.type_a = q.item_type;
-    env.point_a_um = q.point_um;
-    env.segment_a_um = q.segment_um;
-
+    const EvalEnv env = environment(q);
     for (const auto& r : d.compiled_rules) {
         if (r.uses_b) continue;
         const DruConstraint* matched_c = nullptr;
@@ -4859,6 +4962,90 @@ DruClearanceTableInfo DruRuleEngine::clearance_table_info() const { return impl_
 
 ResolvedScalarRule DruRuleEngine::query_clearance(const ClearanceQuery& q) const {
     return impl_->resolve_clearance_impl(q, true);
+}
+
+namespace {
+
+void mark_base_winner(RuleExplanation& trace, std::size_t end) {
+    const auto& result = trace.effective;
+    if (result.source_kind == RuleSourceKind::CustomDruRule) return;
+    if (end) {
+        trace.candidates[end - 1].status = "winner";
+    } else {
+        trace.candidates.push_back({result.source_name, "", 0, 0, 0, "winner",
+                                    result.min_um, result.opt_um, result.max_um});
+    }
+}
+
+}  // namespace
+
+RuleExplanation DruRuleEngine::explain_rule(const ClearanceQuery& q) const {
+    RuleExplanation trace{"clearance", query_clearance(q), {}};
+    const auto& d = *impl_;
+    const int layer = q.layer_idx < num_layers() ? q.layer_idx : -1;
+    const auto a = d.compute_base_single_clearance(q.net_a, layer, &trace);
+    auto end = trace.candidates.size();
+    if (q.net_b != q.net_a) {
+        const auto b = d.compute_base_single_clearance(q.net_b, layer, &trace);
+        if (b.effective_um > a.effective_um + kEpsUm) end = trace.candidates.size();
+    }
+    for (const auto& local : {d.lookup_pad_override(q.pad_uuid_a, q.footprint_ref_a),
+                              d.lookup_pad_override(q.pad_uuid_b, q.footprint_ref_b)}) {
+        if (!local) continue;
+        trace.candidates.push_back({local->second.second, d.source_stem + ".kicad_pcb",
+                                    d.source_line(local->second.second), 0, 0,
+                                    "overridden", local->first, {}, {}});
+        if (trace.effective.source_name == local->second.second) end = trace.candidates.size();
+    }
+    d.trace_custom(trace, environment(q), !q.single_net);
+    const auto ka = d.lookup_keep_away(q.net_a, q.net_b);
+    if (ka.hard_clearance_um > 0) {
+        trace.candidates.push_back({"keep_away:" + std::to_string(ka.hard_rule_index), "", 0, 0, 0,
+                                    "overridden", ka.hard_clearance_um, {}, {}});
+        if (trace.effective.source_kind == RuleSourceKind::KeepAwayHard) end = trace.candidates.size();
+    }
+    mark_base_winner(trace, end);
+    return trace;
+}
+
+RuleExplanation DruRuleEngine::explain_rule(const WidthQuery& q) const {
+    RuleExplanation trace{"track_width", query_track_width(q), {}};
+    impl_->compute_base_width(q.net_idx, q.layer_idx < num_layers() ? q.layer_idx : -1, &trace);
+    mark_base_winner(trace, trace.candidates.size());
+    impl_->trace_custom(trace, environment(q), false);
+    return trace;
+}
+
+std::string RuleExplanation::to_json() const {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << "{\"schema_version\":1,\"constraint\":" << json_escape(constraint)
+        << ",\"effective_um\":" << effective.effective_um << ",\"winner\":" << json_escape(effective.source_name)
+        << ",\"source_kind\":" << json_escape(rule_source_kind_name(effective.source_kind))
+        << ",\"conflict\":" << (effective.conflict ? "true" : "false")
+        << ",\"conflict_reason\":" << json_escape(effective.conflict_reason) << ",\"candidates\":[";
+    bool comma = false;
+    for (const auto& c : candidates) {
+        out << (comma ? "," : "") << "{\"name\":" << json_escape(c.name)
+            << ",\"source_file\":" << json_escape(c.source_file) << ",\"line\":" << c.line
+            << ",\"priority\":" << c.priority << ",\"source_order\":" << c.source_order
+            << ",\"status\":" << json_escape(c.status);
+        if (!c.condition.empty()) out << ",\"condition\":" << json_escape(c.condition);
+        if (!c.layer.empty()) out << ",\"layer\":" << json_escape(c.layer);
+        if (c.min_um) out << ",\"min_um\":" << *c.min_um;
+        if (c.opt_um) out << ",\"opt_um\":" << *c.opt_um;
+        if (c.max_um) out << ",\"max_um\":" << *c.max_um;
+        out << "}";
+        comma = true;
+    }
+    out << "],\"overridden\":[";
+    comma = false;
+    for (const auto& c : candidates) if (c.status == "overridden") {
+        out << (comma ? "," : "") << json_escape(c.name);
+        comma = true;
+    }
+    return out.str() + "]}";
 }
 
 ResolvedScalarRule DruRuleEngine::query_edge_clearance(const ClearanceQuery& q) const {
