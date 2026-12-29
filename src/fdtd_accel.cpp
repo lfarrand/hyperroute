@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-#include "kr/fdtd_accel.hpp"
+#include "fdtd_kernel.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,6 +11,8 @@
 
 #if defined(__SSE2__) || defined(_M_X64)
 #include <immintrin.h>
+#elif defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
 #endif
 #ifdef KR_FDTD_HIP
 #include <hip/hip_runtime.h>
@@ -30,24 +32,14 @@ double seconds(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
-struct Refusal : std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
+using Refusal = detail::FieldRefusal;
+using Coefficients = detail::FieldCoefficients;
+using Span = detail::FieldSpan;
 
 Size product(Size a, Size b) {
     if (b && a > std::numeric_limits<Size>::max() / b) throw Refusal("Field storage size overflow");
     return a * b;
 }
-
-struct Coefficients {
-    double scale;
-    Difference u, v;
-    bool operator==(const Coefficients&) const = default;
-};
-
-struct Span {
-    std::size_t start, length, coefficient, history;
-};
 
 // Each span shares one material coefficient and two graded differences.
 // The two transverse histories belong exclusively to this output component.
@@ -114,6 +106,17 @@ struct Kernel : detail::FieldKernel {
         ++profile.spans;
     }
 
+    // HIP and Metal use one allocation for the planes, history, sums and tables.
+    struct Layout { Size size, descriptors, entries, bytes; };
+    Layout device_layout(std::size_t words) const {
+        const auto size = product(words, sizeof(double));
+        const auto descriptors = product(profile.spans, sizeof(Span));
+        const auto entries = product(table.size(), sizeof(Coefficients));
+        if (size > options.device_limit || descriptors > options.device_limit - size ||
+            entries > options.device_limit - size - descriptors) throw Refusal("Device memory limit exceeded");
+        return {size, descriptors, entries, size + descriptors + entries};
+    }
+
     virtual void allocate(std::size_t words) = 0;
     virtual void step() = 0;
     virtual void sum(std::size_t count) = 0;
@@ -136,7 +139,8 @@ struct Kernel : detail::FieldKernel {
     }
 
     virtual void transfer(std::size_t, std::size_t count, bool upload) {
-        if (options.backend == FdtdBackend::vulkan || options.backend == FdtdBackend::hip)
+        if (options.backend == FdtdBackend::vulkan || options.backend == FdtdBackend::hip ||
+            options.backend == FdtdBackend::metal)
             (upload ? profile.uploaded : profile.downloaded) += count * sizeof(double);
     }
 
@@ -199,6 +203,23 @@ std::size_t quads(const Coefficients& c, std::size_t length, double* out,
 }
 #endif
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+// Only interior pairs enter this loop. Leave walls, CPML and odd tails to update().
+std::size_t neon_pairs(const Coefficients& c, std::size_t length, double* out,
+                       const double* uh, const double* ul, const double* vh, const double* vl) {
+    const auto du = vdupq_n_f64(c.u.spacing), dv = vdupq_n_f64(c.v.spacing);
+    const auto scale = vdupq_n_f64(c.scale);
+    std::size_t i = 0;
+    for (; i + 1 < length; i += 2) {
+        const auto u = vdivq_f64(vsubq_f64(vld1q_f64(uh + i), vld1q_f64(ul + i)), du);
+        const auto v = vdivq_f64(vsubq_f64(vld1q_f64(vh + i), vld1q_f64(vl + i)), dv);
+        const auto delta = vmulq_f64(scale, vsubq_f64(u, v));
+        vst1q_f64(out + i, vaddq_f64(vld1q_f64(out + i), delta));
+    }
+    return i;
+}
+#endif
+
 struct Planes final : Kernel {
     using Kernel::Kernel;
     std::vector<double> storage;
@@ -245,6 +266,11 @@ struct Planes final : Kernel {
                 const auto delta = _mm_mul_pd(scale, _mm_sub_pd(u, v));
                 _mm_storeu_pd(out + i, _mm_add_pd(_mm_loadu_pd(out + i), delta));
             }
+            profile.vector_pairs += i / 2;
+        }
+#elif defined(__aarch64__) && defined(__ARM_NEON)
+        if (!s.history && uh && ul && vh && vl) {
+            i = neon_pairs(c, s.length, out, uh, ul, vh, vl);
             profile.vector_pairs += i / 2;
         }
 #endif
@@ -625,12 +651,7 @@ struct Hip final : Kernel {
     void allocate(std::size_t words) override {
         // A single aligned allocation holds fields, CPML, DFT, spans and the
         // coefficient table. Only the first three sections change during a run.
-        const auto size = product(words, sizeof(double));
-        const auto descriptors = product(profile.spans, sizeof(Span));
-        const auto entries = product(table.size(), sizeof(Coefficients));
-        if (size > options.device_limit || descriptors > options.device_limit - size ||
-            entries > options.device_limit - size - descriptors) throw Refusal("Device memory limit exceeded");
-        const auto bytes = size + descriptors + entries;
+        const auto [size, descriptors, entries, bytes] = device_layout(words);
         open(bytes);
         account(size);
         if (profile.device.flags.unified_memory == gpu::Flag::Yes) {
@@ -686,6 +707,25 @@ struct Hip final : Kernel {
 };
 #endif
 
+#ifdef KR_FDTD_METAL
+struct Metal final : Kernel {
+    using Kernel::Kernel;
+    std::unique_ptr<detail::MetalFields> fields;
+
+    void allocate(std::size_t words) override {
+        const auto layout = device_layout(words);
+        account(layout.bytes);  // Shared pages also count against the host limit. No staging copy.
+        fields = detail::open_metal_fields(options, profile, nodes, layout.bytes, words, groups, table);
+        data = fields->contents();
+        profile.peak_device = layout.bytes;
+        profile.uploaded += layout.descriptors + layout.entries;
+    }
+
+    void step() override { fields->step(); }
+    void sum(std::size_t count) override { fields->sum(dft, count); }
+};
+#endif
+
 template<class Result, class Solve>
 std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, const FdtdOptions& options,
                           FdtdProfile& profile, Solve solve) {
@@ -729,7 +769,13 @@ std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, con
 #else
             throw Refusal("HIP field kernel unavailable in this build");
 #endif
-        case FdtdBackend::metal: throw Refusal("Metal field kernel unavailable in this build");
+        case FdtdBackend::metal:
+#ifdef KR_FDTD_METAL
+            kernel = std::make_unique<Metal>(options, profile, n, bytes);
+            break;
+#else
+            throw Refusal("Metal field kernel unavailable in this build");
+#endif
         case FdtdBackend::cuda: throw Refusal("CUDA field kernel unavailable in this build");
         case FdtdBackend::level_zero: throw Refusal("Intel Level Zero field kernel unavailable in this build");
         default: throw Refusal("Unknown field backend");
