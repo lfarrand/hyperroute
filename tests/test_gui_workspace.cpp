@@ -47,6 +47,35 @@ struct Workspace {
     }
 };
 
+TEST_CASE_METHOD(Workspace, "Zoomed previews keep load errors and the selected X-Ray theme", "[gui_workspace]") {
+    const float zoom = GENERATE(2.0f, 2.5f);
+    io.DisplaySize = {1024, 700};
+    io.FontGlobalScale = zoom;
+    app.set_ui_zoom(zoom, false, false);
+    app.set_theme_mode(kr::GuiThemeMode::Dark);
+    frame();
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    CHECK_FALSE(app.open_quick_board("missing.kicad_pcb"));
+    CHECK_FALSE(app.board_error().empty());
+    frame();
+    REQUIRE(app.open_quick_board("cross_format/dsn/hr_crossfmt_4l.dsn"));
+    CHECK(app.board_error().empty());
+    CHECK(app.layer_error().empty());
+    REQUIRE(app.show_xray("SIG_LOCKED"));
+    frame();
+    CHECK(app.xray().view.dark);
+    CHECK_FALSE(app.show_xray("not-on-board"));
+    CHECK(app.xray().error.find("not-on-board") != std::string::npos);
+    app.set_theme_mode(kr::GuiThemeMode::Light);
+    frame();
+    CHECK_FALSE(app.xray().view.dark);
+    app.set_quick_split_mode(kr::GuiQuickSplitMode::Layers);
+    frame();
+    app.set_quick_split_mode(kr::GuiQuickSplitMode::Split2D3D);
+    frame();
+    CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+}
+
 TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {
     app.set_theme_mode(GENERATE(kr::GuiThemeMode::Dark, kr::GuiThemeMode::Light));
     frame();
@@ -54,10 +83,10 @@ TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the point
     const auto& view = app.pcb();
     wheel(1300, 150, -1);
     CHECK(view.layers().empty());
-    click(60, 120);  // Board path
+    click(60, 128);  // Board path
     io.AddInputCharactersUTF8("native-front.kicad_pcb");
     frame();
-    click(96, 148);  // Open
+    click(96, 154);  // Open
     REQUIRE(view.layers().size() == 3);
     const auto scale = view.camera().scale;
     // The top left of the canvas is (262, 245) with this viewport and font.
@@ -88,10 +117,10 @@ TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the point
 TEST_CASE_METHOD(Workspace, "The PCB inspector cancels on hide and shares Undo and Redo", "[gui_workspace][item416]") {
     frame();
     click(60, 96);
-    click(60, 120);
+    click(60, 128);
     io.AddInputCharactersUTF8("position.kicad_pcb");
     frame();
-    click(96, 148);
+    click(96, 154);
     const auto& view = app.pcb();
     REQUIRE(view.board().footprints.size() == 2);
     const auto preview = [&] {

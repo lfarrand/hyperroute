@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -117,6 +119,33 @@ class ControllerTest(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"tools.prompt_to_pcb": None}):
             with self.assertRaisesRegex(RuntimeError, "unavailable"):
                 c.submit_prompt("LED")
+
+    def test_manual_plugin_uses_its_tools_and_binary(self):
+        plugin = self.root / "hyperroute_ipc"
+        (plugin / "tools").mkdir(parents=True)
+        script = plugin / "tools/prompt_studio_ui.py"
+        for name in ("prompt_studio_ui", "prompt_to_pcb", "prompt_spec", "prompt_schematic",
+                     "prompt_board_build", "visual_report"):
+            shutil.copy(ROOT / "tools" / (name + ".py"), plugin / "tools")
+        for name in ("kicad_roundtrip", "kicad_noswig", "session_copper"):
+            shutil.copy(ROOT / "tools" / (name + ".py"), plugin)
+        shutil.copy(bridge.__file__, plugin)
+        # Exercise the actual imports with only the installed files on the search path.
+        result = subprocess.run([sys.executable, "-I", "-c",
+            "import sys, runpy; sys.path.insert(0, '.'); "
+            "from tools import prompt_to_pcb, prompt_schematic; "
+            "sys.argv = ['studio', '--help']; runpy.run_path('tools/prompt_studio_ui.py', run_name='__main__')"],
+            cwd=plugin, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--browser", result.stdout)
+        (plugin / "bin").mkdir()
+        binary = plugin / "bin" / ("hyperroute.exe" if os.name == "nt" else "hyperroute")
+        binary.touch()
+        with mock.patch.object(bridge, "__file__", str(plugin / "prompt_studio.py")), \
+                mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(bridge.subprocess, "Popen") as run:
+            bridge.launch_studio()
+            self.assertEqual(run.call_args.args[0][1], str(script))
+            self.assertEqual(run.call_args.kwargs["env"]["KR_ROUTER"], str(binary))
 
     def test_launcher_and_openers_use_argument_vectors(self):
         with mock.patch.dict(os.environ, HYPERROUTE_SOURCE=str(ROOT)), mock.patch.object(bridge.subprocess, "Popen") as run:
@@ -273,6 +302,21 @@ class HTTPTest(unittest.TestCase):
         self.opener.assert_called_with(Path(first["project"]))
         self.opener.side_effect = OSError("No local opener")
         self.request("/api/open", {}, 500)
+
+    def test_local_aliases_and_failed_edits(self):
+        for host in ("localhost", "[::1]", "127.0.0.1"):
+            address = f"{host}:{self.server.server_port}"
+            self.request("/", Host=address, Origin="http://" + address)
+            self.request("/", status=403, Host=address, Origin="http://localhost:1")
+        first = self.submit()
+        folders = set(self.root.iterdir())
+        self.server.controller.runner = bridge._run
+        for text in ("asdfghjkl qwerty 12345 !!!", "24 V input to 5 V buck"):
+            job = self.submit(text)
+            self.assertEqual(job["status"], "error")
+            self.assertIn("17 V" if "24" in text else "Try a", job["warnings"][0])
+            self.assertEqual(self.request("/api/job/current"), first)
+            self.assertEqual(set(self.root.iterdir()), folders)
 
     def test_running_and_single_writer(self):
         started, finish = threading.Event(), threading.Event()

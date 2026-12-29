@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ import tempfile
 _TEMPLATES = (
     ("USB-C 5V→3.3V 2A Buck", "USB-C 5 V input, 3.3 V 2 A buck converter with an output terminal."),
     ("1 kHz RC Filter + Op-Amp", "Build a 1 kHz RC low-pass filter with a unity-gain op-amp buffer."),
-    ("MCU I2C Qwiic Breakout", "A 3.3 V MCU I2C breakout with Qwiic connectors and pull-ups."),
+    ("MCU I2C Qwiic Breakout", "65 x 35 mm board. A 3.3 V MCU I2C breakout with Qwiic connectors and pull-ups."),
     ("Dual LED Indicator & Terminal", "Two LED indicators with current-limiting resistors and a 5 V terminal."),
     ("5V Relay Driver", "A 5 V relay driver with a transistor, flyback diode and low-voltage terminals."),
 )
@@ -23,11 +24,17 @@ _TEMPLATES = (
 
 def launch_studio():
     """Start an independent, stoppable studio from the local HyperRoute checkout."""
-    root = Path(os.environ.get("HYPERROUTE_SOURCE", Path(__file__).resolve().parents[2]))
+    plugin = Path(__file__).resolve().parent
+    default = plugin if (plugin / "tools" / "prompt_studio_ui.py").is_file() else plugin.parents[1]
+    root = Path(os.environ.get("HYPERROUTE_SOURCE", default))
     script = root / "tools" / "prompt_studio_ui.py"
     if not script.is_absolute() or not script.is_file():
         raise FileNotFoundError("Set HYPERROUTE_SOURCE to the absolute path of your HyperRoute checkout.")
-    return subprocess.Popen([sys.executable, str(script), "--port", "0", "--browser"], cwd=root)
+    env = os.environ.copy()
+    binary = plugin / "bin" / ("hyperroute.exe" if os.name == "nt" else "hyperroute")
+    if "HYPERROUTE" in env or binary.is_file():
+        env.setdefault("KR_ROUTER", env.get("HYPERROUTE", str(binary)))
+    return subprocess.Popen([sys.executable, str(script), "--port", "0", "--browser"], cwd=root, env=env)
 
 
 def _open(path):
@@ -154,6 +161,11 @@ class PromptStudioController:
             if source and source.resolve() != source:
                 raise ValueError("Unsafe edit source")
             result = self.runner(request, folder, edit_from=source, progress_cb=report)
+        # Preserve diagnostic boards for review, but never publish a failed edit
+        # or a request that stopped before it could produce a board.
+        if result.get("status") == "incomplete" and (edits or not any(folder.glob("*.kicad_pcb"))):
+            shutil.rmtree(folder)
+            raise ValueError(" ".join(result.get("warnings", [])) or "Could not generate this board.")
         # Freeze the JSON report now so later runner mutations cannot rewrite history.
         result = json.loads(json.dumps(result, allow_nan=False))
         status = result.get("status", "needs_review")

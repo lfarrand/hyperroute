@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/gui_quick_view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -100,7 +101,7 @@ bool XrayBoard::load_text(std::string_view text, std::string& error) {
     *this = {};
     error.clear();
     try {
-        const auto pcb = read_kicad_pcb(text, UnknownBoardToken::Preserve);
+        const auto pcb = gui_preview_board(text);
         auto names = pcb.copper_layer_names();
         if (names.empty()) names = {"F.Cu", "B.Cu"};
         for (const auto& name : names) layers.push_back({name, {}});

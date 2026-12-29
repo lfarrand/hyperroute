@@ -14,19 +14,8 @@ namespace kr {
 namespace {
 
 ImU32 tint(const std::string& layer, float alpha, bool dark) {
-    static constexpr ImU32 inner[]{
-        IM_COL32(213, 138, 18, 255), IM_COL32(208, 164, 26, 255),
-        IM_COL32(58, 151, 101, 255), IM_COL32(143, 87, 198, 255), IM_COL32(7, 165, 187, 255)};
-    ImU32 rgb = IM_COL32(209, 47, 49, 255);
-    if (layer == "B.Cu") rgb = IM_COL32(32, 80, 193, 255);
-    if (layer.starts_with("In")) {
-        unsigned index = 0;
-        for (char c : std::string_view(layer).substr(2)) {
-            if (c < '0' || c > '9') break;
-            index = 10 * index + static_cast<unsigned>(c - '0');
-        }
-        rgb = inner[(index + 4) % 5];
-    }
+    const auto copper = gui_copper_layer_color(layer, 0);
+    const ImU32 rgb = IM_COL32(copper.r, copper.g, copper.b, 255);
     ImVec4 color = ImGui::ColorConvertU32ToFloat4(rgb);
     if (dark) {
         color.x = color.x * 0.76f + 0.24f;

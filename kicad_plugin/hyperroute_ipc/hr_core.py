@@ -4,6 +4,7 @@
 
   routing_settings        edit the plan, compare routes or inspect the selected pair
   route_unrouted          route every connection the board lacks
+  route_guided_net        preview the corridor and route the selected net along a User.* guide
   route_selected_nets     route only the nets of the selection (--only-nets)
   reroute_selected_parts  after moving parts: drop their dangling tracks and route their nets
                           (--only-parts, --drop-dangling)

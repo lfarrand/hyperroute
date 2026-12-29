@@ -1031,7 +1031,7 @@ bool gui_load_layer_grid_text(std::string_view kicad_pcb_text,
     error.clear();
 
     try {
-        const KiCadPcb pcb = read_kicad_pcb(kicad_pcb_text, UnknownBoardToken::Preserve);
+        const KiCadPcb pcb = gui_preview_board(kicad_pcb_text, display_name);
 
         GuiLayerGridScene loaded;
         loaded.file_name = display_name;
