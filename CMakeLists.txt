@@ -55,6 +55,7 @@ add_library(kr_core STATIC
   src/pour_cost.cpp
   src/via_spans.cpp
   src/via_stubs.cpp
+  src/backdrill.cpp
   src/via_span_congestion.cpp
   src/via_protection.cpp
   src/dsn_reader.cpp
@@ -567,6 +568,15 @@ endfunction()
 
 add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
 kr_link_core(kr_drc_refill_repair)
+
+add_executable(kr_backdrill src/backdrill_main.cpp)
+kr_link_core(kr_backdrill)
+if(MSVC)
+  target_compile_options(kr_backdrill PRIVATE /W4 /permissive- /utf-8)
+  if(KR_WERROR)
+    target_compile_options(kr_backdrill PRIVATE /WX)
+  endif()
+endif()
 
 add_executable(hyperroute src/main.cpp)
 kr_link_core(hyperroute)

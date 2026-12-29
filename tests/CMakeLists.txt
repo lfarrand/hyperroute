@@ -188,6 +188,7 @@ add_executable(kr_tests
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_via_stubs.cpp
+  test_backdrill.cpp
   test_via_span_congestion.cpp
   test_large_board_regions.cpp
   test_via_protection.cpp
@@ -322,7 +323,7 @@ if(MINGW)
 endif()
 set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
-add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute)
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute kr_backdrill)
 set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -482,6 +483,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_gridless_timing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_timing.py)
   add_test(NAME python_dev_dashboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dev_dashboard.py)
   add_test(NAME python_via_protection COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_via_protection.py)
+  add_test(NAME python_backdrill COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_backdrill.py)
+  set_tests_properties(python_backdrill PROPERTIES ENVIRONMENT "KR_BACKDRILL=$<TARGET_FILE:kr_backdrill>")
   add_test(NAME python_reverse_path_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reverse_path_evidence.py)
   # The summary script of the micro-optimisation sweep: its table is quoted in docs/PERFORMANCE.md.
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)

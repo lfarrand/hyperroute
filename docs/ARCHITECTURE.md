@@ -36,6 +36,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active or the operator selects `--c10-pad-recovery`. |
 | `via_stubs` | Read-only native via audit (`include/kr/via_stubs.hpp`, `src/via_stubs.cpp`, item 340). It uses the copper centres and each dielectric ply in `KiCadStackup`. It reads contacts on the original span to detect a back drill that cuts a contact. The board and unified reports use the same result. |
+| `backdrill`, `backdrill_main` | The separate `kr_backdrill` command controls unused inner rings and prepares and checks drill files (item 609). See [Inner rings and controlled-depth drills](#inner-rings-and-controlled-depth-drills). |
 | `via_span_congestion` | Item 549. `include/kr/via_span_congestion.hpp` and `src/via_span_congestion.cpp` compare destination history, mean barrel history and an extra occupancy cost over the copper span. Only the standalone experiment uses these prices. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `via_protection` | Item 267. IPC-4761 via protection (`include/kr/via_protection.hpp`, `src/via_protection.cpp`): the three states of each KiCad 10 field, the board default and the type (none, I to VII, or other). `KiCadPcb::write_with_edits()` carries the stored fields to a new via at the same net, place and layers. `lost_via_protection()` and `uncarried_via_protection()` name each loss. `Board::forbid_via_in_pad` makes the router and the verifier refuse a new via on any pad. |
@@ -1906,6 +1907,44 @@ The planar arrangement in `src/gerber_reader.cpp` resolves the dark and clear op
 For a negative mask file, the dark image gives the openings.
 The check subtracts each complete image from the other. It does not convert the images to copper or use connectivity labels.
 The [user guide](USER_GUIDE.md#check-mask-and-paste-openings) gives the precision and the limits.
+
+## Inner rings and controlled-depth drills
+
+Run these commands on a saved board with filled zones. Use a new name for each output.
+
+```text
+kr_backdrill --suppress-unused-pads BOARD OUTPUT [--keep-layer LAYER] [--anchor UUID]
+kr_backdrill --plan BOARD DIRECTORY MAX_STUB OVERSIZE REGISTRATION DEPTH_TOL POINT_HEIGHT
+kr_backdrill --verify BOARD DIRECTORY MAX_STUB OVERSIZE REGISTRATION DEPTH_TOL POINT_HEIGHT
+```
+
+Repeat the retention options for each required layer and each via, pad or footprint anchor.
+The command sets the native conditional ring controls on through vias and plated pins.
+It keeps both end rings, checks tracks and arcs, and records filled plane contacts in
+`zone_layer_connections`. It keeps the full stack on locked items, test and mechanical
+anchors, and where a required ring has no contact. A refill can clear a zone override
+that has no contact. The command checks the pad connectivity partitions in both directions.
+Run KiCad DRC with a zone refill on the result. The live test checks the rings before
+and after KiCad saves the refill.
+
+Supply all five process dimensions in whole micrometres. Oversize is the increase in
+drill diameter. Registration is the maximum lateral error. Point height is the axial
+distance from the full tool diameter to its tip. Depth starts at the outer copper surface
+of the entry face. For each through via, the minimum tip depth is the distance to the
+first contact centre minus the maximum stub, plus point height and depth tolerance.
+The tip at maximum depth must stop strictly before the near surface of the first foil
+with a contact or copper in the swept circle. That circle includes registration error.
+The command refuses missing stack data, unknown copper, custom pad stacks and empty
+depth intervals. It does not plan a second cut on a barrel with an existing backdrill.
+
+The review table `schedule.csv` lists one row per hit. Each Excellon file contains one
+face, one diameter and one common depth interval. Coordinates use the board origin,
+positive Y up, with no mirror on the bottom. The face and selected point depth are
+review comments. The operator must set them on the machine. To check a return, use
+the same board and process and a directory with only the returned drill files and
+the optional original table. The verifier regenerates the schedule. It accepts the
+emitted absolute metric format, either line ending and any hit order. A different
+face, depth, tool, mode, coordinate or hit count stops the check.
 
 ## Gerber and drill reader (item 167)
 
