@@ -4773,6 +4773,87 @@ a proposal uses derived data. Each export checks the grant, parent chain and cur
 Treat exports as snapshots. Check again before use. Withdrawal cannot erase copies outside
 the managed library.
 
+## Qualify a local model update (item 634)
+
+`tools/ai_model_qualify.py` selects one approved generation per private directory.
+Use one directory for all versions of the same task. Keep it outside project and pack directories.
+The gate runs no model code. The library owner supplies the grants, case identities and
+independent local checker. Never take them from a candidate. Example approvals stay separate.
+The router and plugins do not load weights or change the default CPU path.
+
+Keep the current grants in `grants.json`. Replace the file atomically when permissions change.
+Use lowercase SHA-256 digests of exact bytes for files. The following Python example shows
+the registry fields for an adapter. Each source key identifies the verified source record.
+
+```python
+from ai_model_qualify import Gate, circuit_identity
+
+gate = Gate(private_directory)
+identity = circuit_identity(project, family, refs)
+registry = {
+    "licenses": ["MIT"],
+    "sources": {source_sha: dict(identity=identity, license="MIT", allow=["train"])},
+    "artifacts": {adapter_sha: dict(kind="lora", license="MIT", route=False,
+                                    uses={source_sha: ["train"]}, parents=[])},
+}
+```
+
+List all approved prompt and retrieval sources, even unused ones. List all actual uses
+(`train`, `retrieve`, `prompt`) and parent artifact digests. A pack also needs `share`
+on every source in its ancestry. Each artifact and source needs an allowed license.
+Kinds are `model`, `index`, `retrieval`, `weights`, `policy`, `lora`, `qlora`, `dpo` and `pack`.
+Set `route` for any route advice. Weights, policies and derivatives of route advice require it.
+
+Map each question digest to `dict(identity=identity, split="sealed", unknown=False)`.
+Use `validation` for earlier tasks. Mark unknown cases with `unknown=True`.
+Each identity gives the project, family, revision digest, shape digest and `ancestors` list.
+For circuits, `circuit_identity` checks the design revision and groups copies by the item 588
+connection counts. For boards, supply a canonical geometry or near-duplicate group digest
+as `shape`. Use one family for revisions with different connections. Include the source
+identity digests of all synthetic ancestors. No synthetic case can enter a sealed set.
+The gate groups shared identities before counting families. It excludes the reserved boards
+by manifest metadata. The 8 demos and 21 KRT boards stay in development.
+
+```python
+report = gate.evaluate(file, adapter_sha, cases, checker, base=base_sha,
+                       retrieval=retrieval_sha, markers=private_markers)
+# Review the report. Only an explicit approval of this generation can activate it.
+if report["action"] == "qualified" and user_approved:
+    gate.promote(report["generation"], approved=True)
+active_bytes = gate.read()
+```
+
+The ledger commits the plan and retires the seal before `checker(plan, candidate_bytes,
+current_bytes)` runs. With no approved version, `current_bytes` is `None`. Use the unchanged
+control. The checker must verify the frozen base and retrieval inputs. Return the canonical
+JSON SHA-256 of the plan in `plan`, per-question observations in `cases` and replay data in
+`boards`. Use the exact arms in `plan["controls"]` and `candidate`. Check raw output for
+private markers. Require zero unsupported claims, verifier failures and new DRC violations.
+Require abstention on unknown cases. No case can lose a correct transfer, citation or
+connection against any control. Keep every earlier validation task.
+
+The primary measure is correct answers, or connections for route advice. Sum paired changes
+within each sealed family. Exclude ties from the one-sided sign test. With no losses, five
+independent wins against each control give a probability of 1/32 under the null hypothesis.
+Require at most 1/20 and a positive net gain. The limits are 512 cases, 512 MiB per artifact
+and 500 million steps per observation. Route advice also requires the fixed heuristic and CPU
+controls and a KiCad 10.0.9 replay on all 29 development boards. Compare the original session
+digests, proposals, expansion counts and verdicts at one and many threads. An interruption
+must give the CPU result. See `tests/python/test_ai_model_qualify.py` for the observation
+format and synthetic replay fixtures. These fixtures establish no real policy gain.
+
+Use `gate.read()` before each use. It checks the live grants, lineage and managed copies.
+Use `gate.fail(generation)` to report a safety failure. Use `gate.revoke(project)` to withdraw
+a project permanently. A failed check removes invalid copies and restores the last valid
+approved predecessor. A return value of `None` selects the original CPU flow. Rebuild from
+permitted sources in a fresh cycle. The gate never changes the source library.
+
+The append-only SQLite audit log holds linked digests and failure reasons. The writer flushes
+a temporary file and replaces `active_model_pointer.json` atomically. A locked read repairs
+an interrupted change from the committed log. Never load a file from the pointer alone.
+Run `python3 tools/ai_model_qualify.py DIRECTORY rollback` to restore the previous version.
+Append a generation number to select a specific valid approval. Use `history` to review decisions.
+
 ## Core ML comparison for local advice (item 589, in progress)
 
 `tools/local_circuit_coreml.py` is an optional test tool. Item 587 works without it.
