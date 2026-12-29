@@ -111,6 +111,7 @@ add_library(kr_core STATIC
   src/ai_first_run_qa.cpp
   src/ai_spatial_tools.cpp
   src/ai_engineering_workflows.cpp
+  src/ai_watch_review_pack.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1386,6 +1387,14 @@ if(KR_BUILD_TESTS)
   endif()
   set_property(SOURCE tests/test_ai_native_worker.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY
     COMPILE_DEFINITIONS "KR_NATIVE_WORKER=\"$<TARGET_FILE:hyperroute-ai-worker>\"")
+  target_sources(kr_tests PRIVATE tests/test_ai_watch_review_pack.cpp)
+  # Exercise the host signature callbacks with a real key when available.
+  find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+  if(OpenSSL_FOUND)
+    target_link_libraries(kr_tests PRIVATE OpenSSL::Crypto)
+    set_source_files_properties(tests/test_ai_watch_review_pack.cpp TARGET_DIRECTORY kr_tests
+      PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
