@@ -36,6 +36,10 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 #else
+#if defined(__APPLE__) && !defined(GL_SILENCE_DEPRECATION)
+// GLFW uses the macOS OpenGL framework for this backend. Keep other SDK deprecations visible.
+#define GL_SILENCE_DEPRECATION
+#endif
 #include <GLFW/glfw3.h>
 
 #include "backends/imgui_impl_glfw.h"

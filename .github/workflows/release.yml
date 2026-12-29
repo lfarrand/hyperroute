@@ -18,10 +18,12 @@ on:
     paths:
       - .github/workflows/release.yml
       - CMakeLists.txt
+      - src/gui_main.cpp
       - tools/gui_icon.py
       - tests/python/test_gui_options.py
       - tools/check_release_zip.py
       - tools/check_reproducible.py
+      - tests/python/test_reproducible_release.py
       - tools/check_version.py
       - tools/package_release.py
       - tools/build_pcm_package.py
@@ -139,6 +141,7 @@ jobs:
             fi
             cmake -S "${{ matrix.src_dir }}" -B "${{ matrix.build_dir }}" -G Ninja \
               -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON -DKR_BUILD_GUI="$gui" \
+              -DKR_WERROR="${{ runner.os == 'macOS' }}" \
               -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}"
           fi
           cmake --build "${{ matrix.build_dir }}" --parallel 4
