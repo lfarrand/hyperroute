@@ -341,6 +341,7 @@ add_library(kr_core STATIC
   src/wire_antenna_mom.cpp
   src/em3d_radiation.cpp
   src/em3d_field_slices.cpp
+  src/inductive_sensor_synth.cpp
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp
   src/em3d_verify.cpp
@@ -1289,6 +1290,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_assembly_view_3d.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_autofix_studio_bridge.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_tool_reasoning_loop.cpp)
+  target_sources(kr_tests PRIVATE tests/test_inductive_sensor_synth.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
