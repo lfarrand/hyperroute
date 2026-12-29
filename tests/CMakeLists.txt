@@ -42,6 +42,7 @@ add_executable(kr_tests
   test_select_similar.cpp
   test_circuit_advisor_bridge.cpp
   test_library_mech_audit.cpp
+  test_idx_exchange.cpp
   test_plug_cable_transit.cpp
   test_harness_cut_list.cpp
   test_multi_layout_project.cpp
@@ -364,6 +365,7 @@ if(MSVC)
   target_link_libraries(kr_tests PRIVATE dxgi)
   target_compile_options(kr_tests PRIVATE /bigobj)
   set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
+  set_source_files_properties(test_idx_exchange.cpp PROPERTIES COMPILE_OPTIONS /W4)
   if(KR_WERROR)
     target_compile_options(kr_tests PRIVATE /WX)
   endif()

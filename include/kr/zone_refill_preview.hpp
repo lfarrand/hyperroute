@@ -33,6 +33,9 @@ struct ZoneFillView {
     std::multiset<std::string> opens, violations;
 };
 
+// Check the exact input bytes, including boards with no copper zones to refill.
+ZoneFillView check_saved_board(const ZoneRefillInput& input, const ZoneRefillRunner& runner);
+
 enum class ZoneRefillStatus { Incomplete, Cancelled, Fault, Verified };
 
 class ZoneRefillResult {

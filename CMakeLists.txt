@@ -82,6 +82,8 @@ add_library(kr_core STATIC
   src/select_similar.cpp
   src/circuit_advisor_bridge.cpp
   src/library_mech_audit.cpp
+  src/idx_exchange.cpp
+  src/idx_review.cpp
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
   src/multi_layout_project.cpp

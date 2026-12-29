@@ -230,6 +230,14 @@ void compare(const ZoneFillView& before, const ZoneFillView& after, std::set<std
 
 }  // namespace
 
+ZoneFillView check_saved_board(const ZoneRefillInput& input, const ZoneRefillRunner& runner) {
+    const auto checked = runner(input, ZoneCheck::Saved, {});
+    require(checked.board == input.board, "The board changed during the DRC check.");
+    ZoneFillView view;
+    read_drc(checked.drc_json, view);
+    return view;
+}
+
 ZoneRefillRunner kicad_zone_runner(std::string executable) {
     return [program = std::move(executable)](ZoneRefillInput input, ZoneCheck mode, std::stop_token token) {
         Scratch scratch;
