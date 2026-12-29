@@ -112,6 +112,7 @@ add_library(kr_core STATIC
   src/ai_spatial_tools.cpp
   src/ai_engineering_workflows.cpp
   src/ai_watch_review_pack.cpp
+  src/ai_schematic_copilot.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp

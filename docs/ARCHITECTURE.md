@@ -7528,6 +7528,59 @@ and decisions.
 recomputes the ledger on a disposable copy and compares every byte. It
 cannot approve an edit. See `tests/test_ai_remediation_loop.cpp`.
 
+## Schematic coach and local BoardSpec translation (item 772)
+
+`include/kr/ai_schematic_copilot.hpp` and `src/ai_schematic_copilot.cpp` expose
+`audit_schematic` for a live editor snapshot. Supply the root file, exact extracted
+net names and known electrical limits in `SchematicIntent`. Local labels have a leading
+slash. Bind `contacts` to the host's sheet resolver, returning millimetre contact
+positions by reference and pin number for the supplied root text, including hidden
+pins. Resolve each trial independently. The coach extracts the project netlist
+from the editor files and checks the connections itself. Use the host's pin ratings, feedback reference and
+approved TVS value. The optional offline query callback selects complete reference,
+pin and net tuples. A single unknown or mismatched tuple discards the answer.
+The host renders the facts and audit reasons in schema-version-1 JSON.
+
+The open-drain check compares parallel resistance with (Vbus − VOL) / IOL and
+tr / (0.8473 Cbus), using rise times of 1000, 300 and 120 ns. The default sink
+limit is 3 mA. Supply pins each need a distinct nominal 100 nF ceramic within
+10 mm on the sheet by default. Check physical placement separately on the board.
+The divider check uses the named rail and Vref × (1 + Rtop / Rbottom), permits
+2% error and searches E24 or E96 values. It prefers retaining the lower leg.
+Connector protection, series paths and driver limits are checked on actual nets.
+
+A candidate is one `SchematicPatchProposal`. The coach applies a single gesture
+to a private editor, extracts connectivity again and checks the old pins, new
+terminals, values and sorted findings. A failed trial leaves the finding advisory.
+`apply_schematic_patch` regenerates the proposal before committing one undo step.
+Splitting a drive path, choosing an unrated clamp or designing a level translator
+requires engineering review. These local checks do not replace a full electrical
+rules check. See `tests/test_ai_schematic_copilot.cpp`.
+
+`tools/prompt_ai_translator.py` accepts a brief and ordered edits. For example,
+
+```sh
+python3 tools/prompt_ai_translator.py --prompt "40x30 mm 5 V board with three status LEDs" --edit "make it four layers"
+```
+
+`translate` returns a review envelope. Pass only its `spec` member to BoardSpec
+consumers after checking `verified`, `diagnostics` and the outstanding questions.
+`components` records the requested nominal values. Since BoardSpec has no standalone
+resistor block, explicit values also have a structured entry in `assumptions`.
+The translator compares these with an in-memory expansion of the installed templates.
+A mismatch, unsupported requirement or unresolved binding prevents verification.
+Verification covers translation fidelity only. Refusals and invalid edits raise
+`ValueError`. The CLI exits 2 for refusals or review and writes the envelope to
+standard output or `--out` only when translation produced a spec.
+
+The optional `--worker` or local `hyperroute-ai-worker` receives one UTF-8 JSON
+request on stdin containing `prompt`, `edits`, `spec` and a per-brief GBNF
+`grammar`. It returns one complete BoardSpec on stdout. An injected `transport`
+can take the same request as a dictionary. The grammar fixes protected fields,
+leaving the project slug, provisional scalar dimensions and provisional placements
+open. Independent validation rechecks the reply and reconstructs the assumptions.
+The provenance is `local_ai_gbnf` for an accepted reply and `deterministic_fallback`
+otherwise. See `tests/python/test_prompt_ai_translator.py`.
 ## Compile a board brief (item 642)
 
 `tools/prompt_spec.py` turns a short brief into a `kr_board_spec_v1` JSON document.
