@@ -114,6 +114,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `layer_impedance_preview` | `include/kr/layer_impedance_preview.hpp` and `src/layer_impedance_preview.cpp` check the impedance of rounded trace widths and existing copper against the stackup, reference fill and safety limits. One edit applies or restores the selected net and layer rules (item 475). |
 | `power_stage_pours` | Terminal-aware power-stage polygon bridges, priority-nested multilayer zone families, and post-refill neck verification (`include/kr/power_stage_pours.hpp`, `src/power_stage_pours.cpp`; plan item 192): infers or reads declarative `zone_families` (`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0), binds each bridge to required terminal pads with `connect_pads` mode (`yes`, `thermal`, or `thru_hole_only`) and load-via limits (`max_load_vias`), places IPC-2152 multi-via parallel output transfer clusters at the inductor pad and multilayer `GND` tie vias, measures exact surviving copper neck width between terminals after refill, and rolls back to the pre-pour board on failure. |
 | `pin_audit` | `src/pin_audit.hpp` and `src/pin_audit.cpp` resolve plan constraints to net-local pad indices. In `src/router_search.cpp`, each chain load targets the preceding pad. A star targets its hub. A tee targets the inside of the trunk. After rollback, the runner checks the final track and via graph. It measures each unique path using track widths, adjacent dielectric plies and copper-centre via spans. The runner takes the native stackup or the original router options. It uses the microstrip formula in `src/length_match.cpp` and the TEM stripline estimate, or reports one warning and uses the old FR4 rates and equal spacing. Both plan formats share the constraint reader and writer. A loop or missing path prevents a clean verdict. |
+| `antenna_intent` | `include/kr/antenna_intent.hpp` and `src/antenna_intent.cpp` define installed radiator requirements and an append-only evidence ledger (item 706). See [Installed antennas](#installed-antennas). |
 | `antenna_feed_audit` | `include/kr/antenna_feed_audit.hpp` and `src/antenna_feed_audit.cpp` check the layout and feed of an antenna (item 537). Call `audit_antenna_feed` with a local rule, a board edge, named ground nets and the pads in feed order. The rule uses the antenna pad as its origin. On the back, reflect X and reverse the layer order before rotation. Compare filled ground, forbidden copper and the mounting offset. Check straight outer traces above a continuous return with the board impedance model and an independent two-dimensional electrostatic calculation. The report gives both mesh results and their difference in ohms. It does not give antenna gain. |
 | `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports optional passive RC reduction (item 638), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
 | `spice_gpu` | Experimental Class D PEX transient analysis (item 405). `include/kr/spice_gpu.hpp` and `src/spice_gpu.cpp` prepare the sparse matrix and check each probe against CPU replay. `src/spice_gpu_internal.hpp` defines the solver interface. The optional backends in `experiments/native_gpu/` use `spice.cmake`, `spice_vulkan.cpp`, `spice.comp` and `spice_cudss.cpp`. |
@@ -357,6 +358,33 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Installed antennas
+
+`AntennaIntent` schema 1 describes a printed radiator or a discrete assembly and its board
+launch. Band edges are inclusive integer Hz. The document revision supplies the ground and
+keepout policy and model limits. Give the allowed volume in µm relative to the feed.
+`compile_antenna_prompt` selects a unique reviewed record by ID and refuses to waive RF
+review. Manual input and that selection go through the same `AntennaPreview`. It checks
+the footprint and the schematic and layout nets. Supported feed pin functions are `RF`,
+`FEED` and `ANT`. Returns use `GND`, `RETURN` or `SHIELD`. Apply needs explicit review.
+Apply and undo compare the current record with the preview to avoid overwriting another edit.
+
+Save the canonical JSON and ledger together in the hidden `HyperRoute.Antenna` property
+on a symbol or footprint. The caller supplies current SHA-256 digests of the physical board
+(including fills and excluding the property), stackup, populated feed, installed scene and
+any cable. Refresh those inputs after an edit or refill before checking evidence. Each
+result binds one band and one host to all shared inputs. A changed band or host affects
+only that band or host. A changed shared input invalidates all results. Reload retains
+old records and derives staleness again. The hash chain checks record integrity. The
+caller verifies artifact provenance and the reported bounds.
+
+Supply conservative whole-band observations including uncertainty. `certified` requires
+current measurements meeting every specified limit and polarization for every band and
+host. Conflicting measurements fail. Network measurements cover match only. Radiation
+needs chamber data. Analytical and full-wave results remain predictions. This check
+covers declared RF requirements only and confers no regulatory approval.
+`tests/test_antenna_intent.cpp` includes a KiCad refill test enabled by `KR_TEST_ZONE_REFILL`.
 
 ## Describe Your Board (item 646)
 
