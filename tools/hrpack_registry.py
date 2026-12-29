@@ -7,13 +7,14 @@ Keep the signing seed (32 bytes in hex) outside the payload and the release.
 Run the variable-time Python signer on an isolated, trusted machine. Distribute
 the public-key output independently. A trust file holds {"keys": [public hex,
 ...], "revoked_ids": [SHA-256 of raw public key, ...]}. Never trust a key
-supplied by the download. Use a private store with one writer per release feed.
+supplied by the download. Use a private store per release feed and one writer per mirror.
+Give changed archives new filenames. Publish one version per pack id.
 
   public-key --seed secret.hex > trust.json
-  pack --seed secret.hex --metadata meta.json --source payload --output release/micro.hrpack
+  pack --seed secret.hex --metadata meta.json --source payload --output release/micro-1.0.0.hrpack
   build-catalog --seed secret.hex --source release --catalog-seq 1 --published-date 2026-12-29
   mirror --trust trust.json --source release --dest usb
-  inspect --trust trust.json --source usb/micro.hrpack
+  inspect --trust trust.json --source usb/micro-1.0.0.hrpack
   verify --trust trust.json --source usb
   install --trust trust.json --source usb --pack-id micro --store models
 
@@ -36,6 +37,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import tempfile
 import urllib.parse
@@ -211,8 +213,14 @@ def component(name):
 
 
 def local(path):
-    require(not path.is_symlink() and not getattr(path, "is_junction", lambda: False)(),
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path
+    require(not stat.S_ISLNK(info.st_mode)
+            and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT,
             "symlink or junction refused")
+    require(stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode), "not a regular file or directory")
     return path
 
 
@@ -266,7 +274,9 @@ def header(manifest):
 
 def check_manifest(m, ring, denied=()):
     authenticate(m, ring, denied)
-    require(m["schema_version"] == 1, "unsupported manifest")
+    fields = {"schema_version", "key_id", "signature", "revoked_ids", "chunk_size", "chunks", "files"}
+    require(set(m) == META | fields and type(m["schema_version"]) is int and m["schema_version"] == 1,
+            "unsupported manifest")
     check_meta({k: m[k] for k in META})
     require(m["key_id"] not in revoked(m["revoked_ids"]), "revoked signing key")
     size = check_files(m["files"])
@@ -315,17 +325,29 @@ def payload(root, files, step):
         yield bytes(buf)
 
 
-def pack(root, output, meta, seed, step, denied):
+def inventory(root):
+    # Walk explicitly so a read error cannot silently omit a payload subtree.
+    pending = [root]
+    files = []
+    while pending:
+        for path in pending.pop().iterdir():
+            if local(path).is_dir():
+                pending.append(path)
+            else:
+                info = path.stat()
+                require(info.st_nlink == 1, "hard-linked payload refused")
+                files.append(dict(path=path.relative_to(root).as_posix(), size=info.st_size))
+    return sorted(files, key=lambda f: f["path"])
+
+
+def pack(root, output, meta, seed, step, denied, experimental=False):
     check_meta(meta)
+    policy(meta, experimental)
     require(type(step) is int and 0 < step <= CHUNK_LIMIT, "invalid chunk size")
     require(digest(public_key(seed)) not in revoked(denied), "revoked signing key")
     require(local(root).is_dir() and root.resolve() not in output.resolve().parents,
             "keep the output outside the payload")
-    files = []
-    for path in sorted(root.rglob("*"), key=lambda p: p.relative_to(root).as_posix()):
-        if not local(path).is_dir():
-            require(path.is_file(), "not a regular file")
-            files.append(dict(path=path.relative_to(root).as_posix(), size=path.stat().st_size))
+    files = inventory(root)
     size = check_files(files)
     require((size + step - 1) // step <= MANIFEST_LIMIT // 67, "increase chunk size")
     hashes = [digest(b) for b in payload(root, files, step)]
@@ -377,7 +399,8 @@ def manifest(entry):
 
 def check_catalog(raw, ring):
     catalog = json.loads(raw)
-    require(raw == canonical(catalog) and catalog["schema_version"] == 1, "invalid catalog encoding")
+    require(raw == canonical(catalog) and type(catalog["schema_version"]) is int
+            and catalog["schema_version"] == 1, "invalid catalog encoding")
     denied = revoked(catalog["revoked_ids"])
     authenticate(catalog, ring, denied)
     seq = catalog["catalog_seq"]
@@ -404,7 +427,8 @@ def check_catalog(raw, ring):
 
 def build_catalog(root, seq, date, seed, ring, denied, removed, experimental):
     entries = []
-    for path in sorted(local(root).glob("*.hrpack")):
+    paths = (p for p in local(root).iterdir() if p.name.endswith(".hrpack"))
+    for path in sorted(paths, key=lambda p: p.name):
         entry = inspect_pack(path, ring, denied)
         policy(entry, experimental)
         entries.append(entry)
@@ -423,7 +447,8 @@ def select(catalog, pack_id, filename, experimental):
     require(pack_id not in removed, "revoked pack")
     entries = [e for e in catalog["packs"] if (not pack_id or e["pack_id"] == pack_id)
                and (not filename or e["filename"] == filename)]
-    require(entries, "pack not in catalog")
+    require(entries or (pack_id is None and filename is None and
+                        (removed or catalog["revoked_ids"])), "pack not in catalog")
     for entry in entries:
         require(entry["pack_id"] not in removed, "revoked pack")
         policy(entry, experimental)
@@ -461,6 +486,8 @@ def download(url, entry, part, checkpoint):
     local(part)
     local(checkpoint)
     count = 0
+    if part.exists():
+        require(part.stat().st_nlink == 1, "hard-linked partial download refused")
     if part.exists() and checkpoint.exists():
         info = read_json(checkpoint)
         if info["sha256"] == entry["sha256"]:
@@ -505,14 +532,9 @@ def transfer(source, entry, ring, target, cache):
         checkpoint.unlink(missing_ok=True)
 
 
-def advance(old, catalog):
-    seq = catalog["catalog_seq"]
-    sha = digest(canonical(catalog))
-    if old:
-        require(seq > old["catalog_seq"] or
-                (seq == old["catalog_seq"] and sha == old["catalog_sha256"]),
-                "catalog rollback or conflicting sequence")
-    return dict(catalog_seq=seq, catalog_sha256=sha, active=old.get("active", {}))
+def check_sequence(seq, sha, old_seq, old_sha):
+    require(seq > old_seq or (seq == old_seq and sha == old_sha),
+            "catalog rollback or conflicting sequence")
 
 
 def mirror(source, dest, catalog, ring, experimental):
@@ -520,8 +542,10 @@ def mirror(source, dest, catalog, ring, experimental):
     index = local(dest / "catalog.json")
     previous = {}
     if index.exists():
-        old = check_catalog(index.read_bytes(), ring)
-        advance(advance({}, old), catalog)
+        with index.open("rb") as stream:
+            old = check_catalog(bounded(stream, CATALOG_LIMIT), ring)
+        check_sequence(catalog["catalog_seq"], digest(canonical(catalog)),
+                       old["catalog_seq"], digest(canonical(old)))
         previous = {e["filename"].lower(): e["sha256"] for e in old["packs"]}
     entries = select(catalog, None, None, experimental)
     # Reused release filenames must stay immutable until the new index is live.
@@ -539,14 +563,35 @@ def mirror(source, dest, catalog, ring, experimental):
     return catalog
 
 
-def install(source, store, catalog, ring, pack_id, filename, experimental):
+@contextlib.contextmanager
+def writer(store):
+    # An OS lock is released on exit, including a process killed mid-download.
+    # Keep the inode so a second opener cannot lock a different file.
     local(store).mkdir(parents=True, exist_ok=True)
+    with local(store / ".writer").open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def install(source, store, catalog, ring, pack_id, filename, experimental):
     state = local(store / "state.json")
-    current = advance(read_json(state) if state.exists() else {}, catalog)
+    seq, sha = catalog["catalog_seq"], digest(canonical(catalog))
+    current = dict(active={})
+    if state.exists():
+        current = read_json(state)
+        check_sequence(seq, sha, current["catalog_seq"], current["catalog_sha256"])
+    current.update(catalog_seq=seq, catalog_sha256=sha)
     # Remember even a revocation-only catalog or a failed download. Keep the
     # previous active pointer until the complete archive is in place.
     save(state, canonical(current))
     entries = select(catalog, pack_id, filename, experimental)
+    require(entries, "no available packs")
     require(len(entries) == 1, "select one pack with --pack-id")
     entry = entries[0]
     name, release = entry["pack_id"], entry["version"]
@@ -559,6 +604,8 @@ def install(source, store, catalog, ring, pack_id, filename, experimental):
     parent.mkdir(parents=True, exist_ok=True)
     final = local(parent / release)
     if final.exists():
+        if isinstance(source, Path):
+            matches(source / entry["filename"], entry, ring)
         matches(final / "pack.hrpack", entry, ring)
     else:
         with tempfile.TemporaryDirectory(dir=parent) as staging:
@@ -579,10 +626,8 @@ def run(args):
         if op == "pack":
             require(args.source.resolve() not in args.seed.resolve().parents,
                     "keep the signing seed outside the payload")
-            meta = read_json(args.metadata)
-            check_meta(meta)
-            policy(meta, args.allow_experimental)
-            return pack(args.source, args.output, meta, seed, args.chunk_size, args.revoke_key)
+            return pack(args.source, args.output, read_json(args.metadata), seed, args.chunk_size,
+                        args.revoke_key, args.allow_experimental)
         ring = keyring(read_json(args.trust) if args.trust else trust)
         return build_catalog(args.source, args.catalog_seq, args.published_date, seed, ring,
                              args.revoke_key, args.revoke_pack, args.allow_experimental)
@@ -615,7 +660,8 @@ def run(args):
     if op == "mirror":
         return mirror(source, args.dest, catalog, ring, experimental)
     if op == "install":
-        return install(source, args.store, catalog, ring, args.pack_id, filename, experimental)
+        with writer(args.store):
+            return install(source, args.store, catalog, ring, args.pack_id, filename, experimental)
     entries = select(catalog, args.pack_id, filename, experimental)
     for entry in entries:
         matches(source / entry["filename"], entry, ring)
