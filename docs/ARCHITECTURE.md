@@ -2633,7 +2633,9 @@ conflict fields, including zeros. `tools/bench_repeat.py` (invoked by `tools/ben
 plan item 283) verifies the recorded KiCad version, input SHA-256 hashes, canonical `.dsn` hash,
 byte-for-byte `.ses` session hash, and per-net results from a clean checkout. Route identity excludes memory, scheduling and time.
 
-With `--profile-nets`, the C++ result also holds `PhaseProfile::waves` for negotiation (item 206).
+With `--profile-nets`, the C++ result also holds `PhaseProfile::waves` for negotiation (item 206),
+and `src/cli.cpp` appends `wave_columns` and `waves` to each negotiation phase in the JSON report
+(`tools/bench_history.py` preserves them when present).
 Each row is one dispatch to the pool. The free first pass can dispatch several batches together.
 Each worker writes its net's slot in the original wave order. The slot gives the board net index,
 searches and expansions, including coarse corridor work. A slot that did not start has index -1.

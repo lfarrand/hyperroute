@@ -2588,6 +2588,21 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         } else {
             o << "null";
         }
+        if (!p.waves.empty()) {
+            // Item 206: one array per negotiation pool dispatch (RouterOptions::profile_nets).
+            o << ", \"wave_columns\": [\"net\", \"searches\", \"expansions\", \"solo_searches\", \"solo_expansions\"]"
+                 ", \"waves\": [";
+            for (std::size_t w = 0; w < p.waves.size(); ++w) {
+                o << (w ? ", [" : "[");
+                for (std::size_t k = 0; k < p.waves[w].size(); ++k) {
+                    const auto& t = p.waves[w][k];
+                    o << (k ? ", " : "") << "[" << t.net << ", " << t.searches << ", " << t.expansions
+                      << ", " << t.solo_searches << ", " << t.solo_expansions << "]";
+                }
+                o << "]";
+            }
+            o << "]";
+        }
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");

@@ -4236,6 +4236,17 @@ class History(unittest.TestCase):
         # schema 1 rows (no profile, no stages) condense as before
         self.assertNotIn("phases", bh.condense(bench_row("a", 1, 1, 0.1)))
         self.assertNotIn("stages", bh.condense(bench_row("a", 1, 1, 0.1)))
+        # Item 206: wave_columns and waves are preserved when present and omitted when absent.
+        self.assertNotIn("wave_columns", c["phases"][1])
+        self.assertNotIn("waves", c["phases"][1])
+        wave_cols = ["net", "searches", "expansions", "solo_searches", "solo_expansions"]
+        waves = [[[0, 2, 120, 0, 0], [1, 1, 80, 1, 40]]]
+        with_waves = bh.condense(bench_row("video", 5, 9, 3.0, router={
+            "seconds": 2.6, "expansions": 800,
+            "phases": [dict(phases[1], wave_columns=wave_cols, waves=waves)],
+        }))
+        self.assertEqual(with_waves["phases"][0]["wave_columns"], wave_cols)
+        self.assertEqual(with_waves["phases"][0]["waves"], waves)
 
     def test_phase_groups(self):
         g = bh.phase_groups([{"phase": "setup", "seconds": 1.0}, {"phase": "static build", "seconds": 2.0},
