@@ -65,7 +65,10 @@ std::optional<Proposal> freeze(const Board& board, const Groups& groups, const R
         if (model) {
             const auto& row = model->rows[i];
             priority[row.net] = row.priority;
-            proposal.prices.rows[row.net].assign(row.via_multipliers.begin(), row.via_multipliers.end());
+            auto& dst = proposal.prices.rows[row.net];
+            dst.clear();
+            dst.reserve(row.via_multipliers.size());
+            for (double mult : row.via_multipliers) dst.push_back(static_cast<float>(mult));
         } else {
             priority[i] = static_cast<double>(board.nets[i].pads.size());
             proposal.prices.rows[i].assign(board.layers.size(), 4.0f);
