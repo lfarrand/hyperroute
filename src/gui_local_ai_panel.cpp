@@ -1354,7 +1354,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     bool* show = s.setup ? &s.setup : &s.drawer;
     ImGui::Begin(s.setup ? "Local AI setup & pack manager" : "Local copilot", show,
                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
-                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar);
+                 ImGuiWindowFlags_NoMove | (s.setup ? ImGuiWindowFlags_HorizontalScrollbar : 0));
     ImGui::SetWindowFontScale(1);
     if (ImGui::GetFontSize() < 12) ImGui::SetWindowFontScale(12 / ImGui::GetFontSize());
     if (!*show) s.stop();
