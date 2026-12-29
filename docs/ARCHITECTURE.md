@@ -44,6 +44,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `via_transition_synth` | `ViaTransitionSynthesizer` (`include/kr/via_transition_synth.hpp`, `src/via_transition_synth.cpp`, item 661) screens differential launches and exports a six-layer verification fixture. See [Differential via transitions](#differential-via-transitions). |
 | `backdrill`, `backdrill_main` | The separate `kr_backdrill` command controls unused inner rings and prepares and checks drill files (item 609). See [Inner rings and controlled-depth drills](#inner-rings-and-controlled-depth-drills). |
 | `via_span_congestion` | Item 549. `include/kr/via_span_congestion.hpp` and `src/via_span_congestion.cpp` compare destination history, mean barrel history and an extra occupancy cost over the copper span. Only the standalone experiment uses these prices. |
+| `hdi_lamination.cpp`, `hdi_lamination.hpp` | Item 662. `audit_pcb_hdi` checks a native board against a sequential press, drill and fill graph. The fabricator supplies the ply and plating data and the limits for the selected IPC-2226A or IPC-6012E/F revision and class. A geometry pass alone never qualifies a build. See [HDI coupon evidence](#hdi-coupon-evidence). |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `via_protection` | Item 267. IPC-4761 via protection (`include/kr/via_protection.hpp`, `src/via_protection.cpp`): the three states of each KiCad 10 field, the board default and the type (none, I to VII, or other). `KiCadPcb::write_with_edits()` carries the stored fields to a new via at the same net, place and layers. `lost_via_protection()` and `uncarried_via_protection()` name each loss. `Board::forbid_via_in_pad` makes the router and the verifier refuse a new via on any pad. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
@@ -6520,3 +6521,30 @@ The records describe the build. They have no independent signature.
 - Windows (MSVC): `/experimental:deterministic`, `/pathmap:` for the build and source directories, `/Brepro` on `kr_core` and release executables, `/NOCOFFGRPINFO`, and `/PDBALTPATH:`.
 
 `tools/package_release.py` builds the CLI and KiCad plugin zip archives with sorted POSIX entry paths, fixed Unix modes, empty extra fields, fixed deflate compression level, and UTC timestamps from `SOURCE_DATE_EPOCH`. `tools/check_reproducible.py` compares two binaries or artifact folders bit for bit and reports the first differing ELF, PE, Mach-O, or ZIP location. `.github/workflows/release.yml` builds every platform twice on independent runners with different source and build paths and fails in `verify` before publishing if any archive differs.
+
+### HDI coupon evidence
+
+`HdiLaminationGraph` starts with a core press. Each sequential press adds a mirrored
+pair of copper layers. A laser drill crosses one new gap, including all its plies.
+An any-layer build also laser drills the two-layer centre. A mechanical drill must
+span the faces exposed together at one step. A buried pair can appear as
+`blind` in a native file. Controlled-depth mechanical blind drilling is outside
+this model.
+
+Use `HdiProfile` for the fabricator's revision-specific limits. The class presets
+screen at 0.85 (Class 2) and 0.75 (Class 3) unless overridden. Depth is the
+dielectric thickness. Select drilled or finished diameter for the aspect ratio.
+Rings use the drilled diameter. Supply the endpoint lands for custom padstacks,
+the glass and resin data for each ply and the process measurements in
+`HdiProcess`. The limits are screening choices, not universal IPC requirements.
+A direct stack beyond the selected depth or a laser via on a buried drill
+needs coupon evidence. A coupon cannot waive a geometry or process failure.
+
+Copy the audit binding into `HdiCouponLedger`. It identifies the stackup, via
+geometry in file order, process data and fabricator profile by SHA-256. Sign
+`signing_payload()` externally and store the signature with `json()`. Reload with
+`from_json()` and supply an explicit UTC day and a trusted verifier. Signoff needs
+a passing microsection, reflow and at least one IST, HATS or OM-D report meeting
+the selected cycle counts. Any failure or expiry blocks the set. Missing evidence,
+an unverified signature or a changed binding leaves the board unqualified.
+This offline check does not certify IPC compliance.
