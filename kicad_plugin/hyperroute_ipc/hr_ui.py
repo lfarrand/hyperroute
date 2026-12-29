@@ -351,6 +351,36 @@ def _draw_corridor_scene(wx, dc, preview, width, height):
             dc.DrawCircle(x, y, 3)
 
 
+def _draw_connection(wx, canvas, selection):
+    """Candidate tracks and grid cells may have no corresponding KiCad item."""
+    dc = wx.PaintDC(canvas)
+    dc.SetBackground(wx.Brush(wx.Colour(22, 24, 29)))
+    dc.Clear()
+    dc.SetTextForeground(wx.Colour(235, 238, 243))
+    if not selection or not selection.viewport:
+        dc.DrawText("Select an open connection." if not selection else "No location reported.", 8, 6)
+        return
+    dc.DrawText("Pads in blue, blockers in red, diagnostic point in amber", 8, 6)
+    width, height = canvas.GetClientSize()
+    x0, y0, x1, y1 = selection.viewport
+    scale = min(max(1, width - 40) / max(1, x1 - x0), max(1, height - 72) / max(1, y1 - y0))
+
+    def pixel(point):
+        x, y = point
+        return (round(width / 2 + (x - (x0 + x1) / 2) * scale),
+                round(height / 2 + 16 + (y - (y0 + y1) / 2) * scale))
+
+    dc.SetBrush(wx.TRANSPARENT_BRUSH)
+    for mark in selection.marks:
+        colour = {"pad": (56, 189, 248), "diagnostic": (255, 185, 42)}.get(mark.kind, (255, 80, 85))
+        dc.SetPen(wx.Pen(wx.Colour(*colour), 3))
+        start = pixel(mark.points[0])
+        if len(mark.points) == 2:
+            dc.DrawLine(*start, *pixel(mark.points[1]))
+        else:
+            dc.DrawCircle(*start, 9 if mark.kind == "pad" else 5)
+
+
 class WxUi:
     supports_preview = True
 
@@ -370,13 +400,27 @@ class WxUi:
     def table(self, title, columns, rows, on_select):
         """A list of rows; selecting one calls on_select(row index). Returns when closed."""
         wx = self.wx
-        dialog = wx.Dialog(None, title=title, size=(900, 420),
+        dialog = wx.Dialog(None, title=title, size=(980, 540),
                            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.STAY_ON_TOP)
         listing = wx.ListCtrl(dialog, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         _fill_list(wx, listing, columns, rows)
-        listing.Bind(wx.EVT_LIST_ITEM_SELECTED, lambda event: on_select(event.GetIndex()))
+        canvas = wx.Panel(dialog)
+        details = wx.TextCtrl(dialog, style=wx.TE_MULTILINE | wx.TE_READONLY)
+        selection = None
+
+        def select(event):
+            nonlocal selection
+            index = event.GetIndex()
+            selection = on_select(index)
+            details.SetValue(" | ".join(rows[index]))
+            canvas.Refresh()
+
+        listing.Bind(wx.EVT_LIST_ITEM_SELECTED, select)
+        canvas.Bind(wx.EVT_PAINT, lambda event: _draw_connection(wx, canvas, selection))
         sizer = wx.BoxSizer(wx.VERTICAL)
         sizer.Add(listing, 1, wx.EXPAND | wx.ALL, 8)
+        sizer.Add(details, 0, wx.EXPAND | wx.ALL, 8)
+        sizer.Add(canvas, 1, wx.EXPAND | wx.ALL, 8)
         sizer.Add(dialog.CreateButtonSizer(wx.CLOSE), 0, wx.EXPAND | wx.ALL, 8)
         dialog.SetSizer(sizer)
         dialog.Bind(wx.EVT_BUTTON, lambda event: dialog.EndModal(wx.ID_CLOSE), id=wx.ID_CLOSE)

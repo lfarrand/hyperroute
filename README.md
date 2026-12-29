@@ -236,7 +236,7 @@ The first launch installs Python dependencies. In the PCB editor, use
 | Route unrouted | Start with a partly wired board and fill the remaining gaps. |
 | Route selected nets | Select a pad, track, via or zone to restrict routing to its net. |
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
-| Explain unrouted | Choose a row to select the pad and inspect its blockers without adding copper. |
+| Explain unrouted | See the pads, cause, blockers and proof scope for each open connection. Choose a row to zoom to it without editing the board. |
 | Routing settings | Edit a plan, compare two routes or inspect a differential pair. |
 
 The IPC plugin can export a DSN without `pcbnew`. Set `KR_NO_SWIG=1` to select the native reader.

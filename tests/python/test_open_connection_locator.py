@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -205,6 +206,114 @@ class TestLocator(unittest.TestCase):
         for index in (-1, 0):
             with self.assertRaises(IndexError):
                 locator.Locator(empty).select(index)
+
+
+class TestEditorLocator(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "two_opens.kicad_pcb"
+        board = BOARD
+        for token, uid in [('pad "1" smd rect', "a1"), ('pad "2" smd rect', "b2"),
+                           ('pad "3" thru_hole circle', "a3"), ('pad "4" smd rect', "b4"),
+                           ("zone", "wall-id"), ("segment", "track-id")]:
+            board = board.replace("(" + token + " ", f'({token} (uuid "{uid}") ')
+        self.path.write_text(board, encoding="utf-8")
+        self.live = mock.Mock(spec=["focus_connection"])
+
+    def test_checkout_import_and_non_copper_pad(self):
+        sys.path.insert(0, str(ROOT))
+        self.addCleanup(sys.path.remove, str(ROOT))
+        from kicad_plugin import open_connection_locator as checkout
+
+        board = self.path.read_text().replace('(pad "1"', '''
+            (pad "5" smd rect (at 8 2) (size 1 1) (layers "F.Mask") (net "A"))
+            (pad "1"''')
+        self.path.write_text(board)
+        view = checkout.EditorLocator(report(), self.path)
+        self.assertEqual(view.table_rows()[0][2], "J1-3")
+
+    def test_table_clicks_move_view_and_mark_only_existing_items(self):
+        original = self.path.read_bytes()
+        view = locator.EditorLocator(report(), self.path)
+        a, b = view.table_rows()
+        self.assertEqual(a[:6], ("A", "U1-1", "J1-3", "static", "bare_board", "keepout wall"))
+        self.assertEqual(b[:6], ("B", "U1-2", "J1-4", "blocked by other nets", "window",
+                                 "track B/CLK F.Cu, CLK (5; 2 of its own)"))
+        self.assertIn("7 candidates in this window", b[-1])
+        self.assertNotIn("board", " ".join(b))
+        first = view.focus(0, self.live)
+        self.assertEqual(first.marks[-1], locator.Mark("keepout", ((9, 15),), (), "wall"))
+        second = view.focus(1, self.live)
+        self.assertEqual(second.marks[-1], locator.Mark("track", ((20, 12), (21, 18)), ("F.Cu",), "B/CLK"))
+        self.assertEqual(self.live.mock_calls, [
+            mock.call.focus_connection(("a1", "a3", "wall-id"), dict(
+                center_mm=dict(x_mm=18, y_mm=10),
+                zoom_bbox_mm=dict(x_min_mm=3, y_min_mm=4, x_max_mm=33, y_max_mm=16))),
+            mock.call.focus_connection(("b2", "b4", "track-id"), dict(
+                center_mm=dict(x_mm=24, y_mm=15),
+                zoom_bbox_mm=dict(x_min_mm=15, y_min_mm=10, x_max_mm=33, y_max_mm=20)))])
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_candidate_only_overlay_and_real_via_pad_and_rule(self):
+        self.path.write_text(self.path.read_text()[:-2] + """
+            (via (at 27 14) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu") (net "CLK") (uuid "via-id"))
+        )""")
+        data = report()
+        window, bare = (d["explain"][0]["scoped_core"] for d in data["unrouted_details"])
+        window["contended"][0]["layer_name"] = "B.Cu"  # same coordinates, different layer
+        window["contended"].append(dict(kind="via", nets=["CLK"], x_um=27000, y_um=-14000))
+        bare["bare_board_obstacles"].extend([
+            {"class": "other_part_pad", "id": "J1-4", "ref": "J1", "x_um": 32000, "y_um": -15000},
+            {"class": "via_rule", "id": "vias_forbidden"}])
+        view = locator.EditorLocator(data, self.path)
+        self.assertIn("via_rule vias_forbidden", view.table_rows()[0][5])
+        view.focus(0, self.live)
+        self.assertEqual(self.live.focus_connection.call_args.args[0], ("a1", "a3", "wall-id", "b4"))
+        selection = view.focus(1, self.live)
+        self.assertEqual([m.kind for m in selection.marks], ["pad", "pad", "track", "via"])
+        self.assertEqual(self.live.focus_connection.call_args.args[0], ("b2", "b4", "via-id"))
+
+    def test_tree_pad_excludes_off_board_and_open_pads(self):
+        board = self.path.read_text().replace('(pad "1"', '''
+            (pad "5" smd rect (at 8 2) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "1"''')
+        self.path.write_text(board)
+        data = report()
+        view = locator.EditorLocator(data, self.path)
+        self.assertEqual(view.table_rows()[0][2], "J1-3 (tree)")
+        data["off_board_pads"] = [{"net": "A", "pad": "J1-3"}]
+        self.assertEqual(locator.EditorLocator(data, self.path).table_rows()[0][2], "U1-5")
+        data = {"unrouted_details": [dict(net="A", missing=2, reasons=["limit"])]}
+        view = locator.EditorLocator(data, self.path)
+        self.assertEqual(len(view.rows), 2)
+        self.assertEqual(view.focus(0, self.live), locator.Selection(None, ()))
+        self.live.focus_connection.assert_called_once_with((), None)  # clear any previous marks
+
+    def test_repeated_cells_share_a_label_and_keep_both_marks(self):
+        data = report()
+        entry = data["unrouted_details"][0]["explain"][0]
+        entry["cause_code"] = "conflict"
+        entry["scoped_core"]["contended"] = [
+            dict(kind="cell", nets=["B", "CLK"], layer_name="F.Cu", x_um=x, y_um=-12000)
+            for x in (21000, 22000)]
+        view = locator.EditorLocator(data, self.path)
+        self.assertEqual(view.table_rows()[1][3:6], ("conflict", "window", "cell B/CLK F.Cu (x2), CLK (5; 2 of its own)"))
+        selection = view.focus(1, self.live)
+        self.assertEqual([m.kind for m in selection.marks], ["pad", "pad", "cell", "cell", "diagnostic"])
+
+    def test_draws_candidates_without_a_display(self):
+        from hyperroute_ipc import hr_ui
+        wx, canvas = mock.Mock(), mock.Mock()
+        canvas.GetClientSize.return_value = (400, 240)
+        view = locator.EditorLocator(report(), self.path)
+        hr_ui._draw_connection(wx, canvas, None)
+        hr_ui._draw_connection(wx, canvas, view.select(1))
+        dc = wx.PaintDC.return_value
+        self.assertEqual(dc.DrawCircle.call_count, 2)
+        self.assertEqual(dc.DrawLine.call_count, 1)
+        self.assertEqual(dc.DrawLine.call_args.args, (116, 73, 137, 199))
+        self.assertIn(mock.call(255, 80, 85), wx.Colour.call_args_list)
 
 
 if __name__ == "__main__":

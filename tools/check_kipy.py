@@ -44,6 +44,7 @@ def requirements():
     """Calls use the number of positional arguments at the call site, excluding self."""
     yield Requirement(ALL, "kipy", "KiCad", "call", keywords=("timeout_ms",))
     yield Requirement(ALL, "kipy", "KiCad.get_board", "method")
+    yield Requirement(("explain-unrouted",), "kipy", "KiCad.run_action", "method", 1)
     yield Requirement(ALL, "kipy", "KiCad.get_kicad_binary_path", "method", 1)
     yield Requirement(ALL, "kipy.client", "KiCadClient.send", "method", 2)
     yield Requirement(ALL, "kipy.project", "Project.path", "read")
@@ -61,7 +62,7 @@ def requirements():
     yield Requirement(ROUTE, BOARD, "Board.set_active_layer", "method", 1, optional=True)
     for name, count in (("zoom_to_box", 4), ("set_viewport", 1), ("pan_to", 2)):
         for module, host in ((BOARD, "Board"), ("kipy", "KiCad")):
-            yield Requirement(ROUTE, module, host + "." + name, "method", count, optional=True)
+            yield Requirement(ALL, module, host + "." + name, "method", count, optional=True)
     yield Requirement(ALL, "kipy.util.board_layer", "is_copper_layer", "call", 1)
     yield Requirement(ROUTE, "kipy.util.board_layer", "canonical_name", "call", 1)
 

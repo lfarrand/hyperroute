@@ -606,7 +606,7 @@ report = {"connections": 2, "connections_routed": 2 - (code == 2), "nets_complet
                                               "blockers": [{"net": "A", "cells": 4, "reverse_cells": 1},
                                                            {"net": "C", "cells": 0, "reverse_cells": 0}]}]},
                                 {"net": "D", "missing": 1, "reasons": ["time limit reached"]}]
-                               if "--explain-unrouted" in a else [])}
+                               if "--explain-unrouted" in a and not os.environ.get("FAKE_COMPLETE") else [])}
 with open(opt["--report"], "w") as f:
     json.dump(report, f)
 sys.exit(2 if notes else code)
@@ -850,11 +850,12 @@ class Helpers(unittest.TestCase):
                 {"pad": "U1-2", "kind": "blocked by other nets", "stage": "negotiation", "x_mm": 1.5, "y_mm": -2.5,
                  "blockers": [{"net": "A", "cells": 4, "reverse_cells": 1}, {"net": "C", "cells": 0}]}]},
             {"net": "D", "missing": 2, "reasons": ["time limit reached", "x"]}]}
-        rows, pads = hr_core.explain_rows(report)
-        self.assertEqual(rows, [("B", "U1-2", "blocked by other nets", "A (4; 1 of its own), C (0)", "1.500, 2.500", "negotiation"),
-                                ("D", "", "", "", "", "time limit reached; x")])
-        self.assertEqual(pads, ["U1-2", ""])
-        self.assertEqual(hr_core.explain_rows({}), ([], []))
+        locator = hr_core.connections
+        rows = [locator.table_row(row) for row in locator.parse_report(report)]
+        self.assertEqual(rows[0], ("B", "U1-2", "?", "blocked by other nets", "unknown",
+                                   "A (4; 1 of its own), C (0)", "1.500, 2.500", "negotiation", "Proof scope unknown"))
+        self.assertEqual(rows[1:], [("D", "?", "?", "unknown", "unknown", "", "",
+                                     "time limit reached; x", "Proof scope unknown")] * 2)
 
     def test_result_text(self):
         report = {"connections": 2, "connections_routed": 2, "nets_complete": 1, "nets_to_route": 1, "seconds": 1}
@@ -952,7 +953,11 @@ class FakeLive:
 
     def save_copy(self, path):
         self.calls.append(("save_copy", os.path.basename(path)))
-        open(path, "w").close()
+        with open(path, "w") as f:
+            f.write('(kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) '
+                    '(footprint "U" (layer "F.Cu") (at 1 2) '
+                    '(property "Reference" "U1") (pad "2" smd rect (at 0 0) (size 1 1) '
+                    '(layers "F.Cu") (net "B") (uuid "p2"))))')
 
     def kicad_binary(self, name):
         return None
@@ -970,9 +975,8 @@ class FakeLive:
         self.calls.append(("apply", len(create), len(remove), message))
         return len(create), len(remove)
 
-    def select_pad(self, name):
-        self.calls.append(("select_pad", name))
-        return True
+    def focus_connection(self, ids, target):
+        self.calls.append(("focus", ids, target))
 
 
 class Flow(unittest.TestCase):
@@ -1105,12 +1109,13 @@ class Flow(unittest.TestCase):
         self.assertEqual(table[3][0][:2], ("B", "U1-2"))
         self.assertEqual(len(table[3]), 2)
         self.assertEqual([c for c in live.calls if c[0] in ("plan", "apply")], [])
-        self.assertEqual(live.calls[-1], ("select_pad", "U1-2"))
+        self.assertEqual(live.calls[-1][:2], ("focus", ("p2",)))
+        self.assertEqual(live.calls[-1][2]["center_mm"], {"x_mm": 1.25, "y_mm": 2.25})
         self.assertEqual(ui.events[-2], ("closed",))
 
     def test_explain_with_nothing_unrouted(self):
         ui = FakeUi()
-        with mock.patch.object(hr_core, "explain_rows", return_value=([], [])):
+        with mock.patch.dict(os.environ, {"FAKE_COMPLETE": "1"}):
             self.run_action("explain_unrouted", FakeLive(), ui)
         self.assertIn("Nothing would be left unrouted.", ui.of("info")[0][1])
         self.assertEqual(ui.of("table"), [])
@@ -1472,9 +1477,14 @@ class Ui(unittest.TestCase):
 
     def test_wx_table_reports_the_chosen_row(self):
         wx = FakeWx()
+        wx.Panel, wx.TextCtrl = mock.Mock(), mock.Mock()
+        wx.EVT_PAINT, wx.TE_MULTILINE, wx.TE_READONLY = "paint", 1, 2
         chosen = []
         hr_ui.WxUi(wx).table("Unrouted", ("Net", "Pad"), [("A", "U1-1"), ("B", "U1-2")], chosen.append)
         self.assertEqual(chosen, [1])
+        wx.TextCtrl.return_value.SetValue.assert_called_once_with("B | U1-2")
+        wx.Panel.return_value.Refresh.assert_called_once()
+        self.assertEqual(wx.Panel.return_value.Bind.call_args.args[0], wx.EVT_PAINT)
         self.assertEqual([e for e in wx.log if e[0] in ("dialog", "end")], [("dialog", "Unrouted"), ("end", 99)])
 
     def test_import_wx(self):
@@ -1923,6 +1933,20 @@ class Adapter(unittest.TestCase):
         add = self.sent[-1]
         self.assertIsInstance(add, self.ec.AddToSelection)
         self.assertEqual([i.value for i in add.items], ["p2"])
+
+    def test_focus_connection_replaces_selection_and_zooms_without_a_commit(self):
+        self.live.kicad.run_action = mock.Mock()
+        target = {"zoom_bbox_mm": dict(x_min_mm=2, y_min_mm=3, x_max_mm=9, y_max_mm=11)}
+        self.live.focus_connection(("p1", "p2", "wall"), target)
+        self.live.kicad.run_action.assert_called_once_with("common.Control.zoomFitSelection")
+        self.live.board.zoom_to_box = mock.Mock()
+        self.live.focus_connection(("p3", "p4", "track"), target)
+        self.live.board.zoom_to_box.assert_called_once_with(2000000, 3000000, 9000000, 11000000)
+        self.assertEqual(self.live.kicad.run_action.call_count, 1)
+        self.assertEqual(self.log, [("clear",), ("clear",)])
+        self.assertTrue(all(isinstance(cmd, self.ec.AddToSelection) for cmd in self.sent))
+        self.assertEqual([[i.value for i in cmd.items] for cmd in self.sent],
+                         [["p1", "p2", "wall"], ["p3", "p4", "track"]])
 
     def test_duplicate_pad_numbers_are_named_as_the_dsn_export_names_them(self):
         # Review of #31: a repeated pad number is "MP@1", "MP@2" in the router's report; the

@@ -957,8 +957,16 @@ The actions:
 | **Route selected nets** | Routes only the nets of the selected pads, tracks, vias and zones, and of every pad of a selected part. | `--only-nets` |
 | **Route guided net** | Routes one selected net along selected graphic lines, arcs, or polylines on a `User.*` layer. Shows the corridor before routing starts, reports any corridor departure and its cause, and keeps the guide line on its `User.*` layer. | `--only-nets`, `--pcb-in`, `--guide-layer`, `--guide-mode` |
 | **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
-| **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
+| **Explain unrouted** | Tries the route on a copy. Each row shows the pads, cause code, blocking objects and proof scope. Select a row to zoom to the connection and select its pads and matching blockers in KiCad. | `--explain-unrouted` |
 | **Routing settings** | Edit the eight tabs, compare two routes or inspect the selected pair. | `--autoroute`, `--plan` |
+
+In **Explain unrouted**, a `window` proof covers only the candidates tested in the displayed
+rectangle. A `bare_board` proof means no path was found even with other nets’ routed copper
+removed. `unknown` means the report gives no confirmed scope. On a multi-pad net, `(tree)`
+identifies a representative pad on the connected part of the net. A question mark means the
+endpoint could not be identified. The diagram shows pads in blue, blockers in red and any
+separate diagnostic point in amber. It includes candidate tracks and grid cells that exist
+only in the report. Selecting a row adds nothing to the board.
 
 Select **Show Button** for **Routing settings**. Open the dialog from the toolbar.
 
