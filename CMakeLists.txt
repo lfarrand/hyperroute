@@ -47,6 +47,7 @@ add_library(kr_core STATIC
   src/altium_reader.cpp
   src/altium_writer.cpp
   src/gerber_netlist_cert.cpp
+  src/ipc_d356a.cpp
   src/easyeda_reader.cpp
   src/easyeda_pro_reader.cpp
   src/gerber_reader.cpp
@@ -1103,6 +1104,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_patch_array_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_nfc_coil_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_mimo_coexistence.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ipc_d356a.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ipc_d356a.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
