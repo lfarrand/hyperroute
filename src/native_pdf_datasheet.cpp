@@ -323,15 +323,51 @@ struct Object {
     std::optional<View> stream;
 };
 
+// PNG prediction for byte-oriented streams. Compact rows in place, retaining
+// the reconstructed previous row for the Up, Average and Paeth filters.
+void unfilter(std::string& data, unsigned columns) {
+    const std::size_t stride = std::size_t(columns) + 1;
+    check(columns && stride > columns && data.size() % stride == 0);
+    std::size_t out = 0;
+    for (std::size_t pos = 0; pos < data.size();) {
+        const auto filter = static_cast<unsigned char>(data[pos++]);
+        check(filter <= 4);
+        for (unsigned i = 0; i < columns; ++i) {
+            const int a = i ? static_cast<unsigned char>(data[out - 1]) : 0;
+            const int b = out >= columns ? static_cast<unsigned char>(data[out - columns]) : 0;
+            int delta = 0;
+            if (filter == 1) delta = a;
+            if (filter == 2) delta = b;
+            if (filter == 3) delta = (a + b) / 2;
+            if (filter == 4) {
+                const int c = i && out >= columns ? static_cast<unsigned char>(data[out - columns - 1]) : 0;
+                const auto x = std::abs(b - c), y = std::abs(a - c), z = std::abs(a + b - 2*c);
+                delta = x <= y && x <= z ? a : y <= z ? b : c;
+            }
+            data[out++] = static_cast<char>(static_cast<unsigned char>(data[pos++]) + delta);
+        }
+    }
+    data.resize(out);
+}
+
+struct CMap {
+    std::map<std::string, std::string, std::less<>> glyphs;
+    std::size_t min_width = 4, max_width = 1;
+};
+
 struct Document {
     Limits limits;
     Extraction& result;
+    const OcrPageCallback& ocr;
+    View source;
     std::map<Id, Object> objects;
+    std::map<Id, CMap> cmaps;
     std::set<Id> visited;
-    std::size_t tokens = 0, decoded = 0, streams = 0;
+    std::size_t tokens = 0, decoded = 0, streams = 0, mappings = 0, text_bytes = 0;
     unsigned blocks = 0;
 
-    Document(Limits l, Extraction& out) : limits(l), result(out) {}
+    Document(Limits l, Extraction& out, const OcrPageCallback& callback)
+        : limits(l), result(out), ocr(callback) {}
 
     const Object& object(const Value& ref) const {
         auto it = objects.find(ref.id);
@@ -342,7 +378,184 @@ struct Document {
         return v.kind == Kind::Ref ? object(v).value : v;
     }
 
+    std::string decode_stream(const Object& obj) {
+        budget(++streams <= 65536);
+        check(obj.stream.has_value());
+        const View data = *obj.stream;
+        const auto cap = std::min(limits.max_stream_bytes, limits.max_total_bytes - decoded);
+        const auto* filter = obj.value.find("Filter");
+        if (!filter) {
+            budget(data.size() <= cap);
+            decoded += data.size();
+            return std::string(data);
+        }
+        const auto& f = deref(*filter);
+        check(f.name("FlateDecode") || (f.kind == Kind::Array && f.items.size() == 1 &&
+              f.items.front().name("FlateDecode")), Status::Unsupported);
+        // Permit small, highly repetitive streams but bound expansion before allocation.
+        const auto ratio_cap = std::max<std::size_t>(65536, data.size() * 256);
+        auto plain = flate(data, std::min(cap, ratio_cap), blocks);
+        decoded += plain.size();
+        if (const auto* p = obj.value.find("DecodeParms")) {
+            const auto& params = deref(*p);
+            const auto& v = params.kind == Kind::Array && params.items.size() == 1 ?
+                            deref(params.items.front()) : params;
+            check(v.kind == Kind::Dict || v.text == "null", Status::Unsupported);
+            const auto predictor = v.find("Predictor") ? v.get("Predictor").integer() : 1;
+            if (predictor != 1) {
+                check(predictor >= 10 && predictor <= 15 &&
+                      (!v.find("Colors") || v.get("Colors").integer() == 1) &&
+                      (!v.find("BitsPerComponent") || v.get("BitsPerComponent").integer() == 8),
+                      Status::Unsupported);
+                unfilter(plain, v.find("Columns") ? v.get("Columns").integer() : 1);
+            }
+        }
+        return plain;
+    }
+
+    void extent(Object& obj, bool exact = true) {
+        const auto length = deref(obj.value.get("Length")).integer();
+        check(length <= obj.stream->size());
+        Reader end{obj.stream->substr(length), tokens};
+        check(end.word() == "endstream" && end.word() == "endobj");
+        if (exact) {
+            end.skip();
+            check(end.s.empty() || (end.s.starts_with("startxref") && obj.value.get("Type").name("XRef")));
+        }
+        obj.stream = obj.stream->substr(0, length);
+    }
+
+    // The newest entry wins, including frees. Keep physical boundaries even
+    // for superseded objects so old streams cannot overlap current objects.
+    struct Entry { unsigned type, field, extra; };
+    std::map<unsigned, Entry> entries;
+    std::set<std::size_t> boundaries;
+    std::size_t records = 0;
+
+    Value section(Reader& r, unsigned offset, bool latest) {
+        std::set<unsigned> ids;
+        auto add = [&](unsigned id, Entry e) {
+            check(ids.insert(id).second && e.type <= 2);
+            check(e.type == 2 || e.extra <= 65535);
+            check(!e.type || (id && e.field));
+            if (e.type == 1) {
+                check(e.field < source.size());
+                boundaries.insert(e.field);
+            }
+            entries.emplace(id, e);
+        };
+        Value trailer;
+        if (r.eat("xref")) {
+            for (;;) {
+                r.skip();
+                if (r.eat("trailer")) break;
+                const auto first = r.integer(), count = r.integer();
+                budget(count && count <= 200000 - records);
+                records += count;
+                check(first <= std::numeric_limits<unsigned>::max() - count);
+                for (unsigned i = 0; i < count; ++i) {
+                    const auto at = r.integer(), generation = r.integer();
+                    const auto flag = r.word();
+                    check(flag == "f" || (flag == "n" && at < offset));
+                    add(first + i, {flag == "n" ? 1u : 0u, at, generation});
+                }
+            }
+            trailer = r.value();
+        } else {
+            check(!r.s.empty() && digit(r.s.front()), latest ? Status::InvalidPdf : Status::Unsupported);
+            const auto stream_id = r.integer();
+            check(stream_id && r.integer() <= 65535);
+            check(r.word() == "obj");
+            Object obj{r.value(), {}};
+            auto& dict = obj.value;
+            check(dict.get("Type").name("XRef"));
+            check(!dict.find("Encrypt"), Status::EncryptedUnsupported);
+            check(r.word() == "stream" && (r.eat("\r\n") || r.eat("\n")));
+            obj.stream = r.s;
+            extent(obj, false);
+            r.s.remove_prefix(obj.stream->size());
+            check(r.word() == "endstream" && r.word() == "endobj");
+            auto data = decode_stream(obj);
+            const auto& widths = dict.get("W").items;
+            check(widths.size() == 3);
+            std::array<unsigned, 3> w{};
+            for (unsigned i = 0; i < 3; ++i) {
+                w[i] = widths[i].integer();
+                check(w[i] <= 8);
+            }
+            View bytes = data;
+            auto field = [&](unsigned width) {
+                check(width <= bytes.size());
+                unsigned n = 0;
+                for (unsigned char c : bytes.substr(0, width)) {
+                    check(n <= std::numeric_limits<unsigned>::max() / 256);
+                    n = n * 256 + c;
+                }
+                bytes.remove_prefix(width);
+                return n;
+            };
+            const auto size = dict.get("Size").integer();
+            check(stream_id < size);
+            auto range = [&](unsigned first, unsigned count) {
+                check(first < size && count && count <= size - first);
+                budget(count <= 200000 - records);
+                records += count;
+                for (unsigned i = 0; i < count; ++i)
+                    add(first + i, {w[0] ? field(w[0]) : 1u, field(w[1]), field(w[2])});
+            };
+            if (auto* index = dict.find("Index")) {
+                check(index->items.size() % 2 == 0);
+                for (std::size_t i = 0; i < index->items.size(); i += 2)
+                    range(index->items[i].integer(), index->items[i+1].integer());
+            } else range(0, size);
+            check(bytes.empty());
+            trailer = std::move(dict);
+        }
+        r.skip();
+        check(!latest || r.s.empty());
+        check(!trailer.find("Encrypt"), Status::EncryptedUnsupported);
+        check(!trailer.find("XRefStm"), Status::Unsupported);
+        check(!ids.empty() && *ids.rbegin() < trailer.get("Size").integer());
+        return trailer;
+    }
+
+    void unpack(unsigned container, const std::map<unsigned, unsigned>& wanted) {
+        auto it = objects.find({container, 0});
+        check(it != objects.end() && it->second.stream);
+        auto& obj = it->second;
+        const auto& dict = obj.value;
+        check(dict.get("Type").name("ObjStm"));
+        const auto n = dict.get("N").integer(), first = dict.get("First").integer();
+        budget(n && n <= 65536);
+        check(wanted.rbegin()->first < n);
+        const auto data = decode_stream(obj);
+        check(first < data.size());
+        Reader header{View(data).substr(0, first), tokens};
+        const auto body = View(data).substr(first);
+        std::vector<Id> members;
+        std::set<unsigned> seen;
+        for (unsigned i = 0; i < n; ++i) {
+            const auto id = header.integer(), at = header.integer();
+            check(id && id != container && seen.insert(id).second && at < body.size());
+            check(i ? at > members.back().second : at == 0);
+            members.emplace_back(id, at);
+        }
+        header.skip();
+        check(header.s.empty());
+        for (const auto& [index, id] : wanted) {
+            const auto [actual, at] = members[index];
+            check(id == actual);
+            const auto end = index + 1 < n ? members[index+1].second : body.size();
+            Reader member{body.substr(at, end - at), tokens};
+            auto value = member.value();
+            member.skip();
+            check(member.s.empty());
+            objects.emplace(Id{id, 0}, Object{std::move(value), {}});
+        }
+    }
+
     void read(View bytes) {
+        source = bytes;
         check(bytes.size() >= 9 && bytes.starts_with("%PDF-1.") && space(bytes[8]));
         check(bytes[7] >= '4' && bytes[7] <= '7', Status::Unsupported);
         while (!bytes.empty() && space(bytes.back())) bytes.remove_suffix(1);
@@ -351,120 +564,69 @@ struct Document {
         const auto start = bytes.rfind("startxref");
         check(start != View::npos);
         Reader footer{bytes.substr(start + 9), tokens};
-        const auto offset = footer.integer();
+        auto offset = footer.integer();
         footer.skip();
         check(footer.s.empty() && offset < start);
-        Reader xref{bytes.substr(offset, start - offset), tokens};
-        if (xref.word() != "xref") {
-            // Xref streams can also carry the document encryption dictionary.
-            xref.integer();
-            check(xref.word() == "obj");
-            const auto dict = xref.value();
-            check(dict.get("Type").name("XRef"));
-            throw dict.find("Encrypt") ? Status::EncryptedUnsupported : Status::Unsupported;
-        }
-        std::map<std::size_t, Id> offsets;
-        std::set<unsigned> ids;
+        boundaries.insert(start);
+        Value catalog;
+        std::set<unsigned> chain;
         for (;;) {
-            xref.skip();
-            if (xref.eat("trailer")) break;
-            const auto first = xref.integer();
-            const auto count = xref.integer();
-            budget(count > 0 && count <= 200000 - ids.size());
-            check(first <= std::numeric_limits<unsigned>::max() - count);
-            for (unsigned i = 0; i < count; ++i) {
-                const auto at = xref.integer();
-                const auto generation = xref.integer();
-                const auto flag = xref.word();
-                check(ids.insert(first + i).second && generation <= 65535);
-                if (flag == "f") continue;
-                check(flag == "n" && first + i && at < offset &&
-                      offsets.emplace(at, Id{first + i, generation}).second);
-            }
+            budget(chain.size() < 64);
+            check(offset < start && chain.insert(offset).second);
+            boundaries.insert(offset);
+            Reader r{bytes.substr(offset, start - offset), tokens};
+            const auto trailer = section(r, offset, chain.size() == 1);
+            if (catalog.kind != Kind::Ref && trailer.find("Root")) catalog = trailer.get("Root");
+            if (!trailer.find("Prev")) break;
+            offset = trailer.get("Prev").integer();
         }
-        const auto trailer = xref.value();
-        xref.skip();
-        check(trailer.kind == Kind::Dict && xref.s.empty());
-        check(!trailer.find("Encrypt"), Status::EncryptedUnsupported);
-        check(!trailer.find("Prev") && !trailer.find("XRefStm"), Status::Unsupported);
-        check(!ids.empty() && *ids.rbegin() < trailer.get("Size").integer());
-        for (auto it = offsets.begin(); it != offsets.end(); ++it) {
-            auto next = std::next(it);
-            const auto end = next == offsets.end() ? offset : next->first;
-            Reader r{bytes.substr(it->first, end - it->first), tokens};
-            check(r.integer() == it->second.first && r.integer() == it->second.second && r.word() == "obj");
-            auto value = r.value();
+        std::map<unsigned, std::map<unsigned, unsigned>> compressed;
+        for (const auto& [id, e] : entries) {
+            if (e.type == 0) continue;
+            if (e.type == 2) {
+                check(compressed[e.field].emplace(e.extra, id).second);
+                continue;
+            }
+            check(e.field < start);
+            const auto end = *boundaries.upper_bound(e.field);
+            Reader r{bytes.substr(e.field, end - e.field), tokens};
+            check(r.integer() == id && r.integer() == e.extra && r.word() == "obj");
+            Object obj{r.value(), {}};
             r.skip();
-            std::optional<View> stream;
             if (r.eat("stream")) {
-                check(value.kind == Kind::Dict && (r.eat("\r\n") || r.eat("\n")));
-                stream = r.s;
+                check(obj.value.kind == Kind::Dict && (r.eat("\r\n") || r.eat("\n")));
+                obj.stream = r.s;
             } else {
                 check(r.word() == "endobj");
                 r.skip();
                 check(r.s.empty());
             }
-            objects.emplace(it->second, Object{std::move(value), stream});
+            objects.emplace(Id{id, e.extra}, std::move(obj));
         }
-        // Forward length references are now resolvable. Validate each extent
-        // once, even if the same stream is used on thousands of pages.
-        for (auto& entry : objects) {
-            auto& obj = entry.second;
-            if (!obj.stream) continue;
-            const auto length = deref(obj.value.get("Length")).integer();
-            check(length <= obj.stream->size());
-            Reader end{obj.stream->substr(length), tokens};
-            check(end.word() == "endstream" && end.word() == "endobj");
-            end.skip();
-            check(end.s.empty());
-            obj.stream = obj.stream->substr(0, length);
-        }
-        const auto& root = object(trailer.get("Root")).value;
+        // Object streams may not depend on other object streams for their
+        // length. Decode each once and cache only live members.
+        for (auto& [id, obj] : objects)
+            if (obj.stream && compressed.contains(id.first)) extent(obj);
+        for (const auto& [container, wanted] : compressed) unpack(container, wanted);
+        for (auto& [id, obj] : objects)
+            if (obj.stream && !compressed.contains(id.first)) extent(obj);
+        const auto& root = object(catalog).value;
         check(root.get("Type").name("Catalog"));
-        pages(root.get("Pages"), nullptr, 0);
+        pages(root.get("Pages"), nullptr, nullptr, 0);
         check(!result.media_boxes.empty());
     }
 
-    void append(const Value& ref, std::string& content) {
-        budget(++streams <= 65536);
-        const auto& obj = object(ref);
-        const auto& dict = obj.value;
-        check(obj.stream.has_value());
-        const View data = *obj.stream;
-        const auto cap = std::min(limits.max_stream_bytes, limits.max_total_bytes - decoded);
-        if (const auto* filter = dict.find("Filter")) {
-            const auto& f = deref(*filter);
-            check(f.name("FlateDecode") || (f.kind == Kind::Array && f.items.size() == 1 &&
-                  f.items.front().name("FlateDecode")), Status::Unsupported);
-            if (const auto* p = dict.find("DecodeParms")) {
-                const auto& params = deref(*p);
-                const auto& value = params.kind == Kind::Array && params.items.size() == 1 ?
-                                    deref(params.items.front()) : params;
-                check(value.kind == Kind::Dict || value.text == "null", Status::Unsupported);
-                const auto* predictor = value.find("Predictor");
-                check(!predictor || predictor->integer() == 1, Status::Unsupported);
-            }
-            auto plain = flate(data, cap, blocks);
-            decoded += plain.size();
-            content += plain;
-        } else {
-            budget(data.size() <= cap);
-            decoded += data.size();
-            content += data;
-        }
-        content += '\n';
-    }
-
-    void pages(const Value& ref, const Value* box, unsigned depth) {
+    void pages(const Value& ref, const Value* box, const Value* resources, unsigned depth) {
         budget(depth <= 64);
         check(visited.insert(ref.id).second);
         const auto& node = object(ref).value;
         if (const auto* own = node.find("MediaBox")) box = &deref(*own);
+        if (const auto* own = node.find("Resources")) resources = &deref(*own);
         if (node.get("Type").name("Pages")) {
             const auto& kids = deref(node.get("Kids"));
             const auto before = result.media_boxes.size();
             check(kids.kind == Kind::Array);
-            for (auto& child : kids.items) pages(child, box, depth + 1);
+            for (auto& child : kids.items) pages(child, box, resources, depth + 1);
             check(result.media_boxes.size() - before == deref(node.get("Count")).integer());
             return;
         }
@@ -473,18 +635,77 @@ struct Document {
         auto& points = result.media_boxes.emplace_back();
         for (unsigned i = 0; i < 4; ++i) points[i] = deref(box->items[i]).real();
         check(points[2] > points[0] && points[3] > points[1]);
+        auto& page = result.pages.emplace_back();
+        const auto before = result.spans.size();
         if (const auto* c = node.find("Contents")) {
             std::string content;
+            auto append = [&](const Value& stream) {
+                content += decode_stream(object(stream));
+                content += '\n';
+            };
             const auto& v = deref(*c);
             if (v.kind == Kind::Array) {
-                for (auto& stream : v.items) append(stream, content);
-            } else append(*c, content);
-            text(content);
+                for (auto& stream : v.items) append(stream);
+            } else append(*c);
+            text(content, resources);
+        }
+        if (before != result.spans.size() || !resources || !resources->find("XObject")) return;
+        for (const auto& [name, x] : deref(resources->get("XObject")).fields) {
+            budget(++tokens <= 4000000);
+            const auto* subtype = deref(x).find("Subtype");
+            if (!subtype || !subtype->name("Image")) continue;
+            page.needs_ocr = true;
+            if (ocr) recognize(page);
+            break;
         }
     }
 
-    void text(View content);
+    void recognize(PageExtraction& page);
+    const CMap* font(const Value* resources, View name);
+    void text(View content, const Value* resources);
 };
+
+bool valid_utf8(View s) {
+    while (!s.empty()) {
+        const auto c = static_cast<unsigned char>(s.front());
+        s.remove_prefix(1);
+        if (c < 128) continue;
+        if (c < 0xc2 || c > 0xf4) return false;
+        const unsigned n = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+        if (s.size() < n) return false;
+        unsigned cp = c & (63u >> n);
+        for (unsigned char part : s.substr(0, n)) {
+            if ((part & 192) != 128) return false;
+            cp = cp * 64 + (part & 63);
+        }
+        if ((n == 2 && cp < 2048) || (n == 3 && cp < 65536) ||
+            (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff) return false;
+        s.remove_prefix(n);
+    }
+    return true;
+}
+
+void Document::recognize(PageExtraction& page) {
+    std::vector<TextSpan> spans;
+    try {
+        spans = ocr(source, result.pages.size());
+    } catch (...) {
+        return; // A failed local adapter leaves the page explicitly unresolved.
+    }
+    budget(spans.size() <= 250000 - result.spans.size());
+    for (const auto& span : spans) {
+        budget(span.text.size() <= 65536 && span.text.size() <= limits.max_total_bytes - decoded);
+        decoded += span.text.size();
+        if (!std::isfinite(span.x_pt) || !std::isfinite(span.y_pt) || !valid_utf8(span.text)) return;
+    }
+    for (auto& span : spans) {
+        if (std::all_of(span.text.begin(), span.text.end(), space)) continue;
+        span.page = result.pages.size();
+        result.spans.push_back(std::move(span));
+        page.extraction_source = "ocr_callback";
+        page.needs_ocr = false;
+    }
+}
 
 struct Matrix {
     double a = 1, b = 0, c = 0, d = 1, x = 0, y = 0;
@@ -498,24 +719,40 @@ struct Matrix {
 
 // Convert the common single-byte text repertoire and BOM-marked UTF-16BE.
 // Never copy arbitrary binary string bytes into JSON.
-std::string decode(View bytes) {
+std::string decode(View bytes, bool wide = false) {
     std::string out;
-    const bool wide = bytes.starts_with("\xfe\xff");
-    if (wide) bytes.remove_prefix(2);
+    if (bytes.starts_with("\xfe\xff")) {
+        wide = true;
+        bytes.remove_prefix(2);
+    }
+    auto unit = [&]() -> unsigned {
+        check(bytes.size() >= 2);
+        const unsigned value = static_cast<unsigned char>(bytes[0]) * 256u + static_cast<unsigned char>(bytes[1]);
+        bytes.remove_prefix(2);
+        return value;
+    };
     while (!bytes.empty()) {
-        unsigned c = static_cast<unsigned char>(bytes.front());
-        bytes.remove_prefix(1);
+        unsigned c;
         if (wide) {
-            check(!bytes.empty());
-            c = c * 256 + static_cast<unsigned char>(bytes.front());
+            c = unit();
+            if (c >= 0xd800 && c <= 0xdbff) {
+                const auto low = unit();
+                check(low >= 0xdc00 && low <= 0xdfff);
+                c = 0x10000 + (c - 0xd800) * 1024 + low - 0xdc00;
+            } else check(c < 0xdc00 || c > 0xdfff);
+        } else {
+            c = static_cast<unsigned char>(bytes.front());
             bytes.remove_prefix(1);
         }
         if (c == 0x2212 || c == 0x2013 || c == 0x96) c = '-';
-        if (c < 32 || c == 0xa0 || (c >= 0xd800 && c <= 0xdfff)) c = ' ';
+        if (c < 32 || c == 0xa0) c = ' ';
         if (c < 128) out += static_cast<char>(c);
         else {
             if (c >= 2048) {
-                out += static_cast<char>(0xe0 | (c >> 12));
+                if (c >= 65536) {
+                    out += static_cast<char>(0xf0 | (c >> 18));
+                    out += static_cast<char>(0x80 | ((c >> 12) & 63));
+                } else out += static_cast<char>(0xe0 | (c >> 12));
                 out += static_cast<char>(0x80 | ((c >> 6) & 63));
             } else out += static_cast<char>(0xc0 | (c >> 6));
             out += static_cast<char>(0x80 | (c & 63));
@@ -524,9 +761,76 @@ std::string decode(View bytes) {
     return out;
 }
 
-void Document::text(View content) {
+void increment(std::string& bytes) {
+    for (auto it = bytes.rbegin(); it != bytes.rend(); ++it) {
+        *it = static_cast<char>(static_cast<unsigned char>(*it) + 1);
+        if (*it) return;
+    }
+    throw Status::InvalidPdf;
+}
+
+const CMap* Document::font(const Value* resources, View name) {
+    if (!resources || !resources->find("Font")) return nullptr;
+    const auto* font_ref = deref(resources->get("Font")).find(name);
+    if (!font_ref) return nullptr;
+    const auto* ref = deref(*font_ref).find("ToUnicode");
+    if (!ref) return nullptr;
+    const auto& stream = object(*ref);
+    auto [it, fresh] = cmaps.try_emplace(ref->id);
+    auto& map = it->second;
+    if (!fresh) return &map;
+    const auto data = decode_stream(stream);
+    Reader r{data, tokens, 4000000};
+    std::optional<unsigned> count;
+    for (;;) {
+        r.skip();
+        if (r.s.empty()) break;
+        const auto token = r.value(false);
+        const bool range = token.kind == Kind::Word && token.text == "beginbfrange";
+        if (!range && !(token.kind == Kind::Word && token.text == "beginbfchar")) {
+            count = token.kind == Kind::Word ? number<unsigned>(token.text) : std::nullopt;
+            continue;
+        }
+        check(count.has_value());
+        budget(*count <= 65536);
+        for (unsigned i = 0; i < *count; ++i) {
+            auto lo = r.value(false);
+            check(lo.kind == Kind::String && !lo.text.empty() && lo.text.size() <= 4);
+            const auto hi = range ? r.value(false) : lo;
+            check(hi.kind == Kind::String && hi.text.size() == lo.text.size() && hi.text >= lo.text);
+            auto code = [](View bytes) {
+                unsigned n = 0;
+                for (unsigned char c : bytes) n = n * 256 + c;
+                return n;
+            };
+            const auto distance = code(hi.text) - code(lo.text);
+            budget(distance < 262144 - mappings);
+            mappings += distance + 1;
+            auto dest = r.value(false);
+            const bool array = range && dest.kind == Kind::Array;
+            check(!array || dest.items.size() == distance + 1);
+            std::size_t index = 0;
+            for (;;) {
+                const auto& value = array ? dest.items[index++] : dest;
+                check(value.kind == Kind::String && !value.text.empty() && value.text.size() <= 256);
+                map.min_width = std::min(map.min_width, lo.text.size());
+                map.max_width = std::max(map.max_width, lo.text.size());
+                check(map.glyphs.emplace(lo.text, decode(value.text, true)).second);
+                if (lo.text == hi.text) break;
+                increment(lo.text);
+                if (!array) increment(dest.text);
+            }
+        }
+        check(r.word() == (range ? "endbfrange" : "endbfchar"));
+        count.reset();
+    }
+    return &map;
+}
+
+void Document::text(View content, const Value* resources) {
     struct State {
         Matrix ctm;
+        const CMap* cmap = nullptr;
         double leading = 0, rise = 0, font_size = 0, horizontal_scale = 1;
     } state;
     // Page operands are transient. Give them a larger aggregate work budget
@@ -538,6 +842,30 @@ void Document::text(View content) {
     Matrix line;
     double start_offset = 0;
     std::string run;
+    const auto show = [&](View bytes) {
+        auto append = [&](View chunk) {
+            budget(chunk.size() <= 65536 - run.size() && chunk.size() <= limits.max_total_bytes - text_bytes);
+            text_bytes += chunk.size();
+            run += chunk;
+        };
+        if (!state.cmap) {
+            append(decode(bytes));
+            return;
+        }
+        while (!bytes.empty()) {
+            const auto& map = *state.cmap;
+            auto n = std::min(map.max_width, bytes.size());
+            auto glyph = map.glyphs.end();
+            while (n >= map.min_width && (glyph = map.glyphs.find(bytes.substr(0, n))) == map.glyphs.end()) --n;
+            if (glyph != map.glyphs.end()) append(glyph->second);
+            else {
+                // Keep a two-byte font aligned after an unmapped character.
+                append("\xef\xbf\xbd");
+                n = std::min({map.min_width, map.max_width, bytes.size()});
+            }
+            bytes.remove_prefix(n);
+        }
+    };
     const auto flush = [&] {
         if (run.empty()) return;
         budget(result.spans.size() < 250000 && run.size() <= 65536);
@@ -594,6 +922,7 @@ void Document::text(View content) {
                 start_offset = 0;
             } else if (op == "Tf") {
                 check(args.size() == 2 && args.front().kind == Kind::Name);
+                state.cmap = font(resources, args.front().text);
                 state.font_size = args[1].real();
             } else if (op == "Tz") {
                 check(args.size() == 1);
@@ -614,14 +943,17 @@ void Document::text(View content) {
             } else if (op == "TJ") {
                 check(args.size() == 1 && args[0].kind == Kind::Array);
                 for (auto& part : args[0].items) {
-                    if (part.kind == Kind::String) run += decode(part.text);
+                    if (part.kind == Kind::String) show(part.text);
                     else if (run.empty()) start_offset -= part.real() * state.font_size * state.horizontal_scale / 1000;
-                    else if (part.real() <= -150) run += ' ';
+                    else if (part.real() <= -150) {
+                        budget(run.size() < 65536);
+                        run += ' ';
+                    }
                 }
             } else if (op == "Tj" || op == "'" || op == "\"") {
                 check(args.size() == (op == "\"" ? 3u : 1u) && args.back().kind == Kind::String);
                 if (op != "Tj") move(0, -state.leading);
-                run += decode(args.back().text);
+                show(args.back().text);
             }
         }
         args.clear();
@@ -976,11 +1308,15 @@ std::string array_json(const List& rows, Format format) {
 } // namespace
 
 Extraction extract(View bytes, Limits limits) {
+    return extract(bytes, limits, {});
+}
+
+Extraction extract(View bytes, Limits limits, const OcrPageCallback& ocr) {
     Extraction out;
     try {
         budget(bytes.size() <= limits.max_file_bytes);
         out.pdf_sha256 = input_sha256(bytes);
-        Document(limits, out).read(bytes);
+        Document(limits, out, ocr).read(bytes);
         facts(out);
         out.status = Status::Ok;
         return out;
@@ -997,6 +1333,10 @@ Extraction extract(View bytes, Limits limits) {
 }
 
 Extraction extract_file(const std::filesystem::path& path, Limits limits) {
+    return extract_file(path, limits, {});
+}
+
+Extraction extract_file(const std::filesystem::path& path, Limits limits, const OcrPageCallback& ocr) {
     std::ifstream file(path, std::ios::binary);
     Extraction error;
     error.status = Status::IoError;
@@ -1013,7 +1353,7 @@ Extraction extract_file(const std::filesystem::path& path, Limits limits) {
         bytes.append(chunk.data(), n);
     }
     if (file.bad() || !file.eof()) return error;
-    return extract(bytes, limits);
+    return extract(bytes, limits, ocr);
 }
 
 std::optional<Citation> resolve_citation(const Extraction& data, std::size_t page) {
@@ -1082,6 +1422,10 @@ std::string to_json(const Extraction& data) {
     json += ",\"mpn\":" + label(data.mpn) + ",\"manufacturer\":" + label(data.manufacturer);
     json += ",\"package\":" + label(data.package);
     json += ",\"media_boxes\":" + array_json(data.media_boxes, [](const auto& b) { return array_json(b, decimal); });
+    json += ",\"pages\":" + array_json(data.pages, [](const PageExtraction& p) {
+        return "{\"extraction_source\":" + quote(p.extraction_source) +
+               ",\"needs_ocr\":" + (p.needs_ocr ? "true}" : "false}");
+    });
     json += ",\"pins\":" + array_json(data.pins, pin_json);
     json += ",\"absolute_maximum_ratings\":" + array_json(data.absolute_maximum_ratings, limit);
     json += ",\"operating_conditions\":" + array_json(data.operating_conditions, limit);
