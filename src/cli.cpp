@@ -177,7 +177,7 @@ Usage:
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N]
+             [--repair-hygiene] [--assembler-profile NAME] [--max-drill-mm N] [--return-via-mm N]
              [--return-cap-mhz N] [--return-cap-max-ohm N] [--solder-heat-near-mm N]
              [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--max-parallel SPEC]...
              [--audit-json out.json] [--report-html out.html] [--finding-page N=page.svg]...
@@ -344,6 +344,8 @@ Options:
                          a reference plane edge (default 3, 0 = no check, implies --audit-board)
   --board-edge-h N       limit in height multiples H above the reference plane for fast signals near
                          the board edge (default 3, 0 = no check, implies --audit-board)
+  --assembler-profile NAME
+                         check same-side package gaps (jlcpcb-smd, implies --audit-board)
   --solder-heat-near-mm N
                          minimum edge clearance in mm from small SMT parts to heavy thermal pads
                          (default 2.7, implies --audit-board)
@@ -3919,6 +3921,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<double> return_cap_max_impedance_ohm;
     std::optional<double> plane_edge_h;
     std::optional<double> board_edge_h;
+    std::optional<AssemblerProfile> assembler_profile;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
     std::optional<double> cap_stress_mm;
@@ -4932,6 +4935,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (a == "--board-edge-h") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             board_edge_h = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--assembler-profile") {
+            if (i + 1 >= args.size() || !(assembler_profile = lookup_assembler_profile(args[++i]))) {
+                err << "error: --assembler-profile needs jlcpcb-smd\n";
+                return kExitUsage;
+            }
             audit_board_flag = true;
             continue;
         }
@@ -8983,6 +8994,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             uopt.board_audit.signal_boundaries.board_edge_limit_h = *board_edge_h;
             uopt.board_audit.signal_boundaries.board_edge_limit_user_set = true;
         }
+        uopt.board_audit.assembly_placement.assembler_profile = assembler_profile;
         if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         if (cap_stress_mm) uopt.board_audit.assembly_placement.cap_stress_mm = *cap_stress_mm;
@@ -10339,6 +10351,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                     uopt.board_audit.signal_boundaries.board_edge_limit_h = *board_edge_h;
                     uopt.board_audit.signal_boundaries.board_edge_limit_user_set = true;
                 }
+                uopt.board_audit.assembly_placement.assembler_profile = assembler_profile;
                 if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 if (cap_stress_mm) uopt.board_audit.assembly_placement.cap_stress_mm = *cap_stress_mm;

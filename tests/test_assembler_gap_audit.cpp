@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
 #include "kr/assembler_gap_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
+#include "kr/cli.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placer.hpp"
 
@@ -219,6 +221,7 @@ TEST_CASE("Assembler audit reports every pair and preserves item 328 priority", 
     rule.ic_ref = "U1";
     rule.source = "inferred";
     rule.limit_um = 500;
+    rule.pin = "7";
     const auto report = audit_assembler_gaps({}, board, &profile, &plan);
     REQUIRE(report.findings.size() == 3);
     CHECK(report.counts[1].violations == 2);
@@ -228,6 +231,16 @@ TEST_CASE("Assembler audit reports every pair and preserves item 328 priority", 
     CHECK(report.findings[2].first_ref == "C2");
     CHECK(report.findings[2].second_ref == "U1");
     CHECK(report.findings[2].decoupling_conflict);
+    CHECK(report.findings[2].proximity_limit_nm == 500000);
+    CHECK(report.findings[2].supply_pin == "7");
+    CHECK(report.findings[2].capacitor == "C2");
+    AssemblyPlacementAuditReport assembly;
+    assembly.options.assembler_profile = profile;
+    assembly.assembler_gaps = report;
+    const auto json = format_assembly_placement_audit_json(assembly);
+    CHECK(json.find(R"("decoupling_conflict":{"priority":"decoupling","capacitor":"C2","supply_pin":"7")")
+          != std::string::npos);
+    CHECK(json.find(R"("proximity_limit_nm":500000,"source":"inferred")") != std::string::npos);
     CHECK(rule.limit_um == 500);
     CHECK(board.parts[1].y_um == 1800);
     std::reverse(board.parts.begin(), board.parts.end());
@@ -251,6 +264,17 @@ TEST_CASE("Assembler audit leaves the default USB-C assembly report unchanged", 
     const auto board = extract_placement_board(pcb);
     const auto before = format_assembly_placement_audit_json(audit_assembly_placement(pcb, board));
     REQUIRE_FALSE(before.empty());
+    CHECK(before.find("assembler_gaps") == std::string::npos);
+    AssemblyPlacementAuditOptions options;
+    options.assembler_profile = lookup_assembler_profile("jlcpcb-smd");
+    const auto enabled = audit_assembly_placement(pcb, board, options);
+    const auto json = format_assembly_placement_audit_json(enabled);
+    CHECK(json.find(R"("assembler_gaps": {"assembler":"JLCPCB")") != std::string::npos);
+    CHECK(json.find("minimum-spacing-for-smd-components") != std::string::npos);
+    CHECK(json.find(R"("confirmed":false)") != std::string::npos);
+    CHECK(json.find(R"("not_assessed":[{)") != std::string::npos);
+    CHECK(json.find(R"("near_pairs":[{)") != std::string::npos);
+    CHECK(enabled.counts.total() == audit_assembly_placement(pcb, board).counts.total());
     const auto disabled = audit_assembler_gaps(pcb, board);
     CHECK(disabled.findings.empty());
     CHECK(disabled.not_assessed.empty());
@@ -261,4 +285,142 @@ TEST_CASE("Assembler audit leaves the default USB-C assembly report unchanged", 
     const auto report = audit_assembler_gaps(pcb, board, &profile);
     REQUIRE(report.counts.size() == 3);
     CHECK(report.counts[0].assessed > 0);
+}
+
+TEST_CASE("Named SMD profile covers every cell of the spacing table at nanometre precision", "[assembler_gap]") {
+    const auto profile = lookup_assembler_profile("jlcpcb-smd");
+    REQUIRE(profile);
+    CHECK(profile->source.read_on == "2026-12-29");
+    CHECK(profile->effective_date == "2026-09-09");
+    CHECK(profile->measurement_basis == "body_and_land_envelope");
+    REQUIRE(profile->pairs.size() == 55);
+    auto sample = [](const std::string& ref, const std::string& type) {
+        if (type.starts_with("chip_")) {
+            auto chip = package(ref, "R_" + type.substr(5));
+            const double half_pitch = type == "chip_1206" ? 1400 : type == "chip_0805" ? 900 : 400;
+            chip.pads[0].local_position_um.x = -half_pitch;
+            chip.pads[1].local_position_um.x = half_pitch;
+            return chip;
+        }
+        auto part = package(ref, type == "bga" ? "BGA-4" : "QFN-4");
+        part.footprint = type + "-4";
+        if (type == "sot") part.pads.pop_back();
+        return part;
+    };
+    for (std::size_t i = 0; i < profile->pairs.size(); ++i) {
+        const auto& rule = profile->pairs[i];
+        CHECK(rule.side_gap_nm == rule.end_gap_nm);
+        for (bool end : {false, true}) {
+            for (int offset : {-1, 0, 1}) {
+                CAPTURE(rule.first_type, rule.second_type, end, offset);
+                PlacementBoard board;
+                board.parts = {sample("A", rule.first_type), sample("B", rule.second_type)};
+                const auto extent = [end](const PlacementPart& p) {
+                    // Chip land extends 50 um past the body on each end.
+                    return end ? std::max(p.pads[1].local_position_um.x + 150, p.local_body_um.x1)
+                               : p.local_body_um.y1;
+                };
+                const auto distance = rule.side_gap_nm + offset;
+                auto& b = board.parts.back();
+                (end ? b.x_um : b.y_um) = extent(board.parts.front()) + extent(b) + distance / 1000.0;
+                const auto report = audit_assembler_gaps({}, board, &*profile);
+                REQUIRE(report.not_assessed.empty());
+                CHECK(report.counts[i].assessed == 1);
+                CHECK(report.counts[i].violations == (offset < 0 ? 1u : 0u));
+                CHECK(report.findings.size() == report.counts[i].violations);
+                REQUIRE(report.near_pairs.size() == (distance <= 2000000 ? 1u : 0u));
+                if (report.near_pairs.empty()) continue;
+                const auto& pair = report.near_pairs.front();
+                CHECK(pair.measured_nm == distance);
+                CHECK(pair.limit_nm == rule.side_gap_nm);
+                CHECK(pair.contact == (end ? "end" : "side"));
+                CHECK(pair.source.page == profile->source.page);
+            }
+        }
+    }
+}
+
+TEST_CASE("SMD profile includes copper in the rotated fabrication frame", "[assembler_gap]") {
+    const auto profile = lookup_assembler_profile("jlcpcb-smd");
+    REQUIRE(profile);
+    PlacementBoard board;
+    board.parts = {package("A"), package("B")};
+    auto& b = board.parts.back();
+    b.angle_deg = 90;
+    b.y_um = 900;
+    for (auto& pad : b.pads) {
+        pad.rotation_deg = 90;
+        pad.copper_shapes_world = {Shape::rect(-200, b.y_um - pad.local_position_um.x - 150,
+                                              200, b.y_um - pad.local_position_um.x + 150)};
+    }
+    const auto report = audit_assembler_gaps({}, board, &*profile);
+    REQUIRE(report.findings.size() == 1);
+    CHECK(report.findings.front().measured_nm == 100000);
+    b.pads[0].copper_bounds_complete = false;
+    const auto incomplete = audit_assembler_gaps({}, board, &*profile);
+    REQUIRE(incomplete.not_assessed.size() == 1);
+    CHECK(incomplete.not_assessed[0].reason == "incomplete_pad_bounds");
+    CHECK(incomplete.near_pairs.empty());
+}
+
+TEST_CASE("Package family tokens still require compatible pads", "[assembler_gap]") {
+    auto chip = package("R1", "R_0402");
+    chip.pads.back().local_position_um.x = 9000;
+    CHECK(assembler_package_type(chip) == "not_assessed");
+    auto part = package("U1", "QFN-4");
+    part.footprint = "SOIC127P600X175-8N";
+    CHECK(assembler_package_type(part) == "soic");
+    part.footprint = "Package_QFP:LQFP-48";
+    CHECK(assembler_package_type(part) == "qfp");
+    part.pads.pop_back();
+    CHECK(assembler_package_type(part) == "not_assessed");
+    part.footprint = "SOT-23";
+    CHECK(assembler_package_type(part) == "sot");
+    part.footprint = "Connector:Socket_QFP-48";
+    CHECK(assembler_package_type(part) == "not_assessed");
+    part = package("U1", "QFN-4");
+    part.footprint = "HVQFN-4-1EP";
+    part.pads.emplace_back().has_layer_list = true;
+    auto& via = part.pads.emplace_back();
+    via.pad_type = "thru_hole";
+    via.drill_um = 200;
+    CHECK(assembler_package_type(part) == "qfn");
+    part.pads[0].size_um.y = 0;
+    CHECK(assembler_package_type(part) == "not_assessed");
+}
+
+TEST_CASE("CLI requires a recognized assembler profile and a board", "[assembler_gap]") {
+    std::ostringstream out, err;
+    CHECK(run_cli({"--assembler-profile", "other"}, out, err) == kExitUsage);
+    CHECK(err.str().find("jlcpcb-smd") != std::string::npos);
+    err.str("");
+    CHECK(run_cli({"--assembler-profile", "jlcpcb-smd"}, out, err) == kExitUsage);
+    CHECK(err.str().find("--pcb-in") != std::string::npos);
+    err.str("");
+    const int status = run_cli({"--assembler-profile", "jlcpcb-smd", "--pcb-in",
+                                KR_SOURCE_DIR "/tests/fixtures/protection_switch/usb_c.kicad_pcb"}, out, err);
+    INFO(err.str());
+    CHECK((status == kExitOk || status == kExitPartial || status == kExitDrcFailed));
+}
+
+TEST_CASE("Separate paste apertures do not determine the chip size or axis", "[assembler_gap]") {
+    PlacementBoard board;
+    board.parts = {package("C1", "Vendor-C_0201_0603Metric"), package("C2", "C_0201")};
+    auto& a = board.parts.front();
+    PlacementPad paste;
+    paste.has_layer_list = true;
+    a.pads.insert(a.pads.begin(), 2, paste);
+    board.parts.back().x_um = 1200;
+    const auto profile = lookup_assembler_profile("jlcpcb-smd");
+    REQUIRE(profile);
+    const auto report = audit_assembler_gaps({}, board, &*profile);
+    REQUIRE(report.findings.size() == 1);
+    CHECK(report.findings[0].first_type == "chip_0201");
+    CHECK(report.findings[0].contact == "end");
+    CHECK(report.findings[0].measured_nm == 100000);
+    auto ic = package("U1", "QFN-4");
+    ic.footprint = "Vendor-VQFN-HR-10";
+    CHECK(assembler_package_type(ic) == "qfn");
+    ic.footprint = "Vendor-PVQFN-N24";
+    CHECK(assembler_package_type(ic) == "qfn");
 }

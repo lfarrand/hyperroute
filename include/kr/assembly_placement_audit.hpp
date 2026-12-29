@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/assembler_gap_audit.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/panel.hpp"
@@ -73,6 +74,9 @@ struct AssemblyPlacementAuditOptions {
     double cap_stress_mm = 5.0;
     double cap_stress_angle_deg = 45.0;
     double cap_stress_min_size_mm = 0.0;
+
+    // Item 333 is advisory. A missing profile omits the entire section.
+    std::optional<AssemblerProfile> assembler_profile{};
 };
 
 struct AssemblyPlacementFinding {
@@ -134,6 +138,7 @@ struct AssemblyPlacementAuditReport {
     AssemblyPlacementCounts counts;
     int chip_capacitors_checked = 0;
     std::vector<AssemblyPlacementFinding> findings;
+    AssemblerGapReport assembler_gaps{};
 };
 
 // Resolve the screw-head clearance radius (mm) for a mounting hole given its drill

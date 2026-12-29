@@ -1,0 +1,3663 @@
+{
+  "kicad_demos": "10.0.9",
+  "profile": {
+    "assembler": "JLCPCB",
+    "version": "2026-12-29.1",
+    "effective_date": "2026-09-09",
+    "measurement_basis": "body_and_land_envelope",
+    "source": {
+      "limit": "package_gap",
+      "page": "https://jlcpcb.com/help/article/minimum-spacing-for-smd-components",
+      "read_on": "2026-12-29",
+      "conditions": "Recommended SMD spacing. Interpretation of the body and land boundary awaits confirmation.",
+      "confirmed": false
+    }
+  },
+  "near_nm": 2000000,
+  "totals": {
+    "unknown_package": 836,
+    "missing_or_invalid_body": 8,
+    "incomplete_pad_bounds": 0,
+    "not_assessed": 844,
+    "unlisted_packages": 34,
+    "assessed": 37374,
+    "near": 1495,
+    "violations": 57,
+    "conflicts": 15
+  },
+  "pairs": {
+    "chip_0201/chip_0201": {
+      "assessed": 2474,
+      "near": 209,
+      "violations": 2,
+      "conflicts": 0
+    },
+    "chip_0201/chip_0402": {
+      "assessed": 1004,
+      "near": 39,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/chip_0603": {
+      "assessed": 105,
+      "near": 5,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/chip_0805": {
+      "assessed": 143,
+      "near": 15,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/chip_1206": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/qfn": {
+      "assessed": 160,
+      "near": 32,
+      "violations": 22,
+      "conflicts": 9
+    },
+    "chip_0201/qfp": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/soic": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/sot": {
+      "assessed": 38,
+      "near": 2,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0201/bga": {
+      "assessed": 35,
+      "near": 3,
+      "violations": 1,
+      "conflicts": 0
+    },
+    "chip_0402/chip_0402": {
+      "assessed": 7132,
+      "near": 466,
+      "violations": 2,
+      "conflicts": 0
+    },
+    "chip_0402/chip_0603": {
+      "assessed": 2629,
+      "near": 91,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0402/chip_0805": {
+      "assessed": 46,
+      "near": 7,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0402/chip_1206": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0402/qfn": {
+      "assessed": 195,
+      "near": 41,
+      "violations": 21,
+      "conflicts": 6
+    },
+    "chip_0402/qfp": {
+      "assessed": 4,
+      "near": 1,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0402/soic": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0402/sot": {
+      "assessed": 2207,
+      "near": 83,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0402/bga": {
+      "assessed": 133,
+      "near": 25,
+      "violations": 3,
+      "conflicts": 0
+    },
+    "chip_0603/chip_0603": {
+      "assessed": 5427,
+      "near": 131,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/chip_0805": {
+      "assessed": 3253,
+      "near": 70,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/chip_1206": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/qfn": {
+      "assessed": 149,
+      "near": 4,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/qfp": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/soic": {
+      "assessed": 290,
+      "near": 18,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/sot": {
+      "assessed": 1053,
+      "near": 23,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0603/bga": {
+      "assessed": 24,
+      "near": 2,
+      "violations": 2,
+      "conflicts": 0
+    },
+    "chip_0805/chip_0805": {
+      "assessed": 3661,
+      "near": 68,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0805/chip_1206": {
+      "assessed": 943,
+      "near": 14,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0805/qfn": {
+      "assessed": 49,
+      "near": 1,
+      "violations": 1,
+      "conflicts": 0
+    },
+    "chip_0805/qfp": {
+      "assessed": 156,
+      "near": 9,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0805/soic": {
+      "assessed": 411,
+      "near": 23,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0805/sot": {
+      "assessed": 390,
+      "near": 11,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_0805/bga": {
+      "assessed": 3,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_1206/chip_1206": {
+      "assessed": 4153,
+      "near": 47,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_1206/qfn": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_1206/qfp": {
+      "assessed": 119,
+      "near": 1,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_1206/soic": {
+      "assessed": 387,
+      "near": 3,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_1206/sot": {
+      "assessed": 36,
+      "near": 1,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "chip_1206/bga": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfn/qfn": {
+      "assessed": 1,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfn/qfp": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfn/soic": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfn/sot": {
+      "assessed": 43,
+      "near": 2,
+      "violations": 1,
+      "conflicts": 0
+    },
+    "qfn/bga": {
+      "assessed": 4,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfp/qfp": {
+      "assessed": 11,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfp/soic": {
+      "assessed": 25,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfp/sot": {
+      "assessed": 6,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "qfp/bga": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "soic/soic": {
+      "assessed": 74,
+      "near": 1,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "soic/sot": {
+      "assessed": 15,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "soic/bga": {
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "sot/sot": {
+      "assessed": 359,
+      "near": 46,
+      "violations": 2,
+      "conflicts": 0
+    },
+    "sot/bga": {
+      "assessed": 26,
+      "near": 1,
+      "violations": 0,
+      "conflicts": 0
+    },
+    "bga/bga": {
+      "assessed": 1,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0
+    }
+  },
+  "boards": {
+    "ecc83-pp": {
+      "suite": "demo",
+      "sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "unknown_package": 15,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 15,
+      "unlisted_packages": 0,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "interf_u": {
+      "suite": "demo",
+      "sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "unknown_package": 20,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 20,
+      "unlisted_packages": 5,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "pic_programmer": {
+      "suite": "demo",
+      "sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "unknown_package": 57,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 57,
+      "unlisted_packages": 6,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "StickHub": {
+      "suite": "demo",
+      "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "unknown_package": 75,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 75,
+      "unlisted_packages": 0,
+      "assessed": 101,
+      "near": 21,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 97,
+          "near": 20,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfp": {
+          "assessed": 4,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "multichannel_mixer-unrouted": {
+      "suite": "demo",
+      "sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "unknown_package": 109,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 109,
+      "unlisted_packages": 0,
+      "assessed": 10,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "soic/soic": {
+          "assessed": 10,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "complex_hierarchy": {
+      "suite": "demo",
+      "sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "unknown_package": 65,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 65,
+      "unlisted_packages": 3,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "suite": "demo",
+      "sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "unknown_package": 45,
+      "missing_or_invalid_body": 1,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 46,
+      "unlisted_packages": 0,
+      "assessed": 5041,
+      "near": 89,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0805/chip_0805": {
+          "assessed": 3094,
+          "near": 39,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/chip_1206": {
+          "assessed": 936,
+          "near": 14,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/qfp": {
+          "assessed": 156,
+          "near": 9,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/soic": {
+          "assessed": 390,
+          "near": 21,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/sot": {
+          "assessed": 234,
+          "near": 5,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/chip_1206": {
+          "assessed": 66,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/qfp": {
+          "assessed": 24,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/soic": {
+          "assessed": 60,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/sot": {
+          "assessed": 36,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfp/qfp": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfp/soic": {
+          "assessed": 10,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfp/sot": {
+          "assessed": 6,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "soic/soic": {
+          "assessed": 10,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "soic/sot": {
+          "assessed": 15,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "sot/sot": {
+          "assessed": 3,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "video": {
+      "suite": "demo",
+      "sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "unknown_package": 56,
+      "missing_or_invalid_body": 3,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 59,
+      "unlisted_packages": 11,
+      "assessed": 4537,
+      "near": 52,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_1206/chip_1206": {
+          "assessed": 4087,
+          "near": 47,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/qfp": {
+          "assessed": 95,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/soic": {
+          "assessed": 324,
+          "near": 3,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfp/qfp": {
+          "assessed": 10,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfp/soic": {
+          "assessed": 15,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "soic/soic": {
+          "assessed": 6,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "cap_chain": {
+      "suite": "krt",
+      "sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "unknown_package": 2,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 2,
+      "unlisted_packages": 0,
+      "assessed": 1,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "esp_prog": {
+      "suite": "krt",
+      "sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "unknown_package": 10,
+      "missing_or_invalid_body": 3,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 13,
+      "unlisted_packages": 0,
+      "assessed": 28,
+      "near": 4,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 15,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0603": {
+          "assessed": 12,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0603": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "fb_t2q_fresh": {
+      "suite": "krt",
+      "sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "unknown_package": 1,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 1,
+      "unlisted_packages": 0,
+      "assessed": 87,
+      "near": 32,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 76,
+          "near": 27,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/bga": {
+          "assessed": 11,
+          "near": 5,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "fb_t2q_human": {
+      "suite": "krt",
+      "sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "unknown_package": 1,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 1,
+      "unlisted_packages": 0,
+      "assessed": 87,
+      "near": 32,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 76,
+          "near": 27,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/bga": {
+          "assessed": 11,
+          "near": 5,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "fb_t2q_pairs": {
+      "suite": "krt",
+      "sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "unknown_package": 1,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 1,
+      "unlisted_packages": 0,
+      "assessed": 87,
+      "near": 32,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 76,
+          "near": 27,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/bga": {
+          "assessed": 11,
+          "near": 5,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "fb_t2q_pairs2": {
+      "suite": "krt",
+      "sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "unknown_package": 1,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 1,
+      "unlisted_packages": 0,
+      "assessed": 87,
+      "near": 32,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 76,
+          "near": 27,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/bga": {
+          "assessed": 11,
+          "near": 5,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "flat_hierarchy": {
+      "suite": "krt",
+      "sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "unknown_package": 57,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 57,
+      "unlisted_packages": 7,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "glasgow_revC": {
+      "suite": "krt",
+      "sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "unknown_package": 80,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 80,
+      "unlisted_packages": 0,
+      "assessed": 9481,
+      "near": 401,
+      "violations": 6,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 4161,
+          "near": 203,
+          "violations": 2,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0603": {
+          "assessed": 2218,
+          "near": 72,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfn": {
+          "assessed": 66,
+          "near": 3,
+          "violations": 2,
+          "conflicts": 0
+        },
+        "chip_0402/sot": {
+          "assessed": 1716,
+          "near": 43,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/bga": {
+          "assessed": 66,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0603": {
+          "assessed": 288,
+          "near": 22,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/qfn": {
+          "assessed": 21,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/sot": {
+          "assessed": 546,
+          "near": 13,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/bga": {
+          "assessed": 21,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/sot": {
+          "assessed": 26,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/bga": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "sot/sot": {
+          "assessed": 325,
+          "near": 42,
+          "violations": 2,
+          "conflicts": 0
+        },
+        "sot/bga": {
+          "assessed": 26,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "haasoscope_pro_max_test": {
+      "suite": "krt",
+      "sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "unknown_package": 1,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 1,
+      "unlisted_packages": 0,
+      "assessed": 21,
+      "near": 2,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 6,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfn": {
+          "assessed": 4,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/bga": {
+          "assessed": 8,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/bga": {
+          "assessed": 2,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "bga/bga": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "lvds_converter_dualclk": {
+      "suite": "krt",
+      "sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "unknown_package": 2,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 2,
+      "unlisted_packages": 0,
+      "assessed": 55,
+      "near": 4,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0805/chip_0805": {
+          "assessed": 21,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/chip_1206": {
+          "assessed": 7,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/soic": {
+          "assessed": 21,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_1206/soic": {
+          "assessed": 3,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "soic/soic": {
+          "assessed": 3,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "orangecrab_ext_pll": {
+      "suite": "krt",
+      "sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "unknown_package": 49,
+      "missing_or_invalid_body": 1,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 50,
+      "unlisted_packages": 0,
+      "assessed": 3364,
+      "near": 258,
+      "violations": 16,
+      "conflicts": 2,
+      "pairs": {
+        "chip_0201/chip_0201": {
+          "assessed": 1771,
+          "near": 156,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0201/chip_0402": {
+          "assessed": 966,
+          "near": 35,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0201/chip_0603": {
+          "assessed": 105,
+          "near": 5,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0201/chip_0805": {
+          "assessed": 105,
+          "near": 14,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0201/qfn": {
+          "assessed": 84,
+          "near": 11,
+          "violations": 6,
+          "conflicts": 0
+        },
+        "chip_0201/bga": {
+          "assessed": 35,
+          "near": 3,
+          "violations": 1,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0402": {
+          "assessed": 141,
+          "near": 7,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0603": {
+          "assessed": 45,
+          "near": 6,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0805": {
+          "assessed": 45,
+          "near": 7,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfn": {
+          "assessed": 24,
+          "near": 5,
+          "violations": 3,
+          "conflicts": 2
+        },
+        "chip_0402/bga": {
+          "assessed": 15,
+          "near": 4,
+          "violations": 3,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0603": {
+          "assessed": 3,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0805": {
+          "assessed": 9,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/qfn": {
+          "assessed": 3,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/bga": {
+          "assessed": 3,
+          "near": 2,
+          "violations": 2,
+          "conflicts": 0
+        },
+        "chip_0805/chip_0805": {
+          "assessed": 3,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/qfn": {
+          "assessed": 3,
+          "near": 1,
+          "violations": 1,
+          "conflicts": 0
+        },
+        "chip_0805/bga": {
+          "assessed": 3,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/bga": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": [
+        {
+          "first_ref": "C12",
+          "second_ref": "U5",
+          "first_type": "chip_0402",
+          "second_type": "qfn",
+          "measured_nm": 920000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C12",
+            "supply_pin": "10",
+            "proximity_limit_nm": 6000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C13",
+          "second_ref": "U5",
+          "first_type": "chip_0402",
+          "second_type": "qfn",
+          "measured_nm": 630000,
+          "limit_nm": 1000000,
+          "contact": "side",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C13",
+            "supply_pin": "2",
+            "proximity_limit_nm": 6000000,
+            "source": "inferred"
+          }
+        }
+      ]
+    },
+    "qfn_csi_underpad_diff": {
+      "suite": "krt",
+      "sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "unknown_package": 1,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 1,
+      "unlisted_packages": 0,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "qfn_diffpair_escape": {
+      "suite": "krt",
+      "sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "unknown_package": 0,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 0,
+      "unlisted_packages": 0,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "qfn_interior_pads": {
+      "suite": "krt",
+      "sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "unknown_package": 0,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 0,
+      "unlisted_packages": 0,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "qfn_underpad_coupling": {
+      "suite": "krt",
+      "sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "unknown_package": 0,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 0,
+      "unlisted_packages": 0,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "suite": "krt",
+      "sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "unknown_package": 13,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 13,
+      "unlisted_packages": 0,
+      "assessed": 903,
+      "near": 82,
+      "violations": 18,
+      "conflicts": 9,
+      "pairs": {
+        "chip_0201/chip_0201": {
+          "assessed": 703,
+          "near": 53,
+          "violations": 2,
+          "conflicts": 0
+        },
+        "chip_0201/chip_0402": {
+          "assessed": 38,
+          "near": 4,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0201/chip_0805": {
+          "assessed": 38,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0201/qfn": {
+          "assessed": 76,
+          "near": 21,
+          "violations": 16,
+          "conflicts": 9
+        },
+        "chip_0201/sot": {
+          "assessed": 38,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0805": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfn": {
+          "assessed": 2,
+          "near": 1,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/sot": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/qfn": {
+          "assessed": 2,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/sot": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/qfn": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/sot": {
+          "assessed": 2,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": [
+        {
+          "first_ref": "C10",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 425000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C10",
+            "supply_pin": "1",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C13",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 425000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C13",
+            "supply_pin": "44",
+            "proximity_limit_nm": 6000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C28",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 662170,
+          "limit_nm": 1000000,
+          "contact": "side",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C28",
+            "supply_pin": "6",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C29",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 425000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C29",
+            "supply_pin": "6",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C30",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 395000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C30",
+            "supply_pin": "6",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C6",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 352500,
+          "limit_nm": 1000000,
+          "contact": "side",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C6",
+            "supply_pin": "6",
+            "proximity_limit_nm": 6000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C7",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 425000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C7",
+            "supply_pin": "44",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C8",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 400000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C8",
+            "supply_pin": "44",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C9",
+          "second_ref": "U6",
+          "first_type": "chip_0201",
+          "second_type": "qfn",
+          "measured_nm": 427500,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C9",
+            "supply_pin": "54",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        }
+      ]
+    },
+    "sonde_u": {
+      "suite": "krt",
+      "sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "unknown_package": 23,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 23,
+      "unlisted_packages": 2,
+      "assessed": 0,
+      "near": 0,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {},
+      "conflict_records": []
+    },
+    "splitflap_driver": {
+      "suite": "krt",
+      "sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "unknown_package": 26,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 26,
+      "unlisted_packages": 0,
+      "assessed": 741,
+      "near": 18,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0603/chip_0603": {
+          "assessed": 406,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/soic": {
+          "assessed": 290,
+          "near": 18,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "soic/soic": {
+          "assessed": 45,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "tigard": {
+      "suite": "krt",
+      "sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "unknown_package": 30,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 30,
+      "unlisted_packages": 0,
+      "assessed": 1891,
+      "near": 113,
+      "violations": 11,
+      "conflicts": 2,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 1326,
+          "near": 59,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0603": {
+          "assessed": 260,
+          "near": 11,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfn": {
+          "assessed": 52,
+          "near": 17,
+          "violations": 10,
+          "conflicts": 2
+        },
+        "chip_0402/sot": {
+          "assessed": 208,
+          "near": 20,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0603": {
+          "assessed": 10,
+          "near": 3,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/qfn": {
+          "assessed": 5,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/sot": {
+          "assessed": 20,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/sot": {
+          "assessed": 4,
+          "near": 1,
+          "violations": 1,
+          "conflicts": 0
+        },
+        "sot/sot": {
+          "assessed": 6,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": [
+        {
+          "first_ref": "C11",
+          "second_ref": "U3",
+          "first_type": "chip_0402",
+          "second_type": "qfn",
+          "measured_nm": 855000,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C11",
+            "supply_pin": "12",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C14",
+          "second_ref": "U3",
+          "first_type": "chip_0402",
+          "second_type": "qfn",
+          "measured_nm": 916474,
+          "limit_nm": 1000000,
+          "contact": "end",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C14",
+            "supply_pin": "20",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        }
+      ]
+    },
+    "ulx3s": {
+      "suite": "krt",
+      "sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "unknown_package": 66,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 66,
+      "unlisted_packages": 0,
+      "assessed": 9312,
+      "near": 221,
+      "violations": 0,
+      "conflicts": 0,
+      "pairs": {
+        "chip_0603/chip_0603": {
+          "assessed": 4718,
+          "near": 106,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0805": {
+          "assessed": 3244,
+          "near": 69,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/qfn": {
+          "assessed": 118,
+          "near": 3,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/sot": {
+          "assessed": 475,
+          "near": 10,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/chip_0805": {
+          "assessed": 543,
+          "near": 27,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/qfn": {
+          "assessed": 44,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0805/sot": {
+          "assessed": 155,
+          "near": 6,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/sot": {
+          "assessed": 5,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "sot/sot": {
+          "assessed": 10,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": []
+    },
+    "watchy": {
+      "suite": "krt",
+      "sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "unknown_package": 30,
+      "missing_or_invalid_body": 0,
+      "incomplete_pad_bounds": 0,
+      "not_assessed": 30,
+      "unlisted_packages": 0,
+      "assessed": 1540,
+      "near": 102,
+      "violations": 6,
+      "conflicts": 2,
+      "pairs": {
+        "chip_0402/chip_0402": {
+          "assessed": 1081,
+          "near": 65,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/chip_0603": {
+          "assessed": 94,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0402/qfn": {
+          "assessed": 47,
+          "near": 15,
+          "violations": 6,
+          "conflicts": 2
+        },
+        "chip_0402/sot": {
+          "assessed": 282,
+          "near": 20,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/chip_0603": {
+          "assessed": 1,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/qfn": {
+          "assessed": 2,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "chip_0603/sot": {
+          "assessed": 12,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "qfn/sot": {
+          "assessed": 6,
+          "near": 0,
+          "violations": 0,
+          "conflicts": 0
+        },
+        "sot/sot": {
+          "assessed": 15,
+          "near": 2,
+          "violations": 0,
+          "conflicts": 0
+        }
+      },
+      "conflict_records": [
+        {
+          "first_ref": "C13",
+          "second_ref": "U4",
+          "first_type": "chip_0402",
+          "second_type": "qfn",
+          "measured_nm": 395000,
+          "limit_nm": 1000000,
+          "contact": "side",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C13",
+            "supply_pin": "29",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        },
+        {
+          "first_ref": "C6",
+          "second_ref": "U4",
+          "first_type": "chip_0402",
+          "second_type": "qfn",
+          "measured_nm": 395000,
+          "limit_nm": 1000000,
+          "contact": "side",
+          "below_limit": true,
+          "decoupling_conflict": {
+            "priority": "decoupling",
+            "capacitor": "C6",
+            "supply_pin": "55",
+            "proximity_limit_nm": 3000000,
+            "source": "inferred"
+          }
+        }
+      ]
+    }
+  },
+  "classifier": {
+    "size": 232,
+    "correct": 230,
+    "errors": 2,
+    "abstentions_on_known": 2,
+    "accuracy_percent": 99.13793103448276,
+    "error_percent": 0.8620689655172413,
+    "kill_threshold_percent": 5,
+    "exceeds_threshold": false,
+    "sample": [
+      {
+        "board": "ecc83-pp",
+        "ref": "C2",
+        "footprint": "Footprints:C_Disc_D4.7mm_W2.5mm_P5.00mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ecc83-pp",
+        "ref": "P5",
+        "footprint": "Footprints:MountingHole_3.2mm_M3_DIN965_Pad",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ecc83-pp",
+        "ref": "R1",
+        "footprint": "Footprints:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "interf_u",
+        "ref": "C2",
+        "footprint": "interf_u:C_Disc_D3.0mm_W2.0mm_P2.50mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "interf_u",
+        "ref": "JP1",
+        "footprint": "interf_u:PinHeader_2x08_P2.54mm_Vertical",
+        "pads": 16,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "interf_u",
+        "ref": "R1",
+        "footprint": "interf_u:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "interf_u",
+        "ref": "RR1",
+        "footprint": "interf_u:R_Array_SIP10",
+        "pads": 10,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "interf_u",
+        "ref": "U1",
+        "footprint": "interf_u:DIP-20_W7.62mm",
+        "pads": 20,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "interf_u",
+        "ref": "U5",
+        "footprint": "interf_u:DIP-32_W15.24mm",
+        "pads": 32,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "interf_u",
+        "ref": "U8",
+        "footprint": "interf_u:DIP-24_W7.62mm",
+        "pads": 24,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "interf_u",
+        "ref": "U9",
+        "footprint": "interf_u:PGA120",
+        "pads": 120,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "C4",
+        "footprint": "Capacitor_THT:C_Disc_D5.1mm_W3.2mm_P5.00mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "P101",
+        "footprint": "MountingHole:MountingHole_4.3mm_M4",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "P2",
+        "footprint": "Package_DIP:DIP-28_W7.62mm_Socket_LongPads",
+        "pads": 28,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "R1",
+        "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "U1",
+        "footprint": "Package_DIP:DIP-8_W7.62mm_Socket_LongPads",
+        "pads": 8,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "U2",
+        "footprint": "Package_DIP:DIP-14_W7.62mm_LongPads",
+        "pads": 14,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "U4",
+        "footprint": "Package_DIP:DIP-8_W7.62mm_LongPads",
+        "pads": 8,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "pic_programmer",
+        "ref": "U5",
+        "footprint": "Package_DIP:DIP-18_W7.62mm_Socket_LongPads",
+        "pads": 18,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "StickHub",
+        "ref": "D1",
+        "footprint": "footprints:D_0402",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "StickHub",
+        "ref": "J1",
+        "footprint": "footprints:USB_A_PCB_traces_small",
+        "pads": 4,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "StickHub",
+        "ref": "U1",
+        "footprint": "footprints:LQFP-48_7x7mm_P0.5mm",
+        "pads": 48,
+        "expected": "qfp",
+        "predicted": "qfp"
+      },
+      {
+        "board": "multichannel_mixer-unrouted",
+        "ref": "IC1",
+        "footprint": "ICs And Semiconductors SMD:SOIC127P600X175-8N",
+        "pads": 8,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "multichannel_mixer-unrouted",
+        "ref": "RV1",
+        "footprint": "Potentiometer_THT:Potentiometer_Alps_RK09K_Single_Vertical",
+        "pads": 5,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "complex_hierarchy",
+        "ref": "C201",
+        "footprint": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "complex_hierarchy",
+        "ref": "R201",
+        "footprint": "Resistor_THT:R_Axial_DIN0204_L3.6mm_D1.6mm_P7.62mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "complex_hierarchy",
+        "ref": "RV201",
+        "footprint": "Potentiometer_THT:Potentiometer_Bourns_3266W_Vertical",
+        "pads": 3,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "complex_hierarchy",
+        "ref": "U102",
+        "footprint": "Package_DIP:DIP-8_W7.62mm_LongPads",
+        "pads": 8,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "ALLPST101",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "BDM_PORT101",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_2x13_P2.54mm_Vertical",
+        "pads": 26,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "C101",
+        "footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "CAN_EN201",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_2x02_P2.54mm_Vertical",
+        "pads": 4,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "CAN_TERM201",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "COM_SEL201",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+        "pads": 3,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "D101",
+        "footprint": "kit-dev-coldfire:D_SOT-23_ANK",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "D301",
+        "footprint": "LED_SMD:LED_1206_3216Metric",
+        "pads": 2,
+        "expected": "chip_1206",
+        "predicted": "chip_1206"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "FB101",
+        "footprint": "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder",
+        "pads": 2,
+        "expected": "chip_1206",
+        "predicted": "chip_1206"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "JP101",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_2x03_P2.54mm_Vertical",
+        "pads": 6,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "MCU_PORT201",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_2x30_P2.54mm_Vertical",
+        "pads": 60,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "P301",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical",
+        "pads": 6,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "P303",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical",
+        "pads": 40,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "PULUPEN201",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_2x04_P2.54mm_Vertical",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "Q101",
+        "footprint": "kit-dev-coldfire:SOT23EBC",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "R101",
+        "footprint": "Resistor_SMD:R_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "R302",
+        "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "U101",
+        "footprint": "Package_TO_SOT_SMD:SOT-353_SC-70-5",
+        "pads": 5,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "U102",
+        "footprint": "Package_QFP:LQFP-100_14x14mm_P0.5mm",
+        "pads": 100,
+        "expected": "qfp",
+        "predicted": "qfp"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "U201",
+        "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+        "pads": 14,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "U202",
+        "footprint": "Package_SO:SOIC-16_3.9x9.9mm_P1.27mm",
+        "pads": 16,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "U205",
+        "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+        "pads": 8,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "ref": "U301",
+        "footprint": "Package_QFP:TQFP-144_20x20mm_P0.5mm",
+        "pads": 144,
+        "expected": "qfp",
+        "predicted": "qfp"
+      },
+      {
+        "board": "video",
+        "ref": "C1",
+        "footprint": "Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder",
+        "pads": 2,
+        "expected": "chip_1206",
+        "predicted": "chip_1206"
+      },
+      {
+        "board": "video",
+        "ref": "C39",
+        "footprint": "Resistor_SMD:R_1210_3225Metric_Pad1.30x2.65mm_HandSolder",
+        "pads": 2,
+        "expected": "chip_1210",
+        "predicted": "chip_1210"
+      },
+      {
+        "board": "video",
+        "ref": "C49",
+        "footprint": "Capacitor_THT:C_Disc_D3.0mm_W2.0mm_P2.50mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "P10",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "P4",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "P5",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical",
+        "pads": 5,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "POT1",
+        "footprint": "Potentiometer_SMD:Potentiometer_Bourns_3314G_Vertical",
+        "pads": 3,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "Q1",
+        "footprint": "footprints:SOT23EBC",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "video",
+        "ref": "RR1",
+        "footprint": "Resistor_THT:R_Array_SIP9",
+        "pads": 9,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "U1",
+        "footprint": "Package_DIP:DIP-8_W7.62mm",
+        "pads": 8,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "video",
+        "ref": "U10",
+        "footprint": "Package_QFP:PQFP-160_28x28mm_P0.65mm",
+        "pads": 160,
+        "expected": "qfp",
+        "predicted": "qfp"
+      },
+      {
+        "board": "video",
+        "ref": "U2",
+        "footprint": "Package_SO:SOIC-28W_7.5x17.9mm_P1.27mm",
+        "pads": 28,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "video",
+        "ref": "U20",
+        "footprint": "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm",
+        "pads": 24,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "video",
+        "ref": "U22",
+        "footprint": "Package_QFP:TQFP-100_14x14mm_P0.5mm",
+        "pads": 100,
+        "expected": "qfp",
+        "predicted": "qfp"
+      },
+      {
+        "board": "video",
+        "ref": "U23",
+        "footprint": "Package_QFP:PQFP-100_14x20mm_P0.65mm",
+        "pads": 100,
+        "expected": "qfp",
+        "predicted": "qfp"
+      },
+      {
+        "board": "video",
+        "ref": "U3",
+        "footprint": "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm",
+        "pads": 20,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "video",
+        "ref": "U8",
+        "footprint": "footprints:PLCC84",
+        "pads": 84,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "video",
+        "ref": "U9",
+        "footprint": "footprints:PLCC68",
+        "pads": 68,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "cap_chain",
+        "ref": "C1",
+        "footprint": "C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "cap_chain",
+        "ref": "J1",
+        "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "esp_prog",
+        "ref": "C1",
+        "footprint": "OLIMEX_RLC-FP:C_0603_5MIL_DWS",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "esp_prog",
+        "ref": "C2",
+        "footprint": "OLIMEX_RLC-FP:C_0402_5MIL_DWS",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "esp_prog",
+        "ref": "Q1",
+        "footprint": "OLIMEX_Transistors-FP:SOT23",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "esp_prog",
+        "ref": "R1",
+        "footprint": "OLIMEX_RLC-FP:R_0402_5MIL_DWS",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "esp_prog",
+        "ref": "Ref*",
+        "footprint": "OLIMEX_Other-FP:Fiducial1x3_transp",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "esp_prog",
+        "ref": "U2",
+        "footprint": "OLIMEX_Transistors-FP:SOT89",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "fb_t2q_fresh",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_fresh",
+        "ref": "DU1",
+        "footprint": "Package_BGA:Micron_FBGA-96_8x14mm_Layout9x16_P0.8mm",
+        "pads": 96,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "fb_t2q_fresh",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_human",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_human",
+        "ref": "DU1",
+        "footprint": "Package_BGA:Micron_FBGA-96_8x14mm_Layout9x16_P0.8mm",
+        "pads": 96,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "fb_t2q_human",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_pairs",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_pairs",
+        "ref": "DU1",
+        "footprint": "Package_BGA:Micron_FBGA-96_8x14mm_Layout9x16_P0.8mm",
+        "pads": 96,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "fb_t2q_pairs",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_pairs2",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "fb_t2q_pairs2",
+        "ref": "DU1",
+        "footprint": "Package_BGA:Micron_FBGA-96_8x14mm_Layout9x16_P0.8mm",
+        "pads": 96,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "fb_t2q_pairs2",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "C4",
+        "footprint": "pic_programmer_fp:C_Disc_D5.1mm_W3.2mm_P5.00mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "HOLE1",
+        "footprint": "pic_programmer_fp:MountingHole_4.3mm_M4_DIN965",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "JP1",
+        "footprint": "pic_programmer_fp:PinHeader_1x02_P2.54mm_Vertical",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "P2",
+        "footprint": "pic_programmer_fp:DIP-28_W7.62mm_Socket_LongPads",
+        "pads": 28,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "P3",
+        "footprint": "pic_programmer_fp:DIP-40_W15.24mm_Socket_LongPads",
+        "pads": 40,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "R1",
+        "footprint": "pic_programmer_fp:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "U1",
+        "footprint": "pic_programmer_fp:DIP-8_W7.62mm_LongPads",
+        "pads": 8,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "U2",
+        "footprint": "pic_programmer_fp:DIP-14_W7.62mm_LongPads",
+        "pads": 14,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "flat_hierarchy",
+        "ref": "U5",
+        "footprint": "pic_programmer_fp:DIP-18_W7.62mm_Socket_LongPads",
+        "pads": 18,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "C10",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "D1",
+        "footprint": "LED_SMD:LED_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "D11",
+        "footprint": "Glasgow:D_SOD-523",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "D16",
+        "footprint": "Glasgow:D_SOD-323",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "D18",
+        "footprint": "Glasgow:SOT-323_SC-70",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "D20",
+        "footprint": "Glasgow:UDFN-14_3.5x1.35mm_P0.5mm",
+        "pads": 14,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "FB1",
+        "footprint": "Inductor_SMD:L_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "FID1",
+        "footprint": "Fiducial:Fiducial_0.75mm_Mask1.5mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "FID8",
+        "footprint": "Fiducial:Fiducial_0.5mm_Dia_1mm_Outer",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "J1",
+        "footprint": "Glasgow:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+        "pads": 22,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "J10",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+        "pads": 3,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "J5",
+        "footprint": "Glasgow:PinHeader_2x22_P1.27mm_Vertical__SMD",
+        "pads": 46,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "MK1",
+        "footprint": "Glasgow:MountingHole_3.5mm_Pad_Via_CrtYd",
+        "pads": 9,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "R40",
+        "footprint": "Glasgow:R_0402_1005Metric_DNP",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "R48",
+        "footprint": "Resistor_SMD:R_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "R50",
+        "footprint": "Glasgow:R_0603_1608Metric_DNP",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "RN1",
+        "footprint": "Glasgow:R_Array_Convex_4x0402",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "TP1",
+        "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U1",
+        "footprint": "Package_DFN_QFN:Cypress_QFN-56-1EP_8x8mm_P0.5mm_EP6.22x6.22mm_ThermalVias",
+        "pads": 87,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U10",
+        "footprint": "Glasgow:SOT-363_SC-70-6",
+        "pads": 6,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U13",
+        "footprint": "Glasgow:SOT-23-6",
+        "pads": 6,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U14",
+        "footprint": "Glasgow:SOT-23-5",
+        "pads": 5,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U30",
+        "footprint": "Package_BGA:BGA-121_9.0x9.0mm_Layout11x11_P0.8mm_Ball0.4mm_Pad0.35mm_NSMD",
+        "pads": 121,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U36",
+        "footprint": "Glasgow:DFN-6-1EP_2x2mm_P0.65mm_EP1x1.6mm_ThermalVias",
+        "pads": 12,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "glasgow_revC",
+        "ref": "U7",
+        "footprint": "Glasgow:SOT-143",
+        "pads": 4,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "haasoscope_pro_max_test",
+        "ref": "IC1",
+        "footprint": "ADC12DL:BGA256C100P16X16_1700X1700X331",
+        "pads": 256,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "haasoscope_pro_max_test",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "haasoscope_pro_max_test",
+        "ref": "U2",
+        "footprint": "Package_DFN_QFN:QFN-76-1EP_9x9mm_P0.4mm_EP5.81x6.31mm",
+        "pads": 86,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "haasoscope_pro_max_test",
+        "ref": "U3",
+        "footprint": "G529:BGA-529_23x23_19.0x19.0mm",
+        "pads": 529,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "lvds_converter_dualclk",
+        "ref": "C2",
+        "footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "lvds_converter_dualclk",
+        "ref": "C5",
+        "footprint": "Capacitor_SMD:C_1206_3216Metric",
+        "pads": 2,
+        "expected": "chip_1206",
+        "predicted": "chip_1206"
+      },
+      {
+        "board": "lvds_converter_dualclk",
+        "ref": "IC2",
+        "footprint": "Samacsys:SOP65P780X200-14N",
+        "pads": 14,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "lvds_converter_dualclk",
+        "ref": "IC4",
+        "footprint": "Samacsys:SOP65P640X120-16N",
+        "pads": 16,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "lvds_converter_dualclk",
+        "ref": "J1",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "lvds_converter_dualclk",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "C1",
+        "footprint": "gkl_misc:C_0201_0603Metric",
+        "pads": 4,
+        "expected": "chip_0201",
+        "predicted": "chip_0201"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "C11",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "C23",
+        "footprint": "Capacitor_SMD:C_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "FB1",
+        "footprint": "Inductor_SMD:L_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "FID1",
+        "footprint": "Fiducial:Fiducial_0.75mm_Mask1.5mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "H1",
+        "footprint": "MountingHole:MountingHole_2.2mm_M2_Pad",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "H3",
+        "footprint": "MountingHole:MountingHole_2.1mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "J3",
+        "footprint": "Connector_USB:USB_Micro-B_Molex-105017-0001",
+        "pads": 13,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "L1",
+        "footprint": "Inductor_SMD:L_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "R1",
+        "footprint": "gkl_misc:R_0201_0603Metric",
+        "pads": 4,
+        "expected": "chip_0201",
+        "predicted": "chip_0201"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "R19",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "RN1",
+        "footprint": "Resistor_SMD:R_Array_Convex_4x0402",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "TP19",
+        "footprint": "gkl_misc:TestPoint_Pad_D0.5mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U1",
+        "footprint": "Package_CSP:WLCSP-20_1.934x2.434mm_Layout4x5_P0.4mm",
+        "pads": 20,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U3",
+        "footprint": "bosonFrameGrabber:csBGA_132",
+        "pads": 285,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U4",
+        "footprint": "Package_BGA:BGA-96_9.0x13.0mm_Layout2x3x16_P0.8mm",
+        "pads": 96,
+        "expected": "bga",
+        "predicted": "bga"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U5",
+        "footprint": "Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm",
+        "pads": 21,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U6",
+        "footprint": "Package_SON:WSON-8-1EP_6x5mm_P1.27mm_EP3.4x4mm",
+        "pads": 13,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U8",
+        "footprint": "gkl_housings_dfn:WSON-10-1EP_2x2mm_P0.4mm",
+        "pads": 16,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "orangecrab_ext_pll",
+        "ref": "U9",
+        "footprint": "Package_DFN_QFN:Texas_RGY_R-PVQFN-N24_EP2.05x3.1mm",
+        "pads": 29,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "qfn_csi_underpad_diff",
+        "ref": "J1",
+        "footprint": "PinHeader_1x04_P2.54mm_Vertical",
+        "pads": 4,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "qfn_csi_underpad_diff",
+        "ref": "U1",
+        "footprint": "QFN-48-1EP_7x7mm_P0.5mm_EP3.5x3.5mm",
+        "pads": 58,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "qfn_diffpair_escape",
+        "ref": "U1",
+        "footprint": "HVQFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm",
+        "pads": 42,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "qfn_interior_pads",
+        "ref": "U1",
+        "footprint": "HVQFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm",
+        "pads": 37,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "qfn_underpad_coupling",
+        "ref": "U1",
+        "footprint": "HVQFN-32-1EP_5x5mm_P0.5mm_EP3.1x3.1mm",
+        "pads": 42,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0201_0603Metric",
+        "pads": 4,
+        "expected": "chip_0201",
+        "predicted": "chip_0201"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "C26",
+        "footprint": "amemb-Capacitor_SMD:amemb-C_0402_1005Metric_L",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "C27",
+        "footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "C6",
+        "footprint": "amemb-Capacitor_SMD:amemb-C_0201_0603Metric_L",
+        "pads": 4,
+        "expected": "chip_0201",
+        "predicted": "chip_0201"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "D2",
+        "footprint": "Diode_SMD:D_SOD-882",
+        "pads": 4,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "J1",
+        "footprint": "amemb-Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12-Edge_Silkscreen_Removed",
+        "pads": 22,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0201_0603Metric",
+        "pads": 4,
+        "expected": "chip_0201",
+        "predicted": "chip_0201"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "R4",
+        "footprint": "amemb-Resistor_SMD:amemb-R_0201_0603Metric_L",
+        "pads": 4,
+        "expected": "chip_0201",
+        "predicted": "chip_0201"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "RN1",
+        "footprint": "Resistor_SMD:R_Array_Convex_4x0402",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "U1",
+        "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+        "pads": 8,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "U3",
+        "footprint": "Package_TO_SOT_SMD:SOT-666",
+        "pads": 6,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "U5",
+        "footprint": "amemb-Package_DFN_QFN:Texas_Instruments-VQFN-HR-10_2x2mm_P0.475mm",
+        "pads": 10,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "U6",
+        "footprint": "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm_ThermalVias",
+        "pads": 75,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "ref": "U7",
+        "footprint": "Package_SON:WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm",
+        "pads": 11,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "sonde_u",
+        "ref": "C2",
+        "footprint": "sonde-xilinx:C_Disc_D5.1mm_W3.2mm_P5.00mm",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "sonde_u",
+        "ref": "P1",
+        "footprint": "sonde-xilinx:PinHeader_1x06_P2.54mm_Vertical",
+        "pads": 6,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "sonde_u",
+        "ref": "R1",
+        "footprint": "sonde-xilinx:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "sonde_u",
+        "ref": "U1",
+        "footprint": "sonde-xilinx:DIP-14_W7.62mm_LongPads",
+        "pads": 14,
+        "expected": "tht",
+        "predicted": "tht"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "D1",
+        "footprint": "ModifiedSymbols:LED_0603_1608Metric_Silkscreen",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "H1",
+        "footprint": "MountingHole:MountingHole_3.2mm_M3_ISO7380_Pad",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "J10",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+        "pads": 3,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "U1",
+        "footprint": "ModifiedSymbols:SOIC-16_3.9x9.9mm_P1.27mm_silk",
+        "pads": 16,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "splitflap_driver",
+        "ref": "U3",
+        "footprint": "ModifiedSymbols:SOIC-14_3.9x8.7mm_P1.27mm_silk",
+        "pads": 14,
+        "expected": "soic",
+        "predicted": "soic"
+      },
+      {
+        "board": "tigard",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "tigard",
+        "ref": "D1",
+        "footprint": "LED_SMD:LED_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "tigard",
+        "ref": "FB1",
+        "footprint": "Inductor_SMD:L_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "tigard",
+        "ref": "H1",
+        "footprint": "MountingHole:MountingHole_3.2mm_M3_ISO7380",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "J1",
+        "footprint": "tigard:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+        "pads": 30,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "J2",
+        "footprint": "tigard:PinHeader_1x09_P2.54mm_Vertical",
+        "pads": 9,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "J4",
+        "footprint": "tigard:PinHeader_2x04_P2.54mm_Vertical",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "J5",
+        "footprint": "tigard:PinHeader_2x05_P1.27mm_Vertical_SMD",
+        "pads": 10,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "J6",
+        "footprint": "tigard:PinHeader_2x07_P1.27mm_Vertical_SMD",
+        "pads": 14,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "Q1",
+        "footprint": "tigard:SOT-23_RoundRect",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "tigard",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "tigard",
+        "ref": "RN1",
+        "footprint": "tigard:R_Array_Convex_4x0402_RoundRect",
+        "pads": 8,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "TP1",
+        "footprint": "TestPoint:TestPoint_Keystone_5000-5004_Miniature",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "tigard",
+        "ref": "U1",
+        "footprint": "tigard:SOT-23-5_RoundRect",
+        "pads": 5,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "tigard",
+        "ref": "U3",
+        "footprint": "Package_DFN_QFN:QFN-64-1EP_9x9mm_P0.5mm_EP4.35x4.35mm_ThermalVias",
+        "pads": 91,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "tigard",
+        "ref": "U4",
+        "footprint": "tigard:SOT-23-6_RoundRect",
+        "pads": 6,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "AE1",
+        "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "C1",
+        "footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "C10",
+        "footprint": "Capacitor_SMD:C_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "D0",
+        "footprint": "LED_SMD:LED_0805_2012Metric",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "D10",
+        "footprint": "Diode_SMD:D_SOD-323_HandSoldering",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "H1",
+        "footprint": "Mounting_Holes:MountingHole_3.2mm_M3_ISO14580_Pad",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "J3",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "J5",
+        "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+        "pads": 3,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "L4",
+        "footprint": "Inductor_SMD:L_0805_2012Metric_Pad1.15x1.40mm_HandSolder",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "Q1",
+        "footprint": "Package_TO_SOT_SMD:SOT-23",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "R1",
+        "footprint": "Resistor_SMD:R_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "RP1",
+        "footprint": "jumper:R_0805_2012Metric_Pad1.29x1.40mm_HandSolder_Jumper_NC",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "RV2",
+        "footprint": "Resistor_SMD:R_0805_2012Metric_Pad1.29x1.40mm_HandSolder",
+        "pads": 2,
+        "expected": "chip_0805",
+        "predicted": "chip_0805"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "U1",
+        "footprint": "lfe5bg381:BGA-381_pitch0.8mm_dia0.4mm",
+        "pads": 389,
+        "expected": "bga",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "U3",
+        "footprint": "TSOT-25:TSOT-25",
+        "pads": 5,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "U6",
+        "footprint": "ft231x:FT231X-QFN-20-1EP_4x4mm_P0.5mm_EP2x2mm",
+        "pads": 25,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "U7",
+        "footprint": "SOT96-1:SOT96-1",
+        "pads": 8,
+        "expected": "soic",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "ulx3s",
+        "ref": "U8",
+        "footprint": "max1112x-tqfn28:MAX1112x-TQFN-28-1EP_5x5mm_Pitch0.5mm",
+        "pads": 32,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "watchy",
+        "ref": "C1",
+        "footprint": "Watchy:C_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "watchy",
+        "ref": "C20",
+        "footprint": "Capacitor_SMD:C_0603_1608Metric",
+        "pads": 2,
+        "expected": "chip_0603",
+        "predicted": "chip_0603"
+      },
+      {
+        "board": "watchy",
+        "ref": "D1",
+        "footprint": "Diode_SMD:D_SOD-123",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "watchy",
+        "ref": "D2",
+        "footprint": "Diode_SMD:D_SOD-123F",
+        "pads": 2,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "watchy",
+        "ref": "J2",
+        "footprint": "Watchy:USB_Micro-B",
+        "pads": 13,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "watchy",
+        "ref": "L1",
+        "footprint": "Watchy:L_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "watchy",
+        "ref": "Q1",
+        "footprint": "Package_TO_SOT_SMD:SOT-23",
+        "pads": 3,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "watchy",
+        "ref": "R1",
+        "footprint": "Watchy:R_0402_1005Metric",
+        "pads": 2,
+        "expected": "chip_0402",
+        "predicted": "chip_0402"
+      },
+      {
+        "board": "watchy",
+        "ref": "TP1",
+        "footprint": "TestPoint:TestPoint_Pad_D1.0mm",
+        "pads": 1,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      },
+      {
+        "board": "watchy",
+        "ref": "U2",
+        "footprint": "Package_TO_SOT_SMD:SOT-23-5",
+        "pads": 5,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "watchy",
+        "ref": "U4",
+        "footprint": "Package_DFN_QFN:QFN-56-1EP_7x7mm_P0.4mm_EP5.6x5.6mm",
+        "pads": 73,
+        "expected": "qfn",
+        "predicted": "qfn"
+      },
+      {
+        "board": "watchy",
+        "ref": "U5",
+        "footprint": "Package_TO_SOT_SMD:SOT-666",
+        "pads": 6,
+        "expected": "sot",
+        "predicted": "sot"
+      },
+      {
+        "board": "watchy",
+        "ref": "U6",
+        "footprint": "Package_LGA:LGA-12_2x2mm_P0.5mm",
+        "pads": 12,
+        "expected": "not_assessed",
+        "predicted": "not_assessed"
+      }
+    ]
+  }
+}

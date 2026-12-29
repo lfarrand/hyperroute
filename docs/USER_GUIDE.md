@@ -5482,6 +5482,34 @@ For tabs, examine the slots on `Edge.Cuts` and the nonplated drill file.
 Each joint contains two tabs with three holes on each side of each tab.
 Confirm the break process and the final dimensions with the shop.
 
+## Check package spacing for an assembler
+
+```sh
+hyperroute --pcb-in unit.kicad_pcb --assembler-profile jlcpcb-smd --audit-json audit.json
+```
+
+The read-only board audit adds `assembly_placement.assembler_gaps` only when you name a profile.
+It makes no change to placement, routing or the board verdict. The
+[JLCPCB recommendations](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components)
+in version `2026-12-29.1` cover 55 pairs of 0201, 0402, 0603, 0805 and 1206 chips,
+QFN, QFP, SOP/SOIC, SOT and BGA packages. The page gives one spacing for both directions.
+The library also accepts separate side and end limits for each pair.
+
+The audit uses the oriented rectangle enclosing the fabrication outline and copper lands.
+This interpretation of the supplier's drawing awaits human confirmation (`source.confirmed=false`).
+The report gives the page, date and measurement basis once for all pairs. It counts fitted pairs on
+the same face and lists those within 2 mm in `near_pairs`. Compare `measured_nm` with `limit_nm`.
+The distance is rounded once to the nearest nanometre. Equality passes.
+An end gap runs along the chip's pad axis, a side gap across it. With no chip, the longer axis
+of the rectangle defines the ends, with local X for a square. Mixed contacts and diagonal ties
+use the stricter limit. The audit lists unsupported footprints and missing geometry in
+`not_assessed` and counts recognized packages absent from this table in `unlisted_packages`.
+
+A `decoupling_conflict` means the pair is below the spacing limit and the capacitor serves a
+supply pin of that IC. Keep the pin proximity requirement when reviewing the gap.
+The record gives the capacitor, pin and proximity limit. See the
+[29-board sweep](../bench/sweeps/2026-12-29_item333-package-gap-29boards/README.md) for all counts.
+
 ## Check ceramic capacitors for flex stress
 
 The read-only assembly placement audit checks each fitted two-pad SMD chip capacitor against the nearest break line, screw hole and connector (`capacitor-stress`, item 334).
