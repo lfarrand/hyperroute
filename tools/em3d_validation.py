@@ -27,7 +27,7 @@ FIXTURES = ROOT / "tests/fixtures/em3d_validation"
 BOARD = ROOT / "bench/corpus/power/hw/c1/moteus_c1.kicad_pcb"
 # Pin the reviewed sources, licences, file hashes, comparison limits and uncertainty fields
 # together. A replacement CSV or deck cannot supply its own new credentials.
-MANIFEST_SHA256 = "ebb9dd27d662dbd3906bf1986e74e80819edc0ae952c941aab841c37fa27993b"
+MANIFEST_SHA256 = "0b65333a0129a9dec3e1c196b141ed128cf8528bdce00b56f44b536fe52db9b3"
 
 
 def checked(data, digest, name):
