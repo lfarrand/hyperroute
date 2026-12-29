@@ -207,9 +207,13 @@ TEST_CASE("X3 accepts independent modal plot data and empty faces", "[gerber_x3]
         "%TF.FileFunction,Component,L1,Top*%%FSLAX46Y46*%%MOMM*%"
         "%TA.AperFunction,ComponentMain*%%ADD10C,0.3*%%TD*%"
         "%TA.AperFunction,ComponentPin*%%ADD11C,0.1*%%TD*%"
-        "D10*%TO.C,H1*%%TO.CMnt,Other*%%TO.CRot,0*%X0Y0D03*D11*%TO.P,H1,*%X0Y0D03*%TD*%M02*");
-    REQUIRE(mechanical.components.at(0).pins.size() == 1);
+        "D10*%TO.C,H1*%%TO.CMnt,TH*%%TO.CRot,0*%X0Y0D03*D11*%TO.P,H1,*%X0Y0D03*"
+        "X1000Y3000D03*%TD.P*%%TD*%M02*");
+    REQUIRE(mechanical.components.at(0).pins.size() == 2);
     CHECK(mechanical.components.at(0).pins.front().number.empty());
+    CHECK(mechanical.components.at(0).pins.back().position_um.y == Approx(3));
+    const auto missing = read_kicad_pcb(change(board_text, "(at 12 17 90)", ""));
+    CHECK_THROWS_AS(GerberX3Exporter::write(missing), std::invalid_argument);
     auto pcb = read_kicad_pcb(change(board_text, "(layer \"B.Cu\")", "(layer \"F.Cu\")"));
     const auto files = GerberX3Exporter::write(pcb);
     const auto top = GerberX3Parser::parse(files.top);
