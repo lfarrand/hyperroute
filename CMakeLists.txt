@@ -87,6 +87,7 @@ add_library(kr_core STATIC
   src/idx_review.cpp
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
+  src/multiboard.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
   src/dru_rules.cpp
@@ -683,6 +684,9 @@ kr_link_core(kr_local_board_check)
 if(MSVC)
   target_compile_options(kr_local_board_check PRIVATE /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
 endif()
+
+add_executable(kr_multiboard src/multiboard_main.cpp)
+kr_link_core(kr_multiboard)
 add_executable(hyperroute src/main.cpp)
 kr_link_core(hyperroute)
 

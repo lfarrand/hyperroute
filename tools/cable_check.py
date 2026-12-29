@@ -195,7 +195,11 @@ def _conflicts(a, b):
 
 def check(data, root, router):
     _object(data, "manifest", ("boards", "modules", "rails", "wires", "forbidden"))
-    pins = _terminals(data, root, router)
+    return check_connections(data, _terminals(data, root, router))
+
+
+def check_connections(data, pins):
+    """Check explicit connections against an already resolved set of terminals."""
     graph, nets = defaultdict(list), defaultdict(list)
     findings, forbidden = [], defaultdict(list)
     for name, pin in sorted(pins.items()):
