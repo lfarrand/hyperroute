@@ -9,7 +9,7 @@
 namespace kr {
 
 struct KiCadSExpr;
-namespace schematic { struct Sheet; }
+namespace schematic { struct Sheet; struct Stroke; }
 
 struct DrawingBounds {
     std::string id;
@@ -46,6 +46,8 @@ struct TextCollisionAudit {
 
 // Read only. An incomplete drawing cannot pass even when it has no known collisions.
 TextCollisionAudit audit_text_collisions(const std::filesystem::path& input);
-DrawingAudit audit_sheet(const schematic::Sheet& sheet, std::vector<DrawingBounds>& bounds);
+// An exporter can draw the same glyph strokes that the audit checked.
+DrawingAudit audit_sheet(const schematic::Sheet& sheet, std::vector<DrawingBounds>& bounds,
+                         std::vector<schematic::Stroke>* glyph_strokes = nullptr);
 
 }  // namespace kr

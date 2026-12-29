@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sheet_mm": [297, 210],
+  "title": "Interface board",
+  "variant": "Full",
+  "viewports": ["outline", "drill", "top", "bottom"],
+  "tables": ["drills", "stackup", "impedance", "bom"],
+  "notes": ["Remove burrs from all holes.", "Keep J1 free of flux."],
+  "revisions": ["A    First issue"],
+  "tolerance_mm": {"PTH": 0.05, "NPTH": 0.025},
+  "impedance_ohm": {"CLK": 50},
+  "dimensions": [
+    {"id": "Pitch", "axis": "x", "from": "left", "to": "via:aa000000-0000-4000-8000-000000000001"},
+    {"id": "Offset", "axis": "y", "from": "top", "to": "pad:bb000000-0000-4000-8000-000000000002"}
+  ],
+  "callouts": [
+    {"id": "inspect", "anchor": "part:cc000000-0000-4000-8000-000000000002", "text": "Inspect after reflow"},
+    {"id": "datum", "anchor": "via:aa000000-0000-4000-8000-000000000001", "text": "Test point"}
+  ]
+}

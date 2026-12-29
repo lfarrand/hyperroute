@@ -310,11 +310,21 @@ DrawingAudit Drawing::finish() {
     return std::move(report);
 }
 
-DrawingAudit sheet_audit(const schematic::Sheet& sheet, std::vector<DrawingBounds>* bounds = nullptr) {
+DrawingAudit sheet_audit(const schematic::Sheet& sheet, std::vector<DrawingBounds>* bounds = nullptr,
+                         std::vector<schematic::Stroke>* glyph_strokes = nullptr) {
     Drawing d(sheet.path);
     d.report.unavailable = sheet.issues;
     for (const auto& t : sheet.texts)
         d.text(t.style, t.value, {t.at.x, t.at.y}, t.vertical ? 90 : 0, t.align_x, t.align_y);
+    if (glyph_strokes) {
+        for (const auto& obj : d.objects) {
+            for (const auto& line : obj.lines) {
+                schematic::Stroke stroke{schematic::Ink::Label, {{line.a.x, line.a.y}, {line.b.x, line.b.y}}, obj.pen};
+                stroke.id = obj.id;
+                glyph_strokes->push_back(std::move(stroke));
+            }
+        }
+    }
     for (const auto& s : sheet.strokes) {
         if (s.ink != schematic::Ink::Symbol) continue;
         Object obj{s.id, {}, Kind::Graphic, s.width};
@@ -462,8 +472,9 @@ std::string quote(std::string_view s) {
 }
 }  // namespace
 
-DrawingAudit audit_sheet(const schematic::Sheet& sheet, std::vector<DrawingBounds>& bounds) {
-    return sheet_audit(sheet, &bounds);
+DrawingAudit audit_sheet(const schematic::Sheet& sheet, std::vector<DrawingBounds>& bounds,
+                         std::vector<schematic::Stroke>* glyph_strokes) {
+    return sheet_audit(sheet, &bounds, glyph_strokes);
 }
 
 TextCollisionAudit audit_text_collisions(const std::filesystem::path& input) {

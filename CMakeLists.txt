@@ -146,6 +146,7 @@ add_library(kr_core STATIC
   src/placement_crossing_cost.cpp
   src/semantic_silkscreen.cpp
   src/text_collision_audit.cpp
+  src/fab_drawings.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
   src/antipad_sliver_audit.cpp
@@ -667,6 +668,15 @@ foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python)
 endforeach()
 kr_coverage(kr_worker_io)
 
+add_executable(kr_fab_drawings tools/fab_drawings.cpp)
+kr_link_core(kr_fab_drawings)
+if(KR_WERROR)
+  if(MSVC)
+    target_compile_options(kr_fab_drawings PRIVATE /W4 /WX)
+  else()
+    target_compile_options(kr_fab_drawings PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+endif()
 add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
 kr_link_core(kr_drc_refill_repair)
 
