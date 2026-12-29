@@ -102,6 +102,7 @@ add_library(kr_core STATIC
   src/idx_review.cpp
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
+  src/harness_3d_router.cpp
   src/multiboard.cpp
   src/package_codesign.cpp
   src/multi_layout_project.cpp
@@ -1233,6 +1234,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
   target_sources(kr_tests PRIVATE tests/test_package_codesign.cpp)
   target_sources(kr_tests PRIVATE tests/test_ecxml_thermal_cfd.cpp)
+  target_sources(kr_tests PRIVATE tests/test_harness_3d_router.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
