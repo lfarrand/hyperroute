@@ -284,6 +284,7 @@ add_library(kr_core STATIC
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
+  src/pin_assignment.cpp
   src/bus_router.cpp
   src/swap_contract.cpp
   src/swap_change_record.cpp

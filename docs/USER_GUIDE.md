@@ -1434,6 +1434,38 @@ The contract is the only source of permission. Unlike `--pin-swap`, the check do
 or pads with routed copper. Examine these before you put them in a contract. Make the change in the
 schematic and in the board, then run the design rule check in KiCad 10.0.9.
 
+### Select a bus pin assignment
+
+Use a copy without tracks, arcs or vias. Keep the project and custom rules beside it.
+For the `data` group in the example contract, run
+
+```text
+hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-bus-pins data \
+  --report trials.json --swap-change-record change.json --output selected.kicad_pcb
+```
+
+This option is off by default. It considers one group of 2 to 512 single pins.
+Each pin must identify one copper pad.
+The first assignment minimizes the sum of the Manhattan distances in nanometres from
+each destination to the nearest fixed pad on the source net. A net without a fixed pad
+has zero cost. The matching visits sources in contract order and breaks equal slack
+by the first destination in that order.
+
+HyperRoute routes the declared assignment and tries the matching and exchanges of two pins.
+Each route has the same limit of 1,000,000 A* expansions. After the declared route, each
+trial costs the full number of required board connections, including those left open.
+The search allows up to 65,536 connections and 64 additional trials. It skips duplicates.
+Use `--threads N` to run up to eight trials at once. The default is one.
+
+The search keeps a change only if it closes more connections and preserves every previously
+joined group of terminals. Among eligible trials it prefers fewer opens, then fewer vias,
+then less track. An exact tie keeps the first trial in contract order. The search stops
+when a round finds no improvement or the budget runs out. Above eight pins it also
+stops once all connections close. A fully connected declared board always stays unchanged.
+The JSON gives both open counts, the work spent after the declared route and the change
+record. The output board has only the selected pad changes. Check the schematic and run
+KiCad DRC before using the result.
+
 ### Compare two assignments of differential pairs
 
 Use the `lanes` group in the example contract. Start with an unrouted board.

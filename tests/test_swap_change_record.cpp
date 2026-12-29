@@ -382,6 +382,41 @@ TEST_CASE("cli: invalid pair trials write no board or change record", "[cli][ite
     CHECK_FALSE(fs::exists(output));
 }
 
+TEST_CASE("cli: bus selection writes a reversible pad change and leaves the declared board alone on a tie",
+          "[cli][pin_assignment][swap_change_record]") {
+    TempDir files;
+    const auto board = files.write("bus.kicad_pcb", pair_board(true));
+    const auto contract = files.write("contract.json", R"({"schema_version":1,"groups":[
+        {"name":"data","ref":"J1","type":"pins","pins":["1","2","3","4"]}]})");
+    const auto output = (files.path / "out.kicad_pcb").string();
+    const auto back = (files.path / "original.kicad_pcb").string();
+    const auto change = (files.path / "change.json").string();
+    const auto run = cli({"--input", board, "--swap-bus-pins", "data", "--swap-contract", contract,
+                          "--threads", "4", "--output", output, "--swap-change-record", change});
+    INFO(run.err);
+    REQUIRE(run.code == kExitOk);
+    CHECK_THAT(run.out, ContainsSubstring("\"original_opens\": 4"));
+    CHECK_THAT(run.out, ContainsSubstring("\"selected_opens\": 0"));
+    CHECK_THAT(run.out, ContainsSubstring("\"connections_tried\": 28"));
+    CHECK(files.read("out.kicad_pcb") == pair_board(false));
+    CHECK(files.read("bus.kicad_pcb") == pair_board(true));
+    CHECK(cli({"--input", output, "--revert-swap-record", change, "--output", back}).code == kExitOk);
+    CHECK(files.read("original.kicad_pcb") == pair_board(true));
+    const auto unchanged = cli({"--input", output, "--swap-contract", contract, "--swap-bus-pins", "data",
+                                "--output", back});
+    REQUIRE(unchanged.code == kExitOk);
+    CHECK_THAT(unchanged.out, ContainsSubstring("\"trials\": 0"));
+    CHECK(files.read("original.kicad_pcb") == pair_board(false));
+    CHECK(cli({"--input", board, "--swap-bus-pins", "data"}).code == kExitUsage);
+    for (const auto* flag : {"--swap-pairs", "--swap-permutation", "--swap-bus-pins"})
+        CHECK(cli({"--input", board, "--swap-contract", contract, "--swap-bus-pins", "data", flag, "x"}).code ==
+              kExitUsage);
+    CHECK(cli({"--input", board, "--swap-contract", contract, "--swap-channels", "--swap-bus-pins", "data"}).code ==
+          kExitUsage);
+    CHECK(cli({"--input", board, "--swap-contract", contract, "--swap-bus-pins", "missing"}).code == kExitError);
+    CHECK(cli({"--input", board, "--preflight", "--threads", "4"}).code == kExitUsage);
+}
+
 TEST_CASE("cli: --swap-pairs writes only the selected pad ECO and its inverse", "[cli][swap_change_record][item261]") {
     const TempDir d;
     const auto board = d.write("in.kicad_pcb", pair_board(true));

@@ -493,6 +493,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Verify a JSON list of swap moves against --swap-contract without editing the board."));
     add(SpecBuilder("swap_channels", "--swap-channels", "Swap Equal Channels", C::DiffPairsLength, "Pin & Channel Swaps", T::BoolFlag)
             .adv().desc("Select or apply complete-channel swaps from --swap-contract while keeping shared pins fixed."));
+    add(SpecBuilder("swap_bus_pins", "--swap-bus-pins", "Select Bus Pins", C::DiffPairsLength, "Pin & Channel Swaps", T::String)
+            .adv().hint("data").desc("Try assignments of one permitted pin group. Require more routed connections and no losses."));
     add(SpecBuilder("swap_pairs", "--swap-pairs", "Swap Differential Pairs", C::DiffPairsLength, "Pin & Channel Swaps", T::String)
             .adv().hint("lanes").desc("Route both assignments of this pair group. Select by open connections, then by skew."));
     add(SpecBuilder("swap_change_record", "--swap-change-record", "Write Swap Change Record", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)

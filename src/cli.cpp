@@ -75,6 +75,7 @@
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
 #include "kr/part_heights.hpp"
+#include "kr/pin_assignment.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
@@ -162,6 +163,8 @@ Usage:
              [--swap-change-record change.json [--output swapped.kicad_pcb]] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-channels
              [--swap-permutation moves.json] [--output new.kicad_pcb] [--report out.json]
+  hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-bus-pins GROUP
+             [--threads N] [--swap-change-record change.json] [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-pairs GROUP
              [--swap-permutation moves.json] [--swap-change-record change.json]
              [--output new.kicad_pcb] [--report out.json]
@@ -673,16 +676,18 @@ Options:
   --pin-swap REF:PADS    Permit pin swaps within one group, for example U1:1,2. Repeat for each group.
                          Use --output to save the board. The JSON report gives the pin changes.
   --swap-contract FILE   Read the permitted swaps of pins, channels and pairs from a JSON contract.
-                         Use it with --swap-permutation, --swap-channels or --swap-pairs.
+                         Use it with --swap-permutation, --swap-channels, --swap-bus-pins or --swap-pairs.
   --swap-permutation FILE  Check the moves in this JSON file against --swap-contract. The JSON
                          report gives the moves, the inverse and the net changes, or each refusal.
   --swap-channels        Select or apply complete-channel swaps from --swap-contract on a native board.
                          Use --output to write the board after verification and --report for JSON.
+  --swap-bus-pins GROUP  Match and try two-pin exchanges in one contract group on an unrouted board.
+                         Keep only a strict gain without a lost connection. --threads runs trials in parallel.
   --swap-pairs GROUP     Route the original and proposed assignments of a pair group in --swap-contract.
                          Use --swap-permutation for specific moves. By default, exchange two pairs.
                          The board output includes the selected pad changes only.
   --swap-change-record FILE  Write the KiCad 10.0.9 forward and inverse change record JSON to FILE.
-                         Use with --swap-contract and either --swap-permutation or --swap-pairs.
+                         Use with --swap-contract and one of --swap-permutation, --swap-bus-pins or --swap-pairs.
   --apply-swap-record FILE  Apply the forward swap in change record FILE to --input and write --output.
   --revert-swap-record FILE  Apply the inverse swap in change record FILE to --input and write --output.
   --compare-schematic-netlist FILE  Compare a KiCad schematic netlist (.net) against --input board.kicad_pcb.
@@ -1533,7 +1538,8 @@ void report_unknown_option(const std::vector<std::string>& args, std::size_t ind
 }
 
 struct NativeAction {
-    std::string pair, cache, swap_contract, swap_permutation, swap_change_record, swap_pairs;
+    std::string pair, cache, swap_contract, swap_permutation, swap_change_record, swap_pairs, swap_bus_pins;
+    int trial_threads = 1;
     std::string apply_swap_record, revert_swap_record, compare_schematic_netlist;
     std::vector<SwappablePinGroup> groups;
     bool infer = false;
@@ -1542,7 +1548,7 @@ struct NativeAction {
 
     bool checks_swap() const {
         return !swap_contract.empty() || !swap_permutation.empty() || swap_channels ||
-               !swap_pairs.empty() || !swap_change_record.empty();
+               !swap_pairs.empty() || !swap_bus_pins.empty() || !swap_change_record.empty();
     }
     bool applies_swap_record() const { return !apply_swap_record.empty() || !revert_swap_record.empty(); }
     bool compares_netlist() const { return !compare_schematic_netlist.empty(); }
@@ -1620,7 +1626,8 @@ std::string pair_swap_report(const std::string& group, const PairSwapSelection& 
 int run_native_action(const NativeAction& action, const std::string& input, const std::string& output,
                       const std::string& report, std::ostream& out, std::ostream& err) {
     const bool allows_output = !action.pair.empty() || !action.groups.empty() || action.swap_channels ||
-                               !action.swap_pairs.empty() || !action.swap_change_record.empty() || action.applies_swap_record();
+                               !action.swap_pairs.empty() || !action.swap_bus_pins.empty() ||
+                               !action.swap_change_record.empty() || action.applies_swap_record();
     if (lower_extension(input) != ".kicad_pcb" ||
         (!output.empty() && (lower_extension(output) != ".kicad_pcb" || !allows_output))) {
         err << "error: Use --input FILE.kicad_pcb. Only a pair, pin or channel change permits --output FILE.kicad_pcb.\n";
@@ -1630,7 +1637,13 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         err << "error: --apply-swap-record and --revert-swap-record require --output FILE.kicad_pcb.\n";
         return kExitUsage;
     }
-    if (!action.swap_pairs.empty()) {
+    if (!action.swap_bus_pins.empty()) {
+        if (action.swap_contract.empty() || action.swap_channels || !action.swap_pairs.empty() ||
+            !action.swap_permutation.empty()) {
+            err << "error: Use --swap-bus-pins with --swap-contract and no other swap operation.\n";
+            return kExitUsage;
+        }
+    } else if (!action.swap_pairs.empty()) {
         if (action.swap_contract.empty() || action.swap_channels) {
             err << "error: Use --swap-pairs with --swap-contract and without --swap-channels.\n";
             return kExitUsage;
@@ -1679,7 +1692,7 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
     if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
 
     InputReport status{input, {}, {}};
-    std::string json, board_text, pair_change_json;
+    std::string json, board_text, selection_change_json;
     bool ok = true;
     bool parsed = false;
     try {
@@ -1707,15 +1720,32 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             json = format_diff_pair_tune_report_json(result);
             ok = result.ok;
             board_text = result.tuned_pcb_text;
+        } else if (!action.swap_bus_pins.empty()) {
+            const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
+            DruEngineConfig config;
+            config.raw_dru_text = load_companion_dru_text(input);
+            pin_permutation::SearchOptions options;
+            options.threads = action.trial_threads;
+            const auto result = pin_permutation::select(pcb, contract, action.swap_bus_pins,
+                                                        load_kicad_design_rules(input), config, options);
+            const auto change = build_swap_change_record(pcb, result.selected, &board_text, false);
+            selection_change_json = format_swap_change_record_json(change);
+            ok = change.accepted;
+            json = "{\n  \"schema_version\": 1,\n  \"group\": " + json_str(action.swap_bus_pins) +
+                   ",\n  \"original_opens\": " + std::to_string(result.original.opens) +
+                   ",\n  \"selected_opens\": " + std::to_string(result.best.opens) +
+                   ",\n  \"trials\": " + std::to_string(result.trials) +
+                   ",\n  \"connections_tried\": " + std::to_string(result.connections_tried) +
+                   ",\n  \"change_record\": " + selection_change_json + "}\n";
         } else if (!action.swap_pairs.empty()) {
             const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
             std::optional<std::vector<SwapMove>> moves;
             if (!action.swap_permutation.empty()) moves = parse_swap_permutation_json(read_file(action.swap_permutation));
             const auto result = select_pair_swap(pcb, contract, action.swap_pairs, moves, load_kicad_design_rules(input));
             const auto change = build_swap_change_record(pcb, result.selected, &board_text, false);
-            pair_change_json = format_swap_change_record_json(change);
+            selection_change_json = format_swap_change_record_json(change);
             ok = change.accepted;
-            json = ok ? pair_swap_report(action.swap_pairs, result, pair_change_json) : pair_change_json;
+            json = ok ? pair_swap_report(action.swap_pairs, result, selection_change_json) : selection_change_json;
         } else if (action.swap_channels) {
             const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
             SwapRecord record;
@@ -1792,7 +1822,7 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         return status.fail(report, err, code, parsed && !action.cache.empty() ? action.cache : input, e.what());
     }
     if (!action.swap_change_record.empty() &&
-        !write_atomic_bytes(action.swap_change_record, action.swap_pairs.empty() ? json : pair_change_json,
+        !write_atomic_bytes(action.swap_change_record, selection_change_json.empty() ? json : selection_change_json,
                             paths, "swap change record", err)) {
         return kExitError;
     }
@@ -4300,10 +4330,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         double v = 0;
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data" ||
                                   a == "--swap-contract" || a == "--swap-permutation" || a == "--swap-pairs" ||
+                                  a == "--swap-bus-pins" ||
                                   a == "--swap-change-record" || a == "--apply-swap-record" ||
                                   a == "--revert-swap-record" || a == "--compare-schematic-netlist";
         if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--swap-channels" &&
-            a != "--input" && a != "--output" && a != "--report")
+            a != "--input" && a != "--output" && a != "--report" && a != "--threads")
             other_options = true;
         // Early exits keep the option chain below the MSVC nesting limit (C1061).
         if (a == "--preroute" || a == "--reroute-box") {
@@ -4420,6 +4451,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 (a == "--pin-swap" && !native.groups.empty()) ||
                 (a == "--swap-contract" && native.swap_contract.empty() && native.checks_swap()) ||
                 (a == "--swap-permutation" && native.swap_permutation.empty() && native.checks_swap()) ||
+                (a == "--swap-bus-pins" && native.swap_bus_pins.empty() && native.checks_swap()) ||
                 (a == "--swap-pairs" && native.swap_pairs.empty() && native.checks_swap()) ||
                 (a == "--swap-channels" && !native.swap_channels && native.checks_swap()) ||
                 (a == "--swap-change-record" && native.swap_change_record.empty() && native.checks_swap());
@@ -4444,6 +4476,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 native.swap_contract = args[i];
             } else if (a == "--swap-permutation") {
                 native.swap_permutation = args[i];
+            } else if (a == "--swap-bus-pins") {
+                native.swap_bus_pins = args[i];
             } else if (a == "--swap-pairs") {
                 native.swap_pairs = args[i];
             } else if (a == "--swap-change-record") {
@@ -6686,10 +6720,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             err << "error: " << native_path_error << "\n";
             return kExitUsage;
         }
-        if (other_options) {
+        if (other_options || (opt.threads && native.swap_bus_pins.empty())) {
             err << "error: Use only --input, --output or --report with this native operation.\n";
             return kExitUsage;
         }
+        native.trial_threads = std::max(1, opt.threads);
         return run_native_action(native, input, output, report, out, err);
     }
     if (!plan_file.empty() && (!inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||

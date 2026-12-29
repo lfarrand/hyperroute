@@ -756,7 +756,7 @@ std::string write_ses_checked(const Board& board, const RouteResult& route, cons
 }
 
 static bool check_pad_contacts(const Board& board, const RouteResult& route, int net_idx, bool include_existing,
-                               bool require_anchors) {
+                               bool require_anchors, std::vector<int>* components = nullptr) {
     if (net_idx < 0 || static_cast<std::size_t>(net_idx) >= board.nets.size()) return false;
     struct Item {
         LayerSpan span;
@@ -836,6 +836,11 @@ static bool check_pad_contacts(const Board& board, const RouteResult& route, int
             }
         }
     }
+    if (components) {
+        for (int& root : first_shape)
+            if (root >= 0) root = find_root(root);
+        *components = std::move(first_shape);
+    }
     int common = -1;
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (items[i].pad < 0) continue;
@@ -846,8 +851,9 @@ static bool check_pad_contacts(const Board& board, const RouteResult& route, int
     return true;
 }
 
-bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing) {
-    return check_pad_contacts(board, route, net_idx, include_existing, false);
+bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing,
+                            std::vector<int>* components) {
+    return check_pad_contacts(board, route, net_idx, include_existing, false, components);
 }
 
 SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& route, std::string_view ses_text,
