@@ -180,6 +180,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `engine_activity.cpp`, `engine_activity.hpp` | Item 441. Give each job a three-slot channel. The engine coordinator replaces unread regions without a wait. The display shows the latest regions and phase chips until the job stops. The inspector checks the Item 409 manifest and the selected net or footprint. It shows one count locally. The optional assistant starts off. The host must send the displayed fields through the Item 430 service for approval. Only the editor can approve a change. Both views use the same revision and cell bounds from the Item 269 audit. |
 | Optional services | `tools/part_data_fetch.py` loads the disk cache into memory before a search. Each service starts in the off state. `tools/service_isolation.py` shows the address and fields for each request. After approval it reads the key for that origin from the system store and starts one child process. A private pipe carries the request. Only this child connects to the service. It checks the address and the TLS certificate and refuses redirects. A stop command or a change of endpoint cancels the request. `tools/layout_template.py` uses the same control for a separate PDF request without a key. The router and the plugin use local files. |
 | `part_data` | Clean-room part datasheet attribute model, provenance tracking, deterministic canonical-JSON local cache, KiCad board part-query extraction and passive-value parser, pluggable provider orchestration (`OfflineOnlyProvider`, `CompositeCacheProvider`), and independent reference audit gate (`include/kr/part_data.hpp`, `src/part_data.cpp`, paired with the fetcher and auditor in `tools/part_data_fetch.py`). The local PDF source (item 157) disables online clients and stores each citation in the rating's `conditions` and the part's source list (schema 1). Item 176 qualifies automated local PDF extraction across part types in the [50-field datasheet audit](../bench/part-data/2026-12-20_datasheet-audit/README.md) and records the [29-board public census](../bench/part-data/2026-12-19/README.md) using `placement_part_thermal_specs` without routing. |
+| `board_cavities_inlays` | Item 668. `BoardCavityInlayEngine` (`include/kr/board_cavities_inlays.hpp`, `src/board_cavities_inlays.cpp`) audits stepped pockets, embedded parts, hatched returns and thermal inlays on a `ThermalDcBoard`. It returns per-feature JSON, layer callouts and equivalent thermal contacts. See [Construction audit](#construction-audit). |
 | `thermal_airflow` | Laminar flat-plate forced-air surface convection, streamwise air warming, and asymmetric forced-air placement scoring (`include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`; plan item 154). Computes exact cell-averaged laminar forced-convection coefficients (`Nu_x = 0.332 Re_x^(1/2) Pr^(1/3)`), marches air temperature along lateral strips with exact cell NTU heat balance, and scores upstream-to-downstream air warming during placement. Zero air speed skips forced air completely. |
 | `thermal_contacts` | Opt-in rated heatsinks and explicit chassis contacts (`include/kr/thermal_contacts.hpp`, `src/thermal_contacts.cpp`; plan item 169): attaches confirmed case-top (`θJC`) and outer-face board-region contacts to shared heatsink or lumped chassis nodes with constant or piecewise-linear natural-convection `R_sa(Q)` curves, explicit ambient or enclosure temperatures, single-counted covered-area masking for convection and radiation, unit and parameter validation refusals, explicit zero-credit rules for unconfirmed or gapped contacts, and simulated temperature comparisons with and without the sink. |
 | `interval_verify` | Item 507. `include/kr/interval_verify.hpp` and `src/interval_verify.cpp` check independent input ranges. Two 64-bit words hold exact products. Division rounds the lower limit down and the upper limit up. The slot check uses integer direction vectors. The rail check uses one signed current per copper edge. It verifies the capacity of each edge, the current balance at each node and the equality of the maximum flow and the cut capacity. This check uses a separate input file and does not call the router. |
@@ -584,6 +585,34 @@ is local. For return loss use receiver SDD11 at TP3' with a 42.5 Ω single-ended
 reference and set `return_plane` to `TP3'`. Table 3-9 and section 3.1.4.1.1
 supply the equation in place of linear interpolation. The checker applies it
 to all supplied points above 0.05 GHz through 12 GHz.
+
+### Construction audit
+
+Pass the filled board and a `BoardCavityInlayEngine::Design` to `audit`. Supply measured or specified
+copper and dielectric thicknesses. Each cut starts on the stated face. Its depth must reach the
+near face of the named floor layer. The tool sweeps a rounded rectangle through the actual
+depth interval, including tracks, pads, vias and filled planes. The floor check measures the
+dielectric between the exposed copper and the next layer. Inner-layer operations must precede
+the declared sealing cycle. Embedded pocket and cover measurements come from the fabrication
+drawing. Resin volume assumes rectangular bodies and no process losses.
+
+The analytical unit-cell estimate uses two perpendicular strips per square of pitch p.
+The copper fraction is 1 − (1 − width/p)². A 128 by 32 midpoint grid follows the trace
+over one projected pitch. At each point the nearest return has lateral offset d.
+The model uses RMS distance √(h² + mean(d²)) as the effective microstrip height and
+attenuates phase dependence by exp(−2πh/p). It calls the same `solve_impedance` on both
+heights. The inductance change follows from impedance times delay per length.
+This screens for aperture sensitivity. It does not solve the periodic Maxwell problem.
+
+For a centred heat source the coin and IMS estimates integrate dz/(k A) along a 45-degree
+spreading cone capped at each section's equal-area radius. The reference via array conducts
+only through its plated barrels over the same span. Both paths use the same declared interface,
+junction, ambient and sink conditions. Include the covers of a buried coin in its interface.
+The temperatures assume all power takes that path. For board heat sharing, assign the report's
+`contacts` to `ThermalDcOptions::thermal_contacts`. Each valid inlay adds a lumped top-face
+contact over its bounding box. Model package resistance in the heat source. Results are
+simulations without measurement validation. `tests/test_board_cavities_inlays.cpp` checks
+the closed-form resistances and the solver heat balance.
 
 ## Describe Your Board (item 646)
 
