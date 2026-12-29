@@ -103,8 +103,10 @@ struct Endpoint {
 // This also excludes an owner in another interpreter or editor process.
 void reserve(Endpoint& lease, const Project& project) {
 #ifdef _WIN32
-    const auto& id = project.scope.project;
-    const auto name = L"Local\\HyperRouteAI-" + std::wstring(id.begin(), id.end());
+    const auto dir_utf8 = fs::canonical(project.directory).u8string();
+    const auto key = input_sha256(
+        project.scope.project + ":" + std::string(reinterpret_cast<const char*>(dir_utf8.data()), dir_utf8.size()));
+    const auto name = L"Local\\HyperRouteAI-" + std::wstring(key.begin(), key.end());
     lease.value = CreateMutexW(nullptr, FALSE, name.c_str());
     require(lease.value && GetLastError() != ERROR_ALREADY_EXISTS);
 #else
