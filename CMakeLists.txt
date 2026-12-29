@@ -51,6 +51,7 @@ add_library(kr_core STATIC
   src/easyeda_pro_reader.cpp
   src/gerber_reader.cpp
   src/aperture_check.cpp
+  src/non_pad_aperture_verify.cpp
   src/gerber_view.cpp
   src/gerber_zip.hpp
   src/pour_cost.cpp
@@ -1064,6 +1065,7 @@ if(KR_BUILD_TESTS)
     target_compile_options(test_hr_asset_format PRIVATE -Wall -Wextra $<$<BOOL:${KR_WERROR}>:-Werror>)
   endif()
   add_test(NAME test_hr_asset_format COMMAND test_hr_asset_format)
+  target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
