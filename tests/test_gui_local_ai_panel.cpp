@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include "gui_ai_engineering.hpp"
+#include "gui_pdf_fixture.hpp"
+#include "kr/input_sha256.hpp"
+#include <algorithm>
 #include "imgui_internal.h"
 #include "kr/gui_telemetry_tokens.hpp"
 #include "kr/ai_project_memory.hpp"
@@ -119,6 +123,233 @@ TEST_CASE_METHOD(Workspace, "Hygiene preview is private, stale-safe and one docu
     }
 }
 
+const std::string power_board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+ (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (35 "F.Fab" user) (25 "Edge.Cuts" user))
+ (setup (pad_to_mask_clearance 0))
+ (net 1 "VIN") (net 2 "SW") (net 3 "GND") (net 4 "OPEN")
+ (footprint "Buck" (layer "F.Cu") (at 20 10)
+   (property "Reference" "U1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (property "Value" "BX4508" (at 0 -2) (layer "F.Fab") (hide yes))
+   (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VIN"))
+   (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND"))
+   (pad "4" smd rect (at 2 2) (size 1 1) (layers "F.Cu" "F.Mask") (net "SW")))
+ (footprint "Bypass" (layer "F.Cu") (at 10 10)
+   (property "Reference" "C1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VIN"))
+   (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND")))
+ (footprint "Choke" (layer "F.Cu") (at 28 12)
+   (property "Reference" "L1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "SW")))
+ (footprint "Header" (layer "F.Cu") (at 12 20)
+   (property "Reference" "J1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (pad "1" thru_hole circle (at 0 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu" "*.Mask") (net "OPEN"))
+   (pad "2" thru_hole circle (at 8 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu" "*.Mask") (net "OPEN")))
+ (segment (start 10 10) (end 20 10) (width 0.3) (layer "F.Cu") (net "VIN"))
+ (segment (start 20 14) (end 10 14) (width 0.3) (layer "F.Cu") (net "GND"))
+ (segment (start 22 12) (end 28 12) (width 0.3) (layer "F.Cu") (net "SW"))
+ (gr_rect (start 4 4) (end 34 26) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+)
+)";
+
+struct Frame {
+    ImGuiContext* ctx = ImGui::CreateContext();
+    std::optional<BoardSearchHit> hit;
+    Frame() {
+        auto& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {1440, 920};
+        io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+    }
+    ~Frame() { ImGui::DestroyContext(ctx); }
+    void render(GuiLocalAiPanel& panel, GuiDocument& doc, GuiPcb& view) {
+        ImGui::NewFrame();
+        panel.render(doc, view, hit, GuiThemeId::Dark, 50, true);
+        ImGui::Render();
+    }
+};
+
+TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cancellation", "[gui_local_ai_panel]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    panel.sync(doc, view);
+    REQUIRE(panel.verified());
+    auto report = panel.self_test();
+    REQUIRE(report.probes.size() == 3);
+    REQUIRE(report.outcome == local_ai_manager::Outcome::Pass);
+    panel.ask("U1");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
+        panel.poll();
+        std::this_thread::yield();
+    }
+    INFO(panel.status());
+    CHECK(panel.transcript()->buffer().find(input_sha256(power_board)) != std::string::npos);
+    panel.ask("VIN");
+    Frame frame;
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    frame.render(panel, doc, view);
+    CHECK(panel.transcript()->state() == ai_copilot::TurnState::Cancelled);
+    CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Pass);
+    for (int i = 0; i < 12; ++i) {
+        panel.ask("inspect_pad_fanout");
+        panel.stop();
+        CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Pass);
+    }
+}
+
+TEST_CASE_METHOD(Workspace, "Compressed datasheet rows resolve to live PDF pages", "[gui_local_ai_panel]") {
+    std::ofstream(path) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    Frame frame;
+    GuiLocalAiPanel panel;
+    frame.hit.emplace().target.primary_index = 0;
+    auto file = root / "sheet.pdf";
+    std::ofstream(file, std::ios::binary) << file_bytes(tree(compressed, "/Filter /FlateDecode"));
+    panel.drop(file);
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    do { frame.render(panel, doc, view); } while (panel.status().starts_with("Indexing") && std::chrono::steady_clock::now() < end);
+    INFO(panel.status());
+    REQUIRE(panel.status().starts_with("Indexed"));
+    ai_memory::ProjectMemoryStore memory(root);
+    memory.reload();
+    for (auto text : {"BX4508", "1 VIN Power", "VIN -0.3 42 V", "theta_JA 36.5"})
+        CHECK(memory.json().find(text) != std::string::npos);
+    panel.ask("U1");
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+        frame.render(panel, doc, view);
+    const auto& cites = panel.transcript()->citations();
+    INFO(panel.transcript()->buffer());
+    auto found = std::ranges::find(cites, 2u, &ai_copilot::Citation::page);
+    REQUIRE(found != cites.end());
+    REQUIRE(panel.follow(static_cast<std::size_t>(found - cites.begin()), doc, view, frame.hit));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    CHECK_FALSE(frame.ctx->OpenPopupStack.empty());
+    const auto rating = std::ranges::find(cites, 4u, &ai_copilot::Citation::page);
+    REQUIRE(rating != cites.end());
+    const auto index = static_cast<std::size_t>(rating - cites.begin());
+    REQUIRE(panel.follow(index, doc, view, frame.hit));
+    const auto digest = input_sha256(file_bytes(tree(compressed, "/Filter /FlateDecode")));
+    std::ofstream(root / (digest + ".pdf"), std::ios::binary) << "changed";
+    CHECK_FALSE(panel.follow(index, doc, view, frame.hit));
+}
+
+TEST_CASE_METHOD(Workspace, "Board tools and engineering workflows use the live revision", "[gui_local_ai_panel]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    gui_ai::Engineering e;
+    e.reset(doc.snapshot(), read_kicad_pcb(power_board));
+    e.stage.gnd_net = e.reference.reference_net = "GND";
+    e.run(0);
+    INFO(e.result);
+    REQUIRE(e.verified);
+    CHECK(e.result.starts_with("40 mm"));
+    e.run(1);
+    REQUIRE(e.verified);
+    CHECK(e.result.find("1 split") != std::string::npos);
+    for (int i : {2, 3, 4}) {
+        e.run(i);
+        CHECK_FALSE(e.detail.empty());
+    }
+    e.red_team();
+    REQUIRE(e.review);
+    CHECK(e.review->findings.size() == 8);
+    CHECK(e.review->signoff_verdict == ai_workflows::Verdict::IncompleteUnassessed);
+    e.insert.intent = ai_workflows::Intent::AddResetSupervisor;
+    e.insert.output = "RESET";
+    e.insert.ground = "GND";
+    e.input_mv = 3300;
+    e.insert.zone = "Near U1";
+    e.insert.keepout = "No vias under U1";
+    e.insert.width_um = 250;
+    e.insert.clearance_um = 200;
+    e.insert.references = {{"supervisor", "U2"}};
+    e.parts["supervisor"] = {"RST42", "3.3 V", "Reset", "SOT23", "RST42.pdf", 2, 5500,
+                             {{"VDD","1"}, {"GND","2"}, {"RESET","3"}}};
+    e.preview_insert();
+    INFO(e.plan->refusal);
+    REQUIRE(e.plan->schematic.symbols.size() == 1);
+    REQUIRE(e.plan->pcb.footprints.size() == 1);
+    REQUIRE(e.stage_insert());
+    CHECK_FALSE(e.stage_insert());
+    REQUIRE(e.design.undo());
+    CHECK(e.design.pending.empty());
+    if (!e.cli.empty()) {
+        e.unblock(doc.snapshot());
+        INFO(e.note);
+        REQUIRE(e.repairs);
+        REQUIRE(e.repairs->ranked.size() == 1);
+        CHECK(e.repairs->ranked.front().new_drc == 0);
+        doc.stage(e.changes.at("OPEN"));
+        REQUIRE(doc.preview());
+        doc.accept();
+        CHECK(doc.dirty());
+        doc.undo();
+        CHECK_FALSE(doc.dirty());
+    }
+}
+
+#ifdef KR_AI_OPENSSL
+TEST_CASE_METHOD(Workspace, "Only trusted signed payloads activate", "[gui_local_ai_panel]") {
+    const std::string manifest = R"({"signature":"7c4013d85da4b95752286ef339574a8830b675e180d8f7bc2ffa56d68678efd876c6b421c0958716d6816aed40ee7af849dbda53649011df95c61de7a00c2609","backend":"CPU_ONLY","disk_bytes":3,"evaluation_item634_passed":true,"files":[{"bytes":3,"path":"model.onnx","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"key_id":"test","license_spdx":"Apache-2.0","min_ram_gb":2,"min_vram_gb":0,"pack_id":"micro","quantization":"ONNX_INT8","release_approved":true,"schema_version":1,"signature_algorithm":"Ed25519","tier":"Tier1_OnnxMicro","version":"1"})";
+    const std::string trial = R"({"signature":"56078453d0fa4d13d383594ca6419a92870f5112921e217768df72bf9c9db21c9630b3de4b5ccdc26724234424a88c679cd96567bc8560cd9c0321add8c3ed05","backend":"CPU_ONLY","disk_bytes":3,"evaluation_item634_passed":true,"files":[{"bytes":3,"path":"model.onnx","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"key_id":"test","license_spdx":"Apache-2.0","min_ram_gb":2,"min_vram_gb":0,"pack_id":"micro","quantization":"ONNX_INT8","release_approved":false,"schema_version":1,"signature_algorithm":"Ed25519","tier":"Tier1_OnnxMicro","version":"1"})";
+    auto file = root / "micro.hrpack";
+    auto key = root / "test.pub";
+    std::ofstream(key) << R"(-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAaAuxPxUhXgPayS2XYCjwHrhbDnMDTOUtn9ordAON/ts=
+-----END PUBLIC KEY-----
+)";
+    std::ofstream(file) << manifest;
+    std::ofstream(root / "model.onnx") << "abc";
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    GuiLocalAiPanel untrusted(host);
+    untrusted.initialize(root / "prefs");
+    CHECK_FALSE(untrusted.install(file));
+    CHECK_FALSE(untrusted.install(file, true));
+    host.trusted_key = key;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    std::ofstream(file) << "{" + manifest.substr(manifest.find("\"backend\""));
+    CHECK_FALSE(panel.install(file, true));
+    std::ofstream(file) << trial;
+    CHECK_FALSE(panel.install(file));
+    GuiLocalAiPanel experimental(host);
+    experimental.initialize(root / "experimental" / "prefs");
+    const auto allowed = experimental.install(file, true);
+    INFO(experimental.status());
+    REQUIRE(allowed);
+    std::ofstream(file) << manifest;
+    std::ofstream(root / "model.onnx") << "bad";
+    CHECK_FALSE(panel.install(file));
+    CHECK_FALSE(panel.install(file, true));
+    std::ofstream(root / "model.onnx") << "abc";
+    auto modified = manifest;
+    modified.replace(modified.find("Apache-2.0"), 10, "MIT");
+    std::ofstream(file) << modified;
+    CHECK_FALSE(panel.install(file));
+    CHECK_FALSE(fs::exists(root / "local-ai/active.json"));
+    std::ofstream(file) << manifest;
+    REQUIRE(panel.install(file));
+    CHECK(fs::exists(root / "local-ai/active.json"));
+}
+#endif
+
 // A one-page text PDF, with offsets calculated from the actual byte stream.
 std::string page(const std::string& part) {
     std::ostringstream pdf, offsets;
@@ -180,11 +411,6 @@ TEST_CASE_METHOD(Workspace, "PDF drops require a matching selected part and relo
     run("UNRELATED");
     INFO(panel.status());
     CHECK_FALSE(fs::exists(root / ".hyperroute-memory.json"));
-    if (panel.status().find("No module named 'pypdf'") != std::string::npos ||
-        panel.status().starts_with("This build has no local Python")) {
-        ImGui::DestroyContext(ctx);
-        SKIP("Optional PDF reader unavailable");
-    }
     REQUIRE(panel.status().starts_with("PDF text does not identify"));
     run("AMP42");
     INFO(panel.status());

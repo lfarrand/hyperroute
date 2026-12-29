@@ -103,7 +103,9 @@ struct Result {
 // across processes. Source files must remain local and stable during import.
 class Manager {
 public:
-    Manager(std::filesystem::path root, Hardware hardware, VerifyEd25519 verify, Infer infer);
+    using NativeTest = std::function<SelfTestReport(const std::filesystem::path&, const Manifest&)>;
+    Manager(std::filesystem::path root, Hardware hardware, VerifyEd25519 verify, Infer infer,
+            NativeTest native_test = {});
     Result install(const std::filesystem::path& source, std::string_view manifest_json,
                    bool allow_experimental_unapproved = false);
     // Rechecks all gates, including for a rollback to a previously installed version.
@@ -119,6 +121,7 @@ private:
     Hardware hardware_;
     VerifyEd25519 verify_;
     Infer infer_;
+    NativeTest native_test_;
     std::optional<SelfTestReport> latest_;
 
     std::string snapshot(const Recommendation&) const;
