@@ -56,6 +56,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
 | `ai_route_trace` | Item 626. `include/kr/ai_route_trace.hpp` and `src/ai_route_trace.cpp` save the negotiation choices for a profiled conflict replay. See "Route decisions". |
 | `ai_route_proposals` | Item 629. `include/kr/ai_route_proposals.hpp` and `src/ai_route_proposals.cpp` run separate CPU trials for net order and via price. Only the offline caller can request them. |
+| `ai_portfolio_selector` | Item 630 (`include/kr/ai_portfolio_selector.hpp`, `src/ai_portfolio_selector.cpp`). The [offline selector](#offline-portfolio-trials-item-630) compares measured arms on separate design families. |
 | `conflict_replay` | Item 553. `include/kr/conflict_replay.hpp` and `src/conflict_replay.cpp` record conflicts for offline review. See "Conflict locations". |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
@@ -2551,6 +2552,39 @@ hole gets a `path hole` record for the exact rule (plan item 384).
   true outline, so pads can be up to KiCad's 5 µm arc tolerance larger than the DSN says. A
   10 µm safety margin (`--clearance-margin-um`) is added to every clearance rule to cover this
   and coordinate rounding. Without it, one track on the `video` demo landed 0.8 µm short.
+
+## Offline portfolio trials (item 630)
+
+`select_ai_portfolio` makes a local trial plan. It has no CLI switch and runs no routes.
+Supply only approved local records from the same build, rules and checkers.
+Freeze the board category, family ID, static features, available arms and expansion limit before routing.
+The category describes a group such as RF. Use one family ID for all revisions of one design.
+The selector excludes the target family. It groups all `fb_t2q_*` boards together.
+
+Slot zero keeps the full default attempt. A separate budget pays for extra attempts.
+Each extra slot reserves its full expansion limit. Count all workers in the cost of an arm.
+The selector never estimates a cost from earlier runs. It refuses records above the limit.
+The fixed control uses the same slots, available arms and item 135 table row.
+
+Log the inclusion probability in parts per million, the item 135 report and the independent
+DRC result for each action. Leave the report empty only for an untried arm.
+Use complete pairs when available. For partial records, every available arm needs positive
+support. The probabilities must sum to the number of extra attempts.
+Exclude incomplete verification, new violations and lost pad connections from training.
+
+The offline contextual bandit estimates the fraction of open connections that each arm closes.
+It uses the same category, static table row, action set and limit as the target.
+Weight each observed gain by the inverse inclusion probability. Average within each family first.
+For independent families, the Hoeffding intervals cover all five means together with at least
+95% confidence. Keep the fixed order if a selected interval overlaps an omitted interval,
+if support is missing or if the project has not enabled the selector.
+
+`evaluate_ai_portfolio` removes all test families from training before it replays complete trials.
+It passes each order to `evaluate_variant_candidates`. Item 135 retains the final choice and
+all rejection rules. The proposal log gives probability one to selected arms and zero to the rest.
+It omits all unselected results. A smaller gap to the best clean attempt counts as an improvement
+only if no board loses connections against the fixed order.
+Synthetic tests check this rule. They give no evidence of a gain on fresh boards.
 
 ## Router
 

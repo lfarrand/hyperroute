@@ -242,6 +242,7 @@ add_library(kr_core STATIC
   src/via_price_hull.cpp
   src/variant_portfolio.cpp
   src/ai_route_proposals.cpp
+  src/ai_portfolio_selector.cpp
   src/gpu_mis.cpp
   src/ai_device_select.cpp
   src/gpu_capability.cpp
