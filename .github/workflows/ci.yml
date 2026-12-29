@@ -652,6 +652,7 @@ jobs:
           run_bg test_arc_fillets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_arc_fillets.py || rc=1'
           run_bg test_topology_lock 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_topology_lock.py || rc=1'
           run_bg test_brand_assets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_brand_assets.py || rc=1'
+          run_bg test_hrpack_registry 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hrpack_registry.py || rc=1'
           run_bg test_pcm_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pcm_release.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
