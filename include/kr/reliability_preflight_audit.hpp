@@ -62,7 +62,9 @@ struct Network {
     double ambient_c = 25;
 };
 // Currents and drops are magnitudes. Each rail has its own rows and path witnesses.
-// Connector and instance utilization is the worst contact's, never an average.
+// Instance power and utilization cover incoming branches (outgoing at the
+// ideal source). Power includes the series wire. Individual contact rows also
+// give the contact-only loss. The dense solver accepts 2 to 2048 instances.
 Findings audit_network(const Network& network);
 
 struct HotplugCorner {
@@ -76,7 +78,7 @@ struct Simulator {
     std::chrono::milliseconds timeout{10000};  // Per corner.
 };
 // Returns an empty deck for an invalid corner. The analytical witness is for
-// an instantaneous step into the undamped-by-accessories series RLC only.
+// an instantaneous step into the series RLC without the bulk or clamp.
 std::string build_hotplug_netlist(const HotplugCorner& corner);
 Finding audit_hotplug(const HotplugCorner& corner, const Simulator& simulator = {});
 
