@@ -1,3 +1,9 @@
+add_executable(fuzz_hr_assets fuzz_hr_assets.cpp)
+target_link_libraries(fuzz_hr_assets PRIVATE kr_hr_assets)
+target_compile_options(kr_hr_assets PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
+target_compile_options(fuzz_hr_assets PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
+target_link_options(fuzz_hr_assets PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
+
 add_executable(fuzz_dsn fuzz_dsn.cpp)
 kr_link_core(fuzz_dsn)
 target_compile_options(fuzz_dsn PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
