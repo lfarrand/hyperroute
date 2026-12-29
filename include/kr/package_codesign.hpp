@@ -25,7 +25,7 @@ struct Terminal {
     Kind kind = Kind::pad;
     Role role = Role::signal;
     Point position;
-    std::string reference, interface, buffer;  // Return net, e.g. UCIe/BoW/HBM/SerDes, I/O model ID.
+    std::string reference, interface_name, buffer;  // Return net, e.g. UCIe/BoW/HBM/SerDes, I/O model ID.
 };
 
 // Strict whitespace table, one row per terminal. First line: "assembly_mm_z_up".
@@ -75,14 +75,15 @@ struct Section {
 
 struct Stage {
     std::string id;
-    std::vector<Section> lanes;  // One per lane OR a complete coupled 2N-port block.
-    std::string touchstone;  // Touchstone 1, # Hz S RI R <z0>, exact frequency grid.
+    std::vector<Section> lanes;           // One per lane OR a complete coupled 2N-port block.
+    std::string touchstone;               // Touchstone 1, # Hz S RI R <z0>, exact frequency grid.
     std::vector<std::string> port_order;  // Sidecar lane IDs in order on each face.
+    bool from_bonds = false;  // In place of either input above, use the computed R, L and signed mutual L.
 };
 
 struct Channel {
-    std::vector<std::string> pads;  // Left ports then right ports, same lane order and return nets.
-    std::vector<Stage> stages;  // In physical order from transmitter die to receiver die.
+    std::vector<std::string> pads;  // N signal IDs. Both faces use this order and the mapped returns.
+    std::vector<Stage> stages;      // In physical order from transmitter die to receiver die.
     double z0_ohm = 50;
 };
 
@@ -126,7 +127,9 @@ struct Bin {
     double hz = 0;
     Matrix s;  // Receive row, drive column. S11 and S21 of lane i are [i][i] and [N+i][i].
     std::vector<std::optional<double>> flight_s;  // Adjacent-bin group delay. Requires unaliased phase.
-    Complex die_ohm{};
+    // Positive loss in dB. A coefficient of zero (infinite loss) has no finite value.
+    std::vector<std::optional<double>> insertion_loss_db, return_loss_db;
+    Complex die_ohm{};  // Only populated when Report::pdn_pad is present.
 };
 
 struct Report {
@@ -135,7 +138,7 @@ struct Report {
     std::vector<Wire> wires;
     std::vector<Pair> pairs;
     std::map<std::string, double> max_current_a, skew_mm;
-    std::string provenance, pdn_pad;
+    std::string provenance, pdn_pad;  // Provenance of channel if present. PDN is always analytical.
     std::vector<std::string> channel_pads;
     std::vector<Bin> bins;
     std::vector<double> antiresonance_hz;  // Local maxima of |Z_die| on the supplied grid.
@@ -147,7 +150,7 @@ struct Report {
 namespace kr {
 
 class PackageCodesignEngine {
-public:
+  public:
     // Offline screening only. Invalid inputs are reported in errors. Never use
     // electrical results for a refused mapping or an invalid frequency sweep.
     static package::Report verify(const package::Design&);
