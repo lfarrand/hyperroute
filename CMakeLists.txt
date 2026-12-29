@@ -503,18 +503,21 @@ else()
   endif()
 endif()
 
-if(KR_COVERAGE AND NOT MSVC)
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
-    # per-process .profraw output (no shared .gcda lock contention).
-    target_compile_options(kr_core PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
-    target_link_options(kr_core PUBLIC -fprofile-instr-generate)
-  else()
-    # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
-    target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
-    target_link_options(kr_core PUBLIC --coverage)
+function(kr_coverage target)
+  if(KR_COVERAGE AND NOT MSVC)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+      # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
+      # per-process .profraw output (no shared .gcda lock contention).
+      target_compile_options(${target} PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
+      target_link_options(${target} PUBLIC -fprofile-instr-generate)
+    else()
+      # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+      target_compile_options(${target} PUBLIC --coverage -O0 -g -fprofile-update=atomic)
+      target_link_options(${target} PUBLIC --coverage)
+    endif()
   endif()
-endif()
+endfunction()
+kr_coverage(kr_core)
 
 if(KR_ENABLE_GPU_MIS_HIP)
   find_path(KR_GPU_MIS_ROCM include/hip/hip_runtime.h HINTS ENV HIP_PATH ENV ROCM_PATH /opt/rocm REQUIRED)
@@ -613,6 +616,33 @@ function(kr_link_core target)
     set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION ON)
   endif()
 endfunction()
+
+# Only the transport and digest are shared with the router. The offline worker
+# has no CLI job executor, editor, service or accelerator dependency.
+add_library(kr_worker_io STATIC src/worker_frame.cpp src/input_sha256.cpp)
+target_link_libraries(kr_worker_io PUBLIC Threads::Threads)
+target_include_directories(kr_worker_io PUBLIC include)
+target_link_libraries(kr_core PUBLIC kr_worker_io)
+
+add_library(kr_ai STATIC src/ai_worker_protocol.cpp src/ai_worker_client.cpp)
+target_link_libraries(kr_ai PUBLIC kr_worker_io)
+if(WIN32)
+  target_link_libraries(kr_ai PRIVATE userenv advapi32)
+  target_compile_definitions(kr_ai PRIVATE _WIN32_WINNT=0x0A00)
+endif()
+add_executable(hyperroute-ai src/ai_worker_main.cpp)
+target_link_libraries(hyperroute-ai PRIVATE kr_ai)
+add_library(kr_ai_python MODULE src/ai_worker_python.cpp)
+target_link_libraries(kr_ai_python PRIVATE kr_ai)
+set_target_properties(kr_ai kr_worker_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
+foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${KR_WERROR}>:-Werror>)
+  endif()
+endforeach()
+kr_coverage(kr_worker_io)
 
 add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
 kr_link_core(kr_drc_refill_repair)

@@ -140,6 +140,7 @@ add_executable(kr_tests
   test_cli.cpp
   test_job_spec.cpp
   test_worker_protocol.cpp
+  test_ai_worker.cpp
   test_smooth.cpp
   test_route_quality.cpp
   test_route_tidy.cpp
@@ -346,6 +347,18 @@ target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
+set_property(SOURCE test_ai_worker.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_AI_WORKER=\"$<TARGET_FILE:hyperroute-ai>\"")
+add_dependencies(kr_tests hyperroute-ai kr_ai_python)
+target_link_libraries(kr_tests PRIVATE kr_ai)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(kr_ai_fixture ai_worker_fixture.cpp)
+  target_link_libraries(kr_ai_fixture PRIVATE kr_ai)
+  target_compile_options(kr_ai_fixture PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${KR_WERROR}>:-Werror>)
+  set_property(SOURCE test_ai_worker.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_AI_FIXTURE=\"$<TARGET_FILE:kr_ai_fixture>\"")
+  add_dependencies(kr_tests kr_ai_fixture)
+endif()
 set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute kr_backdrill kr_harness_cut_list)
@@ -472,6 +485,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
+  add_test(NAME python_ai_worker COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_worker.py)
+  set_tests_properties(python_ai_worker PROPERTIES TIMEOUT 90 ENVIRONMENT
+    "KR_AI_WORKER=$<TARGET_FILE:hyperroute-ai>;KR_AI_BINDING=$<TARGET_FILE:kr_ai_python>")
   add_test(NAME python_worker_client COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_worker_client.py)
   set_tests_properties(python_worker_client PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 120)

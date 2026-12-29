@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Lee Farrand
 """Opt-in, read-only circuit advice for a selection (item 587).
 
-The CPU helper decodes a word trigram model. Only this module can run as
-the helper. The caller pins its bytes and two data files independently.
+The CPU helpers decode a word trigram model. The caller pins the runtime
+and two data files independently. Only the resident control uses the native binding.
 Project data never supply code, paths, prompts or commands to the decoder.
 """
 from fractions import Fraction
@@ -91,6 +91,44 @@ class CpuModel(NamedTuple):
                              timeout=5, check=True)
         _require(len(run.stdout) <= MAX_OUTPUT, "Reply too large")
         return json.loads(run.stdout, object_pairs_hook=_unique)
+
+
+class ResidentModel:
+    """Optional item 620 control. The trusted host supplies all four file pins."""
+
+    def __init__(self, binding, project, runtime, model, tokenizer):
+        from ai_worker import Client
+        self.project = project
+        self.runtime, self.model, self.tokenizer = runtime, model, tokenizer
+        try:
+            self._client = Client(binding)
+        except (OSError, ValueError, AttributeError):
+            self._client = None
+
+    def __enter__(self):
+        if self._client is not None:
+            self._client.open(self.project, self.runtime, self.model, self.tokenizer)
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        if self._client is not None:
+            self._client.close()
+
+    def predict(self, request):
+        from ai_worker import Grant
+        example = request["example"]
+        divider = example["check"] == "ideal_divider" if example else request["divider"]
+        if divider:
+            grant = Grant.DIVIDER_EXAMPLE if example else Grant.DIVIDER
+        else:
+            grant = Grant.SELECTION_EXAMPLE if example else Grant.SELECTION
+        _require(self._client is not None, "Unapproved worker binding")
+        sentence = self._client.predict(self.project, grant)
+        _require(sentence is not None, "Offline worker unavailable")
+        return _proposal(request, sentence)
 
 
 def _decode(prompt, trigrams, words):
@@ -259,8 +297,13 @@ def explain_selection(memory, source, revision, refs, *, model=None, revision_sh
         if not request["example"]:
             return {"status": "unknown", "reason": "Unsupported correction", "evidence": report}
         try:
-            _require(type(model) is CpuModel and all(type(f) is ApprovedFile for f in model),
-                     "Expected the offline CPU helper")
+            if type(model) is ResidentModel:
+                _require(memory.project == model.project.directory
+                         and report["current"]["revision_sha256"] == model.project.revision,
+                         "Obsolete project or revision")
+            else:
+                _require(type(model) is CpuModel and all(type(f) is ApprovedFile for f in model),
+                         "Expected the offline CPU helper")
             alone = model.predict(dict(request, example=None))
             fresh = evidence()
             if _json(report) != _json(fresh):

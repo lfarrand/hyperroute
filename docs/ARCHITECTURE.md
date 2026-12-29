@@ -61,6 +61,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `escape_site_density` | Item 551. `include/kr/escape_site_density.hpp` and `src/escape_site_density.cpp` estimate the space for pad escapes. The trial uses a copy of the board. It does not reserve copper or change the placer or router defaults. |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
 | `job_spec` | `include/kr/job_spec.hpp` and `src/job_spec.cpp` define the 1 MiB UTF-8 request and terminal result formats. `src/cli.cpp` sends both forms of the command to the same parser. `tests/test_job_spec.cpp` compares session bytes and expansion counts. |
+| Shared worker I/O | `include/kr/worker_frame.hpp` and `src/worker_frame.cpp` read and write bounded frames. `include/kr/input_sha256.hpp` and `src/input_sha256.cpp` supply the same SHA-256 function to the workers, board readers and part cache. |
 | `worker_protocol` | `include/kr/worker_protocol.hpp` and `src/worker_protocol.cpp` frame and check the private protocol. `src/worker_server.cpp` handles one request at a time and monitors a separate control pipe. It retains four document handles in FIFO order. Equal SHA-256 fingerprints require a full DSN, companion and rule comparison before reuse. Each route checks the files again and uses the daemon's grid scope. A single pending progress sample keeps pipe writes off the routing thread. `src/cli.cpp` shares the typed job executor with the file interface. |
 | `worker_client` | `include/kr/worker_client.hpp` and `src/worker_client.cpp` supervise one child in a Windows Job Object or a POSIX process group. `tests/test_worker_protocol.cpp` checks the wire format, route parity, cancellation, owner loss and restart. |
 | Worker activity | The optional protocol 1 capability `activity` adds up to 32 wire bounds to a document progress event. The server takes the bounds from route checkpoints and reverses the DSN Y axis. The client checks the request ID, revision and sequence before it updates the three-slot activity channel. A slow display can miss intermediate frames. The terminal result travels separately. |
@@ -4481,7 +4482,7 @@ See `tests/python/test_local_circuit_llm.py` for a small model that the test tra
 The repository supplies no weights. Set `KR_ADVISOR_GOLDEN` to the absolute path of the
 `kr_tests` executable to check golden sessions before, during and after a helper interruption.
 
-Each comparison uses the same approved files twice. Each run starts a fresh isolated Python process
+The `CpuModel` comparison uses the same approved files twice. Each run starts a fresh isolated Python process
 with private pipes, no service, download, telemetry or tool interface, and a five-second timeout.
 The limits are 128 KiB per file, 16 KiB per selection, 384 KiB per input packet and 16 words or
 8 KiB per reply. Linux also limits the address space to 128 MiB. Only the selection type and the
@@ -4507,6 +4508,70 @@ For a rejection, call `preview_feedback(b, view, collection, reason=reason, evid
 For a correction, also supply `correction=note`. Both operations require a contribution grant.
 Inspect the preview before a separate `b.save(preview)`. The helper cannot edit a design.
 An edit requires separate approval and the usual editor checks.
+
+## One offline worker per project (item 620)
+
+The host can start `hyperroute-ai` for the item 587 control. The inspector and the
+CPU router start without it. The worker cannot edit the board, execute a command,
+request a URL or select a file. It receives only the model, tokenizer, fixed task
+IDs and digests. No selection text, file path, service key or editor handle goes to it.
+
+Use `kr::ai::Client` in `include/kr/ai_worker_client.hpp` and `src/ai_worker_client.cpp`.
+The Python client in `tools/ai_worker.py` uses the same supervisor through
+`src/ai_worker_python.cpp` (the `kr_ai_python` module). Supply the module from a trusted
+installation. Supply all SHA-256 approvals from outside the project. Use absolute
+local paths. The model and tokenizer each have a limit of 128 KiB. The executable
+has a limit of 64 MiB. The host checks the paths, rejects links into the project
+and verifies the bytes before use. The worker has no model cache on disk.
+
+Give the host a stable project ID and the current revision, each as 64 lowercase
+hex digits. Consent defaults to false. Call `open` once after consent. The host
+reserves one worker per project across owner processes. It holds a nonblocking
+advisory lock on the project directory on POSIX and a named mutex for the project
+ID on Windows. The worker inherits neither. Call `predict` off the editor thread. Each
+call must supply the active project and one grant. A second call cannot queue.
+Call `close` to cancel, withdraw consent or retire a revision. Opening another
+project also stops and reaps the previous child before it checks the new approvals.
+A timeout, a broken pipe or an invalid reply discards the session. Reopen explicitly.
+No failure starts a service or retries a task.
+
+For Python, give `ResidentModel` four `ai_worker.Artifact` values with the approved
+paths and SHA-256 digests. Use a fresh `Project` on each change of revision.
+
+```python
+from ai_worker import Project
+from local_circuit_llm import ResidentModel, explain_selection
+
+scope = Project(reader.project, project_id, revision_digest, consent=True)
+with ResidentModel(binding, scope, executable, model, tokenizer) as control:
+    view = explain_selection(reader, "facts.json", "design.sch", refs, model=control)
+```
+
+The host still queries the evidence between the two calls and checks the final
+selection. A failed comparison returns `unknown` with the local evidence.
+
+**Wire format.** `include/kr/ai_worker_protocol.hpp` and `src/ai_worker_protocol.cpp`
+use the item 295 four-byte little-endian length and 1 MiB transport limit.
+Each payload starts with `HRA1`, one byte for request or reply (`Q` or `R`), one
+grant byte, an eight-byte little-endian sequence, the project ID and the revision.
+Sequence 1 grants one load (`L`). The body is a four-byte little-endian model
+length, the model JSON and the tokenizer JSON. The reply is `ready`.
+Each subsequent sequence increases by one. The grants are selection (`S`),
+selection with example (`E`), divider (`D`) and divider with example (`X`).
+They have no request body. Replies repeat the identity and grant and contain
+only the permitted control sentence or `unknown`. The decoder runs at most 16 steps.
+
+**Process limits.** `src/ai_worker_main.cpp` reads two inherited pipe ends until
+EOF. The client enforces a five-second maximum per exchange, including pipe writes.
+The memory limit is 256 MiB. Linux uses a sealed executable, a parent death signal
+and a system call filter. macOS uses a private executable copy, a sandbox and pipe
+EOF. Windows attaches a one-process Job Object at creation, terminates it on owner
+exit and uses an AppContainer with no network capabilities. A host that cannot set
+up the required isolation must leave the control unavailable.
+
+`tests/test_ai_worker.cpp` and `tests/ai_worker_fixture.cpp` check partial replies,
+timeouts, stale results and restart. `tests/python/test_ai_worker.py` checks the
+selection comparison, project changes, raw frames and the Linux process tree.
 
 ## Check a local circuit adapter (item 588)
 
