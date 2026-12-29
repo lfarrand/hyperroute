@@ -208,6 +208,7 @@ add_executable(kr_tests
   test_gpu_placer.cpp
   test_legalize_runs.cpp
   test_placer.cpp
+  test_ai_placement_proposer.cpp
   test_two_sided_groups.cpp
   test_mirrored_groups.cpp
   test_placement_crossing_cost.cpp

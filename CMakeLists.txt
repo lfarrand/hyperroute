@@ -137,6 +137,7 @@ add_library(kr_core STATIC
   src/gpu_placer.cpp
   src/legalize_runs.cpp
   src/placer.cpp
+  src/ai_placement_proposer.cpp
   src/two_sided_groups.cpp
   src/mirrored_groups.cpp
   src/placement_crossing_cost.cpp

@@ -175,6 +175,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Critical parts | Item 336. `add_critical_pin_rules()` in `src/region_infer.cpp` reads the pin functions, part values, footprints, and nets. It does not change the regions. `src/place_route_loop.cpp` adds the rules to the item 328 plan. `src/placer.cpp` adds the costs of all pins of each part. The floorplan can replace or remove the rules for one part. `src/floorplan_check.cpp` checks explicit distances. `tools/placement_eval.py` measures the same pad pairs on other placements. |
 | `decoupling_placement` | `include/kr/decoupling_placement.hpp` and `src/decoupling_placement.cpp` give each decoupling capacitor one supply pin of one IC (item 328). The name and copper pad tests in `include/kr/decoupling_names.hpp` are implemented in `src/region_infer.cpp` and shared with the proximity audit (item 376). A missing layer list retains the default assumption of copper. An explicit list must include copper. A reference or bias pin can need a capacitor without making its net a global rail. The input is the pin and capacitor facts of `region_infer`, the part rules of the floorplan and the bypass loops. The placer reads the result from `FloorplanSpec::decoupling`. At the end of refinement, `src/placer.cpp` checks for a legal position inside a missed limit that also reduces the decoupling cost. |
 | `designator_placement` | `include/kr/designator_placement.hpp` and `src/designator_placement.cpp` place the silkscreen reference designator of each moved part after placement (item 337). For each moved part, the module checks a fixed list of candidates in one or two reading directions and avoids pads, solder mask openings, component bodies, courtyards, holes, board edges and other silkscreen items. It keeps the text size, skips locked or hidden designators, leaves unplaceable designators in place and reports dense groups in the placement report. |
+| `ai_placement_proposer` | Item 628. The optional [placement trials](#local-placement-proposals) in `include/kr/ai_placement_proposer.hpp` and `src/ai_placement_proposer.cpp` compare a local example and a local cost model with the CPU placement and the input. |
 | `gpu_placer` | Item 217. `--placer-gpu` calls `place_board_gpu` in `include/kr/gpu_placer.hpp`. `src/gpu_placer_internal.hpp` defines the records and step order. Select Metal with `KR_METAL_PLACER=ON` on Apple (`experiments/native_gpu/placer_metal.mm`) or Vulkan with `KR_GPU_PLACER=ON` (`experiments/native_gpu/placer_density.comp`, Vulkan C++ headers and `glslc`). One group per start sums the density of each side on a 16 by 16 grid and the smooth pin wirelength gradient in fixed order. `src/gpu_placer.cpp` uses the CPU grid method if the device is unavailable. The CPU legalizes each start and checks the hard rules and courtyards. `src/place_route_loop.cpp` runs one routing and thermal verification round per legal start. It keeps the copper with the winning score and the first start on a tie. The verifier cannot check thermal reliefs after a refill, so the command refuses pours. The report gives the device, driver (macOS build for Metal), variant, fallback reason and routed score. Keep the input, options, scorer, device and driver fixed to repeat a result. The default CPU placer does not call this code. |
 | `two_sided_groups` | Item 509. `include/kr/two_sided_groups.hpp` and `src/two_sided_groups.cpp` solve side constraints for a set of fixed positions and angles. See [Side groups](#side-groups). |
 | `mirrored_groups` | Item 550. `include/kr/mirrored_groups.hpp` and `src/mirrored_groups.cpp` check and move [mirrored groups of two-pad parts](#mirrored-groups-of-two-pad-parts). |
@@ -1546,6 +1547,46 @@ membership fixed. It accepts a legal exchange only if the total count decreases.
 Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::to_json()`
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
+
+## Local placement proposals
+
+The default placer and router do not call `propose_ai_placement`. The caller supplies
+the initial board, rules, floorplan, project grant and local model. The grant must
+name the board revision and the SHA-256 digest of the model for this family.
+Use `placement_model_sha256` when the designer approves a model. Do not take
+the approved digest from the model at trial time. A missing grant, a different
+family, a changed model or an abstention leaves the CPU default in effect.
+
+- `Positions` tests positions from an approved example. A selector must name one
+  movable part. The coordinates are in micrometres with Y up. Reject an illegal
+  example before legalization.
+- `Cost` tests two starts. Move each part towards the other pins of its nets.
+  For the second start, move half the distance and select a less busy adjacent
+  region if two or more nets need the same region. The local linear model prices
+  weighted wire length in millimetres and pairs of nets per shared region on a
+  16 by 16 grid. The caller supplies the fitted coefficients and error bound.
+- `Both` also scores the example with the model.
+
+The CPU legalizes the starts. It checks the poses against the original parts and
+the hard rules, writes a copy, reads it back and checks the native courtyards,
+floorplan and group offsets. The trials use the distinct legal copies only.
+The interface declines boards with existing tracks, arcs or vias.
+
+Item 552 runs with the same pitch, pass count and expansion limit for each copy.
+Each trial uses one thread. Independent trials can run together. Rank completed
+trials first, then compare failed connections, contested cells, cost, wire length
+and candidate ID. Overlapping cost intervals at the first rank cause abstention.
+Route the first choice and both legal controls with the same full budget.
+Check continuous clearance and pad connectivity separately. A proposal must
+connect all pads and improve on each control in clean connections or, at equal
+completion, in full route expansions. The report lists the short and full costs
+separately. A lower full count does not imply less total work.
+
+The host must supply the item 625 certification check for the exact input,
+scratch copy, rules and route. This includes the project permissions, refill,
+reload, DRC comparison and applicable physical checks. Absent or failed checks
+give no proposal. The caller can discard the complete proposal. The interface
+never writes to the project or changes a live search.
 
 ## Ordered repeated-channel placement macros
 
