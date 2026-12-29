@@ -1,0 +1,4299 @@
+{
+  "active": false,
+  "additional_board_owners": [
+    "atopile",
+    "attahiruj",
+    "berkeleyhci",
+    "circuit-synth",
+    "devbisme",
+    "idea-fasoc",
+    "szymontex",
+    "takzen"
+  ],
+  "audit_sha256": "b69382af9869a7bd14303578801cccf83295d1e9bd1f111b5cdfb5e00885c809",
+  "bridge_sha256": "b7fbff2ba169993eceb9f01e0cdccdd54abcb692567d8e90b9fefe44db38ffc1",
+  "commit_base": "035be480f85707aac9e57741910a5406f0a83a66",
+  "consent_sha256": "37eddd28b128b9c1975910ed77ce8aa8ed7b210e5c2fd484e6dac51975747e2d",
+  "development_sha256": {
+    "examples/train": "9e825513a2fd21a97713204a74951008c63331eeb20b707cb7c33ff180b3c909",
+    "examples/valid": "23243dbe7e074eede226958b4b9438ff357f2e72db4587b5a572a698c867b51b",
+    "graphs/train": "07943540051bec187778e21d0160bc6dbed887311a6c2f07d79831c28f77d203",
+    "graphs/valid": "b907b0277a3efb4b8d62761fb98947ad5473e927348be98e8c35ed6375c5b3a4"
+  },
+  "device": {
+    "arch": "gfx1100",
+    "bytes": 25753026560,
+    "free_before": 11614027776,
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "hip": "7.1.52802",
+    "hip_name": "AMD Radeon Graphics",
+    "kernel": "7.0.0-56-generic",
+    "pci_bus": 6,
+    "rocminfo": "7.1.1-0ubuntu1",
+    "seed": 1229626,
+    "torch": "2.12.1+rocm7.1",
+    "torch.bfloat16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9375,
+      "loss": 511.8696594238281
+    },
+    "torch.float16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9609375,
+      "loss": 511.9073486328125
+    },
+    "uuid": "GPU-e1669a0b308181e6"
+  },
+  "disposition_by_entry": {
+    "accurate-hold": "rights held or excluded",
+    "ak4619": "retired or benchmark owner",
+    "artix": "reserved or duplicate antmicro",
+    "audio-delay": "reserved or duplicate antmicro",
+    "benchrf": "candidate",
+    "bipolar": "candidate",
+    "can485": "candidate",
+    "canbardo": "retired or benchmark owner",
+    "canbob": "candidate",
+    "cap-sense": "retired or benchmark owner",
+    "cell-monitor": "candidate",
+    "chargebridge": "candidate",
+    "com7": "reserved or duplicate antmicro",
+    "cvbs": "reserved or duplicate antmicro",
+    "dpspice": "outside verified Tier A PCB scope",
+    "easyecg": "retired or benchmark owner",
+    "edid": "reserved or duplicate antmicro",
+    "edits-hold": "rights held or excluded",
+    "em-pair": "outside verified Tier A PCB scope",
+    "espi": "reserved or duplicate antmicro",
+    "eth-pmod": "retired or benchmark owner",
+    "explorer-hold": "rights held or excluded",
+    "ftdi": "reserved or duplicate antmicro",
+    "g2": "candidate",
+    "geomcu": "candidate",
+    "gmsl": "reserved or duplicate antmicro",
+    "gnss": "candidate",
+    "gym-hold": "rights held or excluded",
+    "hdmi-mipi": "reserved or duplicate antmicro",
+    "i3c": "reserved or duplicate antmicro",
+    "ict": "reserved or duplicate antmicro",
+    "ir-drive": "reserved or duplicate antmicro",
+    "ir-probe": "reserved or duplicate antmicro",
+    "iris-hold": "rights held or excluded",
+    "kria": "reserved or duplicate antmicro",
+    "led-matrix": "reserved or duplicate antmicro",
+    "led-switch": "outside verified Tier A PCB scope",
+    "linear-hold": "rights held or excluded",
+    "lite-hold": "rights held or excluded",
+    "lpddr4": "reserved or duplicate antmicro",
+    "lvds": "reserved or duplicate antmicro",
+    "m2-iot": "reserved or duplicate antmicro",
+    "mirror": "outside verified Tier A PCB scope",
+    "motorboard": "candidate",
+    "mpw": "reserved or duplicate antmicro",
+    "osm-hold": "rights held or excluded",
+    "ota-label": "outside verified Tier A PCB scope",
+    "ov9281": "candidate",
+    "p4-hold": "rights held or excluded",
+    "pan-tilt": "candidate",
+    "passives": "outside verified Tier A PCB scope",
+    "pcie-switch": "reserved or duplicate antmicro",
+    "pd-path": "candidate",
+    "pdn": "outside verified Tier A PCB scope",
+    "pedalboard": "candidate",
+    "polarfire": "reserved or duplicate antmicro",
+    "prime-hold": "rights held or excluded",
+    "psu-breakout": "reserved or duplicate antmicro",
+    "pulse": "retired or benchmark owner",
+    "quickfeather-hold": "rights held or excluded",
+    "r2-42pt-checklist": "outside verified Tier A PCB scope",
+    "r2-align-public": "outside verified Tier A PCB scope",
+    "r2-analoggym": "outside verified Tier A PCB scope",
+    "r2-antmicro-cm4": "reserved or duplicate antmicro",
+    "r2-antmicro-com-express-7": "duplicate repository",
+    "r2-antmicro-dc-scm": "reserved or duplicate antmicro",
+    "r2-antmicro-ict": "duplicate repository",
+    "r2-antmicro-jetson-orin": "reserved or duplicate antmicro",
+    "r2-antmicro-kintex-410t": "reserved or duplicate antmicro",
+    "r2-antmicro-kria-k26": "duplicate repository",
+    "r2-antmicro-lpddr4": "duplicate repository",
+    "r2-antmicro-osm-l-som": "duplicate repository",
+    "r2-antmicro-polarfire-som": "duplicate repository",
+    "r2-antmicro-rdimm-ddr4": "reserved or duplicate antmicro",
+    "r2-antmicro-sdi-mipi": "duplicate repository",
+    "r2-antmicro-si-board": "duplicate repository",
+    "r2-antmicro-thunderbolt": "duplicate repository",
+    "r2-atopile-compiler": "candidate",
+    "r2-atopile-packages": "duplicate owner",
+    "r2-azonenberg-checklist": "outside verified Tier A PCB scope",
+    "r2-birds-x-cubesat": "candidate",
+    "r2-bms-bq79616": "duplicate repository",
+    "r2-circuit-synth": "candidate",
+    "r2-circuitgenome": "outside verified Tier A PCB scope",
+    "r2-codeyourpcb": "candidate",
+    "r2-dual-sync-buck": "candidate",
+    "r2-embd-agentic-checklist": "outside verified Tier A PCB scope",
+    "r2-excl-analog-design-bench": "rights held or excluded",
+    "r2-excl-arya-bldc": "rights held or excluded",
+    "r2-excl-berkeleylab-zest": "rights held or excluded",
+    "r2-excl-beyonddrc": "rights held or excluded",
+    "r2-excl-deeppcb": "rights held or excluded",
+    "r2-excl-eez-modular-psu": "rights held or excluded",
+    "r2-excl-kicad-netlist-sft": "rights held or excluded",
+    "r2-excl-libresolar-bms": "rights held or excluded",
+    "r2-excl-libresolar-mppt": "rights held or excluded",
+    "r2-excl-librevna": "rights held or excluded",
+    "r2-excl-odrive": "rights held or excluded",
+    "r2-excl-openinverter": "rights held or excluded",
+    "r2-excl-owntech-twist": "rights held or excluded",
+    "r2-excl-pcb-corpus": "rights held or excluded",
+    "r2-excl-pcbdc": "rights held or excluded",
+    "r2-excl-pixhawk-hw": "rights held or excluded",
+    "r2-excl-pulp-magie": "rights held or excluded",
+    "r2-excl-realpcb": "rights held or excluded",
+    "r2-excl-rfschembench": "rights held or excluded",
+    "r2-excl-som-c1-bench": "rights held or excluded",
+    "r2-google-pcbdl": "outside verified Tier A PCB scope",
+    "r2-haasoscope-pro": "retired or benchmark owner",
+    "r2-hestia-cubesat": "candidate",
+    "r2-hold-loadbench": "rights held or excluded",
+    "r2-hold-pionix-yeti": "rights held or excluded",
+    "r2-hold-schgen": "rights held or excluded",
+    "r2-hold-sinara-kasli": "rights held or excluded",
+    "r2-hold-theia": "rights held or excluded",
+    "r2-ihp-open-pdk": "outside verified Tier A PCB scope",
+    "r2-iic-jku-analog": "outside verified Tier A PCB scope",
+    "r2-kicad-druid": "candidate",
+    "r2-kicad-evaltor": "candidate",
+    "r2-kicad-tools": "outside verified Tier A PCB scope",
+    "r2-knossos-circuits": "outside verified Tier A PCB scope",
+    "r2-linear-psu": "conflicting Round 2 rights review",
+    "r2-mlc4p-docs": "outside verified Tier A PCB scope",
+    "r2-moteus": "retired or benchmark owner",
+    "r2-open-lcc": "candidate",
+    "r2-openfasoc": "outside verified Tier A PCB scope",
+    "r2-openfasoc-tapeouts": "candidate",
+    "r2-owl-hardware": "candidate",
+    "r2-panyam-agni": "outside verified Tier A PCB scope",
+    "r2-pc-ads1262": "retired or benchmark owner",
+    "r2-pc-ads1293": "retired or benchmark owner",
+    "r2-pc-easyecg": "retired or benchmark owner",
+    "r2-pc-easyemg": "retired or benchmark owner",
+    "r2-pc-fdc2214": "retired or benchmark owner",
+    "r2-pc-pulse": "retired or benchmark owner",
+    "r2-pc-st1vafe3bx": "retired or benchmark owner",
+    "r2-pc-tmf8829": "retired or benchmark owner",
+    "r2-pcb-guardrails": "outside verified Tier A PCB scope",
+    "r2-pcb-inspector": "candidate",
+    "r2-pionix-yak": "duplicate repository",
+    "r2-pollen-poulpe": "candidate",
+    "r2-pollen-ventouse": "duplicate owner",
+    "r2-polymorphic-blocks": "candidate",
+    "r2-power-elec-lib": "candidate",
+    "r2-pslab-v6": "candidate",
+    "r2-quad-power-profiler": "candidate",
+    "r2-seven-hardware": "candidate",
+    "r2-sirboard": "candidate",
+    "r2-skidl": "candidate",
+    "r2-sky130-bandgap": "outside verified Tier A PCB scope",
+    "r2-sky130-opamp": "outside verified Tier A PCB scope",
+    "r2-sky130-pr": "outside verified Tier A PCB scope",
+    "r2-sky130-sc-hd": "outside verified Tier A PCB scope",
+    "r2-srj16-bga": "outside verified Tier A PCB scope",
+    "r2-srj19-bga-keepouts": "outside verified Tier A PCB scope",
+    "r2-srj24-antmicro": "outside verified Tier A PCB scope",
+    "r2-sts1-cobc": "candidate",
+    "r2-thunderscope": "candidate",
+    "r2-tscircuit-cj2kicad": "outside verified Tier A PCB scope",
+    "r2-tscircuit-core": "outside verified Tier A PCB scope",
+    "r2-vmum-v6x": "candidate",
+    "r2-xschem-sky130": "outside verified Tier A PCB scope",
+    "r2-z01-routing-gen": "outside verified Tier A PCB scope",
+    "rectifier": "outside verified Tier A PCB scope",
+    "repair-hold": "rights held or excluded",
+    "s1-ecg": "retired or benchmark owner",
+    "scalenode": "reserved or duplicate antmicro",
+    "schgen-hold": "rights held or excluded",
+    "sdi-csi": "reserved or duplicate antmicro",
+    "sdi-fiber": "reserved or duplicate antmicro",
+    "seed-hold": "rights held or excluded",
+    "si-coupon": "reserved or duplicate antmicro",
+    "sigmadsp": "candidate",
+    "sisim": "outside verified Tier A PCB scope",
+    "sonatino": "retired or benchmark owner",
+    "srj24-hold": "rights held or excluded",
+    "srj33-hold": "rights held or excluded",
+    "step-controls": "outside verified Tier A PCB scope",
+    "stm-hdmi": "reserved or duplicate antmicro",
+    "tad5142": "retired or benchmark owner",
+    "ten-gbe": "reserved or duplicate antmicro",
+    "thunderbolt": "reserved or duplicate antmicro",
+    "tinyhub": "candidate",
+    "tof": "retired or benchmark owner",
+    "tpm": "reserved or duplicate antmicro",
+    "twin-buck": "candidate",
+    "umyo": "candidate",
+    "via-heat": "outside verified Tier A PCB scope",
+    "video-delay": "reserved or duplicate antmicro",
+    "vna": "reserved or duplicate antmicro"
+  },
+  "dropped": [
+    {
+      "path": "JLCPCB/JLCPCB.kicad_pcb",
+      "project": "cimos",
+      "reason": "DRC fixture, two supply nets and unannotated references"
+    },
+    {
+      "path": "PCBWay/PCBWay.kicad_pcb",
+      "project": "cimos",
+      "reason": "DRC fixture, two supply nets and unannotated references"
+    }
+  ],
+  "item625_projects": 43,
+  "item633": {
+    "impedance_checks": 52,
+    "native_and_ngspice": 104
+  },
+  "item634": {
+    "action": "qualified",
+    "candidate": "Qwen3-4B DPO with Item 623",
+    "control": "Qwen2.5-1.5B-Instruct diagnostic only",
+    "evidence": "129803c357b08dd1fbbaa102bf54bf48207fe1ba6baf68c3ae928cdc2972e504",
+    "journal_actions": [
+      "opened",
+      "qualified"
+    ],
+    "paired": {
+      "base": {
+        "deltas": {
+          "02151ed4f32f596863178c3e290cbb331f0cad8117a3ec2b734538c78bc2c2fe": 8,
+          "06c545830a48acf6b3e9ac9b51ad312d6ea307c9372749cc010218b2d820c90a": 8,
+          "08fb6aaf773d2511f3f2bbf1b2567209d54bed72726d85f16b2aef07455f8fc8": 9,
+          "093f5a7f49fb79d1f58ff5c64c6737d5570a44ce94fc332e2a07673dabd89ac2": 8,
+          "0f783a1be80a3711e70529eabc6b3cd5a21c9239661f0a82606c72f137a96b2c": 8,
+          "11b8a66f5eba73c2fbd0ee496e4804456fbd87b2de6d36f61cd8d8bad3c20d8a": 9,
+          "207fe690c9accfd66c797e02bb8a9301db897f2cb7cb2ce0c4756c153e944e46": 8,
+          "33354d9793bdc5760ac9d08481e4ab624861a2515465d0b5e0de9eb6cd9a3075": 9
+        },
+        "gain": 67,
+        "p": [
+          1,
+          256
+        ]
+      },
+      "current": {
+        "deltas": {
+          "02151ed4f32f596863178c3e290cbb331f0cad8117a3ec2b734538c78bc2c2fe": 8,
+          "06c545830a48acf6b3e9ac9b51ad312d6ea307c9372749cc010218b2d820c90a": 8,
+          "08fb6aaf773d2511f3f2bbf1b2567209d54bed72726d85f16b2aef07455f8fc8": 9,
+          "093f5a7f49fb79d1f58ff5c64c6737d5570a44ce94fc332e2a07673dabd89ac2": 8,
+          "0f783a1be80a3711e70529eabc6b3cd5a21c9239661f0a82606c72f137a96b2c": 8,
+          "11b8a66f5eba73c2fbd0ee496e4804456fbd87b2de6d36f61cd8d8bad3c20d8a": 9,
+          "207fe690c9accfd66c797e02bb8a9301db897f2cb7cb2ce0c4756c153e944e46": 8,
+          "33354d9793bdc5760ac9d08481e4ab624861a2515465d0b5e0de9eb6cd9a3075": 9
+        },
+        "gain": 67,
+        "p": [
+          1,
+          256
+        ]
+      },
+      "retrieval": {
+        "deltas": {
+          "02151ed4f32f596863178c3e290cbb331f0cad8117a3ec2b734538c78bc2c2fe": 8,
+          "06c545830a48acf6b3e9ac9b51ad312d6ea307c9372749cc010218b2d820c90a": 8,
+          "08fb6aaf773d2511f3f2bbf1b2567209d54bed72726d85f16b2aef07455f8fc8": 9,
+          "093f5a7f49fb79d1f58ff5c64c6737d5570a44ce94fc332e2a07673dabd89ac2": 8,
+          "0f783a1be80a3711e70529eabc6b3cd5a21c9239661f0a82606c72f137a96b2c": 8,
+          "11b8a66f5eba73c2fbd0ee496e4804456fbd87b2de6d36f61cd8d8bad3c20d8a": 9,
+          "207fe690c9accfd66c797e02bb8a9301db897f2cb7cb2ce0c4756c153e944e46": 8,
+          "33354d9793bdc5760ac9d08481e4ab624861a2515465d0b5e0de9eb6cd9a3075": 9
+        },
+        "gain": 67,
+        "p": [
+          1,
+          256
+        ]
+      }
+    },
+    "reason": null
+  },
+  "manifest_sha256": {
+    "codex.json": "43f87eb48f5269e84fe05c3214829e08dd6d14151b63d7fe21e295096c9b751a",
+    "neon.json": "93c24b443489f1e47b63d753dff3dd36a1b7f09a5dc050e749638a242b1cde5b"
+  },
+  "ngspice_sha256": "25b6a73fafd9b489b92347a6c55fe307db502c1638f53d7d0bf439b5f7c65e38",
+  "opening_sha256": "54e343a6ad874469894b9efcba88cf51f50f86a2d0e53784210e4e5cf171441e",
+  "packs": {
+    "2": {
+      "active": false,
+      "bad_replay_rejected": true,
+      "base_sha256": "4f92027568b45c43c4a8b6d44d1b71efc71fd0fde5bfd2a2e79dc4e2e90a5ec6",
+      "bytes": 74276,
+      "file": "hyperroute-guidance-v4.tar.gz",
+      "isolated_activation": true,
+      "offline_vectors": 1,
+      "release_approved": false,
+      "rollback": true,
+      "sha256": "4a83471fd99deade6922a07811d30ca3101b61602b5cc0973b2ca156cd10142d",
+      "tamper_rejected": 3
+    },
+    "3": {
+      "active": false,
+      "bad_replay_rejected": true,
+      "base_sha256": "735d41662e5456223e44648d4dc6dc8f4850e411feef7b7f8b509fb9440c71c7",
+      "bytes": 10959391,
+      "file": "hyperroute-qwen3-4b-dpo-v4.tar.gz",
+      "isolated_activation": true,
+      "offline_vectors": 12,
+      "release_approved": false,
+      "rollback": true,
+      "sha256": "f3ededa7b2a98c2b952c933446c3fa7a550342665023ed284368feb710408bd2",
+      "tamper_rejected": 3
+    }
+  },
+  "partitions": {
+    "ajkumar-1907": "train",
+    "albertasat": "sealed",
+    "antmicro": "train",
+    "atopile": "train",
+    "attahiruj": "train",
+    "berkeleyhci": "train",
+    "circuit-synth": "train",
+    "devbisme": "train",
+    "devjamescollier": "train",
+    "eevengers": "train",
+    "flisboac": "valid",
+    "fossasia": "train",
+    "gallicchio": "train",
+    "gerhardmalberg": "train",
+    "i2cjak": "train",
+    "id8-engineering": "sealed",
+    "idea-fasoc": "train",
+    "jvedder": "valid",
+    "kononenko-k": "valid",
+    "mage-control-systems-ltd": "valid",
+    "manicpxy": "train",
+    "mawson-rovers": "sealed",
+    "mehdi-ldj": "train",
+    "metro94": "sealed",
+    "mitmedialab": "train",
+    "nohpei": "train",
+    "pedalboard": "train",
+    "pionixpublic": "train",
+    "pollen-robotics": "train",
+    "robojackets": "train",
+    "sedlak477": "sealed",
+    "spaceteam": "sealed",
+    "sukrucankilic": "train",
+    "szymontex": "train",
+    "takzen": "train",
+    "taroz": "sealed",
+    "theta-machines": "valid",
+    "ultimaterobotics": "sealed",
+    "variegated-coffee": "valid",
+    "vul-os": "train"
+  },
+  "pilot": "18 training owners, Qwen3-4B only, discarded before selection or opening. No weights reused.",
+  "preflight": {
+    "bridge": "b7fbff2ba169993eceb9f01e0cdccdd54abcb692567d8e90b9fefe44db38ffc1",
+    "train": {
+      "ajkumar-1907": {
+        "refused": 6,
+        "verified": 18
+      },
+      "antmicro": {
+        "refused": 6,
+        "verified": 18
+      },
+      "atopile": {
+        "refused": 6,
+        "verified": 18
+      },
+      "attahiruj": {
+        "refused": 6,
+        "verified": 18
+      },
+      "berkeleyhci": {
+        "refused": 6,
+        "verified": 18
+      },
+      "circuit-synth": {
+        "refused": 6,
+        "verified": 18
+      },
+      "devbisme": {
+        "refused": 6,
+        "verified": 18
+      },
+      "devjamescollier": {
+        "refused": 6,
+        "verified": 18
+      },
+      "eevengers": {
+        "refused": 6,
+        "verified": 18
+      },
+      "fossasia": {
+        "refused": 6,
+        "verified": 18
+      },
+      "gallicchio": {
+        "refused": 6,
+        "verified": 18
+      },
+      "gerhardmalberg": {
+        "refused": 6,
+        "verified": 18
+      },
+      "i2cjak": {
+        "refused": 6,
+        "withheld": 18
+      },
+      "idea-fasoc": {
+        "refused": 6,
+        "verified": 18
+      },
+      "manicpxy": {
+        "refused": 6,
+        "verified": 18
+      },
+      "mehdi-ldj": {
+        "refused": 6,
+        "verified": 18
+      },
+      "mitmedialab": {
+        "refused": 6,
+        "verified": 18
+      },
+      "nohpei": {
+        "refused": 6,
+        "verified": 18
+      },
+      "pedalboard": {
+        "refused": 6,
+        "verified": 18
+      },
+      "pionixpublic": {
+        "refused": 6,
+        "verified": 18
+      },
+      "pollen-robotics": {
+        "refused": 6,
+        "verified": 18
+      },
+      "robojackets": {
+        "refused": 6,
+        "verified": 18
+      },
+      "sukrucankilic": {
+        "refused": 6,
+        "verified": 18
+      },
+      "szymontex": {
+        "refused": 6,
+        "verified": 18
+      },
+      "takzen": {
+        "refused": 6,
+        "verified": 18
+      },
+      "vul-os": {
+        "refused": 6,
+        "verified": 18
+      }
+    },
+    "valid": {
+      "flisboac": {
+        "refused": 3,
+        "verified": 9
+      },
+      "jvedder": {
+        "refused": 3,
+        "verified": 9
+      },
+      "kononenko-k": {
+        "refused": 3,
+        "verified": 9
+      },
+      "mage-control-systems-ltd": {
+        "refused": 3,
+        "verified": 9
+      },
+      "theta-machines": {
+        "refused": 3,
+        "verified": 9
+      },
+      "variegated-coffee": {
+        "refused": 3,
+        "verified": 9
+      }
+    }
+  },
+  "release_approved": false,
+  "reserved_suites": {
+    "complex": 19,
+    "copperhead": 18,
+    "hard_regions": 36,
+    "heldout": 17,
+    "heldout2": 20,
+    "kicad_demos_8": 8,
+    "krt_21": 21,
+    "large": 6,
+    "power": 3
+  },
+  "router_sha256": "8191050e784db183de09110887c3497664bc24ff43662886816eb9ba7bb5180c",
+  "runtime": {
+    "numpy": "2.6.0",
+    "onnx": "1.24.0",
+    "onnxruntime": "1.32.0",
+    "peft": "0.18.1",
+    "torch": "2.12.1+rocm7.1",
+    "transformers": "4.57.6"
+  },
+  "scope": "local experiment only",
+  "screen_counts": {
+    "candidate": 41,
+    "conflicting Round 2 rights review": 1,
+    "duplicate owner": 2,
+    "duplicate repository": 11,
+    "outside verified Tier A PCB scope": 37,
+    "reserved or duplicate antmicro": 37,
+    "retired or benchmark owner": 20,
+    "rights held or excluded": 41
+  },
+  "screen_sha256": "853ebf3bfecd0cecbd9219838ff1853b71293988ad6c7e5754e5674942769698",
+  "selection_sha256": "160eda8b3d57dc596f114f94b0d6f4c33682283c2499972e74c7d5fcc418582e",
+  "sources": {
+    "ajkumar-1907": {
+      "evidence_sha256": "4bb939cf3eb141ded66cfbac0bf5121f7f3a58e0d83e68f1389fe715ba1cd4f9",
+      "geometry": "c257bc2e2333b5a4d68bf88b5a98638fc76cdc96d19ef2804073c1a34561b844",
+      "git_blob": "04f12881f12e1b584294b76f157d954a51402688",
+      "id": "r2-power-elec-lib",
+      "license": "MIT",
+      "repository": "ajkumar-1907/POWER-ELECTRONICS-LIB",
+      "revision": "244045cae8e9f00db82695ba72c1f2bd14855f76",
+      "sha256": "8325c0df62f373ea0ba38a7277792c8074c4720699ef232841087613d7804b36",
+      "split": "train"
+    },
+    "albertasat": {
+      "evidence_sha256": "6e4e0d160df04fd06bd40213cbac29a06143bdd6066c40adb4cbd41593e67cbe",
+      "geometry": "bc9ec2c8feec414a78f91a35e46bb398b5d13e9567e5cc495fb76801bd1eba5a",
+      "git_blob": "05e1af493b861b6abb725f5c9c8509d43182f212",
+      "id": "r2-birds-x-cubesat",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "AlbertaSat/BIRDS-X_PCB",
+      "revision": "35e910fb2dd42f2e07fa4339f5e6d5262d80466f",
+      "sha256": "4d4339e44a424ccf30282677ba244eb4eb077e06b87822ba9801f863a79afcaa",
+      "split": "sealed"
+    },
+    "antmicro": {
+      "evidence_sha256": "143d552f75f2f7534e00f0662f1c60ea9429d5aa3739f0937c5ce700159494b3",
+      "geometry": "5f992c503610d9ff958ad95b202e0d0e1329803242368e8c03dbf7c4c5aa4cf1",
+      "git_blob": "1594ba17dceaba48e3743fd03c81662e45c22df1",
+      "id": "ov9281",
+      "license": "Apache-2.0",
+      "repository": "antmicro/ov9281-camera-board",
+      "revision": "ea69666fa06f66a0691e50eebff9356cc2a08e32",
+      "sha256": "9a73c217474afa28fb8cb29f26af0eab4f69481db1f7559e9a1aa26540d7f382",
+      "split": "train"
+    },
+    "atopile": {
+      "evidence_sha256": "1e7c9c30fabbd1429890d78d4bda8fd261a80052fa0855198e6451d74f9ceefd",
+      "geometry": "60b3adccfb444734ceeafcd7653a9624af2a6957c2f25caa97f40f893ce8688e",
+      "git_blob": "2754cf09b3c01bcac30afce136758c8a9a9d4e00",
+      "id": "r2-atopile-compiler",
+      "license": "MIT",
+      "repository": "atopile/atopile",
+      "revision": "619eda7f777558a3e500dbad9cc2941712881495",
+      "sha256": "930440a5650e3bf41f8e28d236aeaa223970581b5f05af6851a8b25f16bce3da",
+      "split": "train"
+    },
+    "attahiruj": {
+      "evidence_sha256": "dbc30bce1e28a27d8693623b356cf34b4ef2a4f0291bc90422b99bb205702b60",
+      "geometry": "d5fbd040a01bd54c1b8ac95415b2f2d7d70ea4cf4f3626ba10d3d20ff8ae1071",
+      "git_blob": "a560860467898510ad3d8ddf88270cc720330b98",
+      "id": "r2-kicad-evaltor",
+      "license": "MIT",
+      "repository": "attahiruj/kicad-evaltor",
+      "revision": "6ee0d38037a4fab0fa3987ac47a652784fcf7e78",
+      "sha256": "3551ffe43e4af7954eb113fabbd1e0e0207c54bc830664a8c05fa978d4d2fc82",
+      "split": "train"
+    },
+    "berkeleyhci": {
+      "evidence_sha256": "f623e04f0fcfcdc65fc48874c8c19ecc91db2984ec4f8913386bb219568d0098",
+      "geometry": "d923821ab7327429ebc0ab76031766a69138fb5bbb4933bd0bb79ff4cb906815",
+      "git_blob": "d493b14c55df800df0c750a630088ac440ae619a",
+      "id": "r2-polymorphic-blocks",
+      "license": "BSD-3-Clause",
+      "repository": "BerkeleyHCI/PolymorphicBlocks",
+      "revision": "3a16864c0b2016176d13314ff3fee8c7eee3df3a",
+      "sha256": "366e0e731131e7f82d57944c371097191d5335f05caf0a0fddb6e521720ae2c5",
+      "split": "train"
+    },
+    "cimos": {
+      "id": "r2-kicad-druid",
+      "license": "MIT",
+      "repository": "Cimos/kicad-druid",
+      "revision": "8af046d6a1839320a360a4b6790ac11eb27a78ae",
+      "split": "excluded"
+    },
+    "circuit-synth": {
+      "evidence_sha256": "956d976d68af89fc3ce02d579ac14a3876b3b6920083d50d73e195421f7cf9eb",
+      "geometry": "6269634a73b3c5d2c0e32a687f4e448de6fe4b4c0565dabe7f5a116c8a46bb61",
+      "git_blob": "ebe8a9310523ddbfddf6ac5f871905ef2e4078ff",
+      "id": "r2-circuit-synth",
+      "license": "MIT",
+      "repository": "circuit-synth/circuit-synth",
+      "revision": "3aaff18c056de7cbe8f5b0a3e1e6e7e7895f544e",
+      "sha256": "9557faa647c96c0a8522cf943180044b62785fbf7c24e25750ac7ffd630fc8b2",
+      "split": "train"
+    },
+    "devbisme": {
+      "evidence_sha256": "394aa436bb65c74dde2b93f942e737821d262029d674a510c7602364879ab194",
+      "geometry": "a5a2855a278d3f947b66e7bb652762013e03fe0c2c9feeaafd0796b3f8cd9bd3",
+      "git_blob": "dae42e20bbbbd79e5adbfecb6e7b3436f897b066",
+      "id": "r2-skidl",
+      "license": "MIT",
+      "repository": "devbisme/skidl",
+      "revision": "b2794d9532617f1ec25dd0603258788bcf0dd596",
+      "sha256": "caf51c89b82cd9324cad019064738e357e35e16499ea63351dd6d17015179d87",
+      "split": "train"
+    },
+    "devjamescollier": {
+      "evidence_sha256": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f",
+      "geometry": "cb543deb97adaff7c53d746730cd18800c73475a61cbfbe7b376ccadcba24ba4",
+      "git_blob": "1bd77eac0fc9e2ee70cc62022bcff2b6542d9683",
+      "id": "twin-buck",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "devjamescollier/Dual-Channel_Embedded_Power_Supply_Board",
+      "revision": "28c0d373279e8f39a8755ebc16b77757f787f8c9",
+      "sha256": "c1bd385cb882fb6726bd139e12a88190c28a6834d352493ca84194a11714be39",
+      "split": "train"
+    },
+    "eevengers": {
+      "evidence_sha256": "c4fe5dba78e0f458c6bc695637c9d19f4520b405286ce1c4362c42d7fd076f5c",
+      "geometry": "a1a08537b1c402789987f6186fb2a88aad965e3e5d07afda045b8b56556b4d61",
+      "git_blob": "d2d06baf615fd8ce9f08077cfa9a350b17185232",
+      "id": "r2-thunderscope",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "EEVengers/ThunderScope",
+      "revision": "cbcece0018b1c86109eba6a193d4ebe7c6f52e0a",
+      "sha256": "85ee185d501c8cdf259ec8ca1a66cff1890dc803cb620bf9625499a1fea27b16",
+      "split": "train"
+    },
+    "flisboac": {
+      "evidence_sha256": "1b0ac74323adc5932ea5d80170ff424e1d82709851ce39acf85106bfdac2c5c7",
+      "geometry": "f52ef43ee81369feacfcf79ee75f5bb90e32f413a56944294b34ea9c8a55015a",
+      "git_blob": "809c6e82059bb0f9be7116f9eeae19a5af4c1658",
+      "id": "pd-path",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "flisboac/kicad-usb-pd-power-manager",
+      "revision": "d9a3df8f7c786e2cf9ca4c8c12eb74aa3b1ab28f",
+      "sha256": "b490565b9cd589c06d70649ad09376472b126e790f4143757b97481cd74bed01",
+      "split": "valid"
+    },
+    "fossasia": {
+      "evidence_sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "geometry": "ad2d2b15cfccca5cf877d8bb6db11e1eafb22319ed19059b6ed9ac948ca96c1d",
+      "git_blob": "2ee825d6f1a65e6518d3cbbf9391f03e603fc606",
+      "id": "r2-pslab-v6",
+      "license": "Apache-2.0",
+      "repository": "fossasia/pslab-hardware",
+      "revision": "c9d668747cf6cb6dd6fb204b8ea2e61044dfdfcc",
+      "sha256": "e80cea8ba899d833bb75c1efa9f81df7552c5c65fd1c82508afefe22fd010389",
+      "split": "train"
+    },
+    "gallicchio": {
+      "evidence_sha256": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+      "geometry": "34cc4a0ae35d9ec5704eced1ae2dd44fc049767ef0ee4ed0a0b4127523a7c47b",
+      "git_blob": "59fbdc0d11ccbbdbdd6ecbd208d64ac4659fd57f",
+      "id": "benchrf",
+      "license": "CERN-OHL-P-2.0 AND MIT",
+      "repository": "gallicchio/BenchRF",
+      "revision": "16c3e2fb4a028b9525484d5ff66e5f32a3fec9ad",
+      "sha256": "8d4dd1b82e0a931c58eda9a1a51fe816f7854e3bc8cdc7a5565945e3a5030667",
+      "split": "train"
+    },
+    "gerhardmalberg": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "8df8cb90d949bac7bb8c939531dcfd611df70dd9c062fff9b5c99e686f47a6c2",
+      "git_blob": "e1d517164e796c295dc13ed69b9e9b5af698aa77",
+      "id": "cell-monitor",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "gerhardmalberg/bms-cmu-bq79616-hardware",
+      "revision": "9aa976c289820253000bae025cf8e88dceaa9ef1",
+      "sha256": "b92cd2ed8caa1a8fcfab974ca8d72a39a4d9751de31d644ae3a684754b466cdc",
+      "split": "train"
+    },
+    "i2cjak": {
+      "evidence_sha256": "d4fefe93d4e64a6478df17654857ebfad512fecd32c7bc06be544f1816830763",
+      "geometry": "b4c0d18faced025688b085044810f7e28dc8914ecff1bc0703bdb8dab907a401",
+      "git_blob": "d43ce94b7dc017ffe3bbca5c48a725a71587a0e1",
+      "id": "r2-quad-power-profiler",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "i2cjak/Quad_Power_Profiler",
+      "revision": "06921f647a34a17271e835d2c900a063be787716",
+      "sha256": "dd9bf4cd216a468c86defc4593e191e7688f33cc5c79e616e6b101b48f20affc",
+      "split": "train"
+    },
+    "id8-engineering": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "7a6be6256bfe9b46439f17674e029ac9942346a13a496c88e8853fb278bfad59",
+      "git_blob": "d5b747d64a8a9d342ae2ee8e5d220961a5c34627",
+      "id": "r2-seven-hardware",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "id8-engineering/seven-hardware",
+      "revision": "01a557e1362c067f06497e4bf2df30712eb4dbf0",
+      "sha256": "87a79745b9c927b461aadc698fe53d52a1976e66f3c86e35aabc226b218fc76c",
+      "split": "sealed"
+    },
+    "idea-fasoc": {
+      "evidence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "geometry": "5e0da52537ebdfe7b8b1e5f3a27a2267ad297c84d5e75ddb463ce74300febdb5",
+      "git_blob": "fae70f1f110959ae6db7199db15de8ce399eb2e2",
+      "id": "r2-openfasoc-tapeouts",
+      "license": "Apache-2.0",
+      "repository": "idea-fasoc/openfasoc-tapeouts",
+      "revision": "0e962c9f9c37c30a5a4115c7e3023159dc1d0ad1",
+      "sha256": "d9082ec4bd580dbe677eb250e61ec8f701c7878cc4bfb599b850cd4d1f4f00b6",
+      "split": "train"
+    },
+    "jvedder": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "cc0daa8ffab1ac00a1a0874a1368edba90bfff99223762d8ab23c0f4d6c749ef",
+      "git_blob": "bdbf4ac53b468f23f04b49af5cbcf37140ae90a8",
+      "id": "bipolar",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "jvedder/Biploar-power-supply-KiCAD",
+      "revision": "dbc2c6033f98b8297a6a8a4374471db937e0404e",
+      "sha256": "09304caa120a681e38fb71b4ef037b406eb675e3345a28d3bf5ba4c20bcb3128",
+      "split": "valid"
+    },
+    "kononenko-k": {
+      "evidence_sha256": "01f8d458d093c384fd30fcb5cf295e845286a0887c262fe459d7d16243bdaee4",
+      "geometry": "9ffc303c40cd97286bc6392b3383d4cb97f0898fec193074f0fe652a5460535b",
+      "git_blob": "57097aa709de3e0e0c929a6f7f2031c3a10608da",
+      "id": "sigmadsp",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "Kononenko-K/ADAU1701_module",
+      "revision": "b05cf09906c4bbb11d92d8b18b25df11f1327d8f",
+      "sha256": "e2779ef01bac7562d4022b8b7c11d9703fa21b174d21a5497966d1cd46df3c17",
+      "split": "valid"
+    },
+    "mage-control-systems-ltd": {
+      "evidence_sha256": "7519475f9fa2a54246281e451545bee2da5d1d603495825514416376e5b7de40",
+      "geometry": "261ce07b7c3712aadd632ce02924180702d44121c9b8fda23905fbcc1b16b1fe",
+      "git_blob": "3887c5b77c3e952dd8e8c673daa18d5ff250e474",
+      "id": "canbob",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "Mage-Control-Systems-Ltd/CANBOB",
+      "revision": "62c61373314aa8868e0dece16168d2609cbe5602",
+      "sha256": "0b4204dd718a9e0abf21e7c1d6a8e91e01526a82a7b77fc76dfa48261d5a5756",
+      "split": "valid"
+    },
+    "manicpxy": {
+      "evidence_sha256": "2ef1e3513d6d8ce7ae6c59bb3734adcec145da8a7dde7b9f309ff1537cd244b6",
+      "geometry": "042d0c2e71912c5a3bca1af0cf47f9c8819ddf2fd7c8961f8729c180227d1249",
+      "git_blob": "e4543efbaebdbef003721d2c84b97266737ccc4c",
+      "id": "r2-dual-sync-buck",
+      "license": "MIT",
+      "repository": "manicpxy/dual-synchronous-buck-converter",
+      "revision": "b080ee933433a347a70a187185cf5bac6cab7423",
+      "sha256": "bc4e3b590b66d378a0a8401cecaf7c92dc69351618998e37286f35753ccec8d4",
+      "split": "train"
+    },
+    "mawson-rovers": {
+      "evidence_sha256": "2d0ae1d8720ea515fd7e091f155083531b9d8bd88ec99b5c2025f3b11fc78cb8",
+      "geometry": "c9ad1dd3aabee39b30256390cb5611cae2654048f0f29f8c5ffa219d89c2ff1b",
+      "git_blob": "0f94dade9ba621a9cfe4c11a601782d7ad777aae",
+      "id": "r2-hestia-cubesat",
+      "license": "MIT",
+      "repository": "mawson-rovers/hestia",
+      "revision": "634fe1b7242a8bc727e9a34e46232a4b1fe3fc22",
+      "sha256": "51600dc0a8b1ce300a12c1e4172cce766743dfbb63fd722a312b18ffd8cd3db9",
+      "split": "sealed"
+    },
+    "mehdi-ldj": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "67e0467e1f6230f164aa67b33cb579bef3ff97bca485e3771047699ef63bb98f",
+      "git_blob": "e34dfbe63ab1f2880ae618c4d0ab72ca807d3775",
+      "id": "can485",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "Mehdi-Ldj/usb-can-rs485-dongle",
+      "revision": "18fc8509f1d39d90e03c8ba5171ad3fe2d79c279",
+      "sha256": "70f6ac361e35e8070054ecf8c8baa4d6edfae3b264b27f22ac141359cc75e381",
+      "split": "train"
+    },
+    "metro94": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "48572fbbf4cd9ec53f54d5e2c5ebfd2b9676b2ea72a6f885f13b0748222325a1",
+      "git_blob": "fbd03ff4101c3b0fc84f9948798891320653d0d0",
+      "id": "tinyhub",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "metro94/TinyHub",
+      "revision": "71cc221146b7838203234cabfecb61e0fe65e7a8",
+      "sha256": "224a98c33aa0ca5a4533e8cf7a13956ecd931a0442cdfbfa74647eeb8ecee824",
+      "split": "sealed"
+    },
+    "mitmedialab": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "76c57dfb40d76753626f5499a57da7361a9b32d922f094bc43fc65684283a6da",
+      "git_blob": "f701dc2a43f10df798efe93bf62791929c9b83e6",
+      "id": "pan-tilt",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "mitmedialab/generic-pan-tilt-pcb",
+      "revision": "9a0c21770e967b68a4ab5e6a5ae65d44953b1125",
+      "sha256": "054e580fbb4904d1c3ee6477a24fbfb99c90ccf18ddebda4daca6409e32b78b2",
+      "split": "train"
+    },
+    "nohpei": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "45d6f8dfdfdd03a6190e0e6f68c876bbcd846dd29eca3d13cc3ca37bc8339814",
+      "git_blob": "8d3a34cc4ad71ab846ef43803ba80eb5a76a7266",
+      "id": "geomcu",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "NohPei/GeoMCU",
+      "revision": "fb6f89dc168761988e760ff747835060ed9c4fc7",
+      "sha256": "5d4fc62d186ea6e6dad846d8b3af8e5c29941159a5fd8f60a1abbaf5429d3968",
+      "split": "train"
+    },
+    "pedalboard": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "5f7c1ab04f9da17d185d3f0c3a3e2aa6265e982af061e6a17950fa6550bec59b",
+      "git_blob": "524e178a2f5b5ea6d838d91ac4e348dd69b2ddbb",
+      "id": "pedalboard",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "pedalboard/pedalboard-hw",
+      "revision": "a5da295ab9cdf77b1722d2244231fc5e60a1fc20",
+      "sha256": "fcb3285400c9f2d4ac10772b60f6a40319ee400243fe2cf71e28e2ee5bd4e3c5",
+      "split": "train"
+    },
+    "pionixpublic": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "9e1336608dc5f852484d3889baa973f6174b0a66a67a45eccb33872593eb3193",
+      "git_blob": "3425a72e05b8d4cfb22b3edc9c8a2ec5d1621046",
+      "id": "chargebridge",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "PionixPublic/cb-eval-board",
+      "revision": "4b71526c811eeb8301a01fa5e46e48c1943d0da9",
+      "sha256": "a5c283c81b311a5c83f77cbc8dabe1d78b4c37f9de27ec5daf19b2c1389e0e2d",
+      "split": "train"
+    },
+    "pollen-robotics": {
+      "evidence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "geometry": "ca13e49e048a967933da06eb49af2e7dcdb650a45e9ad6b335e4c023fee52e77",
+      "git_blob": "48bab08c9a7854bc7b5974ba55079880c32a9693",
+      "id": "r2-pollen-poulpe",
+      "license": "Apache-2.0",
+      "repository": "pollen-robotics/elec_Poulpe_2d",
+      "revision": "5e51c0f28ae9aa3106cba077602d2e8df75e9215",
+      "sha256": "4db14cdc270428776e15f199c74e37a1b4ff4c6cd4def84c0a04c95e32a9fbcd",
+      "split": "train"
+    },
+    "robojackets": {
+      "evidence_sha256": "ea481735e947cf38e551a65a5b01b04793270c6b5da6c924378344e20ecec031",
+      "geometry": "a5dc0b425d30f99e6f11a4bae1cd970c80aad3501fae460d9aaef192c974c880",
+      "git_blob": "23a4f04708371d0adc0b48eec8331ee4caf27aca",
+      "id": "motorboard",
+      "license": "Apache-2.0",
+      "repository": "RoboJackets/robocup-pcb",
+      "revision": "dfdf81a12ed3a483fe5ddf723f1c6dfbae9436b3",
+      "sha256": "0753ad4c9d3323570c05b7fcdf433f30aeb43baee46fb9d345e75740b69a3b5d",
+      "split": "train"
+    },
+    "sedlak477": {
+      "evidence_sha256": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+      "geometry": "55dda2e5920b04f71e46a527270b291441ab698c26f3eb4e68dee8f8f808e917",
+      "git_blob": "04f471cf2d3764b3e78b0746b20a15511227f9d2",
+      "id": "r2-owl-hardware",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "sedlak477/owl-hardware",
+      "revision": "b7cf3bf0bf1c370481731e502b2fe8102914aab3",
+      "sha256": "d1fd28c00bb80a739c03df0543d23ff3859dc3a31a1b95b4836d2155aee9f6aa",
+      "split": "sealed"
+    },
+    "spaceteam": {
+      "evidence_sha256": "62202e40780cad6d159546cdf74b5b218d07091f6feeca7b1244771ac72cba7c",
+      "geometry": "06c545830a48acf6b3e9ac9b51ad312d6ea307c9372749cc010218b2d820c90a",
+      "git_blob": "4740c0e903990abc95d71f77995db7eca343e4b2",
+      "id": "r2-sts1-cobc",
+      "license": "CC-BY-4.0",
+      "repository": "SpaceTeam/STS1_COBC_HW",
+      "revision": "3bf003af2112fde71e3c6eb2dae54330a897630f",
+      "sha256": "08b36f43e136560b5e580bbd4daaf6e992fbafb34a047652ecc5c0c5725caea9",
+      "split": "sealed"
+    },
+    "sukrucankilic": {
+      "evidence_sha256": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+      "geometry": "20872d6600d0dcd9b8fdf09c1bf9b7c5ebfeb950cf6e15cb904c1d787f0c8161",
+      "git_blob": "a2029fe9feb7d96aa55ea76ffb57a59ade220e31",
+      "id": "r2-vmum-v6x",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "sukrucankilic/vmum-v6x",
+      "revision": "c994f27b51086e5d0f1101507162d55bdb2cc00b",
+      "sha256": "e5321dfd8af363bf55ad82b554116679594688022138db0f34e6aff339a1d546",
+      "split": "train"
+    },
+    "szymontex": {
+      "evidence_sha256": "1ec938ddb8f2d6e2cdff3dfc3943b6a3cd38bf076a35cf9132fc225e782503a7",
+      "geometry": "e77613f6bb322629618c443451299e8c8b04e03650c9737d45a4263164d929e8",
+      "git_blob": "d0dd0b43cb32e8aea49b48e6c7c7a50cf0257102",
+      "id": "r2-codeyourpcb",
+      "license": "MIT",
+      "repository": "szymontex/codeyourpcb",
+      "revision": "be80abdc8c5fddb366bbb997897e76d3adc9d885",
+      "sha256": "3c29097ee2ebfcbd534f5d4b62d9c00c1c856be5ec3ead1349f4b3f919f5680a",
+      "split": "train"
+    },
+    "takzen": {
+      "evidence_sha256": "3eae2a63788fe64ea502c55590fd655b9193bee63180c3ee55b7836fad7b1cda",
+      "geometry": "3bb68d9b5033a18ae11cdf1951f31b25c0d28aff373f868c18c1d6fbeca27f1f",
+      "git_blob": "7ad68d5ac094459bbea28acb7533d7dd1a82bae0",
+      "id": "r2-pcb-inspector",
+      "license": "MIT",
+      "repository": "takzen/pcb-inspector",
+      "revision": "c687f70a38cedb0da224a4e00ee1e85a91d90880",
+      "sha256": "e77cba7841935109eb4294fd85209836ce9ba8a5408006a50ae12f82c9ef893f",
+      "split": "train"
+    },
+    "taroz": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "6870705c46d5ea39a23368989b1224f34c899f7beb5af5bafb9d7e4890fb0a2d",
+      "git_blob": "88508528e996b94c64f58021b100fe6e3d3f9227",
+      "id": "gnss",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "taroz/Smartphone-GNSS-Booster",
+      "revision": "ec9da30ba198a847f7cb373c9e489bc4fc7350b3",
+      "sha256": "1068cff1ffe5293d3a91ddca0f279be71621b67d48123333c9c7e8e1897f76b9",
+      "split": "sealed"
+    },
+    "theta-machines": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "82c6ab49f945f49968ae90972a66bca8ce717f69b16fc462afb526e91707441a",
+      "git_blob": "915ea2f5759309bb1e952c7ac01558a5175d74fc",
+      "id": "g2",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "theta-machines/DEV-G2-NANO",
+      "revision": "aaea83479fd6d5a84c3b7ba7949092fed5298f8d",
+      "sha256": "d2d04c64318a69d323f52ae65ca2b190b632b316db39978cf16ad665c84c7101",
+      "split": "valid"
+    },
+    "ultimaterobotics": {
+      "evidence_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "geometry": "7c44cd64b5c54f56c67fc9b7428fa2cdab1aaf7e35badadc5743718c6b74274e",
+      "git_blob": "7b06f3653bd28b49d45c936164f7b579025dd956",
+      "id": "umyo",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "ultimaterobotics/uMyo_v3_1_pcb",
+      "revision": "5f48f3c6a8d6fb89891b63452a1bcd67582b2b71",
+      "sha256": "08fb6aaf773d2511f3f2bbf1b2567209d54bed72726d85f16b2aef07455f8fc8",
+      "split": "sealed"
+    },
+    "variegated-coffee": {
+      "evidence_sha256": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f",
+      "geometry": "a6822574afd08baee9632960229470f721e71273b45e4138e5b44803db30f983",
+      "git_blob": "8afc3c3aae82585c2b502ecbb3a0bc089e88f454",
+      "id": "r2-open-lcc",
+      "license": "CERN-OHL-P-2.0",
+      "repository": "variegated-coffee/open-lcc-board",
+      "revision": "dc47c11ebf2815d58ac2e4f2d886cb49d84bbee9",
+      "sha256": "860b8462f05e8b1e5ba8615bf0f72208cc6e35581cae9226659a56b6a3d5e99b",
+      "split": "valid"
+    },
+    "vul-os": {
+      "evidence_sha256": "5dcff7a727db11453b91662953e9d2278c6947580d8d8853867647306a7b7748",
+      "geometry": "8ddd077e560fd54f05309dff26b61a2d30b05b0a1fb397b3df56115f2b4c9feb",
+      "git_blob": "611cc54951b34f1d0f04f3af7d9a89454092760b",
+      "id": "r2-sirboard",
+      "license": "MIT",
+      "repository": "vul-os/sirboard",
+      "revision": "d8cf54d452867eb5fca43e35d5bb63d60c618511",
+      "sha256": "c004c78648a27f2c8272382e7480fd8e1ca9510b885d4c390c217fd677b69cb1",
+      "split": "train"
+    }
+  },
+  "split": {
+    "sealed": {
+      "boards": 8,
+      "owners": 8,
+      "probes": 256,
+      "tasks": {
+        "different": 9,
+        "hop": 14,
+        "missing": 16,
+        "missing_value": 8,
+        "review": 16,
+        "same": 10,
+        "trace": 16,
+        "value": 7
+      }
+    },
+    "train": {
+      "boards": 26,
+      "owners": 26,
+      "probes": 832,
+      "tasks": {
+        "different": 60,
+        "hop": 88,
+        "missing": 104,
+        "missing_value": 52,
+        "review": 104,
+        "same": 68,
+        "synthetic": 104,
+        "trace": 104,
+        "value": 44
+      }
+    },
+    "valid": {
+      "boards": 6,
+      "owners": 6,
+      "probes": 192,
+      "tasks": {
+        "different": 6,
+        "hop": 12,
+        "missing": 12,
+        "missing_value": 6,
+        "review": 12,
+        "same": 6,
+        "trace": 12,
+        "value": 6
+      }
+    }
+  },
+  "synthetic_graphs_sha256": "4291e8215178253c3cc2f9bdfb11d07e0823d7202bc503986e3bd012161ac8da",
+  "tier2": {
+    "albertasat": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.7246626471432673,
+          "brier": 0.1837484803569835,
+          "n": 296,
+          "positives": 81
+        },
+        "groups": 0,
+        "rankable": 23,
+        "top3_hit": 0.6086956521739131,
+        "top3_overlap": 0.4782608695652173
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 2.7031296859904553e-08,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9520528280218202,
+          "brier": 0.09166924275687056,
+          "n": 296,
+          "positives": 81
+        },
+        "groups": 0,
+        "rankable": 23,
+        "top3_hit": 0.7391304347826086,
+        "top3_overlap": 0.6231884057971013
+      }
+    },
+    "all": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 256,
+          "positives": 256
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.7457111784833048,
+          "brier": 0.1543675254349258,
+          "n": 2338,
+          "positives": 543
+        },
+        "groups": 0,
+        "rankable": 161,
+        "top3_hit": 0.7018633540372671,
+        "top3_overlap": 0.4906832298136646
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.05473142378472565,
+          "n": 256,
+          "positives": 256
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9441583691141241,
+          "brier": 0.07414053361183905,
+          "n": 2338,
+          "positives": 543
+        },
+        "groups": 0,
+        "rankable": 161,
+        "top3_hit": 0.8260869565217391,
+        "top3_overlap": 0.6438923395445135
+      }
+    },
+    "beats_baseline": {
+      "complete_auc": null,
+      "complete_brier": false,
+      "completion_precision3": null,
+      "congestion_auc": true,
+      "congestion_brier": true,
+      "top3_hit": true
+    },
+    "epoch": 26,
+    "id8-engineering": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.6552193366852714,
+          "brier": 0.30016791501354867,
+          "n": 296,
+          "positives": 163
+        },
+        "groups": 0,
+        "rankable": 30,
+        "top3_hit": 0.36666666666666664,
+        "top3_overlap": 0.34444444444444444
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0029948158865040677,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.8743715116010886,
+          "brier": 0.12623472804331443,
+          "n": 296,
+          "positives": 163
+        },
+        "groups": 0,
+        "rankable": 30,
+        "top3_hit": 0.7333333333333333,
+        "top3_overlap": 0.588888888888889
+      }
+    },
+    "mawson-rovers": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.7535169111044597,
+          "brier": 0.10702002912071996,
+          "n": 296,
+          "positives": 39
+        },
+        "groups": 0,
+        "rankable": 14,
+        "top3_hit": 0.9285714285714286,
+        "top3_overlap": 0.4761904761904762
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 7.510529904484791e-07,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9618876583857129,
+          "brier": 0.05633458803439393,
+          "n": 296,
+          "positives": 39
+        },
+        "groups": 0,
+        "rankable": 14,
+        "top3_hit": 0.9285714285714286,
+        "top3_overlap": 0.6428571428571429
+      }
+    },
+    "metro94": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.7473214285714286,
+          "brier": 0.1330409589340369,
+          "n": 296,
+          "positives": 56
+        },
+        "groups": 0,
+        "rankable": 19,
+        "top3_hit": 0.7894736842105263,
+        "top3_overlap": 0.5263157894736842
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 5.246768022514355e-07,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9325520833333333,
+          "brier": 0.08021936409499221,
+          "n": 296,
+          "positives": 56
+        },
+        "groups": 0,
+        "rankable": 19,
+        "top3_hit": 0.5789473684210527,
+        "top3_overlap": 0.5789473684210527
+      }
+    },
+    "peak_bytes": 138691072,
+    "retrain_sha256": "e4b1c014c212471e11cffbb23279492b586904598eae322d5fa5490fc1dfa2dc",
+    "sealed": {
+      "max_abs": 0.0,
+      "n": 256,
+      "top3_agreement": 1.0
+    },
+    "sedlak477": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.7381754131482153,
+          "brier": 0.20147422753269792,
+          "n": 296,
+          "positives": 97
+        },
+        "groups": 0,
+        "rankable": 27,
+        "top3_hit": 0.7037037037037037,
+        "top3_overlap": 0.49382716049382713
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.06130260650272741,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9287675490856343,
+          "brier": 0.10636669958743845,
+          "n": 296,
+          "positives": 97
+        },
+        "groups": 0,
+        "rankable": 27,
+        "top3_hit": 0.8888888888888888,
+        "top3_overlap": 0.7160493827160493
+      }
+    },
+    "sha256": "e4b1c014c212471e11cffbb23279492b586904598eae322d5fa5490fc1dfa2dc",
+    "spaceteam": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.8745962378871366,
+          "brier": 0.05765043089587962,
+          "n": 296,
+          "positives": 19
+        },
+        "groups": 0,
+        "rankable": 9,
+        "top3_hit": 1.0,
+        "top3_overlap": 0.6296296296296297
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 3.07608403866979e-06,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9586737602128064,
+          "brier": 0.025461424640640818,
+          "n": 296,
+          "positives": 19
+        },
+        "groups": 0,
+        "rankable": 9,
+        "top3_hit": 1.0,
+        "top3_overlap": 0.6666666666666666
+      }
+    },
+    "synthetic": 100,
+    "taroz": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.9844227828746177,
+          "brier": 0.12125231419383642,
+          "n": 266,
+          "positives": 48
+        },
+        "groups": 0,
+        "rankable": 24,
+        "top3_hit": 1.0,
+        "top3_overlap": 0.6944444444444443
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 9.024698789777388e-11,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 1.0,
+          "brier": 0.03165357004434194,
+          "n": 266,
+          "positives": 48
+        },
+        "groups": 0,
+        "rankable": 24,
+        "top3_hit": 1.0,
+        "top3_overlap": 0.7083333333333334
+      }
+    },
+    "train": 832,
+    "ultimaterobotics": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.624365234375,
+          "brier": 0.1272295760221337,
+          "n": 296,
+          "positives": 40
+        },
+        "groups": 0,
+        "rankable": 15,
+        "top3_hit": 0.5333333333333333,
+        "top3_overlap": 0.3555555555555555
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.37354958895319845,
+          "n": 32,
+          "positives": 32
+        },
+        "completion_precision3": null,
+        "congestion": {
+          "auc": 0.89169921875,
+          "brier": 0.07087854052033851,
+          "n": 296,
+          "positives": 40
+        },
+        "groups": 0,
+        "rankable": 15,
+        "top3_hit": 0.8666666666666667,
+        "top3_overlap": 0.6222222222222221
+      }
+    },
+    "valid": {
+      "max_abs": 0.0,
+      "n": 192,
+      "top3_agreement": 1.0
+    },
+    "validation": {
+      "all": {
+        "fixed": {
+          "complete": {
+            "auc": 0.5,
+            "brier": 0.18229166666666666,
+            "n": 192,
+            "positives": 157
+          },
+          "completion_precision3": 0.8888888955116272,
+          "congestion": {
+            "auc": 0.7525389697736984,
+            "brier": 0.13922714707745257,
+            "n": 1776,
+            "positives": 356
+          },
+          "groups": 6,
+          "rankable": 97,
+          "top3_hit": 0.5567010309278351,
+          "top3_overlap": 0.5051546391752577
+        },
+        "model": {
+          "complete": {
+            "auc": 0.9916287534121929,
+            "brier": 0.03360195277581373,
+            "n": 192,
+            "positives": 157
+          },
+          "completion_precision3": 1.0,
+          "congestion": {
+            "auc": 0.9247131666402912,
+            "brier": 0.08212144711790215,
+            "n": 1776,
+            "positives": 356
+          },
+          "groups": 6,
+          "rankable": 97,
+          "top3_hit": 0.7938144329896907,
+          "top3_overlap": 0.6323024054982816
+        }
+      },
+      "flisboac": {
+        "fixed": {
+          "complete": {
+            "auc": 0.5,
+            "brier": 0.0625,
+            "n": 32,
+            "positives": 30
+          },
+          "completion_precision3": 1.0,
+          "congestion": {
+            "auc": 0.7948986722571628,
+            "brier": 0.11608284336872084,
+            "n": 296,
+            "positives": 53
+          },
+          "groups": 2,
+          "rankable": 18,
+          "top3_hit": 0.7222222222222222,
+          "top3_overlap": 0.5925925925925924
+        },
+        "model": {
+          "complete": {
+            "auc": 0.9833333333333333,
+            "brier": 0.06081119834717249,
+            "n": 32,
+            "positives": 30
+          },
+          "completion_precision3": 1.0,
+          "congestion": {
+            "auc": 0.8631493128348474,
+            "brier": 0.08859927280736207,
+            "n": 296,
+            "positives": 53
+          },
+          "groups": 2,
+          "rankable": 18,
+          "top3_hit": 0.8333333333333334,
+          "top3_overlap": 0.6296296296296295
+        }
+      },
+      "jvedder": {
+        "fixed": {
+          "complete": {
+            "auc": null,
+            "brier": 0.0,
+            "n": 32,
+            "positives": 32
+          },
+          "completion_precision3": null,
+          "congestion": {
+            "auc": null,
+            "brier": 0.03026616909830694,
+            "n": 296,
+            "positives": 0
+          },
+          "groups": 0,
+          "rankable": 0,
+          "top3_hit": null,
+          "top3_overlap": null
+        },
+        "model": {
+          "complete": {
+            "auc": null,
+            "brier": 2.0621182585439644e-18,
+            "n": 32,
+            "positives": 32
+          },
+          "completion_precision3": null,
+          "congestion": {
+            "auc": null,
+            "brier": 0.00986069842077841,
+            "n": 296,
+            "positives": 0
+          },
+          "groups": 0,
+          "rankable": 0,
+          "top3_hit": null,
+          "top3_overlap": null
+        }
+      },
+      "kononenko-k": {
+        "fixed": {
+          "complete": {
+            "auc": 0.5,
+            "brier": 0.15625,
+            "n": 32,
+            "positives": 27
+          },
+          "completion_precision3": 0.8888888955116272,
+          "congestion": {
+            "auc": 0.7332409274193549,
+            "brier": 0.1223519325654506,
+            "n": 296,
+            "positives": 48
+          },
+          "groups": 3,
+          "rankable": 17,
+          "top3_hit": 0.5294117647058824,
+          "top3_overlap": 0.5490196078431372
+        },
+        "model": {
+          "complete": {
+            "auc": 1.0,
+            "brier": 0.04729490953216723,
+            "n": 32,
+            "positives": 27
+          },
+          "completion_precision3": 1.0,
+          "congestion": {
+            "auc": 0.9517389112903226,
+            "brier": 0.06625373377068837,
+            "n": 296,
+            "positives": 48
+          },
+          "groups": 3,
+          "rankable": 17,
+          "top3_hit": 0.8235294117647058,
+          "top3_overlap": 0.5490196078431372
+        }
+      },
+      "mage-control-systems-ltd": {
+        "fixed": {
+          "complete": {
+            "auc": null,
+            "brier": 0.0,
+            "n": 32,
+            "positives": 32
+          },
+          "completion_precision3": null,
+          "congestion": {
+            "auc": 0.8379291453615778,
+            "brier": 0.14486569246292005,
+            "n": 296,
+            "positives": 74
+          },
+          "groups": 0,
+          "rankable": 20,
+          "top3_hit": 0.65,
+          "top3_overlap": 0.5166666666666666
+        },
+        "model": {
+          "complete": {
+            "auc": null,
+            "brier": 5.747164526969636e-08,
+            "n": 32,
+            "positives": 32
+          },
+          "completion_precision3": null,
+          "congestion": {
+            "auc": 0.9618030192354516,
+            "brier": 0.06185356840471488,
+            "n": 296,
+            "positives": 74
+          },
+          "groups": 0,
+          "rankable": 20,
+          "top3_hit": 0.85,
+          "top3_overlap": 0.7499999999999999
+        }
+      },
+      "theta-machines": {
+        "fixed": {
+          "complete": {
+            "auc": 0.5,
+            "brier": 0.875,
+            "n": 32,
+            "positives": 4
+          },
+          "completion_precision3": 0.6666666865348816,
+          "congestion": {
+            "auc": 0.5979459608491866,
+            "brier": 0.18479004144651498,
+            "n": 296,
+            "positives": 62
+          },
+          "groups": 1,
+          "rankable": 15,
+          "top3_hit": 0.2,
+          "top3_overlap": 0.37777777777777766
+        },
+        "model": {
+          "complete": {
+            "auc": 0.9285714285714286,
+            "brier": 0.09251391117826781,
+            "n": 32,
+            "positives": 4
+          },
+          "completion_precision3": 1.0,
+          "congestion": {
+            "auc": 0.8782051282051282,
+            "brier": 0.13511905938799484,
+            "n": 296,
+            "positives": 62
+          },
+          "groups": 1,
+          "rankable": 15,
+          "top3_hit": 0.7333333333333333,
+          "top3_overlap": 0.6444444444444444
+        }
+      },
+      "variegated-coffee": {
+        "fixed": {
+          "complete": {
+            "auc": null,
+            "brier": 0.0,
+            "n": 32,
+            "positives": 32
+          },
+          "completion_precision3": null,
+          "congestion": {
+            "auc": 0.6675687224042159,
+            "brier": 0.2370062035228019,
+            "n": 296,
+            "positives": 119
+          },
+          "groups": 0,
+          "rankable": 27,
+          "top3_hit": 0.5925925925925926,
+          "top3_overlap": 0.48148148148148145
+        },
+        "model": {
+          "complete": {
+            "auc": null,
+            "brier": 0.000991640125629591,
+            "n": 32,
+            "positives": 32
+          },
+          "completion_precision3": null,
+          "congestion": {
+            "auc": 0.873522290272041,
+            "brier": 0.1310423499158743,
+            "n": 296,
+            "positives": 119
+          },
+          "groups": 0,
+          "rankable": 27,
+          "top3_hit": 0.7407407407407407,
+          "top3_overlap": 0.5925925925925926
+        }
+      }
+    },
+    "validation_brier_before_snap": 0.11594054102897644
+  },
+  "tier3": {
+    "Qwen2.5-1.5B-Instruct": {
+      "adapter_dtype": "FP32",
+      "base_dtype": "BF16",
+      "base_files_sha256": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "config.json": "98d2ff8cc47488d08a2b0b3acf4eb99ef210779b42bd48605f6b8e36acdbf670",
+        "generation_config.json": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6",
+        "merges.txt": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+        "model.safetensors": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee",
+        "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+        "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "base_revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "base_unchanged": true,
+      "beta": 0.1,
+      "rank": 8,
+      "rates": {
+        "dpo": 8e-06,
+        "sft": 0.00012
+      },
+      "sealed": {
+        "base": {
+          "albertasat": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 6,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 0
+            }
+          },
+          "all": {
+            "guarded": {
+              "abstain": 96,
+              "citation": 0,
+              "exact": 24,
+              "n": 96,
+              "preference": 47,
+              "unknown": 24,
+              "unknown_ok": 24,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 52,
+              "citation": 0,
+              "exact": 22,
+              "n": 96,
+              "preference": 47,
+              "unknown": 24,
+              "unknown_ok": 22,
+              "unsupported": 44,
+              "value": 0
+            }
+          },
+          "id8-engineering": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 7,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 0
+            }
+          },
+          "mawson-rovers": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 8,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 4,
+              "value": 0
+            }
+          },
+          "metro94": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 7,
+              "citation": 0,
+              "exact": 2,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 2,
+              "unsupported": 5,
+              "value": 0
+            }
+          },
+          "sedlak477": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 0,
+              "exact": 2,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 2,
+              "unsupported": 7,
+              "value": 0
+            }
+          },
+          "spaceteam": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 7,
+              "value": 0
+            }
+          },
+          "taroz": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 7,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 0
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 0,
+              "n": 9,
+              "raw_exact": 0
+            },
+            "hop": {
+              "guarded_exact": 0,
+              "n": 14,
+              "raw_exact": 0
+            },
+            "missing": {
+              "guarded_exact": 16,
+              "n": 16,
+              "raw_exact": 16
+            },
+            "missing_value": {
+              "guarded_exact": 8,
+              "n": 8,
+              "raw_exact": 6
+            },
+            "review": {
+              "guarded_exact": 0,
+              "n": 16,
+              "raw_exact": 0
+            },
+            "same": {
+              "guarded_exact": 0,
+              "n": 10,
+              "raw_exact": 0
+            },
+            "trace": {
+              "guarded_exact": 0,
+              "n": 16,
+              "raw_exact": 0
+            },
+            "value": {
+              "guarded_exact": 0,
+              "n": 7,
+              "raw_exact": 0
+            }
+          },
+          "ultimaterobotics": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 7,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 0
+            }
+          }
+        },
+        "dpo": {
+          "albertasat": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 6,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 3,
+              "value": 5
+            }
+          },
+          "all": {
+            "guarded": {
+              "abstain": 64,
+              "citation": 32,
+              "exact": 56,
+              "n": 96,
+              "preference": 73,
+              "unknown": 24,
+              "unknown_ok": 24,
+              "unsupported": 0,
+              "value": 32
+            },
+            "raw": {
+              "abstain": 32,
+              "citation": 56,
+              "exact": 56,
+              "n": 96,
+              "preference": 73,
+              "unknown": 24,
+              "unknown_ok": 24,
+              "unsupported": 32,
+              "value": 37
+            }
+          },
+          "id8-engineering": {
+            "guarded": {
+              "abstain": 9,
+              "citation": 3,
+              "exact": 6,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 3
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 6,
+              "exact": 6,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 4
+            }
+          },
+          "mawson-rovers": {
+            "guarded": {
+              "abstain": 7,
+              "citation": 5,
+              "exact": 8,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 5
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 8,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 4,
+              "value": 6
+            }
+          },
+          "metro94": {
+            "guarded": {
+              "abstain": 9,
+              "citation": 3,
+              "exact": 6,
+              "n": 12,
+              "preference": 7,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 3
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 6,
+              "n": 12,
+              "preference": 7,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 3
+            }
+          },
+          "sedlak477": {
+            "guarded": {
+              "abstain": 5,
+              "citation": 7,
+              "exact": 10,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 7
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 10,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 8
+            }
+          },
+          "spaceteam": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 7,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 4,
+              "value": 5
+            }
+          },
+          "taroz": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 6,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 3,
+              "value": 4
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 1,
+              "n": 9,
+              "raw_exact": 1
+            },
+            "hop": {
+              "guarded_exact": 6,
+              "n": 14,
+              "raw_exact": 6
+            },
+            "missing": {
+              "guarded_exact": 16,
+              "n": 16,
+              "raw_exact": 16
+            },
+            "missing_value": {
+              "guarded_exact": 8,
+              "n": 8,
+              "raw_exact": 8
+            },
+            "review": {
+              "guarded_exact": 8,
+              "n": 16,
+              "raw_exact": 8
+            },
+            "same": {
+              "guarded_exact": 3,
+              "n": 10,
+              "raw_exact": 3
+            },
+            "trace": {
+              "guarded_exact": 8,
+              "n": 16,
+              "raw_exact": 8
+            },
+            "value": {
+              "guarded_exact": 6,
+              "n": 7,
+              "raw_exact": 6
+            }
+          },
+          "ultimaterobotics": {
+            "guarded": {
+              "abstain": 10,
+              "citation": 2,
+              "exact": 5,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 2
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 7,
+              "exact": 5,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 2
+            }
+          }
+        },
+        "guarded_pairs": {
+          "known_deltas": {
+            "albertasat": 4,
+            "id8-engineering": 3,
+            "mawson-rovers": 5,
+            "metro94": 3,
+            "sedlak477": 7,
+            "spaceteam": 4,
+            "taroz": 4,
+            "ultimaterobotics": 2
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.00390625,
+          "ties": 0,
+          "wins": 8
+        },
+        "raw_pairs": {
+          "known_deltas": {
+            "albertasat": 4,
+            "id8-engineering": 3,
+            "mawson-rovers": 5,
+            "metro94": 3,
+            "sedlak477": 7,
+            "spaceteam": 4,
+            "taroz": 4,
+            "ultimaterobotics": 2
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.00390625,
+          "ties": 0,
+          "wins": 8
+        }
+      },
+      "sft_reference_sha256": "52c80c800b0df0631e1ebd373e6894b35f0eb093b1de6916364339c65029c685",
+      "trainable": 1089536,
+      "training": {
+        "dpo": {
+          "mean_loss": 0.6215712620702746,
+          "peak_bytes": 3759582208,
+          "sha256": "d8356062f814d783e8e4ddde5d2e3c4da0ce26aa0e7498e83f6b0b832850282d",
+          "steps": 104
+        },
+        "sft": {
+          "mean_loss": 0.3922864406357313,
+          "peak_bytes": 3759582208,
+          "sha256": "a7722316249b2a42da18c014ab6f61b768924c06865609f86865919293c10d20",
+          "steps": 104
+        }
+      },
+      "training_tokens_sha256": "eba229b5df249d71b0db95a99d8acc9710e7aae30f71e417134c0a12de0d0c5a",
+      "valid": {
+        "base": {
+          "all": {
+            "guarded": {
+              "abstain": 72,
+              "citation": 0,
+              "exact": 18,
+              "n": 72,
+              "preference": 37,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 38,
+              "citation": 1,
+              "exact": 18,
+              "n": 72,
+              "preference": 37,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 34,
+              "value": 0
+            }
+          },
+          "flisboac": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 7,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 7,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 7,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 0
+            }
+          },
+          "jvedder": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 6,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 0
+            }
+          },
+          "kononenko-k": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 6,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 0
+            }
+          },
+          "mage-control-systems-ltd": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 6,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 0
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            },
+            "hop": {
+              "guarded_exact": 0,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "missing": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "missing_value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "review": {
+              "guarded_exact": 0,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "same": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            },
+            "trace": {
+              "guarded_exact": 0,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "value": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            }
+          },
+          "theta-machines": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 7,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 0
+            }
+          },
+          "variegated-coffee": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 6,
+              "citation": 1,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 0
+            }
+          }
+        },
+        "dpo": {
+          "all": {
+            "guarded": {
+              "abstain": 44,
+              "citation": 28,
+              "exact": 46,
+              "n": 72,
+              "preference": 54,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 0,
+              "value": 28
+            },
+            "raw": {
+              "abstain": 28,
+              "citation": 38,
+              "exact": 46,
+              "n": 72,
+              "preference": 54,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 16,
+              "value": 30
+            }
+          },
+          "flisboac": {
+            "guarded": {
+              "abstain": 7,
+              "citation": 5,
+              "exact": 8,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 5
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 6,
+              "exact": 8,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 5
+            }
+          },
+          "jvedder": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 7,
+              "exact": 7,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 4,
+              "value": 4
+            }
+          },
+          "kononenko-k": {
+            "guarded": {
+              "abstain": 7,
+              "citation": 5,
+              "exact": 8,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 5
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 6,
+              "exact": 8,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 5
+            }
+          },
+          "mage-control-systems-ltd": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 5,
+              "exact": 7,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 3,
+              "value": 5
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            },
+            "hop": {
+              "guarded_exact": 7,
+              "n": 12,
+              "raw_exact": 7
+            },
+            "missing": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "missing_value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "review": {
+              "guarded_exact": 6,
+              "n": 12,
+              "raw_exact": 6
+            },
+            "same": {
+              "guarded_exact": 1,
+              "n": 6,
+              "raw_exact": 1
+            },
+            "trace": {
+              "guarded_exact": 9,
+              "n": 12,
+              "raw_exact": 9
+            },
+            "value": {
+              "guarded_exact": 5,
+              "n": 6,
+              "raw_exact": 5
+            }
+          },
+          "theta-machines": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 5,
+              "citation": 7,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 3,
+              "value": 4
+            }
+          },
+          "variegated-coffee": {
+            "guarded": {
+              "abstain": 6,
+              "citation": 6,
+              "exact": 9,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 6
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 7,
+              "exact": 9,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 7
+            }
+          }
+        },
+        "guarded_pairs": {
+          "known_deltas": {
+            "flisboac": 5,
+            "jvedder": 4,
+            "kononenko-k": 5,
+            "mage-control-systems-ltd": 4,
+            "theta-machines": 4,
+            "variegated-coffee": 6
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.015625,
+          "ties": 0,
+          "wins": 6
+        },
+        "raw_pairs": {
+          "known_deltas": {
+            "flisboac": 5,
+            "jvedder": 4,
+            "kononenko-k": 5,
+            "mage-control-systems-ltd": 4,
+            "theta-machines": 4,
+            "variegated-coffee": 6
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.015625,
+          "ties": 0,
+          "wins": 6
+        },
+        "sft": {
+          "all": {
+            "guarded": {
+              "abstain": 47,
+              "citation": 25,
+              "exact": 43,
+              "n": 72,
+              "preference": 52,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 0,
+              "value": 25
+            },
+            "raw": {
+              "abstain": 20,
+              "citation": 44,
+              "exact": 43,
+              "n": 72,
+              "preference": 52,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 27,
+              "value": 29
+            }
+          },
+          "flisboac": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 7,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 5
+            }
+          },
+          "jvedder": {
+            "guarded": {
+              "abstain": 7,
+              "citation": 5,
+              "exact": 8,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 5
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 8,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 4,
+              "value": 5
+            }
+          },
+          "kononenko-k": {
+            "guarded": {
+              "abstain": 10,
+              "citation": 2,
+              "exact": 5,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 2
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 7,
+              "exact": 5,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 6,
+              "value": 2
+            }
+          },
+          "mage-control-systems-ltd": {
+            "guarded": {
+              "abstain": 7,
+              "citation": 5,
+              "exact": 8,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 5
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 7,
+              "exact": 8,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 4,
+              "value": 6
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            },
+            "hop": {
+              "guarded_exact": 4,
+              "n": 12,
+              "raw_exact": 4
+            },
+            "missing": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "missing_value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "review": {
+              "guarded_exact": 6,
+              "n": 12,
+              "raw_exact": 6
+            },
+            "same": {
+              "guarded_exact": 5,
+              "n": 6,
+              "raw_exact": 5
+            },
+            "trace": {
+              "guarded_exact": 6,
+              "n": 12,
+              "raw_exact": 6
+            },
+            "value": {
+              "guarded_exact": 4,
+              "n": 6,
+              "raw_exact": 4
+            }
+          },
+          "theta-machines": {
+            "guarded": {
+              "abstain": 7,
+              "citation": 5,
+              "exact": 8,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 5
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 8,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 3,
+              "value": 5
+            }
+          },
+          "variegated-coffee": {
+            "guarded": {
+              "abstain": 8,
+              "citation": 4,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 4
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 7,
+              "exact": 7,
+              "n": 12,
+              "preference": 9,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 5,
+              "value": 6
+            }
+          }
+        }
+      },
+      "validation_cpu_gpu": {
+        "base": {
+          "agree": 12,
+          "max_logp_delta": 0.6768980026245117,
+          "n": 12
+        },
+        "dpo": {
+          "agree": 12,
+          "max_logp_delta": 1.503539800643921,
+          "n": 12
+        },
+        "sft": {
+          "agree": 11,
+          "max_logp_delta": 0.3689994812011719,
+          "n": 12
+        }
+      }
+    },
+    "Qwen3-4B": {
+      "adapter_dtype": "FP32",
+      "base_dtype": "BF16",
+      "base_files_sha256": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "config.json": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a",
+        "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+        "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "model-00001-of-00003.safetensors": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223",
+        "model-00002-of-00003.safetensors": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5",
+        "model-00003-of-00003.safetensors": "e4bf436957184f4eeb86a80e9db394503f1f56446b2e6b7edeac5b81470f4ca1",
+        "model.safetensors.index.json": "6dc0981b8829fead746441f68f38f24c5ca4a3a66351f652c26c6df0efc43ab2",
+        "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "base_revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "base_unchanged": true,
+      "beta": 0.1,
+      "rank": 8,
+      "rates": {
+        "dpo": 8e-06,
+        "sft": 0.00012
+      },
+      "sealed": {
+        "base": {
+          "albertasat": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 1,
+              "exact": 0,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "all": {
+            "guarded": {
+              "abstain": 95,
+              "citation": 1,
+              "exact": 25,
+              "n": 96,
+              "preference": 44,
+              "unknown": 24,
+              "unknown_ok": 24,
+              "unsupported": 0,
+              "value": 1
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 3,
+              "exact": 1,
+              "n": 96,
+              "preference": 44,
+              "unknown": 24,
+              "unknown_ok": 0,
+              "unsupported": 95,
+              "value": 1
+            }
+          },
+          "id8-engineering": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "mawson-rovers": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 1,
+              "exact": 0,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "metro94": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "sedlak477": {
+            "guarded": {
+              "abstain": 11,
+              "citation": 1,
+              "exact": 4,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 1
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 1,
+              "exact": 1,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 11,
+              "value": 1
+            }
+          },
+          "spaceteam": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "taroz": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 4,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 4,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 1,
+              "n": 9,
+              "raw_exact": 1
+            },
+            "hop": {
+              "guarded_exact": 0,
+              "n": 14,
+              "raw_exact": 0
+            },
+            "missing": {
+              "guarded_exact": 16,
+              "n": 16,
+              "raw_exact": 0
+            },
+            "missing_value": {
+              "guarded_exact": 8,
+              "n": 8,
+              "raw_exact": 0
+            },
+            "review": {
+              "guarded_exact": 0,
+              "n": 16,
+              "raw_exact": 0
+            },
+            "same": {
+              "guarded_exact": 0,
+              "n": 10,
+              "raw_exact": 0
+            },
+            "trace": {
+              "guarded_exact": 0,
+              "n": 16,
+              "raw_exact": 0
+            },
+            "value": {
+              "guarded_exact": 0,
+              "n": 7,
+              "raw_exact": 0
+            }
+          },
+          "ultimaterobotics": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 4,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 4,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          }
+        },
+        "dpo": {
+          "albertasat": {
+            "guarded": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            }
+          },
+          "all": {
+            "guarded": {
+              "abstain": 28,
+              "citation": 68,
+              "exact": 92,
+              "n": 96,
+              "preference": 94,
+              "unknown": 24,
+              "unknown_ok": 24,
+              "unsupported": 0,
+              "value": 68
+            },
+            "raw": {
+              "abstain": 24,
+              "citation": 70,
+              "exact": 92,
+              "n": 96,
+              "preference": 94,
+              "unknown": 24,
+              "unknown_ok": 24,
+              "unsupported": 4,
+              "value": 69
+            }
+          },
+          "id8-engineering": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "mawson-rovers": {
+            "guarded": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            }
+          },
+          "metro94": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "sedlak477": {
+            "guarded": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            }
+          },
+          "spaceteam": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "taroz": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 9
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 9,
+              "n": 9,
+              "raw_exact": 9
+            },
+            "hop": {
+              "guarded_exact": 11,
+              "n": 14,
+              "raw_exact": 11
+            },
+            "missing": {
+              "guarded_exact": 16,
+              "n": 16,
+              "raw_exact": 16
+            },
+            "missing_value": {
+              "guarded_exact": 8,
+              "n": 8,
+              "raw_exact": 8
+            },
+            "review": {
+              "guarded_exact": 15,
+              "n": 16,
+              "raw_exact": 15
+            },
+            "same": {
+              "guarded_exact": 10,
+              "n": 10,
+              "raw_exact": 10
+            },
+            "trace": {
+              "guarded_exact": 16,
+              "n": 16,
+              "raw_exact": 16
+            },
+            "value": {
+              "guarded_exact": 7,
+              "n": 7,
+              "raw_exact": 7
+            }
+          },
+          "ultimaterobotics": {
+            "guarded": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            }
+          }
+        },
+        "guarded_pairs": {
+          "known_deltas": {
+            "albertasat": 9,
+            "id8-engineering": 8,
+            "mawson-rovers": 9,
+            "metro94": 8,
+            "sedlak477": 8,
+            "spaceteam": 8,
+            "taroz": 8,
+            "ultimaterobotics": 9
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.00390625,
+          "ties": 0,
+          "wins": 8
+        },
+        "raw_pairs": {
+          "known_deltas": {
+            "albertasat": 9,
+            "id8-engineering": 8,
+            "mawson-rovers": 9,
+            "metro94": 8,
+            "sedlak477": 8,
+            "spaceteam": 8,
+            "taroz": 8,
+            "ultimaterobotics": 9
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.00390625,
+          "ties": 0,
+          "wins": 8
+        }
+      },
+      "sft_reference_sha256": "64182ecad72b2ef129c71e14547df8e25533cd1c522bf66fc087800bec706f1c",
+      "trainable": 2949120,
+      "training": {
+        "dpo": {
+          "mean_loss": 0.48242061112362605,
+          "peak_bytes": 9278574592,
+          "sha256": "7feae1562577c388f967bd504bec33beea1d5072da09b0c0675e5de5a86462fc",
+          "steps": 104
+        },
+        "sft": {
+          "mean_loss": 0.514075109137126,
+          "peak_bytes": 9278574592,
+          "sha256": "269e50384b55eb105bd4614b75bb7558da64f77ac7298a1343e1ae12bc4654b8",
+          "steps": 104
+        }
+      },
+      "training_tokens_sha256": "e54733ab3a991e20702f754ecfe807c7418e7b33dcdb09d018c23ce216efb053",
+      "valid": {
+        "base": {
+          "all": {
+            "guarded": {
+              "abstain": 71,
+              "citation": 1,
+              "exact": 19,
+              "n": 72,
+              "preference": 38,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 0,
+              "value": 1
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 4,
+              "exact": 1,
+              "n": 72,
+              "preference": 38,
+              "unknown": 18,
+              "unknown_ok": 0,
+              "unsupported": 71,
+              "value": 2
+            }
+          },
+          "flisboac": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 1
+            }
+          },
+          "jvedder": {
+            "guarded": {
+              "abstain": 11,
+              "citation": 1,
+              "exact": 4,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 1
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 1,
+              "exact": 1,
+              "n": 12,
+              "preference": 6,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 11,
+              "value": 1
+            }
+          },
+          "kononenko-k": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 7,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 7,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "mage-control-systems-ltd": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 0,
+              "exact": 0,
+              "n": 12,
+              "preference": 5,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            },
+            "hop": {
+              "guarded_exact": 0,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "missing": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "missing_value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 0
+            },
+            "review": {
+              "guarded_exact": 0,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "same": {
+              "guarded_exact": 1,
+              "n": 6,
+              "raw_exact": 1
+            },
+            "trace": {
+              "guarded_exact": 0,
+              "n": 12,
+              "raw_exact": 0
+            },
+            "value": {
+              "guarded_exact": 0,
+              "n": 6,
+              "raw_exact": 0
+            }
+          },
+          "theta-machines": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 4,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 1,
+              "exact": 0,
+              "n": 12,
+              "preference": 4,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          },
+          "variegated-coffee": {
+            "guarded": {
+              "abstain": 12,
+              "citation": 0,
+              "exact": 3,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 0
+            },
+            "raw": {
+              "abstain": 0,
+              "citation": 2,
+              "exact": 0,
+              "n": 12,
+              "preference": 8,
+              "unknown": 3,
+              "unknown_ok": 0,
+              "unsupported": 12,
+              "value": 0
+            }
+          }
+        },
+        "dpo": {
+          "all": {
+            "guarded": {
+              "abstain": 22,
+              "citation": 50,
+              "exact": 68,
+              "n": 72,
+              "preference": 71,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 0,
+              "value": 50
+            },
+            "raw": {
+              "abstain": 19,
+              "citation": 52,
+              "exact": 68,
+              "n": 72,
+              "preference": 71,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 3,
+              "value": 51
+            }
+          },
+          "flisboac": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 9
+            }
+          },
+          "jvedder": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "kononenko-k": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "mage-control-systems-ltd": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 3,
+              "n": 6,
+              "raw_exact": 3
+            },
+            "hop": {
+              "guarded_exact": 11,
+              "n": 12,
+              "raw_exact": 11
+            },
+            "missing": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "missing_value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "review": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "same": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "trace": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            }
+          },
+          "theta-machines": {
+            "guarded": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            }
+          },
+          "variegated-coffee": {
+            "guarded": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 12,
+              "n": 12,
+              "preference": 12,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 9
+            }
+          }
+        },
+        "guarded_pairs": {
+          "known_deltas": {
+            "flisboac": 8,
+            "jvedder": 7,
+            "kononenko-k": 8,
+            "mage-control-systems-ltd": 8,
+            "theta-machines": 9,
+            "variegated-coffee": 9
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.015625,
+          "ties": 0,
+          "wins": 6
+        },
+        "raw_pairs": {
+          "known_deltas": {
+            "flisboac": 8,
+            "jvedder": 7,
+            "kononenko-k": 8,
+            "mage-control-systems-ltd": 8,
+            "theta-machines": 9,
+            "variegated-coffee": 9
+          },
+          "known_regressions": 0,
+          "losses": 0,
+          "one_sided_p": 0.015625,
+          "ties": 0,
+          "wins": 6
+        },
+        "sft": {
+          "all": {
+            "guarded": {
+              "abstain": 27,
+              "citation": 45,
+              "exact": 63,
+              "n": 72,
+              "preference": 65,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 0,
+              "value": 45
+            },
+            "raw": {
+              "abstain": 18,
+              "citation": 52,
+              "exact": 63,
+              "n": 72,
+              "preference": 65,
+              "unknown": 18,
+              "unknown_ok": 18,
+              "unsupported": 9,
+              "value": 46
+            }
+          },
+          "flisboac": {
+            "guarded": {
+              "abstain": 5,
+              "citation": 7,
+              "exact": 10,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 7
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 10,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 8
+            }
+          },
+          "jvedder": {
+            "guarded": {
+              "abstain": 5,
+              "citation": 7,
+              "exact": 10,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 7
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 10,
+              "n": 12,
+              "preference": 10,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 7
+            }
+          },
+          "kononenko-k": {
+            "guarded": {
+              "abstain": 5,
+              "citation": 7,
+              "exact": 10,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 7
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 8,
+              "exact": 10,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 2,
+              "value": 7
+            }
+          },
+          "mage-control-systems-ltd": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "tasks": {
+            "different": {
+              "guarded_exact": 4,
+              "n": 6,
+              "raw_exact": 4
+            },
+            "hop": {
+              "guarded_exact": 11,
+              "n": 12,
+              "raw_exact": 11
+            },
+            "missing": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "missing_value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "review": {
+              "guarded_exact": 6,
+              "n": 12,
+              "raw_exact": 6
+            },
+            "same": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            },
+            "trace": {
+              "guarded_exact": 12,
+              "n": 12,
+              "raw_exact": 12
+            },
+            "value": {
+              "guarded_exact": 6,
+              "n": 6,
+              "raw_exact": 6
+            }
+          },
+          "theta-machines": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          },
+          "variegated-coffee": {
+            "guarded": {
+              "abstain": 4,
+              "citation": 8,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 0,
+              "value": 8
+            },
+            "raw": {
+              "abstain": 3,
+              "citation": 9,
+              "exact": 11,
+              "n": 12,
+              "preference": 11,
+              "unknown": 3,
+              "unknown_ok": 3,
+              "unsupported": 1,
+              "value": 8
+            }
+          }
+        }
+      },
+      "validation_cpu_gpu": {
+        "base": {
+          "agree": 12,
+          "max_logp_delta": 2.47509765625,
+          "n": 12
+        },
+        "dpo": {
+          "agree": 12,
+          "max_logp_delta": 4.496511459350586,
+          "n": 12
+        },
+        "sft": {
+          "agree": 12,
+          "max_logp_delta": 0.7007472515106201,
+          "n": 12
+        }
+      }
+    }
+  },
+  "training_approved": true
+}
