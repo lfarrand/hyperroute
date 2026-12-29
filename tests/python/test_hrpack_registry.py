@@ -6,6 +6,7 @@ import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -245,6 +246,76 @@ class Registry(unittest.TestCase):
         self.read("mirror", self.release, "--dest", self.usb, error="new filename")
         self.assertEqual(prior, (self.usb / "catalog.json").read_bytes())
         self.read("verify", self.usb)
+
+    def test_withdraw_last_pack_on_air_gapped_mirror(self):
+        self.pack()
+        self.catalog()
+        self.read("mirror", self.release, "--dest", self.usb)
+        self.install(source=self.usb)
+        self.archive.rename(self.root / "withdrawn.hrpack")
+        self.catalog(2, "--revoke-pack", "micro")
+        self.read("mirror", self.release, "--dest", self.usb)
+        self.assertEqual((self.usb / "catalog.json").read_bytes(), self.index.read_bytes())
+        self.assertEqual(self.read("verify", self.usb), [])
+        self.install("--pack-id", "micro", source=self.usb, error="revoked pack")
+        self.assertEqual(hr.read_json(self.state)["catalog_seq"], 2)
+        self.install(source=self.usb / "micro.hrpack", error="pack not in catalog")
+
+    def test_single_writer_and_atomic_activation_failure(self):
+        self.pack()
+        self.catalog()
+        with hr.writer(self.store):
+            with self.assertRaises(OSError), hr.writer(self.store):
+                self.fail("two concurrent writers")
+        self.install()
+        original = self.active.read_bytes()
+        self.meta["version"] = "2.0.0"
+        self.pack()
+        self.catalog(2)
+        replace = os.replace
+
+        def stop_activation(src, dst):
+            if dst == self.state and hr.read_json(src)["active"]["micro"]["version"] == "2.0.0":
+                raise OSError("simulated activation failure")
+            replace(src, dst)
+
+        with patch.object(os, "replace", side_effect=stop_activation):
+            self.install(error="simulated activation failure")
+        self.assertEqual(hr.read_json(self.state)["active"]["micro"]["version"], "1.0.0")
+        self.assertEqual(self.active.read_bytes(), original)
+        self.install()
+        self.assertEqual(hr.read_json(self.state)["active"]["micro"]["version"], "2.0.0")
+        self.archive.write_bytes(self.archive.read_bytes()[:-1])
+        self.install(error="bad chunk 9")
+
+    def test_short_final_chunk_and_packaging_boundaries(self):
+        (self.payload / "z").write_bytes(b"last")
+        m = self.pack()
+        self.assertEqual(m["chunks"][-1], hr.digest(b"last"))
+        self.catalog()
+        self.install()
+        self.assertEqual(self.active.read_bytes(), self.archive.read_bytes())
+        self.meta["release_approved"] = 1
+        self.pack(error="boolean approval")
+        self.meta["release_approved"] = True
+        self.meta["license"] = "NOASSERTION"
+        self.pack(error="SPDX")
+        self.meta["license"] = "MIT"
+        try:
+            os.link(self.seed, self.payload / "seed-copy")
+        except OSError as exc:
+            self.skipTest(str(exc))
+        self.pack(error="hard-linked payload")
+
+    def test_only_explicit_downloads_and_safe_redirects(self):
+        with patch("socket.socket", side_effect=AssertionError("unexpected network")):
+            self.read("verify", "http://127.0.0.1/", error="local only")
+            redirect = hr.Redirects()
+            req = hr.urllib.request.Request("https://127.0.0.1/a")
+            with self.assertRaisesRegex(ValueError, "unsafe redirect"):
+                redirect.redirect_request(req, None, 302, "", {}, "http://127.0.0.1/b")
+            result = redirect.redirect_request(req, None, 302, "", {}, "https://127.0.0.1/b")
+            self.assertEqual(result.full_url, "https://127.0.0.1/b")
 
     def serve(self):
         self.pack()
