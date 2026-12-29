@@ -4520,6 +4520,8 @@ TEST_CASE("cli: --place-decoupling places a capacitor at its supply pin only whe
         return std::pair{read_file(d.at(name + ".kicad_pcb")), read_file(d.at(name + ".json"))};
     };
     const auto absent = place("absent", {});
+    CHECK(place("fast", {"--placer-fast-legalize"}) == absent);
+    CHECK(cli({"--pcb-in", input, "--placer-fast-legalize"}).code == kExitUsage);
     const auto off = place("off", {"--place-decoupling", "off"});
     const auto on = place("on", {"--place-decoupling", "on"});
     CHECK(absent == off);

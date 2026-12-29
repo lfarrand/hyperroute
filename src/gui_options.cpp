@@ -549,6 +549,9 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Place unlocked components on --pcb-in: off, missing (off-board parts), or all."));
     add(SpecBuilder("place_only", "--place-only", "Placement Only (Skip Routing)", C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
             .desc("Run placement and legality checks without routing or thermal simulation."));
+    add(SpecBuilder("placer_fast_legalize", "--placer-fast-legalize", "Skip Blocked Sites",
+                    C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
+            .adv().desc("Skip blocked sites and stage trial moves in a private buffer during placement."));
     add(SpecBuilder("place_rounds", "--place-rounds", "Closed-Loop Correction Rounds", C::PlacementFloorplan, "Placement Engine", T::Int)
             .def_int(4, 1.0, 20.0)
             .desc("Maximum closed-loop place-route-verify correction rounds (1..20)."));

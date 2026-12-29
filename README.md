@@ -991,6 +991,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--region-switching-clock-mm N` | `5` | Set the soft gap from switching power to a clock or high-speed region, in mm. |
 | `--region-digital-analog-mm N` | `5` | Set the soft gap from a digital or high-speed region to analog or RF, in mm. |
 | `--place-gap-um N` | `250` | Set the minimum gap between two courtyards on one side for `--place` (`0..10000` µm). A larger `courtyard_clearance` or `physical_clearance` rule of the board applies. |
+| `--placer-fast-legalize` | off | Skip blocked sites and stage trial moves in a private buffer during placement. The same gap and clearance rules apply. |
 | `--place-grid-um N` | `250` | Set the grid for the part positions for `--place` (`1..10000` µm). |
 | `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |
 | `--c10-pad-recovery` | off | After cleanup, try local off-grid tracks on one layer. Then try short tracks and legal vias to a different layer. Keep the new copper only if it connects all pads on the net and passes the clearance check. The router keeps all previous copper. `--report` gives the cause for each net that stays open. |

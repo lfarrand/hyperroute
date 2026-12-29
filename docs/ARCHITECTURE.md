@@ -1039,6 +1039,20 @@ unless a dense trial gains access or a clean connection. Reject a gain if anothe
 access, a net loses a connection, a limit fails, a violation occurs, or via count or length
 increases.
 
+## Covered sites and trial moves (item 510)
+
+Use `--placer-fast-legalize` to enable this option. It is off by default.
+The CPU placer keeps the same rings, contact positions and scan rows. For each
+side and angle, it groups sites on a horizontal or vertical line. It searches
+out from the target and skips open intervals where a courtyard collision is
+certain. The exact checks decide the boundary points and all remaining sites.
+The placer compares the scores in the original order because ties use a tolerance.
+
+Each start uses a private board for trial poses and net costs. Grid queries include
+the trial parts at their proposed poses. Rejection clears the list of trial parts.
+Only accepted moves change the grid bins. The placer copies the final poses back
+to the input board.
+
 ## Part rules in the placer (item 302)
 
 The placer resolves each part reference or UUID before the first iteration.

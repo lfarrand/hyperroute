@@ -275,6 +275,9 @@ struct PlacerOptions {
     // These apply only to the ordinary refiner. An explicit swap list takes priority.
     double crossing_weight = 0.0;
     double pin_side_weight = 0.0;
+
+    // Skip covered sites and stage trial moves in private storage.
+    bool fast_legalize = false;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -793,6 +796,7 @@ struct PlacerResult {
 struct PlacementPairCounts {
     std::uint64_t density = 0;
     std::uint64_t legalizer = 0;
+    std::uint64_t sites_pruned = 0;
 };
 
 // Stage 1: Deterministic analytical global placement (smooth LSE + quadratic wirelength,

@@ -184,7 +184,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
              [--place-weights MODE] [--place-decoupling on|off] [--place-seed N]
-             [--place-gap-um N] [--place-grid-um N] [--layout-templates templates.json]
+             [--place-gap-um N] [--place-grid-um N] [--placer-fast-legalize]
+             [--layout-templates templates.json]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
@@ -586,6 +587,7 @@ Options:
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
                          A larger courtyard_clearance or physical_clearance rule of the board applies.
+  --placer-fast-legalize  skip blocked sites and stage trial moves during placement (default off)
   --place-grid-um N      grid for the part positions for --place (1..10000, default 250)
   --region-switching-analog-mm N  switching power to analog/RF (default 8 mm)
   --region-linear-analog-mm N     linear power to analog/RF (default 5 mm)
@@ -3786,6 +3788,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     RuleAreasMode rule_areas_mode = RuleAreasMode::Soft;
     bool rule_areas_set = false;
     bool place_only = false;
+    bool fast_legalize = false;
     bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
     std::string place_weights_mode = "inferred";
@@ -3958,7 +3961,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
             a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
-            a != "--place-gap-um" && a != "--place-grid-um" && a != "--place-heights" &&
+            a != "--place-gap-um" && a != "--place-grid-um" && a != "--placer-fast-legalize" && a != "--place-heights" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
             a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
@@ -5405,6 +5408,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 region_options.high_speed_digital_to_analog_keep_away_mm = v;
                 region_options.explicit_gaps.insert(RegionGap::DigitalAnalog);
             }
+            continue;
+        }
+        if (a == "--placer-fast-legalize") {
+            fast_legalize = true;
             continue;
         }
         if (a == "--place-gap-um" || a == "--place-grid-um") {
@@ -7932,9 +7939,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
-         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um || (rule_areas_set && !preview_only))) {
+         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um ||
+         fast_legalize || (rule_areas_set && !preview_only))) {
         err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, "
-               "--place-designators, --place-seed, --place-gap-um, --place-grid-um, and --rule-areas "
+               "--place-designators, --place-seed, --place-gap-um, --place-grid-um, --placer-fast-legalize, and --rule-areas "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -8178,6 +8186,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitUsage;
             }
         }
+        lopt.placer_options.fast_legalize = fast_legalize;
         if (place_gap_um) {
             lopt.placer_options.courtyard_margin_um = *place_gap_um;
             lopt.placer_options.courtyard_margin_source = "option";
