@@ -246,6 +246,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `test_point_inserter` | `include/kr/test_point_inserter.hpp` and `src/test_point_inserter.cpp` add optional test pads and short tracks within a fixed budget. Each trial must preserve probe access, copper clearance and paths for open connections (item 265). |
 | `assembler_gap_audit` | Read-only package clearance audit (item 333, `include/kr/assembler_gap_audit.hpp`, `src/assembler_gap_audit.cpp`). The optional `--assembler-profile jlcpcb-smd` uses oriented fabrication and land bounds. The assembly placement audit reports same-side gaps in integer nanometres, unknown packages and conflicts with the fixed-part supply pin assignments of item 328. Custom profiles may set different side and end limits. |
 | `prog_recovery_access` | `include/kr/prog_recovery_access.hpp` and `src/prog_recovery_access.cpp` check physical access for first load, update and recovery on each assembly variant (item 397). The audit checks a keyed fixture or fitted connector and all required controls in one straight approach. |
+| `smt_feeder_planner` | Item 681. Assign tape and tray stations, schedule height-ordered multi-head pickups and replay a neutral placement program. |
 | `assembly_placement_audit` | Read-only assembly heat, screw-access, and ceramic capacitor flex-stress placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan items 124 and 334): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), `hole-head-clear`, and `capacitor-stress` (two-pad chip capacitors near panel break lines or board edges, screw holes, and connectors, with slot visibility and cutting-disc handling, reporting a stress risk and not a failure rate) with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
 | `msl_reflow_audit` | Item 676. `include/kr/msl_reflow_audit.hpp` and `src/msl_reflow_audit.cpp` match fitted references and exact ordering codes to lot evidence. Each oven pass checks cumulative floor time, supplier ratings and the J-STD-020F package classification independently. Local wave or selective cycles count only for declared exposures. The JSON report and traveler list J-STD-033D user bake options and glue dots. The inverted-side screen uses declared wettable area, warns within 10% of 0.0465 g/mm² and requires process validation. `tests/test_msl_reflow_audit.cpp` covers the tables and multi-pass fixtures. |
 | `copper_density.cpp`, `copper_density.hpp`, `copper_density_report.cpp` | Item 269. Use closed board contours and saved zone fills to estimate the copper fraction in each 5 mm cell. Scan each horizontal strip once for the union of the copper shapes. Compare opposite copper layers and dielectric gaps. Show the user limits and the layer maps in the audit. |
@@ -3012,6 +3013,51 @@ exclusion, less the nozzle radius and tolerance. Zero permits contact.
 In the example, pickup at [1500, 0] gives 350 - 100 - 300 - 100 = -150 micrometres.
 The pad center is the mean of the local pad positions. It has no effect on the result.
 The check leaves the board and the position and vertical access reports unchanged.
+
+## SMT feeder allocation and placement replay (item 681)
+
+`SmtFeederSequencePlanner` in `include/kr/smt_feeder_planner.hpp` and
+`src/smt_feeder_planner.cpp` takes one declared machine and the complete SMT
+population of one board. Supply the fitted variant's references, DNP flags,
+MPNs, packages, board positions in millimetres (X right, Y down), angles,
+sides, heights, tape data and nozzle classes. A panel entry rotates a copy
+counterclockwise by zero to three quarter turns about the origin, then applies
+its offset. Both sides use the supplied board frame without implicit mirroring.
+The caller supplies coordinates for at least two distinct global marks on
+each fitted side. Three non-collinear marks are preferred. Package names
+containing BGA or QFP require lead pitch and, at 0.5 mm or finer, two distinct
+local marks. Marks are declared data, with no camera measurement.
+
+`plan()` reserves fixed feeders and blocked slots first. Each distinct MPN,
+package and tape width gets one feeder. Widths 8, 12, 16, 24 and 32 mm occupy
+1, 1, 2, 2 and 3 slots. Zero selects an indexed tray port. The calibrated
+reach rectangle covers every active slot and placement. A pickup uses the
+first slot of its feeder. Head and slot pitches use whole nanometres.
+The allocator favours compatible same-side demand at exact head spacing,
+then shorter summed pickup-to-part distance. It enumerates every legal pair
+for two free lines with up to 128 candidates each. Larger jobs use descending
+demand and check remaining contiguous capacity after each assignment.
+
+For each side, shorter parts within the clearance radius must precede taller
+ones. Ready parts share a pickup only when the bank, head positions and
+available tips allow it. The planner prefers the current nozzle class, then
+more simultaneous picks, then a nearer pickup. Nearest-neighbour ordering
+and a 2-opt pass refine each placement tour. These are heuristics.
+`verify()` independently reconstructs occupied slots, checks each pickup,
+compares every transformed pose and checks already placed neighbours. Failure
+names the first infeasibility. A failed plan returns no partial program.
+
+Travel uses carriage coordinates with head offsets, starting and ending at
+the origin on each side. Timing adds constant-speed travel, one pickup per
+cycle, one placement per part and a tool-change interval per class switch.
+The comparison uses the same feeders with single picks in side, panel and
+lexical reference order. Seconds per board divide panel time by copy count.
+CPH counts all placements over that time. These estimates exclude acceleration,
+vision and board handling. Collision checks cover the declared centre-distance
+and height model. Hardware use requires a qualified postprocessor and machine
+validation. Both `json()` and `csv()` replay before emitting neutral feeder,
+placement, warning and audit records. Feeder IDs, heads, slots and panel indices
+start at zero. Cycles start at one. See `tests/test_smt_feeder_planner.cpp`.
 
 ## Assembly placement audit (item 124)
 
