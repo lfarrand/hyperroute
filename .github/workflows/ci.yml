@@ -375,7 +375,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target hyperroute kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
+          cmake --build build --target hyperroute kr_backdrill kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
       # Run outside CTest too, so excluding Python from build-test cannot silence this check.
       - name: Check Python test discovery
         env:
@@ -435,6 +435,7 @@ jobs:
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
           HYPERROUTE_BIN: ${{ github.workspace }}/build/hyperroute
+          KR_BACKDRILL: ${{ github.workspace }}/build/kr_backdrill
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
           KR_SHEET_SCENE: ${{ github.workspace }}/build/tests/kr_sheet_plot_scene
           KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
@@ -574,6 +575,7 @@ jobs:
           run_bg test_layout_template 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_layout_template.py || rc=1'
           run_bg test_physics_verify_matrix 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_physics_verify_matrix.py || rc=1'
           run_bg test_em3d_openems 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_openems.py || rc=1'
+          run_bg test_backdrill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_backdrill.py || rc=1'
           run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
           run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
           run_bg test_cable_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_check.py || rc=1'
