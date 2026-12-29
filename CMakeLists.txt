@@ -346,6 +346,7 @@ add_library(kr_core STATIC
   src/swap_contract.cpp
   src/swap_change_record.cpp
   src/swap_schematic_apply.cpp
+  src/multi_unit_reannotate.cpp
   src/gate_loop.cpp
   src/existing.cpp
   src/manual_trace.cpp
@@ -1227,6 +1228,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp)
   target_sources(kr_tests PRIVATE tests/test_legacy_ascii_pcb_import.cpp)
   target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
+  target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
