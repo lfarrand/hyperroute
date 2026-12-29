@@ -2287,6 +2287,33 @@ withhold gain. The analytic checks in `tests/test_em3d_radiation.cpp` and
 adapter tests in `tests/python/test_em3d_radiation.py` establish numerical
 controls. They do not provide a chamber calibration.
 
+## Paired EM field slices (item 727)
+
+`include/kr/em3d_field_slices.hpp` and `src/em3d_field_slices.cpp` implement the offline
+`kr.em3d.field_slices` v1 bundle and `EmFieldSliceViewerEngine`. The caller supplies the solver
+name, board SHA-256, solve frequency, datum, expected poses, plot samples and planes.
+`encode_em_field_slices` returns a JSON manifest and a binary payload. Labels use printable ASCII.
+Planes sort by elevation and ID, samples by sweep parameter and grids by pose key.
+Each grid is a contiguous row-major array of little-endian IEEE binary32 magnitudes.
+The reader checks the payload SHA-256, byte offsets, lengths, dimensions, units and finite values.
+It rejects duplicate keys, ambiguous cursor positions and mixed solve frequencies.
+
+All coordinates are in millimetres. Subtract the KiCad assembly datum and negate the resulting
+Y coordinate to obtain right-handed world coordinates with +Z out of the board.
+Grid columns and rows increase along local +X and +Y from the first cell centre.
+A moving plane rotates counterclockwise around the local origin, then translates in world XY.
+The shared camera and numeric probes undo that transform before choosing a cell.
+Each side can select a plane by ID. The defaults prefer stationary |Bz| and moving |J|.
+Only matching pose ID, run ID and frequency can supply a frame. Missing grids and unsampled
+parameters produce explicit gaps with transparent pixels. Each quantity keeps its own maximum
+over the whole bundle. Log display clamps at one millionth of that maximum.
+
+The scrubber and sparkline share a cursor. Angle and phase wrap at 360 degrees. A frequency
+plot may span other frequencies, but only the exact solve frequency can show fields.
+The host drives playback one tick at a time. Reduced motion leaves manual stepping available.
+The engine emits RGBA frames, an SVG preview and JSON telemetry without a GUI or a solver.
+`tests/test_em3d_field_slices.cpp` checks registration, pairing, playback and corrupt inputs.
+
 ## Simulation triage and sweep budget (item 565)
 
 `include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.

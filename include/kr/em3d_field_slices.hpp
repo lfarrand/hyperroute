@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -99,7 +100,7 @@ struct EmFieldProbe {
 struct EmFieldFrame {
     std::uint32_t width = 0, height = 0;
     std::vector<std::uint8_t> rgba;  // top row first, transparent outside or in a gap
-    std::string gap;  // empty for a measured frame
+    std::string gap;                 // empty for a measured frame
     EmFieldScale scale;
 };
 
