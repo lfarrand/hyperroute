@@ -105,6 +105,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `plug_cable_transit` | The assembly audit (`include/kr/plug_cable_transit.hpp`, `src/plug_cable_transit.cpp`, item 456) checks hole and boss axes, plug travel, cable clearance and bend radii. It gives a section at first contact or at the tightest bend. |
 | `schematic_writer` | Deterministic KiCad 10 `.kicad_sch` writer, lossless byte-span editor, hierarchical netlist extractor, and forward/backward `.kicad_pcb` synchronizer (`include/kr/schematic_writer.hpp`, `src/schematic_writer.cpp`; plan item 400): creates root and child sheets with built-in or custom library symbols, wires, junctions, buses, bus entries, no-connect flags, power symbols, net/global/hierarchical labels, and sheet pins using deterministic RFC-4122 UUIDv5 values; applies repeatable byte-span edits that keep untouched UUIDs, coordinates and formatting unchanged; and synchronizes netlists, footprint references, values, metadata, pad nets and renamed-net copper without moving existing placement or copper. |
 | `schematic_harnesses` | Item 657. [Sheet interface contracts](#sheet-interface-contracts-item-657) in `include/kr/schematic_harnesses.hpp` and `src/schematic_harnesses.cpp` expand named bundles, check edits and project the assembly report onto a sheet. See `tests/test_schematic_harnesses.cpp`. |
+| `external_schematic_import.hpp`, `external_schematic_import.cpp` | Item 659. Offline, in-memory import of flat XML, JSON Lines, pipe records and EDIF 2.0.0. See [External schematic import](#external-schematic-import) for the supported records and the connectivity check. |
 | `rule_query` | Read-only constraint queries and local constraint set inheritance (`src/rule_query.cpp`). The compiled engine supplies the decision and the candidate trace. The audit and the review record retain the original verdict for both active and stale waivers. The two local files use the strict reader in `src/rule_json.hpp` (item 598). |
 | `dru_rules` | Unified pre-compiled KiCad `.kicad_dru` custom rule precedence, rule-area/keepout spatial resolver, separate same-net and different-net `hole_to_hole` floors, native `hole_clearance`/netless-pad/mounting-hole clearance, exact-shape solder-mask opening clearance, per-layer routing costs, per-net allowed-layer restrictions, symmetric pairwise `--keep-away`, `--no-neckdown-classes`, `sense:REF.PAD` Kelvin star-point policy, and disclosed fab-tier escalation ladder (`include/kr/dru_rules.hpp`, `src/dru_rules.cpp`; plan item 67). Item 290 adds an opt-in pair clearance table for [the rule cost screen](../bench/sweeps/2026-12-28_item290-dru-edge-cost/README.md). Each cell names the first static rule for two complete class memberships and one layer. Earlier dynamic rules still run. Single-net queries and explicit layer masks use the original scan. |
 | `hole_spacing_scope` | Search and final verification use the same drill span, net relation and copper outlines to select the hole distance. A board rule sets a minimum for all positions. An area rule applies only where the copper overlaps the area. Edge contact alone does not count. See `include/kr/hole_spacing_scope.hpp` and `src/hole_spacing_scope.cpp` (item 391). |
@@ -7091,3 +7092,38 @@ The records describe the build. They have no independent signature.
 - Windows (MSVC): `/experimental:deterministic`, `/pathmap:` for the build and source directories, `/Brepro` on `kr_core` and release executables, `/NOCOFFGRPINFO`, and `/PDBALTPATH:`.
 
 `tools/package_release.py` builds the CLI and KiCad plugin zip archives with sorted POSIX entry paths, fixed Unix modes, empty extra fields, fixed deflate compression level, and UTC timestamps from `SOURCE_DATE_EPOCH`. `tools/check_reproducible.py` compares two binaries or artifact folders bit for bit and reports the first differing ELF, PE, Mach-O, or ZIP location. `.github/workflows/release.yml` builds every platform twice on independent runners with different source and build paths and fails in `verify` before publishing if any archive differs.
+
+## External schematic import
+
+`ExternalSchematicImporter::import_memory` reads a byte string and keeps it verbatim with
+the result. The optional file name selects library mode for record streams. No path is
+opened. The four supported profiles are deliberately narrow.
+
+- XML drawings use the library, device set, gate, symbol and device pad maps to resolve
+  sheet pin references. An explicit net owns its segments. Sheets share net names.
+  Multiple gates on one reference become one component. Standalone libraries export
+  symbol definitions. DTDs and entity references are refused.
+- JSON Lines starts with `["HEAD","SCH"]` or `["HEAD","SYMBOL"]`. Subsequent arrays are
+  `COMPONENT,ref,value`, `PIN,ref,number,name,type,x,y`, `WIRE,x1,y1,x2,y2,...`,
+  `NETLABEL,name,x,y`, `POWER,name,x,y`, `JUNCTION,x,y`, `ATTR,ref,key,value` or
+  `BUS,x1,y1,x2,y2`. Only graphical bus spines are accepted. Member connections need
+  explicit scalar nets.
+- Pipe records use one line per record or a little-endian 32-bit byte count before
+  each record, including an optional final NUL. Component owners use zero-based record
+  indexes or explicit references. Sheet entries without a child graph are refused.
+  A compound storage file must first be decoded into its record stream.
+- EDIF uses one flat design with scalar ports. Port identifiers serve as pin numbers.
+  Library and view references are resolved before joining instance ports. Arrays,
+  multiple views, child designs and unresolved references stop the import.
+
+The input limit is 4 MiB, with at most 512 components and 2048 physical pins. Geometry
+uses integer source coordinates. Segment endpoints, pins, labels and junctions make
+connections, while bare crossings stay separate. The writer redraws the design on a
+2.54 mm grid with labelled wire stubs. The standalone library uses the embedded symbol
+definitions. The JSON report records simplifications and the original bytes preserve
+their source. Unsupported electrical records fail before returning a result.
+
+`PinNetIsomorphismChecker` re-reads the emitted sheet through the schematic netlist
+extractor. It checks the full set of reference and pin-number pairs, isolated pins,
+and a bijection between source and output nets, allowing renames. Library-only
+documents have no placed pins.

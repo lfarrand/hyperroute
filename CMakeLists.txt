@@ -86,6 +86,7 @@ add_library(kr_core STATIC
   src/zone_refill_preview.cpp
   src/schematic_writer.cpp
   src/schematic_harnesses.cpp
+  src/external_schematic_import.cpp
   src/design_block.cpp
   src/schematic_arrange.cpp
   src/schematic_editor.cpp
@@ -1169,6 +1170,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_sar_prescreen.cpp)
   target_sources(kr_tests PRIVATE tests/test_schematic_lod.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_regulatory_ota.cpp)
+  target_sources(kr_tests PRIVATE tests/test_external_schematic_import.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
