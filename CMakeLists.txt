@@ -103,6 +103,7 @@ add_library(kr_core STATIC
   src/ai_copilot_controller.cpp
   src/ai_project_memory.cpp
   src/ai_vlm_board_critique.cpp
+  src/ai_house_style_learner.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1328,6 +1329,7 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_mcu_cosim_bridge.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_vlm_board_critique.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_house_style_learner.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
