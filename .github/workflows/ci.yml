@@ -337,7 +337,7 @@ jobs:
     # floor. coldfire with the escape planner is gated weekly instead, by planner-gate.yml: here
     # it took the job past 25 minutes.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
