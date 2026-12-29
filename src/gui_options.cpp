@@ -552,6 +552,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("placer_fast_legalize", "--placer-fast-legalize", "Skip Blocked Sites",
                     C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
             .adv().desc("Skip blocked sites and stage trial moves in a private buffer during placement."));
+    add(SpecBuilder("placer_gpu", "--placer-gpu", "GPU Grid Placement",
+                    C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
+            .adv().desc("Route eight grid placement starts for one round and keep the best legal route."));
     add(SpecBuilder("place_rounds", "--place-rounds", "Closed-Loop Correction Rounds", C::PlacementFloorplan, "Placement Engine", T::Int)
             .def_int(4, 1.0, 20.0)
             .desc("Maximum closed-loop place-route-verify correction rounds (1..20)."));

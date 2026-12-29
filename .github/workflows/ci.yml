@@ -375,7 +375,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target hyperroute kr_backdrill kr_harness_cut_list kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
+          cmake --build build --target hyperroute kr_backdrill kr_harness_cut_list kr_pin_table kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
       # Run outside CTest too, so excluding Python from build-test cannot silence this check.
       - name: Check Python test discovery
         env:
@@ -437,6 +437,7 @@ jobs:
           HYPERROUTE_BIN: ${{ github.workspace }}/build/hyperroute
           KR_BACKDRILL: ${{ github.workspace }}/build/kr_backdrill
           KR_HARNESS_CUT_LIST: ${{ github.workspace }}/build/kr_harness_cut_list
+          KR_PIN_TABLE: ${{ github.workspace }}/build/kr_pin_table
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
           KR_SHEET_SCENE: ${{ github.workspace }}/build/tests/kr_sheet_plot_scene
           KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
@@ -548,6 +549,7 @@ jobs:
           run_bg test_schematic_writer 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_schematic_writer.py || rc=1'
           run_bg test_single_side 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_single_side.py || rc=1'
           run_bg test_project_save_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_project_save_check.py || rc=1'
+          run_bg test_library_snapshot 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_library_snapshot.py || rc=1'
           run_bg test_placement_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_placement_eval.py || rc=1'
           run_bg test_demo_placement_178 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_demo_placement_178.py || rc=1'
           run_bg test_net_weight_sweep 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_net_weight_sweep.py || rc=1'

@@ -26,7 +26,7 @@ inline std::string project_archive(std::string_view name, std::string_view data)
     auto header = [&] {
         put(20, 2);
         put(0, 8);
-        put(~crc, 4);
+        put(crc ^ 0xffffffffu, 4);
         put(data.size(), 4);
         put(data.size(), 4);
         put(name.size(), 2);
