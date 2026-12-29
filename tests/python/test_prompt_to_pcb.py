@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,7 @@ class Projects(unittest.TestCase):
         self.root = Path(tmp.name)
         self.out = self.root / "project one"
         modules = patch.object(pipeline, "_optional", return_value=None)
-        self.modules = modules.start()
+        modules.start()
         self.addCleanup(modules.stop)
 
     def generate(self, prompt=PROMPT, **kwargs):
@@ -55,7 +56,7 @@ class Projects(unittest.TestCase):
 
     def test_no_silent_substitution(self):
         for i, text in enumerate(("medical LED", "120 V LED", "flight control", "5V relay",
-                                  "12 V LED", "battery LED", "LED 5A", "4 layer LED", "")):
+                                  "12 V LED", "battery LED", "LED 5A", "4 layer LED", "LED and MCU", "")):
             with self.subTest(text=text):
                 result = pipeline.run_prompt_to_pcb(text, self.root / str(i))
                 self.assertIn(result["status"], ("incomplete", "refused"))
@@ -71,20 +72,15 @@ class Projects(unittest.TestCase):
         self.assertEqual((self.out / "user").read_bytes(), b"keep")
         with self.assertRaisesRegex(ValueError, "inside"):
             pipeline.run_prompt_to_pcb(EDIT, self.out / "nested", edit_from=self.out)
+        result = self.generate(EDIT, edit_from=self.out)
+        self.assertIn("spec.json", result["warnings"][0])
 
-    def test_broken_import_propagates(self):
-        self.assertIsNone(pipeline.importlib.util.find_spec("tools.no_such_prompt_module"))
-        with patch.object(pipeline.importlib, "import_module", side_effect=ModuleNotFoundError(name="dependency")):
-            with self.assertRaises(ModuleNotFoundError):
-                self.real_import("prompt_spec")
-
-    def real_import(self, name):
-        # The mock is scoped to standalone project generation.
-        return ORIGINAL_IMPORT(name)
-
-    def test_imports(self):
-        self.assertIsNone(self.real_import("no_such_prompt_module"))
-        self.assertTrue(self.real_import("prompt_to_pcb").run_prompt_to_pcb)
+    def test_script_entry(self):
+        argv = [pipeline.__file__, "--prompt", "230 V AC mains", "--out-dir", str(self.out), "--json"]
+        with patch.object(sys, "argv", argv), patch.object(sys, "path", sys.path.copy()), redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as stopped:
+                runpy.run_path(pipeline.__file__, run_name="__main__")
+        self.assertEqual(stopped.exception.code, 2)
 
     def test_missing_router_and_invalid_geometry(self):
         with patch("shutil.which", return_value=None):
@@ -113,7 +109,13 @@ class Projects(unittest.TestCase):
             pipeline._run(sys.executable, "-c", "raise SystemExit('root cause')")
 
 
-ORIGINAL_IMPORT = pipeline._optional
+class Imports(unittest.TestCase):
+    def test_imports(self):
+        self.assertIsNone(pipeline._optional("no_such_prompt_module"))
+        self.assertTrue(pipeline._optional("prompt_to_pcb").run_prompt_to_pcb)
+        with patch.object(pipeline.importlib, "import_module", side_effect=ModuleNotFoundError(name="dependency")):
+            with self.assertRaises(ModuleNotFoundError):
+                pipeline._optional("prompt_spec")
 
 
 class Evidence(unittest.TestCase):
@@ -175,7 +177,15 @@ class Evidence(unittest.TestCase):
         self.assertFalse((fork / "history/rev-002/history").exists())
         result = pipeline.run_prompt_to_pcb("mains", fork, edit_from=fork)
         self.assertEqual(result["status"], "refused")
+        self.assertEqual(result["artifacts"], [])
         self.assertEqual(read(fork / "spec.json")["board"]["width_mm"], 37)
+        result = pipeline.run_prompt_to_pcb(EDIT, fork, edit_from=fork, run_drc=False, kicad_cli="kicad-cli")
+        self.assertEqual(result["status"], "needs_review")
+        self.assertFalse((fork / "drc.json").exists())
+        self.assertTrue((fork / "history/rev-003/drc.json").exists())
+        branch = self.root / "another"
+        pipeline.run_prompt_to_pcb(EDIT, branch, edit_from=fork, kicad_cli="kicad-cli")
+        self.assertEqual(read(branch / "history/rev-001/spec.json"), read(self.out / "spec.json"))
 
     def test_skip_or_missing_cli(self):
         with patch("shutil.which", return_value=None), redirect_stdout(io.StringIO()) as log:
@@ -234,6 +244,9 @@ class Evidence(unittest.TestCase):
                             prompt_schematic=SimpleNamespace(synthesize_schematic=schematic, verify_schematic=verify),
                             prompt_board_build=SimpleNamespace(build_kicad_pcb=build))
         self.assertEqual(self.generate()["status"], "verified")
+        checks["spice"] = {"status": "failed"}
+        self.assertEqual(self.generate(edit_from=self.out)["status"], "needs_review")
+        checks["spice"] = {"status": "passed"}
         spec["safety"]["status"] = "review_required"
         self.assertEqual(self.generate(edit_from=self.out)["status"], "needs_review")
         spec["safety"]["status"] = "ok"
@@ -247,6 +260,27 @@ class Evidence(unittest.TestCase):
         self.assertIn("Unsafe", self.generate(edit_from=self.out)["warnings"][0])
         spec["safety"]["status"] = "refused"
         self.assertEqual(self.generate(edit_from=self.out)["status"], "refused")
+
+    def test_partial_install_and_missing_artifacts(self):
+        spec = pipeline._indicator_spec(PROMPT, None)
+        spec.pop("standalone")
+        self.modules["prompt_spec"] = SimpleNamespace(compile_prompt_to_spec=lambda text: spec)
+        self.assertIn("prompt_schematic", self.generate()["warnings"][0])
+        with self.assertRaisesRegex(ValueError, "prompt_board_build"):
+            pipeline._indicator_board(spec, {}, self.root)
+        self.modules.clear()
+        self.out = self.root / "no_board"
+        self.modules["prompt_board_build"] = SimpleNamespace(build_kicad_pcb=lambda *a: None)
+        self.assertIn("preview missing", self.generate()["warnings"][0])
+
+        def missing_sheet(s, folder):
+            pipeline._json(folder / "netlist.json", {"components": []})
+            pipeline._json(folder / "bom.json", [])
+
+        self.out = self.root / "no_sheet"
+        self.modules["prompt_schematic"] = SimpleNamespace(synthesize_schematic=missing_sheet,
+                                                          verify_schematic=lambda *a, **k: {})
+        self.assertIn("Missing project", self.generate()["warnings"][0])
 
 
 class Live(unittest.TestCase):

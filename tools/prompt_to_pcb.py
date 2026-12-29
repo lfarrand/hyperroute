@@ -67,9 +67,14 @@ def _indicator_spec(text, prior):
         prior["edits_applied"].append(text)
         return prior
     size = re.search(r"(\d+(?:\.\d+)?)\s*(?:mm)?\s*(?:x|×|by)\s*(\d+(?:\.\d+)?)\s*mm", request)
-    if (not re.search(r"\bled\b", request) or any(v != 5 for v in volts)
-            or re.search(r"usb|battery|charge|relay|motor|buck|regulator|rf\b|automotive|lipo|4.layer|leds"
-                         r"|\d\s*(?:ma|a)\b|\bac\b|\d\s*(?:vac|vdc)|\d\s*(?:inch|in\b)", request)):
+    # A small allow-list keeps "LED and <unsupported circuit>" from ever
+    # receiving a verified result for only the LED.
+    description = request.replace(size[0], " ", 1) if size else request
+    description = re.sub(r"\b(?:5(?:\.0+)?\s*v(?:olts?|dc)?|2[- ]layer|two[- ]layer)\b", " ", description)
+    words = set(re.findall(r"\w+|[^\s,.!]", description))
+    allowed = set("a an simple make build create design generate me please the one single board pcb "
+                  "with and for on dc input red status power led indicator resistor series header".split())
+    if "led" not in words or words - allowed or any(v != 5 for v in volts):
         raise ValueError("Install prompt_spec for other designs. Standalone supports a single 5 V status LED.")
     w, h = map(float, size.groups()) if size else (40, 30)
     assumptions = ["Two layers, 1.6 mm FR4, 5 V DC input on a two-pin 2.54 mm header.",
@@ -174,15 +179,18 @@ def _run(*args, partial=False):
     return proc.returncode
 
 
-def _snapshot(previous, folder):
+def _snapshot(previous, folder, in_place):
     # Never follow a link out of a project when copying its undo history.
+    if not (previous / "spec.json").is_file():
+        raise ValueError("Edit source must contain spec.json.")
     if any(p.is_symlink() or getattr(os.path, "isjunction", lambda _: False)(p)
            for p in previous.rglob("*")):
         raise ValueError("Project contains links. Copy regular files before editing.")
     history = folder / "history"
-    if (previous / "history").exists():
-        shutil.copytree(previous / "history", history)
-    number = max((int(p.name[4:]) for p in history.glob("rev-*") if p.name[4:].isdigit()), default=0) + 1
+    old = previous / "history"
+    if not in_place and old.exists():
+        shutil.copytree(old, history)
+    number = max((int(p.name[4:]) for p in old.glob("rev-*") if p.name[4:].isdigit()), default=0) + 1
     snapshot = history / f"rev-{number:03d}"
     shutil.copytree(previous, snapshot, ignore=lambda path, _: ["history"] if Path(path) == previous else [])
     return snapshot
@@ -234,7 +242,7 @@ def _drc(folder, board, cli):
                 kicad_version=drc["kicad_version"], zones_refilled=True)
 
 
-def _build(text, folder, previous, router, cli, run_drc, run_spice, progress, report):
+def _build(text, folder, previous, in_place, router, cli, run_drc, run_spice, progress, report):
     def stage(name, pct, message, *paths):
         row = dict(stage=name, status="ok", metrics={}, artifacts=list(paths))
         report["stages"].append(row)
@@ -246,7 +254,7 @@ def _build(text, folder, previous, router, cli, run_drc, run_spice, progress, re
     history = stage("history", 0, "Prepare revision")
     prior = None
     if previous:
-        snapshot = _snapshot(previous, folder)
+        snapshot = _snapshot(previous, folder, in_place)
         history["artifacts"].append(snapshot.relative_to(folder).as_posix())
         prior = _read(snapshot / "spec.json")
     else:
@@ -309,11 +317,13 @@ def _build(text, folder, previous, router, cli, run_drc, run_spice, progress, re
     report["erc"] = checks.get("erc")
     if unverified:
         warnings.append("Unverified parts: " + ", ".join(unverified))
-    if (unverified or checks.get("passed") is False or checks.get("verified") is False
-            or checks.get("status") in ("error", "failed", "needs_review")
-            or any(isinstance(check, dict) and (check.get("errors") or check.get("passed") is False
-                                               or check.get("status") in ("failed", "error"))
-                   for check in (report["spice"], report["erc"]))):
+    failed_checks = any(isinstance(check, dict) and (
+        check.get("errors") or check.get("passed") is False or check.get("verified") is False
+        or check.get("status") in ("failed", "error", "needs_review")
+    ) for check in (checks, report["spice"], report["erc"]))
+    if failed_checks:
+        warnings.append("Schematic verification needs review. See schematic_report.json.")
+    if unverified or failed_checks:
         row["status"] = "needs_review"
         review = True
 
@@ -352,6 +362,8 @@ def _build(text, folder, previous, router, cli, run_drc, run_spice, progress, re
         if not summary["kicad_version"].startswith("10."):
             warnings.append("Verification requires KiCad 10.")
             review = True
+            if complete:
+                row["status"] = "needs_review"
         _run(cli, "pcb", "export", "svg", "--mode-single", "--page-size-mode", "2",
              "--exclude-drawing-sheet", "--layers", "B.Cu,F.Cu,F.Silkscreen,Edge.Cuts",
              "--output", folder / "preview.svg", board)
@@ -368,7 +380,8 @@ def run_prompt_to_pcb(prompt, out_dir, *, edit_from=None, router_bin=None, kicad
     """Run in a fresh directory. An unsuccessful in-place edit leaves the last project intact."""
     dest = Path(out_dir).resolve()
     previous = Path(edit_from).resolve() if edit_from else None
-    if previous != dest and dest.exists() and any(dest.iterdir()):
+    in_place = previous == dest
+    if not in_place and dest.exists() and any(dest.iterdir()):
         raise ValueError("Choose an empty output directory or edit the existing project.")
     if previous and previous in dest.parents:
         raise ValueError("An edit destination cannot be inside the source project.")
@@ -378,25 +391,32 @@ def run_prompt_to_pcb(prompt, out_dir, *, edit_from=None, router_bin=None, kicad
     with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".prompt-") as tmp:
         folder = Path(tmp)
         try:
-            _build(prompt.strip(), folder, previous, router_bin or os.getenv("KR_ROUTER") or "hyperroute",
+            _build(prompt.strip(), folder, previous, in_place, router_bin or os.getenv("KR_ROUTER") or "hyperroute",
                    kicad_cli or shutil.which("kicad-cli"), run_drc, run_spice, progress_cb, report)
         except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             report["stages"][-1]["status"] = "incomplete"
             report["warnings"].append(str(exc))
+        failed_edit = in_place and report["status"] in ("refused", "incomplete")
         for row in report["stages"]:
-            row["artifacts"] = [p for p in row["artifacts"] if (folder / p).exists()]
-        files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix != ".kicad_prl")
+            row["artifacts"] = [p for p in row["artifacts"] if not failed_edit and (folder / p).exists()]
+        files = sorted(p for p in folder.iterdir() if not failed_edit and p.is_file() and p.suffix != ".kicad_prl")
         report["sha256"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                             for p in files if p.suffix.startswith(".kicad_")}
         report["artifacts"] = [p.name for p in files]
         output = folder / "pipeline_report.json"
         _json(output, report)
         dest.mkdir(exist_ok=True)
-        if dest == previous and report["status"] in ("refused", "incomplete"):
+        if failed_edit:
             output.replace(dest / "last_attempt.json")
         else:
             if (folder / "history").exists():
                 shutil.copytree(folder / "history", dest / "history", dirs_exist_ok=True)
+            if in_place:
+                # Keep superseded proof only with the revision it actually checked.
+                snapshot, = (folder / "history").iterdir()
+                for proof in ("drc.json", "erc.json"):
+                    if not (folder / proof).exists() and (dest / proof).is_file():
+                        (dest / proof).replace(dest / "history" / snapshot.name / proof)
             for path in files + [output]:
                 path.replace(dest / path.name)
     if progress_cb:
