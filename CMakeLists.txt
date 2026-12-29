@@ -105,6 +105,7 @@ add_library(kr_core STATIC
   src/harness_cut_list.cpp
   src/harness_3d_router.cpp
   src/cable_shield_audit.cpp
+  src/harness_nailboard.cpp
   src/multiboard.cpp
   src/package_codesign.cpp
   src/multiboard_eco_prop.cpp
@@ -1273,6 +1274,11 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_reliability_preflight_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_physics_revision_diff.cpp)
+  target_sources(kr_tests PRIVATE tests/test_harness_nailboard.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_harness_nailboard.cpp TARGET_DIRECTORY kr_tests
+                 APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

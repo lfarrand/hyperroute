@@ -5097,6 +5097,20 @@ Only the selected body face supplies height data. The tool writes local reports 
   Missing evidence yields `UNASSESSED`. Known violations take precedence and retain the incomplete findings.
   `tests/test_cable_shield_audit.cpp` checks the physical fixtures and both formats.
 
+- **Full-scale harness drawing (item 690).** `include/kr/harness_nailboard.hpp` and
+  `src/harness_nailboard.cpp` take a dimensioned tree of 3D polylines. Each wire ID identifies
+  one cut. List it on every bundle between its two ends. Give the two sides of a splice separate
+  wire IDs. A marked cut opens a loop at a duplicate fixture without changing the wire lengths.
+  The bundle diameter is 1.15 times the root sum of squared wire diameters plus twice the cover wall.
+  `HarnessNailboardGenerator::generate` tries eight directions per branch and optional semicircular
+  returns. The bounded search checks bundle and circular holder clearances, allowing incident legs
+  to meet at their common fixture. It throws if it cannot fit the job at 1:1. This does not rule
+  out a different layout. Connector angles run clockwise from the right on the front of the sheet.
+  SVG and JSON use millimetres from the top left. DXF measures Y from the bottom. The CIRCLES layer
+  gives peg centres. The circle size marks a centre, not a drill diameter. LINES includes true arcs.
+  Optional SVG tiles share registration crosses. Print at 100% and check the 100 mm bar before use.
+  `tests/test_harness_nailboard.cpp` checks lengths, cuts, fixtures, scale and refusal cases.
+
 ## DSN interpretation (observed from KiCad 10 exports)
 
 The KiCad export bridge uses standard DSN parser constants named `HR_PAD_V1_<pad UUID>` for
