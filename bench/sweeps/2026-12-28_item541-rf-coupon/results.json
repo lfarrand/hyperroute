@@ -1,0 +1,369 @@
+{
+  "item": 541,
+  "base": "0f631677adbfebdc20fe8ff72b2fc108ed96bef1",
+  "hardware": {
+    "state": "unverified",
+    "captures": 0,
+    "reason": "No matched local SOL repeats supplied."
+  },
+  "run_order": [
+    "coarse",
+    "medium",
+    "fine",
+    "larger_box",
+    "offset_xy",
+    "longer_decay"
+  ],
+  "pitch_um": [
+    2000,
+    1500,
+    1000,
+    1000,
+    1000,
+    1000
+  ],
+  "air_um": [
+    4500,
+    4500,
+    4500,
+    6000,
+    4500,
+    4500
+  ],
+  "offset_cells": [
+    0,
+    0,
+    0,
+    0,
+    0.5,
+    0
+  ],
+  "duration_ns": [
+    6,
+    6,
+    6,
+    6,
+    6,
+    9
+  ],
+  "sweep_hz": {
+    "start": 6000000000,
+    "end": 26000000000,
+    "step": 50000000
+  },
+  "delay_control": {
+    "source": "analytical",
+    "lengths_m": [
+      0.1,
+      2.1
+    ],
+    "max_delay_s": 1.2e-8,
+    "frequency_step_hz": 5000000,
+    "resonance_shift_hz": null,
+    "max_complex_s11": null
+  },
+  "controls": {
+    "shifted_plane_um": 25,
+    "shifted_plane": "unverified",
+    "calibration_mismatch": "unverified",
+    "cable_delta_s11": 0.012,
+    "repeat_limit_s11": 0.01,
+    "cable_verdict": "rejected",
+    "coarse_sweep_step_hz": 50000000,
+    "coarse_sweep_claim": false,
+    "overlap_ranking": null
+  },
+  "linux_gcc_15": {
+    "independent_processes": 2,
+    "identical": true,
+    "record_sha256": "d421138e84d24d0c1900c325653b4699c8e11e3baa3a1b64be23caebfcd37a9d",
+    "result": {
+      "delay_s": 1.0000000000000002e-8,
+      "seconds_per_m": 5.000000000000001e-9,
+      "delay_limit_s": 1e-20,
+      "expected_delay_s": 1e-8,
+      "bench": "unverified",
+      "resonance_limit": 0.01,
+      "complex_s11_limit": 0.02,
+      "pairs": [
+        {
+          "lower_resonance": null,
+          "coupons": [
+            {
+              "id": "straight",
+              "bench": "unverified",
+              "dips_hz": [
+                19350000000,
+                14550000000,
+                8000000000,
+                8000000000,
+                8250000000,
+                8000000000
+              ],
+              "interval_hz": [
+                7975000000,
+                19375000000
+              ],
+              "spread_hz": 11350000000,
+              "spread_s11": 1.1729442043844827,
+              "shift_hz": -6550000000,
+              "shift_fraction": -0.45017182130584193,
+              "max_complex_s11": 0.4485397826067171,
+              "claim": false
+            },
+            {
+              "id": "corner",
+              "bench": "unverified",
+              "dips_hz": [
+                19950000000,
+                13750000000,
+                8850000000,
+                8900000000,
+                9300000000,
+                8850000000
+              ],
+              "interval_hz": [
+                8825000000,
+                19975000000
+              ],
+              "spread_hz": 11100000000,
+              "spread_s11": 1.1722324573973593,
+              "shift_hz": -4900000000,
+              "shift_fraction": -0.3563636363636364,
+              "max_complex_s11": 0.4197661582303262,
+              "claim": false
+            }
+          ],
+          "paired_shift_hz": [
+            600000000,
+            -800000000,
+            850000000,
+            900000000,
+            1050000000,
+            850000000
+          ],
+          "paired_max_complex_s11": [
+            0.3597438012850625,
+            0.5359931435241823,
+            0.42656077285401134,
+            0.43418295974393983,
+            0.44238433781998593,
+            0.42656077285401023
+          ]
+        },
+        {
+          "lower_resonance": null,
+          "coupons": [
+            {
+              "id": "patch",
+              "bench": "unverified",
+              "dips_hz": [
+                7100000000,
+                13300000000,
+                14250000000,
+                14250000000,
+                8550000000,
+                14250000000
+              ],
+              "interval_hz": [
+                7075000000,
+                14275000000
+              ],
+              "spread_hz": 7150000000,
+              "spread_s11": 1.1251204056657909,
+              "shift_hz": 950000000,
+              "shift_fraction": 0.07142857142857142,
+              "max_complex_s11": 0.6241199142159829,
+              "claim": false
+            },
+            {
+              "id": "slot",
+              "bench": "unverified",
+              "dips_hz": [
+                7350000000,
+                8400000000,
+                14300000000,
+                14300000000,
+                9050000000,
+                14300000000
+              ],
+              "interval_hz": [
+                7325000000,
+                14325000000
+              ],
+              "spread_hz": 6950000000,
+              "spread_s11": 1.1980292628392073,
+              "shift_hz": 5900000000,
+              "shift_fraction": 0.7023809523809523,
+              "max_complex_s11": 0.5724956823805857,
+              "claim": false
+            }
+          ],
+          "paired_shift_hz": [
+            250000000,
+            -4900000000,
+            50000000,
+            50000000,
+            500000000,
+            50000000
+          ],
+          "paired_max_complex_s11": [
+            0.23122144507823558,
+            0.2771265899948555,
+            0.28110404493449914,
+            0.22637769461199786,
+            0.3252906027653388,
+            0.28110404493186913
+          ]
+        }
+      ]
+    }
+  },
+  "windows_msvc": {
+    "independent_processes": 2,
+    "identical": true,
+    "record_sha256": "de207d6ceca63cc5795233e18b993bb4abc6c006fb5983cebeb6f8ae40aba512",
+    "result": {
+      "delay_s": 1.0000000000000002e-8,
+      "seconds_per_m": 5.000000000000001e-9,
+      "delay_limit_s": 1e-20,
+      "expected_delay_s": 1e-8,
+      "bench": "unverified",
+      "resonance_limit": 0.01,
+      "complex_s11_limit": 0.02,
+      "pairs": [
+        {
+          "lower_resonance": null,
+          "coupons": [
+            {
+              "id": "straight",
+              "bench": "unverified",
+              "dips_hz": [
+                19350000000,
+                14550000000,
+                8000000000,
+                8000000000,
+                8250000000,
+                8000000000
+              ],
+              "interval_hz": [
+                7975000000,
+                19375000000
+              ],
+              "spread_hz": 11350000000,
+              "spread_s11": 1.1729442043844864,
+              "shift_hz": -6550000000,
+              "shift_fraction": -0.45017182130584193,
+              "max_complex_s11": 0.44853978260671734,
+              "claim": false
+            },
+            {
+              "id": "corner",
+              "bench": "unverified",
+              "dips_hz": [
+                19950000000,
+                13750000000,
+                8850000000,
+                8900000000,
+                9300000000,
+                8850000000
+              ],
+              "interval_hz": [
+                8825000000,
+                19975000000
+              ],
+              "spread_hz": 11100000000,
+              "spread_s11": 1.1722324573973606,
+              "shift_hz": -4900000000,
+              "shift_fraction": -0.3563636363636364,
+              "max_complex_s11": 0.4197661582303258,
+              "claim": false
+            }
+          ],
+          "paired_shift_hz": [
+            600000000,
+            -800000000,
+            850000000,
+            900000000,
+            1050000000,
+            850000000
+          ],
+          "paired_max_complex_s11": [
+            0.35974380128506234,
+            0.5359931435241829,
+            0.4265607728540119,
+            0.4341829597439401,
+            0.4423843378199859,
+            0.42656077285401073
+          ]
+        },
+        {
+          "lower_resonance": null,
+          "coupons": [
+            {
+              "id": "patch",
+              "bench": "unverified",
+              "dips_hz": [
+                7100000000,
+                13300000000,
+                14250000000,
+                14250000000,
+                8550000000,
+                14250000000
+              ],
+              "interval_hz": [
+                7075000000,
+                14275000000
+              ],
+              "spread_hz": 7150000000,
+              "spread_s11": 1.1251204056657913,
+              "shift_hz": 950000000,
+              "shift_fraction": 0.07142857142857142,
+              "max_complex_s11": 0.6241199142159827,
+              "claim": false
+            },
+            {
+              "id": "slot",
+              "bench": "unverified",
+              "dips_hz": [
+                7350000000,
+                8400000000,
+                14300000000,
+                14300000000,
+                9050000000,
+                14300000000
+              ],
+              "interval_hz": [
+                7325000000,
+                14325000000
+              ],
+              "spread_hz": 6950000000,
+              "spread_s11": 1.1980292628392062,
+              "shift_hz": 5900000000,
+              "shift_fraction": 0.7023809523809523,
+              "max_complex_s11": 0.572495682380586,
+              "claim": false
+            }
+          ],
+          "paired_shift_hz": [
+            250000000,
+            -4900000000,
+            50000000,
+            50000000,
+            500000000,
+            50000000
+          ],
+          "paired_max_complex_s11": [
+            0.2312214450782371,
+            0.27712658999485695,
+            0.28110404493450186,
+            0.22637769461199878,
+            0.3252906027653388,
+            0.2811040449318719
+          ]
+        }
+      ]
+    }
+  },
+  "max_cross_build_difference_last_s11": 3.885780586188048e-16
+}

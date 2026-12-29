@@ -25,6 +25,7 @@ bool positive(double x) { return std::isfinite(x) && x > 0; }
 void check_grid(const RfSample& sample, const std::vector<std::array<RfSample, 2>>& prior) {
     const auto& axes = sample.axes;
     const auto& base = prior.empty() ? sample : prior.front()[0];
+    require(axes.launch == base.axes.launch, "Changed physical launch");
     require(axes.cpml == base.axes.cpml, "Changed absorber depth");
     const double growth = sample.recorded.grid.air_um - base.recorded.grid.air_um;
     const std::array current{&axes.x, &axes.y, &axes.z};
@@ -77,6 +78,7 @@ std::string upper(std::string s) {
 // Require an explicit option line. Do not guess units, reference impedance,
 // or missing S parameters. A two-port record can continue on another line.
 Trace decode(const VnaCapture& capture, const RfSetup& setup, const RfCoupon& coupon) {
+    require(capture.read_error.empty(), capture.read_error.c_str());
     const auto& m = capture.metadata;
     require(m.coupon == coupon, "Swapped or mismatched coupon");
     require(m.calibration_id == setup.calibration_id && m.open && m.shorted && m.load,
@@ -118,6 +120,8 @@ Trace decode(const VnaCapture& capture, const RfSetup& setup, const RfCoupon& co
                     "Malformed Touchstone record");
             row.push_back(value);
         }
+        require(row.size() == width || (width == 9 && row.size() % 2 == 1),
+                "Split Touchstone parameter");
         if (row.size() != width) continue;
         require(trace.size() < setup.hz.size() &&
                 std::abs(row[0] * scale - setup.hz[trace.size()]) <=
@@ -130,7 +134,10 @@ Trace decode(const VnaCapture& capture, const RfSetup& setup, const RfCoupon& co
                 z = std::polar(a, row[i + 1] * (std::numbers::pi / 180));
             }
             require(std::isfinite(std::abs(z)), "Non-finite S parameter");
-            if (i == 1) trace.push_back(z);
+            if (i == 1) {
+                require(std::abs(z) <= 1 + m.bound_s11, "Non-passive coupon reflection");
+                trace.push_back(z);
+            }
         }
         row.clear();
     }
@@ -199,6 +206,8 @@ HardwareUncertainty measure(std::vector<VnaCapture> captures, const Trace& fine,
             report.cable_moved |= capture.metadata.cable != report.captures.front().metadata.cable;
         }
         require(traces.size() >= 2, "Need at least two VNA captures");
+        std::vector<Dip> dips;
+        for (const auto& t : traces) dips.push_back(resonance(t, setup));
         for (std::size_t i = 0; i < traces.size(); ++i) {
             for (std::size_t j = 0; j < i; ++j)
                 report.repeat_spread = std::max(report.repeat_spread, distance(traces[i], traces[j]));
@@ -218,19 +227,22 @@ HardwareUncertainty measure(std::vector<VnaCapture> captures, const Trace& fine,
         }
         bool pass = true;
         for (std::size_t i = 0; i < traces.size(); ++i) {
-            const auto dip = resonance(traces[i], setup);
+            const auto dip = dips[i];
             const auto& m = report.captures[i].metadata;
             const double delta = distance(fine, traces[i]), shift = dip.hz - predicted.hz;
             report.error.push_back({delta, shift});
             const double tolerance = limits.resonance_fraction * predicted.hz;
             require(dip.half_bin + predicted.half_bin <= tolerance, "Insufficient frequency resolution");
-            pass &= delta + m.bound_s11 <= limits.complex_s11 &&
-                    std::abs(shift) + m.bound_hz <= tolerance;
+            const RfError upper{delta + m.bound_s11,
+                                std::abs(shift) + m.bound_hz + dip.half_bin + predicted.half_bin};
+            report.upper_bound.push_back(upper);
+            pass &= upper.max_complex_s11 <= limits.complex_s11 && upper.resonance_shift_hz <= tolerance;
         }
         report.state = pass ? VnaState::within_limits : VnaState::outside_limits;
     } catch (const std::invalid_argument& e) {
         report.reason = e.what();
         report.error.clear();
+        report.upper_bound.clear();
     }
     return report;
 }
@@ -247,6 +259,16 @@ RfSample RfSample::record(const RfRun& run, const FieldMeshRequest& input, const
     const auto& axis = x ? mesh.x : mesh.y;
     require(port.direction == s.direction && port.plane < axis.size() && axis[port.plane] == s.plane_um,
             "Shifted simulation reference plane");
+    require(port.signal.z < port.ground.z && port.ground.z < mesh.z.size() &&
+            port.signal.conductor != port.ground.conductor && !port.strips.empty() &&
+            result.blocked.empty(), "Invalid or blocked launch");
+    RfLaunch launch{port.signal.conductor, port.ground.conductor,
+                    mesh.z[port.signal.z], mesh.z[port.ground.z], {}};
+    const auto& transverse = x ? mesh.y : mesh.x;
+    for (auto node : port.strips) {
+        require(node < transverse.size(), "Invalid strip");
+        launch.strips_um.push_back(transverse[node]);
+    }
     require(port.load.ohms == s.load_ohms && port.load.henry == s.load_henry &&
             port.load.farad == s.load_farad && port.pulse_sigma_hz == s.pulse_sigma_hz && port.z0 == s.z0 &&
             port.band.low_hz == s.low_hz && port.band.high_hz == s.high_hz &&
@@ -254,16 +276,16 @@ RfSample RfSample::record(const RfRun& run, const FieldMeshRequest& input, const
     require(positive(result.dt) && (!request.dt || request.dt == result.dt) &&
             request.steps <= request.step_limit && request.steps == std::ceil(g.duration_s / result.dt),
             "Changed decay duration");
-    return {run, {mesh.x, mesh.y, mesh.z, request.cpml, request.magnetic_symmetry, result.dt},
+    return {run, {mesh.x, mesh.y, mesh.z, request.cpml, request.magnetic_symmetry, result.dt, std::move(launch)},
             std::move(result)};
 }
 
 VnaCapture VnaCapture::read(const std::filesystem::path& path, const VnaMetadata& metadata) {
     std::ifstream input(path, std::ios::binary);
-    if (!input) throw std::runtime_error("Cannot open VNA capture");
+    if (!input) return {path, metadata, {}, "Cannot open VNA capture"};
     std::ostringstream bytes;
     bytes << input.rdbuf();
-    if (input.bad() || bytes.bad()) throw std::runtime_error("Cannot read VNA capture");
+    if (input.bad() || !bytes) return {path, metadata, bytes.str(), "Cannot read VNA capture"};
     return {path, metadata, bytes.str()};
 }
 
