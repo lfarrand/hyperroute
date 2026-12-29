@@ -161,9 +161,13 @@ struct Simulation {
 };
 Simulation simulate(const Scenario& scenario, const Plant& plant, const Emulator& emulator);
 // Trusted local adapter only, never a path from imported data. Windows starts
-// a capability-free AppContainer. Unsupported hosts return an empty callback.
+// a capability-free AppContainer. POSIX runs an absolute executable in its own
+// process group with a minimal environment and the caller's privileges. Each
+// POSIX exchange and shutdown has a two-second I/O deadline. After stdin EOF
+// the adapter must exit successfully without writing additional output.
 // One line per step, decimal: index time_us gpio adc pwm dac. Reply appends
 // latch (0/1) and peripheral ("-" if fully modeled). Flush after every line.
+// The reply, including its newline, must fit in 256 bytes.
 // Cancellation interrupts blocked pipe I/O and yields Unavailable. A new
 // adapter is needed for each scenario. No real-time deadline scores a trip.
 Emulator isolated_emulator(const std::filesystem::path& adapter, std::stop_token cancel = {});

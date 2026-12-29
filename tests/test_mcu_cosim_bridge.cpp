@@ -8,6 +8,14 @@
 #include <catch2/catch_test_macros.hpp>
 #include <limits>
 
+#ifndef _WIN32
+#include <cerrno>
+#include <cstdlib>
+#include <fstream>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 namespace {
 using namespace kr::mcu_cosim;
 const Identity id{"build-7", "R2", "MCU-48", "motor"};
@@ -111,6 +119,13 @@ TEST_CASE("ELF load and runtime storage share no double charge", "[mcu_cosim]") 
 
 TEST_CASE("ELF rejects malformed fields, truncation and stale manifests", "[mcu_cosim]") {
     auto image = firmware_image();
+    auto invalid = manifest(image);
+    invalid.regions[0].window_bytes = 0;
+    CHECK(verify_elf(invalid, image).reason == "invalid memory window");
+    invalid.regions.clear();
+    CHECK(verify_elf(invalid, image).status == Status::Unassessed);
+    invalid.identity.build_id.clear();
+    CHECK(verify_memory(invalid).status == Status::Fail);
     auto stale = manifest(image);
     image[642] = 7;
     CHECK(verify_elf(stale, image).reason == "firmware digest mismatch");
@@ -290,6 +305,8 @@ TEST_CASE("Ambiguous wiring and incomplete safety evidence cannot pass", "[mcu_c
     CHECK(verify_pins(b, assignments(), t).reason == "empty or duplicate mode expectation");
     b.pins.push_back(b.pins.front());
     CHECK(verify_pins(b, assignments(), t).reason == "ambiguous fitted interface");
+    t.samples.resize(max_samples + 1);
+    CHECK(verify_pins(b, assignments(), t).reason == "trace exceeds sample bound");
 }
 
 Plant stimulus() {
@@ -348,6 +365,110 @@ TEST_CASE("Missing adapters and unsupported peripherals cannot pass", "[mcu_cosi
     CHECK(simulate(scenario, stimulus(), thermal(1)).status == Status::Unassessed);
 }
 
+#ifndef _WIN32
+class LocalAdapter {
+    std::filesystem::path directory;
+
+public:
+    std::filesystem::path path;
+
+    explicit LocalAdapter(std::string_view body) {
+        auto name = (std::filesystem::temp_directory_path() / "kr-mcu-XXXXXX").string();
+        REQUIRE(mkdtemp(name.data()) != nullptr);
+        directory = name;
+        path = directory / "test adapter";
+        std::ofstream file(path);
+        file << "#!/bin/sh\n" << body << '\n';
+        file.close();
+        REQUIRE(file.good());
+        std::filesystem::permissions(path, std::filesystem::perms::owner_all);
+    }
+
+    ~LocalAdapter() {
+        std::error_code error;
+        std::filesystem::remove(path, error);
+        std::filesystem::remove(directory, error);
+    }
+};
+
+TEST_CASE("POSIX adapter closes the loop and exits on EOF", "[mcu_cosim]") {
+    LocalAdapter script(R"(
+        [ "$LC_ALL" = C ] && [ "$PATH" = /usr/bin:/bin ] || exit 11
+        [ -z "$HOME$http_proxy$HTTPS_PROXY$LD_PRELOAD$DYLD_INSERT_LIBRARIES" ] || exit 12
+        energy=0
+        while read -r index time gpio adc pwm dac; do
+            energy=$((energy + adc * adc * 10))
+            latch=0
+            if [ "$energy" -ge 270 ]; then latch=1; fi
+            printf '%s %s %s %s 1 %s %s -\n' "$index" "$time" "$gpio" "$adc" "$dac" "$latch"
+        done
+    )");
+    const auto adapter = isolated_emulator(script.path);
+    REQUIRE(adapter);
+    auto result = simulate({id, 10, 6, 20, {}}, stimulus(), adapter);
+    REQUIRE(result.status == Status::Pass);
+    CHECK(result.steps_run == 6);
+    CHECK(result.trip_time_us == 20);
+    CHECK_FALSE(adapter(Step{}));
+    CHECK_FALSE(isolated_emulator(script.path.filename()));
+    CHECK_FALSE(isolated_emulator(script.path.string() + std::string(1, '\0') + "suffix"));
+    std::filesystem::permissions(script.path, std::filesystem::perms::owner_read);
+    CHECK_FALSE(isolated_emulator(script.path));
+}
+
+TEST_CASE("POSIX adapter rejects broken frames and failed exits", "[mcu_cosim]") {
+    const Scenario scenario{id, 10, 1, 0, {}};
+    for (const auto* body : {
+             "exit 3",
+             "read -r request; printf 'truncated'",
+             "read -r request; echo malformed",
+             "read -r request; printf '0 0 0 0 0 0 1 -\\000\\n'",
+             "read -r request; echo '0 0 0 0 0 0 1 -'; exec /bin/sleep 30 >&- 2>&-",
+             "read -r request; echo '0 0 0 0 0 0 2 -'",
+             "read -r request; echo '0 0 0 0 0 0 1-'",
+             "read -r request; echo '0 0 0 0 0 0 1 - extra'",
+             "read -r request; printf '%0256d\\n' 0",
+             "read -r request; echo '0 0 0 0 0 0 1 -'; exit 9",
+             "read -r request; echo '0 0 0 0 0 0 1 -'; read -r eof; echo junk"}) {
+        CAPTURE(body);
+        LocalAdapter script(body);
+        const auto adapter = isolated_emulator(script.path);
+        REQUIRE(adapter);
+        CHECK(simulate(scenario, stimulus(), adapter).status == Status::Unavailable);
+        CHECK_FALSE(adapter(Step{}));
+    }
+    LocalAdapter partial("read -r request; echo '0 0 0 0 0 0 0 ADC'");
+    CHECK(simulate(scenario, stimulus(), isolated_emulator(partial.path)).status == Status::Unassessed);
+}
+
+TEST_CASE("POSIX adapter bounds stalled exchanges and reaps the child", "[mcu_cosim]") {
+    // Report the PID, then wait for more input without completing the next frame.
+    LocalAdapter script(R"(
+        read -r request
+        echo "0 0 $$ 0 0 0 1 -"
+        read -r request
+        printf '1 10'
+        read -r next
+    )");
+    for (bool interrupt : {false, true}) {
+        std::stop_source cancel;
+        const auto adapter = isolated_emulator(script.path, cancel.get_token());
+        REQUIRE(adapter);
+        const auto reply = adapter(Step{});
+        REQUIRE(reply);
+        const auto child = static_cast<pid_t>(reply->output.registers.gpio);
+        REQUIRE(child > 0);
+        CHECK(getpgid(child) == child);
+        if (interrupt) cancel.request_stop();
+        CHECK_FALSE(adapter({1, 10, {}}));
+        const auto waited = waitpid(child, nullptr, WNOHANG);
+        const auto wait_error = errno;
+        CHECK(waited == -1);
+        CHECK(wait_error == ECHILD);
+    }
+}
+#endif
+
 TEST_CASE("Scorecard v1 preserves gated evidence and escapes arbitrary labels", "[mcu_cosim]") {
     const auto image = firmware_image();
     Scorecard card{verify_elf(manifest(image), image), verify_pins(board(), assignments(), recording()),
@@ -369,6 +490,7 @@ TEST_CASE("Scorecard v1 preserves gated evidence and escapes arbitrary labels", 
     CHECK(page.find("build-7") != page.npos);
     card.simulation.status = Status::Unavailable;
     CHECK(card.overall() == Status::Unavailable);
+    CHECK(to_json(card).find("\"overall\":\"Unavailable\"") != json.npos);
     card.simulation.status = Status::Unassessed;
     CHECK(card.overall() == Status::Unassessed);
     card.simulation.identity.variant_id = "other";
