@@ -157,6 +157,7 @@ add_executable(kr_tests
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
+  test_table_bounds.cpp
   test_estimate.cpp
   test_profile.cpp
   test_incremental.cpp

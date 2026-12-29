@@ -2946,8 +2946,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     // builds steep negotiation walls; enabling the same admissible heuristic lazily on
     // runaway penalized negotiation searches avoids multi-million-expansion floods while
     // leaving non-boxed boards and ordinary negotiation searches untouched.
+    const auto distance = distance_bound_active_ ? static_distances(cx, net) : std::vector<double>{};
     const bool neg_boxed_heur = !post_neg && pres > 0.0f && !boxed_via_cells_.empty();
-    const bool base_use_heur = !partial_vias_active_ && !policy_.active && !cx.no_heur && (post_neg || neg_boxed_heur) &&
+    const bool base_use_heur = distance.empty() && !partial_vias_active_ && !policy_.active && !cx.no_heur &&
+                               (post_neg || neg_boxed_heur) &&
                                (Contract || via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
                                opt_.bend_cost >= 0.0 && opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
     const bool use_heur = base_use_heur && !(Contract && opt_.contract_no_bound);
@@ -2967,6 +2969,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     bool lazy_trigger = use_heur && use_coarse && active_trigger > 0;
     bool stage2_pending = use_heur && !via_weighted && s2_trig > 0;
     auto h = [&]([[maybe_unused]] int node_idx, int l, int x, int y) -> float {
+        if (!distance.empty()) return static_cast<float>(distance[node_idx]);
         float best = octile_h(l, x, y);
         if (heur_b4_active) {
             const float h1 = cx.heur.lookup(l, x, y);
@@ -3155,8 +3158,23 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     const Ctx::OccMemo* const occ_flat[2] = {
         Paged ? nullptr : cx.occ_memo[0].flat_data(),
         Paged ? nullptr : cx.occ_memo[1].flat_data()};
-    auto occ_kept = [&]([[maybe_unused]] int node_idx, int l, int x, int y, int which, bool narrow) -> int {
+    const auto* wave = wave_class_of_.empty() || cx.ov || um != margin_map() ? nullptr : wave_class_of_[net].data();
+    auto occ_kept = [&](int node_idx, int l, int x, int y, int which, bool narrow) -> int {
         ++cx.occ_lookups;
+        if (wave && wave[which]) {
+            ++cx.bounds.wave_lookups;
+            const int value = wave[which]->occupancy[node_idx];
+            // Removing own copper can only lower occupancy. Only positive
+            // answers on a stamped net need the ordinary corrected disk walk.
+            if (!value || !cx.own_stamp_on) {
+                if (self_check) {
+                    ++cx.self_class_compared;
+                    cx.self_class_bad += value != track_occupancy(net, l, x, y, narrow, false, &cx);
+                }
+                return value;
+            }
+            ++cx.bounds.own_corrections;
+        }
         if constexpr (Paged) {
             const Ctx::OccMemo* m = cx.occ_memo[which].try_get(l, x, y);
             if (m && m->gen == occ_gen && !self_check) return m->val;
@@ -3170,6 +3188,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         p.disk_class >= 0 ? disk_classes_[static_cast<std::size_t>(p.disk_class)].val.data() : nullptr,
         p.neck_disk_class >= 0 ? disk_classes_[static_cast<std::size_t>(p.neck_disk_class)].val.data() : nullptr};
     auto disk_kept = [&](int l, int x, int y, int node, bool narrow) -> bool {
+        if (wave && wave[narrow]) {
+            const int32_t r = wave[narrow]->blocker[node];
+            return r == kFree || r == net;
+        }
         const std::atomic<int32_t>* const tab = disk_tab[narrow ? 1 : 0];
         if (tab && !self_check) {
             const int32_t r = tab[node].load(std::memory_order_relaxed);
@@ -3460,7 +3482,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             lazy_trigger = false;
             if (!trigger_rekey(false)) return false;
         }
-        if (!Contract && opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ && !fringe &&
+        if (!Contract && distance.empty() && opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ && !fringe &&
             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
             cx.exp_limit == 0 && single && !p.has_neck && !via_weighted && hist_nonneg &&
             opt_.astar_weight <= 1.0 + 1e-9 &&
@@ -3564,6 +3586,23 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                 for (int c = goal; c >= 0; c = nodes_flat[c].parent) path.push_back(c);
             }
             std::reverse(path.begin(), path.end());
+            // Every suffix is a witness. Compare the static label with even
+            // the unpenalised cost of the actual moves, in reverse sum order.
+            if (!distance.empty()) {
+                double suffix = 0;
+                for (std::size_t i = path.size(); i-- > 0;) {
+                    const int u = path[i];
+                    if (distance[u] > suffix) throw std::logic_error("static distance exceeds routed cost");
+                    if (!i) break;
+                    const auto dir = rec_of(u).dir;
+                    if (dir != kDirVia) suffix += dir_step_[node_l(u)][dir];
+                    else if (!partial_vias_active_) suffix += vc_f;
+                    else {
+                        const int tr = cx.via_meta.get_idx(u).trans_p1 - 1;
+                        suffix += vc_f * p.partial_transitions[tr].cost_mult;
+                    }
+                }
+            }
             if constexpr (Contract)
                 cx.expansions += detail::path_charge(static_cast<long long>(path.size()), window_cells) - fail_charge;
             if (partial_vias_active_) {

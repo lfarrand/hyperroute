@@ -671,6 +671,8 @@ Options:
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
+  --wave-occupancy-bound precompute frozen class tables during negotiation (CPU diagnostic)
+  --static-distance-bound solve static distances before negotiation A* (can change routes)
   --count-target-failures on each failed search, flood from the target inside the same window to
                          count how many failures end within 1k, 10k and 100k cells (-v and
                          --report, under work.target_failures); routes nothing differently
@@ -2514,6 +2516,16 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
             o << (t ? ", " : "") << p.worker_busy_seconds[t];
         o << "]";
+        const auto& b = p.bounds;
+        if (b.wave_build_seconds || b.wave_tables || b.distance_tables) {
+            o << ", \"table_bounds\": {\"wave_peak_bytes\": " << b.wave_peak_bytes
+              << ", \"wave_tables\": " << b.wave_tables << ", \"wave_lookups\": " << b.wave_lookups
+              << ", \"own_corrections\": " << b.own_corrections << ", \"wave_build_seconds\": " << b.wave_build_seconds
+              << ", \"seconds_excluding_wave_build\": " << p.seconds - b.wave_build_seconds
+              << ", \"distance_tables\": " << b.distance_tables << ", \"distance_bytes\": " << b.distance_bytes
+              << ", \"distance_table_bytes\": " << (b.distance_tables ? b.distance_bytes / b.distance_tables : 0)
+              << ", \"distance_worker_seconds\": " << b.distance_worker_seconds << "}";
+        }
         // Plan item 13: units of the second chance and of repair tried ahead (PhaseProfile).
         o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
           << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
@@ -5659,6 +5671,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             opt.count_cost_first = true;
             continue;
         }
+        if (a == "--wave-occupancy-bound") {
+            opt.wave_occupancy_bound = true;
+            continue;
+        }
+        if (a == "--static-distance-bound") {
+            opt.static_distance_bound = true;
+            continue;
+        }
         if (a == "--count-target-failures") {
             opt.count_target_failures = true;
             continue;
@@ -6812,6 +6832,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     };
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
+        return kExitUsage;
+    }
+    if (opt.static_distance_bound && opt.search_contract != SearchContract::Off) {
+        err << "error: --static-distance-bound requires the ordinary floating-point search\n";
         return kExitUsage;
     }
     if (wave_index_set && record_wave_file.empty()) {

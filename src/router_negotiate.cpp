@@ -1996,6 +1996,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
     std::vector<int> net_of(entry.size(), 0);
     for (std::size_t i = 0; i < entry.size(); ++i) net_of[i] = batches[entry[i][0]].nets[entry[i][1]];
     if (ai_trace_) trace_dispatch(net_of, {}, false);
+    if (opt_.wave_occupancy_bound) build_wave_classes(net_of);
     batch_seeds_.clear();  // no clean seeds in a free pass (route_batch_net)
     auto* const wave = opt_.profile_nets ? phase_open_.waves.emplace_back(entry.size()).data() : nullptr;
     auto one = [&](Ctx& cx, std::size_t i) {
@@ -2129,6 +2130,7 @@ void GridRouter::route_pass_at_once(const std::vector<int>& todo) {
                     c0.corr_attempt_phase = 1;
                     c0.corr_seq = 0;
                 }
+                if (opt_.wave_occupancy_bound) build_wave_classes({b.nets[k]});
                 route_net(c0, b.nets[k]);
                 if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
@@ -2426,6 +2428,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     }
                 }
                 if (ai_trace_) trace_dispatch(W, seeds, true);
+                if (opt_.wave_occupancy_bound) build_wave_classes(W);
                 if (test_wave_hook_) test_wave_hook_("negotiate", W);
                 // Plan item 209: the wave to record, its frozen state taken before the pool starts.
                 WaveCapture* const cap = opt_.wave_capture;
@@ -2551,6 +2554,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
             for (int n : batch) old_boxes.push_back(states_[n].conns.empty() ? std::array<int, 4>{0, 0, -1, -1} : box_of(n));
         for (int n : batch) stamp_net(n, -1);
         const long long e0 = batch.size() > 1 ? work_now().expansions : 0;
+        if (opt_.wave_occupancy_bound) build_wave_classes(batch);
         std::vector<char> deferred = run_batch(batch, !snapshot, &pb.orders);
         commit_search_tables();
         ++phase_open_.batches;
@@ -2574,6 +2578,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     c0.corr_attempt_phase = 1;
                     c0.corr_seq = 0;
                 }
+                if (opt_.wave_occupancy_bound) build_wave_classes({batch[k]});
                 route_batch_net(c0, batch, k);
                 if (pass_corr_prof_) c0.corr_pass_order = -1;
                 solo_expansions[k] = c0.expansions + c0.coarse_expansions - s0;
@@ -3414,7 +3419,9 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         const bool tail = cv.tail_partial > 0 && iter > 0 && todo.size() <= static_cast<std::size_t>(cv.tail_partial);
         pass_corr_prof_ = opt_.profile_corridors;
         if (pass_corr_prof_) pass_corr_recs_.clear();
+        distance_bound_active_ = opt_.static_distance_bound && !contract_on();
         route_pass(todo, (opt_.partial_negotiation || tail) && iter > 0);
+        if (opt_.wave_occupancy_bound || distance_bound_active_) finish_bounds();
         const bool pass_interrupted = out_of_time() || live_stop_requested();
         if (pass_corr_prof_) {
             finish_corridor_pass();

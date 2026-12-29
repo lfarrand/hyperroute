@@ -227,6 +227,7 @@ add_library(kr_core STATIC
   src/ccd_domains.cpp
   src/exact_copper_simd.cpp
   src/router_search.cpp
+  src/router_bounds.cpp
   src/router_surface.cpp
   src/router_negotiate.cpp
   src/router_endgame.cpp

@@ -971,6 +971,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("count_cost_first", "--count-cost-first", "Count Cost-First Legality Skips", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
             .adv()
             .desc("Measure A* legality tests skippable by a prior cost check (no route change)."));
+    add(SpecBuilder("wave_occupancy_bound", "--wave-occupancy-bound", "Wave Occupancy Bound", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Precompute frozen class tables and report build time and bytes."));
+    add(SpecBuilder("static_distance_bound", "--static-distance-bound", "Static Distance Bound", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Use exact static distances in negotiation A*. Can change routes and requires ordinary search."));
     add(SpecBuilder("count_target_failures", "--count-target-failures", "Count Failed Target Floods", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
             .adv()
             .desc("Flood from failed targets inside their search windows to bucket blocked searches."));

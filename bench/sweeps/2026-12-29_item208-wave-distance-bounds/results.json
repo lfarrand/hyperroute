@@ -1,0 +1,423 @@
+{
+  "base": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+  "date": "2026-12-29",
+  "scope": "CPU expansion and payload screen",
+  "kicad": "10.0.9",
+  "threads": 4,
+  "options_by_arm": {
+    "baseline": [],
+    "wave": [
+      "--wave-occupancy-bound"
+    ],
+    "distance": [
+      "--static-distance-bound"
+    ]
+  },
+  "wave_speed_gate": "Pending exclusive M2 protocol on StudyPC",
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "input": "ecc83-pp.dsn",
+      "kind": "demo",
+      "dsn_sha256": "93840856f514af57c4c5d51a999b71f1c4ab08ab2554fe30a500f3c90fe38a36",
+      "options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "grid": [
+        251,
+        224,
+        2
+      ],
+      "connections": 20,
+      "baseline": {
+        "negotiation_expansions": 51955,
+        "fine_astar_expansions": 51955,
+        "total_expansions": 51955,
+        "connections_routed": 20,
+        "verifier_drops": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "new_drc": 0,
+        "unconnected": 0
+      },
+      "wave": {
+        "negotiation_expansions": 51955,
+        "fine_astar_expansions": 51955,
+        "total_expansions": 51955,
+        "connections_routed": 20,
+        "verifier_drops": 0,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "new_drc": 0,
+        "unconnected": 0,
+        "peak_table_bytes": 0,
+        "table_lookups": 0,
+        "own_correction_lookups": 0
+      },
+      "distance": {
+        "negotiation_expansions": 10798,
+        "fine_astar_expansions": 10798,
+        "total_expansions": 10798,
+        "connections_routed": 20,
+        "verifier_drops": 0,
+        "ses_sha256": "dbd7e64396167e3aebe897dc20bbdd8add175774c6ea3d51873c8f3285b00d97",
+        "new_drc": 0,
+        "unconnected": 0,
+        "bytes_per_table": 899584,
+        "tables_built": 35,
+        "cumulative_payload_bytes": 31485440,
+        "negotiation_ratio": 0.207834,
+        "at_most_half": true
+      }
+    },
+    {
+      "board": "complex_hierarchy",
+      "input": "complex_hierarchy.dsn",
+      "kind": "demo",
+      "dsn_sha256": "25c73cec6b71a6ae06b4bda056e2e6498bbce61abacd1bd400546ba8f14efd72",
+      "options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "grid": [
+        640,
+        510,
+        2
+      ],
+      "connections": 112,
+      "baseline": {
+        "negotiation_expansions": 821867,
+        "fine_astar_expansions": 787848,
+        "total_expansions": 1029658,
+        "connections_routed": 112,
+        "verifier_drops": 0,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+        "new_drc": 0,
+        "unconnected": 0
+      },
+      "wave": {
+        "negotiation_expansions": 821867,
+        "fine_astar_expansions": 787848,
+        "total_expansions": 1029658,
+        "connections_routed": 112,
+        "verifier_drops": 0,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+        "new_drc": 0,
+        "unconnected": 0,
+        "peak_table_bytes": 3916800,
+        "table_lookups": 1033305,
+        "own_correction_lookups": 125341
+      },
+      "distance": {
+        "negotiation_expansions": 480860,
+        "fine_astar_expansions": 441049,
+        "total_expansions": 663951,
+        "connections_routed": 112,
+        "verifier_drops": 0,
+        "ses_sha256": "c3f90ef0258bfa7f4d4caaff0fd307a5c2d6dd0a0d8074dc5850cc7ebf012256",
+        "new_drc": 0,
+        "unconnected": 0,
+        "bytes_per_table": 5222400,
+        "tables_built": 377,
+        "cumulative_payload_bytes": 1968844800,
+        "negotiation_ratio": 0.585083,
+        "at_most_half": false
+      }
+    },
+    {
+      "board": "pic_programmer",
+      "input": "pic_programmer.dsn",
+      "kind": "demo",
+      "dsn_sha256": "cbb7719512937705465af455e558fd4d53b4f0c866bab344444de6c5ba137f5c",
+      "options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "grid": [
+        1013,
+        629,
+        2
+      ],
+      "connections": 125,
+      "baseline": {
+        "negotiation_expansions": 2775958,
+        "fine_astar_expansions": 2640254,
+        "total_expansions": 3247439,
+        "connections_routed": 125,
+        "verifier_drops": 0,
+        "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+        "new_drc": 0,
+        "unconnected": 0
+      },
+      "wave": {
+        "negotiation_expansions": 2775958,
+        "fine_astar_expansions": 2640254,
+        "total_expansions": 3247439,
+        "connections_routed": 125,
+        "verifier_drops": 0,
+        "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+        "new_drc": 0,
+        "unconnected": 0,
+        "peak_table_bytes": 7646124,
+        "table_lookups": 1643179,
+        "own_correction_lookups": 143792
+      },
+      "distance": {
+        "negotiation_expansions": 1824786,
+        "fine_astar_expansions": 1620346,
+        "total_expansions": 2325270,
+        "connections_routed": 125,
+        "verifier_drops": 0,
+        "ses_sha256": "7adb5995d697e8abf89b6f7bb3af864e3408c10a803aa7dc092797ca7e428837",
+        "new_drc": 0,
+        "unconnected": 0,
+        "bytes_per_table": 10194832,
+        "tables_built": 844,
+        "cumulative_payload_bytes": 8604438208,
+        "negotiation_ratio": 0.657354,
+        "at_most_half": false
+      }
+    },
+    {
+      "board": "StickHub",
+      "input": "StickHub.dsn",
+      "kind": "demo",
+      "dsn_sha256": "6fbce174c7b6478c808e7ec070f0932f2b1e917577aa6dc1a9aabc5686bb512d",
+      "options": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "grid": [
+        236,
+        565,
+        2
+      ],
+      "connections": 226,
+      "baseline": {
+        "negotiation_expansions": 4314302,
+        "fine_astar_expansions": 4314302,
+        "total_expansions": 8840897,
+        "connections_routed": 222,
+        "verifier_drops": 0,
+        "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+        "new_drc": 0,
+        "unconnected": 4
+      },
+      "wave": {
+        "negotiation_expansions": 4314302,
+        "fine_astar_expansions": 4314302,
+        "total_expansions": 8840897,
+        "connections_routed": 222,
+        "verifier_drops": 0,
+        "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+        "new_drc": 0,
+        "unconnected": 4,
+        "peak_table_bytes": 0,
+        "table_lookups": 0,
+        "own_correction_lookups": 0
+      },
+      "distance": {
+        "negotiation_expansions": 1017049,
+        "fine_astar_expansions": 1017049,
+        "total_expansions": 2399957,
+        "connections_routed": 222,
+        "verifier_drops": 0,
+        "ses_sha256": "f3b98861d9ad84b647273fa2745f675bd5be139c59a01e0b024bdf2fcfb832e1",
+        "new_drc": 0,
+        "unconnected": 4,
+        "bytes_per_table": 2133440,
+        "tables_built": 1835,
+        "cumulative_payload_bytes": 3914862400,
+        "negotiation_ratio": 0.235739,
+        "at_most_half": true
+      }
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "input": "complex_hierarchy-rules.dsn",
+      "kind": "synthetic class rules",
+      "dsn_sha256": "795c5331dbd21ce9a2be4d9fb87a05605b34937ca6c7375ac3fa2c4e3a4bbbbe",
+      "options": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--class-clearance-um",
+        "HV=1500.0",
+        "--class-width-um",
+        "POWER=800.0"
+      ],
+      "grid": [
+        640,
+        510,
+        2
+      ],
+      "connections": 112,
+      "baseline": {
+        "negotiation_expansions": 881361,
+        "fine_astar_expansions": 841968,
+        "total_expansions": 1095336,
+        "connections_routed": 112,
+        "verifier_drops": 0,
+        "ses_sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+        "new_drc": 0,
+        "unconnected": 0
+      },
+      "wave": {
+        "negotiation_expansions": 881361,
+        "fine_astar_expansions": 841968,
+        "total_expansions": 1095336,
+        "connections_routed": 112,
+        "verifier_drops": 0,
+        "ses_sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+        "new_drc": 0,
+        "unconnected": 0,
+        "peak_table_bytes": 11750400,
+        "table_lookups": 1188469,
+        "own_correction_lookups": 139023
+      },
+      "distance": {
+        "negotiation_expansions": 655262,
+        "fine_astar_expansions": 603685,
+        "total_expansions": 931061,
+        "connections_routed": 112,
+        "verifier_drops": 0,
+        "ses_sha256": "2454964a489e93093e00e9f684f7511498794d84f1ee90f5d3740eb2972c0fbf",
+        "new_drc": 0,
+        "unconnected": 0,
+        "bytes_per_table": 5222400,
+        "tables_built": 458,
+        "cumulative_payload_bytes": 2391859200,
+        "negotiation_ratio": 0.743466,
+        "at_most_half": false
+      }
+    },
+    {
+      "board": "grid50",
+      "input": "examples/tutorial/02_two_layer_bus/two_layer_bus.dsn",
+      "kind": "synthetic grid",
+      "dsn_sha256": "06507232a7861808d45e1a6ce1d589d9cf76b34ff17a8b50a3334a7b9a006f83",
+      "options": [
+        "--grid-um",
+        "50",
+        "--max-iterations",
+        "2"
+      ],
+      "grid": [
+        1045,
+        645,
+        2
+      ],
+      "connections": 10,
+      "baseline": {
+        "negotiation_expansions": 1103530,
+        "fine_astar_expansions": 1102374,
+        "total_expansions": 2153523,
+        "connections_routed": 10,
+        "verifier_drops": 0,
+        "ses_sha256": "b0ed50f0985b6431ce20416ff93bab29e0e7bfea2869376ee89469c392da9687"
+      },
+      "wave": {
+        "negotiation_expansions": 1103530,
+        "fine_astar_expansions": 1102374,
+        "total_expansions": 2153523,
+        "connections_routed": 10,
+        "verifier_drops": 0,
+        "ses_sha256": "b0ed50f0985b6431ce20416ff93bab29e0e7bfea2869376ee89469c392da9687",
+        "peak_table_bytes": 8088300,
+        "table_lookups": 637315,
+        "own_correction_lookups": 0
+      },
+      "distance": {
+        "negotiation_expansions": 662016,
+        "fine_astar_expansions": 660860,
+        "total_expansions": 1753695,
+        "connections_routed": 10,
+        "verifier_drops": 0,
+        "ses_sha256": "c7d85d9a7c125e03fde085bbb9f1f9b791874fb1814c56cf0003e556f103d2a2",
+        "bytes_per_table": 10784400,
+        "tables_built": 20,
+        "cumulative_payload_bytes": 215688000,
+        "negotiation_ratio": 0.599908,
+        "at_most_half": false
+      }
+    },
+    {
+      "board": "grid40",
+      "input": "examples/tutorial/02_two_layer_bus/two_layer_bus.dsn",
+      "kind": "synthetic grid",
+      "dsn_sha256": "06507232a7861808d45e1a6ce1d589d9cf76b34ff17a8b50a3334a7b9a006f83",
+      "options": [
+        "--grid-um",
+        "40",
+        "--max-iterations",
+        "2"
+      ],
+      "grid": [
+        1305,
+        805,
+        2
+      ],
+      "connections": 10,
+      "baseline": {
+        "negotiation_expansions": 1741175,
+        "fine_astar_expansions": 1740019,
+        "total_expansions": 3433496,
+        "connections_routed": 10,
+        "verifier_drops": 0,
+        "ses_sha256": "e06cbf2295b5c7e9e4fcdaa0d84e90c9918a6fc010353cf0acae4754241d42c4"
+      },
+      "wave": {
+        "negotiation_expansions": 1741175,
+        "fine_astar_expansions": 1740019,
+        "total_expansions": 3433496,
+        "connections_routed": 10,
+        "verifier_drops": 0,
+        "ses_sha256": "e06cbf2295b5c7e9e4fcdaa0d84e90c9918a6fc010353cf0acae4754241d42c4",
+        "peak_table_bytes": 12606300,
+        "table_lookups": 996210,
+        "own_correction_lookups": 0
+      },
+      "distance": {
+        "negotiation_expansions": 1078279,
+        "fine_astar_expansions": 1077123,
+        "total_expansions": 2825778,
+        "connections_routed": 10,
+        "verifier_drops": 0,
+        "ses_sha256": "e8b10db87c6e7726235e493e43eeb44915bc4b089cb2e37cca84ac4785b4cbbd",
+        "bytes_per_table": 16808400,
+        "tables_built": 20,
+        "cumulative_payload_bytes": 336168000,
+        "negotiation_ratio": 0.619282,
+        "at_most_half": false
+      }
+    }
+  ]
+}
