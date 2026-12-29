@@ -80,6 +80,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Native assets | `include/kr/hr_asset_format.hpp` and `src/hr_asset_format.cpp` implement the [native sheet, symbol, footprint, library and project formats](HR_ASSET_FORMATS.md). `tools/hr_asset_cli.cpp` builds `hyperroute-asset`. `tests/test_hr_asset_format.cpp` checks the wire format and CLI. `fuzz/fuzz_hr_assets.cpp` exercises the readers with seeds in `fuzz/hr_asset_corpus/`. |
 | `worker_protocol` | `include/kr/worker_protocol.hpp` and `src/worker_protocol.cpp` frame and check the private protocol. `src/worker_server.cpp` handles one request at a time and monitors a separate control pipe. It retains four document handles in FIFO order. Equal SHA-256 fingerprints require a full DSN, companion and rule comparison before reuse. Each route checks the files again and uses the daemon's grid scope. A single pending progress sample keeps pipe writes off the routing thread. `src/cli.cpp` shares the typed job executor with the file interface. |
 | `worker_client` | `include/kr/worker_client.hpp` and `src/worker_client.cpp` supervise one child in a Windows Job Object or a POSIX process group. `tests/test_worker_protocol.cpp` checks the wire format, route parity, cancellation, owner loss and restart. |
+| `editor_extension_api` | Item 696. `include/kr/editor_extension_api.hpp` and `src/editor_extension_api.cpp` preview a pinned local action on the open document. `tests/test_editor_extension_api.cpp` checks grants, subprocess failure and exact undo. See [Local editor actions](#local-editor-actions). |
 | Worker activity | The optional protocol 1 capability `activity` adds up to 32 wire bounds to a document progress event. The server takes the bounds from route checkpoints and reverses the DSN Y axis. The client checks the request ID, revision and sequence before it updates the three-slot activity channel. A slow display can miss intermediate frames. The terminal result travels separately. |
 | Python worker | `kicad_plugin/hyperroute_ipc/worker_client.py` owns the request, event and control pipes. It drains both diagnostic streams separately. With `HYPERROUTE_WORKER=1`, `kicad_plugin/hyperroute_ipc/hr_core.py` uses typed jobs to keep all CLI options and the full report. `tests/python/test_worker_client.py` compares warm document routes with fresh CLI runs and checks process cleanup. |
 | `router_session_daemon` | Editor session protocol and cache (`include/kr/router_session_daemon.hpp`, `src/router_session_daemon.cpp`). Each request starts a new router. Only the parsed DSN and compatible static obstacle maps survive. |
@@ -7592,6 +7593,48 @@ up the required isolation must leave the control unavailable.
 `tests/test_ai_worker.cpp` and `tests/ai_worker_fixture.cpp` check partial replies,
 timeouts, stale results and restart. `tests/python/test_ai_worker.py` checks the
 selection comparison, project changes, raw frames and the Linux process tree.
+
+## Local editor actions
+
+The editor supplies an `ExtensionManifest`, a separately approved `ExtensionPolicy`,
+the executable path and the current selection. Never discover helpers or approvals
+in a project. Pin `ExtensionManifest::sha256()` at approval time. Schema 1 hashes
+the lines `1`, extension ID, version, lowercase executable SHA-256 and requested
+capability names in enum order, each ending in LF. Only capabilities present in
+both the manifest and policy take effect. Replace the host when policy changes.
+
+On Windows, `EditorExtensionHost::propose` verifies the executable under a read
+lock. A one-process job limits memory to 256 MiB and kills the helper on timeout
+or owner exit. A fresh AppContainer per invocation has no network grants. The installation
+must give the container read and execute access to the binary. Only stdin and
+stdout are inherited. No project directory or host environment is passed.
+Other platforms refuse execution. `propose_for_test` runs trusted test code only.
+
+One JSON object travels each way, terminated by EOF. The request always carries
+`schema_version` and `baseline_sha256` of the uncommitted board bytes. The three
+read grants add selected references, nets and pin triples, or the working bounds,
+part poses, straight tracks and vias. Distances are integer micrometres.
+A selection-based annotation can return the following object with the request's digest.
+
+```json
+{"schema_version":1,"baseline_sha256":"<digest>","operations":[
+  {"op":"MoveRefdesText","ref":"R1","local_x_um":500,"local_y_um":0}
+]}
+```
+
+Operation names and fields match the seven types in the header. Pose angles are
+absolute degrees. Grid rounding uses the board origin and rounds ties away from
+zero. Text offsets are footprint-local. Property edits replace an existing Value,
+MPN, Description or Comment. Protocol strings use printable ASCII. The policy
+limits each message, operation count and steps (one per operation plus one per
+grid target). The helper has at most five seconds including pipe I/O.
+
+The host checks locks and the editor's rectangular working bounds, then calls the
+optional verifier on the original design and parsed candidate. Supply it for
+board-outline, clearance and connectivity checks. Review the returned bytes and
+pass their SHA-256 to `apply`. The host checks revision and bytes again and stages
+one `GuiCommand`. Undo and redo use the same document history. The in-memory audit
+records the manifest digest and board digests for each preview and history change.
 
 ## Check a local circuit adapter (item 588)
 
