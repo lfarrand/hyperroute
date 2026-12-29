@@ -4854,6 +4854,59 @@ an interrupted change from the committed log. Never load a file from the pointer
 Run `python3 tools/ai_model_qualify.py DIRECTORY rollback` to restore the previous version.
 Append a generation number to select a specific valid approval. Use `history` to review decisions.
 
+## Build local preference data (item 633)
+
+`tools/ai_dpo_synthetic.py` has a Python API. Use one live item 625 ledger per project.
+Give both changes the same decision ID, input board, rules, revision and target.
+Store the exact reply in each certificate's change field. The accepted change must pass.
+The other change must have a verified failure and approval for use as a negative example.
+Supply the two certificate IDs, two review reasons and the input board claims.
+Item 409 must confirm each claim. The checker does not interpret free text.
+Review the complete reply and list all citations in the claims.
+
+```python
+from ai_dpo_synthetic import Question, Review, build
+
+question = Question(project_id, board_sha256, "supply", "rail", {"pin": 2}, prompt)
+pair = Review(question, approved_id, negative_id, reason_for, reason_against, claims)
+# Show pair.grants() for separate approval of each side. Supply only approved IDs.
+corpus = build([pair], ledgers={project_id: ledger}, grants=approved_grants,
+               sealed=held_out_questions, markers=private_markers)
+```
+
+Use the same family and topology names across revisions. Use canonical numeric parameters
+and units. For a generated circuit, the topology name is its name in `FAMILIES`.
+Reserve all evaluation questions in `sealed`. Supply validation family names in `validation`.
+A project, board digest, family, topology, parameter set or prompt cannot cross partitions.
+Supply the revoked project IDs in `revoked`. The builder also checks the live training export
+before and after the build. Discard private outputs on revocation. Rebuild before each use.
+Use `difference_questions` on a reviewed row for local repair, comparison and refusal prompts.
+A follow-up question grants no permission to train.
+
+Request original cases with `synthetic=[("rc_low", 42, False), ("rc_low", 42, True)]`.
+This request needs at least four reviewed pairs in the same partition.
+Set `per_hundred` before the run. The maximum is 50 synthetic rows per 100 reviewed rows
+in each partition. Pass all earlier manifest descendant IDs in `previous`.
+The generator takes no parent answers. It changes a circuit parameter to test a fault.
+It checks a second calculation and the limit verdict. The examples cover ideal models only.
+Set `router` or `KR_ROUTER` to the local executable for the native SPICE check of the loaded
+divider, six filters, two amplifiers, feedback divider, sense taps and clamp. The other five
+cases use analytical checks. A failed native check stops the build.
+
+Keep `corpus.reviewed` private. Only `corpus.synthetic` (UTF-8 JSONL) and `corpus.manifest`
+are for redistribution under Apache-2.0. Each row has a SHA-256 over its canonical JSON
+before the hash field is added. The manifest identifies the exact synthetic file bytes.
+
+`compare` calls the approved local trainer four times with the same frozen base bytes.
+It tests supervised adaptation and direct preference optimization (DPO) on reviewed data
+alone and with generated cases. The trainer receives the objective and training JSONL.
+It returns a function that takes one prompt. Only the scorer reads the expected answers.
+Give it independent human evaluation cases for earlier skills, rare faults and transfer.
+Pass earlier correct case hashes in `prior`. A missing prior task, private marker, lost skill
+or failure to beat both supervised controls blocks the candidate. The tool cannot activate it.
+`tests/python/test_ai_dpo_synthetic.py` checks the loss and the comparison with a small CPU
+fixture. A gain on real adapters still needs the approved item 632 trainer and local examples.
+
 ## Core ML comparison for local advice (item 589, in progress)
 
 `tools/local_circuit_coreml.py` is an optional test tool. Item 587 works without it.
