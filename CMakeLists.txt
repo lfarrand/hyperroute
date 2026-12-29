@@ -290,6 +290,7 @@ add_library(kr_core STATIC
   src/silk_refdes_placer.cpp
   src/floorplan_svg.cpp
   src/ai_routability.cpp
+  src/ai_routing_guidance.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp
@@ -1425,6 +1426,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_source_files_properties(tests/test_ai_moe_offload_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_routing_guidance.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

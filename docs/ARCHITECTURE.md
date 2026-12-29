@@ -306,6 +306,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `floorplan_signals` | `include/kr/floorplan_signals.hpp` and `src/floorplan_signals.cpp` group shared signal nets by pair of input part indices (item 349). The bus clusters of each pair give separate buses. Other shared signals form one more bus per pair. Only electrical copper pads enter package extents, group positions, pin lists and power pin checks. Region roles, rail names and power pin types exclude supply nets. The report and SVG use the same groups. These groups add no placement cost. |
 | `ai_ambient_coach` | CG-3. `src/ai_ambient_coach.cpp` ranks local conflict predictions and verified findings for the active view, attaches Project Memory notes and respects board and geometry dismissals. On selection it explains the rule with local citations and offers a board-bound fix preview. |
 | `ai_routability` | Item 627. [Local pre-route estimates](#local-pre-route-estimates) from `include/kr/ai_routability.hpp` and `src/ai_routability.cpp`. Only an explicit caller trains or queries the models. |
+| `ai_routing_guidance` | Item 774. [Routing guidance and ghost moves](#routing-guidance-and-ghost-moves) in `include/kr/ai_routing_guidance.hpp` and `src/ai_routing_guidance.cpp` rank nets, weight cells and preview legal changes to a placed board. |
 | `floorplan_svg` | Read-only preview of the input board (`src/floorplan_svg.cpp`). The placement loop and the preview use the same current, part power and region calculations. The renderer joins parts by input index and converts Y-up fences to Y-down board coordinates. |
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130) and bare-board obstacle attributions (plan item 229). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. For each bare-board proof, `explain_bare_board_obstacles()` in `src/router_repair.cpp` finds an inclusion-minimal set of static objects or rules whose removal opens a bare-board path and classifies each object as `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`. |
 | `unrouted_explain_pool` | `src/unrouted_explain_pool.cpp` runs pad searches with private worker marks and merges the results in net order. `include/kr/unrouted_explain_pool.hpp` describes batches of equal search windows. |
@@ -1454,6 +1455,44 @@ the two blocked layouts in the last set. The trees had no losses on the channel 
 On the unseen layouts, the trees gave a calibration error of .0344, rank correlation of 1
 and zero abstentions. These cases test a full-height wall. They do not establish accuracy on
 other barriers or private boards. Keep the control pending an independent authorized comparison.
+
+## Routing guidance and ghost moves
+
+`AiRoutingGuidance` defines the offline `--ai-guide` contract (CK-4, item 774).
+It has no command-line switch or default routing effect. The caller supplies the Tier 2
+GNN outputs from local ONNX inference in baseline net order and grid cell order.
+Clamp each finite prediction to [0, 1]. For a missing or non-finite prediction use
+`n / (n + 1)`, where n counts prior conflicts for a net or competing paths through
+a cell. Each result records whether it used this fallback.
+
+Clamp finite alpha to [0, 1]. Zero or non-finite alpha preserves the input order and
+unit costs without consulting predictions. For N unique nets, blend the baseline score
+`(N - i) / N` at zero-based position i with conflict risk using weights `1 - alpha`
+and `alpha`. Sort high scores first and break exact ties by increasing net ID.
+`reordered_nets` counts changed positions. Cell multipliers are
+`1 + 3 * alpha * risk` and affect search cost only. Report the actual maximum
+and up to k cells above unit cost in descending order, breaking ties by cell index.
+No multiplier can open a forbidden cell.
+
+For placement, pass the board, ratsnest edges and any capacitor-to-IC supply and
+return pad pairs by part and pin index. The advisor tries allowed quarter turns,
+position swaps within a package on one side, and four capacitor sites against the
+IC courtyard. It aligns the pad midpoints along each face and leaves the required gap.
+The placer checks the candidate against the original board, including locked parts,
+courtyards, outline, cutouts and keepouts. Each preview starts from the same snapshot.
+
+Measure unweighted half-perimeter wire length (HPWL) once per named net over all pads.
+Count proper interior crossings between different nets using exact nanometre segments.
+Estimate loop length as the sum of the two Manhattan pad distances and use 0.8 nH/mm
+for comparison only. This estimate omits stackup, vias and return planes. Reject a
+longer HPWL, more crossings, any longer loop or an unchanged score. A pull must
+shorten its target loop. Rank reductions by crossings, then estimated inductance,
+then HPWL. Equal scores retain candidate order.
+
+Schema version 1 records before and after poses in micrometres and degrees, board
+metrics, and deltas (after minus before). One undo group covers both sides of a swap.
+Group IDs are local to the preview. Recompute after applying a card. Run
+`kr_tests "[ai-guidance]"` for the synthetic examples in `tests/test_ai_routing_guidance.cpp`.
 
 ## Sparse circuit sweeps
 
