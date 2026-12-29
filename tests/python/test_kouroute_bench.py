@@ -4,6 +4,8 @@
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -21,7 +23,8 @@ FAULT = dict(type="solder_mask_bridge", severity="error", items=[dict(uuid="v")]
 
 
 def report(board, opens=(), errors=()):
-    return dict(source=board.name, kicad_version=kb.KICAD, violations=list(errors), unconnected_items=list(opens))
+    return dict(source=board.name, kicad_version=kb.KICAD, violations=list(errors),
+                included_severities=["error"], ignored_checks=[], unconnected_items=list(opens))
 
 
 def item(uid, layers=(0,), position=(1, 2)):
@@ -68,6 +71,7 @@ class Adapter(unittest.TestCase):
         routed = Path(path).name.startswith("final")
         board.GetPads.return_value = pads
         board.GetDrawings.return_value = []
+        board.Zones.return_value = []
         if routed and self.case != "open":
             board.GetConnectivity.return_value.GetConnectedItems.return_value = pads
         else:
@@ -81,6 +85,10 @@ class Adapter(unittest.TestCase):
             track.Type.return_value = 1
             track.GetLength.return_value = 450
             tracks.append(track)
+            if self.case == "same_open":
+                track.GetClass.return_value = "PCB_TRACK"
+                board.GetConnectivity.return_value.GetConnectedItems.side_effect = (
+                    lambda pad: [pad, track] if pad is pads[0] else [pad])
             if self.case == "in_pad":
                 extra = item("via2")
                 extra.Type.return_value = 5
@@ -89,13 +97,20 @@ class Adapter(unittest.TestCase):
         return board
 
     def process(self, cmd, timeout, cwd=None):
-        opens = [OPEN] if self.case == "open" else []
-        errors = [FAULT] if self.case == "error" else []
+        opens = [OPEN] if self.case in ("open", "other_open", "same_open") else []
+        errors = [FAULT] if self.case in ("error", "existing") else []
         if cmd[0] == "kicad-cli":
             self.assertIn("--refill-zones", cmd)
             self.assertIn("--all-track-errors", cmd)
             board = Path(cmd[-1])
-            raw = report(board, [OPEN]) if board.name.startswith("stripped") else report(board, opens, errors)
+            if board.name.startswith("stripped"):
+                raw = report(board, [OPEN], errors if self.case == "existing" else [])
+                if self.case == "cap":
+                    raw["unconnected_items"] = [OPEN] * kb.rt._noswig().DRC_UNCONNECTED_CAP
+            else:
+                raw = report(board, opens, errors)
+                if self.case == "ignored":
+                    raw["ignored_checks"] = [{"key": "clearance"}]
             kb.write(Path(cmd[-2]), raw)
             return 0, "checked", ""
         root = Path(cwd)
@@ -139,6 +154,10 @@ class Adapter(unittest.TestCase):
         if self.case == "stale":
             os.utime(out, (1, 1))
         raw = report(out, opens, errors)
+        if self.case == "same_open":
+            raw["unconnected_items"] = [dict(OPEN, items=[dict(uuid="t"), dict(uuid="b")])]
+        if self.case == "other_open":
+            raw["unconnected_items"] = [dict(OPEN, items=[dict(uuid="x"), dict(uuid="a")])]
         if self.case == "false_error":
             raw["violations"] = [FAULT]
             errors = [FAULT]
@@ -171,6 +190,7 @@ class Adapter(unittest.TestCase):
 
     def test_complete(self):
         record = self.check("ok", "complete")
+        self.assertNotIn("router", json.loads((self.calls[0] / "policy.json").read_bytes()))
         self.assertTrue(record["deterministic"])
         a, b = record["runs"]
         self.assertNotEqual(a["files"]["final.kicad_pcb"], b["files"]["final.kicad_pcb"])
@@ -187,17 +207,79 @@ class Adapter(unittest.TestCase):
         self.assertEqual((row["exit"], row["open_connections"]), (1, 1))
         self.assertIn("Missing", self.check("missing", "tool_failure")["runs"][0]["reason"])
 
+    def test_open_can_end_on_a_track_connected_to_the_same_pad(self):
+        record = self.check("same_open", "partial")
+        self.assertTrue(record["deterministic"])
+        self.assertEqual(record["runs"][0]["unconnected"], ["unconnected_items|a|b"])
+        self.assertEqual(record["runs"][0]["open_connections"], 1)
+
     def test_exit_zero_with_another_error(self):
         row = self.check("error", "partial")["runs"][0]
         self.assertEqual(row["exit"], 0)
         self.assertEqual(row["new_violations"], ["solder_mask_bridge|v"])
+
+    def test_existing_error_is_not_a_clean_result(self):
+        row = self.check("existing", "partial")["runs"][0]
+        self.assertEqual(row["violations"], ["solder_mask_bridge|v"])
+        self.assertEqual(row["new_violations"], [])
+
+    def test_incomplete_baseline_excludes_input_before_routing(self):
+        self.case = "cap"
+        record = kb.benchmark(self.src, self.root / "cap", self.tool, self.pcb, 2, 17)
+        self.assertEqual(record["status"], "unsupported_input")
+        self.assertIn("unconnected items", record["reason"])
+        self.assertFalse(self.calls)
+
+    def test_incomplete_report_settings(self):
+        for key, value in (("included_severities", ["warning"]), ("ignored_checks", None)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "DRC check settings"):
+                kb.check_report(dict(report(self.src), **{key: value}), self.src)
+
+    def test_bad_rule_text_is_not_left_to_the_cli(self):
+        for text in ('(version 1) (rule "bad" (condition', '(version 1) (rule "empty")', ''):
+            with self.subTest(text=text), self.assertRaisesRegex(kb.Unsupported, "kicad_dru"):
+                self.src.with_suffix(".kicad_dru").write_text(text, encoding="utf-8")
+                kb.prepare(self.src, self.root, self.pcb)
+        self.assertFalse(self.calls)
+
+    def test_invalid_projects_do_not_start_the_router(self):
+        for index, content in enumerate((b"{", b'{"board": null}')):
+            self.src.with_suffix(".kicad_pro").write_bytes(content)
+            record = kb.benchmark(self.src, self.root / str(index), self.tool, self.pcb, 2, 17)
+            self.assertEqual(record["status"], "unsupported_input")
+            self.assertIn("project", record["reason"])
+        self.assertFalse(self.calls)
+
+    def test_wrong_referee_is_a_failure_not_an_unsupported_board(self):
+        with patch.object(kb, "referee", side_effect=ValueError("Wrong KiCad version")):
+            record = kb.benchmark(self.src, self.root / "wrong", self.tool, self.pcb, 2, 17)
+        self.assertEqual(record["status"], "tool_failure")
+        self.assertEqual(record["reason"], "Wrong KiCad version")
+        self.assertFalse(self.calls)
+
+    def test_length_does_not_depend_on_track_order(self):
+        board = self.load(self.src)
+        tracks = [Mock() for _ in range(3)]
+        for track, length in zip(tracks, (100000000.0, 0.1, 0.1)):
+            track.GetLength.return_value = length
+        board.GetTracks.return_value = tracks
+        self.pcb.LoadBoard.side_effect = None
+        self.pcb.LoadBoard.return_value = board
+        a = kb.referee(self.src, self.pcb)
+        tracks.reverse()
+        other = self.root / "other.kicad_pcb"
+        kb.stage(self.src, other)
+        b = kb.referee(other, self.pcb)
+        self.assertEqual(a["length_nm"], 100000000.2)
+        self.assertEqual(a["length_nm"], b["length_nm"])
 
     def test_timeout_and_failures_have_no_clean_score(self):
         self.assertIsNone(self.check("timeout", "timeout")["deterministic"])
         for case, reason in [("crash", "exit 3"), ("rules", "rules"), ("stale", "stale"),
                              ("input", "policy"), ("count", "counts"), ("truncated", "violations"),
                              ("short", "cycles"), ("in_pad", "via in a pad"),
-                             ("false_error", "violations disagree"), ("blind", "through via")]:
+                             ("false_error", "violations disagree"), ("blind", "through via"),
+                             ("ignored", "Ignored checks"), ("other_open", "open connections disagree")]:
             with self.subTest(case=case):
                 record = self.check(case, "tool_failure")
                 self.assertIsNone(record["deterministic"])
@@ -207,6 +289,7 @@ class Adapter(unittest.TestCase):
         for case in ("moved", "pad", "lost"):
             row = self.check(case, "tool_failure")["runs"][0]
             self.assertNotIn("groups", row)
+            self.assertIn("final_checked.json", row["files"])
             if case == "lost":
                 self.assertEqual(row["lost_or_changed_copper"], ["v"])
             else:
@@ -241,6 +324,7 @@ class Adapter(unittest.TestCase):
     def test_drc_caps_and_bad_board(self):
         for data in (report(self.src, errors=[FAULT] * kb.rt.DRC_TYPE_CAP),
                      report(self.src, [OPEN] * kb.rt._noswig().DRC_UNCONNECTED_CAP),
+                     dict(report(self.src), truncated=True),
                      report(Path("other.kicad_pcb")), dict(report(self.src), violations=[{}])):
             with self.assertRaises(ValueError):
                 kb.check_report(data, self.src)
@@ -252,6 +336,10 @@ class Adapter(unittest.TestCase):
         info = dict(licence="BSD", size_bytes={self.src.name: self.src.stat().st_size},
                     sha256={self.src.with_suffix(k).name: v for k, v in self.initial.items()})
         kb.verify_complex(self.src, info)
+        with self.assertRaisesRegex(kb.Unsupported, "licence"):
+            kb.verify_complex(self.src, dict(info, licence=None))
+        with self.assertRaisesRegex(kb.Unsupported, "project hash"):
+            kb.verify_complex(self.src, dict(info, sha256={self.src.name: self.initial[".kicad_pcb"]}))
         info["sha256"][self.src.name] = "0" * 64
         with self.assertRaisesRegex(kb.Unsupported, "SHA-256"):
             kb.verify_complex(self.src, info)
@@ -267,12 +355,63 @@ class Adapter(unittest.TestCase):
         with patch.dict(sys.modules, pcbnew=self.pcb, numpy=Mock(__version__="2")), \
                 patch.object(kb.subprocess, "check_output", side_effect=["10.0.9", "", "0.5.0", "abc"]):
             status = kb.main(["--board", str(self.src), "--out", str(out), "--checkout", str(tool),
-                              "--build", "cc -O2", "--timeout", "17"])
+                              "--build", "cc -O2", "--timeout", "17", "--first-pass"])
         self.assertEqual(status, 0)
+        settings = json.loads((out / "01-example/1/policy.json").read_bytes())
+        self.assertEqual((settings["cycles"], settings["router"]), (1, {"iterations": 1}))
+        self.assertFalse(settings["via_in_pad"])
         self.assertEqual(json.loads((out / "tool.json").read_bytes())["commit"], "abc")
         self.assertTrue(json.loads((out / "summary.json").read_bytes())["boards"][0]["deterministic"])
         for name, count in (("demos", 8), ("krt", 21), ("complex", 19)):
             self.assertEqual(len(kb.inputs(Mock(board=None, suite=name))), count)
+
+
+class KiCadReferee(unittest.TestCase):
+    def test_protected_copper_and_pad_groups(self):
+        try:
+            import pcbnew
+        except ImportError:
+            pcbnew = None
+        if (not pcbnew or not shutil.which("kicad-cli")
+                or pcbnew.GetBuildVersion().split("-")[0] != kb.KICAD
+                or subprocess.check_output(["kicad-cli", "version"], text=True).strip() != kb.KICAD):
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("The referee needs KiCad 10.0.9 and pcbnew")
+            self.skipTest("Requires KiCad 10.0.9 and pcbnew")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "example.kicad_pcb"
+            src.with_suffix(".kicad_pro").write_bytes(b'{"board": {}}')
+            src.write_text("""(kicad_pcb (version 20241229) (generator "pcbnew")
+              (net 1 "A")
+              (gr_rect (start 0 0) (end 30 20) (layer "Edge.Cuts") (width 0.05))
+              (zone (net 1) (net_name "A") (layer "B.Cu") (locked yes)
+                (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.2)
+                (polygon (pts (xy 20 10) (xy 25 10) (xy 25 15) (xy 20 15))))
+              (zone (net 0) (net_name "") (layer "F.Cu") (hatch edge 0.5)
+                (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed))
+                (polygon (pts (xy 20 10) (xy 25 10) (xy 25 15) (xy 20 15))))
+              (footprint "Test" (layer "F.Cu") (at 5 5)
+                (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "A"))
+                (pad "2" smd rect (at 5 0) (size 2 2) (layers "F.Cu") (net 1 "A"))
+                (pad "3" smd rect (at 10 0) (size 2 2) (layers "F.Cu") (net 1 "A")))
+              (via (locked yes) (at 5 5) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 1))
+              (segment (locked yes) (start 5 5) (end 10 5) (width 0.3) (layer "F.Cu") (net 1))
+              (segment (start 10 5) (end 15 5) (width 0.3) (layer "F.Cu") (net 1)))""", encoding="utf-8")
+            stripped = kb.prepare(src, root, pcbnew)
+            components = {}
+            checked = kb.referee(stripped, pcbnew, components)
+            self.assertEqual(sorted(map(len, checked["groups"]["A"])), [1, 2])
+            self.assertEqual((checked["open_connections"], checked["tracks"], checked["length_nm"]),
+                             (1, 1, 5_000_000))
+            self.assertEqual((checked["vias"], checked["vias_in_pads"]), (1, 1))
+            fixed, copper = kb.inventory(stripped)
+            self.assertEqual(sum(n for s, n in fixed.items() if json.loads(s)[0] == "zone"), 2)
+            self.assertEqual(sorted(obj[0] for obj in copper.values()), ["segment", "via"])
+            connected = next(group for group in checked["groups"]["A"] if len(group) == 2)
+            self.assertEqual({components[uid] for uid in copper}, {min(connected)})
+            with self.assertRaisesRegex(ValueError, "protected copper"):
+                kb.audit((fixed, copper), (fixed, {}), {})
 
 
 class Retry(unittest.TestCase):

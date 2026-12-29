@@ -167,7 +167,7 @@ Keep the boards, licences and working files together outside the repository.
 | [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | PathFinder router with C++, CUDA, and ROCm HIP cores and a Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-20 |
 | [Topola](https://codeberg.org/topola/topola) | MIT | Rust topological (rubberband) router (`topola-cli`), headless CLI; official mirror at [GitHub](https://github.com/mikwielgus/topola) | DSN → SES | yes, since 2026-12-25 |
 | [GridLess](https://github.com/bat654321/GridLess) | MIT | Rust gridless topological autorouter (`gridless-cli`) for KiCad 10 | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-25 |
-| [KouRoute](https://github.com/kouhei1970/KouRoute) | MIT | Python, NumPy and C99, headless A* and PathFinder with KiCad CLI checks | `.kicad_pcb` → `.kicad_pcb` | upstream demos only, see below |
+| [KouRoute](https://github.com/kouhei1970/KouRoute) | MIT | Python, NumPy and C99, headless A* and PathFinder with KiCad CLI checks | `.kicad_pcb` → `.kicad_pcb` | [48 public inputs](../bench/sweeps/2026-12-28_item547-kouroute/README.md), workflow withheld |
 | [Kelvin](https://github.com/hridaya423/kelvin) | GPL-3.0-or-later | Rust autorouter for KiCad 10. The adapter uses private copies and blocks network access. | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-27 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
@@ -191,9 +191,11 @@ Not benchmarked here:
   upstream test failed because it expected conflicts on the first pass. The published six-layer
   comparison permitted vias in pads. KouRoute used 410 of them in its uniform-width run.
   [Plan item 547](PLAN.md#547-compare-kouroute-on-the-public-boards-with-kicad-as-the-referee)
-  proposes the native board adapter. Check the original rules, pad groups, protected objects and
-  refilled DRC independently. Exit 1 can leave a usable partial board. Exit 0 can leave other errors.
-  Keep the 19 complex boards separate from the two regular suites.
+  uses [the native board adapter](../tools/kouroute_bench.py). The
+  [28 to 29 December comparison](../bench/sweeps/2026-12-28_item547-kouroute/README.md)
+  used KouRoute 0.6.0 and KiCad 10.0.9 on the 8 demos, 21 KRT inputs and 19 complex boards.
+  Exit 1 can leave a usable partial board. Exit 0 can leave errors or changed objects.
+  The workflow waits for PC qualification. CI runs the referee tests only.
 
 - **Sprocket** (reviewed 2026-12-20 from
   [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards) and 2026-12-26 in
