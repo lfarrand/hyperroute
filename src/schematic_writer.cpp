@@ -248,18 +248,11 @@ bool point_on_segment(GridPoint p, GridPoint a, GridPoint b) {
 // Transform a library-symbol pin coordinate (Y-up) into schematic sheet space (Y-down).
 GridPoint transform_symbol_pin(double sym_x, double sym_y, double sym_angle_deg,
                                std::string_view mirror, double pin_lx, double pin_ly) {
-    double lx = pin_lx;
-    double ly = pin_ly;
-    if (mirror == "x") {
-        ly = -ly;
-    } else if (mirror == "y") {
-        lx = -lx;
-    }
     const double rad = sym_angle_deg * (3.14159265358979323846 / 180.0);
     const double ca = std::cos(rad);
     const double sa = std::sin(rad);
-    const double rx = lx * ca - ly * sa;
-    const double ry = lx * sa + ly * ca;
+    const double rx = (pin_lx * ca - pin_ly * sa) * (mirror == "y" ? -1 : 1);
+    const double ry = (pin_lx * sa + pin_ly * ca) * (mirror == "x" ? -1 : 1);
     return to_grid_pt(sym_x + rx, sym_y - ry);
 }
 
@@ -343,6 +336,12 @@ void emit_property(std::ostringstream& o, const SchematicProperty& p, std::strin
 
 std::string format_lib_symbol_sexpr(const SchematicLibSymbol& sym) {
     std::ostringstream o;
+    if (!sym.source_symbol.empty()) {
+        const auto node = parse_kicad_sexpr(sym.source_symbol);
+        if (node.head() != "symbol" || node.atom_at(1) != sym.lib_id)
+            throw std::invalid_argument("Mismatched embedded symbol.");
+        return "\t\t" + sym.source_symbol + "\n";
+    }
     const std::string short_name = symbol_short_name(sym.lib_id);
     o << "\t\t(symbol " << quote_kicad_string(sym.lib_id) << "\n";
     if (sym.is_power) {
@@ -547,10 +546,14 @@ std::string format_placed_symbol_sexpr(const SchematicSymbol& sym,
     if (!instance_path.empty()) {
         o << "\t\t(instances\n";
         o << "\t\t\t(project " << quote_kicad_string(project_name) << "\n";
-        o << "\t\t\t\t(path " << quote_kicad_string(instance_path) << "\n";
-        o << "\t\t\t\t\t(reference " << quote_kicad_string(sym.reference) << ")\n";
-        o << "\t\t\t\t\t(unit " << sym.unit << ")\n";
-        o << "\t\t\t\t)\n";
+        const auto path = [&](std::string_view id, std::string_view ref) {
+            o << "\t\t\t\t(path " << quote_kicad_string(id) << "\n";
+            o << "\t\t\t\t\t(reference " << quote_kicad_string(ref) << ")\n";
+            o << "\t\t\t\t\t(unit " << sym.unit << ")\n";
+            o << "\t\t\t\t)\n";
+        };
+        if (sym.instance_references.empty()) path(instance_path, sym.reference);
+        else for (const auto& [id, ref] : sym.instance_references) path(id, ref);
         o << "\t\t\t)\n";
         o << "\t\t)\n";
     }
@@ -1721,6 +1724,12 @@ std::string deterministic_schematic_uuid(std::string_view scope, std::string_vie
     return std::string(out);
 }
 
+SchematicLibSymbol read_schematic_library_symbol(const KiCadSExpr& node, std::string_view source) {
+    auto symbol = parse_sexpr_lib_symbol(node);
+    symbol.source_symbol = source.substr(node.byte_start, node.byte_end - node.byte_start);
+    return symbol;
+}
+
 std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view lib_id) {
     if (lib_id == "Device:R") {
         SchematicLibSymbol s;
@@ -1776,28 +1785,113 @@ std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view 
         s.pins.push_back({"2", "A", "passive", "line", 3.81, 0.0, 180.0, 2.54, false, 1});
         return s;
     }
-    if (lib_id == "Connector_Generic:Conn_01x02") {
-        SchematicLibSymbol s;
-        s.lib_id = "Connector_Generic:Conn_01x02";
-        s.ref_prefix = "J";
-        s.default_value = "Conn_01x02";
-        s.description = "Generic connector, single row, 01x02";
-        s.rectangles.push_back({-2.54, -3.81, 2.54, 1.27, 0.254, "background"});
-        s.pins.push_back({"1", "Pin_1", "passive", "line", -5.08, 0.0, 0.0, 2.54, false, 1});
-        s.pins.push_back({"2", "Pin_2", "passive", "line", -5.08, -2.54, 0.0, 2.54, false, 1});
+    if (lib_id == "Device:C_Polarized" || lib_id == "Device:LED") {
+        const bool led = lib_id == "Device:LED";
+        auto s = *builtin_schematic_lib_symbol(led ? "Device:D" : "Device:C");
+        s.lib_id = lib_id;
+        s.description = led ? "Light emitting diode" : "Polarized capacitor";
+        s.default_value = led ? "LED" : "C_Polarized";
+        if (led) {
+            s.ref_prefix = "LED";
+            s.hide_pin_names = true;
+            for (const double y : {0.9, 1.9}) {
+                s.polylines.push_back({{{-1.6, y}, {-2.9, y + 1.3}, {-2.3, y + 1.3}}});
+                s.polylines.push_back({{{-2.9, y + 1.3}, {-2.9, y + 0.7}}});
+            }
+        } else {
+            s.polylines.push_back({{{-1.9, 1.9}, {-0.9, 1.9}}});
+            s.polylines.push_back({{{-1.4, 1.4}, {-1.4, 2.4}}});
+        }
         return s;
     }
-    if (lib_id == "Connector_Generic:Conn_01x04") {
+    SchematicLibSymbol part;
+    part.lib_id = lib_id;
+    part.default_value = symbol_short_name(lib_id);
+    part.hide_pin_numbers = true;
+    part.hide_pin_names = true;
+    auto pin = [&](const char* name, double x, double y, double angle, double length,
+                   const char* type = "passive") {
+        part.pins.push_back({std::to_string(part.pins.size() + 1), name, type, "line", x, y, angle, length});
+    };
+    if (lib_id == "Device:Fuse" || lib_id == "Device:Crystal" || lib_id == "Switch:SW_Push") {
+        const bool button = lib_id == "Switch:SW_Push";
+        const bool fuse = lib_id == "Device:Fuse";
+        part.ref_prefix = button ? "SW" : fuse ? "F" : "Y";
+        pin("", -3.81, 0, 0, 2.54);
+        pin("", 3.81, 0, 180, 2.54);
+        if (button) {
+            part.polylines.push_back({{{-1.65, 0.65}, {1.65, 0.65}}});
+            part.polylines.push_back({{{0, 0.65}, {0, 1.9}}});
+            for (double x : {-1.27, 1.27}) part.rectangles.push_back({x - 0.2, -0.2, x + 0.2, 0.2});
+        } else if (fuse) {
+            part.rectangles.push_back({-1.27, -0.635, 1.27, 0.635});
+            part.polylines.push_back({{{-1.27, 0}, {1.27, 0}}});
+        } else {
+            part.rectangles.push_back({-0.635, -1.27, 0.635, 1.27});
+            for (double x : {-1.27, 1.27}) part.polylines.push_back({{{x, -1.27}, {x, 1.27}}});
+        }
+        return part;
+    }
+    if (lib_id == "Device:Q_NMOS_GSD" || lib_id == "Device:Q_PMOS_GSD" ||
+        lib_id == "Device:Q_NPN_BCE" || lib_id == "Device:Q_PNP_BCE") {
+        part.ref_prefix = "Q";
+        const bool mos = lib_id.ends_with("GSD"), p = lib_id.starts_with("Device:Q_P");
+        const double sign = p ? -1 : 1;
+        pin(mos ? "G" : "B", -3.81, 0, 0, mos ? 2.54 : 3.175);
+        pin(mos ? "S" : "C", 1.27, (mos ? -3.81 : 3.81) * sign, mos != p ? 90 : 270, 1.905);
+        pin(mos ? "D" : "E", 1.27, (mos ? 3.81 : -3.81) * sign, mos != p ? 270 : 90, 1.905);
+        part.polylines.push_back({{{-0.635, -1.905}, {-0.635, 1.905}}, 0.38});
+        for (double d : {-1.0, 1.0})
+            part.polylines.push_back({{{-0.635, d * (mos ? 1.905 : 0.635)}, {1.27, d * 1.905}}});
+        if (mos) {
+            part.polylines.push_back({{{-1.27, -1.27}, {-1.27, 1.27}}});
+            part.polylines.push_back({{{-0.635, 0}, {1.27, 0}, {1.27, -1.905 * sign}}});
+            part.polylines.push_back({{{0.35 * sign, -0.4}, {-0.38 * sign, 0}, {0.35 * sign, 0.4}}});
+        } else if (p) {
+            part.polylines.push_back({{{0.1, 1.6}, {-0.38, 0.8}, {0.56, 0.9}}});
+        } else {
+            part.polylines.push_back({{{0.2, -1.78}, {1.1, -1.8}, {0.76, -0.96}}});
+        }
+        return part;
+    }
+    if (lib_id == "Amplifier_Operational:OpAmp" || lib_id == "Regulator_Linear:LDO") {
+        part.hide_pin_names = false;
+        if (lib_id == "Amplifier_Operational:OpAmp") {
+            part.polylines.push_back({{{-3.81, 5.08}, {3.81, 0}, {-3.81, -5.08}, {-3.81, 5.08}}});
+            pin("OUT", 6.35, 0, 180, 2.54, "output");
+            pin("-", -6.35, -2.54, 0, 2.54, "input");
+            pin("+", -6.35, 2.54, 0, 2.54, "input");
+            pin("V-", 0, -5.08, 90, 2.54, "power_in");
+            pin("V+", 0, 5.08, 270, 2.54, "power_in");
+        } else {
+            part.rectangles.push_back({-5.08, -3.81, 5.08, 2.54});
+            pin("IN", -7.62, 0, 0, 2.54, "power_in");
+            pin("GND", 0, -6.35, 90, 2.54, "power_in");
+            pin("OUT", 7.62, 0, 180, 2.54, "power_out");
+        }
+        return part;
+    }
+    if (lib_id == "Connector:TestPoint") {
+        part.ref_prefix = "TP";
+        part.polylines.push_back({{{0, 1.27}, {-0.635, 1.905}, {0, 2.54}, {0.635, 1.905}, {0, 1.27}}});
+        pin("1", 0, 0, 90, 1.27);
+        return part;
+    }
+    constexpr std::string_view connector = "Connector_Generic:Conn_01x0";
+    if (lib_id.starts_with(connector) && lib_id.size() == connector.size() + 1 &&
+        lib_id.back() >= '2' && lib_id.back() <= '8') {
         SchematicLibSymbol s;
-        s.lib_id = "Connector_Generic:Conn_01x04";
+        s.lib_id = lib_id;
         s.ref_prefix = "J";
-        s.default_value = "Conn_01x04";
-        s.description = "Generic connector, single row, 01x04";
-        s.rectangles.push_back({-2.54, -6.35, 2.54, 3.81, 0.254, "background"});
-        s.pins.push_back({"1", "Pin_1", "passive", "line", -5.08, 2.54, 0.0, 2.54, false, 1});
-        s.pins.push_back({"2", "Pin_2", "passive", "line", -5.08, 0.0, 0.0, 2.54, false, 1});
-        s.pins.push_back({"3", "Pin_3", "passive", "line", -5.08, -2.54, 0.0, 2.54, false, 1});
-        s.pins.push_back({"4", "Pin_4", "passive", "line", -5.08, -5.08, 0.0, 2.54, false, 1});
+        s.default_value = symbol_short_name(lib_id);
+        s.description = "Generic connector, single row, " + s.default_value.substr(5);
+        const int count = lib_id.back() - '0';
+        const double top = ((count - 1) / 2) * 2.54;
+        s.rectangles.push_back({-2.54, top - (count - 1) * 2.54 - 1.27, 2.54, top + 1.27, 0.254, "background"});
+        for (int i = 0; i < count; ++i) {
+            const auto n = std::to_string(i + 1);
+            s.pins.push_back({n, "Pin_" + n, "passive", "line", -5.08, top - i * 2.54, 0, 2.54});
+        }
         return s;
     }
     if (lib_id == "power:PWR_FLAG") {
@@ -2330,6 +2424,7 @@ SchematicEditResult apply_schematic_edits(std::string_view raw_sch,
                 if (const auto* inst = item.find("instances")) {
                     for (const auto* proj : inst->find_all("project")) {
                         for (const auto* pnode : proj->find_all("path")) {
+                            if (!upd.reference_path.empty() && pnode->atom_at(1) != upd.reference_path) continue;
                             if (const auto* rnode = pnode->find("reference")) {
                                 if (rnode->size() >= 2 && rnode->items[1].atom != *upd.reference) {
                                     add_patch_once(rnode->items[1].byte_start, rnode->items[1].byte_end,
@@ -2361,10 +2456,30 @@ SchematicEditResult apply_schematic_edits(std::string_view raw_sch,
             patch_bool_flag("in_bom", upd.in_bom);
             patch_bool_flag("on_board", upd.on_board);
 
+            if (upd.mirror) {
+                const auto& axis = *upd.mirror;
+                if (!axis.empty() && axis != "x" && axis != "y")
+                    throw std::invalid_argument("Invalid mirror axis.");
+                const std::string value = axis.empty() ? "" : "(mirror " + axis + ")";
+                if (const auto* old = item.find("mirror")) {
+                    add_patch_once(old->byte_start, old->byte_end, value);
+                } else if (const auto* at = item.find("at"); at && !value.empty()) {
+                    patches.push_back({at->byte_end, at->byte_end, "\n\t\t" + value});
+                }
+            }
             if (upd.x_mm.has_value() || upd.y_mm.has_value() || upd.angle_deg.has_value()) {
                 if (const auto* at = item.find("at"); at && at->size() >= 3) {
                     const double nx = upd.x_mm.value_or(at->number_at(1));
                     const double ny = upd.y_mm.value_or(at->number_at(2));
+                    const auto dx = nx - at->number_at(1), dy = ny - at->number_at(2);
+                    if (dx != 0 || dy != 0) {
+                        for (const auto* prop : item.find_all("property")) {
+                            const auto* pos = prop->find("at");
+                            if (!pos || pos->size() < 3) continue;
+                            add_patch_once(pos->items[1].byte_start, pos->items[2].byte_end,
+                                           fmt_num(pos->number_at(1) + dx) + " " + fmt_num(pos->number_at(2) + dy));
+                        }
+                    }
                     const double na = upd.angle_deg.value_or(at->size() >= 4 ? at->number_at(3) : 0.0);
                     add_patch_once(at->byte_start, at->byte_end,
                                    "(at " + fmt_num(nx) + " " + fmt_num(ny) + " " + fmt_num(na) + ")");

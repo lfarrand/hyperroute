@@ -595,19 +595,33 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
-### View a schematic
+### Edit a schematic
 
-1. Select **View schematic**. Enter the path to the root `.kicad_sch` file or select **Browse**.
-2. Select **Open**. Select a sheet in the tree. Check the UUID path above the sheet.
-3. Use the wheel to zoom at the pointer. Hold the right mouse button and drag to pan.
-4. Click a pin to see its reference, unit and number. Click again to select the next pin at that position.
-5. Select **Return to parent** to go up one level. Select **Fit** to see the full sheet.
-6. Select **Reload** to read the files again.
+1. Select **Schematic editor** in Quick Start or All Options. Start on the empty page or select
+   **Open** for a root `.kicad_sch`. The **Sheets** tab lists the sheet instances.
+2. Press **A** for components or **P** for power. Search by name or load a `.kicad_sym` library.
+   Press **R** to rotate or **X** or **Y** to mirror, then click to place. Click again for another part.
+3. Press **W** for a wire or **B** for a bus. Click the start, press **Space** to change the bend
+   and click the end. The inspector offers 45-degree bends. Landing on the middle of a wire
+   adds a junction. **J** places a junction and **Q** marks an unused pin.
+4. Press **L**, **G** or **H** for local, global or hierarchical labels. Enter the net name in
+   the inspector. Turn off **Increment suffix** to repeat a numbered name.
+5. Press **Esc** to select. Drag an object to move it or drag from empty space to select a group.
+   Edit fields in the inspector. **Delete** and **Backspace** remove the selection.
+   Use **Ctrl+Z** to undo and **Ctrl+Y** or **Ctrl+Shift+Z** to redo. Confirm changes to shared sheets.
+6. Select **Run ERC** to check the current revision with KiCad 10.0.9. Click a finding in the
+   **ERC** tab to centre its marker. **Preview PCB sync** lists proposed changes without writing the board.
+7. Select **Save As** for the first save and **Save** or **Ctrl+S** thereafter. An asterisk marks
+   unsaved changes. **Reload** reads the files again. **Split PCB Cross-Probe** opens the saved
+   schematic and matching board. Click a pin to inspect its reference, unit and number.
+
+Use the wheel to zoom at the pointer, drag with the right or middle button to pan and select
+**Fit** to see the full sheet.
 
 Each instance keeps its own view, even when two sheets use the same file.
 Uppercase and lowercase hex digits in a sheet UUID identify the same instance.
 If the root fails to load, the last open view stays on the screen.
-An exclamation mark identifies an incomplete sheet. Select the sheet to read the cause.
+Select a sheet in the tree to read any drawing issues.
 If the viewer cannot identify the reference and unit for a child symbol, it omits the symbol and reports the cause.
 
 The tree accepts up to 64 levels and 4096 instances.

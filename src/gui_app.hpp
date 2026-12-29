@@ -78,6 +78,11 @@ public:
 
     // Render full window frame; fills the entire main viewport.
     void render_frame();
+    bool confirm_close() {
+        if (!schematic_.dirty()) return true;
+        schematic_.request_close();
+        return false;
+    }
 
 private:
     void save_prefs_if_enabled();

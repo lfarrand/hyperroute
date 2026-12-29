@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include "imgui_internal.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -46,6 +47,62 @@ struct Workspace {
         frame();
     }
 };
+
+TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes from the canvas", "[gui_workspace]") {
+    kr::GuiSchematicView view;
+    const auto theme = kr::gui_theme_tokens(GENERATE(kr::GuiThemeId::Light, kr::GuiThemeId::Dark));
+    const auto render = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("Editor test");
+        view.render(theme);
+        ImGui::End();
+        ImGui::Render();
+    };
+    const auto tap = [&](ImVec2 pos) {
+        io.AddMousePosEvent(pos.x, pos.y);
+        render();
+        io.AddMouseButtonEvent(0, true);
+        render();
+        io.AddMouseButtonEvent(0, false);
+        render();
+        render();
+    };
+    const auto key = [&](ImGuiKey k) {
+        io.AddKeyEvent(k, true);
+        render();
+        io.AddKeyEvent(k, false);
+        render();
+    };
+    render();
+    tap({55, 37});
+    ImGuiWindow* canvas = nullptr;
+    for (auto* child : context->Windows)
+        if (child->Active && std::string_view(child->Name).find("##EditSheet") != std::string_view::npos)
+            canvas = child;
+    REQUIRE(canvas);
+    CHECK(view.editor().objects().empty());
+    const auto center = canvas->InnerRect.GetCenter();
+    key(ImGuiKey_A);
+    REQUIRE(view.editor().tool() == kr::GuiSchematicEditor::Tool::Component);
+    key(ImGuiKey_R);
+    tap(center);
+    REQUIRE(view.dirty());
+    REQUIRE(view.editor().objects().size() == 1);
+    CHECK(view.editor().objects()[0].angle == 90);
+    key(ImGuiKey_Escape);
+    tap(center);
+    REQUIRE(view.editor().selected());
+    CHECK(view.editor().selected()->reference == "R1");
+    key(ImGuiKey_Delete);
+    CHECK(view.editor().objects().empty());
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    key(ImGuiKey_Z);
+    REQUIRE(view.editor().objects().size() == 1);
+    key(ImGuiKey_Z);
+    CHECK_FALSE(view.dirty());
+}
 
 TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {
     app.set_theme_mode(GENERATE(kr::GuiThemeMode::Dark, kr::GuiThemeMode::Light));

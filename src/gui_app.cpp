@@ -693,7 +693,8 @@ float GuiApp::compute_quick_header_height(float width, int& rows) const {
                                              std::round(7.0f * s), std::round(3.0f * s));
     const float brand_w = icon_sz + std::round(10.0f * s) + title_sz.x + std::round(8.0f * s) + ver_sz.x;
 
-    const float mode_w = calc_button_width("Quick Start") + calc_button_width("All Options");
+    const float mode_w = calc_button_width("Quick Start") + calc_button_width("All Options") +
+                         calc_button_width("Schematic editor");
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
     const float right_w = calc_button_width("Dark") + calc_button_width("Light") +
@@ -764,7 +765,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
 
     const float w_qs = calc_button_width("Quick Start");
     const float w_ao = calc_button_width("All Options");
-    const float mode_w = w_qs + w_ao;
+    const float mode_w = w_qs + w_ao + calc_button_width("Schematic editor");
 
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
@@ -791,6 +792,8 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         mode_btn("Quick Start", GuiAppMode::QuickStart, w_qs);
         ImGui::SameLine();
         mode_btn("All Options", GuiAppMode::AllOptions, w_ao);
+        ImGui::SameLine();
+        schematic_.render(tokens_);
         ImGui::PopStyleVar();
     };
 

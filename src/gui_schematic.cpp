@@ -409,18 +409,23 @@ struct Hierarchy {
     std::set<fs::path> ancestors;
     std::string project;
 
+    const std::map<std::string, std::string>* memory = nullptr;
+
     void load(const fs::path& file, std::size_t index) {
         if (ancestors.size() >= 64) throw std::runtime_error("Sheet depth exceeds 64.");
-        if (file.extension() != ".kicad_sch" || !fs::is_regular_file(file))
-            throw std::runtime_error("Missing or invalid schematic: " + utf8(file.filename()));
-        const auto real = fs::canonical(file);
+        const auto real = memory ? file.lexically_normal() : fs::canonical(file);
         if (ancestors.contains(real)) throw std::runtime_error("Recursive sheet: " + utf8(file.filename()));
-        std::ifstream in(file, std::ios::binary);
-        if (!in) throw std::runtime_error("Cannot open " + utf8(file.filename()));
-        std::string bytes(fs::file_size(file), '\0');
-        if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
-            throw std::runtime_error("Cannot read " + utf8(file.filename()));
-        const auto root = parse_kicad_sexpr(bytes);
+        std::string bytes;
+        if (!memory) {
+            if (file.extension() != ".kicad_sch" || !fs::is_regular_file(file))
+                throw std::runtime_error("Missing or invalid schematic: " + utf8(file.filename()));
+            std::ifstream in(file, std::ios::binary);
+            if (!in) throw std::runtime_error("Cannot open " + utf8(file.filename()));
+            bytes.resize(fs::file_size(file));
+            if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+                throw std::runtime_error("Cannot read " + utf8(file.filename()));
+        }
+        const auto root = parse_kicad_sexpr(memory ? memory->at(real.generic_string()) : bytes);
         if (root.head() != "kicad_sch") throw std::runtime_error("Expected a KiCad schematic.");
         if (!index) {
             const auto id = uuid_key(field(root, "uuid"));
@@ -474,20 +479,33 @@ void Viewer::open(const fs::path& file) {
     tree.project = utf8(file.stem());
     tree.sheets.emplace_back().name = tree.project;
     tree.load(file, 0);
+    replace(file, std::move(tree.sheets));
+}
+
+void Viewer::open_memory(const std::string& root, const std::map<std::string, std::string>& files) {
+    Hierarchy tree;
+    tree.memory = &files;
+    tree.project = fs::path(root).stem().string();
+    tree.sheets.emplace_back().name = tree.project;
+    tree.load(root, 0);
+    replace(root, std::move(tree.sheets));
+}
+
+void Viewer::replace(const fs::path& file, std::vector<Sheet> sheets) {
     std::size_t next = 0;
     if (file == file_ && !sheets_.empty()) {
         std::map<std::string, Camera> saved;
         for (const auto& s : sheets_) saved.emplace(s.path, s.camera);
-        for (std::size_t i = 0; i < tree.sheets.size(); ++i) {
-            auto& s = tree.sheets[i];
+        for (std::size_t i = 0; i < sheets.size(); ++i) {
+            auto& s = sheets[i];
             if (const auto it = saved.find(s.path); it != saved.end()) s.camera = it->second;
             if (s.path == current().path) next = i;
         }
-        if (tree.sheets[next].path != current().path)
-            warn(tree.sheets[0], "The previous instance is missing. The view shows the root.");
+        if (sheets[next].path != current().path)
+            warn(sheets[0], "The previous instance is missing. The view shows the root.");
     }
     file_ = file;
-    sheets_ = std::move(tree.sheets);
+    sheets_ = std::move(sheets);
     visit(next);
 }
 

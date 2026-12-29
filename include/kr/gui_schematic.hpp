@@ -5,6 +5,7 @@
 #include "kr/text_collision_audit.hpp"
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -77,6 +78,8 @@ Sheet resolve_sheet(const KiCadSExpr& root, const std::string& project);
 class Viewer {
 public:
     void open(const std::filesystem::path& file);
+    void open_memory(const std::string& root, const std::map<std::string, std::string>& files);
+    const Sheet& current() const { return sheets_.at(index_); }
     const std::vector<Sheet>& sheets() const { return sheets_; }
     Sheet& current() { return sheets_.at(index_); }
     void visit(std::size_t index);
@@ -85,6 +88,7 @@ public:
     const Pin* selected() const;
 
 private:
+    void replace(const std::filesystem::path& file, std::vector<Sheet> sheets);
     std::filesystem::path file_;
     std::vector<Sheet> sheets_;
     std::size_t index_ = 0;

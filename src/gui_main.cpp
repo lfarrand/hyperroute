@@ -512,6 +512,10 @@ LRESULT WINAPI gui_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     }
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) return TRUE;
     switch (msg) {
+        case WM_CLOSE:
+            if (auto* app = reinterpret_cast<kr::GuiApp*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+                app && !app->confirm_close()) return 0;
+            break;
         case WM_SIZE:
             if (wparam == SIZE_MINIMIZED) return 0;
             g_dx.pending_w = static_cast<UINT>(LOWORD(lparam));
@@ -594,6 +598,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
 
     kr::GuiApp app;
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
     app.initialize({}, {}, !args.automated_mode());
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
     if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
@@ -855,6 +860,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        if (glfwWindowShouldClose(window) && !app.confirm_close()) glfwSetWindowShouldClose(window, false);
         drain_pending_zoom_wheel(app);
         float next_layout_dpi = 1.0f;
         float next_atlas_scale = 1.0f;
