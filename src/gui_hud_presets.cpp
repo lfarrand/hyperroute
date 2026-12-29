@@ -51,11 +51,11 @@ bool valid(P p, int value) {
 
 }  // namespace
 
-GuiHudPresetController::GuiHudPresetController() {
-    state_.values[index(P::Spread)] = 50;
-    state_.values[index(P::Opacity)] = 35;
-    state_.values[index(P::Zoom)] = 100;
-    state_.values[index(P::LoadCase)] = 1;
+GuiHudPresetState::GuiHudPresetState() {
+    values[index(P::Spread)] = 50;
+    values[index(P::Opacity)] = 35;
+    values[index(P::Zoom)] = 100;
+    values[index(P::LoadCase)] = 1;
 }
 
 HudCommand GuiHudPresetController::view_command() const {
@@ -184,7 +184,7 @@ HudTokens tokens(const OsAppearance& appearance, int font_px, bool over_circuit)
     const auto policy = chrome_policy(appearance, 140);
     const auto theme = gui_theme_tokens(appearance.theme);
     auto surface = appearance.high_contrast ? policy.background : theme.header_bg;
-    auto text = appearance.high_contrast ? policy.text : theme.text_primary;
+    const auto text = appearance.high_contrast ? policy.text : theme.text_primary;
     auto control = policy.focus;
     if (!policy.opaque && !over_circuit) surface.a = 0.84f;
     if (minimum_contrast(text, surface) < 4.5) surface.a = 1;
@@ -298,26 +298,29 @@ std::string GuiHudPresetController::preview_html(TextExtent viewport, const OsAp
 *{box-sizing:border-box}
 main>*,aside>*{position:absolute}
 main>*{background:var(--glass);border-radius:.8em}
+@supports not (color:color-mix(in srgb,black,white)){:root{--glass:var(--paper)}}
+kbd{font:inherit;font-weight:600}
 button,output,div,label{display:flex;align-items:center;justify-content:center;gap:.25em;white-space:nowrap}
 button{font:inherit;color:inherit;border:1px solid var(--mark);border-radius:.45em;padding:0 .24em;transition:border-color var(--duration)}
 aside button{background:transparent}
 button[aria-pressed=true]{font-weight:600;text-decoration:underline;text-underline-offset:.15em}
 :focus-visible{outline:2px solid var(--mark);outline-offset:-3px}
 div button{height:100%;border-radius:2em;flex:auto}
-label{width:100%}
-input{flex:1;min-width:0;accent-color:var(--mark)}
+label{width:100%;height:100%}
+input{flex:1;min-width:0;height:100%;margin:0;accent-color:var(--mark)}
 @media(prefers-reduced-motion:reduce){:root{--duration:0ms}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){:root{--glass:var(--paper)}}
 @media(forced-colors:active){:root{--ink:CanvasText;--glass:Canvas;--mark:ButtonText}}
 </style><main aria-label="Board canvas">)CSS";
     const auto command = view_command();
-    out << "<button aria-label=\"" << command.label << "\" aria-expanded=\"" << !state_.collapsed
+    out << "<button aria-label=\"Board " << command.key << " - " << command.label
+        << "\" title=\"" << command.label << "\" aria-expanded=\"" << !state_.collapsed
         << "\" aria-keyshortcuts=\"" << command.key << " Tab\" style=\"" << box_css(bounds.pill)
         << "\">Board <kbd>" << command.key << "</kbd></button>";
     const auto preset = hud_presets[static_cast<std::size_t>(state_.preset) - 1];
     const auto context = state_.overlay == HudOverlay::None ? preset :
                          hud_overlays[static_cast<std::size_t>(state_.overlay) - 1];
-    out << "<output aria-live=polite style=\"" << box_css(bounds.caption) << "\" title=\""
+    out << "<output aria-live=polite aria-label=\"" << context.label << "\" style=\"" << box_css(bounds.caption) << "\" title=\""
         << context.label << "\">" << context.key << ' ';
     if (bounds.caption.width >= 12 * style.font_px) out << context.label;
     else out << (state_.overlay == HudOverlay::None ? "View" : "Layer");
