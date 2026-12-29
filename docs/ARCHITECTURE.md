@@ -103,6 +103,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `schematic_editor` | The editor (`include/kr/schematic_editor.hpp`, `src/schematic_editor.cpp`, item 420) uses the sheet writer for each command. One gesture is one Undo step. Only `AddJunction` puts a dot at a crossing. Confirm the list of shared sheet instances before an edit. The editor uses the process runner in the core library to run KiCad ERC on a temporary copy. It selects the main item of each error by sheet UUID path and position. An edit, Undo or Redo clears the results. |
 | `select_similar` | The batch editor (`include/kr/select_similar.hpp`, `src/select_similar.cpp`, item 435) filters board objects or sheet symbols, lists exclusions and mixed values and checks the reviewed bytes before one document command. |
 | `library_mech_audit` | The headless editor and assembly checks (`include/kr/library_mech_audit.hpp`, `src/library_mech_audit.cpp`, item 443) preview pin and pad edits and save only on request. The checker uses closed convex solids in millimetres, including hidden parts. Unsupported STEP geometry gives an unknown result. |
+| `part_library_workflow` | `include/kr/part_library_workflow.hpp` and `src/part_library_workflow.cpp` track requests, checklist evidence, review decisions and the released catalog (item 698). `tests/test_part_library_workflow.cpp` checks revision binding and audit replay. |
 | `idx_exchange` | Offline mechanical review (`include/kr/idx_exchange.hpp`, `src/idx_exchange.cpp`, `src/idx_review.cpp`, item 613). The [IDX profile](IDX.md) defines the XML and JSON records. The reviewer checks each proposal against a common revision and the current board. Only explicit decisions can produce a new copy. |
 | `package_codesign` | Item 669. `include/kr/package_codesign.hpp` and `src/package_codesign.cpp` compare a placed die, interposer and board pin table with independent ordered paths. The offline screen checks swept bond loops, bumps, RDL and bundle lengths. It joins analytical ABCD sections and coupled Touchstone blocks and samples the die supply impedance. Fixtures are in `tests/test_package_codesign.cpp`. |
 | `multiboard` | The [stack check](MULTIBOARD.md) (item 614, `include/kr/multiboard.hpp`, `src/multiboard.cpp`, `src/multiboard_main.cpp`) propagates rigid connector frames, checks each mate and measures signed clearances with the enclosure checker. `tools/multiboard_check.py` resolves the fitted solids and pad nets for each board revision. It sends the resulting connections to the cable check for power and signal limits. |
@@ -4787,6 +4788,29 @@ files without KiCad.
   to `CURRENT` after verification and explicit approval. The previous revision stays available.
   `tools/pin_table.cpp` calls `import_pin_table` in `src/schematic_writer.cpp` to validate CSV
   rows against the footprint and datasheet count before the writer emits a symbol.
+
+- **New-part requests (item 698).** A `PartLibraryWorkflow` owns pending and released parts.
+  Submission checks the draft immediately. Requests with the same manufacturer and order
+  code share a canonical ID. Matching ignores ASCII case and whitespace, plus hyphens and
+  underscores in the code. Conflicting specifications stay in the audit log without changing
+  the candidate. A one-character difference or an equal nonempty parameter set in the
+  same package flags a released alternative for comparison.
+
+  The caller supplies asset digests, pin and pad inventories, datasheet count, physical
+  checks, model height and orientation, lifecycle and compliance evidence. The workflow
+  checks these declarations and the one-to-one mapping, allowing only explicit thermal
+  and mechanical anchors outside the map. It does not read CAD files or certify geometry.
+  Only a passed checklist opens review. A reviewer must differ from the author by default.
+  The review SHA-256 binds the request, revision, author and all evidence. Editing a release
+  withdraws it from the catalog. Rework requires another check and decision. Supersession
+  records a reason and a different released replacement.
+
+  Schema 1 JSON stores events in submission order and current promotions by request ID.
+  Each event includes the SHA-256 of its predecessor. The caller can retain the final digest
+  separately to detect a rewritten or truncated history. Loading a saved library replays
+  every command under the caller's review policy and checks
+  the canonical bytes, including findings, decisions and promotions. The caller is responsible
+  for authenticating people and protecting the stored history.
 
 - **Linked design blocks (item 604).** `tools/block_manifest.py` derives schema 1 of
   `kr_block.json` from an item 602 snapshot. It maps UUIDs with UUIDv5 in the namespace
