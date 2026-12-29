@@ -136,6 +136,7 @@ add_library(kr_core STATIC
   src/current_infer.cpp
   src/part_data.cpp
   src/board_cavities_inlays.cpp
+  src/parts_db_binding.cpp
   src/thermal_airflow.cpp
   src/ecxml_thermal_cfd.cpp
   src/thermal_contacts.cpp
@@ -1256,6 +1257,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_supplier_dfm_loop.cpp TARGET_DIRECTORY kr_tests
                  APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_parts_db_binding.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
