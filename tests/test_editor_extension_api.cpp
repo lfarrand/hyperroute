@@ -38,6 +38,11 @@ int main() {
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
+#if defined(__APPLE__) || defined(__linux__)
+#include <cerrno>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <fstream>
 #include <iterator>
 
@@ -280,9 +285,155 @@ TEST_CASE_METHOD(Editor, "Editor protocol enforces strict schema, byte, operatio
     unchanged();
 }
 
-#ifdef KR_EXTENSION_FIXTURE
+#if defined(__APPLE__) || defined(__linux__)
+fs::path script(const fs::path& directory, const std::string& image) {
+    const auto exe = fs::canonical(directory) / "editor action";
+    std::ofstream(exe, std::ios::binary) << image;
+    fs::permissions(exe, fs::perms::owner_read | fs::perms::owner_exec);
+    return exe;
+}
+
+// Use only shell builtins. An action cannot spawn another process.
+const std::string fixture = R"SH(#!/bin/sh
+case "$PWD" in /tmp/kr-action-??????|/private/tmp/kr-action-??????) ;; *) exit 2 ;; esac
+[ -z "${HOME-}${HTTP_PROXY-}${LD_PRELOAD-}${DYLD_INSERT_LIBRARIES-}" ] || exit 3
+IFS= read -r request || :
+case "$request" in
+    *timeout*) while :; do :; done ;;
+    *overflow*) printf '%2048s' x ;;
+    *combined*) printf x >&2 ;;
+    *diagnostics*) printf '%2048s' x >&2 ;;
+    *closed*) exec 1>&- 2>&-; while :; do :; done ;;
+    *R1*) ;;
+    *) exit 4 ;;
+esac
+hash=${request#*\"baseline_sha256\":\"}
+hash=${hash%%\"*}
+printf '{"schema_version":1,"baseline_sha256":"%s","operations":[{"op":"MoveRefdesText","ref":"R1","local_x_um":500,"local_y_um":0}]}' "$hash"
+case "$request" in *crash*) exit 7 ;; esac
+)SH";
+
+TEST_CASE_METHOD(Editor, "Local action cannot open outside files and leaves no process or directory", "[item696]") {
+    const std::string image = R"SH(#!/bin/sh
+IFS= read -r request || :
+if IFS= read -r line < /etc/hosts; then exit 5; fi
+if printf x > scratch; then exit 6; fi
+hash=${request#*\"baseline_sha256\":\"}
+hash=${hash%%\"*}
+printf '{"schema_version":1,"baseline_sha256":"%s","operations":[{"op":"SetComponentProperty","ref":"R1","key":"Value","value":"%s:%s"}]}' "$hash" "$$" "$PWD"
+)SH";
+    const auto exe = script(directory, image);
+    manifest.entrypoint_sha256 = input_sha256(image);
+    manifest.requested_capabilities.insert(Cap::PROPOSE_PROPERTY_EDIT);
+    approve();
+    EditorExtensionHost host(doc, manifest, policy);
+    // A GUI can start without stdin. Restore the test runner's descriptor
+    // before inspecting the result, including when propose throws.
+    struct WithoutInput {
+        int saved = dup(STDIN_FILENO);
+        WithoutInput() {
+            if (saved >= 0) close(STDIN_FILENO);
+        }
+        ~WithoutInput() {
+            if (saved >= 0) {
+                dup2(saved, STDIN_FILENO);
+                close(saved);
+            }
+        }
+    };
+    const auto preview = [&] {
+        WithoutInput no_input;
+        return host.propose(exe, {"R1"});
+    }();
+    const auto& value = std::get<SetComponentProperty>(preview.proposal.operations.at(0)).value;
+    const auto split = value.find(':');
+    REQUIRE(split != std::string::npos);
+    const auto pid = std::stoi(value.substr(0, split));
+    REQUIRE(pid > 0);
+    int status{};
+    const auto child = waitpid(pid, &status, WNOHANG);
+    const int error = errno;
+    CHECK(child == -1);
+    CHECK(error == ECHILD);
+    CHECK_FALSE(fs::exists(value.substr(split + 1)));
+    unchanged();
+}
+
+TEST_CASE_METHOD(Editor, "Local actions reject ambiguous paths and unsafe images", "[item696]") {
+    const auto exe = script(directory, fixture);
+    manifest.entrypoint_sha256 = input_sha256(fixture);
+    approve();
+    EditorExtensionHost host(doc, manifest, policy);
+    const auto preview = host.propose(exe, {"R1"});
+    CHECK_THROWS(host.propose("action", {"R1"}));
+    CHECK_THROWS(host.apply(preview.result_sha256));
+    CHECK_THROWS(host.propose(exe.parent_path() / "missing", {"R1"}));
+    CHECK_THROWS(host.propose(exe.parent_path(), {"R1"}));
+    CHECK_THROWS(host.propose(exe.parent_path() / ".." / exe.parent_path().filename() / exe.filename(), {"R1"}));
+    CHECK_THROWS(host.propose(exe.string() + std::string("\0extra", 6), {"R1"}));
+    const auto link = exe.parent_path() / "alias";
+    fs::create_symlink(exe, link);
+    CHECK_THROWS(host.propose(link, {"R1"}));
+    fs::permissions(exe, fs::perms::owner_read);
+    CHECK_THROWS(host.propose(exe, {"R1"}));
+    fs::permissions(exe, fs::perms::owner_exec | fs::perms::group_write, fs::perm_options::add);
+    CHECK_THROWS(host.propose(exe, {"R1"}));
+    fs::permissions(exe, fs::perms::group_write, fs::perm_options::remove);
+    fs::create_hard_link(exe, exe.parent_path() / "second");
+    CHECK_THROWS(host.propose(exe, {"R1"}));
+    unchanged();
+}
+
+TEST_CASE_METHOD(Editor, "Local actions limit both pipes and wait for actual exit after EOF", "[item696]") {
+    const auto exe = script(directory, fixture);
+    manifest.entrypoint_sha256 = input_sha256(fixture);
+    approve();
+    policy.max_payload_bytes = reply(label).size();
+    EditorExtensionHost exact(doc, manifest, policy);
+    CHECK(exact.propose(exe, {"R1"}).proposal.baseline_sha256 == hash);
+    CHECK_THROWS_WITH(exact.propose(exe, {"combined"}), "Extension output limit exceeded");
+    CHECK_THROWS_WITH(exact.propose(exe, {"diagnostics"}), "Extension output limit exceeded");
+    --policy.max_payload_bytes;
+    EditorExtensionHost short_cap(doc, manifest, policy);
+    CHECK_THROWS_WITH(short_cap.propose(exe, {"R1"}), "Extension output limit exceeded");
+    policy.timeout = std::chrono::milliseconds(250);
+    EditorExtensionHost timeout(doc, manifest, policy);
+    CHECK_THROWS_WITH(timeout.propose(exe, {"closed"}), "Extension timed out");
+    unchanged();
+}
+
+TEST_CASE_METHOD(Editor, "A full input pipe cannot block diagnostics or early exit", "[item696]") {
+    EditorExtensionHost::Selection large{"R1"};
+    for (int i = 0; i < 2000; ++i) large.insert(std::to_string(i) + std::string(200, 'a'));
+    policy.max_payload_bytes = 1024 * 1024;
+    std::string image = "#!/bin/sh\nprintf '%131072s' x >&2\n";
+    SECTION("drain before reading") {
+        image += fixture;
+        const auto exe = script(directory, image);
+        manifest.entrypoint_sha256 = input_sha256(image);
+        approve();
+        EditorExtensionHost host(doc, manifest, policy);
+        CHECK(host.propose(exe, large).proposal.baseline_sha256 == hash);
+    }
+    SECTION("exit before reading") {
+        image += "exit 7\n";
+        const auto exe = script(directory, image);
+        manifest.entrypoint_sha256 = input_sha256(image);
+        approve();
+        EditorExtensionHost host(doc, manifest, policy);
+        CHECK_THROWS_WITH(host.propose(exe, large), "Extension exited unsuccessfully");
+    }
+    unchanged();
+}
+#endif
+
+#if defined(KR_EXTENSION_FIXTURE) || defined(__APPLE__) || defined(__linux__)
 TEST_CASE_METHOD(Editor, "Isolated stdio action pins the image and discards crashes and timeouts", "[item696]") {
+#ifdef KR_EXTENSION_FIXTURE
     const fs::path exe = KR_EXTENSION_FIXTURE;
+#else
+    const auto exe = script(directory, fixture);
+#endif
     std::ifstream file(exe, std::ios::binary);
     REQUIRE(file.good());
     std::string image(std::istreambuf_iterator<char>(file), {});

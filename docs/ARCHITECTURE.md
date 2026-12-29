@@ -7608,7 +7608,22 @@ lock. A one-process job limits memory to 256 MiB and kills the helper on timeout
 or owner exit. A fresh AppContainer per invocation has no network grants. The installation
 must give the container read and execute access to the binary. Only stdin and
 stdout are inherited. No project directory or host environment is passed.
-Other platforms refuse execution. `propose_for_test` runs trusted test code only.
+
+On Linux and macOS the host requires an absolute canonical executable owned by
+the user or root, with one link, no set-ID bits and no group or world write access.
+It copies the verified bytes into a fresh private directory and runs them there.
+Only the three standard pipes, a fixed system search path, the C locale and the
+private working directory reach the action. The host polls all pipes together.
+Stdout and stderr share the response byte limit. Only stdout supplies the proposal.
+On timeout or pipe failure the host kills the process group and reaps the child.
+
+Linux requires Landlock ABI 3 or newer and a seccomp filter on x86-64 or Arm64.
+macOS uses `sandbox-exec` with a deny-by-default profile. Both allow the helper,
+the system shell and runtime libraries, and deny network access, new processes
+and file writes. Both bound CPU time and disable core dumps. Linux limits address
+space to 256 MiB. On Apple Silicon the shared cache prevents that limit, so macOS
+caps the stack at 8 MiB without imposing a total memory cap. If isolation is
+unavailable the action fails closed. `propose_for_test` runs trusted test code only.
 
 One JSON object travels each way, terminated by EOF. The request always carries
 `schema_version` and `baseline_sha256` of the uncommitted board bytes. The three

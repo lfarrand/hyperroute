@@ -18,6 +18,24 @@
 #include <userenv.h>
 #include <atomic>
 #include <future>
+#else
+#include <cerrno>
+#include <csignal>
+#include <cstdlib>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#ifdef __linux__
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/landlock.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#endif
 #endif
 
 namespace kr {
@@ -219,7 +237,7 @@ const KiCadSExpr& child(const KiCadSExpr& parent, const char* key, std::size_t m
     return *nodes.front();
 }
 
-const KiCadSExpr& property(const KiCadSExpr& node, const std::string& key) {
+const KiCadSExpr& property(const KiCadSExpr& node, std::string_view key) {
     const KiCadSExpr* match = nullptr;
     for (const auto& item : node.items) {
         if (!item.is_list || item.size() < 3) continue;
@@ -542,6 +560,281 @@ std::string run_helper(const std::filesystem::path& path, const std::string& has
     }
     return exchange.get();
 }
+#elif defined(__APPLE__) || defined(__linux__)
+struct Descriptor {
+    int fd = -1;
+    explicit Descriptor(int value = -1) : fd(value) {}
+    Descriptor(const Descriptor&) = delete;
+    Descriptor& operator=(const Descriptor&) = delete;
+    ~Descriptor() { close(); }
+    void close() {
+        if (fd >= 0) ::close(fd);
+        fd = -1;
+    }
+};
+
+bool retry_io() { return errno == EINTR || errno == EAGAIN; }
+
+struct Pipe {
+    Descriptor reader, writer;
+
+    explicit Pipe(bool to_child) {
+        int ends[2];
+#ifdef __linux__
+        check(pipe2(ends, O_CLOEXEC) == 0, "Cannot open extension pipe");
+#else
+        check(pipe(ends) == 0, "Cannot open extension pipe");
+#endif
+        reader.fd = ends[0];
+        writer.fd = ends[1];
+        // Keep all sources distinct from dup2 targets even in a GUI without stdio.
+        for (int* fd : {&reader.fd, &writer.fd}) {
+            if (*fd < 3) {
+                const int copy = fcntl(*fd, F_DUPFD_CLOEXEC, 3);
+                check(copy >= 0, "Cannot move extension pipe");
+                ::close(*fd);
+                *fd = copy;
+            }
+#ifndef __linux__
+            check(fcntl(*fd, F_SETFD, FD_CLOEXEC) == 0, "Cannot isolate extension pipe");
+#endif
+        }
+        check(fcntl(to_child ? writer.fd : reader.fd, F_SETFL, O_NONBLOCK) == 0,
+              "Cannot configure extension pipe");
+    }
+};
+
+// Execute only the bytes we hashed, even if the original is replaced during launch.
+std::string verified_image(const std::filesystem::path& path, const std::string& hash) {
+    check(path.is_absolute() && path.native().find('\0') == std::string::npos &&
+          path.native() == std::filesystem::canonical(path).native(), "Expected a local canonical executable");
+    Descriptor file(open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+    struct stat st{};
+    check(file.fd >= 0 && fstat(file.fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
+          (st.st_uid == geteuid() || st.st_uid == 0) && !(st.st_mode & (S_IWGRP | S_IWOTH | S_ISUID | S_ISGID)) &&
+          access(path.c_str(), X_OK) == 0 && st.st_size > 0 && st.st_size <= 64 * 1024 * 1024,
+          "Invalid executable");
+    std::string bytes(static_cast<std::size_t>(st.st_size), '\0');
+    for (std::size_t pos = 0; pos < bytes.size();) {
+        const auto n = read(file.fd, bytes.data() + pos, bytes.size() - pos);
+        if (n < 0 && errno == EINTR) continue;
+        check(n > 0, "Cannot read extension");
+        pos += static_cast<std::size_t>(n);
+    }
+    check(input_sha256(bytes) == hash, "Entrypoint digest mismatch");
+    return bytes;
+}
+
+struct Workspace {
+    std::string directory, image;
+    Workspace() {
+        directory = (std::filesystem::canonical("/tmp") / "kr-action-XXXXXX").string();
+        check(mkdtemp(directory.data()) != nullptr, "Cannot create extension directory");
+    }
+    Workspace(const Workspace&) = delete;
+    Workspace& operator=(const Workspace&) = delete;
+    ~Workspace() {
+        if (!image.empty()) unlink(image.c_str());
+        rmdir(directory.c_str());
+    }
+    void install(std::string_view bytes) {
+        image = directory + "/action";
+        Descriptor file(open(image.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0500));
+        check(file.fd >= 0, "Cannot stage extension");
+        while (!bytes.empty()) {
+            const auto n = write(file.fd, bytes.data(), bytes.size());
+            if (n < 0 && errno == EINTR) continue;
+            check(n > 0, "Cannot write extension");
+            bytes.remove_prefix(static_cast<std::size_t>(n));
+        }
+    }
+};
+
+#ifdef __linux__
+// Landlock ABI 3 includes truncation. Restrict reads and execution to the
+// private image, system libraries and the system shell for #!/bin/sh actions.
+struct Sandbox {
+    Descriptor rules;
+    explicit Sandbox(const Workspace& work) {
+        landlock_ruleset_attr attr{};
+        // Bits 0 through 14 are fixed by ABI 3, including TRUNCATE even
+        // when the build machine's headers predate that name.
+        attr.handled_access_fs = (1ULL << 15) - 1;
+        Descriptor created(static_cast<int>(syscall(SYS_landlock_create_ruleset, &attr, sizeof(attr), 0)));
+        rules.fd = fcntl(created.fd, F_DUPFD_CLOEXEC, 3);
+        check(rules.fd >= 0, "Extension requires Landlock ABI 3");
+        for (const char* path : {work.image.c_str(), "/bin/sh", "/lib", "/lib64", "/usr/lib", "/usr/lib64"}) {
+            Descriptor file(open(path, O_PATH | O_CLOEXEC));
+            if (file.fd < 0 && errno == ENOENT) continue;
+            landlock_path_beneath_attr rule{};
+            rule.parent_fd = file.fd;
+            rule.allowed_access = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_READ_FILE;
+            check(file.fd >= 0 && syscall(SYS_landlock_add_rule, rules.fd, LANDLOCK_RULE_PATH_BENEATH,
+                                          &rule, 0) == 0, "Cannot restrict extension files");
+        }
+    }
+    bool confine() const {
+#if defined(__x86_64__)
+        constexpr auto arch = AUDIT_ARCH_X86_64;
+#elif defined(__aarch64__)
+        constexpr auto arch = AUDIT_ARCH_AARCH64;
+#else
+        constexpr auto arch = 0U;
+#endif
+        // Permit the dynamic loader and single-process stdio. No sockets,
+        // process creation, signals to other processes or changes of group.
+#define KR_ALLOW(n) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_##n, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+        sock_filter calls[] = {
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch)),
+            BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, arch, 1, 0),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+            BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+            KR_ALLOW(execve), KR_ALLOW(exit), KR_ALLOW(exit_group), KR_ALLOW(read), KR_ALLOW(write),
+            KR_ALLOW(readv), KR_ALLOW(writev), KR_ALLOW(pread64), KR_ALLOW(close), KR_ALLOW(openat),
+            KR_ALLOW(newfstatat), KR_ALLOW(fstat), KR_ALLOW(statx), KR_ALLOW(lseek), KR_ALLOW(fcntl),
+            KR_ALLOW(dup), KR_ALLOW(dup3), KR_ALLOW(getcwd), KR_ALLOW(readlinkat), KR_ALLOW(faccessat),
+#ifdef __x86_64__
+            KR_ALLOW(arch_prctl), KR_ALLOW(access), KR_ALLOW(readlink), KR_ALLOW(dup2),
+            KR_ALLOW(stat), KR_ALLOW(lstat), KR_ALLOW(getpgrp),
+#endif
+            KR_ALLOW(brk), KR_ALLOW(mmap), KR_ALLOW(munmap), KR_ALLOW(mremap), KR_ALLOW(mprotect),
+            KR_ALLOW(madvise), KR_ALLOW(futex), KR_ALLOW(set_tid_address), KR_ALLOW(set_robust_list),
+            KR_ALLOW(rseq), KR_ALLOW(rt_sigaction), KR_ALLOW(rt_sigprocmask), KR_ALLOW(rt_sigreturn),
+            KR_ALLOW(sigaltstack), KR_ALLOW(getuid), KR_ALLOW(geteuid), KR_ALLOW(getgid), KR_ALLOW(getegid),
+            KR_ALLOW(getpid), KR_ALLOW(getppid), KR_ALLOW(gettid), KR_ALLOW(getpgid), KR_ALLOW(getrandom),
+            KR_ALLOW(clock_gettime), KR_ALLOW(clock_nanosleep), KR_ALLOW(nanosleep), KR_ALLOW(uname),
+            BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)};
+#undef KR_ALLOW
+        sock_fprog filter{static_cast<unsigned short>(std::size(calls)), calls};
+        return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 &&
+               syscall(SYS_landlock_restrict_self, rules.fd, 0) == 0 &&
+               syscall(SYS_close_range, 3U, ~0U, 0U) == 0 &&
+               prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter) == 0;
+    }
+};
+#endif
+
+bool bound(int resource, rlim_t value) {
+    const rlimit limit{value, value};
+    return setrlimit(resource, &limit) == 0;
+}
+
+struct Child {
+    pid_t pid;
+    explicit Child(pid_t value) : pid(value) {}
+    Child(const Child&) = delete;
+    Child& operator=(const Child&) = delete;
+    ~Child() {
+        if (pid <= 0) return;
+        // The leader is still ours. Cover the race before setpgid as well.
+        kill(-pid, SIGKILL);
+        kill(pid, SIGKILL);
+        int status{};
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    }
+    bool finished() {
+        int status{};
+        const auto rc = waitpid(pid, &status, WNOHANG);
+        if (!rc || (rc < 0 && errno == EINTR)) return false;
+        pid = -1;
+        check(rc > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0, "Extension exited unsuccessfully");
+        return true;
+    }
+};
+
+std::string run_helper(const std::filesystem::path& path, const std::string& hash,
+                       std::string_view request, const ExtensionPolicy& policy) {
+    Workspace work;
+    work.install(verified_image(path, hash));
+    Pipe input(true), output(false), errors(false);
+    std::string pwd = "PWD=" + work.directory;
+    char locale[] = "LC_ALL=C", search[] = "PATH=/usr/bin:/bin";
+    char* env[]{locale, search, pwd.data(), nullptr};
+#ifdef __APPLE__
+    const int max_fd = getdtablesize();
+    check(max_fd > 0, "Cannot isolate extension descriptors");
+    std::string image = "ACTION=" + work.image, directory = "DIR=" + work.directory;
+    char launcher[] = "/usr/bin/sandbox-exec", define[] = "-D", profile[] = "-p";
+    char rules[] = R"((version 1)(deny default)(allow sysctl-read)
+        (allow process-exec file-read* file-map-executable
+            (literal (param "ACTION")) (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/dash"))
+        (allow file-read* file-map-executable (subpath "/usr/lib") (subpath "/System/Library")
+            (literal "/private/var/select/sh"))
+        (allow file-read* (literal "/") (literal (param "DIR"))))";
+    char* args[]{launcher, define, image.data(), define, directory.data(), profile, rules, work.image.data(), nullptr};
+#else
+    Sandbox sandbox(work);
+    char* args[]{work.image.data(), nullptr};
+#endif
+    using Clock = std::chrono::steady_clock;
+    const auto cpu = static_cast<rlim_t>((policy.timeout.count() + 999) / 1000 + 1);
+    const auto deadline = Clock::now() + policy.timeout;
+    const auto pid = fork();
+    check(pid >= 0, "Cannot fork extension");
+    if (!pid) {
+        if (setpgid(0, 0) || chdir(work.directory.c_str()) || dup2(input.reader.fd, 0) < 0 ||
+            dup2(output.writer.fd, 1) < 0 || dup2(errors.writer.fd, 2) < 0 ||
+            !bound(RLIMIT_CORE, 0) || !bound(RLIMIT_FSIZE, 0) || !bound(RLIMIT_NPROC, 0) ||
+            !bound(RLIMIT_CPU, cpu)) _exit(126);
+#ifdef __APPLE__
+        // The shared cache prevents a small RLIMIT_AS on Apple Silicon.
+        if (!bound(RLIMIT_STACK, 8 * 1024 * 1024)) _exit(126);
+        for (int fd = 3; fd < max_fd; ++fd) ::close(fd);
+#elif defined(__linux__)
+        if (!bound(RLIMIT_AS, 256 * 1024 * 1024) || !sandbox.confine()) _exit(126);
+#endif
+        execve(args[0], args, env);
+        _exit(127);
+    }
+    Child child(pid);
+    output.writer.close();
+    errors.writer.close();
+    std::string reply;
+    auto remaining = policy.max_payload_bytes;
+    auto drain = [&](Descriptor& source, bool capture) {
+        char buffer[4096];
+        const auto n = read(source.fd, buffer, sizeof(buffer));
+        if (n < 0 && retry_io()) return;
+        check(n >= 0, "Extension pipe failure");
+        if (!n) source.close();
+        const auto size = static_cast<std::size_t>(n);
+        check(size <= remaining, "Extension output limit exceeded");
+        remaining -= size;
+        if (capture) reply.append(buffer, size);
+    };
+    for (;;) {
+        const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()).count();
+        check(left > 0, "Extension timed out");
+        const bool eof = output.reader.fd < 0 && errors.reader.fd < 0;
+        if (eof && child.finished()) {
+            check(request.empty(), "Short snapshot write");
+            return reply;
+        }
+        pollfd fds[]{{input.writer.fd, POLLOUT, 0}, {output.reader.fd, POLLIN, 0}, {errors.reader.fd, POLLIN, 0}};
+        const int timeout = static_cast<int>(left);
+        const int ready = poll(fds, 3, eof ? std::min(2, timeout) : timeout);
+        if (ready < 0 && errno == EINTR) continue;
+        check(ready >= 0, "Extension poll failure");
+        if (fds[1].revents) drain(output.reader, true);
+        if (fds[2].revents) drain(errors.reader, false);
+        if (fds[0].revents) {
+            // Keep our copy of the read end until the last write. Early exit
+            // cannot signal SIGPIPE to the editor or block the deadline.
+            const auto n = write(input.writer.fd, request.data(), request.size());
+            if (n < 0 && retry_io()) continue;
+            check(n > 0, "Short snapshot write");
+            request.remove_prefix(static_cast<std::size_t>(n));
+            if (request.empty()) {
+                input.writer.close();
+                input.reader.close();
+            }
+        }
+    }
+}
+#else
+std::string run_helper(const std::filesystem::path&, const std::string&, std::string_view, const ExtensionPolicy&) {
+    throw std::runtime_error("Extension isolation unavailable on this platform");
+}
 #endif
 
 }  // namespace
@@ -575,16 +868,9 @@ EditorExtensionHost::EditorExtensionHost(GuiDocument& document, ExtensionManifes
 }
 
 ExtensionPreview EditorExtensionHost::propose(const std::filesystem::path& path, const Selection& selection) {
-#ifdef _WIN32
     return preview(selection, [&](std::string_view request) {
         return run_helper(path, manifest_.entrypoint_sha256, request, policy_);
     });
-#else
-    (void)path;
-    (void)selection;
-    pending_.reset();
-    throw std::runtime_error("Extension isolation unavailable on this platform");
-#endif
 }
 
 ExtensionPreview EditorExtensionHost::propose_for_test(std::string_view image, const Selection& selection,
