@@ -104,6 +104,7 @@ add_library(kr_core STATIC
   src/ai_project_memory.cpp
   src/ai_vlm_board_critique.cpp
   src/ai_house_style_learner.cpp
+  src/ai_ambient_coach.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1330,6 +1331,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_vlm_board_critique.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_house_style_learner.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_ambient_coach.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
