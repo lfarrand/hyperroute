@@ -92,6 +92,7 @@ struct GerberManifestFile {
     bool required = true;
     bool has_declared_origin = false;
     Vec2 declared_origin_um{};
+    std::string drill_function;  // Preserve mixed plating and span qualifiers from the job.
 };
 
 struct GerberStackPly {

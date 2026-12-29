@@ -97,6 +97,19 @@ BoardSpec smd_board() {
     return s;
 }
 
+// A stored hash can preserve a broken route. Check clearance and connectivity separately.
+void check_copper(const Board& b, const RouteResult& r, const RouterOptions& o) {
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(r.nets_dropped_by_verifier == 0);
+    for (std::size_t i = 0; i < r.nets.size(); ++i)
+        if (r.nets[i].complete()) {
+            INFO("net " << b.nets[i].name);
+            CHECK(krtest::copper_connected(b, r, static_cast<int>(i)));
+        }
+}
+
+constexpr std::uint64_t kCrossingHash = 0x654bfb51ba711c29ULL;
+
 struct Case {
     const char* name;
     BoardSpec spec;
@@ -126,25 +139,59 @@ TEST_CASE("golden: sessions are identical on every platform", "[golden]") {
     rev.max_iterations = 2;
     rev.repair_rounds = 0;
     const Case cases[] = {
-        {"crossing", crossing_board(), golden_opts(), 0x654bfb51ba711c29ULL},
+        {"crossing", crossing_board(), golden_opts(), kCrossingHash},
         {"smd-4-layer", smd_board(), golden_opts(), 0x26d319b74fa4269bULL},
         {"reverse-conflict", reverse_conflict_board(4000), rev, 0xd1f50581d2f7b657ULL},
     };
     for (const auto& c : cases) {
         Board b = read_dsn(make_dsn(c.spec));
         RouteResult r = route_board(b, c.opt);
-        // A stored hash only says nothing moved: check the routes are sound too, so a hash
-        // updated for an intended change can't bless broken copper.
-        CHECK(verify_routes(b, r, c.opt).empty());
-        for (std::size_t ni = 0; ni < r.nets.size(); ++ni)
-            if (r.nets[ni].complete()) {
-                INFO(c.name << " net " << b.nets[ni].name);
-                CHECK(krtest::copper_connected(b, r, static_cast<int>(ni)));
-            }
+        INFO(c.name);
+        check_copper(b, r, c.opt);
         const std::string text = kr::golden::session_text(b, r);
         const std::uint64_t h = fnv1a(text);
         INFO(c.name << ": session hash " << hex(h) << " (stored " << hex(c.hash) << "), " << text.size() << " bytes, "
                     << r.connections_routed << "/" << r.connections << " routed");
         CHECK(h == c.hash);
+    }
+}
+
+TEST_CASE("golden: search rules keep the crossing board session and work across thread counts", "[golden][search_contract]") {
+    const Board b = read_dsn(make_dsn(crossing_board()));
+    struct Expected {
+        SearchContract rule;
+        std::uint64_t hash;
+        long long expansions;
+        long long searches;
+    };
+    const Expected cases[] = {
+        {SearchContract::Off, kCrossingHash, 700776, 89},
+        {SearchContract::Index, 0x99773c42681b04a5ULL, 244794, 62},
+        {SearchContract::Straight, 0xe59ed9d83da54697ULL, 244794, 62},
+    };
+    for (const auto& c : cases) {
+        std::string first;
+        long long nodes = 0;
+        for (int threads : {1, 4, 16}) {
+            CAPTURE(static_cast<int>(c.rule), threads);
+            RouterOptions o = golden_opts();
+            o.search_contract = c.rule;
+            o.threads = threads;
+            const RouteResult r = route_board(b, o);
+            check_copper(b, r, o);
+            const std::string text = kr::golden::session_text(b, r);
+            const auto hash = fnv1a(text);
+            INFO("session hash " << hex(hash));
+            CHECK(hash == c.hash);
+            CHECK(r.expansions == c.expansions);
+            CHECK(r.searches == c.searches);
+            if (threads == 1) {
+                first = text;
+                nodes = r.work.contract_nodes;
+            } else {
+                CHECK(text == first);
+                CHECK(r.work.contract_nodes == nodes);
+            }
+        }
     }
 }

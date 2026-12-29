@@ -6462,6 +6462,10 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         pcb, options.assembly_placement,
         options.panel_profile ? &(*options.panel_profile) : nullptr);
     report.passive_entry = audit_passive_entries(pcb, options.passive_entry);
+    if (options.dft_coverage)
+        report.dft_coverage = audit_dft_coverage(pcb, *options.dft_coverage);
+    if (const auto& test = options.test_access)
+        report.test_access = audit_test_access(pcb, test->profile, test->do_not_probe, test->heights);
     report.connector_mating = audit_connector_mating_access(pcb, options.connector_mating);
     if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
@@ -7253,6 +7257,10 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"passive_entry\": " << format_passive_entry_json(report.passive_entry) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
+    if (report.dft_coverage)
+        o << "  \"dft_coverage\": " << format_dft_coverage_json(*report.dft_coverage) << ",\n";
+    if (report.test_access)
+        o << "  \"test_access\": " << format_test_access_json(*report.test_access) << ",\n";
     if (!report.connector_mating.findings.empty())
         o << "  \"connector_mating\": " << format_connector_mating_json(report.connector_mating) << ",\n";
     o << "  \"commutation_loop_audit\": "

@@ -5,6 +5,7 @@
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/worker_protocol.hpp"
+#include "kr/ai_route_trace.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -36,6 +37,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/finding_order.hpp"
 #include "kr/bypass_reserve.hpp"
+#include "kr/ai_npu.hpp"
 #include "kr/gpu_capability.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
@@ -50,6 +52,7 @@
 #include "kr/dsn_reader.hpp"
 #include "kr/em3d_contract.hpp"
 #include "kr/em3d_regime.hpp"
+#include "kr/fab_price_tier.hpp"
 #include "kr/footprint_gen.hpp"
 #include "kr/fdtd_discontinuity_extract.hpp"
 #include "kr/package_3d.hpp"
@@ -74,6 +77,7 @@
 #include "kr/pex_extract.hpp"
 #include "kr/spice_sim.hpp"
 #include "kr/part_heights.hpp"
+#include "kr/pin_assignment.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
@@ -161,6 +165,8 @@ Usage:
              [--swap-change-record change.json [--output swapped.kicad_pcb]] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-channels
              [--swap-permutation moves.json] [--output new.kicad_pcb] [--report out.json]
+  hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-bus-pins GROUP
+             [--threads N] [--swap-change-record change.json] [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-pairs GROUP
              [--swap-permutation moves.json] [--swap-change-record change.json]
              [--output new.kicad_pcb] [--report out.json]
@@ -171,7 +177,7 @@ Usage:
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N]
+             [--repair-hygiene] [--assembler-profile NAME] [--max-drill-mm N] [--return-via-mm N]
              [--return-cap-mhz N] [--return-cap-max-ohm N] [--solder-heat-near-mm N]
              [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--max-parallel SPEC]...
              [--audit-json out.json] [--report-html out.html] [--finding-page N=page.svg]...
@@ -181,16 +187,20 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-out out.json [--floorplan fp.json] [--floorplan-svg out.svg]
              [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
+  hyperroute --explain-rule board.kicad_pcb clearance|track_width LAYER kind:ID [kind:ID]
+  hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json [--audit-json audit.json] [--report-html audit.html]
+  hyperroute --pcb-in board.kicad_pcb --test-access fixture.json [--audit-json audit.json] [--report-html audit.html]
   hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
              [--place-weights MODE] [--place-decoupling on|off] [--place-seed N]
-             [--place-gap-um N] [--place-grid-um N] [--layout-templates templates.json]
+             [--place-gap-um N] [--place-grid-um N] [--placer-fast-legalize]
+             [--layout-templates templates.json]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
-             [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
+             [--spice-engine native|ngspice|xyce] [--report out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --fdtd-extract spec.json --output out.s2p
   hyperroute --pcb-in board.kicad_pcb --em-cutout request.json [--report cutout.json]
              [--report-html cutout.html]
@@ -290,6 +300,9 @@ Options:
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
   --position-csv FILE    check a KiCad position CSV against the selected assembly
   --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
+  --explain-rule BOARD ...  read-only clearance or track_width precedence trace (put first; see README)
+  --dft-coverage FILE    report probe access, boundary scan and assembly fault evidence for a JSON plan
+  --test-access FILE     report physical probe access per net with a JSON fixture ({} selects the default)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --regulator-feedback FILE  check fitted sense links, dividers and voltage limits
   --assembly-list        list the base assembly on the input board
@@ -331,6 +344,8 @@ Options:
                          a reference plane edge (default 3, 0 = no check, implies --audit-board)
   --board-edge-h N       limit in height multiples H above the reference plane for fast signals near
                          the board edge (default 3, 0 = no check, implies --audit-board)
+  --assembler-profile NAME
+                         check same-side package gaps (jlcpcb-smd, implies --audit-board)
   --solder-heat-near-mm N
                          minimum edge clearance in mm from small SMT parts to heavy thermal pads
                          (default 2.7, implies --audit-board)
@@ -372,6 +387,8 @@ Options:
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --copper-weight OZ     board audit only: read foil and mask from the stackup (auto), or give
                          positive ounces for missing foil. Unknown rows make the audit incomplete.
+  --fab-price-class NAME with --pcb-in alone, list published class limits and crossings as JSON
+                         (precision_standard or eurocircuits_pool, no prices)
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
                          clearances, track width, copper spacing, via ring, copper-to-edge distance,
                          surcharges, width-eroded Gerber connectivity, critical/advisory
@@ -569,6 +586,7 @@ Options:
   --check-heights FILE   Check the part heights against a JSON plan. Write JSON to standard output.
   --place-heights FILE   With --place missing|all, keep tall parts and parts of unknown height out of restricted areas.
   --place-only           run placement and legality checks without routing or thermal solve
+  --placer-gpu           route eight grid starts for one round and keep the best legal route
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
                          copper or placement rule of the .kicad_dru file is not applied in full
   --place-weights MODE   net weights for --place: inferred (default) or uniform
@@ -586,6 +604,7 @@ Options:
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
                          A larger courtyard_clearance or physical_clearance rule of the board applies.
+  --placer-fast-legalize  skip blocked sites and stage trial moves during placement (default off)
   --place-grid-um N      grid for the part positions for --place (1..10000, default 250)
   --region-switching-analog-mm N  switching power to analog/RF (default 8 mm)
   --region-linear-analog-mm N     linear power to analog/RF (default 5 mm)
@@ -654,6 +673,8 @@ Options:
   --count-cost-first     count the legality tests of the A* loop that a cost test placed before
                          them would skip (-v and --report, under work.legality); routes nothing
                          differently
+  --wave-occupancy-bound precompute frozen class tables during negotiation (CPU diagnostic)
+  --static-distance-bound solve static distances before negotiation A* (can change routes)
   --count-target-failures on each failed search, flood from the target inside the same window to
                          count how many failures end within 1k, 10k and 100k cells (-v and
                          --report, under work.target_failures); routes nothing differently
@@ -663,16 +684,18 @@ Options:
   --pin-swap REF:PADS    Permit pin swaps within one group, for example U1:1,2. Repeat for each group.
                          Use --output to save the board. The JSON report gives the pin changes.
   --swap-contract FILE   Read the permitted swaps of pins, channels and pairs from a JSON contract.
-                         Use it with --swap-permutation, --swap-channels or --swap-pairs.
+                         Use it with --swap-permutation, --swap-channels, --swap-bus-pins or --swap-pairs.
   --swap-permutation FILE  Check the moves in this JSON file against --swap-contract. The JSON
                          report gives the moves, the inverse and the net changes, or each refusal.
   --swap-channels        Select or apply complete-channel swaps from --swap-contract on a native board.
                          Use --output to write the board after verification and --report for JSON.
+  --swap-bus-pins GROUP  Match and try two-pin exchanges in one contract group on an unrouted board.
+                         Keep only a strict gain without a lost connection. --threads runs trials in parallel.
   --swap-pairs GROUP     Route the original and proposed assignments of a pair group in --swap-contract.
                          Use --swap-permutation for specific moves. By default, exchange two pairs.
                          The board output includes the selected pad changes only.
   --swap-change-record FILE  Write the KiCad 10.0.9 forward and inverse change record JSON to FILE.
-                         Use with --swap-contract and either --swap-permutation or --swap-pairs.
+                         Use with --swap-contract and one of --swap-permutation, --swap-bus-pins or --swap-pairs.
   --apply-swap-record FILE  Apply the forward swap in change record FILE to --input and write --output.
   --revert-swap-record FILE  Apply the inverse swap in change record FILE to --input and write --output.
   --compare-schematic-netlist FILE  Compare a KiCad schematic netlist (.net) against --input board.kicad_pcb.
@@ -753,7 +776,8 @@ Options:
   --sim-triage FILE      Select a simulation method and estimate serial sweep costs. With --pcb-in,
                          FILE is the JSON request. Otherwise FILE is the board and stdin supplies JSON.
   --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
-  --spice-engine NAME    Select native (default) or ngspice. Only ngspice supports .sp, .pz and .disto.
+  --spice-engine NAME    Select native (default), ngspice or xyce. Use xyce for .op, .dc, .ac and .tran.
+                         Only ngspice supports .sp, .pz and .disto.
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --spice-ibis FILE      Read local input and output buffers for native .tran with PEX.
@@ -761,6 +785,7 @@ Options:
   -v, --verbose          progress messages on stderr
   -h, --help             this text
   --job-file FILE        run one kr.job.v1 JSON request (use this option alone)
+  --ai-npus              list local neural accelerators as JSON without loading a model
   --version              print version and build commit
   --doctor[=json]        check the local environment and exit (use alone)
 
@@ -1177,6 +1202,13 @@ void print_audit_summary(std::ostream& out,
         const auto& pos = *ures.board_audit.pick_and_place;
         out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
     }
+    if (const auto& dft = ures.board_audit.dft_coverage)
+        out << ", dft_coverage=" << dft->covered << "/" << dft->faults.size()
+            << ", unknown_bsdl=" << dft->unknown_bsdl.size();
+    if (const auto& access = ures.board_audit.test_access)
+        out << ", test_access=" << detail::single_line(access->profile.name) << " (" << access->metric
+            << "), nets_with_access=" << access->nets_with_access()
+            << ", nets_without_access=" << access->no_access.size();
     if (ures.board_audit.tool_access)
         out << ", tool_access=" << ures.board_audit.tool_access->status;
     if (ures.board_audit.regulator_feedback)
@@ -1515,7 +1547,8 @@ void report_unknown_option(const std::vector<std::string>& args, std::size_t ind
 }
 
 struct NativeAction {
-    std::string pair, cache, swap_contract, swap_permutation, swap_change_record, swap_pairs;
+    std::string pair, cache, swap_contract, swap_permutation, swap_change_record, swap_pairs, swap_bus_pins;
+    int trial_threads = 1;
     std::string apply_swap_record, revert_swap_record, compare_schematic_netlist;
     std::vector<SwappablePinGroup> groups;
     bool infer = false;
@@ -1524,7 +1557,7 @@ struct NativeAction {
 
     bool checks_swap() const {
         return !swap_contract.empty() || !swap_permutation.empty() || swap_channels ||
-               !swap_pairs.empty() || !swap_change_record.empty();
+               !swap_pairs.empty() || !swap_bus_pins.empty() || !swap_change_record.empty();
     }
     bool applies_swap_record() const { return !apply_swap_record.empty() || !revert_swap_record.empty(); }
     bool compares_netlist() const { return !compare_schematic_netlist.empty(); }
@@ -1602,7 +1635,8 @@ std::string pair_swap_report(const std::string& group, const PairSwapSelection& 
 int run_native_action(const NativeAction& action, const std::string& input, const std::string& output,
                       const std::string& report, std::ostream& out, std::ostream& err) {
     const bool allows_output = !action.pair.empty() || !action.groups.empty() || action.swap_channels ||
-                               !action.swap_pairs.empty() || !action.swap_change_record.empty() || action.applies_swap_record();
+                               !action.swap_pairs.empty() || !action.swap_bus_pins.empty() ||
+                               !action.swap_change_record.empty() || action.applies_swap_record();
     if (lower_extension(input) != ".kicad_pcb" ||
         (!output.empty() && (lower_extension(output) != ".kicad_pcb" || !allows_output))) {
         err << "error: Use --input FILE.kicad_pcb. Only a pair, pin or channel change permits --output FILE.kicad_pcb.\n";
@@ -1612,7 +1646,13 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         err << "error: --apply-swap-record and --revert-swap-record require --output FILE.kicad_pcb.\n";
         return kExitUsage;
     }
-    if (!action.swap_pairs.empty()) {
+    if (!action.swap_bus_pins.empty()) {
+        if (action.swap_contract.empty() || action.swap_channels || !action.swap_pairs.empty() ||
+            !action.swap_permutation.empty()) {
+            err << "error: Use --swap-bus-pins with --swap-contract and no other swap operation.\n";
+            return kExitUsage;
+        }
+    } else if (!action.swap_pairs.empty()) {
         if (action.swap_contract.empty() || action.swap_channels) {
             err << "error: Use --swap-pairs with --swap-contract and without --swap-channels.\n";
             return kExitUsage;
@@ -1661,7 +1701,7 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
     if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
 
     InputReport status{input, {}, {}};
-    std::string json, board_text, pair_change_json;
+    std::string json, board_text, selection_change_json;
     bool ok = true;
     bool parsed = false;
     try {
@@ -1689,15 +1729,32 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             json = format_diff_pair_tune_report_json(result);
             ok = result.ok;
             board_text = result.tuned_pcb_text;
+        } else if (!action.swap_bus_pins.empty()) {
+            const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
+            DruEngineConfig config;
+            config.raw_dru_text = load_companion_dru_text(input);
+            pin_permutation::SearchOptions options;
+            options.threads = action.trial_threads;
+            const auto result = pin_permutation::select(pcb, contract, action.swap_bus_pins,
+                                                        load_kicad_design_rules(input), config, options);
+            const auto change = build_swap_change_record(pcb, result.selected, &board_text, false);
+            selection_change_json = format_swap_change_record_json(change);
+            ok = change.accepted;
+            json = "{\n  \"schema_version\": 1,\n  \"group\": " + json_str(action.swap_bus_pins) +
+                   ",\n  \"original_opens\": " + std::to_string(result.original.opens) +
+                   ",\n  \"selected_opens\": " + std::to_string(result.best.opens) +
+                   ",\n  \"trials\": " + std::to_string(result.trials) +
+                   ",\n  \"connections_tried\": " + std::to_string(result.connections_tried) +
+                   ",\n  \"change_record\": " + selection_change_json + "}\n";
         } else if (!action.swap_pairs.empty()) {
             const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
             std::optional<std::vector<SwapMove>> moves;
             if (!action.swap_permutation.empty()) moves = parse_swap_permutation_json(read_file(action.swap_permutation));
             const auto result = select_pair_swap(pcb, contract, action.swap_pairs, moves, load_kicad_design_rules(input));
             const auto change = build_swap_change_record(pcb, result.selected, &board_text, false);
-            pair_change_json = format_swap_change_record_json(change);
+            selection_change_json = format_swap_change_record_json(change);
             ok = change.accepted;
-            json = ok ? pair_swap_report(action.swap_pairs, result, pair_change_json) : pair_change_json;
+            json = ok ? pair_swap_report(action.swap_pairs, result, selection_change_json) : selection_change_json;
         } else if (action.swap_channels) {
             const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
             SwapRecord record;
@@ -1774,7 +1831,7 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         return status.fail(report, err, code, parsed && !action.cache.empty() ? action.cache : input, e.what());
     }
     if (!action.swap_change_record.empty() &&
-        !write_atomic_bytes(action.swap_change_record, action.swap_pairs.empty() ? json : pair_change_json,
+        !write_atomic_bytes(action.swap_change_record, selection_change_json.empty() ? json : selection_change_json,
                             paths, "swap change record", err)) {
         return kExitError;
     }
@@ -2461,6 +2518,16 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         for (std::size_t t = 0; t < p.worker_busy_seconds.size(); ++t)
             o << (t ? ", " : "") << p.worker_busy_seconds[t];
         o << "]";
+        const auto& b = p.bounds;
+        if (b.wave_build_seconds || b.wave_tables || b.distance_tables) {
+            o << ", \"table_bounds\": {\"wave_peak_bytes\": " << b.wave_peak_bytes
+              << ", \"wave_tables\": " << b.wave_tables << ", \"wave_lookups\": " << b.wave_lookups
+              << ", \"own_corrections\": " << b.own_corrections << ", \"wave_build_seconds\": " << b.wave_build_seconds
+              << ", \"seconds_excluding_wave_build\": " << p.seconds - b.wave_build_seconds
+              << ", \"distance_tables\": " << b.distance_tables << ", \"distance_bytes\": " << b.distance_bytes
+              << ", \"distance_table_bytes\": " << (b.distance_tables ? b.distance_bytes / b.distance_tables : 0)
+              << ", \"distance_worker_seconds\": " << b.distance_worker_seconds << "}";
+        }
         // Plan item 13: units of the second chance and of repair tried ahead (PhaseProfile).
         o << ", \"speculation\": {\"units\": " << p.spec_units << ", \"used\": " << p.spec_used
           << ", \"used_expansions\": " << p.spec_used_expansions << ", \"wasted_expansions\": "
@@ -3657,6 +3724,24 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
         if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
+        if (a == "--fab-price-class") {
+            const std::size_t profile = args.front() == a ? 1 : 3;
+            const std::size_t board = profile == 1 ? 3 : 1;
+            if (args.size() != 4 || args[board - 1] != "--pcb-in" || args[profile - 1] != a ||
+                args[board].empty() || args[board].starts_with('-') ||
+                (args[profile] != "precision_standard" && args[profile] != "eurocircuits_pool")) {
+                err << "error: use --pcb-in BOARD --fab-price-class precision_standard|eurocircuits_pool alone\n";
+                return kExitUsage;
+            }
+            try {
+                const auto pcb = read_kicad_pcb_file(args[board]);
+                out << fab_price_tier_json(audit_fab_price_tier(pcb, args[profile]));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --fab-price-class: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--certify-gerber-netlist") {
             if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with("-")) {
                 err << "error: use --certify-gerber-netlist with one manifest\n";
@@ -3727,6 +3812,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return detail::report_doctor(detail::check_host(), out, a == "--doctor=json");
         }
     }
+    if (!args.empty()) {
+        const std::string& a = args.front();
+        if (a == "--explain-rule") return explain_rule_cli(args, out, err);
+    }
     std::string live_board, finished_board;
     bool live_hold = false;
     std::size_t viewer_args = 0;
@@ -3756,6 +3845,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string surface_conflict;
     std::string copper_overlap_path;
     std::string xsignals_path;
+    std::string test_access_file, access_option;
+    std::optional<DftPlan> dft_plan;
+    std::optional<TestAccessOptions> test_access;
+    bool test_access_conflict = false;
     std::string tool_access_path;
     std::string feedback_path;
     AssemblyVariantOptions assembly;
@@ -3778,6 +3871,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string preroute_file, box_spec;
     std::string record_wave_file, replay_wave_file;
     std::string conflict_replay_file;
+    std::optional<grid_router::AiRouteTrace> route_trace;
     WaveCapture wave_capture;
     bool wave_index_set = false;
     std::string plan_file, save_plan_file, plan_report_path, resume_file;
@@ -3786,6 +3880,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     RuleAreasMode rule_areas_mode = RuleAreasMode::Soft;
     bool rule_areas_set = false;
     bool place_only = false;
+    bool fast_legalize = false;
+    bool placer_gpu = false;
     bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
     std::string place_weights_mode = "inferred";
@@ -3825,6 +3921,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<double> return_cap_max_impedance_ohm;
     std::optional<double> plane_edge_h;
     std::optional<double> board_edge_h;
+    std::optional<AssemblerProfile> assembler_profile;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
     std::optional<double> cap_stress_mm;
@@ -3882,6 +3979,18 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool trial_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--test-access" || a == "--dft-coverage") {
+            if (!test_access_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: Give one file for " << a << ".\n";
+                return kExitUsage;
+            }
+            access_option = a;
+            test_access_file = args[i];
+            list_file_inputs.emplace_back(test_access_file);
+            continue;
+        }
+        if (a != "--pcb-in" && a != "--audit-board" && a != "--audit-json" && a != "--report-html")
+            test_access_conflict = true;
         if (a == "--seed-routing-plan") {
             if (seed_plan) seed_conflict = true;
             seed_plan = true;
@@ -3954,11 +4063,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             check_floorplan_conflict = a;
         if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
-            a != "--threads" && a != "--place" && a != "--place-only" && a != "--rule-areas" &&
+            a != "--threads" && a != "--place" && a != "--place-only" && a != "--placer-gpu" && a != "--rule-areas" &&
             a != "--place-crystals" && a != "--place-protection" && a != "--place-series" &&
             a != "--place-parallel" && a != "--place-feedback" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-designators" && a != "--place-seed" &&
-            a != "--place-gap-um" && a != "--place-grid-um" && a != "--place-heights" &&
+            a != "--place-gap-um" && a != "--place-grid-um" && a != "--placer-fast-legalize" && a != "--place-heights" &&
             a != "--region-switching-analog-mm" && a != "--region-linear-analog-mm" &&
             a != "--region-switching-clock-mm" && a != "--region-digital-analog-mm" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
@@ -4259,10 +4368,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         double v = 0;
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data" ||
                                   a == "--swap-contract" || a == "--swap-permutation" || a == "--swap-pairs" ||
+                                  a == "--swap-bus-pins" ||
                                   a == "--swap-change-record" || a == "--apply-swap-record" ||
                                   a == "--revert-swap-record" || a == "--compare-schematic-netlist";
         if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--swap-channels" &&
-            a != "--input" && a != "--output" && a != "--report")
+            a != "--input" && a != "--output" && a != "--report" && a != "--threads")
             other_options = true;
         // Early exits keep the option chain below the MSVC nesting limit (C1061).
         if (a == "--preroute" || a == "--reroute-box") {
@@ -4306,6 +4416,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 err << "error: " << e.what() << "\n";
                 return kExitError;
             }
+        }
+        if (a == "--ai-npus") {
+            if (args.size() != 1) {
+                err << "error: Use --ai-npus alone.\n";
+                return kExitUsage;
+            }
+            out << ai::npu_inventory_json(ai::discover_npus()) << '\n';
+            return kExitOk;
         }
         if (a == "--version") {
             out << "hyperroute " KR_VERSION "\ncommit: " KR_BUILD_COMMIT "\n";
@@ -4379,6 +4497,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 (a == "--pin-swap" && !native.groups.empty()) ||
                 (a == "--swap-contract" && native.swap_contract.empty() && native.checks_swap()) ||
                 (a == "--swap-permutation" && native.swap_permutation.empty() && native.checks_swap()) ||
+                (a == "--swap-bus-pins" && native.swap_bus_pins.empty() && native.checks_swap()) ||
                 (a == "--swap-pairs" && native.swap_pairs.empty() && native.checks_swap()) ||
                 (a == "--swap-channels" && !native.swap_channels && native.checks_swap()) ||
                 (a == "--swap-change-record" && native.swap_change_record.empty() && native.checks_swap());
@@ -4403,6 +4522,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 native.swap_contract = args[i];
             } else if (a == "--swap-permutation") {
                 native.swap_permutation = args[i];
+            } else if (a == "--swap-bus-pins") {
+                native.swap_bus_pins = args[i];
             } else if (a == "--swap-pairs") {
                 native.swap_pairs = args[i];
             } else if (a == "--swap-change-record") {
@@ -4814,6 +4935,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (a == "--board-edge-h") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             board_edge_h = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--assembler-profile") {
+            if (i + 1 >= args.size() || !(assembler_profile = lookup_assembler_profile(args[++i]))) {
+                err << "error: --assembler-profile needs jlcpcb-smd\n";
+                return kExitUsage;
+            }
             audit_board_flag = true;
             continue;
         }
@@ -5352,6 +5481,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             layout_templates_file = args[++i];
             continue;
         }
+        if (a == "--placer-gpu") {
+            placer_gpu = true;
+            continue;
+        }
         if (a == "--place-only") {
             place_only = true;
             continue;
@@ -5405,6 +5538,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 region_options.high_speed_digital_to_analog_keep_away_mm = v;
                 region_options.explicit_gaps.insert(RegionGap::DigitalAnalog);
             }
+            continue;
+        }
+        if (a == "--placer-fast-legalize") {
+            fast_legalize = true;
             continue;
         }
         if (a == "--place-gap-um" || a == "--place-grid-um") {
@@ -5543,6 +5680,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (a == "--count-cost-first") {
             opt.count_cost_first = true;
+            continue;
+        }
+        if (a == "--wave-occupancy-bound") {
+            opt.wave_occupancy_bound = true;
+            continue;
+        }
+        if (a == "--static-distance-bound") {
+            opt.static_distance_bound = true;
             continue;
         }
         if (a == "--count-target-failures") {
@@ -6074,6 +6219,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
     }
+    if (placer_gpu) {
+        if (place_only || !reuse_file.empty() || !layout_templates_file.empty() || opt.time_limit_s > 0 ||
+            (place_rounds_set && place_rounds != 1) ||
+            (place_mode == PlacementMode::Off && (place_set || floorplan_file.empty()))) {
+            err << "error: --placer-gpu requires --place missing|all or --floorplan and one routing round"
+                   " without a time limit, --place-only, --reuse-layout or --layout-templates.\n";
+            return kExitUsage;
+        }
+        place_rounds = 1;
+    }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
     if (!conflict_replay_file.empty() &&
@@ -6084,6 +6239,34 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
          opt.live || opt.stage_hashes || opt.time_limit_s > 0)) {
         err << "error: --conflict-replay needs one DSN route without a time limit, retries, live view or stage hashes.\n";
         return kExitUsage;
+    }
+    if (!test_access_file.empty()) {
+        if (pcb_in.empty() || test_access_conflict) {
+            err << "error: Use " << access_option << " with --pcb-in and optional --audit-board, --audit-json or --report-html.\n";
+            return kExitUsage;
+        }
+        try {
+            const auto text = read_file(test_access_file);
+            if (access_option == "--dft-coverage") {
+                dft_plan = parse_dft_plan(text, fs::path(test_access_file).parent_path());
+                for (const auto& file : dft_plan->bsdl) list_file_inputs.push_back(file.second);
+                if (!audit_board_flag) {
+                    out << format_dft_coverage_json(audit_dft_coverage(read_kicad_pcb_file(pcb_in), *dft_plan)) << '\n';
+                    return kExitOk;
+                }
+            } else {
+                test_access = parse_test_access_options(text);
+                if (!audit_board_flag) {
+                    const auto access_report = audit_test_access(read_kicad_pcb_file(pcb_in), test_access->profile,
+                                                                 test_access->do_not_probe, test_access->heights);
+                    out << format_test_access_json(access_report) << '\n';
+                    return kExitOk;
+                }
+            }
+        } catch (const std::exception& e) {
+            err << "error: " << access_option << ": " << e.what() << "\n";
+            return kExitError;
+        }
     }
     if (!height_file.empty()) {
         if (pcb_in.empty() || (height_check ? args.size() != 4 :
@@ -6599,10 +6782,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             err << "error: " << native_path_error << "\n";
             return kExitUsage;
         }
-        if (other_options) {
+        if (other_options || (opt.threads && native.swap_bus_pins.empty())) {
             err << "error: Use only --input, --output or --report with this native operation.\n";
             return kExitUsage;
         }
+        native.trial_threads = std::max(1, opt.threads);
         return run_native_action(native, input, output, report, out, err);
     }
     if (!plan_file.empty() && (!inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
@@ -6659,6 +6843,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     };
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
+        return kExitUsage;
+    }
+    if (opt.static_distance_bound && opt.search_contract != SearchContract::Off) {
+        err << "error: --static-distance-bound requires the ordinary floating-point search\n";
         return kExitUsage;
     }
     if (wave_index_set && record_wave_file.empty()) {
@@ -7932,9 +8120,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
-         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um || (rule_areas_set && !preview_only))) {
+         place_decoupling_set || place_designators_set || place_gap_um || place_grid_um ||
+         fast_legalize || (rule_areas_set && !preview_only))) {
         err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, "
-               "--place-designators, --place-seed, --place-gap-um, --place-grid-um, and --rule-areas "
+               "--place-designators, --place-seed, --place-gap-um, --place-grid-um, --placer-fast-legalize, and --rule-areas "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -8160,6 +8349,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         lopt.placement_mode = place_mode;
         lopt.rule_areas_mode = rule_areas_mode;
         lopt.max_rounds = place_rounds;
+        lopt.gpu_placer = placer_gpu;
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
         lopt.net_weight_trial = net_weight_trial;
@@ -8178,6 +8368,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitUsage;
             }
         }
+        lopt.placer_options.fast_legalize = fast_legalize;
         if (place_gap_um) {
             lopt.placer_options.courtyard_margin_um = *place_gap_um;
             lopt.placer_options.courtyard_margin_source = "option";
@@ -8367,6 +8558,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail("operation.failed", pcb_in, e.what());
         }
 
+        if (lres.gpu_placement && !lres.gpu_placement->fallback_reason.empty())
+            err << "note: " << lres.gpu_placement->fallback_reason << " Used the CPU grid placer.\n";
         if (lres.verdict == LoopVerdict::InvalidInput) {
             err << "error: placement loop: " << lres.error << "\n";
             return fail("input.invalid", pcb_in, lres.error);
@@ -8801,6 +8994,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             uopt.board_audit.signal_boundaries.board_edge_limit_h = *board_edge_h;
             uopt.board_audit.signal_boundaries.board_edge_limit_user_set = true;
         }
+        uopt.board_audit.assembly_placement.assembler_profile = assembler_profile;
         if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         if (cap_stress_mm) uopt.board_audit.assembly_placement.cap_stress_mm = *cap_stress_mm;
@@ -8922,6 +9116,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
         UnifiedAuditResult ures;
         try {
+            uopt.board_audit.dft_coverage = std::move(dft_plan);
+            uopt.board_audit.test_access = std::move(test_access);
             if (assembly_list) {
                 assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
                 if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);
@@ -9952,7 +10148,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             if (fab_profile) ctx.fab_profile = fab_profile->id;
             grid_router::ConflictReplay replay(input_sha256(raw_dsn_bytes),
                 input_sha256(build_native_checkpoint_options_json(route_opt, ctx)));
-            res = replay.route(board, route_opt);
+            if (route_opt.profile_nets && !report.empty()) route_trace.emplace();
+            res = replay.route(board, route_opt, route_trace ? &*route_trace : nullptr);
             std::ostringstream json;
             replay.write_json(json);
             if (!write_atomic_bytes(*conflict_path, json.str(), route_protected_inputs, "conflict replay", err))
@@ -10154,6 +10351,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                     uopt.board_audit.signal_boundaries.board_edge_limit_h = *board_edge_h;
                     uopt.board_audit.signal_boundaries.board_edge_limit_user_set = true;
                 }
+                uopt.board_audit.assembly_placement.assembler_profile = assembler_profile;
                 if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 if (cap_stress_mm) uopt.board_audit.assembly_placement.cap_stress_mm = *cap_stress_mm;
@@ -10537,6 +10735,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
           << ",\n  \"gpu\": " << detail::gpu_json(res.gpu)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
           << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
+        if (route_trace) r << ",\n  \"route_trace\": " << route_trace->json(text);
         if (opt.stage_hashes) {
 #ifdef KR_TEST_HASH_SALT
             r << ",\n  \"test_hash_salt\": " << KR_TEST_HASH_SALT;

@@ -1,0 +1,934 @@
+{
+  "machine": "StudyPC",
+  "slot": "in use",
+  "date": "2026-12-29",
+  "results": [
+    {
+      "backend": "cpu",
+      "device": "AMD Ryzen 9 9950X3D2",
+      "driver": "Windows 11 10.0.26300",
+      "index": 0,
+      "strict": true,
+      "isa": "AVX2",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "ran",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "host",
+      "provider": "CPUExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "options": {},
+      "operations": [
+        {
+          "op": "MatMul",
+          "provider": "CPUExecutionProvider"
+        },
+        {
+          "op": "Relu",
+          "provider": "CPUExecutionProvider"
+        },
+        {
+          "op": "MatMul",
+          "provider": "CPUExecutionProvider"
+        }
+      ],
+      "cpu_fallback": false,
+      "precision": {
+        "edges": "float32",
+        "features": "float32",
+        "embedding": "float32",
+        "scores": "float32"
+      },
+      "shapes": {
+        "edges": [
+          2,
+          2
+        ],
+        "features": [
+          2,
+          2
+        ],
+        "embedding": [
+          2,
+          2
+        ],
+        "scores": [
+          2,
+          1
+        ]
+      },
+      "token_ids": null,
+      "peak_rss_bytes": 82857984,
+      "output": {
+        "embedding": [
+          [
+            2.0,
+            1.0
+          ],
+          [
+            1.0,
+            0.0
+          ]
+        ],
+        "scores": [
+          [
+            0.75
+          ],
+          [
+            0.5
+          ]
+        ]
+      },
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "directml",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "ran",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "D3D12",
+      "provider": "DmlExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "options": {
+        "device_id": 0
+      },
+      "operations": [
+        {
+          "op": "DmlFusedMatMul",
+          "provider": "DmlExecutionProvider"
+        },
+        {
+          "op": "MatMul",
+          "provider": "DmlExecutionProvider"
+        }
+      ],
+      "cpu_fallback": false,
+      "precision": {
+        "edges": "float32",
+        "features": "float32",
+        "embedding": "float32",
+        "scores": "float32"
+      },
+      "shapes": {
+        "edges": [
+          2,
+          2
+        ],
+        "features": [
+          2,
+          2
+        ],
+        "embedding": [
+          2,
+          2
+        ],
+        "scores": [
+          2,
+          1
+        ]
+      },
+      "token_ids": null,
+      "peak_rss_bytes": 137732096,
+      "output": {
+        "embedding": [
+          [
+            2.0,
+            1.0
+          ],
+          [
+            1.0,
+            -0.0
+          ]
+        ],
+        "scores": [
+          [
+            0.75
+          ],
+          [
+            0.5
+          ]
+        ]
+      },
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "cpu",
+      "device": "AMD Ryzen 9 9950X3D2",
+      "driver": "Windows 11 10.0.26300",
+      "index": 0,
+      "strict": true,
+      "isa": "AVX2",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "ran",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "host",
+      "provider": "CPUExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "options": {},
+      "operations": [
+        {
+          "op": "MatMul",
+          "provider": "CPUExecutionProvider"
+        },
+        {
+          "op": "Relu",
+          "provider": "CPUExecutionProvider"
+        },
+        {
+          "op": "MatMul",
+          "provider": "CPUExecutionProvider"
+        }
+      ],
+      "cpu_fallback": false,
+      "precision": {
+        "edges": "float32",
+        "features": "float32",
+        "embedding": "float32",
+        "scores": "float32"
+      },
+      "shapes": {
+        "edges": [
+          5,
+          5
+        ],
+        "features": [
+          5,
+          2
+        ],
+        "embedding": [
+          5,
+          2
+        ],
+        "scores": [
+          5,
+          1
+        ]
+      },
+      "token_ids": null,
+      "peak_rss_bytes": 82714624,
+      "output": {
+        "embedding": [
+          [
+            2.0,
+            1.0
+          ],
+          [
+            3.0,
+            3.0
+          ],
+          [
+            4.0,
+            5.0
+          ],
+          [
+            5.0,
+            7.0
+          ],
+          [
+            1.0,
+            0.0
+          ]
+        ],
+        "scores": [
+          [
+            0.75
+          ],
+          [
+            0.75
+          ],
+          [
+            0.75
+          ],
+          [
+            0.75
+          ],
+          [
+            0.5
+          ]
+        ]
+      },
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "directml",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "ran",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "D3D12",
+      "provider": "DmlExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "options": {
+        "device_id": 0
+      },
+      "operations": [
+        {
+          "op": "DmlFusedMatMul",
+          "provider": "DmlExecutionProvider"
+        },
+        {
+          "op": "MatMul",
+          "provider": "DmlExecutionProvider"
+        }
+      ],
+      "cpu_fallback": false,
+      "precision": {
+        "edges": "float32",
+        "features": "float32",
+        "embedding": "float32",
+        "scores": "float32"
+      },
+      "shapes": {
+        "edges": [
+          5,
+          5
+        ],
+        "features": [
+          5,
+          2
+        ],
+        "embedding": [
+          5,
+          2
+        ],
+        "scores": [
+          5,
+          1
+        ]
+      },
+      "token_ids": null,
+      "peak_rss_bytes": 134893568,
+      "output": {
+        "embedding": [
+          [
+            2.0,
+            1.0
+          ],
+          [
+            3.0,
+            3.0
+          ],
+          [
+            4.0,
+            5.0
+          ],
+          [
+            5.0,
+            7.0
+          ],
+          [
+            1.0,
+            -0.0
+          ]
+        ],
+        "scores": [
+          [
+            0.75
+          ],
+          [
+            0.75
+          ],
+          [
+            0.75
+          ],
+          [
+            0.75
+          ],
+          [
+            0.5
+          ]
+        ]
+      },
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "migraphx",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "unavailable",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "HIP",
+      "provider": "MIGraphXExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "MIGraphXExecutionProvider is absent from this build",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "rocm",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "unavailable",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "HIP",
+      "provider": "ROCMExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "ROCMExecutionProvider is absent from this build",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "opencl",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "unavailable",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "OpenCL",
+      "provider": "OpenCLExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "OpenCLExecutionProvider is absent from this build",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "vulkan",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "unavailable",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "Vulkan",
+      "provider": "VulkanExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "VulkanExecutionProvider is absent from this build",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "cuda",
+      "device": "unknown",
+      "driver": "unknown",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "unavailable",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "CUDA",
+      "provider": "CUDAExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "CUDAExecutionProvider is absent from this build",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "openvino",
+      "device": "unknown",
+      "driver": "unknown",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "6403d9af773c676a0912132ff10feda2d58c7e15ba538d690f4b672de473425c",
+      "status": "unavailable",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "OpenVINO",
+      "provider": "OpenVINOExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "OpenVINOExecutionProvider is absent from this build",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "directml",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": false,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "a2e5c5fd20a38b366b8dbb58f17c61da7ccd4c486e2576da5d305578db2d3933",
+      "status": "ran",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "D3D12",
+      "provider": "DmlExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "options": {
+        "device_id": 0
+      },
+      "operations": [
+        {
+          "op": "Det",
+          "provider": "CPUExecutionProvider"
+        },
+        {
+          "op": "MemcpyFromHost",
+          "provider": "DmlExecutionProvider"
+        },
+        {
+          "op": "DmlFusedMatMul",
+          "provider": "DmlExecutionProvider"
+        },
+        {
+          "op": "MatMul",
+          "provider": "DmlExecutionProvider"
+        }
+      ],
+      "cpu_fallback": true,
+      "precision": {
+        "edges": "float32",
+        "features": "float32",
+        "embedding": "float32",
+        "scores": "float32",
+        "determinant": "float32"
+      },
+      "shapes": {
+        "edges": [
+          2,
+          2
+        ],
+        "features": [
+          2,
+          2
+        ],
+        "embedding": [
+          2,
+          2
+        ],
+        "scores": [
+          2,
+          1
+        ],
+        "determinant": []
+      },
+      "token_ids": null,
+      "peak_rss_bytes": 124395520,
+      "output": {
+        "embedding": [
+          [
+            2.0,
+            1.0
+          ],
+          [
+            1.0,
+            -0.0
+          ]
+        ],
+        "scores": [
+          [
+            0.75
+          ],
+          [
+            0.5
+          ]
+        ],
+        "determinant": -1.0
+      },
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "directml",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": true,
+      "isa": "baseline",
+      "format": "onnx",
+      "model_sha256": "a2e5c5fd20a38b366b8dbb58f17c61da7ccd4c486e2576da5d305578db2d3933",
+      "status": "refused",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "D3D12",
+      "provider": "DmlExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "options": {
+        "device_id": 0
+      },
+      "reason": "Fail: [ONNXRuntimeError] : 1 : FAIL : This session contains graph nodes that are assigned to the default CPU EP, but fallback to CPU EP has been explicitly disabled by the user.",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "cpu",
+      "device": "AMD Ryzen 9 9950X3D2",
+      "driver": "Windows 11 10.0.26300",
+      "index": 0,
+      "strict": true,
+      "isa": "AVX2",
+      "format": "onnx",
+      "model_sha256": "d202a667687ed0935ee330129b2a419ebc6c41ae62b9b98b1809bf75ea89b58d",
+      "status": "refused",
+      "os": "win32",
+      "build": "1.24.4 ORT Build Info: git-branch=HEAD, git-commit-id=2d924974ef, build type=Release",
+      "driver_api": "host",
+      "provider": "CPUExecutionProvider",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "available": [
+        "DmlExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "reason": "ValidationError: No Op registered for NotAnOperator with domain_version of 17\n\n==> Context: Bad node spec for node. Name:  OpType: NotAnOperator",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit"
+    },
+    {
+      "backend": "cpu",
+      "device": "AMD Ryzen 9 9950X3D2",
+      "driver": "Windows 11 10.0.26300",
+      "index": 0,
+      "strict": true,
+      "isa": "AVX2",
+      "format": "gguf",
+      "model_sha256": "c31f670794016ed7720249ff69b90bc446e6d253fb2c43ffe81a31314375247e",
+      "status": "ran",
+      "os": "win32",
+      "build": "version: 1.2.0-dev (build 13800, commit 3234c400b)\nbuilt with Clang 22.1.8 for Windows x86_64",
+      "driver_api": "host",
+      "provider": "ggml-cpu",
+      "runtime_sha256": "3763709e32c2e5363378532b9568786532da9d00830e7bfab8bc04db61366c1d",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "peak_rss_bytes": 102977536,
+      "token_ids": [
+        1,
+        301,
+        283
+      ],
+      "precision": "all F32",
+      "shapes": {
+        "input_ids": [
+          3
+        ],
+        "token_embedding": [
+          351,
+          64
+        ]
+      },
+      "layers": {
+        "offloaded": 0,
+        "total": 2
+      },
+      "operations": "Layer counts only. Kernel placement unknown.",
+      "cpu_fallback": false,
+      "output": "check the upper resistor",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit",
+      "prompt": "divider alone"
+    },
+    {
+      "backend": "vulkan",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": false,
+      "isa": "baseline",
+      "format": "gguf",
+      "model_sha256": "c31f670794016ed7720249ff69b90bc446e6d253fb2c43ffe81a31314375247e",
+      "status": "ran",
+      "os": "win32",
+      "build": "version: 1.2.0-dev (build 13800, commit 3234c400b)\nbuilt with Clang 22.1.8 for Windows x86_64",
+      "driver_api": "Vulkan",
+      "provider": "ggml-vulkan",
+      "runtime_sha256": "3763709e32c2e5363378532b9568786532da9d00830e7bfab8bc04db61366c1d",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "peak_rss_bytes": 193798144,
+      "token_ids": [
+        1,
+        301,
+        283
+      ],
+      "precision": "all F32",
+      "shapes": {
+        "input_ids": [
+          3
+        ],
+        "token_embedding": [
+          351,
+          64
+        ]
+      },
+      "layers": {
+        "offloaded": 2,
+        "total": 2
+      },
+      "operations": "Layer counts only. Kernel placement unknown.",
+      "observed_device": "AMD Radeon RX 9070 XT",
+      "cpu_fallback": "unknown",
+      "output": "check the upper resistor",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit",
+      "prompt": "divider alone"
+    },
+    {
+      "backend": "hip",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 1,
+      "strict": false,
+      "isa": "baseline",
+      "format": "gguf",
+      "model_sha256": "c31f670794016ed7720249ff69b90bc446e6d253fb2c43ffe81a31314375247e",
+      "status": "refused",
+      "os": "win32",
+      "build": "version: 1.2.0-dev (build 13800, commit 3234c400b)\nbuilt with Clang 22.1.8 for Windows x86_64",
+      "driver_api": "HIP",
+      "provider": "ggml-hip",
+      "runtime_sha256": "8a3b49cc5c6f14d3b73cc6d1bd12aa35ffba174c2d4aa26da4c71ffd4f4dd59e",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "reason": "Runtime exceeded 90 s limit",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit",
+      "prompt": "divider alone"
+    },
+    {
+      "backend": "cpu",
+      "device": "AMD Ryzen 9 9950X3D2",
+      "driver": "Windows 11 10.0.26300",
+      "index": 0,
+      "strict": true,
+      "isa": "AVX2",
+      "format": "gguf",
+      "model_sha256": "c31f670794016ed7720249ff69b90bc446e6d253fb2c43ffe81a31314375247e",
+      "status": "ran",
+      "os": "win32",
+      "build": "version: 1.2.0-dev (build 13800, commit 3234c400b)\nbuilt with Clang 22.1.8 for Windows x86_64",
+      "driver_api": "host",
+      "provider": "ggml-cpu",
+      "runtime_sha256": "3763709e32c2e5363378532b9568786532da9d00830e7bfab8bc04db61366c1d",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "peak_rss_bytes": 103456768,
+      "token_ids": [
+        1,
+        301,
+        308
+      ],
+      "precision": "all F32",
+      "shapes": {
+        "input_ids": [
+          3
+        ],
+        "token_embedding": [
+          351,
+          64
+        ]
+      },
+      "layers": {
+        "offloaded": 0,
+        "total": 2
+      },
+      "operations": "Layer counts only. Kernel placement unknown.",
+      "cpu_fallback": false,
+      "output": "compare the upper resistor",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit",
+      "prompt": "divider example"
+    },
+    {
+      "backend": "vulkan",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 0,
+      "strict": false,
+      "isa": "baseline",
+      "format": "gguf",
+      "model_sha256": "c31f670794016ed7720249ff69b90bc446e6d253fb2c43ffe81a31314375247e",
+      "status": "ran",
+      "os": "win32",
+      "build": "version: 1.2.0-dev (build 13800, commit 3234c400b)\nbuilt with Clang 22.1.8 for Windows x86_64",
+      "driver_api": "Vulkan",
+      "provider": "ggml-vulkan",
+      "runtime_sha256": "3763709e32c2e5363378532b9568786532da9d00830e7bfab8bc04db61366c1d",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "peak_rss_bytes": 186474496,
+      "token_ids": [
+        1,
+        301,
+        308
+      ],
+      "precision": "all F32",
+      "shapes": {
+        "input_ids": [
+          3
+        ],
+        "token_embedding": [
+          351,
+          64
+        ]
+      },
+      "layers": {
+        "offloaded": 2,
+        "total": 2
+      },
+      "operations": "Layer counts only. Kernel placement unknown.",
+      "observed_device": "AMD Radeon RX 9070 XT",
+      "cpu_fallback": "unknown",
+      "output": "compare the upper resistor",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit",
+      "prompt": "divider example"
+    },
+    {
+      "backend": "hip",
+      "device": "AMD Radeon RX 9070 XT",
+      "driver": "32.0.33002.161",
+      "index": 1,
+      "strict": false,
+      "isa": "baseline",
+      "format": "gguf",
+      "model_sha256": "c31f670794016ed7720249ff69b90bc446e6d253fb2c43ffe81a31314375247e",
+      "status": "refused",
+      "os": "win32",
+      "build": "version: 1.2.0-dev (build 13800, commit 3234c400b)\nbuilt with Clang 22.1.8 for Windows x86_64",
+      "driver_api": "HIP",
+      "provider": "ggml-hip",
+      "runtime_sha256": "8a3b49cc5c6f14d3b73cc6d1bd12aa35ffba174c2d4aa26da4c71ffd4f4dd59e",
+      "cpu_isa": [
+        "AVX2",
+        "AVX512F"
+      ],
+      "reason": "Runtime exceeded 90 s limit",
+      "network_attempts": 0,
+      "network_scope": "Python socket audit",
+      "prompt": "divider example"
+    }
+  ]
+}

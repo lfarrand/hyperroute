@@ -5,6 +5,8 @@
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
 #include "kr/audit_report.hpp"
+#include "kr/board_input.hpp"
+#include "kr/gui_document.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/movable_fills.hpp"
 #include "strict_json.hpp"
@@ -1457,6 +1459,7 @@ double solve_amplitude_for_delta_l(double delta_l_one, double miter) {
 }
 
 struct GeneratedTrombone {
+    double start_um = 0;
     std::vector<Vec2> full_pts;
     std::size_t meander_first_seg = 0;
     std::size_t meander_last_seg = 0;
@@ -1467,6 +1470,7 @@ GeneratedTrombone construct_trombone_polyline(Vec2 seg_start, Vec2 seg_end, Vec2
                                               Vec2 normal, double seg_len_um,
                                               double s_start_um, const TromboneSpec& spec) {
     GeneratedTrombone gp;
+    gp.start_um = s_start_um;
     auto pt = [&](double s, double off) -> Vec2 { return snap_pt(seg_start + tangent * s + normal * off); };
 
     gp.full_pts.push_back(seg_start);
@@ -1547,6 +1551,217 @@ struct StraightRun {
     bool avoid_same_net_loops = false;
     double max_overshoot_um = std::numeric_limits<double>::infinity();
 };
+
+// KiCad can drop board properties on save. It keeps native groups, but
+// sorts their members by UUID. Keep the path order in the group name.
+constexpr std::string_view pattern_prefix = "hyperroute.length_pattern.";
+
+struct PatternRecord : LengthPattern {
+    std::size_t group_index = 0;
+    double width_um = 0, lead_um = 0, gap_um = 0;
+    double miter_um = 0, spacer_um = 0, side = 1;
+    double static_margin_um = 0, routed_margin_um = 0, clearance_um = 0;
+    bool alternate = false, locked = false, paired = false;
+    std::vector<Box> keepouts;
+};
+
+std::string pattern_name(const PatternRecord& r) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::setprecision(std::numeric_limits<double>::max_digits10)
+       << "1 " << std::quoted(r.net_name) << ' ' << std::quoted(r.layer)
+       << ' ' << r.base_start_um.x << ' ' << r.base_start_um.y << ' ' << r.base_end_um.x << ' ' << r.base_end_um.y
+       << ' ' << r.target_um << ' ' << r.tolerance_um << ' ' << r.begin_um << ' ' << r.end_um
+       << ' ' << r.amplitude_um << ' ' << r.min_amplitude_um << ' ' << r.max_amplitude_um << ' ' << r.bumps
+       << ' ' << r.width_um << ' ' << r.lead_um << ' ' << r.gap_um << ' ' << r.miter_um << ' ' << r.spacer_um
+       << ' ' << r.side << ' ' << r.static_margin_um << ' ' << r.routed_margin_um << ' ' << r.clearance_um
+       << ' ' << r.alternate << ' ' << r.locked << ' ' << r.paired << ' ' << r.keepouts.size();
+    for (const auto& box : r.keepouts) os << ' ' << box.x0 << ' ' << box.y0 << ' ' << box.x1 << ' ' << box.y1;
+    for (const auto& uuid : r.member_uuids) os << ' ' << uuid;
+    const auto payload = os.str();
+    return std::string(pattern_prefix) + payload + " " + input_sha256(payload);
+}
+
+std::string record_pattern(const StraightRun& run, const TromboneSpec& spec,
+                           const GeneratedTrombone& gp, const LengthMatchOptions& options,
+                           double clearance_um, double tolerance_um,
+                           const std::vector<KiCadSegment>& segments) {
+    PatternRecord r;
+    r.net_name = run.seg->net_name;
+    r.layer = run.seg->layer;
+    r.base_start_um = run.start_um;
+    r.base_end_um = run.end_um;
+    r.target_um = run.length_um + spec.bumps * bump_delta_l(spec.amplitude_um, spec.miter_um);
+    r.tolerance_um = tolerance_um;
+    r.begin_um = gp.start_um;
+    r.end_um = gp.start_um + spec.longitudinal_span_um;
+    r.amplitude_um = spec.amplitude_um;
+    r.width_um = run.seg->width_um;
+    r.min_amplitude_um = std::max(0.25 * r.width_um, spec.bumps > 1 ? options.min_amplitude_um : 0.0);
+    r.max_amplitude_um = options.max_amplitude_um;
+    r.bumps = spec.bumps;
+    r.lead_um = std::max(r.width_um, std::min(options.lead_margin_um, 0.15 * run.length_um));
+    r.gap_um = spec.min_self_gap_um;
+    r.miter_um = spec.miter_um;
+    r.spacer_um = spec.spacer_um;
+    r.side = spec.side_sign * (dot(Vec2{-run.tangent.y, run.tangent.x}, run.preferred_normal) < 0 ? -1 : 1);
+    r.static_margin_um = options.static_margin_um;
+    r.routed_margin_um = options.routed_margin_um;
+    r.clearance_um = clearance_um;
+    r.alternate = spec.alternating;
+    r.locked = options.lock_tuned_segments;
+    r.paired = !run.mate_net.empty();
+    r.keepouts = options.extra_keepout_boxes_um;
+    for (auto i = segments.size() - (gp.full_pts.size() - 1); i < segments.size(); ++i)
+        r.member_uuids.push_back(segments[i].uuid);
+    r.id = deterministic_uuid(std::string(pattern_prefix) + r.member_uuids.front());
+    std::ostringstream group;
+    group << "(group " << quote_kicad_string(pattern_name(r)) << " (uuid " << quote_kicad_string(r.id)
+          << ") (members";
+    for (const auto& id : r.member_uuids) group << " " << quote_kicad_string(id);
+    group << "))";
+    return group.str();
+}
+
+PatternRecord decode_pattern(const KiCadSExpr& group) {
+    const auto value = group.atom_at(1).substr(pattern_prefix.size());
+    const auto last = value.rfind(' ');
+    const auto payload = value.substr(0, last);
+    if (last == std::string::npos || value.substr(last + 1) != input_sha256(payload))
+        throw std::invalid_argument("Damaged length pattern data.");
+    std::istringstream in(payload);
+    in.imbue(std::locale::classic());
+    PatternRecord r;
+    const auto* uuid = group.find("uuid");
+    const auto* members = group.find("members");
+    const auto* lock = group.find("locked");
+    if (!uuid || uuid->size() != 2 || group.find_all("uuid").size() != 1 ||
+        !members || group.find_all("members").size() != 1 ||
+        (lock && (lock->size() != 2 || lock->atom_at(1) != "no")))
+        throw std::invalid_argument("Invalid or locked length pattern group.");
+    r.id = uuid->atom_at(1);
+    int version = 0;
+    std::size_t boxes = 0;
+    in >> version >> std::quoted(r.net_name) >> std::quoted(r.layer)
+       >> r.base_start_um.x >> r.base_start_um.y >> r.base_end_um.x >> r.base_end_um.y
+       >> r.target_um >> r.tolerance_um >> r.begin_um >> r.end_um
+       >> r.amplitude_um >> r.min_amplitude_um >> r.max_amplitude_um >> r.bumps
+       >> r.width_um >> r.lead_um >> r.gap_um >> r.miter_um >> r.spacer_um
+       >> r.side >> r.static_margin_um >> r.routed_margin_um >> r.clearance_um
+       >> r.alternate >> r.locked >> r.paired >> boxes;
+    if (!in || version != 1 || r.bumps < 1 || r.bumps > 32 || std::abs(r.side) != 1 ||
+        r.target_um <= 0 || r.tolerance_um < 0 || r.width_um <= 0 || r.min_amplitude_um <= 0 ||
+        r.lead_um < r.width_um || r.gap_um < 0 || r.spacer_um < r.width_um || r.miter_um <= 0 ||
+        r.clearance_um < 0 || r.static_margin_um < 0 || r.routed_margin_um < 0 || boxes > payload.size() / 8)
+        throw std::invalid_argument("Invalid or unsupported length pattern " + r.id);
+    for (std::size_t i = 0; i < boxes; ++i) {
+        Box b;
+        if (!(in >> b.x0 >> b.y0 >> b.x1 >> b.y1) || b.x0 > b.x1 || b.y0 > b.y1)
+            throw std::invalid_argument("Invalid length pattern keepout.");
+        r.keepouts.push_back(b);
+    }
+    for (std::string id; in >> id;) r.member_uuids.push_back(id);
+    if (r.member_uuids.empty() || deterministic_uuid(std::string(pattern_prefix) + r.member_uuids.front()) != r.id)
+        throw std::invalid_argument("Invalid length pattern identity " + r.id);
+    std::set<std::string> expected(r.member_uuids.begin(), r.member_uuids.end());
+    for (std::size_t i = 1; i < members->size(); ++i)
+        if (!expected.erase(members->atom_at(i))) throw std::invalid_argument("Unexpected length pattern member.");
+    if (!expected.empty()) throw std::invalid_argument("Missing length pattern group member.");
+    return r;
+}
+
+GeneratedTrombone regenerate(const PatternRecord& r) {
+    const auto base = r.base_end_um - r.base_start_um;
+    const auto length = norm(base);
+    if (!std::isfinite(length) || length <= 0 || !std::isfinite(r.begin_um) || !std::isfinite(r.end_um) ||
+        !std::isfinite(r.amplitude_um) || r.begin_um < r.lead_um - 0.001 ||
+        r.end_um > length - r.lead_um + 0.001 || r.amplitude_um < r.min_amplitude_um ||
+        r.amplitude_um > r.max_amplitude_um + 0.001)
+        throw std::invalid_argument("Length pattern exceeds its limits.");
+    TromboneSpec spec;
+    spec.bumps = r.bumps;
+    spec.amplitude_um = r.amplitude_um;
+    spec.miter_um = r.miter_um;
+    spec.spacer_um = r.spacer_um;
+    spec.side_sign = r.side;
+    spec.alternating = r.alternate;
+    // Change the flat tops equally. This moves the handles without changing
+    // the added length. The independent gap check still applies to each turn.
+    spec.flat_top_um = (r.end_um - r.begin_um - (r.bumps - 1) * r.spacer_um) / r.bumps -
+                       bump_base_span(r.amplitude_um, r.miter_um, 0);
+    if (spec.flat_top_um < r.width_um - 0.001)
+        throw std::invalid_argument("Length pattern extent is too short.");
+    const Vec2 tangent = base * (1.0 / length);
+    auto gp = construct_trombone_polyline(r.base_start_um, r.base_end_um, tangent,
+                                           {-tangent.y, tangent.x}, length, r.begin_um, spec);
+    if (gp.full_pts.size() != r.member_uuids.size() + 1)
+        throw std::invalid_argument("The edit changes the number of length pattern members.");
+    return gp;
+}
+
+using SegmentIndex = std::map<std::string, const KiCadSegment*>;
+
+std::vector<PatternRecord> checked_patterns(const KiCadPcb& pcb, SegmentIndex& segments) {
+    std::vector<PatternRecord> patterns;
+    std::set<std::string> claimed;
+    std::set<std::size_t> groups;
+    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
+        const auto& item = pcb.root.items[i];
+        if (item.head() != "group" || item.size() < 2 || !item.items[1].atom.starts_with(pattern_prefix)) continue;
+        auto& r = patterns.emplace_back(decode_pattern(item));
+        r.group_index = i;
+        groups.insert(i);
+        if (!claimed.insert(r.id).second) throw std::invalid_argument("Duplicate length pattern " + r.id);
+        for (const auto& id : r.member_uuids)
+            if (!claimed.insert(id).second) throw std::invalid_argument("Duplicate length pattern member " + id);
+    }
+    if (patterns.empty()) return patterns;
+    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
+        if (groups.count(i)) continue;
+        const auto& item = pcb.root.items[i];
+        if (const auto* uuid = item.find("uuid"); uuid && uuid->size() > 1 && claimed.count(uuid->atom_at(1)) &&
+            item.head() != "segment")
+            throw std::invalid_argument("A length pattern ID belongs to another object.");
+        for (const auto* members : item.find_all("members"))
+            for (const auto& id : members->items)
+                if (claimed.count(id.atom)) throw std::invalid_argument("Another group owns length pattern member " + id.atom);
+    }
+    for (const auto& s : pcb.segments) {
+        if (claimed.count(s.uuid) && !segments.emplace(s.uuid, &s).second)
+            throw std::invalid_argument("Duplicate track UUID " + s.uuid);
+    }
+    for (const auto& r : patterns) {
+        const auto gp = regenerate(r);
+        for (std::size_t i = 0; i < r.member_uuids.size(); ++i) {
+            const auto& id = r.member_uuids[i];
+            const auto it = segments.find(id);
+            if (it == segments.end()) throw std::invalid_argument("Missing length pattern member " + id);
+            const auto& s = *it->second;
+            const bool locked = r.locked && i >= gp.meander_first_seg && i < gp.meander_last_seg;
+            if (s.net_name != r.net_name || s.layer != r.layer || s.locked != locked ||
+                std::abs(s.width_um - r.width_um) > 0.0005 ||
+                !pts_near(s.start_um, gp.full_pts[i], 0.0008) || !pts_near(s.end_um, gp.full_pts[i + 1], 0.0008))
+                throw std::invalid_argument("External edit to length pattern member " + id);
+        }
+    }
+    return patterns;
+}
+
+// A normal match or cleanup must not consume the unlocked leads of a
+// pattern. Reserve native group and generator members for their owner too.
+std::set<std::size_t> owned_tracks(const KiCadPcb& pcb) {
+    SegmentIndex index;
+    checked_patterns(pcb, index);
+    std::set<std::string> grouped;
+    for (const auto& item : pcb.root.items)
+        for (const auto* members : item.find_all("members"))
+            for (const auto& id : members->items)
+                if (!id.is_list) grouped.insert(id.atom);
+    std::set<std::size_t> result;
+    for (const auto& seg : pcb.segments)
+        if (index.count(seg.uuid) || grouped.count(seg.uuid)) result.insert(seg.top_level_index);
+    return result;
+}
 
 Vec2 compute_preferred_normal(const KiCadSegment& seg, const KiCadPcb& pcb, std::string_view mate_net) {
     const double len = seg.length_um();
@@ -1889,6 +2104,11 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
             edits.add_segments.push_back(std::move(nseg));
             ++rec.emitted_segment_count;
         }
+        if (options.record_protected_metadata) {
+            const double tolerance = mode == LengthMatchMode::Time ? tol_ps / run.ps_per_um : tol_um;
+            edits.append_raw_elements.push_back(record_pattern(run, spec, gp, options, clr.clearance_um,
+                                                              tolerance, edits.add_segments));
+        }
 
         out.added_length_um += rec.added_length_um;
         out.added_delay_ps += rec.added_delay_ps;
@@ -1950,6 +2170,7 @@ struct SegmentPieceRecord {
     std::size_t live_id = 0;
     bool replaced = false;
     std::vector<KiCadSegment> replacement_segments;
+    std::optional<std::string> pattern;
 };
 
 struct SegmentDecomposition {
@@ -2762,6 +2983,11 @@ LegTuneOutcome tune_branch_exclusive_deficit(
             prec.replacement_segments.push_back(std::move(nseg));
             ++rec.emitted_segment_count;
         }
+        if (options.record_protected_metadata) {
+            const double tolerance = mode == LengthMatchMode::Time ? tol_ps / run.ps_per_um : tol_um;
+            prec.pattern = record_pattern(run, spec, gp, options, clr.clearance_um, tolerance,
+                                          prec.replacement_segments);
+        }
 
         out.added_length_um += rec.added_length_um;
         out.added_delay_ps += rec.added_delay_ps;
@@ -2783,6 +3009,7 @@ void commit_chain_piece_edits(const BranchCopperGraph& graph, KiCadEditSet& edit
         for (std::size_t pi = 0; pi < decomp.pieces.size(); ++pi) {
             const auto& prec = decomp.pieces[pi];
             if (prec.replaced) {
+                if (prec.pattern) edits.append_raw_elements.push_back(*prec.pattern);
                 for (const auto& nseg : prec.replacement_segments) {
                     edits.add_segments.push_back(nseg);
                 }
@@ -3398,6 +3625,99 @@ std::vector<ProtectedLengthNetMetadata> read_protected_nets_from_pcb(
 // Main length & delay matching engine
 // ---------------------------------------------------------------------------
 
+std::vector<LengthPattern> read_length_patterns(const KiCadPcb& pcb) {
+    SegmentIndex segments;
+    const auto records = checked_patterns(pcb, segments);
+    return {records.begin(), records.end()};
+}
+
+GuiCommand preview_length_pattern(const GuiSnapshot& source, std::string_view id,
+                                  const LengthPatternEdit& edit) {
+    if (!source.design) throw std::invalid_argument("Open a board first.");
+    const auto& design = *source.design;
+    const auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
+    SegmentIndex segments;
+    auto records = checked_patterns(pcb, segments);
+    auto it = std::find_if(records.begin(), records.end(), [&](const auto& r) { return r.id == id; });
+    if (it == records.end() || it->paired)
+        throw std::invalid_argument("Unknown or unsupported length pattern " + std::string(id));
+    auto& r = *it;
+    r.begin_um = edit.begin_um.value_or(r.begin_um);
+    r.end_um = edit.end_um.value_or(r.end_um);
+    r.amplitude_um = edit.amplitude_um.value_or(r.amplitude_um);
+    const auto gp = regenerate(r);
+
+    KiCadDesignRules rules;
+    if (design.project) rules = parse_kicad_project_rules(*design.project);
+    if (design.rules) rules.custom_rules = parse_kicad_dru_rules(*design.rules, &rules.warnings);
+    MatchBoardContext ctx(pcb, &rules, true);
+    const int layer = ctx.layer_index(r.layer);
+    if (layer < 0) throw std::invalid_argument("Missing length pattern layer.");
+    auto clr = resolve_clearance_for_net(&rules, r.net_name, r.static_margin_um, r.routed_margin_um, true);
+    clr.clearance_um = std::max(clr.clearance_um, r.clearance_um);
+
+    GuiCommand command;
+    command.base_revision = source.revision;
+    const auto& group = pcb.root.items.at(r.group_index);
+    const auto& name = group.items[1];
+    auto updated_group = design.board.substr(group.byte_start, group.byte_end - group.byte_start);
+    updated_group.replace(name.byte_start - group.byte_start, name.byte_end - name.byte_start,
+                          quote_kicad_string(pattern_name(r)));
+    command.edits.replace_top_level_raw.emplace_back(r.group_index, std::move(updated_group));
+    const double radius = r.width_um * 0.5;
+    for (std::size_t i = 0; i < r.member_uuids.size(); ++i) {
+        const auto& s = *segments.at(r.member_uuids[i]);
+        ctx.deactivate_segment(s.top_level_index);
+        if (ctx.interior_contact(layer, s.start_um, s.end_um, radius, r.net_name))
+            throw std::invalid_argument("A junction depends on the length pattern.");
+        // Replace the coordinates only. Keep locks, UUIDs and other fields.
+        const auto& item = pcb.root.items.at(s.top_level_index);
+        auto raw = design.board.substr(item.byte_start, item.byte_end - item.byte_start);
+        std::map<std::size_t, std::pair<std::size_t, std::string>, std::greater<>> changes;
+        auto move = [&](const char* key, Vec2 point) {
+            const auto fields = item.find_all(key);
+            if (fields.size() != 1 || fields.front()->size() != 3)
+                throw std::invalid_argument("Invalid length pattern coordinates.");
+            const auto& field = *fields.front();
+            std::ostringstream os;
+            os.imbue(std::locale::classic());
+            os << std::fixed << std::setprecision(6) << point.x / 1000 << ' ' << point.y / 1000;
+            changes.emplace(field.items[1].byte_start - item.byte_start,
+                            std::make_pair(field.items[2].byte_end - field.items[1].byte_start, os.str()));
+        };
+        if (!pts_near(s.start_um, gp.full_pts[i], 0.0008)) move("start", gp.full_pts[i]);
+        if (!pts_near(s.end_um, gp.full_pts[i + 1], 0.0008)) move("end", gp.full_pts[i + 1]);
+        for (const auto& [pos, change] : changes) raw.replace(pos, change.first, change.second);
+        if (!changes.empty()) command.edits.replace_top_level_raw.emplace_back(s.top_level_index, std::move(raw));
+    }
+    if (command.edits.replace_top_level_raw.size() == 1) throw std::invalid_argument("The pattern did not move.");
+
+    // Measure the serialized coordinates. Check the same copper that Accept will use.
+    const auto after = read_kicad_pcb(pcb.write_with_edits(command.edits), UnknownBoardToken::Preserve);
+    SegmentIndex updated;
+    checked_patterns(after, updated);
+    double measured = 0;
+    std::vector<Vec2> points;
+    for (const auto& uuid : r.member_uuids) {
+        const auto& s = *updated.at(uuid);
+        if (!ctx.segment_clear(layer, s.start_um, s.end_um, radius, r.net_name, "", 0, clr, r.keepouts, false))
+            throw std::invalid_argument("Length pattern violates clearance.");
+        if (points.empty()) points.push_back(s.start_um);
+        points.push_back(s.end_um);
+        measured += s.length_um();
+    }
+    if (std::abs(measured - r.target_um) > r.tolerance_um + 1e-6)
+        throw std::invalid_argument("Length pattern is outside the target tolerance.");
+    if (!ctx.polyline_self_clear(layer, points, r.width_um, r.net_name, 0, r.base_start_um, r.base_end_um,
+                                 r.gap_um, clr.clearance_um, gp.meander_first_seg, gp.meander_last_seg, 0, true) ||
+        !ctx.movable_fills.cut_by(r.layer, points, radius, r.net_name, clr.clearance_um).empty())
+        throw std::invalid_argument("Length pattern violates the gap or cuts a zone.");
+    if (auto broken = find_broken_connectivity_pair(extract_connectivity_partition(pcb),
+                                                    extract_connectivity_partition(after)))
+        throw std::invalid_argument("The edit disconnects " + *broken);
+    return command;
+}
+
 LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesignRules* rules,
                                       const LengthMatchOptions& options_in) {
     KiCadPcb pcb = original;
@@ -3566,6 +3886,7 @@ LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesig
     MatchBoardContext ctx(pcb, rules, options.use_kicad_default_floors);
     res.warnings.insert(res.warnings.end(), ctx.outline_notes.begin(), ctx.outline_notes.end());
     std::set<std::size_t> replaced_top_indices;
+    const auto owned = owned_tracks(pcb);
     const StackupDelayModel pin_delay_model = StackupDelayModel::build(pcb, delay_model.calibration);
 
     auto time_mode = [&](const LengthMatchGroupSpec& gs) {
@@ -3600,6 +3921,7 @@ LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesig
         // Measure shared copper again, but do not invalidate a target that an
         // earlier group met. This reservation does not put a lock on the board.
         auto unavailable = replaced_top_indices;
+        unavailable.insert(owned.begin(), owned.end());
         for (const auto& seg : pcb.segments)
             if (matched_paths.count(seg.net_name)) unavailable.insert(seg.top_level_index);
         LengthMatchGroupReport gr;
@@ -4605,7 +4927,7 @@ NativeCleanupResult cleanup_native_length_matched(const KiCadPcb& pcb, const KiC
     // Simplify only unlocked, unprotected collinear adjacent segment pairs (preserving all locked meanders).
     MatchBoardContext ctx(pcb, rules, options.use_kicad_default_floors);
     res.notes = ctx.outline_notes;
-    std::set<std::size_t> consumed;
+    auto consumed = owned_tracks(pcb);
 
     for (std::size_t i = 0; i < pcb.segments.size(); ++i) {
         const auto& a = pcb.segments[i];
@@ -5092,7 +5414,7 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
         live_xs.push_back(std::move(lx));
     }
 
-    std::set<std::size_t> replaced_top_indices;
+    auto replaced_top_indices = owned_tracks(pcb);
     for (auto& lx : live_xs) {
         if (lx.connected) prepare_chain_pieces_in_ctx(lx.graph, ctx, replaced_top_indices);
     }
@@ -5235,6 +5557,11 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
                 prec.replacement_segments.push_back(std::move(nseg));
             }
 
+            if (options.record_protected_metadata) {
+                const double tolerance = time_mode ? tol_ps / hr.sr.ps_per_um : tol_um;
+                prec.pattern = record_pattern(hr.sr, spec, gp, lm_opt, clr.clearance_um, tolerance,
+                                              prec.replacement_segments);
+            }
             const double added_ps = gp.added_length_um * hr.sr.ps_per_um;
             lx.current_len_um += gp.added_length_um;
             lx.current_delay_ps += added_ps;

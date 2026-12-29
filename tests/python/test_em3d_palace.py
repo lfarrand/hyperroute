@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Offline tests for the Palace adapter. Only the live case needs both executables."""
+"""Offline tests for the Palace adapter. Live solves need both executables."""
 import cmath
 import contextlib
 import hashlib
@@ -382,21 +382,160 @@ class Adapter(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Negative RLGC"):
             em.rlgc(other, response()[:1], 50)
 
+    def test_palace_csv_frequency_precision(self):
+        out = self.root/"out1"
+        out.mkdir()
+        path = out/"port-S.csv"
+        header = "f (GHz), |S[1][1]| (dB), arg(S[1][1]) (deg.)"
+        path.write_text(header+"\n1.12345679e-01,-20,90\n")
+        samples = em.driven(self.root, 1, 50, [112345678.6])
+        self.assertAlmostEqual(samples[0][1][0][0], .1j)
+        path.write_text(header+"\n1.12345679e-01,-20,90\n1.12345679e-01,-20,90\n")
+        with self.assertRaisesRegex(ValueError, "Wrong Palace frequency"):
+            em.driven(self.root, 1, 50, [112345678.6, 112345679])
+
+    def test_caps_and_edge_mesh(self):
+        for args, reason in ((["--max-elements", "1"], "estimate exceeds element cap"),
+                             (["--max-elements", "0"], "Invalid element cap"),
+                             (["--memory-mib", "0"], "Memory cap"),
+                             (["--mesh-mm", "1.6", "--max-elements", "1000"], "1680 elements"),
+                             (["--edge-mesh-mm", ".2", "1"], "Invalid edge mesh"),
+                             (["--slice-grid", "1"], "Driven slice"),
+                             (["--short-last-port"], "Short requires")):
+            with self.subTest(args=args):
+                self.commands.clear()
+                _, m = self.launch(extra=args, expected=1)
+                self.assertIn(reason, m["verification"]["diagnostics"][0])
+                self.assertFalse(any("-np" in cmd for cmd in self.commands))
+        out, m = self.launch(extra=["--mesh-mm", "1.6", "--edge-mesh-mm", ".24", "1.4", "--order", "2"])
+        self.assertEqual(m["mesh"]["order"], 2)
+        for level, size in (("coarse", "1.6"), ("fine", "0.8")):
+            geo = (out/level/"model.geo").read_text()
+            self.assertIn("Field[2].SizeMin = 0.24", geo)
+            self.assertIn("Field[2].SizeMax = "+size, geo)
+            self.assertIn("Field[2].DistMax = 1.4", geo)
+            self.assertEqual(json.loads((out/level/"palace.json").read_text())["Solver"]["Order"], 2)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux address space limit")
+    def test_memory_cap(self):
+        _, m = self.launch(extra=["--memory-mib", "1"], expected=1)
+        self.assertIn("memory cap", m["verification"]["diagnostics"][0])
+        self.assertFalse(any("-np" in cmd for cmd in self.commands))
+        # Read the actual limit from a fresh child without changing the test runner.
+        result = em.invoke([sys.executable, "-c", "import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0])"],
+                           self.root, 10, 256)
+        self.assertEqual(int(result), 256*1024**2)
+
+    def test_solver_warnings_with_zero_exit(self):
+        for line in ("Linear solver did not converge, norm(Ax-b)/norm(b) = 9.365e+01!",
+                     "PCG solver did NOT converge in 100 iterations", "Error   : No elements in volume"):
+            with patch.object(em.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, line)):
+                with self.assertRaises(ValueError) as error:
+                    em.invoke(["solver"], self.root, 1)
+                self.assertEqual(str(error.exception), line)
+
+    def test_short_and_slice(self):
+        model = em.Model(self.data)
+        deck = em.config(model, "Magnetostatic", [1e6], 50, 1, short_last=True)
+        self.assertIn(model.ports[1]["attribute"], deck["Boundaries"]["PEC"]["Attributes"])
+        self.assertEqual(len(deck["Boundaries"]["SurfaceCurrent"]), 1)
+        self.assertEqual(deck["Solver"]["Magnetostatic"]["Save"], 1)
+        self.data = fixture(True)
+        _, m = self.launch(mode="Magnetostatic", extra=["--short-last-port"], expected=1)
+        self.assertIn("through line", m["verification"]["diagnostics"][0])
+        deck = em.config(model, "Driven", [1e6, 1e9], 50, 1, grid=2)
+        probes = deck["Domains"]["Postprocessing"]["Probe"]
+        self.assertEqual([(p["Index"], p["Center"][:2]) for p in probes],
+                         [(1, [1, 1]), (2, [1, 3]), (3, [3, 1]), (4, [3, 3])])
+        out = self.root/"out1"
+        out.mkdir()
+        header = ["f (GHz)"] + [f"{part}{{E_{axis}[{i}]}} (V/m)" for i in range(1, 5)
+                                for axis in "xyz" for part in ("Re", "Im")]
+        csv = out/"probe-E.csv"
+        csv.write_text(", ".join(header)+"\n1"+",3,0,0,4,0,0"*4+"\n")
+        em.export_slice(self.root, model, 2, 1e9)
+        field = json.loads((out/"E.field.json").read_text())
+        self.assertEqual(field["values"], [5]*4)
+        self.assertAlmostEqual(field["z_mm"], .285)
+        with self.assertRaisesRegex(ValueError, "frequency"):
+            em.export_slice(self.root, model, 2, 2e9)
+        csv.write_text(csv.read_text().replace("V/m", "mV/m"))
+        with self.assertRaisesRegex(ValueError, "probes"):
+            em.export_slice(self.root, model, 2, 1e9)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Needs local Gmsh")
+    def test_live_via_and_cutout(self):
+        zone = self.data["geometry"][0]
+        points = zone["fills"][0]["points"]
+        hole = [[1500000, 1700000], [1500000, 2300000], [2500000, 2300000], [2500000, 1700000]]
+        zone["cutouts"] = [hole]
+        zone["fills"][0]["points"] = [points[0], *hole, hole[0], *points]
+        self.data["included"].append(len(self.data["geometry"]))
+        self.data["geometry"].append(dict(kind="via", net="GND", at=[2000000, 3000000],
+                                         layers=["F.Cu", "B.Cu"], diameter_nm=400000, drill_nm=200000))
+        model = em.Model(self.data)
+        for size in (1.6, .8):
+            (self.root/"model.geo").write_text(model.geo(size, (.24, 1.4)))
+            em.invoke(["gmsh", "-3", "-nt", "1", "model.geo", "-o", "raw.msh"], self.root, 60)
+            stats = em.mesh(self.root, model)
+            for area in stats["port_area_mm2"]:
+                self.assertAlmostEqual(area, .5)
+            # Check the actual exported PEC faces at both barrel radii and the cut wall.
+            lines = (self.root/"mesh.msh").read_text().splitlines()
+            nodes = {int(i): tuple(map(float, xyz)) for i, *xyz in
+                     (row.split() for row in lines[5:lines.index("$EndNodes")])}
+            ground = 2 + model.nets.index("GND")
+            faces = [list(map(int, row.split())) for row in lines[lines.index("$Elements")+2:-1]]
+            pts = [nodes[k] for row in faces if row[1] == 2 and row[3] == ground for k in row[5:]]
+            for r in (.1, .12):
+                self.assertTrue(any(math.isclose(math.hypot(x-2, y-3), r) and .035 <= z <= .535
+                                    for x, y, z in pts))
+            self.assertTrue(any(math.isclose(x, 1.5) and 1.7 <= y <= 2.3 for x, y, z in pts))
+
+    def live(self, coupled, mode, *extra):
+        em.write_json(self.input, fixture(coupled))
+        out = self.root / (mode+str(coupled))
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = em.main([str(self.input), str(out), "--mode", mode, "--points", "3", "--mesh-mm", "1.6",
+                          "--edge-mesh-mm", ".24", "1.4", "--order", "2", "--max-elements", "50000", *extra])
+        report = json.loads((out/"manifest.json").read_text())["verification"]
+        self.assertEqual(rc, 0, report["diagnostics"])
+        self.assertEqual(report["verdict"], "pass")
+        self.assertLessEqual(report["relative_delta"], .05)
+        for level in ("coarse", "fine"):
+            self.assertLessEqual(report[level]["max_sigma_upper"], 1.001)
+            self.assertLessEqual(report[level]["max_reciprocity_error"], .001)
+        return out, report["fine"]
+
     @unittest.skipUnless(shutil.which("gmsh") and shutil.which("palace"), "Needs local Gmsh and Palace")
     def test_live_lines(self):
         for coupled in (False, True):
-            em.write_json(self.input, fixture(coupled))
-            out = self.root / str(coupled)
-            with contextlib.redirect_stdout(io.StringIO()):
-                rc = em.main([str(self.input), str(out), "--points", "2"])
-            report = json.loads((out/"manifest.json").read_text())["verification"]
-            self.assertEqual(rc, 0, report)
-            s = em.touchstone(out / report["fine"]["touchstone"], 2, 50)[-1][1]
+            out, fine = self.live(coupled, "Driven", "--slice-grid", "8")
+            self.assertEqual({field["dimension"] for field in fine["fields"]}, {2, 3})
+            samples = em.touchstone(out/fine["touchstone"], 2, 50)
+            self.assertEqual([f for f, _ in samples], [1e6, 500.5e6, 1e9])
+            s = samples[-1][1]
             if coupled:
-                self.assertLess(abs(s[1][0]), .2)
+                self.assertLess(abs(s[1][0]), .05)
+                self.assertGreater(abs(s[1][0]), .001)
+                self.assertGreater(abs(s[0][0]), .9)
             else:
-                self.assertLess(abs(s[0][0]), .2)
-                self.assertGreater(abs(s[1][0]), .8)
+                self.assertLess(abs(s[0][0]), .05)
+                self.assertGreater(abs(s[1][0]), .98)
+                # The copper extends 0.5 mm past each port center.
+                eps = 2.5 + 1.5/math.sqrt(7)
+                delay = .003*math.sqrt(eps)/299792458
+                self.assertAlmostEqual(cmath.phase(s[1][0]), -2*math.pi*1e9*delay, delta=.015)
+
+    @unittest.skipUnless(shutil.which("gmsh") and shutil.which("palace"), "Needs local Gmsh and Palace")
+    def test_live_static(self):
+        out, fine = self.live(True, "Electrostatic")
+        c = json.loads((out/fine["rlgc"]).read_text())["C_F"]
+        self.assertTrue(3e-13 < c[0][0] < 6e-13)
+        self.assertLess(c[0][1], 0)
+        out, fine = self.live(False, "Magnetostatic", "--short-last-port")
+        self.assertEqual(len(fine["ports"]), 1)
+        self.assertTrue(5e-10 < fine["metric"] < 9e-10)
 
 
 if __name__ == "__main__":

@@ -277,7 +277,7 @@ jobs:
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON -DKR_BUILD_TESTS=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build-fuzz --target fuzz_dsn fuzz_kicad_pcb fuzz_kicad_pcb_libfuzzer \
-            fuzz_altium_reader fuzz_allegro_reader fuzz_gerber_reader --parallel 4
+            fuzz_altium_reader fuzz_allegro_reader fuzz_gerber_reader fuzz_easyeda_pro --parallel 4
       - name: Check native board readbacks
         run: python3 tests/python/test_native_board_checks.py build-fuzz/fuzz_kicad_pcb
       - name: Replay and mutate the native board corpus, fixed seed
@@ -308,6 +308,14 @@ jobs:
           build-fuzz/fuzz/fuzz_gerber_reader -seed=1 -runs=1000 -max_len=16384 \
             -timeout=30 -rss_limit_mb=2048 -use_cmp=0 -dict=fuzz/gerber.dict \
             -artifact_prefix=fuzz-failures/ fuzz-gerber-work fuzz/gerber_corpus
+      - name: Replay and mutate project containers and incremental records
+        run: |
+          mkdir -p fuzz-project-work fuzz-failures
+          build-fuzz/fuzz/fuzz_easyeda_pro -rss_limit_mb=2048 -timeout=30 \
+            -artifact_prefix=fuzz-failures/ tests/fixtures/easyeda_pro/*
+          build-fuzz/fuzz/fuzz_easyeda_pro -seed=1 -runs=10000 -max_len=16384 \
+            -timeout=30 -rss_limit_mb=2048 -artifact_prefix=fuzz-failures/ \
+            fuzz-project-work tests/fixtures/easyeda_pro
       - name: Replay the regressions and the corpus
         run: |
           mkdir -p fuzz-work fuzz-failures
@@ -337,7 +345,7 @@ jobs:
     # floor. coldfire with the escape planner is gated weekly instead, by planner-gate.yml: here
     # it took the job past 25 minutes.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Install KiCad 10
@@ -367,7 +375,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target hyperroute kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
+          cmake --build build --target hyperroute kr_backdrill kr_harness_cut_list kr_pin_table kr_block_check kr_local_board_check kr_multiboard hyperroute-ai kr_ai_python kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
       # Run outside CTest too, so excluding Python from build-test cannot silence this check.
       - name: Check Python test discovery
         env:
@@ -427,7 +435,15 @@ jobs:
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
           HYPERROUTE_BIN: ${{ github.workspace }}/build/hyperroute
+          KR_BACKDRILL: ${{ github.workspace }}/build/kr_backdrill
+          KR_HARNESS_CUT_LIST: ${{ github.workspace }}/build/kr_harness_cut_list
+          KR_PIN_TABLE: ${{ github.workspace }}/build/kr_pin_table
+          KR_LOCAL_CHECK: ${{ github.workspace }}/build/kr_local_board_check
+          KR_AI_WORKER: ${{ github.workspace }}/build/hyperroute-ai
+          KR_AI_BINDING: ${{ github.workspace }}/build/libkr_ai_python.so
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
+          KR_BLOCK_CHECK: ${{ github.workspace }}/build/kr_block_check
+          KR_MULTIBOARD: ${{ github.workspace }}/build/kr_multiboard
           KR_SHEET_SCENE: ${{ github.workspace }}/build/tests/kr_sheet_plot_scene
           KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
           KR_REQUIRE_LIVE: "1"
@@ -525,6 +541,7 @@ jobs:
           run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
           run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
           run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
+          run_bg test_open_connection_locator 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_open_connection_locator.py || rc=1'
           run_bg test_guide_path 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_guide_path.py || rc=1'
           run_bg test_connectivity_score 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_connectivity_score.py || rc=1'
           run_bg test_no_swig_harness 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_no_swig_harness.py || rc=1'
@@ -538,6 +555,7 @@ jobs:
           run_bg test_schematic_writer 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_schematic_writer.py || rc=1'
           run_bg test_single_side 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_single_side.py || rc=1'
           run_bg test_project_save_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_project_save_check.py || rc=1'
+          run_bg test_library_snapshot 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_library_snapshot.py || rc=1'
           run_bg test_placement_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_placement_eval.py || rc=1'
           run_bg test_demo_placement_178 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_demo_placement_178.py || rc=1'
           run_bg test_net_weight_sweep 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_net_weight_sweep.py || rc=1'
@@ -549,6 +567,7 @@ jobs:
           run_bg test_tail_pricing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tail_pricing.py || rc=1'
           run_bg test_gridless_window_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gridless_window_replay.py || rc=1'
           run_bg test_conflict_graph_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_conflict_graph_replay.py || rc=1'
+          run_bg test_ai_route_trace 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_route_trace.py || rc=1'
           run_bg test_cheap_screens 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cheap_screens.py || rc=1'
           run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
           run_bg test_current_sizing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_current_sizing.py || rc=1'
@@ -566,9 +585,13 @@ jobs:
           run_bg test_layout_template 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_layout_template.py || rc=1'
           run_bg test_physics_verify_matrix 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_physics_verify_matrix.py || rc=1'
           run_bg test_em3d_openems 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_openems.py || rc=1'
+          run_bg test_backdrill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_backdrill.py || rc=1'
+          run_bg test_mfg_package 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_mfg_package.py || rc=1'
           run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
+          run_bg test_release_jobset 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_jobset.py || rc=1'
           run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
           run_bg test_cable_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_check.py || rc=1'
+          run_bg test_multiboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_multiboard.py || rc=1'
           run_bg test_assembly_checklist 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_assembly_checklist.py || rc=1'
           run_bg test_cable_assembly 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_assembly.py || rc=1'
           run_bg test_native_declaration_order 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_declaration_order.py || rc=1'
@@ -588,6 +611,7 @@ jobs:
           run_bg test_gerber_netlist_cert 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gerber_netlist_cert.py || rc=1'
           run_bg test_gerber_pad_locator 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gerber_pad_locator.py || rc=1'
           run_bg test_job_copper_diff 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_job_copper_diff.py || rc=1'
+          run_bg test_design_block 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_design_block.py || rc=1'
           run_bg test_semantic_design_merge 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_semantic_design_merge.py || rc=1'
           run_bg test_zone_fill_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_fill_check.py || rc=1'
           run_bg test_protected_areas 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_protected_areas.py || rc=1'
@@ -599,10 +623,19 @@ jobs:
           run_bg test_item396_kicad 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item396_kicad.py || rc=1'
           run_bg test_design_query_mcp 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_design_query_mcp.py || rc=1'
           run_bg test_circuit_memory 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_circuit_memory.py || rc=1'
+          run_bg test_ai_worker 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_worker.py || rc=1'
+          run_bg test_ai_answer_evidence 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_answer_evidence.py || rc=1'
+          run_bg test_ai_hybrid_retrieval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_hybrid_retrieval.py || rc=1'
+          run_bg test_ai_dpo_synthetic 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_dpo_synthetic.py || rc=1'
+          run_bg test_ai_model_pack 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_pack.py || rc=1'
           run_bg test_local_circuit_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_llm.py || rc=1'
+          run_bg test_local_certification 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_certification.py || rc=1'
           run_bg test_local_circuit_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_eval.py || rc=1'
+          run_bg test_ai_model_qualify 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_qualify.py || rc=1'
+          run_bg test_ai_lora_trainer 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_lora_trainer.py || rc=1'
           run_bg test_local_circuit_coreml 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_coreml.py || rc=1'
           run_bg test_local_circuit_gpu 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_gpu.py || rc=1'
+          run_bg test_local_circuit_runtime 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_runtime.py || rc=1'
           run_bg test_em3d_pypeec 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_pypeec.py || rc=1'
           run_bg test_reproducible_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reproducible_release.py || rc=1'
           run_bg test_arc_fillets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_arc_fillets.py || rc=1'

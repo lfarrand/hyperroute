@@ -2,9 +2,14 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <limits>
 #include <stdexcept>
 
+#include "kr/audit_report.hpp"
+#include "kr/cli.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/test_access_audit.hpp"
 
@@ -181,6 +186,36 @@ TEST_CASE("Unresolved mask data never supplies a target", "[test_access264]") {
     CHECK(r.nets.at("B").unknown_mask.size() == 1);
 }
 
+TEST_CASE("The pad mask belongs to the parsed pad and retained end lands count", "[test_access264]") {
+    const auto pcb = fixture(R"(
+        (footprint "L:P" (layer F.Cu) (at 0 0) (property Reference "J1")
+          (pad 0 (layers *.Cu *.Mask))
+          (pad 1 thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers *.Cu) (net 1))
+          (pad 2 thru_hole circle (at 4 0) (size 1 1) (drill 0.4) (layers *.Cu *.Mask)
+             (remove_unused_layers yes) (keep_end_layers yes) (net 2))
+          (pad 3 thru_hole circle (at 8 0) (size 1 1) (drill 0.4) (layers *.Cu *.Mask)
+             (remove_unused_layers yes) (net 3))))");
+    const auto r = audit_test_access(pcb);
+    CHECK(r.no_access == std::vector<std::string>{"A", "C"});
+    CHECK(r.nets.at("B").targets.size() == 1);
+    CHECK(r.nets.at("B").pitch_conflicts.size() == 1);
+    CHECK(r.nets.at("C").unknown_mask.size() == 2);
+}
+
+TEST_CASE("A bare contact has no body and opposite faces share the pitch", "[test_access264]") {
+    const auto pcb = fixture(point("TP1", 0) + R"(
+        (footprint "L:Contact" (layer B.Cu) (at 1 0) (property Reference "TP2")
+          (fp_rect (start -1 -1) (end 1 1) (layer B.CrtYd))
+          (pad 1 connect circle (at 0 0) (size 1 1) (layers B.Cu B.Mask) (net 2))))");
+    const auto r = audit_test_access(pcb);
+    CHECK(r.unknown_height.empty());
+    CHECK(r.nets.at("A").targets.size() == 1);
+    CHECK(r.nets.at("B").pitch_conflicts.size() == 1);
+    auto p = default_test_fixture_profile();
+    p.side = "B.Cu";
+    CHECK(audit_test_access(pcb, p).nets.at("B").targets.size() == 1);
+}
+
 TEST_CASE("Invalid fixture limits fail before the audit", "[test_access264]") {
     const auto pcb = fixture("");
     auto p = default_test_fixture_profile();
@@ -191,6 +226,130 @@ TEST_CASE("Invalid fixture limits fail before the audit", "[test_access264]") {
     SECTION("No base clearance") { p.body_clearance_um.erase(0); }
     SECTION("Negative gap") { p.body_clearance_um[1] = -1; }
     CHECK_THROWS_AS(audit_test_access(pcb, p), std::invalid_argument);
+}
+
+const std::string fixture_plan = R"({
+    "profile":{"name":"Bench <A>","source":"Lab","date":"2026-12-29","side":"F.Cu",
+               "min_diameter_um":890,"min_pitch_um":2540,"body_clearance_um":[[0,500],[5,2500]]},
+    "do_not_probe":["B"],"heights":{"parts_mm":{"chip":5}}
+})";
+
+TEST_CASE("Test access JSON fixes the sparse and dense fixture choices", "[test_access264][golden]") {
+    const auto options = parse_test_access_options(fixture_plan);
+    const auto audit = [&](const std::string& items) {
+        return format_test_access_json(audit_test_access(fixture(items), options.profile,
+                                                        options.do_not_probe, options.heights));
+    };
+    const auto a = point("TP1", 0), b = point("TP2", 3, 2), c = point("TP3", 1, 3);
+    const auto dense = audit(c + b + a);
+    CHECK(dense == audit(a + b + c));
+    CHECK(dense == R"({"metric":"physical access only","profile":{"name":"Bench <A>","source":"Lab",)"
+                   R"("date":"2026-12-29","side":"F.Cu","min_diameter_um":890,"min_pitch_um":2540,)"
+                   R"("body_clearance_um":[[0,500],[5,2500]]},"nets":{"A":{"do_not_probe":false,)"
+                   R"("targets":[{"kind":"test_pad","id":"TP1.1","side":"F.Cu","x_um":0,"y_um":0,)"
+                   R"("diameter_um":1000}],"pitch_conflicts":[],"unknown_mask":[]},)"
+                   R"("B":{"do_not_probe":true,"targets":[],"pitch_conflicts":[],"unknown_mask":[]},)"
+                   R"("C":{"do_not_probe":false,"targets":[],"pitch_conflicts":[{"kind":"test_pad",)"
+                   R"("id":"TP3.1","side":"F.Cu","x_um":1000,"y_um":0,"diameter_um":1000}],)"
+                   R"("unknown_mask":[]}},"net_count":3,"nets_with_access":1,"excluded_nets":1,)"
+                   R"("target_count":1,"no_access":["C"],"unknown_height":[],"missing_body_outline":[]})");
+    const auto sparse = audit(a + b + point("TP3", 4, 3));
+    CHECK(sparse.find(R"("nets_with_access":2,"excluded_nets":1,"target_count":2,"no_access":[])") !=
+          std::string::npos);
+}
+
+TEST_CASE("The fixture reader rejects invalid inputs and incomplete limits", "[test_access264]") {
+    CHECK(parse_test_access_options("{}").profile.name == default_test_fixture_profile().name);
+    for (const auto* text : {"[", "[]", R"({"profile":{}})", R"({"heights":[]})",
+                             R"({"do_not_probe":"A"})", R"({"do_not_probe":[""]})",
+                             R"({"do_not_probe":[42]})", R"({"unknown":{}})"})
+        CHECK_THROWS_AS(parse_test_access_options(text), std::invalid_argument);
+    for (const auto* replacement : {"[0,1]", "[5]", "[5,true]", "[5,-1]", R"([5,2500]],"extra":[[6,1])"}) {
+        auto text = fixture_plan;
+        text.replace(text.find("[5,2500]"), 8, replacement);
+        CHECK_THROWS_AS(parse_test_access_options(text), std::invalid_argument);
+    }
+}
+
+TEST_CASE("Board reports identify the profile, heights and unverified faces", "[test_access264]") {
+    const auto pcb = fixture(point("TP1", 3) + point("TP2", 7, 2) + R"(
+        (setup (tenting back))
+        (footprint "L:Part" (at 0 0) (layer F.Cu) (property Reference "U1") (property MPN "chip")
+          (fp_rect (start -1 -1) (end 1 1) (layer F.Fab)))
+        (footprint "L:Part" (at 12 0) (layer F.Cu) (property Reference "J<1")
+          (pad 1 thru_hole circle (at 0 0) (size 1 1) (drill 0.3) (layers *.Cu *.Mask) (net 1))
+          (pad 2 thru_hole circle (at 5 0) (size 1 1) (drill 0.3) (net 3)))
+        (via (at 24 0) (size 1) (drill 0.4) (layers F.Cu B.Cu) (net 1)))");
+    UnifiedAuditOptions opt;
+    const auto base = run_unified_board_audit(pcb);
+    CHECK_FALSE(base.board_audit.test_access);
+    opt.board_audit.test_access = parse_test_access_options(fixture_plan);
+    const auto result = run_unified_board_audit(pcb, nullptr, opt);
+    REQUIRE(result.board_audit.test_access);
+    const auto& access = *result.board_audit.test_access;
+    CHECK(access.unknown_height == std::vector<std::string>{"J<1"});
+    CHECK(access.missing_body_outline == access.unknown_height);
+    CHECK(access.nets_with_access() == 1);
+    CHECK(access.nets.at("A").targets.size() == 3);
+    CHECK(access.nets.at("C").unknown_mask.size() == 1);
+    CHECK(access.no_access == std::vector<std::string>{"C"});
+    CHECK_FALSE(result.pcb_modified);
+    CHECK(cli_exit_code_for_verdict(result.verdict) == cli_exit_code_for_verdict(base.verdict));
+    const auto json = format_test_access_json(access);
+    CHECK(format_board_audit_json(result.board_audit).find(json) != std::string::npos);
+    CHECK(format_unified_audit_json(result).find(json) != std::string::npos);
+    CHECK(json.find(R"("kind":"via")") != std::string::npos);
+    CHECK(json.find(R"("kind":"through_hole_pin")") != std::string::npos);
+    const auto html = render_unified_audit_html(result);
+    for (const auto* text : {"Bench &lt;A&gt;", "physical access only", "J&lt;1.2 F.Cu", "Unknown mask",
+                             "Unknown height", "No access", "Do not probe"})
+        CHECK(html.find(text) != std::string::npos);
+    CHECK(html.find("J<1") == std::string::npos);
+    opt.board_audit.test_access->heights.parts_mm["chip"] = 5.01;
+    const auto tall = audit_board(pcb, nullptr, opt.board_audit);
+    CHECK(tall.test_access->nets.at("A").targets.size() == 2);
+}
+
+TEST_CASE("The CLI reports access alone or with a read-only audit", "[test_access264]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "kr_test_access_264";
+    fs::create_directories(dir);
+    const auto board = (dir / "fixture.kicad_pcb").string();
+    const auto file = (dir / "plan.json").string();
+    const auto json = (dir / "audit.json").string();
+    const auto html = (dir / "audit.html").string();
+    const auto pcb = fixture(point("TP1", 0) + point("TP2", 5, 2));
+    std::ofstream(board, std::ios::binary) << pcb.serialize();
+    std::ofstream(file, std::ios::binary) << fixture_plan;
+    const auto read = [](const std::string& name) {
+        std::ifstream in(name, std::ios::binary);
+        std::ostringstream bytes;
+        bytes << in.rdbuf();
+        return bytes.str();
+    };
+    std::ostringstream out, err;
+    const auto options = parse_test_access_options(fixture_plan);
+    const auto expected = format_test_access_json(audit_test_access(pcb, options.profile, options.do_not_probe));
+    REQUIRE(run_cli({"--pcb-in", board, "--test-access", file}, out, err) == kExitOk);
+    CHECK(out.str() == expected + "\n");
+    out.str("");
+    const auto code = run_cli({"--test-access", file, "--pcb-in", board, "--audit-json", json,
+                               "--report-html", html}, out, err);
+    INFO(err.str());
+    REQUIRE(code == cli_exit_code_for_verdict(run_unified_board_audit(pcb).verdict));
+    CHECK(out.str().find("test_access=Bench <A> (physical access only), nets_with_access=1, nets_without_access=1")
+          != std::string::npos);
+    CHECK(read(json).find(expected) != std::string::npos);
+    CHECK(read(html).find("Bench &lt;A&gt;") != std::string::npos);
+    CHECK(run_cli({"--test-access"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--test-access", file}, out, err) == kExitUsage);
+    CHECK(run_cli({"--test-access", file, "--test-access", file}, out, err) == kExitUsage);
+    CHECK(run_cli({"--test-access", file, "--pcb-in", board, "--pcb-out", board}, out, err) == kExitUsage);
+    CHECK(run_cli({"--test-access", file, "--pcb-in", board, "--audit-json", file}, out, err) != kExitOk);
+    CHECK(run_cli({"--test-access", board, "--pcb-in", board}, out, err) == kExitError);
+    CHECK(read(file) == fixture_plan);
+    CHECK(read(board) == pcb.serialize());
+    fs::remove_all(dir);
 }
 
 }  // namespace

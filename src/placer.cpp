@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placer.hpp"
+#include "kr/legalize_runs.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/floorplan_check.hpp"
 #include "kr/placement_crossing_cost.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cctype>
 #include <cmath>
@@ -1889,6 +1891,9 @@ class PlacementGrid {
     std::vector<int> large;
     std::vector<Box> bounds;
     std::vector<int> hits;
+    // Trial parts can be anywhere. Include them in every query until the
+    // trial ends. The bins always describe the last accepted placement.
+    std::vector<int> trial_ids;
 
     template<class Visit>
     bool visit(const Box& b, Visit emit) {
@@ -1918,17 +1923,22 @@ public:
         if (!visit(box, [&](auto& bin) { bin.push_back(id); })) large.push_back(id);
     }
 
+    void stage(int id) { trial_ids.push_back(id); }
+    void end_trial() { trial_ids.clear(); }
+
     const std::vector<int>& query(const Box& box) {
         hits.clear();
         auto collect = [&](const auto& bin) { hits.insert(hits.end(), bin.begin(), bin.end()); };
         if (visit(box, collect)) {
             collect(large);
-            std::sort(hits.begin(), hits.end());
-            hits.erase(std::unique(hits.begin(), hits.end()), hits.end());
         } else {
             for (std::size_t i = 0; i < bounds.size(); ++i)
                 if (!bounds[i].empty()) hits.push_back(static_cast<int>(i));
+            if (trial_ids.empty()) return hits;
         }
+        collect(trial_ids);
+        std::sort(hits.begin(), hits.end());
+        hits.erase(std::unique(hits.begin(), hits.end()), hits.end());
         return hits;
     }
 };
@@ -3262,6 +3272,69 @@ LegalPoseCandidate find_layout_slot(PlacerBoard& board, const FloorplanSpec& flo
     return first_legal();
 }
 
+bool same_bits(double a, double b) {
+    return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+}
+
+bool same_position(Vec2 a, Vec2 b) {
+    return same_bits(a.x, b.x) && same_bits(a.y, b.y);
+}
+
+// A line can run along either axis. Keep the ordinal of each site because
+// comparisons with a tolerance can depend on the order of the comparisons.
+struct SlotSite {
+    Vec2 pos;
+    double angle;
+    PlacerSide side;
+    bool vertical;
+    std::size_t ordinal;
+
+    double along() const { return vertical ? pos.y : pos.x; }
+    double across() const { return vertical ? pos.x : pos.y; }
+    auto line() const { return std::tuple(side, angle, vertical, across()); }
+};
+
+// The moving part is at the origin, in the orientation of this line.
+// Only exclude sites where a courtyard check alone proves a collision.
+void cover_contact_line(const PlacerBoard& board, const PlacerOptions& options,
+                        const CanonicalProblem& cp, int ci, const std::vector<std::uint8_t>& active,
+                        PlacementGrid& index, const SlotSite& first, const SlotSite& last,
+                        CoveredRunSet& runs) {
+    const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+    const auto orient = [&](Box box) { return first.vertical ? swap_xy(box) : box; };
+    const Box cw = orient(placer_part_courtyard_world(part));
+    const double row = first.across();
+    const Box sweep{first.along() + cw.x0, row + cw.y0, last.along() + cw.x1, row + cw.y1};
+    const auto add_box = [&](Box obstacle, double gap) {
+        if (auto run = blocked_run_for_box(cw, row, gap, orient(obstacle))) {
+            runs.add_run(run->lo, run->hi);
+        }
+    };
+    runs.clear();
+    for (int cj : index.query(orient(sweep).inflated(cp.collision_margin + kCoordEps))) {
+        const auto j = static_cast<std::size_t>(cj);
+        if (cj == ci || !active[j]) continue;
+        const auto& other = board.parts[static_cast<std::size_t>(cp.canon_to_orig[j])];
+        if (!parts_share_side(part, other)) continue;
+        add_box(placer_part_courtyard_world(other), placer_pair_gap_um(board, part, other, options));
+        for (const auto& box : placer_part_keepouts_world(other)) add_box(box, 0.0);
+    }
+    const auto add_polygon = [&](std::vector<Vec2> poly) {
+        if (first.vertical) {
+            for (auto& p : poly) std::swap(p.x, p.y);
+        }
+        append_blocked_runs_for_polygon_obstacle(cw, row, 0.0, poly, runs);
+    };
+    for (const auto& cut : board.cutouts_um) add_polygon(cut);
+    for (const auto& ko : board.keepouts) {
+        // A hole can admit the whole part. Panel rules test body or copper.
+        if (!ko.cutouts_um.empty() || ko.kind == PlacerKeepoutKind::PanelBody ||
+            ko.kind == PlacerKeepoutKind::PanelCopper || !keepout_applies_to_part(ko, part)) continue;
+        add_polygon(keepout_polygon(ko));
+    }
+    runs.finalize();
+}
+
 LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
                                         const PlacerOptions& options, const CanonicalProblem& cp,
                                         int ci, Vec2 target_pos, double target_angle,
@@ -3315,7 +3388,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                               counts, SlotOrder::Nearest);
     }
     LegalPoseCandidate best;
-    auto eval_pose = [&](Vec2 pos, double ang, PlacerSide side) {
+    auto score_pose = [&](Vec2 pos, double ang, PlacerSide side) -> LegalPoseCandidate {
         if (connector != cp.connectors.end()) {
             ang = connector->second.report.angle_deg;
             side = connector->second.side;
@@ -3323,7 +3396,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         part.pos_um = pos;
         part.angle_deg = ang;
         part.side = side;
-        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) return;
+        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) return {};
         const double disp = norm(pos - target_pos);
         const double hpwl = compute_incident_hpwl(board, cp, ci);
         double side_pen = 0.0;
@@ -3348,6 +3421,10 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         cand.disp = disp;
         cand.cost = disp + 0.35 * hpwl + side_pen + poly_pen;
         if (!cp.part_bounds.empty()) cand.excess_um = apply_part_bounds(board, cp, ci, false, &active_mask);
+        return cand;
+    };
+    const auto eval_pose = [&](Vec2 pos, double ang, PlacerSide side) {
+        const auto cand = score_pose(pos, ang, side);
         if (candidate_better(cand, best)) best = cand;
     };
 
@@ -3395,6 +3472,66 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         }
     }
 
+    // A ring, the perimeter contacts, or one fallback row form a batch.
+    // Use the original floating-point coordinates, including the scan's
+    // repeated additions. Never infer a site from a rounded grid index.
+    std::vector<SlotSite> sites;
+    std::vector<LegalPoseCandidate> scores;
+    std::vector<double> coords;
+    CoveredRunSet runs;
+    const auto submit = [&](Vec2 pos, double angle, PlacerSide side, bool vertical = false) {
+        if (!options.fast_legalize || connector != cp.connectors.end()) {
+            eval_pose(pos, angle, side);
+            return;
+        }
+        sites.push_back({pos, angle, side, vertical, sites.size()});
+    };
+    const auto flush = [&] {
+        if (sites.empty()) return;
+        std::sort(sites.begin(), sites.end(), [](const auto& a, const auto& b) {
+            if (a.line() != b.line()) return a.line() < b.line();
+            return a.along() < b.along();
+        });
+        scores.resize(sites.size());
+        auto* pruned = counts ? &counts->sites_pruned : nullptr;
+        for (std::size_t begin = 0; begin < sites.size();) {
+            const auto& first = sites[begin];
+            coords.clear();
+            std::size_t end = begin;
+            while (end < sites.size() && sites[end].line() == first.line()) {
+                coords.push_back(sites[end++].along());
+            }
+            part.pos_um = {};
+            part.angle_deg = first.angle;
+            part.side = first.side;
+            cover_contact_line(board, options, cp, ci, active_mask, index, first, sites[end - 1], runs);
+            const double target = first.vertical ? target_pos.y : target_pos.x;
+            std::size_t right = static_cast<std::size_t>(
+                std::lower_bound(coords.begin(), coords.end(), target) - coords.begin());
+            std::size_t left = right, left_run = runs.run_count(), right_run = 0;
+            const SlotSite* previous = nullptr;
+            for (;;) {
+                left = runs.skip_covered_descending(coords, left, left_run, pruned);
+                right = runs.skip_covered_ascending(coords, right, right_run, pruned);
+                if (!left && right == coords.size()) break;
+                const bool go_left = right == coords.size() ||
+                                     (left && target - coords[left - 1] <= coords[right] - target);
+                const auto& site = sites[begin + (go_left ? --left : right++)];
+                // Several neighbors can give the same snapped contact. Score
+                // it once but keep every comparison in the original order.
+                scores[site.ordinal] = previous && same_position(previous->pos, site.pos)
+                    ? scores[previous->ordinal] : score_pose(site.pos, site.angle, site.side);
+                previous = &site;
+            }
+            begin = end;
+        }
+        for (const auto& cand : scores) {
+            if (candidate_better(cand, best)) best = cand;
+        }
+        scores.clear();
+        sites.clear();
+    };
+
     // Stage 1: Exact target + expanding spiral search at fine and medium step sizes.
     const double step_fine = std::max(grid, std::round((0.5 * min_dim) / grid) * grid);
     const std::array<double, 2> steps = {grid, std::max(grid * 2.0, step_fine)};
@@ -3419,12 +3556,13 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                         }
                         for (PlacerSide s : sides) {
                             for (int ang : rots) {
-                                eval_pose(cand_p, static_cast<double>(ang), s);
+                                submit(cand_p, ang, s, std::abs(dy) != r);
                             }
                         }
                     }
                 }
             }
+            flush();
             if (best.found && best.excess_um <= kCoordEps && r >= 2) break;
         }
         if (best.found && best.excess_um <= kCoordEps) break;
@@ -3455,16 +3593,18 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                         {snap_to_grid(target_pos.x, grid),
                          snap_to_grid(ob.y0 - pad_gap - lb.y1, grid)},
                     };
-                    for (const Vec2& ap : anchors) {
+                    for (int k = 0; k < 4; ++k) {
+                        const Vec2& ap = anchors[k];
                         if (ap.x < bounds.x0 - kCoordEps || ap.x > bounds.x1 + kCoordEps ||
                             ap.y < bounds.y0 - kCoordEps || ap.y > bounds.y1 + kCoordEps) {
                             continue;
                         }
-                        eval_pose(ap, static_cast<double>(ang), s);
+                        submit(ap, ang, s, k >= 2);
                     }
                 }
             }
         }
+        flush();
     }
 
     // Stage 2: Deterministic whole-bounds free-space scan fallback.
@@ -3479,10 +3619,11 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                  x += scan_step) {
                 for (PlacerSide s : sides) {
                     for (int ang : rots) {
-                        eval_pose({x, y}, static_cast<double>(ang), s);
+                        submit({x, y}, ang, s);
                     }
                 }
             }
+            flush();
         }
         // Finer scan if coarse scan missed a tight pocket.
         if (!best.found && scan_step > grid) {
@@ -3495,10 +3636,11 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                         const Vec2 p{snap_to_grid(x, grid), snap_to_grid(y, grid)};
                         for (PlacerSide s : sides) {
                             for (int ang : rots) {
-                                eval_pose(p, static_cast<double>(ang), s);
+                                submit(p, ang, s);
                             }
                         }
                     }
+                    flush();
                 }
             }
         }
@@ -6813,6 +6955,12 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         active_mask[i] = std::uint8_t{1};
     };
 
+    const auto stage_part = [&](int id) {
+        if (!options.fast_legalize) return activate(id);
+        index.stage(id);
+        active_mask[static_cast<std::size_t>(id)] = 1;
+    };
+
     std::vector<ResolvedChannelArray> resolved_arrays;
     std::vector<std::uint8_t> hard_array_member(static_cast<std::size_t>(n), std::uint8_t{0});
     if (!floorplan.channel_arrays.empty()) {
@@ -6944,7 +7092,7 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         part.pos_um = pose.pos;
         part.angle_deg = pose.angle;
         part.side = pose.side;
-        activate(ic);
+        stage_part(ic);
         std::vector<std::pair<int, PlacerPart>> moved;
         for (const LayoutTerm& term : cp.layout) {
             const int id = cp.orig_to_canon[static_cast<std::size_t>(term.part)];
@@ -6958,12 +7106,13 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
             member.pos_um = slot.pos;
             member.angle_deg = slot.angle;
             member.side = slot.side;
-            activate(id);
+            stage_part(id);
         }
         for (const auto& [id, saved] : moved) {
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(id)])] = saved;
             active_mask[static_cast<std::size_t>(id)] = std::uint8_t{0};
         }
+        index.end_trial();
         part = saved_ic;
         active_mask[static_cast<std::size_t>(ic)] = std::uint8_t{0};
         return moved.size();
@@ -7141,10 +7290,12 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
                     blocker.pos_um = slot_b.pos;
                     blocker.angle_deg = slot_b.angle;
                     blocker.side = slot_b.side;
-                    activate(blk_ci);
+                    stage_part(blk_ci);
 
                     const LegalPoseCandidate slot_i = find_slot(ci);
+                    index.end_trial();
                     if (slot_i.found) {
+                        if (options.fast_legalize) activate(blk_ci);
                         PlacerPart& part_i = board.parts[static_cast<std::size_t>(
                             cp.canon_to_orig[static_cast<std::size_t>(ci)])];
                         part_i.pos_um = slot_i.pos;
@@ -7161,7 +7312,8 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
                 blocker.pos_um = b_saved_pos;
                 blocker.angle_deg = b_saved_ang;
                 blocker.side = b_saved_side;
-                activate(blk_ci);
+                if (options.fast_legalize) active_mask[static_cast<std::size_t>(blk_ci)] = 1;
+                else activate(blk_ci);
             }
         }
 
@@ -7221,20 +7373,43 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
     return unplaced.empty();
 }
 
+// Trial boards have the same part order and geometry as the input. Keep
+// references to the input intact, even when a pass finds no legal site.
+void publish_poses(PlacerBoard& output, const PlacerBoard& trial) {
+    for (std::size_t i = 0; i < trial.parts.size(); ++i) {
+        auto& dst = output.parts[i];
+        const auto& src = trial.parts[i];
+        if (same_position(dst.pos_um, src.pos_um) && same_bits(dst.angle_deg, src.angle_deg) &&
+            dst.side == src.side) continue;
+        dst.pos_um = src.pos_um;
+        dst.angle_deg = src.angle_deg;
+        dst.side = src.side;
+    }
+}
+
 // Keep the usual result if it is complete. If not, keep the pass that places the most
 // parts. The earlier pass wins a tie.
-bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
+bool legalize_placement_impl(PlacerBoard& output, const FloorplanSpec& floorplan,
                              const PlacerOptions& options, const PlacerBoard& staged_reference,
                              std::vector<std::string>* unplaced_parts, int* blockers_relocated,
                              std::string* error, PlacementPairCounts* counts,
                              LegalizeDetails* out_details) {
-    if (counts) counts->legalizer = 0;
-    const PlacerBoard targets = board;
+    if (counts) {
+        counts->legalizer = 0;
+        counts->sites_pruned = 0;
+    }
+    // We already need a copy for retries. In fast mode use that copy as
+    // the per-start trial board and leave the input at the original poses.
+    PlacerBoard copy = output;
+    PlacerBoard& board = options.fast_legalize ? copy : output;
+    const PlacerBoard& targets = options.fast_legalize ? output : copy;
+    // The public API also accepts the board itself as the fallback reference.
+    const auto& reference = &staged_reference == &output ? board : staged_reference;
     const std::string prior_error = error ? *error : std::string();
     std::vector<std::string> unplaced;
     int relocated = 0;
     LegalizeDetails details;
-    bool ok = legalize_pass(board, floorplan, options, staged_reference, LegalizeStage::Nearest,
+    bool ok = legalize_pass(board, floorplan, options, reference, LegalizeStage::Nearest,
                             &unplaced, &relocated, error, counts, details);
     for (LegalizeStage stage : {LegalizeStage::Exact, LegalizeStage::Repack}) {
         if (unplaced.empty()) break;
@@ -7244,7 +7419,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
         std::string trial_error = prior_error;
         LegalizeDetails trial_details;
         const bool trial_ok =
-            legalize_pass(trial, floorplan, options, staged_reference, stage, &trial_unplaced,
+            legalize_pass(trial, floorplan, options, reference, stage, &trial_unplaced,
                           &trial_relocated, &trial_error, counts, trial_details);
         if (trial_unplaced.size() >= unplaced.size()) continue;
         board = std::move(trial);
@@ -7266,7 +7441,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
         int trial_relocated = 0;
         std::string trial_error = prior_error;
         LegalizeDetails trial_details;
-        const bool trial_ok = legalize_placement_impl(trial, plain, options, staged_reference, &trial_unplaced,
+        const bool trial_ok = legalize_placement_impl(trial, plain, options, reference, &trial_unplaced,
                                                       &trial_relocated, &trial_error, nullptr, &trial_details);
         if (trial_unplaced.size() < unplaced.size()) {
             board = std::move(trial);
@@ -7281,6 +7456,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
     }
     if (unplaced_parts) *unplaced_parts = std::move(unplaced);
     if (blockers_relocated) *blockers_relocated = relocated;
+    if (options.fast_legalize) publish_poses(output, copy);
     if (out_details) *out_details = std::move(details);
     return ok;
 }
@@ -7450,16 +7626,24 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
 }
 
 PlacerRefineStats refine_placement_impl(
-    PlacerBoard& board, const FloorplanSpec& floorplan, const PlacerOptions& options,
+    PlacerBoard& output, const FloorplanSpec& floorplan, const PlacerOptions& options,
     const PlacerBoard* reference_board,
     const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr,
     const ConnectorRules* connectors = nullptr) {
     PlacerRefineStats stats;
+    // Net costs and hard constraints read the same private board. Reuse
+    // its geometry for all proposals and publish only the accepted poses.
+    std::optional<PlacerBoard> trial;
+    if (options.fast_legalize && options.max_swap_passes > 0 && options.mode != PlacerMode::Off)
+        trial.emplace(output);
+    PlacerBoard& board = trial ? *trial : output;
     if (options.bus_swap_pairs) {
         if (!validate_placer_board(board, options) || !validate_floorplan(floorplan)) return stats;
         auto cp = build_canonical_problem(board, floorplan, options, reference_board);
         if (connectors) cp.connectors = *connectors;
-        return refine_bus_pairs(board, floorplan, options, cp, reference_board);
+        stats = refine_bus_pairs(board, floorplan, options, cp, reference_board);
+        if (trial) publish_poses(output, board);
+        return stats;
     }
     if (options.mode == PlacerMode::Off || options.max_swap_passes <= 0) return stats;
     if (!board.has_valid_outline()) return stats;
@@ -7517,9 +7701,9 @@ PlacerRefineStats refine_placement_impl(
         return candidate + 1e-4 < best &&
                (!weighted || verify_placement_legality(board, floorplan, options, reference_board).ok);
     };
-    const auto legal_probe = [&](int ci) {
+    const auto legal_probe = [&](int ci, PlacementGrid* grid_index = nullptr) {
         return apply_part_bounds(board, cp, ci, false) <= kCoordEps &&
-               is_part_pose_legal(board, floorplan, options, cp, ci, all_active);
+               is_part_pose_legal(board, floorplan, options, cp, ci, all_active, grid_index);
     };
 
     for (int pass = 0; pass < options.max_swap_passes; ++pass) {
@@ -7649,6 +7833,15 @@ PlacerRefineStats refine_placement_impl(
         }
 
         // 3. Bounded pairwise same-side / compatible-size swaps.
+        std::optional<PlacementGrid> swap_grid;
+        const auto index_part = [&](int id) {
+            const auto orig = static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(id)]);
+            swap_grid->update(id, collision_bounds(board.parts[orig]));
+        };
+        if (trial) {
+            swap_grid.emplace(cp);
+            for (int id = 0; id < n; ++id) index_part(id);
+        }
         const std::size_t m_sz = movables.size();
         int swaps_checked = 0;
         constexpr int kMaxSwapPairsPerPass = 2000;
@@ -7665,6 +7858,10 @@ PlacerRefineStats refine_placement_impl(
                     continue;
                 }
                 ++swaps_checked;
+                if (swap_grid) {
+                    swap_grid->stage(ci);
+                    swap_grid->stage(cj);
+                }
 
                 const Vec2 pos_a = pa.pos_um;
                 const Vec2 pos_b = pb.pos_um;
@@ -7690,7 +7887,8 @@ PlacerRefineStats refine_placement_impl(
                     pa.angle_deg = static_cast<double>(ra);
                     for (int rb : rots_b) {
                         pb.angle_deg = static_cast<double>(rb);
-                        if (!legal_probe(ci) || !legal_probe(cj)) {
+                        auto* grid_index = swap_grid ? &*swap_grid : nullptr;
+                        if (!legal_probe(ci, grid_index) || !legal_probe(cj, grid_index)) {
                             continue;
                         }
                         const double cand_obj = objective();
@@ -7703,9 +7901,14 @@ PlacerRefineStats refine_placement_impl(
                     }
                 }
 
+                if (swap_grid) swap_grid->end_trial();
                 if (swap_ok) {
                     pa.angle_deg = best_aa;
                     pb.angle_deg = best_ab;
+                    if (swap_grid) {
+                        index_part(ci);
+                        index_part(cj);
+                    }
                     cur_obj = best_obj;
                     ++stats.swaps_improved;
                     improved = true;
@@ -7751,6 +7954,7 @@ PlacerRefineStats refine_placement_impl(
     }
 
     if (bus_cost) bus_cost->evaluate(board, options, &stats.bus_airline_crossings);
+    if (trial) publish_poses(output, board);
     return stats;
 }
 

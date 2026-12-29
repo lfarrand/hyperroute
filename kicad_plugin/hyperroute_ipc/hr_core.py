@@ -8,7 +8,7 @@
   reroute_selected_parts  after moving parts: drop their dangling tracks and route their nets
                           (--only-parts, --drop-dangling)
   explain_unrouted        route nothing on the board; list what would stay unrouted and what
-                          is in the way (--explain-unrouted); choosing a row selects the pad
+                          is in the way (--explain-unrouted); choosing a row locates the connection
 
 Each one: asks KiCad to save a copy of the board as it stands in the editor (the user's file is
 not written), exports a DSN from the copy (hr_bridge.py, with native I/O if needed:
@@ -43,6 +43,7 @@ import guide_path  # noqa: E402
 import hr_bridge  # noqa: E402
 import hr_kicad  # noqa: E402
 import hr_ui  # noqa: E402
+import open_connection_locator as connections  # noqa: E402
 import pad_explain  # noqa: E402
 import plugin_tabs  # noqa: E402
 import route_preview  # noqa: E402
@@ -57,7 +58,7 @@ ACTIONS = {
     "routing_settings": "Routing settings",
 }
 DEFAULT_TIME_LIMIT_S = "300"
-EXPLAIN_COLUMNS = ("Net", "Pad", "Kind", "Nets in the way", "Where (mm)", "Lost")
+EXPLAIN_COLUMNS = connections.COLUMNS
 
 
 class Problem(Exception):
@@ -267,12 +268,6 @@ def progress_text(p):
     if p.get("pass"):
         return "Negotiation pass %d: %d nets in conflict" % (p["pass"], p.get("nets_in_conflict", 0))
     return "Phase: %s" % p.get("progress", "")
-
-
-def explain_rows(report):
-    """(rows for the table, the pad name of each row) from a report made with
-    --explain-unrouted: kicad_roundtrip's, which tools/bench.py shows too."""
-    return rt.explain_rows(report)
 
 
 def result_text(report, created, removed, notes, has_pours):
@@ -542,12 +537,12 @@ def run(
         if action == "explain_unrouted":
             progress.close()
             progress = None
-            rows, pads = explain_rows(report)
-            if not rows:
+            if not report.get("unrouted_details"):
                 ui.info("Nothing would be left unrouted.\n\n" + rt.summary(report))
             else:
-                ui.table("HyperRoute: what would stay unrouted (%d rows; nothing was changed)" % len(rows),
-                         EXPLAIN_COLUMNS, rows, lambda i: live.select_pad(pads[i]))
+                locator = connections.EditorLocator(report, copy)
+                ui.table("HyperRoute: what would stay unrouted (%d rows; nothing was changed)" % len(locator.rows),
+                         EXPLAIN_COLUMNS, locator.table_rows(), lambda i: locator.focus(i, live))
             return code
         with open(dsn, encoding="utf-8") as f:
             dsn_text = f.read()

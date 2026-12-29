@@ -1,0 +1,10 @@
+.subckt pair a b c d
+R1 a x .05
+L1 x b 1n
+R2 c y .05
+L2 y d 1n
+K1 L1 L2 .5
+C1 b 0 1p
+C2 d 0 1p
+C3 b d .25p
+.ends pair

@@ -26,6 +26,8 @@ bool valid_currency(const std::string& code) {
 struct OfferIndex {
     std::map<VariantCostPart, const VariantCostOffer*> by_part;
     std::map<std::string, std::size_t> uses;
+    std::map<std::string, const FeederOffer*> feeders;
+    const AssemblyCatalog* catalog = nullptr;
 };
 
 std::string price_line(VariantCostLine& line, const VariantCostRequest& request, const OfferIndex& offers) {
@@ -50,7 +52,19 @@ std::string price_line(VariantCostLine& line, const VariantCostRequest& request,
     if (offer.stock_date > request.as_of) return "Future quote";
     if (offer.minimum_order < 1 || offer.pack_size < 1) return "Invalid minimum order or pack size";
 
-    const auto quantity = std::max(line.required, offer.minimum_order);
+    if (const auto* catalog = offers.catalog) {
+        if (offer.stock_date != catalog->date) return "Quote date differs from snapshot";
+        const auto& feeder = *offers.feeders.at(offer.offer_id);
+        line.tier = feeder.tier;
+        line.form = feeder.form;
+        if (line.tier == FeederTier::Extended) line.feeder_micros = catalog->extended_fee_micros;
+        else if (line.tier != FeederTier::Basic) return "Unknown feeder tier";
+        if (line.form == SupplyForm::CutTape) line.attrition = catalog->cut_tape_loss;
+        else if (line.form == SupplyForm::Reel) line.attrition = catalog->reel_loss;
+        else return "Unknown supply form";
+        if (line.attrition > limit - line.required) return "Attrition overflow";
+    }
+    const auto quantity = std::max(line.required + line.attrition, offer.minimum_order);
     const auto packs = 1 + (quantity - 1) / offer.pack_size;
     if (packs > limit / offer.pack_size) return "Order quantity overflow";
     line.ordered = packs * offer.pack_size;
@@ -71,18 +85,18 @@ std::string price_line(VariantCostLine& line, const VariantCostRequest& request,
     const auto price = *selected->unit_price_micros;
     if (price < 0) return "Negative unit price";
     if (price > limit / line.ordered) return "Subtotal overflow";
-    line.subtotal_micros = price * line.ordered;
+    const auto material = price * line.ordered;
+    if (material > limit - line.feeder_micros) return "Feeder fee overflow";
+    line.subtotal_micros = material + line.feeder_micros;
     return {};
 }
 
-}  // namespace
-
-VariantCostReport calculate_variant_cost(const AssemblyVariantReport& assembly,
-                                         const VariantCostRequest& request,
-                                         const std::vector<VariantCostOffer>& offers) {
+VariantCostReport calculate(const AssemblyVariantReport& assembly, const VariantCostRequest& request,
+                            const std::vector<VariantCostOffer>& offers, const AssemblyCatalog* catalog) {
     VariantCostReport report;
     report.variant = assembly.variant;
     report.request = request;
+    if (catalog) report.snapshot_date = catalog->date;
     if (request.boards < 1) report.refusal = "Invalid board count";
     else if (missing(request.channel)) report.refusal = "Missing sales channel";
     else if (!valid_currency(request.currency)) report.refusal = "Missing or invalid requested currency";
@@ -91,18 +105,50 @@ VariantCostReport calculate_variant_cost(const AssemblyVariantReport& assembly,
     if (!report.refusal.empty()) return report;
 
     OfferIndex index;
-    for (const auto& offer : offers) {
-        if (!offer.public_stock || offer.channel != request.channel) continue;
+    index.catalog = catalog;
+    const auto add = [&](const VariantCostOffer& offer) {
+        if (!offer.public_stock || offer.channel != request.channel) return;
         ++index.uses[offer.offer_id];
         auto [it, inserted] = index.by_part.emplace(offer.part, &offer);
         if (!inserted) it->second = nullptr;  // Do not pool stock or select by input order.
+    };
+    for (const auto& offer : offers) add(offer);
+    if (catalog) {
+        if (!catalog->date.ok() || catalog->date > request.as_of) {
+            report.refusal = "Unknown or future catalog date";
+        } else if (catalog->date < request.oldest_quote) {
+            report.snapshot_status = SnapshotStatus::Stale;
+            report.refusal = "Stale catalog";
+        } else if (catalog->channel != request.channel || catalog->currency != request.currency) {
+            report.refusal = "Catalog channel or currency mismatch";
+        } else if (std::min({catalog->cut_tape_loss, catalog->reel_loss, catalog->extended_fee_micros,
+                             catalog->top_setup_micros, catalog->bottom_setup_micros}) < 0) {
+            report.refusal = "Missing catalog fees or attrition";
+        }
+        if (!report.refusal.empty()) return report;
+        for (const auto& entry : catalog->parts) {
+            add(entry.offer);
+            if (entry.offer.public_stock && entry.offer.channel == request.channel)
+                index.feeders.emplace(entry.offer.offer_id, &entry);
+        }
     }
     std::map<VariantCostPart, std::vector<std::string>> groups;
     for (const auto& part : assembly.parts) {
-        if (!part.dnp) groups[{part.manufacturer, part.mpn, part.package}].push_back(part.reference);
+        if (part.dnp) continue;
+        if (catalog) {
+            if (part.layer == "F.Cu") report.top_setup_micros = catalog->top_setup_micros;
+            else if (part.layer == "B.Cu") report.bottom_setup_micros = catalog->bottom_setup_micros;
+            else report.refusal = "Unknown assembly side";
+        }
+        groups[{part.manufacturer, part.mpn, part.package}].push_back(part.reference);
     }
 
-    std::int64_t total = 0;
+    if (!report.refusal.empty()) return report;
+    if (report.top_setup_micros > limit - report.bottom_setup_micros) {
+        report.refusal = "Setup fee overflow";
+        return report;
+    }
+    std::int64_t total = report.top_setup_micros + report.bottom_setup_micros;
     for (auto& [part, references] : groups) {
         auto& line = report.lines.emplace_back();
         line.part = part;
@@ -112,8 +158,25 @@ VariantCostReport calculate_variant_cost(const AssemblyVariantReport& assembly,
         else if (*line.subtotal_micros > limit - total) report.refusal = "Total overflow";
         else total += *line.subtotal_micros;
     }
-    if (report.refusal.empty()) report.total_micros = total;
+    if (report.refusal.empty()) {
+        report.total_micros = total;
+        if (catalog) report.snapshot_status = SnapshotStatus::Current;
+    }
     return report;
+}
+
+}  // namespace
+
+VariantCostReport calculate_variant_cost(const AssemblyVariantReport& assembly,
+                                         const VariantCostRequest& request,
+                                         const std::vector<VariantCostOffer>& offers) {
+    return calculate(assembly, request, offers, nullptr);
+}
+
+VariantCostReport calculate_assembly_cost(const AssemblyVariantReport& assembly,
+                                          const VariantCostRequest& request,
+                                          const AssemblyCatalog& catalog) {
+    return calculate(assembly, request, {}, &catalog);
 }
 
 }  // namespace kr

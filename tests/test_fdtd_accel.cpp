@@ -104,11 +104,18 @@ void parity(FdtdBackend backend) {
         const auto compact = p.peak_host;
         if (backend != FdtdBackend::planes) {
             CHECK(p.peak_device > 0);
-            CHECK(p.device.flags.float64 == gpu::Flag::Yes);
+            if (backend == FdtdBackend::metal) {
+                CHECK(p.device.flags.float64 == gpu::Flag::No);
+                CHECK(p.device.flags.int64 == gpu::Flag::Yes);
+                CHECK(p.device.flags.unified_memory == gpu::Flag::Yes);
+                CHECK(p.precision == "binary64 (software)");
+                CHECK(p.peak_host >= p.peak_device + 72 * ref.fields.size());
+                CHECK(p.peak_device <= p.device.flags.max_buffer_bytes);
+            } else CHECK(p.device.flags.float64 == gpu::Flag::Yes);
             CHECK(p.uploaded > 0);
             CHECK(p.downloaded == 48 * ref.fields.size() * ref.steps);
         }
-#if defined(__SSE2__) || defined(_M_X64)
+#if defined(__SSE2__) || defined(_M_X64) || (defined(__aarch64__) && defined(__ARM_NEON))
         else {
             CHECK(p.vector_pairs > 0);
 #if defined(__AVX2__)
@@ -123,7 +130,7 @@ void parity(FdtdBackend backend) {
         REQUIRE(first->energy.size() == ref.energy.size());
         for (std::size_t j = 0; j < ref.energy.size(); ++j)
             CHECK(std::abs(first->energy[j].joules - ref.energy[j].joules) <= ref.energy[0].joules * 1e-12);
-        if (backend == FdtdBackend::planes) {
+        if (backend == FdtdBackend::planes || backend == FdtdBackend::metal) {
             CHECK(first->fields == ref.fields);
             CHECK(first->traces == ref.traces);
         }
@@ -157,12 +164,16 @@ void parity(FdtdBackend backend) {
         o.compact_coefficients = true;
         o.host_limit = compact - 1;
         CHECK_FALSE(run_fdtd(mesh, r, o, p));
+        REQUIRE_FALSE(p.refusals.empty());
+        CHECK(p.refusals.back() == "Host memory limit exceeded");
         o.host_limit = compact;
         REQUIRE(run_fdtd(mesh, r, o, p));
         o.host_limit = std::numeric_limits<std::uint64_t>::max();
         if (p.peak_device) {
             o.device_limit = p.peak_device - 1;
             CHECK_FALSE(run_fdtd(mesh, r, o, p));
+            REQUIRE_FALSE(p.refusals.empty());
+            CHECK(p.refusals.back() == "Device memory limit exceeded");
             ++o.device_limit;
             CHECK(run_fdtd(mesh, r, o, p));
             o.device_limit = std::numeric_limits<std::uint64_t>::max();
@@ -258,14 +269,17 @@ TEST_CASE("Refusals retain the requested engine and never fall back silently", "
     const auto r = pulse();
     FdtdProfile p;
     FdtdOptions o;
-    for (auto b : {FdtdBackend::metal, FdtdBackend::cuda, FdtdBackend::level_zero}) {
+    for (auto b : {FdtdBackend::cuda, FdtdBackend::level_zero, FdtdBackend::metal}) {
+#ifdef KR_FDTD_METAL
+        if (b == FdtdBackend::metal) continue;
+#endif
         o.backend = b;
         CHECK_FALSE(run_fdtd(m, r, o, p));
         CHECK(p.backend == b);
         REQUIRE(p.refusals.size() == 1);
         CHECK(p.refusals.front().find("unavailable") != std::string::npos);
     }
-    for (auto b : {FdtdBackend::vulkan, FdtdBackend::hip}) {
+    for (auto b : {FdtdBackend::vulkan, FdtdBackend::hip, FdtdBackend::metal}) {
         o.backend = b;
         o.device_limit = 1;
         CHECK_FALSE(run_fdtd(m, r, o, p));
@@ -323,6 +337,71 @@ TEST_CASE("Field qualification rejects changed routes, verdicts and complex erro
     CHECK_FALSE(check(other).accepted());
 }
 
+TEST_CASE("Metal field and transform parity on an Apple GPU", "[.][fdtd_metal]") {
+    parity(FdtdBackend::metal);
+    reflection(FdtdBackend::metal, 800, true, 40);
+    reflection(FdtdBackend::metal, 23, false);
+}
+
+TEST_CASE("Metal preserves long compensated sums", "[.][fdtd_metal_long]") {
+    reflection(FdtdBackend::metal, 32000, true);
+}
+
+TEST_CASE("Metal matches CPU compensation across transform groups", "[.][fdtd_metal]") {
+    auto port = feed();
+    port.frequencies_hz.clear();
+    for (int i = 0; i <= 16; ++i) port.frequencies_hz.push_back(64e9 + 2e9 * i);
+    port.band.low_hz = port.frequencies_hz.front();
+    port.band.high_hz = port.frequencies_hz.back();
+    FdtdRequest r;
+    r.steps = r.step_limit = 800;
+    r.magnetic_symmetry = {true, true, false};
+    FdtdProfile p;
+    const auto mesh = gap();
+    const auto cpu = run_fdtd_port(mesh, r, port, options(FdtdBackend::planes), p);
+    REQUIRE(cpu);
+    REQUIRE(cpu->converged);
+    const auto gpu = run_fdtd_port(mesh, r, port, options(FdtdBackend::metal), p);
+    REQUIRE(gpu);
+    CHECK(gpu->json() == cpu->json());
+    REQUIRE(gpu->bins.size() == cpu->bins.size());
+    for (std::size_t i = 0; i < cpu->bins.size(); ++i) {
+        CHECK(gpu->bins[i].s11 == cpu->bins[i].s11);
+        CHECK(gpu->bins[i].current == cpu->bins[i].current);
+        CHECK(gpu->bins[i].voltage == cpu->bins[i].voltage);
+    }
+}
+
+TEST_CASE("Metal rejects a different device and counts shared transform storage", "[.][fdtd_metal]") {
+    auto o = options(FdtdBackend::metal);
+    FdtdProfile p;
+    FdtdRequest r;
+    r.steps = r.step_limit = 23;
+    r.magnetic_symmetry = {true, true, false};
+    const auto mesh = gap();
+    auto port = feed();
+    REQUIRE(run_fdtd_port(mesh, r, port, o, p));
+    const auto host = p.peak_host, device = p.peak_device;
+    o.host_limit = host;
+    o.device_limit = device;
+    REQUIRE(run_fdtd_port(mesh, r, port, o, p));
+    --o.host_limit;
+    CHECK_FALSE(run_fdtd_port(mesh, r, port, o, p));
+    REQUIRE(p.refusals.size() == 1);
+    CHECK(p.refusals.front() == "Host memory limit exceeded");
+    ++o.host_limit;
+    --o.device_limit;
+    CHECK_FALSE(run_fdtd_port(mesh, r, port, o, p));
+    REQUIRE(p.refusals.size() == 1);
+    CHECK(p.refusals.front() == "Device memory limit exceeded");
+    ++o.device_limit;
+    o.device_name = "no such compute device";
+    CHECK_FALSE(run_fdtd_port(mesh, r, port, o, p));
+    CHECK(p.backend == FdtdBackend::metal);
+    REQUIRE(p.refusals.size() == 1);
+    CHECK(p.refusals.front().find("device name mismatch") != std::string::npos);
+}
+
 TEST_CASE("HIP field and transform parity on a compute device", "[.][fdtd_hip]") {
     parity(FdtdBackend::hip);
     reflection(FdtdBackend::hip, 800, true, 40);
@@ -335,13 +414,13 @@ void record(FdtdBackend backend) {
     FdtdProfile p;
     const auto emit = [&](std::size_t n, std::size_t steps, double delta, double energy, double s11) {
         std::printf("FDTD\t%s\t%s\t%llu\t%d\t%d\t%d\t%zu\t%zu\t%llu\t%llu\t%llu\t%llu\t%zu\t%zu\t%zu"
-                    "\t%.17g\t%.17g\t%.17g\t%.9g\t%.9g\t%.9g\t%.9g\n",
+                    "\t%.17g\t%.17g\t%.17g\t%.9g\t%.9g\t%.9g\t%.9g\t%zu\n",
                     p.device.name, p.device.driver, static_cast<unsigned long long>(p.device.flags.max_buffer_bytes),
                     p.device.flags.unified_memory == gpu::Flag::Yes, o.separate_cpml, o.compact_coefficients, n, steps,
                     static_cast<unsigned long long>(p.peak_host), static_cast<unsigned long long>(p.peak_device),
                     static_cast<unsigned long long>(p.uploaded), static_cast<unsigned long long>(p.downloaded),
                     p.spans, p.coefficients, p.vector_quads, delta, energy, s11, p.setup_s, p.transfer_s, p.update_s,
-                    p.total_s);
+                    p.total_s, p.vector_pairs);
         for (const auto& reason : p.refusals) std::printf("REFUSED\t%s\n", reason.c_str());
     };
     for (const auto n : {9, 25, 129}) {
@@ -358,6 +437,11 @@ void record(FdtdBackend backend) {
                 REQUIRE(run->steps == ref.steps);
                 REQUIRE(run->stop == ref.stop);
                 REQUIRE(run->complete == ref.complete);
+                REQUIRE(run->converged == ref.converged);
+                if (backend == FdtdBackend::planes || backend == FdtdBackend::metal) {
+                    REQUIRE(run->fields == ref.fields);
+                    REQUIRE(run->traces == ref.traces);
+                }
                 REQUIRE(run->energy.size() == ref.energy.size());
                 double energy = 0;
                 for (std::size_t j = 0; j < ref.energy.size(); ++j)
@@ -414,6 +498,10 @@ void record(FdtdBackend backend) {
 TEST_CASE("Record the scalar and vector field profiles", "[.][fdtd_record_cpu]") {
     record(FdtdBackend::reference);
     record(FdtdBackend::planes);
+}
+
+TEST_CASE("Record the Metal field profile", "[.][fdtd_record_metal]") {
+    record(FdtdBackend::metal);
 }
 
 TEST_CASE("Record the Vulkan field profile", "[.][fdtd_record_vulkan]") {

@@ -220,3 +220,74 @@ TEST_CASE("The calculation checks the request and the part identity", "[variant-
     CHECK_FALSE(report.total_micros);
     CHECK_FALSE(report.refusal.empty());
 }
+
+TEST_CASE("A dated catalog charges each feeder once and each fitted side once", "[variant-cost][panel]") {
+    auto assembly = one_part();
+    assembly.parts.front().layer = "F.Cu";
+    auto back = assembly.parts.front();
+    back.reference = "R2";
+    back.layer = "B.Cu";
+    assembly.parts.push_back(back);
+    auto diode = back;
+    diode.mpn = "D";
+    diode.reference = "D1";
+    assembly.parts.push_back(diode);
+    auto basic = resistor;
+    basic.part.order_code = "D";
+    basic.offer_id = "C2";
+    basic.minimum_order = 9;
+    basic.pack_size = 4;
+    kr::AssemblyCatalog catalog{quote_start, request.channel, request.currency,
+        {{resistor, kr::FeederTier::Extended, kr::SupplyForm::CutTape},
+         {basic, kr::FeederTier::Basic, kr::SupplyForm::Reel}}, 3, 1, 2500000, 400000, 300000};
+    const auto estimate = [&] { return kr::calculate_assembly_cost(assembly, request, catalog); };
+    const auto result = estimate();
+    CHECK(result.snapshot_date == quote_start);
+    CHECK(result.snapshot_status == kr::SnapshotStatus::Current);
+    REQUIRE(result.lines.size() == 2);
+    CHECK(result.lines[0].required == 5);
+    CHECK(result.lines[0].attrition == 1);
+    CHECK(result.lines[0].ordered == 12);
+    CHECK(result.lines[0].feeder_micros == 0);
+    CHECK(result.lines[1].required == 10);
+    CHECK(result.lines[1].ordered == 13);
+    CHECK(result.lines[1].feeder_micros == 2500000);
+    CHECK(result.total_micros == 3500000);  // 25 x 12000 + 2500000 + 400000 + 300000.
+    std::swap(catalog.parts[0], catalog.parts[1]);
+    CHECK(estimate().total_micros == result.total_micros);
+    assembly.parts[1].dnp = assembly.parts[2].dnp = true;
+    CHECK(estimate().total_micros == 3060008);  // 8 x 20001 plus one feeder and top setup.
+    assembly.parts.front().dnp = true;
+    CHECK(estimate().total_micros == 0);
+}
+
+TEST_CASE("Incomplete or stale offline estimates omit the total", "[variant-cost]") {
+    auto assembly = one_part();
+    assembly.parts.front().layer = "F.Cu";
+    kr::AssemblyCatalog catalog{quote_start, request.channel, request.currency,
+        {{resistor, kr::FeederTier::Extended, kr::SupplyForm::CutTape}}, 1, 0, 1, 2, 3};
+    auto& item = catalog.parts.front();
+    auto status = kr::SnapshotStatus::Unknown;
+    SECTION("stale") { catalog.date = 2026y/November/30; status = kr::SnapshotStatus::Stale; }
+    SECTION("missing") { catalog.date = {}; }
+    SECTION("future") { catalog.date = 2026y/December/29; }
+    SECTION("mixed dates") { item.offer.stock_date = quote_end; }
+    SECTION("wrong currency") { catalog.currency = "EUR"; }
+    SECTION("missing fee") { catalog.top_setup_micros = -1; }
+    SECTION("unknown tier") { item.tier = kr::FeederTier::Unknown; }
+    SECTION("unknown packaging") { item.form = kr::SupplyForm::Unknown; }
+    SECTION("insufficient stock after attrition") { item.offer.stock = 5; }
+    SECTION("unknown side") { assembly.parts.front().layer.clear(); }
+    SECTION("attrition overflow") { catalog.cut_tape_loss = maximum; }
+    SECTION("feeder overflow") { catalog.extended_fee_micros = maximum; }
+    SECTION("setup overflow") {
+        assembly.parts.push_back(assembly.parts.front());
+        assembly.parts.back().layer = "B.Cu";
+        catalog.top_setup_micros = maximum;
+    }
+    const auto result = kr::calculate_assembly_cost(assembly, request, catalog);
+    CHECK(result.snapshot_date == catalog.date);
+    CHECK(result.snapshot_status == status);
+    CHECK_FALSE(result.total_micros);
+    CHECK_FALSE(result.refusal.empty());
+}

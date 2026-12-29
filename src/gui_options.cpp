@@ -239,6 +239,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("job_file", "--job-file", "Job Request", C::QuickStart, "Standalone Utilities", T::FilePath)
             .adv().filter("Job JSON (*.json)")
             .desc("Run one kr.job.v1 request. Use this option alone."));
+    add(SpecBuilder("ai_npus", "--ai-npus", "Discover Local AI NPUs", C::QuickStart, "Standalone Utilities", T::BoolFlag)
+            .adv()
+            .desc("Discover local AMD XDNA and Intel Core Ultra NPUs and print JSON status."));
     add(SpecBuilder("version", "--version", "Print CLI Version", C::QuickStart, "Standalone Utilities", T::BoolFlag)
             .adv()
             .desc("Print the HyperRoute version string and exit."));
@@ -493,6 +496,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Verify a JSON list of swap moves against --swap-contract without editing the board."));
     add(SpecBuilder("swap_channels", "--swap-channels", "Swap Equal Channels", C::DiffPairsLength, "Pin & Channel Swaps", T::BoolFlag)
             .adv().desc("Select or apply complete-channel swaps from --swap-contract while keeping shared pins fixed."));
+    add(SpecBuilder("swap_bus_pins", "--swap-bus-pins", "Select Bus Pins", C::DiffPairsLength, "Pin & Channel Swaps", T::String)
+            .adv().hint("data").desc("Try assignments of one permitted pin group. Require more routed connections and no losses."));
     add(SpecBuilder("swap_pairs", "--swap-pairs", "Swap Differential Pairs", C::DiffPairsLength, "Pin & Channel Swaps", T::String)
             .adv().hint("lanes").desc("Route both assignments of this pair group. Select by open connections, then by skew."));
     add(SpecBuilder("swap_change_record", "--swap-change-record", "Write Swap Change Record", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
@@ -549,6 +554,12 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Place unlocked components on --pcb-in: off, missing (off-board parts), or all."));
     add(SpecBuilder("place_only", "--place-only", "Placement Only (Skip Routing)", C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
             .desc("Run placement and legality checks without routing or thermal simulation."));
+    add(SpecBuilder("placer_fast_legalize", "--placer-fast-legalize", "Skip Blocked Sites",
+                    C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
+            .adv().desc("Skip blocked sites and stage trial moves in a private buffer during placement."));
+    add(SpecBuilder("placer_gpu", "--placer-gpu", "GPU Grid Placement",
+                    C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
+            .adv().desc("Route eight grid placement starts for one round and keep the best legal route."));
     add(SpecBuilder("place_rounds", "--place-rounds", "Closed-Loop Correction Rounds", C::PlacementFloorplan, "Placement Engine", T::Int)
             .def_int(4, 1.0, 20.0)
             .desc("Maximum closed-loop place-route-verify correction rounds (1..20)."));
@@ -708,6 +719,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     add(SpecBuilder("copper_weight", "--copper-weight", "Copper Weight", C::FabAssembly, "Fabrication Limits", T::String)
             .hint("auto").desc("For a board audit, enter auto for the stackup or ounces for missing copper thickness."));
+    add(SpecBuilder("fab_price_class", "--fab-price-class", "Fabrication Price Class", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
+            .choices({"", "precision_standard", "eurocircuits_pool"}, "")
+            .desc("With a native board alone, list the features outside the published class in JSON. No prices."));
     add(SpecBuilder("fab_profile", "--fab-profile", "Fabrication Capability Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
             .choices({"", "2026-standard-multilayer", "2026-standard-2layer", "jlcpcb_2l_standard",
                       "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l"}, "")
@@ -724,6 +738,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("min_inside_radius_mm", "--min-inside-radius-mm", "Min Inside Corner Radius", C::FabAssembly, "Fabrication Limits", T::Double)
             .adv().unit("mm").def_dbl(0.25, 0.0, 1000.0, true)
             .desc("Advisory minimum routed inside corner radius on outlines, slots, and cutouts."));
+    add(SpecBuilder("assembler_profile", "--assembler-profile", "Assembler Package Gap Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
+            .adv().choices({"", "jlcpcb-smd"}, "")
+            .desc("Check same-side package gaps and decoupling conflicts (advisory; implies --audit-board)."));
     add(SpecBuilder("solder_heat_near_mm", "--solder-heat-near-mm", "Solder Heat Sink Clearance", C::FabAssembly, "Fabrication Limits", T::Double)
             .adv().unit("mm").def_dbl(2.7, 0.0, 1000.0)
             .desc("Min clearance from small SMT parts to heavy thermal pads (0 = off; implies --audit-board)."));
@@ -815,6 +832,15 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("position_profile", "--position-profile", "Position CSV Format Profile", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)
             .adv().hint("mm,all,board,normal,all,include,include")
             .desc("Seven comma-separated fields: units,side,origin,bottom-x,smd,through-hole,dnp."));
+    add(SpecBuilder("explain_rule", "--explain-rule", "Explain Rule Precedence", C::FabAssembly, "Rule Audits & Waivers", T::String)
+            .adv().hint("board.kicad_pcb clearance F.Cu net:CLK net:GND")
+            .desc("Standalone read-only rule precedence query for clearance or track_width."));
+    add(SpecBuilder("dft_coverage", "--dft-coverage", "Assembly DFT Coverage Plan JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .adv().filter("DFT Coverage Plan JSON (*.json)").hint("plan.json")
+            .desc("Report probe access, boundary scan and revision-bound assembly fault evidence for a JSON plan."));
+    add(SpecBuilder("test_access", "--test-access", "Physical Test Access Fixture JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .adv().filter("Test Access Fixture JSON (*.json)").hint("fixture.json")
+            .desc("Report physical probe access per net on --pcb-in using a named JSON fixture ({} for default)."));
     add(SpecBuilder("tool_access", "--tool-access", "Vertical Tool Access JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
             .adv().filter("Tool Access JSON (*.json)").hint("tools.json")
             .desc("Check vertical assembly tool clearance and ordering on one board side."));
@@ -948,6 +974,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("count_cost_first", "--count-cost-first", "Count Cost-First Legality Skips", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
             .adv()
             .desc("Measure A* legality tests skippable by a prior cost check (no route change)."));
+    add(SpecBuilder("wave_occupancy_bound", "--wave-occupancy-bound", "Wave Occupancy Bound", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Precompute frozen class tables and report build time and bytes."));
+    add(SpecBuilder("static_distance_bound", "--static-distance-bound", "Static Distance Bound", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Use exact static distances in negotiation A*. Can change routes and requires ordinary search."));
     add(SpecBuilder("count_target_failures", "--count-target-failures", "Count Failed Target Floods", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
             .adv()
             .desc("Flood from failed targets inside their search windows to bucket blocked searches."));
@@ -1076,7 +1108,7 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("lint_spice_model", "--lint-spice-model", "Check Model", C::AuditsSignoff, "SPICE", T::FilePath)
             .desc("Check a local model alone and write its .source.json record."));
     add(SpecBuilder("spice_engine", "--spice-engine", "SPICE Engine", C::AuditsSignoff, "SPICE", T::EnumChoice)
-            .choices({"native", "ngspice"}, "native").desc("Select the CPU solver."));
+            .choices({"native", "ngspice", "xyce"}, "native").desc("Select the CPU solver."));
     add(SpecBuilder("sim_triage", "--sim-triage", "Simulation Triage", C::AuditsSignoff, "Signal Integrity", T::FilePath)
             .filter("JSON (*.json)").hint("request.json")
             .desc("Select a simulation method and estimate sweep costs for --pcb-in from a JSON request."));
@@ -1741,6 +1773,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool help_mode = state.value("help").bool_val;
     const bool list_pairs = !state.value("list_diff_pairs").str_val.empty();
     const bool facts_mode = !state.value("board_facts").str_val.empty();
+    const bool price_class = !state.value("fab_price_class").str_val.empty();
+    if (price_class && (pcb_in.empty() || state.modified_count() != 2))
+        add_err("fab_price_class", "Use --fab-price-class with --pcb-in only.");
     const bool triage_mode = !state.value("sim_triage").str_val.empty();
     if (triage_mode && (pcb_in.empty() || state.modified_count() != 2))
         add_err("sim_triage", "Use --sim-triage with --pcb-in only.");
@@ -1839,7 +1874,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     const bool estimate_mode = state.value("estimate").bool_val;
-    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !triage_mode && !list_pairs && !live_board_mode &&
+    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if (estimate_mode && input.empty() && pcb_in.empty()) {
             add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");

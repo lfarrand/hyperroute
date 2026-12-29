@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <bit>
+#include <cstdlib>
 #include <limits>
 
 namespace {
@@ -62,6 +63,8 @@ TEST_CASE("The grid placer repeats every start and checks each board before rout
     block.hard_fence_exclusive = false;
     floorplan.blocks.push_back(block);
     std::vector<Poses> first;
+    unsigned kept = 0;
+    options.keep_route = [&] { ++kept; };
     std::string report;
     for (int repeat = 0; repeat < 3; ++repeat) {
         std::vector<Poses> seen;
@@ -88,14 +91,22 @@ TEST_CASE("The grid placer repeats every start and checks each board before rout
         CHECK(result.scored == seen.size());
         CHECK(seen[0] != seen[1]);
         CHECK(result.selected_start == 1);
+        CHECK(kept == 2);
+        kept = 0;
         CHECK(poses(*result.board) == seen[1]);
         CHECK_FALSE(result.device.empty());
         CHECK_FALSE(result.driver.empty());
         CHECK(result.to_json().find("\"device\":\"" + result.device + "\"") != std::string::npos);
         CHECK(result.to_json().find("\"driver\":\"" + result.driver + "\"") != std::string::npos);
         CHECK(result.to_json().find("\"variant\":\"" + result.variant + "\"") != std::string::npos);
+#ifdef __APPLE__
+        if (!options.cpu_reference && std::getenv("KR_REQUIRE_METAL_PLACER")) {
+            REQUIRE(result.fallback_reason.empty());
+            REQUIRE(result.variant == "metal-grid-lse");
+        }
+#endif
         if (!options.cpu_reference && result.fallback_reason.empty()) {
-            CHECK(result.variant == "vulkan-grid-lse");
+            CHECK((result.variant == "vulkan-grid-lse" || result.variant == "metal-grid-lse"));
             CHECK(result.driver != "none");
         } else {
             CHECK(result.device == "CPU");
@@ -155,7 +166,6 @@ TEST_CASE("An unavailable device uses the CPU reference and leaves the default p
 TEST_CASE("The grid placer rejects invalid inputs and illegal starts", "[gpu_placer]") {
     auto board = fixture();
     auto options = settings();
-    options.cpu_reference = true;
     FloorplanSpec floorplan;
     SECTION("No start") { options.starts = 0; }
     SECTION("The step is invalid") { options.placement.lse_gamma_um = 0; }

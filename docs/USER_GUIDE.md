@@ -223,6 +223,147 @@ Add these values to get the electrical length L. The nominal frequency in GHz is
 `299792.458 / (4 × L)`. A missing dielectric constant gives a null frequency for that end.
 This model excludes pad capacitance and drill tip geometry.
 
+## Check physical test access for each net
+
+Save `{}` in `fixture.json` to select **HyperRoute ICT 100 mil**.
+Run the first command for a JSON report on standard output.
+Run the second command to include `test_access` in the board audit.
+
+```bash
+build/hyperroute --pcb-in board.kicad_pcb --test-access fixture.json
+build/hyperroute --pcb-in board.kicad_pcb --test-access fixture.json --audit-json audit.json --report-html audit.html
+```
+
+The default fixture uses both sides. It requires a target diameter of at least 890 µm
+and a pitch of at least 2540 µm. The assumed gap from the probe centre to a part body
+is 500 µm. It increases to 2540 µm for parts higher than 5.08 mm.
+Check these gaps with your fixture supplier.
+
+To use other limits, supply all seven fields of `profile`. Each pair in `body_clearance_um`
+gives a height in mm and a gap in µm. Start at zero. A higher threshold applies only
+when the part exceeds that height. Use `F.Cu`, `B.Cu` or `Both` for `side`.
+
+```json
+{
+  "profile": {
+    "name": "Fine front fixture",
+    "source": "Example limits",
+    "date": "2026-12-29",
+    "side": "F.Cu",
+    "min_diameter_um": 890,
+    "min_pitch_um": 1270,
+    "body_clearance_um": [[0, 500], [5.08, 2540]]
+  },
+  "do_not_probe": ["V_HIGH", "CLK"],
+  "heights": {"parts_mm": {"ABC123": 6.1}}
+}
+```
+
+All three top-level fields are optional. Use exact net names in `do_not_probe`.
+Excluded nets consume no pitch and do not appear in `no_access`.
+The optional `heights` object uses the height plan of `--check-heights`.
+The audit reads the height field, part data and model in that order. Only the part
+heights apply here. The check skips bodies marked DNP. For `unknown_height`, it uses the
+largest gap. It uses the fabrication outline or the courtyard on the probe side.
+For `missing_body_outline`, check the gap yourself.
+
+Read `nets` for the selected test pads, plated through-hole pins and exposed vias.
+The coordinates are in µm in the KiCad board frame. Y increases downwards.
+The smaller of the mask opening and the copper land limits the diameter.
+For a drilled land the diameter is the outer diameter. Check tip fit separately.
+The audit lists unverified faces in `unknown_mask` and excludes them from the count.
+It tries nets with fewer choices first, then adds spare targets. The pitch applies
+across nets and both sides. See `pitch_conflicts` for rejected alternatives.
+Another selection can give access to more nets.
+
+The result measures physical access only. It gives no fault coverage and does not
+change the board or its verdict.
+
+## Check assembly fault coverage
+
+Use the default fitted assembly of a KiCad board. Put the JSON plan and the BSDL files
+in one local directory. Run either command. The first writes JSON to standard output.
+The second includes the same data in the board audit. Neither command changes the board
+or its verdict.
+
+```bash
+build/hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json
+build/hyperroute --pcb-in board.kicad_pcb --dft-coverage plan.json --audit-json audit.json --report-html audit.html
+```
+
+This synthetic plan has two required faults. The open has a planned scan check and a
+recorded ICT result. The optical check has no result.
+
+```json
+{
+  "revision": "A",
+  "bsdl": {"U1": "logic.bsdl", "U2": "receiver.bsdl"},
+  "fixtures": {
+    "ict": {
+      "name": "Front fixture", "source": "Example limits", "date": "2026-12-29",
+      "side": "F.Cu", "min_diameter_um": 900, "min_pitch_um": 2540,
+      "body_clearance_um": [[0, 500]],
+      "probes": {
+        "F.Cu": {"type": "spring", "tip_radius_um": 200, "slope": 0.2,
+                 "shaft_radius_um": 2000, "grid_um": [1270, 0, 0],
+                 "keepouts_um": [[8000, 0, 9000, 4000]]}
+      }
+    }
+  },
+  "do_not_probe": ["HV"],
+  "heights": {"parts_mm": {"ABC123": 6.1}},
+  "faults": [
+    {"ref": "U1", "net": "DATA", "fault": "open", "checks": [
+      {"method": "bsdl", "stimulus": "Drive U1.2 high",
+       "observation": "Capture U2.4", "limit": "Bit is 1"},
+      {"method": "ict", "stimulus": "Inject 1 mA", "observation": "Measure voltage",
+       "limit": "Below 5 mV", "result": {"revision": "A", "evidence_id": "run-42", "detected": true}}
+    ]},
+    {"ref": "D1", "net": "HV", "fault": "reversed", "checks": [
+      {"method": "aoi", "stimulus": "Illuminate D1", "observation": "Locate band",
+       "limit": "Band at pad 1"}
+    ]}
+  ]
+}
+```
+
+Supply `revision` and `faults`. Give each combination of fitted reference, connected net and
+fault once. Use `missing`, `reversed`, `open` or `short`. List all checks for that fault
+together. Use an empty array for a fault without a check. The report counts each fault
+once if any eligible check has a result with a nonempty evidence ID, the current
+revision and `detected` set to true. This records evidence that the check detected the
+fault. It does not say the assembly passed. Keep the original results when you change
+the plan revision. Old results remain visible and lose credit. The audit trusts the
+supplied records. It does not run a tester or authenticate the evidence.
+
+Only `ict` and `flying_probe` require a selected target on the net. Supply a separate
+profile for each method under `fixtures`. Use the seven fields from the physical
+access check and add a `probes` entry for each enabled side, `F.Cu` or `B.Cu`.
+Give the probe type and the three cone limits. At height Z in µm the probe radius
+is the smaller of `shaft_radius_um` and `tip_radius_um + slope × Z`. The cone
+must clear the body at its full height. Contact blocks the probe. An unknown height
+uses the shaft radius. Check each entry in `missing_body_outline` by hand. The audit
+cannot check a gap without a body outline or courtyard. The tip diameter must fit the land. Check drilled land fit
+separately. An optional square `grid_um` gives the pitch and the X and Y origin.
+Omit it for free movement. Each optional `keepouts_um` box gives the minimum X and Y,
+then the maximum X and Y in board coordinates. The audit expands each edge by the tip
+radius. See `shadowed`, `off_grid` and `in_keepout` for excluded targets.
+
+For `bsdl`, map references to local file names. The reader accepts one IEEE 1149.1
+entity, scalar BIT ports, BIT_VECTOR ports, a literal PIN_MAP or a PHYSICAL_PIN_MAP
+with a PIN_MAP_STRING constant, and BOUNDARY_REGISTER cells of types BC_1 to BC_10.
+Other cell types give no control or observation. Select the correct
+package for the fitted part. The report lists control and observation by reference,
+pad number and net. A scan check needs two distinct pins on that net, one to drive
+and one to sense. The reference under test must supply one of them. A missing file
+or assignment gives no scan credit. See `unknown_bsdl` for fitted U or IC references,
+assigned models and scan checks without files. The audit skips DNP components.
+
+Use `aoi`, `axi` or `functional` for optical, X-ray or functional checks.
+These checks keep their own results without probe or scan access.
+Read `uncovered_nets` for nets without assigned faults and nets with any required
+fault that still lacks evidence.
+
 ## Find an input pin without a connection
 
 An open input can float and change the function of the circuit. The board audit finds such a pin:
@@ -535,6 +676,191 @@ python3 tools/project_save_check.py original/unit.kicad_pcb --candidate copy/uni
 The command returns zero only for `passed`. Approval cannot override a link error.
 The tool writes the report to standard output. It does not replace project files or change the desktop Save command.
 
+### Freeze and review a project library
+
+Save the project and close the editor. Keep the board, root sheet, library tables and
+`kr_library.json` together. Use the same base name for the board and root sheet.
+The manifest uses schema 1. Give each entry a permanent, distinct UUID in lower case.
+Keep that UUID when you change a display name. The tool never searches for a replacement
+by name, MPN or revision.
+
+This example shows one gate and two pins. Use the actual UUID path from the sheet instance
+followed by the placed symbol UUID. Each use of a repeated sheet needs its own path.
+Bind a symbol without a footprint to its component UUID. Bind a board-only footprint
+by its board UUID to a part UUID.
+
+```json
+{
+  "schema_version": 1,
+  "symbols": {
+    "00000000-0000-4000-8000-000000000020": {
+      "name": "Graphic", "lib_id": "Local:Part", "pins": {"1": "1", "2": "1"}
+    }
+  },
+  "components": {
+    "00000000-0000-4000-8000-000000000021": {
+      "name": "Logical",
+      "signals": {"a": {"name": "A", "type": "passive"}, "b": {"name": "B", "type": "passive"}},
+      "gates": {"1": {"symbol": "00000000-0000-4000-8000-000000000020", "pins": {"1": "a", "2": "b"}}}
+    }
+  },
+  "packages": {
+    "00000000-0000-4000-8000-000000000022": {
+      "name": "Body", "lib_id": "Local:Case", "pads": ["1", "2"], "dimensions_mm": [4, 2, 1]
+    }
+  },
+  "devices": {
+    "00000000-0000-4000-8000-000000000023": {
+      "name": "Device A", "component": "00000000-0000-4000-8000-000000000021",
+      "package": "00000000-0000-4000-8000-000000000022",
+      "map": {"a": "1", "b": "2"}, "datasheet_revision": "R1"
+    }
+  },
+  "parts": {
+    "00000000-0000-4000-8000-000000000025": {
+      "name": "Stock A", "device": "00000000-0000-4000-8000-000000000023",
+      "manufacturer": "Example", "mpn": "P1", "alternates": [],
+      "sourcing": [{"date": "2026-12-01", "note": "Approved"}]
+    }
+  },
+  "instances": {
+    "/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000006": "00000000-0000-4000-8000-000000000025"
+  }
+}
+```
+
+- A symbol maps each graphic pin number to its unit. Use `"0"` for common pins.
+  Each component gate maps its pin numbers to component signal keys.
+  Give repeated supply pins distinct keys even if they have the same signal name.
+- A package lists numbered pads and the body length, width and height in mm.
+  A device maps each signal key to one pad. The emitted pin number must equal that pad number.
+  The tool checks these bindings against the libraries and the schematic cache.
+- List approved alternate part UUIDs for the same device. Use ISO dates for sourcing notes.
+- Use project-relative paths or `${KIPRJMOD}/` for library tables, 3D models and
+  `Sim.Library` or `Spice_Lib_File` properties. For absolute local paths, specify
+  `--external DIR` with the common parent. The tool changes only path tokens in the
+  private design copies and copies external assets below `kr_external`.
+  Use relative paths for nested simulation includes. Expand inherited symbol definitions
+  and remove global library variables before freezing.
+
+```bash
+python3 tools/library_snapshot.py freeze snapshots original/unit.kicad_pcb
+python3 tools/library_snapshot.py verify snapshots
+python3 tools/library_snapshot.py update snapshots candidate/unit.kicad_pcb
+python3 tools/library_snapshot.py update snapshots candidate/unit.kicad_pcb --approve TOKEN
+```
+
+1. Freeze once. The report gives the board path relative to the store. Keep each revision
+   read-only. Copy the complete store to move the project offline.
+2. Verify the SHA-256 index, every listed file and all bindings before use.
+   The tool generates the `assets` fields in the snapshot manifest.
+3. Prepare changes in a separate project copy. Run `update` without approval.
+   Review the changed fields, files, devices and instance paths. Only display name
+   changes on the same IDs are cosmetic. Correct all broken devices together.
+   A library update cannot replace the board, sheets, project settings or rules.
+4. To cancel, omit the last command. To apply, replace `TOKEN` with the preview's
+   `approval` value. The tool checks both revisions again before it switches `CURRENT`.
+   To go back, preview and approve the board in the previous revision as the candidate.
+
+### Synchronize a linked design block
+
+Build the `kr_block_check` target. Put it on the search path or set
+`KR_BLOCK_CHECK` to the executable. Install KiCad 10.0.9. Save and close the projects.
+All commands use local files.
+
+Prepare a one-sheet master with one symbol per footprint. Use the project library
+manifest above. Connect each numbered pin to a named net. Use local labels for
+internal nets and hierarchical labels for boundary ports. Give each label a simple
+name with letters, digits, underscores or hyphens. Use explicit net class assignments.
+A local custom rule can set a minimum track width, clearance or via diameter in mm.
+Give it one condition of the form `A.NetName == '/IN'`. The command refuses global
+labels, power symbols and rules that it cannot limit to the instance.
+
+Use a separate block store. The first command freezes the master and writes schema 1
+of `kr_block.json`. The origin is the point in mm that will move to the target position.
+
+```bash
+python3 tools/design_block.py capture blocks kr_block.json --master filter/filter.kicad_pcb --origin 10 10
+```
+
+Prepare empty child sheets on the target board project. A repeated empty sheet can
+share one file. Each parent must have a unique path. Install the same local symbol,
+footprint and model files and library tables. Keep each sheet name unique among
+its siblings. Make one entry per target in `targets.json`. For example, the master
+has two parts and one input port. The parent sheet has a pin named IN connected
+to a label named INPUT1.
+
+```json
+[
+  {
+    "path": "/00000000-0000-4000-8000-000000000200/00000000-0000-4000-8000-000000000221",
+    "at": [25, 20],
+    "rotation": 90,
+    "mirror": false,
+    "references": {"U1": "U711", "U2": "U712"},
+    "ports": {
+      "IN": {"pin": "00000000-0000-4000-8000-000000000241", "name": "IN", "net": "/INPUT1"}
+    }
+  }
+]
+```
+
+Start the path with the root UUID. Append each sheet symbol UUID down to the leaf.
+Use the UUID of the parent pin in `pin`. Supply all ports, pin names, net names and
+reference mappings. Each channel must have its own nets and references.
+Set `rotation` to 0, 90, 180 or 270 degrees counterclockwise. Mirroring reverses
+local Y and swaps front and back before rotation. The tool refuses internal layer
+mirrors and unsupported asymmetric pad geometry.
+
+```bash
+python3 tools/design_block.py preview blocks kr_block.json host/host.kicad_pcb targets.json
+python3 tools/design_block.py apply blocks kr_block.json host/host.kicad_pcb targets.json PATH APPROVAL first
+python3 tools/design_block.py undo first UNDO restored
+```
+
+1. Review the changes and conflicts for each path. An `override` keeps a local
+   change. A `conflict` stops that instance. Resolve it in the project or master
+   and preview again. The preview writes no project files.
+2. Replace `PATH` and `APPROVAL` with the selected path and its approval digest.
+   Apply checks the inputs and reruns the native checks and KiCad. It publishes
+   the checked design and local dependencies under `first/project` in one rename.
+   Use a new output directory for each transaction. Keep the returned undo token.
+3. Preview the next channel against `first/project/host.kicad_pcb`. An approval
+   applies to one exact input project. Keep `kr_links.json` with the result.
+4. To undo, substitute the token for `UNDO`. The tool verifies the published files
+   and writes the exact prior project files under `restored/project`. The input,
+   published project and other channels stay intact.
+5. To propagate an edit, save the changed master. Capture a new manifest with
+   `--base kr_block.json` and the same origin. Use the new manifest in preview
+   and apply. Keep the store and all prior manifests. Update in revision order.
+
+The native check requires a path of tracks, arcs and vias between the pads.
+A zone alone cannot complete that path. KiCad refills zones in a private copy.
+The output keeps the zone outlines and teardrop settings. Refill before fabrication.
+A change to an unrelated pour, a new DRC finding, an open connection or a parity
+finding stops the transaction.
+
+### Import a CSV pin table
+
+Build the `kr_pin_table` target. Supply a symbol name, CSV file, footprint and datasheet pin count.
+Use the header below. Enter the electrical type for every pin. Use `power_in` or `power_out`
+for supply and ground pins. Numeric tables run from 1 to the datasheet count.
+Ball names and pad identifiers are strings.
+
+```csv
+pin,signal,type,pad
+1,VDD,power_in,1
+2,GND,power_in,2
+```
+
+```bash
+build/kr_pin_table Supply pins.csv Supply.kicad_mod 2 > new.kicad_sym
+```
+
+Use a new output path. Shell redirection opens the file before validation.
+The program sends a KiCad 10 symbol library to standard output after all rows pass.
+It retains different datasheet numbers in hidden `HR.Pin.*` properties.
+
 ### Automated screenshots and options
 
 `hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).
@@ -631,8 +957,16 @@ The actions:
 | **Route selected nets** | Routes only the nets of the selected pads, tracks, vias and zones, and of every pad of a selected part. | `--only-nets` |
 | **Route guided net** | Routes one selected net along selected graphic lines, arcs, or polylines on a `User.*` layer. Shows the corridor before routing starts, reports any corridor departure and its cause, and keeps the guide line on its `User.*` layer. | `--only-nets`, `--pcb-in`, `--guide-layer`, `--guide-mode` |
 | **Re-route selected parts** | After you move parts: select them, and it removes the tracks left pointing at where their pads were and routes their nets again. | `--only-parts`, `--drop-dangling` |
-| **Explain unrouted** | Changes nothing. Tries the route and lists, pad by pad, what would stay unrouted, which nets are in the way, and where. Choosing a row selects that pad in the editor. | `--explain-unrouted` |
+| **Explain unrouted** | Tries the route on a copy. Each row shows the pads, cause code, blocking objects and proof scope. Select a row to zoom to the connection and select its pads and matching blockers in KiCad. | `--explain-unrouted` |
 | **Routing settings** | Edit the eight tabs, compare two routes or inspect the selected pair. | `--autoroute`, `--plan` |
+
+In **Explain unrouted**, a `window` proof covers only the candidates tested in the displayed
+rectangle. A `bare_board` proof means no path was found even with other nets’ routed copper
+removed. `unknown` means the report gives no confirmed scope. On a multi-pad net, `(tree)`
+identifies a representative pad on the connected part of the net. A question mark means the
+endpoint could not be identified. The diagram shows pads in blue, blockers in red and any
+separate diagnostic point in amber. It includes candidate tracks and grid cells that exist
+only in the report. Selecting a row adds nothing to the board.
 
 Select **Show Button** for **Routing settings**. Open the dialog from the toolbar.
 
@@ -1107,6 +1441,38 @@ The record has these fields:
 The contract is the only source of permission. Unlike `--pin-swap`, the check does not refuse power pins
 or pads with routed copper. Examine these before you put them in a contract. Make the change in the
 schematic and in the board, then run the design rule check in KiCad 10.0.9.
+
+### Select a bus pin assignment
+
+Use a copy without tracks, arcs or vias. Keep the project and custom rules beside it.
+For the `data` group in the example contract, run
+
+```text
+hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-bus-pins data \
+  --report trials.json --swap-change-record change.json --output selected.kicad_pcb
+```
+
+This option is off by default. It considers one group of 2 to 512 single pins.
+Each pin must identify one copper pad.
+The first assignment minimizes the sum of the Manhattan distances in nanometres from
+each destination to the nearest fixed pad on the source net. A net without a fixed pad
+has zero cost. The matching visits sources in contract order and breaks equal slack
+by the first destination in that order.
+
+HyperRoute routes the declared assignment and tries the matching and exchanges of two pins.
+Each route has the same limit of 1,000,000 A* expansions. After the declared route, each
+trial costs the full number of required board connections, including those left open.
+The search allows up to 65,536 connections and 64 additional trials. It skips duplicates.
+Use `--threads N` to run up to eight trials at once. The default is one.
+
+The search keeps a change only if it closes more connections and preserves every previously
+joined group of terminals. Among eligible trials it prefers fewer opens, then fewer vias,
+then less track. An exact tie keeps the first trial in contract order. The search stops
+when a round finds no improvement or the budget runs out. Above eight pins it also
+stops once all connections close. A fully connected declared board always stays unchanged.
+The JSON gives both open counts, the work spent after the declared route and the change
+record. The output board has only the selected pad changes. Check the schematic and run
+KiCad DRC before using the result.
 
 ### Compare two assignments of differential pairs
 
@@ -2375,6 +2741,38 @@ The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper.
 | Unplated hole to copper | 0.20 | 0.20 | None |
 | Component hole to hole | 0.45 | 0.45 | None |
 | Via hole to via hole, and via hole to copper | 0.20 | 0.20 | None |
+
+**Features outside a fabrication class**
+
+Run this read-only check on a native board with its copper in place.
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --fab-price-class precision_standard > class.json
+```
+
+Use these two options alone. The check writes JSON to standard output. Exit 0 means the report
+was written. A crossing is advisory and does not change a DRC verdict or a routing rule.
+The check gives no prices. It cannot tell whether the next class can make the board.
+
+- `precision_standard` uses the [Standard column](https://precisionpcbs.com/pcb-capabilities).
+  It checks round drills, trace width and spacing, blind vias, layer count and copper weight.
+  It uses the nominal drill as the finished hole and 35 µm per oz/ft² for the finished copper.
+- `eurocircuits_pool` uses the [pooling limits](https://www.eurocircuits.com/services/standard-pool).
+  It checks round plated and unplated holes separately, trace width and spacing, maximum layer count
+  and maximum base foil thickness on one or two layers and on inner layers. It does not check
+  membership in the full list of offered builds.
+
+The report gives the profile version and each limit's page, date read and conditions.
+Equality meets the limit. Each entry in `crossings` gives the measurement, units and identifiers
+of all affected features. For example, a single 0.15 mm drill among 0.30 mm drills crosses
+the 0.20 mm Standard limit. Only that via needs a larger hole to clear the drill limit.
+
+`count` and `features_to_change_count` count features for one limit. A width applies to one
+segment or arc. A gap applies to a pair of traces on one layer, even on the same net.
+One edit can clear several pairs. A board-wide setting counts once. Do not add the counts
+to estimate the number of edits. See `unchecked` for missing stackup data, slots and other
+measurements the check could not make. The spacing check probes for copper in the closest gap.
+It does not reconstruct the full etched outline.
 
 **Price estimates.** The audit reports `small_via_surcharge` separately from physical limits.
 The table gives the estimates in HyperRoute. Each row has two independent conditions.
@@ -4526,6 +4924,79 @@ Each check box saves only its own mark. Other tabs for the same file can still c
 If a tab shows an old connection, the checklist disables its check box. Reload the file to see the new connection.
 If the browser cannot save marks, the page shows a warning. Marks in that tab can disappear on reload.
 
+## Calculate a harness cut list
+
+Use the [cable check](#check-a-cable-between-assemblies) to make a new report after each change.
+Use dimensions from the harness drawing and the end preparation instructions.
+Do not measure the diagram on the checklist.
+
+For this example, save the module and wire list as `harness.json`.
+
+```json
+{
+  "modules": {"A": {"1": {}, "2": {}}, "B": {"1": {}}, "C": {"1": {}}},
+  "wires": {
+    "w1": {"from": "A.1", "to": "B.1"},
+    "w2": {"from": "A.2", "to": "C.1"}
+  }
+}
+```
+
+Save the physical dimensions as `bundle.json`. Use integer millimetres (`mm`) or micrometres (`um`) throughout.
+Use a positive length for each branch. Give all allowances, including zeros.
+The end `source` identifies the instruction for both the strip and crimp allowances.
+Give both references there if the instructions come from different documents.
+The `loop_source` identifies the drawing for the service loop.
+
+```json
+{
+  "units": "mm",
+  "branches": {
+    "trunk": {"from": "A", "to": "fork", "length": 100},
+    "left": {"from": "fork", "to": "B", "length": 20},
+    "right": {"from": "fork", "to": "C", "length": 30}
+  },
+  "ends": {
+    "A.1": {"node": "A", "net": null, "part": "T1"},
+    "A.2": {"node": "A", "net": null, "part": "T1"},
+    "B.1": {"node": "B", "net": null, "part": "T2"},
+    "C.1": {"node": "C", "net": null, "part": "T2"}
+  },
+  "wires": {
+    "w1": [{
+      "type": "Cu", "path": ["trunk", "left"], "loop": 0, "loop_source": "D1",
+      "from": {"id": "A.1", "strip": 2, "crimp": 3, "source": "S1"},
+      "to": {"id": "B.1", "strip": 4, "crimp": 1, "source": "S2"}
+    }],
+    "w2": [{
+      "type": "Cu", "path": ["trunk", "right"], "loop": 0, "loop_source": "D1",
+      "from": {"id": "A.2", "strip": 2, "crimp": 3, "source": "S1"},
+      "to": {"id": "C.1", "strip": 4, "crimp": 1, "source": "S2"}
+    }]
+  }
+}
+```
+
+Give each checked wire once. List its segments in order from the checked start pin to the checked end pin.
+For each board pin, give the local net name from the report. Use `null` for a pad without a net or a module pin.
+A path can use a branch in either direction. Keep the path continuous. Do not visit a node twice on one wire.
+
+For an inline splice, add an entry such as `"S": {"node": "fork", "splice": "SP1"}` to `ends`.
+End one segment at `S` and start the next at `S`. Give each segment its own type, path and allowances.
+For a splice that joins several wires, use one module pin in the cable manifest.
+Use that pin name as the splice ID in `ends`. The list counts each splice once and each terminal per conductor end.
+
+```sh
+python3 tools/cable_check.py harness.json --router build/hyperroute > cable.json
+build/kr_harness_cut_list cable.json bundle.json json > cuts.json
+build/kr_harness_cut_list cable.json bundle.json csv > cuts.csv
+```
+
+The cut length is the sum of the branch lengths, the service loop and the strip and crimp allowances at both ends.
+The example gives 130 mm and 140 mm. Get 270 mm of Cu wire, two T1 terminals and two T2 terminals.
+In the CSV file, `quantity` gives a length for each cut and stock row and a part count for each terminal and splice row.
+A failed check, missing dimension or invalid path gives exit code 2 and no list. Discard any old output.
+
 ## Check an assembly variant
 
 Update the board from the schematic in KiCad 10. Save the board and the project together.
@@ -4694,6 +5165,49 @@ Use fixed decimal notation with a maximum of nine decimal places.
 The check reports larger precision or an absolute value of 10 million or more as `unassessed`.
 For each decimal value, the limit is half a unit in the last printed place.
 For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
+
+## Compare a supplier placement revision
+
+Use `compare_supplier_placement` in `kr/supplier_placement.hpp` for an offline review.
+First check the approved export against the board. Supply the `AssemblyVariantReport` for the
+same board and variant. Put the original bytes of both lists in `SupplierPlacementOptions`.
+Use a fitted list for each file. Omit DNP parts and parts excluded from the position file.
+
+| Format | Input |
+|---|---|
+| `VariantCsv` | Use the variant export columns `variant,ref,value,mpn,footprint,x,y,angle,side`. Use `base` for the base assembly. An optional last column `dnp` takes `true` or `false`. |
+| `Json` | Use an array of objects with the same field names. Use numbers for `x`, `y` and `angle`, a Boolean for `dnp` and strings for other fields. You can omit `variant`, `mpn` and `dnp`. Use `front` or `back` as in the variant CSV. |
+| `KiCadCsv` | Use `Ref,Val,Package,PosX,PosY,Rot,Side` with `top` or `bottom`. |
+| `KiCadPos` | Use the ASCII position file with its unit line, column names and end marker. Use CSV if a field contains spaces. |
+
+Specify `Production` and the production file source. For a local `Transcription`, also give
+the name of the person who transcribed the production list. A preview cannot supply this evidence.
+The supplier digest covers the bytes you supply. Keep the original with any transcription.
+Only files that supply an MPN can confirm that field.
+
+Give each file a verified `PlacementFrame` with its source. Leave the frame absent if you cannot
+verify its origin, units, axes or angle conventions. The board axes point right and down.
+Supply the board coordinates of the file origin in nanometres. Set `y_up` for KiCad exports.
+Set `negate_bottom_x` for a reflected bottom X. Set the clockwise flags for each face separately.
+Angles in the files are in degrees. Use the documented supplier convention for each face.
+
+For each fitted assembly object ID, supply a `PlacementOrientation` and its source.
+In the board view of the mounted side, give the direction from the centre to pin 1 or the cathode
+at zero approved rotation. Measure counterclockwise from positive X in millionths of a degree.
+Give the correction to add to the supplier angle after frame conversion. Specify zero for no correction.
+Use `Symmetric180` only if the part permits a half turn. Never infer the correction from the difference.
+
+Read `format_supplier_placement_json` or `format_supplier_placement_csv`.
+The signed offsets equal the supplier position minus the approved position in board coordinates.
+The limits apply to each axis and the shortest angle. Set the angle limit below 90 degrees.
+A missing frame or missing direction evidence gives `unknown`. A confirmed error gives `fail`.
+A technical `pass` leaves sign-off pending until a reviewer approves the part.
+
+To record a decision, copy the review binding into a `PlacementApproval`. Give the exact signed
+offsets, reviewer and reason. Keep this record with the two files and run the check again.
+An approval can explain only the specified pickup offset. The check blocks a stale approval after
+a change to either file, the part, the variant, the transform or the limits. Keep the review records
+under your control. Digests detect changes but do not authenticate the reviewer.
 
 ## Check mask and paste openings
 
@@ -4968,6 +5482,34 @@ For tabs, examine the slots on `Edge.Cuts` and the nonplated drill file.
 Each joint contains two tabs with three holes on each side of each tab.
 Confirm the break process and the final dimensions with the shop.
 
+## Check package spacing for an assembler
+
+```sh
+hyperroute --pcb-in unit.kicad_pcb --assembler-profile jlcpcb-smd --audit-json audit.json
+```
+
+The read-only board audit adds `assembly_placement.assembler_gaps` only when you name a profile.
+It makes no change to placement, routing or the board verdict. The
+[JLCPCB recommendations](https://jlcpcb.com/help/article/minimum-spacing-for-smd-components)
+in version `2026-12-29.1` cover 55 pairs of 0201, 0402, 0603, 0805 and 1206 chips,
+QFN, QFP, SOP/SOIC, SOT and BGA packages. The page gives one spacing for both directions.
+The library also accepts separate side and end limits for each pair.
+
+The audit uses the oriented rectangle enclosing the fabrication outline and copper lands.
+This interpretation of the supplier's drawing awaits human confirmation (`source.confirmed=false`).
+The report gives the page, date and measurement basis once for all pairs. It counts fitted pairs on
+the same face and lists those within 2 mm in `near_pairs`. Compare `measured_nm` with `limit_nm`.
+The distance is rounded once to the nearest nanometre. Equality passes.
+An end gap runs along the chip's pad axis, a side gap across it. With no chip, the longer axis
+of the rectangle defines the ends, with local X for a square. Mixed contacts and diagonal ties
+use the stricter limit. The audit lists unsupported footprints and missing geometry in
+`not_assessed` and counts recognized packages absent from this table in `unlisted_packages`.
+
+A `decoupling_conflict` means the pair is below the spacing limit and the capacitor serves a
+supply pin of that IC. Keep the pin proximity requirement when reviewing the gap.
+The record gives the capacitor, pin and proximity limit. See the
+[29-board sweep](../bench/sweeps/2026-12-29_item333-package-gap-29boards/README.md) for all counts.
+
 ## Check ceramic capacitors for flex stress
 
 The read-only assembly placement audit checks each fitted two-pad SMD chip capacitor against the nearest break line, screw hole and connector (`capacitor-stress`, item 334).
@@ -5187,7 +5729,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `assembly.unassessed`, `position.unassessed`, `pin.missing_number`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, pin, position or connection can stay on the board. |
 | `feedback.unknown` | The data cannot show that the regulator supplies the correct voltage. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `preflight.dsn-clearance-override`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
-| `input.fills`, `input.geometry`, `input.invalid`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.clearance_broken`, `output.write`, `ses.clearance_broken`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via`, `ses.import_parse_error`, `ses.import_dropped_section`, `ses.import_unsupported_wire`, `ses.import_unsupported_via`, `ses.import_unsupported_resolution`, `ses.import_invalid_identifier` | The program stopped or did not use a part of the input. The state of the board is not known. |
+| `input.fills`, `input.geometry`, `input.invalid`, `invalid_manifest`, `missing_data`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.clearance_broken`, `output.write`, `ses.clearance_broken`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via`, `ses.import_parse_error`, `ses.import_dropped_section`, `ses.import_unsupported_wire`, `ses.import_unsupported_via`, `ses.import_unsupported_resolution`, `ses.import_invalid_identifier` | The program stopped or did not use a part of the input. The state of the board is not known. |
 
 ### Quality or cost
 
@@ -5631,6 +6173,8 @@ or `status` field is an explanation and has no row.
 | [`passive_rating.current_exceeded`](troubleshooting/more-drc-errors.md) | The operating current of an inductor is above its lowest qualified current rating. | Ratio of operating current to the lowest qualified value among `max_current_a`, `rms_current_a` and `saturation_current_a` against `1.0`. | Select an inductor with a higher current rating or reduce the load current. |
 | [`passive_rating.current_margin`](troubleshooting/more-drc-errors.md) | The operating current of an inductor is above the permitted margin fraction. | Ratio of operating current to the lowest qualified current rating against `1 / margin`. | Select an inductor with a higher current rating, or set `--passive-ind-margin` to match your design rule. |
 | [`passive_rating.unknown`](troubleshooting/rule-not-supported.md) | A fitted passive part lacks a qualified rating, rail voltage or operating current. | Presence of qualified cached ratings and known rail voltages or currents. | Add qualified ratings to the part cache and declare rail voltages or currents in `--plan` or `--currents-file`. |
+| [`invalid_manifest`](troubleshooting/rule-not-supported.md) | A multi-board assembly manifest has an unsupported version, unknown field, duplicate identifier or invalid mate geometry. | Manifest schema version, board references, connector mate rows and rigid-loop constraints. | Correct the multi-board manifest fields and board references, then run the audit again. |
+| [`missing_data`](troubleshooting/rule-not-supported.md) | A required field, board file or connector datum is absent from a multi-board assembly input. | Presence of each required key in the multi-board manifest and referenced board files. | Supply the missing field or referenced board data before you rely on the assembly check. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
@@ -7104,6 +7648,31 @@ The external solver uses first-order Gear with adaptive steps. It uses KLU for t
 For noise it uses SPARSE because ngspice 42 rejects KLU for this analysis.
 
 Set `KR_TEST_NGSPICE=1` to include the external comparison in the `[spice_sim]` tests.
+
+### Optional Xyce reference
+
+Install a trusted serial `Xyce` executable on PATH. Use
+`hyperroute --spice filter.cir --spice-engine xyce --report filter.json`.
+This option accepts one `.op`, `.dc`, `.ac` or `.tran` analysis with the linear models,
+schematic and PEX connections, probes and limits above. Use one line for each pulse.
+The adapter rejects WHITE noise, IBIS, tuning, other analyses and user control commands.
+If Xyce is missing or fails, the command returns 4. The default engine remains `native`.
+
+The adapter writes a new deck with numeric identifiers in a private directory.
+It uses the serial CLI only. It needs no external simulator library at build time.
+The child processes run with a Linux system call filter (x86-64 or arm64, Linux 5.9 or later),
+the macOS sandbox or a Windows AppContainer without network capabilities.
+On Windows, install the executable and its dependencies where packaged apps can read them.
+
+The report gives the executable version, arguments, input and generated deck hashes,
+accepted points, rejected steps and convergence failures. Check `comparisons` for
+native and ngspice results. An absent ngspice executable gives `unavailable`.
+A failed reference gives `failed`. For matching static and frequency grids, the
+report gives the RMS and peak voltage differences at each probe. Different grids
+give `different_grid`. Transient comparisons use all accepted samples, with limits
+of 1 mV RMS and 5 mV peak. They require the exact start and stop times.
+The comparison verdicts are separate from the probe assertions.
+Set `KR_TEST_XYCE=1` to run the four reference circuits with the installed solver.
 
 ### Waveform measurements and model checks
 

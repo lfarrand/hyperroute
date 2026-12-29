@@ -2,6 +2,7 @@ add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
   test_exact_geometry.cpp
+  test_exact_raster.cpp
   test_free_angle_window.cpp
   test_conflict_path_preview.cpp
   test_complete_draft_preview.cpp
@@ -17,7 +18,9 @@ add_executable(kr_tests
   test_eagle_reader.cpp
   test_altium_reader.cpp
   test_gerber_netlist_cert.cpp
+  test_release_jobset.cpp
   test_easyeda_reader.cpp
+  test_easyeda_pro_reader.cpp
   test_gerber_reader.cpp
   test_field_mesh.cpp
   test_fdtd_cpu.cpp
@@ -34,14 +37,19 @@ add_executable(kr_tests
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp
   test_zone_refill_preview.cpp
+  test_design_block.cpp
   test_schematic_writer.cpp
   test_schematic_arrange.cpp
   test_schematic_editor.cpp
   test_sync_sch_pcb_workflow.cpp
   test_select_similar.cpp
   test_circuit_advisor_bridge.cpp
+  test_ai_answer_verifier.cpp
   test_library_mech_audit.cpp
+  test_idx_exchange.cpp
   test_plug_cable_transit.cpp
+  test_harness_cut_list.cpp
+  test_multiboard.cpp
   test_multi_layout_project.cpp
   test_schematic_lint.cpp
   test_copperhead.cpp
@@ -54,6 +62,7 @@ add_executable(kr_tests
   test_placement_reuse.cpp
   test_placement_rules.cpp
   test_test_access_audit.cpp
+  test_dft_coverage.cpp
   test_test_point_inserter.cpp
   test_prog_recovery_access.cpp
   test_diff_pair_router.cpp
@@ -64,6 +73,7 @@ add_executable(kr_tests
   test_protection_audit.cpp
   test_ground_join_audit.cpp
   test_rigid_flex_audit.cpp
+  test_rigid_flex_folds.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
   test_current_infer.cpp
@@ -102,6 +112,7 @@ add_executable(kr_tests
   test_board_audit.cpp
   test_semantic_silkscreen.cpp
   test_text_collision_audit.cpp
+  test_fab_drawings.cpp
   test_footprint_gen.cpp
   test_package_3d.cpp
   test_fab_board_limits.cpp
@@ -114,6 +125,7 @@ add_executable(kr_tests
   test_gate_loop.cpp
   test_audit_report.cpp
   test_rule_coverage.cpp
+  test_rule_formula.cpp
   test_kicad_rule_support.cpp
   test_engine_activity.cpp
   test_copper_density.cpp
@@ -134,6 +146,7 @@ add_executable(kr_tests
   test_cli.cpp
   test_job_spec.cpp
   test_worker_protocol.cpp
+  test_ai_worker.cpp
   test_smooth.cpp
   test_route_quality.cpp
   test_route_tidy.cpp
@@ -144,6 +157,7 @@ add_executable(kr_tests
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
+  test_table_bounds.cpp
   test_estimate.cpp
   test_profile.cpp
   test_incremental.cpp
@@ -176,8 +190,11 @@ add_executable(kr_tests
   test_portfolio_pareto.cpp
   test_via_price_hull.cpp
   test_variant_portfolio.cpp
+  test_ai_route_proposals.cpp
+  test_ai_portfolio_selector.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_rf_copper.cpp
   test_bga_power_reserve.cpp
   test_pour_island_bridge.cpp
   test_return_via_repair.cpp
@@ -188,6 +205,7 @@ add_executable(kr_tests
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_via_stubs.cpp
+  test_backdrill.cpp
   test_via_span_congestion.cpp
   test_large_board_regions.cpp
   test_via_protection.cpp
@@ -200,6 +218,7 @@ add_executable(kr_tests
   test_gpu_placer.cpp
   test_legalize_runs.cpp
   test_placer.cpp
+  test_ai_placement_proposer.cpp
   test_two_sided_groups.cpp
   test_mirrored_groups.cpp
   test_placement_crossing_cost.cpp
@@ -211,6 +230,7 @@ add_executable(kr_tests
   test_bus_router.cpp
   test_swap_contract.cpp
   test_pin_permutation.cpp
+  test_joint_pin_escape.cpp
   test_channel_swap.cpp
   test_swap_change_record.cpp
   test_swap_schematic_apply.cpp
@@ -240,24 +260,34 @@ add_executable(kr_tests
   test_finding_order.cpp
   test_assembly_variant.cpp
   test_variant_cost.cpp
+  test_assembly_stock.cpp
   test_pick_and_place_audit.cpp
+  test_nozzle_pickup_audit.cpp
+  test_supplier_placement.cpp
   test_passive_entry_audit.cpp
+  test_dfa_solder_audit.cpp
   test_assembler_gap_audit.cpp
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_escape_site_density.cpp
   test_gpu_mis.cpp
+  test_ai_device_select.cpp
+  test_ai_npu.cpp
   test_gpu_capability.cpp
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp
   test_native_checkpoint.cpp
   test_conflict_replay.cpp
+  test_ai_route_trace.cpp
+  test_ai_repair_ranker.cpp
   test_wave_replay.cpp
   test_thermal_placement.cpp
   test_place_route_loop.cpp
+  test_ai_routability.cpp
   test_route_connection.cpp
   test_input_referee.cpp
   test_zone_signature.cpp
+  test_zone_void_audit.cpp
   test_zone_fill_check.cpp
   test_zone_cutouts.cpp
   test_protected_areas.cpp
@@ -277,9 +307,12 @@ add_executable(kr_tests
   test_em3d_macromodel.cpp
   test_switching_stress.cpp
   test_spice_sim.cpp
+  test_external_spice_adapter.cpp
+  test_transient_equivalence.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
   test_sparse_sweep_diag.cpp
+  test_sparse_solver_dispatch.cpp
   test_sparse_lu_accelerate.cpp
   test_ibis.cpp
   test_canvas_focus_notes.cpp
@@ -294,6 +327,7 @@ add_executable(kr_tests
   test_hig_a11y_conformance.cpp
   test_save_review_markers.cpp
   test_copper_fault_overlay.cpp
+  test_local_clearance.cpp
   test_multi_trace_gesture.cpp
   test_cross_probe.cpp
   test_schematic_guided_place.cpp
@@ -307,19 +341,43 @@ add_executable(kr_tests
   test_board_search.cpp
   test_studio_render.cpp
   test_scene_asset_cache.cpp
+  test_project_resources.cpp
   test_step_mesh_solder.cpp
   test_gui_theme_custom.cpp
   test_gui_xray_view.cpp
 )
+add_executable(kr_mock_xyce mock_xyce.cpp)
+set_target_properties(kr_mock_xyce PROPERTIES OUTPUT_NAME Xyce
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mock-xyce")
+set_property(SOURCE test_external_spice_adapter.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_MOCK_XYCE_DIR=\"$<TARGET_FILE_DIR:kr_mock_xyce>\"")
+if(WIN32)
+  # The capability-free AppContainer must be able to read the test binary.
+  add_custom_command(TARGET kr_mock_xyce POST_BUILD
+    COMMAND icacls "$<TARGET_FILE:kr_mock_xyce>" /grant "*S-1-15-2-1:RX" VERBATIM)
+endif()
+add_dependencies(kr_tests kr_mock_xyce)
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
 target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
 if(MINGW)
   target_link_options(kr_scene_cli PRIVATE -municode)
 endif()
+set_property(SOURCE test_ai_worker.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_AI_WORKER=\"$<TARGET_FILE:hyperroute-ai>\"")
+add_dependencies(kr_tests hyperroute-ai kr_ai_python)
+target_link_libraries(kr_tests PRIVATE kr_ai)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(kr_ai_fixture ai_worker_fixture.cpp)
+  target_link_libraries(kr_ai_fixture PRIVATE kr_ai)
+  target_compile_options(kr_ai_fixture PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${KR_WERROR}>:-Werror>)
+  set_property(SOURCE test_ai_worker.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_AI_FIXTURE=\"$<TARGET_FILE:kr_ai_fixture>\"")
+  add_dependencies(kr_tests kr_ai_fixture)
+endif()
 set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
-add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute)
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute kr_backdrill kr_harness_cut_list kr_multiboard)
 set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_RUNNER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -335,7 +393,12 @@ if(KR_BUILD_GUI)
   endif()
 endif()
 if(MSVC)
+  set_source_files_properties(test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
+  target_link_libraries(kr_tests PRIVATE dxgi)
   target_compile_options(kr_tests PRIVATE /bigobj)
+  set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
+  set_source_files_properties(test_idx_exchange.cpp PROPERTIES COMPILE_OPTIONS /W4)
+  set_source_files_properties(test_ai_repair_ranker.cpp PROPERTIES COMPILE_OPTIONS /W4)
   if(KR_WERROR)
     target_compile_options(kr_tests PRIVATE /WX)
   endif()
@@ -367,11 +430,17 @@ if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE
       else()
         set(setting --unset=VECLIB_MAXIMUM_THREADS)
       endif()
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "${setting}" KR_ACCELERATE_REPORT=1 "${exe}" "[lu_parity]"
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env "${setting}" KR_ACCELERATE_REPORT=1 "${exe}" "[lu_parity],[item636]"
                       OUTPUT_VARIABLE log RESULT_VARIABLE status)
       if(NOT status STREQUAL "0")
         message(FATAL_ERROR "${log}")
       endif()
+      # The native storage estimates and clocks are local to the process.
+      string(REGEX MATCHALL "SPARSE_JOB [^\n]*,\"local\":" decisions "${log}")
+      if(NOT decisions OR (DEFINED expected AND NOT decisions STREQUAL expected))
+        message(FATAL_ERROR "Sparse job records are missing or differ between processes")
+      endif()
+      set(expected "${decisions}")
       string(REGEX MATCHALL "LU trial[ 0-9]+" bits "${log}")
       if(NOT bits)
         message(STATUS "Accelerate sparse LU unavailable")
@@ -426,13 +495,17 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-  set_property(SOURCE test_circuit_advisor_bridge.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  set_property(SOURCE test_circuit_advisor_bridge.cpp test_ai_answer_verifier.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_ADVISOR_PYTHON=\"${Python3_EXECUTABLE}\"")
   set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
+  add_test(NAME python_ai_worker COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_worker.py)
+  set_tests_properties(python_ai_worker PROPERTIES TIMEOUT 90 ENVIRONMENT
+    "KR_AI_WORKER=$<TARGET_FILE:hyperroute-ai>;KR_AI_BINDING=$<TARGET_FILE:kr_ai_python>")
   add_test(NAME python_worker_client COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_worker_client.py)
   set_tests_properties(python_worker_client PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 120)
@@ -479,6 +552,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_gridless_timing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_timing.py)
   add_test(NAME python_dev_dashboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dev_dashboard.py)
   add_test(NAME python_via_protection COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_via_protection.py)
+  add_test(NAME python_backdrill COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_backdrill.py)
+  set_tests_properties(python_backdrill PROPERTIES ENVIRONMENT "KR_BACKDRILL=$<TARGET_FILE:kr_backdrill>")
   add_test(NAME python_reverse_path_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reverse_path_evidence.py)
   # The summary script of the micro-optimisation sweep: its table is quoted in docs/PERFORMANCE.md.
   add_test(NAME python_micro_ab_summary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_micro_ab_summary.py)
@@ -595,6 +670,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_gridless_window_replay PROPERTIES ENVIRONMENT "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>")
   # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
   add_test(NAME python_conflict_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_replay.py)
+  add_test(NAME python_ai_route_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_route_trace.py)
+  set_tests_properties(python_ai_route_trace PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_conflict_graph_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_conflict_graph_replay.py)
   # Step R3: four offline cheap screens on saved runs (no KiCad required).
   add_test(NAME python_cheap_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cheap_screens.py)
@@ -677,6 +754,10 @@ if(Python3_Interpreter_FOUND)
   kr_link_core(kr_sheet_plot_scene)
   add_test(NAME python_sheet_plot_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_sheet_plot_compare.py)
   set_tests_properties(python_sheet_plot_compare PROPERTIES ENVIRONMENT "KR_SHEET_SCENE=$<TARGET_FILE:kr_sheet_plot_scene>")
+  add_test(NAME python_design_block COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_block.py)
+  set_tests_properties(python_design_block PROPERTIES ENVIRONMENT "KR_BLOCK_CHECK=$<TARGET_FILE:kr_block_check>")
+  add_test(NAME python_library_snapshot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_library_snapshot.py)
+  set_tests_properties(python_library_snapshot PROPERTIES ENVIRONMENT "KR_PIN_TABLE=$<TARGET_FILE:kr_pin_table>")
   add_test(NAME python_project_save_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_project_save_check.py)
   add_test(NAME python_design_snapshots COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_snapshots.py)
   add_test(NAME python_semantic_design_merge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_semantic_design_merge.py)
@@ -746,14 +827,24 @@ if(Python3_Interpreter_FOUND)
   # klayout skip without it and run in `.github/workflows/netlist-gate.yml`.
   add_test(NAME python_netlist_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_netlist_check.py)
   add_test(NAME python_cable_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cable_check.py)
-  set_tests_properties(python_cable_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  set_tests_properties(python_cable_check PROPERTIES ENVIRONMENT
+    "KR_ROUTER=$<TARGET_FILE:hyperroute>;KR_HARNESS_CUT_LIST=$<TARGET_FILE:kr_harness_cut_list>")
+  add_test(NAME python_multiboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_multiboard.py)
+  set_tests_properties(python_multiboard PROPERTIES ENVIRONMENT
+    "KR_ROUTER=$<TARGET_FILE:hyperroute>;KR_MULTIBOARD=$<TARGET_FILE:kr_multiboard>")
   add_test(NAME python_cable_assembly COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_cable_assembly.py)
   set_tests_properties(python_cable_assembly PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
   add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
   # Plan item 270: release package manifest and lost-intent refusal.
+  target_sources(kr_tests PRIVATE test_mfg_package_export.cpp)
+  set_property(SOURCE test_mfg_package_export.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
+  add_test(NAME python_mfg_package COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_mfg_package.py)
   add_test(NAME python_release_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_manifest.py)
   set_tests_properties(python_release_manifest PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_release_jobset COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_jobset.py)
+  set_tests_properties(python_release_jobset PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 127: filed continuous-geometry pad-access ledger checks.
   add_test(NAME python_pad_access_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_access_ledger.py)
   # Plan item 244: free-angle segments (10 angles) and 3 arcs across SES, KiCad PCB, and Gerber.
@@ -811,6 +902,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_footprint_gen PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 409: read-only local MCP server, bounded design queries and claim verification.
   add_test(NAME python_design_query_mcp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_query_mcp.py)
+  add_test(NAME python_ai_answer_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_answer_evidence.py)
   add_test(NAME python_blender_assembly_export COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_blender_assembly_export.py)
   add_test(NAME python_fab_compare_converted COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_compare_converted.py)
   set_tests_properties(python_fab_compare_converted PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -821,14 +913,24 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_git_history_trace COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_git_history_trace.py)
   add_test(NAME python_kouroute_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_kouroute_bench.py)
   add_test(NAME python_circuit_memory COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_circuit_memory.py)
+  add_test(NAME python_ai_hybrid_retrieval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_hybrid_retrieval.py)
+  add_test(NAME python_ai_dpo_synthetic COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_dpo_synthetic.py)
+  set_tests_properties(python_ai_dpo_synthetic PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_ai_model_pack COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_pack.py)
   # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
   add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
   set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_local_circuit_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_llm.py)
+  add_test(NAME python_local_certification COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_certification.py)
+  set_tests_properties(python_local_certification PROPERTIES ENVIRONMENT "KR_LOCAL_CHECK=$<TARGET_FILE:kr_local_board_check>")
   add_test(NAME python_local_circuit_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_eval.py)
   set_tests_properties(python_local_circuit_eval PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  add_test(NAME python_ai_model_qualify COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_qualify.py)
+  set_tests_properties(python_ai_model_qualify PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  add_test(NAME python_ai_lora_trainer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_lora_trainer.py)
   add_test(NAME python_local_circuit_coreml COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_coreml.py)
   add_test(NAME python_local_circuit_gpu COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_gpu.py)
+  add_test(NAME python_local_circuit_runtime COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_runtime.py)
   foreach(backend vulkan cuda)
     if(TARGET kr_advice_${backend})
       string(TOUPPER "${backend}" unit)

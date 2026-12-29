@@ -42,9 +42,13 @@ struct CircuitAdvice {
     std::vector<std::string> prerequisites;
 };
 
+struct AnswerHost;
+class AnswerReview;
+
 class CircuitAdvisorBridge {
 public:
     explicit CircuitAdvisorBridge(AdvisorManifest manifest);
+    static AnswerReview answer(const Inspector& inspector, const AnswerHost& host);
     // Off by default through Inspector. Read a fresh host snapshot before and after
     // the blocking comparison. A missing snapshot means consent was withdrawn.
     using Current = std::function<std::optional<CircuitSelection>()>;

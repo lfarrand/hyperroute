@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fab_price_tier.hpp"
+#include "board_shapes.hpp"
+#include "obstacles.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
@@ -14,7 +17,9 @@ namespace kr {
 namespace {
 
 struct Profile {
-    std::string source;
+    std::string source, conditions;
+    static constexpr auto read_on = "2026-12-27";
+    static constexpr auto version = "2026-12-27.1";
     double plated, unplated, layers, trace, gap;
     bool pool;
 };
@@ -22,10 +27,12 @@ struct Profile {
 Profile lookup(std::string_view name) {
     // Standard vs Advanced, conductors and spacing, drilling and stackup.
     if (name == "precision_standard")
-        return {"https://precisionpcbs.com/pcb-capabilities", 200, 200, 14, 100, 100, false};
+        return {"https://precisionpcbs.com/pcb-capabilities",
+                "Standard rigid boards, finished dimensions, nominal 35 um per oz", 200, 200, 14, 100, 100, false};
     // STANDARD pool service parameters. Finished PTH and NPTH sizes differ.
     if (name == "eurocircuits_pool")
-        return {"https://www.eurocircuits.com/services/standard-pool", 100, 200, 8, 100, 100, true};
+        return {"https://www.eurocircuits.com/services/standard-pool",
+                "Pooling, finished holes, base foil on 1-2 layers or inner layers", 100, 200, 8, 100, 100, true};
     throw std::invalid_argument("Missing or unknown fabrication tier profile");
 }
 
@@ -33,7 +40,7 @@ struct Boundary {
     FabTierCrossing crossing;
 
     Boundary(const Profile& p, std::string name, double value, std::string unit = "um", bool minimum = true)
-        : crossing{{std::move(name), value, std::move(unit), minimum, p.source, "2026-12-27"}, {}} {}
+        : crossing{{std::move(name), value, std::move(unit), minimum, p.source, p.read_on}, {}} {}
 
     void check(double value, const FabTierSubject& subject, const FabTierSubject* other = nullptr) {
         const auto& limit = crossing.limit;
@@ -44,6 +51,7 @@ struct Boundary {
     }
 
     void finish(FabPriceTierReport& report) {
+        report.limits.push_back(crossing.limit);
         if (crossing.features.empty()) return;
         crossing.count = crossing.features.size();
         crossing.features_to_change_count = crossing.count;
@@ -73,6 +81,63 @@ double trace_gap(const Trace& a, const Trace& b) {
     return std::max(0.0, distance - (x.width_um + y.width_um) * 0.5);
 }
 
+bool same_net(const KiCadSegment& track, const auto& other) {
+    return !track.net_name.empty() ? track.net_name == other.net_name
+                                   : track.net_id > 0 && track.net_id == other.net_id;
+}
+
+// A bend is often split into many short primitives. Two non-adjacent
+// pieces can be close even when the copper between them is solid. Test
+// the gap itself, independently of connectivity elsewhere on the net.
+struct GapCover {
+    const KiCadPcb& board;
+    const std::vector<Trace>& traces;
+    std::map<const KiCadPad*, detail::ExactPadGeom> pads;
+    detail::SpatialIndex index;
+
+    GapCover(const KiCadPcb& pcb, const std::vector<Trace>& tracks)
+        : board(pcb), traces(tracks), pads(detail::exact_pad_geometry(pcb)) {
+        std::vector<Box> boxes;
+        boxes.reserve(traces.size());
+        for (const auto& t : traces) boxes.push_back(t.box);
+        index.build(boxes, 1000);
+    }
+
+    bool covered(const Trace& a, const Trace& b) const {
+        for (Vec2 at : detail::trace_gap_probes(a.track, a.arc, b.track, b.arc))
+            if (!covered_at(a, b, at)) return false;
+        return true;
+    }
+
+    bool covered_at(const Trace& a, const Trace& b, Vec2 at) const {
+        const auto& layer = a.track.layer;
+        bool found = false;
+        index.query({at.x, at.y, at.x, at.y}, [&](int i) {
+            const auto& t = traces[static_cast<std::size_t>(i)];
+            if (&t == &a || &t == &b || t.track.layer != layer || !same_net(a.track, t.track)) return true;
+            const double d = t.arc ? t.arc->distance_um(at) : dist_point_segment(at, t.track.start_um, t.track.end_um);
+            found = d <= t.track.width_um * 0.5;
+            return !found;
+        });
+        if (found) return true;
+        for (const auto& v : board.vias) {
+            if (same_net(a.track, v) && norm(at - v.position_um) <= v.size_um * 0.5 &&
+                std::find(v.span_layers.begin(), v.span_layers.end(), layer) != v.span_layers.end()) return true;
+        }
+        for (const auto& [pad, geom] : pads) {
+            if (!geom.bbox.contains(at) || !same_net(a.track, *pad) || !pad->on_layer(layer)) continue;
+            for (const auto& shape : geom.shapes)
+                if (point_in_shape(at, shape)) return true;
+        }
+        for (const auto& zone : board.zones) {
+            if (!same_net(a.track, zone)) continue;
+            for (const auto& fill : zone.filled_polygons)
+                if (fill.layer == layer && fill.bbox_um.contains(at) && point_in_polygon(at, fill.pts_um)) return true;
+        }
+        return false;
+    }
+};
+
 void check_traces(const KiCadPcb& board, const Profile& p, FabPriceTierReport& report) {
     Boundary width(p, "trace_width", p.trace), gap(p, "trace_spacing", p.gap);
     std::vector<Trace> traces;
@@ -90,6 +155,7 @@ void check_traces(const KiCadPcb& board, const Profile& p, FabPriceTierReport& r
     for (std::size_t i = 0; i < board.segments.size(); ++i) add(board.segments[i], nullptr, i);
     for (std::size_t i = 0; i < board.arcs.size(); ++i) add(board.arcs[i], &board.arcs[i], i);
 
+    std::optional<GapCover> cover;
     // Sweep indices, so equal left edges keep native board order.
     std::vector<std::size_t> order;
     for (std::size_t i = 0; i < traces.size(); ++i) order.push_back(i);
@@ -107,9 +173,12 @@ void check_traces(const KiCadPcb& board, const Profile& p, FabPriceTierReport& r
             const double d = trace_gap(a, b);
             // Joined copper has no space to etch. Separate parallel arms
             // of the same net still have a real gap.
-            const bool same = !a.track.net_name.empty() ? a.track.net_name == b.track.net_name
-                            : a.track.net_id > 0 && a.track.net_id == b.track.net_id;
-            if (d <= kZeroGap && same) continue;
+            if (d >= p.gap) continue;
+            if (same_net(a.track, b.track)) {
+                if (d <= kZeroGap) continue;
+                if (!cover) cover.emplace(board, traces);
+                if (cover->covered(a, b)) continue;
+            }
             gap.check(d, a.subject, &b.subject);
         }
     }
@@ -147,7 +216,7 @@ void check_holes(const KiCadPcb& board, const Profile& p, FabPriceTierReport& re
     }
     drill.finish(report);
     npth.finish(report);
-    blind.finish(report);
+    if (!p.pool) blind.finish(report);
 }
 
 void check_stack(const KiCadPcb& board, const Profile& p, FabPriceTierReport& report) {
@@ -182,10 +251,13 @@ void check_stack(const KiCadPcb& board, const Profile& p, FabPriceTierReport& re
             report.unchecked.push_back("multilayer outer foil " + layer);
         }
     }
-    heavy.finish(report);
-    light.finish(report);
-    outer.finish(report);
-    inner.finish(report);
+    if (!p.pool) {
+        heavy.finish(report);
+        light.finish(report);
+    } else if (!layers.empty()) {
+        if (layers.size() <= 2) outer.finish(report);
+        else inner.finish(report);
+    }
 }
 
 // Use the same escaping in both formats so a net name cannot add lines.
@@ -221,7 +293,7 @@ void subject_text(std::ostream& out, const FabTierSubject& s) {
 
 FabPriceTierReport audit_fab_price_tier(const KiCadPcb& board, std::string_view profile) {
     auto p = lookup(profile);
-    FabPriceTierReport report{std::string(profile), {}, {}};
+    FabPriceTierReport report{std::string(profile), {}, {}, p.version, p.conditions, {}};
     check_holes(board, p, report);
     check_traces(board, p, report);
     check_stack(board, p, report);
@@ -231,7 +303,16 @@ FabPriceTierReport audit_fab_price_tier(const KiCadPcb& board, std::string_view 
 std::string fab_price_tier_json(const FabPriceTierReport& report) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(15) << "{\"profile\":" << quote(report.profile) << ",\"crossings\":[";
+    out << std::setprecision(15) << "{\"profile\":" << quote(report.profile)
+        << ",\"version\":" << quote(report.version) << ",\"limits\":{";
+    for (const auto& l : report.limits) {
+        if (&l != &report.limits.front()) out << ',';
+        out << quote(l.name) << ":{\"value\":" << l.value << ",\"unit\":" << quote(l.unit)
+            << ",\"direction\":" << quote(l.minimum ? "below" : "above")
+            << ",\"page\":" << quote(l.source) << ",\"read_on\":" << quote(l.date)
+            << ",\"conditions\":" << quote(report.conditions) << '}';
+    }
+    out << "},\"crossings\":[";
     for (const auto& c : report.crossings) {
         if (&c != &report.crossings.front()) out << ',';
         const auto& l = c.limit;
@@ -264,7 +345,8 @@ std::string fab_price_tier_json(const FabPriceTierReport& report) {
 std::string fab_price_tier_text(const FabPriceTierReport& report) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(15) << report.profile << " crossings " << report.crossings.size() << '\n';
+    out << std::setprecision(15) << report.profile << '@' << report.version << " crossings "
+        << report.crossings.size() << " (" << report.conditions << ")" << '\n';
     for (const auto& c : report.crossings) {
         const auto& l = c.limit;
         out << l.name << (l.minimum ? " below " : " above ") << l.value << ' ' << l.unit

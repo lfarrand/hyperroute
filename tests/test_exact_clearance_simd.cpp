@@ -36,11 +36,9 @@ namespace {
 
 std::vector<const ExactCopperOps*> available_backends() {
     std::vector<const ExactCopperOps*> out;
-    out.push_back(exact_copper_ops_for(SimdLevel::Scalar));
-    if (const auto* avx2 = exact_copper_ops_for(SimdLevel::Avx2)) out.push_back(avx2);
-    if (const auto* avx512 = exact_copper_ops_for(SimdLevel::Avx512)) out.push_back(avx512);
-    const auto* active = &exact_copper_ops();
-    if (std::find(out.begin(), out.end(), active) == out.end()) out.push_back(active);
+    for (auto level : {SimdLevel::Scalar, SimdLevel::Avx2, SimdLevel::Avx512, SimdLevel::Neon}) {
+        if (const auto* ops = exact_copper_ops_for(level)) out.push_back(ops);
+    }
     return out;
 }
 
@@ -147,13 +145,17 @@ TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_sim
     const SimdLevel hw = detected_simd_level();
     const auto* initial = &exact_copper_ops();
 #if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
-    REQUIRE(initial != &exact_copper_ops_scalar());
+    REQUIRE(hw == SimdLevel::Neon);
+    REQUIRE(initial == exact_copper_ops_for(SimdLevel::Neon));
     CHECK(exact_copper_ops_for(SimdLevel::Avx2) == nullptr);
     CHECK(exact_copper_ops_for(SimdLevel::Avx512) == nullptr);
+#else
+    CHECK(exact_copper_ops_for(SimdLevel::Neon) == nullptr);
 #endif
     CHECK(exact_copper_ops().level == hw);
     CHECK(exact_copper_ops_for(SimdLevel::Scalar) != nullptr);
     CHECK(std::string(simd_level_name(SimdLevel::Scalar)) == "scalar");
+    CHECK(std::string(simd_level_name(SimdLevel::Neon)) == "neon");
     CHECK(std::string(simd_level_name(SimdLevel::Avx2)) == "avx2");
     CHECK(std::string(simd_level_name(SimdLevel::Avx512)) == "avx512");
 
@@ -166,17 +168,10 @@ TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_sim
     CHECK(&exact_copper_ops() == initial);
     CHECK(exact_copper_ops().level == hw);
 
-    if (hw >= SimdLevel::Avx2) {
-        REQUIRE(exact_copper_ops_for(SimdLevel::Avx2) != nullptr);
-        ScopedSimdOverride ov(SimdLevel::Avx2);
-        CHECK(ov.active());
-        CHECK(exact_copper_ops().level == SimdLevel::Avx2);
-    }
-    if (hw >= SimdLevel::Avx512) {
-        REQUIRE(exact_copper_ops_for(SimdLevel::Avx512) != nullptr);
-        ScopedSimdOverride ov(SimdLevel::Avx512);
-        CHECK(ov.active());
-        CHECK(exact_copper_ops().level == SimdLevel::Avx512);
+    for (const auto* ops : available_backends()) {
+        ScopedSimdOverride ov(ops->level);
+        REQUIRE(ov.active());
+        CHECK(&exact_copper_ops() == ops);
     }
     CHECK(exact_copper_ops().level == hw);
 }
@@ -261,6 +256,26 @@ TEST_CASE("SoA exact-copper buckets support growth, swap-pop erase, copy, and mo
         m = std::move(copy);
         CHECK(m.size() == 13u);
         CHECK(copy.empty());
+    }
+}
+
+TEST_CASE("NEON resolves equal contacts before a later conflict", "[exact_simd][exact_clearance_simd]") {
+    // The first two point capsules touch. The third is strictly inside.
+    // The fourth must never reach the callback, even in a single vector.
+    ExactDefBucket def;
+    for (int x : {5, -5, 4, 5}) def.push_back(1, x, 0, 0, 0, 0);
+    const auto v = make_def_vertex_query(0, false, nullptr, 0, 0, true, 25, 25, 50, 50);
+    const auto s = make_def_segment_query(0, false, nullptr, 0, 0, 0, 0, true, 25, 25, 50, 50);
+    const HitRecorder expected{{{0, 0, 0}, {0, 1, 0}}};
+    for (auto level : {SimdLevel::Scalar, SimdLevel::Neon}) {
+        const auto* ops = exact_copper_ops_for(level);
+        if (!ops) continue;
+        CAPTURE(simd_level_name(level));
+        HitRecorder vertex, segment;
+        CHECK(ops->scan_def_vertex_bucket(def, v, HitRecorder::record_def, &vertex));
+        CHECK(ops->scan_def_segment_bucket(def, s, HitRecorder::record_def, &segment));
+        CHECK(vertex == expected);
+        CHECK(segment == expected);
     }
 }
 
@@ -434,6 +449,37 @@ TEST_CASE("Overflow boundaries, degenerate segments, and 2D bitmap grid scans ma
           "[exact_simd][exact_clearance_simd]") {
     const auto backends = available_backends();
     const ExactCopperOps* scalar = backends[0];
+
+    SECTION("Distant points cannot wrap into the query at either coordinate limit") {
+        for (int sign : {-1, 1}) {
+            const int32_t x = sign * (std::numeric_limits<int32_t>::max() - 2);
+            ExactDefBucket def;
+            ExactWideBucket wide;
+            ExactViaBucket vias;
+            for (int32_t pos : {-x, x}) {
+                def.push_back(1, pos, pos, 0, 0, 0);
+                wide.push_back(1, pos, pos, 0, 0, 0, 250.0, 200.0);
+                vias.push_back(1, pos, pos, 0, 300.0, 150.0, 200.0, 125.0);
+            }
+            const auto v = make_def_vertex_query(0, false, nullptr, x, x, true, 0, 0, 0, 0);
+            const auto s = make_def_segment_query(0, false, nullptr, x, x, 0, 0, true, 0, 0, 0, 0);
+            const auto w = make_track_box_query(0, false, nullptr, x, x, 0, 0, 0, 0, true, 0);
+            const auto h = make_via_box_query(0, false, nullptr, x, x, 0, 0, 0, 0, true, 0);
+            const HitRecorder expected{{{0, 1, 0}}};
+            for (const auto* ops : backends) {
+                CAPTURE(sign, simd_level_name(ops->level));
+                HitRecorder a, b, c, d;
+                CHECK_FALSE(ops->scan_def_vertex_bucket(def, v, HitRecorder::record_def, &a));
+                CHECK_FALSE(ops->scan_def_segment_bucket(def, s, HitRecorder::record_def, &b));
+                CHECK_FALSE(ops->scan_wide_bucket(wide, w, HitRecorder::record, &c));
+                CHECK_FALSE(ops->scan_via_bucket(vias, h, HitRecorder::record, &d));
+                CHECK(a == expected);
+                CHECK(b == expected);
+                CHECK(c == expected);
+                CHECK(d == expected);
+            }
+        }
+    }
 
     SECTION("Extreme coordinates & huge radii safely fall back to 64-bit exact math") {
         ExactDefBucket b;

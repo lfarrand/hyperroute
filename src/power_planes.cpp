@@ -16,6 +16,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <tuple>
 
 #include "kr/bus_guidance.hpp"
@@ -24,6 +25,7 @@
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
 #include "obstacles.hpp"
+#include "exact_raster.hpp"
 
 namespace kr {
 
@@ -2139,6 +2141,18 @@ void simplify_polyline(std::vector<Vec2>& pts) {
 
 }  // namespace
 
+raster::Islands raster::cpu_islands(int nx, int ny, std::span<const std::uint8_t> surviving) {
+    if (nx <= 0 || ny <= 0 || nx > std::numeric_limits<int>::max() / ny ||
+        surviving.size() != static_cast<std::size_t>(nx) * ny)
+        throw std::invalid_argument("invalid flood fill dimensions");
+    ZoneRaster zr;
+    zr.pg.nx = nx;
+    zr.pg.ny = ny;
+    zr.surviving.assign(surviving.begin(), surviving.end());
+    flood_fill_zone_raster(zr);
+    return {std::move(zr.comp_id), std::move(zr.island_cells), zr.main_island, zr.surviving_count};
+}
+
 PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const RouterOptions& opt_with_margin,
                                                      const RouterOptions& raw_opt, RouteResult& res,
                                                      PowerPlanePlanReport& report,
@@ -2400,6 +2414,19 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
             const double edge_clr = std::max(raw_opt.edge_clearance_um, 150.0);
             const bool check_outline = !board.boundaries.empty();
             const bool check_cutouts = !board.cutouts.empty();
+            raster::Mask outline;
+            raster::Mask excluded;
+            if (auto* audit = raw_opt.raster_audit) {
+                const raster::Grid grid{zr.pg.nx, zr.pg.ny, zr.pg.cell_center(0, 0), zr.pg.cell_um};
+                outline = is_rect
+                    ? raster::mask(*audit, grid, Shape::rect(rect.x0, rect.y0, rect.x1, rect.y1), raster::Test::Closed)
+                    : raster::mask(*audit, grid, Shape::polygon(pz.outline_dsn), raster::Test::Ring);
+                excluded.resize(n);
+                for (const Shape& cut : board.cutouts) {
+                    const auto holes = raster::mask(*audit, grid, cut, raster::Test::Clearance, edge_clr);
+                    for (std::size_t i = 0; i < n; ++i) excluded[i] |= holes[i];
+                }
+            }
 
             for (int gy = 0; gy < zr.pg.ny; ++gy) {
                 for (int gx = 0; gx < zr.pg.nx; ++gx) {
@@ -2407,6 +2434,8 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                     bool inside = is_rect
                                       ? (c.x >= rect.x0 && c.x <= rect.x1 && c.y >= rect.y0 && c.y <= rect.y1)
                                       : point_in_polygon(c, pz.outline_dsn);
+                    const auto cell = zr.pg.cidx(gx, gy);
+                    if (!outline.empty()) inside = raster::checked(outline[cell] != 0, inside);
                     if (!inside) continue;
                     if (check_outline) {
                         if (!board.inside_outline(c) || board.dist_to_outline(c) < edge_clr) continue;
@@ -2419,6 +2448,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
                                 break;
                             }
                         }
+                        if (!excluded.empty()) in_cut = raster::checked(excluded[cell] != 0, in_cut);
                         if (in_cut) continue;
                     }
                     zr.in_zone[zr.pg.cidx(gx, gy)] = 1;
@@ -2599,6 +2629,11 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
         }
 
         flood_fill_zone_raster(zr);
+        if (auto* audit = raw_opt.raster_audit) {
+            auto labels = raster::islands(*audit, pg.nx, pg.ny, zr.surviving);
+            labels.check(zr.comp_id, zr.island_cells, zr.main_island, zr.surviving_count);
+            zr.comp_id = std::move(labels.ids);
+        }
     };
 
     // Group zones by net index (deterministic order).

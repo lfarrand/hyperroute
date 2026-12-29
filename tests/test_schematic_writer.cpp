@@ -863,3 +863,51 @@ TEST_CASE("Item 400: CLI create, edit, sync, and error validation", "[schematic_
                                                R"({"schema_version":1,"remove_symbols":["R99"]})")
                                                .sheet_edits.front()));
 }
+
+TEST_CASE("Validate a complete QFN pin table before emitting a library", "[item602]") {
+    const std::string header = "pin,signal,type,pad\n";
+    std::string csv = header + "1,VDD,power_in,2\n2,GND,power_in,1\n";
+    std::string footprint = "(footprint QFN (pad \"\" np_thru_hole circle)";
+    for (int i = 1; i <= 64; ++i) {
+        const auto number = std::to_string(i);
+        footprint += "(pad " + number + " smd rect)";
+        if (i > 2) csv += number + ",\"Data," + number + "\",bidirectional," + number + "\n";
+    }
+    footprint += ")";
+    const auto data = kr::import_pin_table("IC", csv, footprint, 64);
+    CHECK(data == kr::import_pin_table("IC", csv, footprint, 64));
+    const auto library = kr::parse_kicad_sexpr(data);
+    REQUIRE(library.head() == "kicad_symbol_lib");
+    const auto* symbol = library.find("symbol");
+    REQUIRE(symbol);
+    const auto units = symbol->find_all("symbol");
+    REQUIRE(units.size() == 2);
+    const auto pins = units.back()->find_all("pin");
+    REQUIRE(pins.size() == 64);
+    CHECK(pins.front()->find("number")->atom_at(1) == "2");
+    CHECK(pins.back()->find("name")->atom_at(1) == "Data,64");
+    CHECK(data.find("\"HR.Pin.1\" \"2\"") != std::string::npos);
+    CHECK_THROWS_AS(kr::import_pin_table("IC", csv.substr(0, csv.find("64,\"Data")), footprint, 64),
+                    std::invalid_argument);
+    csv.replace(csv.find("64,\"Data"), 2, "63");
+    CHECK_THROWS_AS(kr::import_pin_table("IC", csv, footprint, 64), std::invalid_argument);
+}
+
+TEST_CASE("Refuse missing types, malformed rows and incomplete pad maps", "[item602]") {
+    const std::string header = "pin,signal,type,pad\n";
+    const std::string package = "(footprint Pair (pad 1 smd rect) (pad 2 smd rect))";
+    const auto check = [&](const std::string& row) {
+        return kr::import_pin_table("IC", header + "1,A,input,1\n" + row, package, 2);
+    };
+    CHECK_FALSE(check("A1,IO,passive,2").empty());
+    for (const auto* row : {"3,IO,input,2", "2,VDD_2,passive,2", "2,GND,,2", "2,gnd,passive,2", "2,VCC,input,2", "2,A,made_up,2",
+                            "2,A,input", "2,A,input,3", "2,A,input,1", " 2,A,input,2",
+                            "2,\"A\nB\",input,2", "2,\"A,input,2"}) {
+        CHECK_THROWS_AS(check(row), std::invalid_argument);
+    }
+    const auto single = header + "1,A,input,1";
+    CHECK_THROWS_AS(kr::import_pin_table("IC", single, package, 1), std::invalid_argument);
+    CHECK_THROWS_AS(kr::import_pin_table("IC", header, package, 0), std::invalid_argument);
+    CHECK_THROWS_AS(kr::import_pin_table("IC", "bad", package, 1), std::invalid_argument);
+    CHECK_THROWS_AS(kr::import_pin_table("bad:id", single, package, 1), std::invalid_argument);
+}

@@ -1304,3 +1304,71 @@ TEST_CASE("531 Gerber keeps contact order and discards strict joins after a regi
     REQUIRE(contacts.physical_groups.size() == 1);
     CHECK(contacts.physical_groups.front().hole_indices == expected);
 }
+
+TEST_CASE("595 Check job and drill declarations before joining copper", "[gerber][item595]") {
+    auto pkg = make_minimal_2layer_pkg();
+    auto& file = pkg.files.at("pth.drl");
+    const std::string data = "T01C0.8\n%\nT01\nX5.0Y5.0\nM30\n";
+    SECTION("A contradictory tool or span blocks all joins") {
+        for (std::string header : {";#@! TA.AperFunction,NonPlated,NPTH,ComponentDrill", ";DRILL_SPAN=2-3",
+                                   ";TYPE=PLATED\n;TYPE=NPTH", ";#@! TF.FileFunction,Plated,2,1,PTH"}) {
+            file = "M48\nMETRIC\n" + header + "\n" + data;
+            const auto res = read_gerber_package(pkg);
+            REQUIRE(res.holes.size() == 1);
+            CHECK(res.holes.front().plating == GerberDrillPlating::Unknown);
+            CHECK(res.board.input->states.at(F::Spans) == S::Unknown);
+            CHECK_FALSE(build_gerber_physical_connectivity(res).file_registration_ok);
+            CHECK(res.groups.size() == 2);
+        }
+    }
+    SECTION("Each mixed tool keeps its plating on hits and slots") {
+        pkg.job_text.replace(pkg.job_text.find("\"plated\""), 8, "\"mixed\"");
+        file = "M48\n;#@! TF.FileFunction,MixedPlating,1,2\nMETRIC\n"
+               ";#@! TA.AperFunction,Plated,PTH,ViaDrill\nT01C0.8\n;#@! TD\n"
+               ";#@! TA.AperFunction,NonPlated,NPTH,ComponentDrill\nT02C0.5\n%\n"
+               "T02\nX8.0Y5.0G85X9.0Y5.0\nT01\nX5.0Y5.0\nM30\n";
+        const auto res = read_gerber_package(pkg);
+        REQUIRE(res.holes.size() == 2);
+        REQUIRE(res.drill_cuts.size() == 1);
+        CHECK(res.holes[0].plating == GerberDrillPlating::NonPlated);
+        CHECK(res.drill_cuts.front().plating == GerberDrillPlating::NonPlated);
+        CHECK(res.holes[1].plating == GerberDrillPlating::Plated);
+        CHECK(res.board.input->states.at(F::Spans) == S::Supplied);
+        CHECK(res.groups.size() == 1);
+    }
+    SECTION("A job span must agree with the Excellon span") {
+        pkg.job_text = R"({"GeneralSpecs":{"LayerNumber":2},"FilesAttributes":[
+            {"Path":"f.gtl","FileFunction":"Copper,L1,Top"},
+            {"Path":"b.gbl","FileFunction":"Copper,L2,Bot"},
+            {"Path":"prof.gm1","FileFunction":"Profile,NP"},
+            {"Path":"pth.drl","FileFunction":"Plated,1,2,PTH"}]})";
+        file = "M48\nMETRIC\n;DRILL_SPAN=1-3\n" + data;
+        CHECK(read_gerber_package(pkg).board.input->states.at(F::Spans) == S::Unknown);
+        file = "M48\nMETRIC\n;DRILL_SPAN=1-2\n" + data;
+        CHECK(read_gerber_package(pkg).board.input->states.at(F::Spans) == S::Supplied);
+    }
+    SECTION("A cut must have an end before its wall can join copper") {
+        for (std::string op : {"X5.0Y5.0G85", "G00X5.0Y5.0\nM15\nG01X5.4Y5.0"}) {
+            file = "M48\nMETRIC\nT1C0.8\n%\nT1\n" + op + "\nM30\n";
+            auto res = read_gerber_package(pkg);
+            CHECK(res.board.input->states.at(F::Spans) == S::Unknown);
+            CHECK_FALSE(build_gerber_physical_connectivity(res).file_registration_ok);
+        }
+    }
+    SECTION("A copper plot on the wrong layer invalidates the drill registration") {
+        auto& top = pkg.files.at("f.gtl");
+        top.replace(top.find("L1,Top"), 6, "L2,Bot");
+        auto res = read_gerber_package(pkg);
+        CHECK(res.board.input->states.at(F::Layers) == S::Unknown);
+        CHECK_FALSE(build_gerber_physical_connectivity(res).file_registration_ok);
+        CHECK(res.groups.size() == 2);
+    }
+    SECTION("An invalid manifest cannot default to through plating") {
+        for (std::string bad : {"\"plating\":\"invalid\"", "\"span\":[0]", "\"span\":[1,0]"}) {
+            auto text = pkg.job_text;
+            const auto start = text.find("\"plating\"");
+            text.replace(start, text.find('}', start) - start, bad);
+            CHECK_THROWS_AS(parse_gerber_job(text), std::invalid_argument);
+        }
+    }
+}

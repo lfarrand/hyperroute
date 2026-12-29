@@ -9,13 +9,16 @@ struct GpuPlacerOptions {
     PlacerOptions placement;
     unsigned starts = 8;
     bool cpu_reference = false;
-    std::string device;  // Exact Vulkan name. An empty name gives priority to a discrete GPU.
+    std::string device;  // Exact device name. Use the system default on Metal if empty.
+    // Keep the most recent route when its score becomes the best so far.
+    std::function<void()> keep_route;
 };
 
 struct GpuPlacerResult {
     std::optional<PlacerBoard> board;
     PlacerRouteScore score;
     unsigned selected_start = 0;
+    unsigned starts = 0;
     unsigned scored = 0;
     std::string device = "CPU";
     std::string driver = "none";

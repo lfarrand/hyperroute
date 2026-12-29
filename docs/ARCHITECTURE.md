@@ -21,10 +21,12 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
 | `eagle_reader.cpp`, `eagle_reader.hpp` | Item 492. EAGLE XML board input and source objects for the common checks. |
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
-| `gerber_netlist_cert.cpp`, `gerber_netlist_cert.hpp` | Item 506. Read metric plots and drill files in integer nm. Compare the two copper bounds with the schematic pins. Give contact points and separating planes for an independent check. |
+| `gerber_drill.hpp` | Item 595. Check file and tool plating and layer spans in both drill readers. |
+| `gerber_netlist_cert.cpp`, `gerber_netlist_cert.hpp` | Items 506 and 595. Read metric plots and drill files in integer nm. Compare the two copper bounds with the schematic pins. Give contact points and separating planes for an independent check. |
+| `easyeda_pro_reader.cpp`, `easyeda_pro_reader.hpp` | Item 618. Offline V2 archive and V3 log inspection, revision selection, footprint placement and per-record loss audit through `BoardInput`. |
 | `easyeda_reader.cpp`, `easyeda_reader.hpp` | Item 493. Clean-room offline reader for EasyEDA Standard PCB JSON documents (`docType` `"3"`). Identifies the document type before conversion, rejects EasyEDA Pro archives/JSON and schematic documents, resolves local embedded `LIB` packages, 10-mil coordinate scale, layers, slotted pads, tracks, arcs, vias, pours and plane cutouts without network access, reports unknown shapes, unresolved remote library parts and missing rules, and enforces inspection-only mode until the common Item 164 contract confirms routing eligibility. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, preserved drill cut boundaries (`G85` and `M15`..`M16`/`M17`, item 399), attribute conflict detection, and Item 164 eligibility checks. |
-| `fab_price_tier.cpp`, `fab_price_tier.hpp` | Item 271. Read-only native board audit of dated process tiers, with each limiting feature and the change count per threshold. |
+| `fab_price_tier.cpp`, `fab_price_tier.hpp` | Item 271. `--fab-price-class` reads a native board and reports sourced class limits, features and change counts. It uses gap locations from `fab_board_limits.cpp` to exclude copper joins. It runs separately from the routing and DRC checks. |
 | `workbench_palette_drawer.cpp`, `workbench_palette_drawer.hpp` | Item 440. Command search, drawer state, grouped parts, check revisions and reversible KiCad fabrication rule edits. |
 | `fab_profile_audit.cpp`, `fab_profile_audit.hpp` | Items 190, 373, 392, 399, 414. Dated fabrication capability profiles, strict user-supplied fabrication limit files (`--fab-limits-file`, explicit `mm`/`um` units, `source: "user-supplied"`, item 414), explicit sorted `unchecked_limits` reporting across built-in and custom profiles, hole-class clearance rules (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), straight plated slot width and length-to-width ratio checks in drill files (`below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, item 399), process-option surcharge classification (`small_via_surcharge`, `filled_capped_via_required`), via protection types that a profile offers (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), kept separate from hard capability failures, and width-eroded physical Gerber connectivity with exact continuous erosion, tangent-circle width measurement for islands and bridges, and narrow dead-end branch detection (`fragile_sliver_connection`, `below_min_track_width`, without net-label repair). |
 | `outline_shapes.cpp`, `board_shapes.hpp` | Item 377. The one reader of the `Edge.Cuts` shapes (line, arc, circle, rectangle with radius, polygon with arcs, Bezier curve) for the audits, the placer, the teardrops, the length tuner, the pair tools and the finding locations. `outline_shape()` in `tools/kicad_noswig.py` is the same reader for the Python tools. |
@@ -35,11 +37,14 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active or the operator selects `--c10-pad-recovery`. |
 | `via_stubs` | Read-only native via audit (`include/kr/via_stubs.hpp`, `src/via_stubs.cpp`, item 340). It uses the copper centres and each dielectric ply in `KiCadStackup`. It reads contacts on the original span to detect a back drill that cuts a contact. The board and unified reports use the same result. |
+| `backdrill`, `backdrill_main` | The separate `kr_backdrill` command controls unused inner rings and prepares and checks drill files (item 609). See [Inner rings and controlled-depth drills](#inner-rings-and-controlled-depth-drills). |
 | `via_span_congestion` | Item 549. `include/kr/via_span_congestion.hpp` and `src/via_span_congestion.cpp` compare destination history, mean barrel history and an extra occupancy cost over the copper span. Only the standalone experiment uses these prices. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `via_protection` | Item 267. IPC-4761 via protection (`include/kr/via_protection.hpp`, `src/via_protection.cpp`): the three states of each KiCad 10 field, the board default and the type (none, I to VII, or other). `KiCadPcb::write_with_edits()` carries the stored fields to a new via at the same net, place and layers. `lost_via_protection()` and `uncarried_via_protection()` name each loss. `Board::forbid_via_in_pad` makes the router and the verifier refuse a new via on any pad. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `exact_geometry` | Item 239 (`include/kr/exact_geometry.hpp`, `src/exact_geometry.cpp`). Exact side, crossing and tangent tests for free-angle paths on 64-bit integer coordinates, and one order for candidate paths by length, net name and points. No tolerance and no 128-bit compiler type. `taut_corridor_shorten()` in `src/smooth.cpp` (item 242) uses it for corridor homotopy, self-crossing checks and candidate order. |
+| `ai_repair_ranker` | Item 631. `include/kr/ai_repair_ranker.hpp` and `src/ai_repair_ranker.cpp` replay a fixed queue of conflict solver choices and refill repairs on copies. Only earlier complete passes supply cell and via counts. Imitation ranks by verified success rate. Offline reinforcement learning ranks by mean faults cleared per expansion for terminal actions. Missing evidence for any action keeps the fixed order. The conflict solver checks the session geometry. The CPU checks clearance and pad connections. A separate checker must confirm the refill, locks, rules and fault locations. The default router does not call the ranker. |
+| `exact_raster` | Item 212. `src/exact_raster.hpp` and `src/exact_raster.cpp` define the integer stamp, zone mask, four-connected island IDs and squared distance table. With `KR_ENABLE_METAL=ON` on Apple, `experiments/native_gpu/raster_metal.mm` borrows page-aligned tables. Set `RouterOptions::raster_audit` to compare the strict masks in `src/router_grid.cpp` and the zone masks and labels in `src/power_planes.cpp` with the original CPU cells before use. The default is null. Unsupported geometry stays on the CPU. `tests/test_exact_raster.cpp` checks every cell and the routed session. |
 | `drc_refill_repair` | Item 548. The optional tool `tools/drc_refill_repair.py` compares two private boards after a refill. The files `include/kr/drc_refill_repair.hpp` and `src/drc_refill_repair.cpp` select new tracks and vias and try two local windows. The program `src/drc_refill_repair_main.cpp` checks each trial with `verify_routes()`. KiCad must confirm the result before the tool can replace the target. |
 | `free_angle_window` | Item 240 (`include/kr/free_angle_window.hpp`, `src/free_angle_window.cpp`). Read-only bounded-window path search comparing on-grid 45-degree, off-grid 45-degree and free-angle paths against the bare board and against routed copper, with `kr::exact` checks, exact `verify_routes()` certification and counted operations. [Item 319](../bench/sweeps/2026-12-26_item319-grid-shifts/README.md) uses only the grid stage. Each origin has its own terminals, edges and via sites. The router does not use it. |
 | `conflict_path_preview.cpp`, `conflict_path_preview.hpp` | Item 279. A display-only search finds the fewest conflicts on a specified grid. It marks each obstacle and checks the count with `verify_routes()`. |
@@ -47,16 +52,20 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
 | `estimate` | Item 123 (`include/kr/estimate.hpp`, `src/estimate.cpp`). Plan nets and calculate grid dimensions without allocating cell arrays. Apply the StudyPC time and working-set fits from `tools/fit_estimate.py` and format text or JSON. |
-| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, local blocker repair, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
+| `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `src/router_bounds.cpp` (item 208, opt-in frozen occupancy and static distance tables), `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, local blocker repair, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
 | `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The selector lists verified portfolio results by via count, keeps the automatic choice before Apply and exports the Pareto set as JSON. |
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
+| `ai_route_trace` | Item 626. `include/kr/ai_route_trace.hpp` and `src/ai_route_trace.cpp` save the negotiation choices for a profiled conflict replay. See "Route decisions". |
+| `ai_route_proposals` | Item 629. `include/kr/ai_route_proposals.hpp` and `src/ai_route_proposals.cpp` run separate CPU trials for net order and via price. Only the offline caller can request them. |
+| `ai_portfolio_selector` | Item 630 (`include/kr/ai_portfolio_selector.hpp`, `src/ai_portfolio_selector.cpp`). The [offline selector](#offline-portfolio-trials-item-630) compares measured arms on separate design families. |
 | `conflict_replay` | Item 553. `include/kr/conflict_replay.hpp` and `src/conflict_replay.cpp` record conflicts for offline review. See "Conflict locations". |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
 | `escape_site_density` | Item 551. `include/kr/escape_site_density.hpp` and `src/escape_site_density.cpp` estimate the space for pad escapes. The trial uses a copy of the board. It does not reserve copper or change the placer or router defaults. |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
 | `job_spec` | `include/kr/job_spec.hpp` and `src/job_spec.cpp` define the 1 MiB UTF-8 request and terminal result formats. `src/cli.cpp` sends both forms of the command to the same parser. `tests/test_job_spec.cpp` compares session bytes and expansion counts. |
+| Shared worker I/O | `include/kr/worker_frame.hpp` and `src/worker_frame.cpp` read and write bounded frames. `include/kr/input_sha256.hpp` and `src/input_sha256.cpp` supply the same SHA-256 function to the workers, board readers and part cache. |
 | `worker_protocol` | `include/kr/worker_protocol.hpp` and `src/worker_protocol.cpp` frame and check the private protocol. `src/worker_server.cpp` handles one request at a time and monitors a separate control pipe. It retains four document handles in FIFO order. Equal SHA-256 fingerprints require a full DSN, companion and rule comparison before reuse. Each route checks the files again and uses the daemon's grid scope. A single pending progress sample keeps pipe writes off the routing thread. `src/cli.cpp` shares the typed job executor with the file interface. |
 | `worker_client` | `include/kr/worker_client.hpp` and `src/worker_client.cpp` supervise one child in a Windows Job Object or a POSIX process group. `tests/test_worker_protocol.cpp` checks the wire format, route parity, cancellation, owner loss and restart. |
 | Worker activity | The optional protocol 1 capability `activity` adds up to 32 wire bounds to a document progress event. The server takes the bounds from route checkpoints and reverses the DSN Y axis. The client checks the request ID, revision and sequence before it updates the three-slot activity channel. A slow display can miss intermediate frames. The terminal result travels separately. |
@@ -83,8 +92,11 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `schematic_editor` | The editor (`include/kr/schematic_editor.hpp`, `src/schematic_editor.cpp`, item 420) uses the sheet writer for each command. One gesture is one Undo step. Only `AddJunction` puts a dot at a crossing. Confirm the list of shared sheet instances before an edit. The editor uses the process runner in the core library to run KiCad ERC on a temporary copy. It selects the main item of each error by sheet UUID path and position. An edit, Undo or Redo clears the results. |
 | `select_similar` | The batch editor (`include/kr/select_similar.hpp`, `src/select_similar.cpp`, item 435) filters board objects or sheet symbols, lists exclusions and mixed values and checks the reviewed bytes before one document command. |
 | `library_mech_audit` | The headless editor and assembly checks (`include/kr/library_mech_audit.hpp`, `src/library_mech_audit.cpp`, item 443) preview pin and pad edits and save only on request. The checker uses closed convex solids in millimetres, including hidden parts. Unsupported STEP geometry gives an unknown result. |
+| `idx_exchange` | Offline mechanical review (`include/kr/idx_exchange.hpp`, `src/idx_exchange.cpp`, `src/idx_review.cpp`, item 613). The [IDX profile](IDX.md) defines the XML and JSON records. The reviewer checks each proposal against a common revision and the current board. Only explicit decisions can produce a new copy. |
+| `multiboard` | The [stack check](MULTIBOARD.md) (item 614, `include/kr/multiboard.hpp`, `src/multiboard.cpp`, `src/multiboard_main.cpp`) propagates rigid connector frames, checks each mate and measures signed clearances with the enclosure checker. `tools/multiboard_check.py` resolves the fitted solids and pad nets for each board revision. It sends the resulting connections to the cable check for power and signal limits. |
 | `plug_cable_transit` | The assembly audit (`include/kr/plug_cable_transit.hpp`, `src/plug_cable_transit.cpp`, item 456) checks hole and boss axes, plug travel, cable clearance and bend radii. It gives a section at first contact or at the tightest bend. |
 | `schematic_writer` | Deterministic KiCad 10 `.kicad_sch` writer, lossless byte-span editor, hierarchical netlist extractor, and forward/backward `.kicad_pcb` synchronizer (`include/kr/schematic_writer.hpp`, `src/schematic_writer.cpp`; plan item 400): creates root and child sheets with built-in or custom library symbols, wires, junctions, buses, bus entries, no-connect flags, power symbols, net/global/hierarchical labels, and sheet pins using deterministic RFC-4122 UUIDv5 values; applies repeatable byte-span edits that keep untouched UUIDs, coordinates and formatting unchanged; and synchronizes netlists, footprint references, values, metadata, pad nets and renamed-net copper without moving existing placement or copper. |
+| `rule_query` | Read-only constraint queries and local constraint set inheritance (`src/rule_query.cpp`). The compiled engine supplies the decision and the candidate trace. The audit and the review record retain the original verdict for both active and stale waivers. The two local files use the strict reader in `src/rule_json.hpp` (item 598). |
 | `dru_rules` | Unified pre-compiled KiCad `.kicad_dru` custom rule precedence, rule-area/keepout spatial resolver, separate same-net and different-net `hole_to_hole` floors, native `hole_clearance`/netless-pad/mounting-hole clearance, exact-shape solder-mask opening clearance, per-layer routing costs, per-net allowed-layer restrictions, symmetric pairwise `--keep-away`, `--no-neckdown-classes`, `sense:REF.PAD` Kelvin star-point policy, and disclosed fab-tier escalation ladder (`include/kr/dru_rules.hpp`, `src/dru_rules.cpp`; plan item 67). Item 290 adds an opt-in pair clearance table for [the rule cost screen](../bench/sweeps/2026-12-28_item290-dru-edge-cost/README.md). Each cell names the first static rule for two complete class memberships and one layer. Earlier dynamic rules still run. Single-net queries and explicit layer masks use the original scan. |
 | `hole_spacing_scope` | Search and final verification use the same drill span, net relation and copper outlines to select the hole distance. A board rule sets a minimum for all positions. An area rule applies only where the copper overlaps the area. Edge contact alone does not count. See `include/kr/hole_spacing_scope.hpp` and `src/hole_spacing_scope.cpp` (item 391). |
 | `rule_area_editor` | Draw and edit local rule areas (`include/kr/rule_area_editor.hpp`, `src/rule_area_editor.cpp`, item 426). The inspector uses the compiled rules for the proposed board. Each limit has a separate rule. The largest minimum wins. Priority and name break ties. The boundary is part of the area. A placement area selects a footprint group and has no copper limits. The editor checks the board and rule file together before it publishes them with the file transaction in `gui_document`. |
@@ -100,18 +112,21 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `power_stage_pours` | Terminal-aware power-stage polygon bridges, priority-nested multilayer zone families, and post-refill neck verification (`include/kr/power_stage_pours.hpp`, `src/power_stage_pours.cpp`; plan item 192): infers or reads declarative `zone_families` (`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0), binds each bridge to required terminal pads with `connect_pads` mode (`yes`, `thermal`, or `thru_hole_only`) and load-via limits (`max_load_vias`), places IPC-2152 multi-via parallel output transfer clusters at the inductor pad and multilayer `GND` tie vias, measures exact surviving copper neck width between terminals after refill, and rolls back to the pre-pour board on failure. |
 | `pin_audit` | `src/pin_audit.hpp` and `src/pin_audit.cpp` resolve plan constraints to net-local pad indices. In `src/router_search.cpp`, each chain load targets the preceding pad. A star targets its hub. A tee targets the inside of the trunk. After rollback, the runner checks the final track and via graph. It measures each unique path using track widths, adjacent dielectric plies and copper-centre via spans. The runner takes the native stackup or the original router options. It uses the microstrip formula in `src/length_match.cpp` and the TEM stripline estimate, or reports one warning and uses the old FR4 rates and equal spacing. Both plan formats share the constraint reader and writer. A loop or missing path prevents a clean verdict. |
 | `antenna_feed_audit` | `include/kr/antenna_feed_audit.hpp` and `src/antenna_feed_audit.cpp` check the layout and feed of an antenna (item 537). Call `audit_antenna_feed` with a local rule, a board edge, named ground nets and the pads in feed order. The rule uses the antenna pad as its origin. On the back, reflect X and reverse the layer order before rotation. Compare filled ground, forbidden copper and the mounting offset. Check straight outer traces above a continuous return with the board impedance model and an independent two-dimensional electrostatic calculation. The report gives both mesh results and their difference in ohms. It does not give antenna gain. |
-| `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports opt-in passive RC reduction (`R` shorting and `tau` collapse with exact total-capacitance conservation), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
+| `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports optional passive RC reduction (item 638), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
 | `spice_gpu` | Experimental Class D PEX transient analysis (item 405). `include/kr/spice_gpu.hpp` and `src/spice_gpu.cpp` prepare the sparse matrix and check each probe against CPU replay. `src/spice_gpu_internal.hpp` defines the solver interface. The optional backends in `experiments/native_gpu/` use `spice.cmake`, `spice_vulkan.cpp`, `spice.comp` and `spice_cudss.cpp`. |
 | `receiver_noise_inspect` | `include/kr/receiver_noise_inspect.hpp` and `src/receiver_noise_inspect.cpp` account for the copper on two traces, check the reference plane and use PEX and SPICE to calculate the noise at the quiet input (item 476). |
 | `schematic_sweeps` | Schematic probe and parameter sweeps (`include/kr/schematic_sweeps.hpp`, `src/schematic_sweeps.cpp`, item 478). The JSON sidecar stores the tabs, pin or net selectors, cursors and SI trial values. SHA-256 covers the root name, all sheet names and bytes, and the SPICE model bytes. Each trial changes one component in a private copy. The runner measures full samples and uses the SPICE peak filter for the SVG overlay. A failed trial has no traces. If the inputs change, the runner and the exporters reject the old data. |
-| `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. Both engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
+| `external_spice_adapter` | Optional serial Xyce reference (item 637, `include/kr/external_spice_adapter.hpp`, `src/external_spice_adapter.cpp`). The compiler shares numeric device cards with the ngspice writer. The adapter adds one analysis and a fixed print list. It runs each external process in a private directory without network access. It checks the table against the requested probes, sweep and solution summary before measurement. The report compares full samples with native and, when available, ngspice. Transients use item 635 before plot reduction. |
+| `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. The engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
 | `sparse_lu` | Portable CPU solver for linear SPICE circuits (item 572, `src/sparse_lu.hpp`, `src/sparse_lu.cpp`). Above 1,024 unknowns, the native solver uses compressed sparse columns and real or complex FP64 factors. Each circuit keeps its column order until the pattern changes and its factors until a coefficient changes. The solver checks each solution against the original equations and uses the ordinary transpose for noise. The limits are 250,000 rows with ground, 4 million distinct stamp positions and 4 million additional factor entries. The reports give peak nonzero and fill counts and totals for analyses, factorizations, solves and retries. |
 | `sparse_sweep_diag` | Offline sparse circuit diagnostics (item 590, `include/kr/sparse_sweep_diag.hpp`, `src/sparse_sweep_diag.cpp`, `tests/test_sparse_sweep_diag.cpp`). See [Sparse circuit sweeps](#sparse-circuit-sweeps). |
-| `sparse_lu_accelerate` | Optional comparison for item 573 (`src/sparse_lu_accelerate.hpp`, `src/sparse_lu_accelerate.cpp`). `KR_SPICE_ACCELERATE` defaults to `OFF`. The trial requires the macOS 15.5 SDK and runtime for LU with threshold partial pivots. It accepts the library order, AMD or METIS. MT-METIS and both Hungarian options require 26.0. The combined Hungarian option repeats symbolic analysis for each change of coefficients. The report gives phase times and peak minimum factor and workspace sizes in bytes. The fill count is unavailable. The comparison checks each column against the original equations and discards all trial data on failure. It always returns the portable solution. The simulator uses only the portable solver. |
+| `sparse_solver_dispatch` | Offline sparse LU selection (item 636, `src/sparse_solver_dispatch.hpp`, `src/sparse_solver_dispatch.cpp`). The [complete job comparison](#sparse-job-comparison) checks the dimension, requested reuse and estimated fill before a trial. |
+| `sparse_lu_accelerate` | Optional comparison for item 573 (`src/sparse_lu_accelerate.hpp`, `src/sparse_lu_accelerate.cpp`). `KR_SPICE_ACCELERATE` defaults to `OFF`. The trial requires the macOS 15.5 SDK and runtime for LU with threshold partial pivots. It accepts the library order, AMD or METIS. MT-METIS and both Hungarian options require 26.0. The combined Hungarian option repeats symbolic analysis for each change of coefficients. The report gives phase times and peak minimum factor and workspace sizes in bytes. The fill count is unavailable. The comparison checks each column against the original equations and discards all trial data on failure. It always returns the portable solution. The normal simulator uses only the portable solver for sparse circuits. The [Apple comparison tests](../bench/sweeps/2026-12-29_item573-apple-accelerate/README.md) run the same sample loop with independent transient histories and check the probe assertions. No timing enters a simulator report or selects a solver. |
 | `ibis` | Local IBIS models (`src/ibis.hpp`, `src/ibis.cpp`, item 480). The reader checks each pin and corner. The native transient solver adds the package and die capacitance at each selected PEX port. It solves the piecewise linear I/V equations at each step and checks the residual with the actual currents. |
 | `routing_plan` | Declarative versioned JSON routing plan schema and headless multi-stage pipeline orchestrator (`include/kr/routing_plan.hpp`, `src/routing_plan.cpp`; plan item 72): strict RFC 8259 JSON parser with unknown-key rejection, canonical deterministic serializer, step-level improvement gate with automatic pre-stage `RouteResult` rollback, single consolidated verdict/JSON report, and built-in/injectable stage adapters. |
 | `bus_guidance` | Deterministic endpoint-clustered bus corridors, user-layer guide polylines, and allow-listed Hungarian pin/target swapping (`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`; plan item 70 PR 1): co-located signal-bus clustering with middle-out routing order, parallel offset corridor lanes, neighbour-attraction cost scoring, pre-route stub layer-swap crossing elimination, KiCad `User.*` (`gr_line`/`gr_poly`/`gr_arc`/`gr_text`) guide parsing with soft/hard corridor scoring, exact integer Kuhn–Munkres pin/channel/diff-pair-polarity swapping with strict allow-list enforcement, deterministic `schema_version: 1` ECO JSON reporting, and lossless `.kicad_pcb` pad-net byte-span rewriting. Plan item 131 adds `BusLaneOrder` and `compute_bus_lane_order()` for opt-in `--bus-lane-orders` candidate evaluation in `router.cpp` and `router_negotiate.cpp`. |
 | `bus_router` | High-level bus corridor, `User.*` guide polyline, BGA/QFN escape parity, and allow-listed pre-route pin-swap + ECO routing orchestrator (`include/kr/bus_router.hpp`, `src/bus_router.cpp`; plan item 70 PR 2): wires endpoint-clustered bus corridors, middle-out pass-1 scheduling, neighbour attraction, and Soft/Hard `User.*` guide waypoints into `GlobalRouter` and `GridRouter::negotiate()`, adds opt-in QFN under-pad/paired-channel escapes (`plan_qfn_underpad_escapes`) and BGA multi-ring ordering (`compute_bga_multi_ring_order`), atomically syncs allow-listed pin swaps onto both `Board` and `.kicad_pcb`, exports lossless routed `.kicad_pcb` copper, and reports guide adherence, bus crossing, and baseline via-savings telemetry. |
+| `pin_assignment` | `include/kr/pin_assignment.hpp` and `src/pin_assignment.cpp` share a verified route trial with the exhaustive study in `tools/pin_permutation.hpp`. The opt-in `--swap-bus-pins` search (item 258) starts from an integer Hungarian matching and tries two-pin exchanges in contract order. The copper check in `cross_format.cpp` labels pad components so a gain cannot hide a lost connection on a partial net. |
 | `swap_contract` | `include/kr/swap_contract.hpp` and `src/swap_contract.cpp` read the contract of permitted pin, channel and pair swaps and verify a permutation (items 256 and 259). The verifier checks that each pad gives and receives one net, that each move stays in one group, that shared pins (`shared_pins`) stay fixed (`swap.shared_pin_moved`), and that each channel or pair moves as one equal unit (`swap.channel_split`, `swap.channel_unequal`) and keeps its roles. `optimize_channel_swaps()` selects minimum-length swaps among equal unrouted channels, and `apply_verified_swap_to_pcb()` writes lossless `.kicad_pcb` pad-net edits checked by `verify_board_against_input()`. The record contains the moves, the inverse and the net changes in the form that `parse_eco_swap_json()` reads. `--swap-channels` runs this flow on a native board without changing default routing. `tools/pin_permutation.cpp` (item 257) measures whether permitted pin permutations close open connections under a fixed expansion cap without changing default routes. |
 | `swap_change_record` | `include/kr/swap_change_record.hpp` and `src/swap_change_record.cpp` write each accepted swap as a KiCad 10.0.9 forward and inverse change record, format and parse Specctra `(was_is (pins ...))` blocks, apply or revert pad net changes losslessly on `.kicad_pcb` files, and compare a KiCad schematic netlist (`.net`) against a board to report each pin or net difference (item 260). |
 | `swap_schematic_apply` | `include/kr/swap_schematic_apply.hpp` and `src/swap_schematic_apply.cpp` verify item 260 records against the contract and source files, edit individual schematic labels, check parity and the exact inverse, and publish the checked project in one directory rename (item 501). |
@@ -121,7 +136,8 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, return-via and trunk/breakout inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan items 58, 368): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, per-width and per-layer length reporting, trunk/breakout/narrow-leg checks, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
 | `diff_channel_audit` | `include/kr/diff_channel_audit.hpp` and `src/diff_channel_audit.cpp` check each differential channel (item 189). The audit follows the P and N pins through series components and each mux state. It checks skew, via balance, polarity, ESD stubs, launch width and reference planes. Both `--inspect-channel` and the board audit use this code. |
 | `protection_audit` | `include/kr/protection_audit.hpp`, `src/protection_audit.cpp` and `src/copper_graph.hpp` check for paths around a series protection switch (item 203). The module builds one contact graph from the pads, tracks, arcs, vias, zone fills and copper graphics of a native board. It adds the part paths from the `protection_checks` plan array. Each contact is certain or possible, so missing data gives `unassessed`. The board audit writes the results to the JSON and HTML reports. |
-| `rigid_flex_audit` | `include/kr/rigid_flex_audit.hpp` and `src/rigid_flex_audit.cpp` read the version 1 rigid-flex sidecar and check stackup layers, bend copper, transition anchors, stiffener margins and coverlay openings (item 514). |
+| `rigid_flex_audit` | `include/kr/rigid_flex_audit.hpp` and `src/rigid_flex_audit.cpp` read versions 1 and 2 of the rigid-flex sidecar and check stackup layers, bend copper, transition anchors, stiffener margins and coverlay openings (item 514). |
+| `rigid_flex_folds` | `include/kr/rigid_flex_folds.hpp` and `src/rigid_flex_folds.cpp` check ordered folds (item 612). They share the closed convex solid checks in `src/mech_geometry.hpp` and `src/library_mech_audit.cpp` with the static STEP audit. |
 | `ground_join_audit` | `include/kr/ground_join_audit.hpp` and `src/ground_join_audit.cpp` check where separate ground nets join (item 344). The module reuses the physical copper contact graph and path search in `src/copper_graph.hpp` from item 203. It detects net ties, fitted low-impedance parts below the stated limit, mounting holes that connect a shield, and direct copper shorts across the base assembly and each board variant. With a `ground_joins` plan entry, it reports missing joins (`ground_join.missing`), extra or unpermitted joins (`ground_join.extra`) and unassessed cases (`ground_join.unassessed`). Without a plan entry, it lists the joins and gives no verdict. For each signal between two ground nets, it reports the distance to the nearest join. |
 | `diff_pair_tuner` | Deterministic local differential-pair skew tuner (`include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`; plan item 60): leaves in-budget pairs untouched, evaluates local sparse excursions, broad trombones, and dense/remote controls against exact copper clearance, area, impedance, uncertainty, and Step D4-calibrated EM-effective skew and mode-conversion heuristics outside A*, and preserves tuned spans through native cleanup via `(locked yes)` and board metadata. |
 | `current_sizing` | Per-layer copper-weight and IPC-2152 steady-state ampacity estimator (`include/kr/current_sizing.hpp`, `src/current_sizing.cpp`; plan item 17 / Step W2): resolves layer copper thickness from `KiCadStackup` with explicit fallback flagging, evaluates the conservative IPC-2152 Universal Chart model and the item 17 empirical fit with resistive loss (`I²ρ/(w·t)`) and SES tick-ceiling width floors, and estimates via-barrel, thermal-spoke, pour-neck ampacity and plane-vs-trace preference. |
@@ -166,13 +182,15 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | Critical parts | Item 336. `add_critical_pin_rules()` in `src/region_infer.cpp` reads the pin functions, part values, footprints, and nets. It does not change the regions. `src/place_route_loop.cpp` adds the rules to the item 328 plan. `src/placer.cpp` adds the costs of all pins of each part. The floorplan can replace or remove the rules for one part. `src/floorplan_check.cpp` checks explicit distances. `tools/placement_eval.py` measures the same pad pairs on other placements. |
 | `decoupling_placement` | `include/kr/decoupling_placement.hpp` and `src/decoupling_placement.cpp` give each decoupling capacitor one supply pin of one IC (item 328). The name and copper pad tests in `include/kr/decoupling_names.hpp` are implemented in `src/region_infer.cpp` and shared with the proximity audit (item 376). A missing layer list retains the default assumption of copper. An explicit list must include copper. A reference or bias pin can need a capacitor without making its net a global rail. The input is the pin and capacitor facts of `region_infer`, the part rules of the floorplan and the bypass loops. The placer reads the result from `FloorplanSpec::decoupling`. At the end of refinement, `src/placer.cpp` checks for a legal position inside a missed limit that also reduces the decoupling cost. |
 | `designator_placement` | `include/kr/designator_placement.hpp` and `src/designator_placement.cpp` place the silkscreen reference designator of each moved part after placement (item 337). For each moved part, the module checks a fixed list of candidates in one or two reading directions and avoids pads, solder mask openings, component bodies, courtyards, holes, board edges and other silkscreen items. It keeps the text size, skips locked or hidden designators, leaves unplaceable designators in place and reports dense groups in the placement report. |
-| `gpu_placer` | Item 217. Set `KR_GPU_PLACER=ON` and call `place_board_gpu` in `include/kr/gpu_placer.hpp` with a deterministic `PlacerRouteScorer`. The build needs Vulkan C++ headers and `glslc`. Each workgroup in `experiments/native_gpu/placer_density.comp` moves one start. It uses a 16 by 16 density grid on each side and the gradient of smooth pin wirelength. `src/gpu_placer.cpp` uses the CPU reference method if Vulkan is unavailable. The report gives the device, the raw driver version, the variant and the reason for a fallback. The CPU legalizes each start and checks the hard rules and courtyards before routing. Only legal scores with no new DRC violations can win. Equal scores keep the first start. Keep the input, options, scorer, device and driver fixed to repeat a result. The default CPU placer does not call this code. |
+| `ai_placement_proposer` | Item 628. The optional [placement trials](#local-placement-proposals) in `include/kr/ai_placement_proposer.hpp` and `src/ai_placement_proposer.cpp` compare a local example and a local cost model with the CPU placement and the input. |
+| `gpu_placer` | Item 217. `--placer-gpu` calls `place_board_gpu` in `include/kr/gpu_placer.hpp`. `src/gpu_placer_internal.hpp` defines the records and step order. Select Metal with `KR_METAL_PLACER=ON` on Apple (`experiments/native_gpu/placer_metal.mm`) or Vulkan with `KR_GPU_PLACER=ON` (`experiments/native_gpu/placer_density.comp`, Vulkan C++ headers and `glslc`). One group per start sums the density of each side on a 16 by 16 grid and the smooth pin wirelength gradient in fixed order. `src/gpu_placer.cpp` uses the CPU grid method if the device is unavailable. The CPU legalizes each start and checks the hard rules and courtyards. `src/place_route_loop.cpp` runs one routing and thermal verification round per legal start. It keeps the copper with the winning score and the first start on a tie. The verifier cannot check thermal reliefs after a refill, so the command refuses pours. The report gives the device, driver (macOS build for Metal), variant, fallback reason and routed score. Keep the input, options, scorer, device and driver fixed to repeat a result. The default CPU placer does not call this code. |
 | `two_sided_groups` | Item 509. `include/kr/two_sided_groups.hpp` and `src/two_sided_groups.cpp` solve side constraints for a set of fixed positions and angles. See [Side groups](#side-groups). |
 | `mirrored_groups` | Item 550. `include/kr/mirrored_groups.hpp` and `src/mirrored_groups.cpp` check and move [mirrored groups of two-pad parts](#mirrored-groups-of-two-pad-parts). |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. Item 103 selects a connector edge from the floorplan or block region. The legalizer and verifier check the mating face, pad clearance and applicable part rules. The placement report records each decision. Item 299 adds two legalizer passes that run only when a part has no slot. The exact pass solves each row for the free intervals between the courtyards and the outline polygon, and puts an edge connector against the real edge. The repack pass puts the movable parts down again in a fixed order. The report names each part that has no legal position and gives the reason. |
 | `legalize_runs` | Item 510. `include/kr/legalize_runs.hpp` and `src/legalize_runs.cpp` supply the deterministic covered-run interval pruner (`CoveredRunSet`), the outward contact-site generator (`build_contact_site_grid`, `generate_outward_contact_sites`), the pruned placement legalizer (`find_best_legal_pose_pruned`, `legalize_board_pruned`), and the per-start zero-undo multi-part trial-move staging engine (`PlacementSharedState`, `TrialMoveStaging`). Each blocked run skips covered coordinates on a row in O(log k) or O(1) time without a change to the selected pose. A rejected trial move discards its local staging buffer and writes zero changes to shared pose, spatial-grid, or net state. |
 | `placement_crossing_cost` | The refiner can add a cost for each bus crossing and each degree of pin-group error (`include/kr/placement_crossing_cost.hpp`, `src/placement_crossing_cost.cpp`, item 350). It keeps the initial bus members and checks the segments in integer nanometers. Both weights default to zero. |
 | `schematic_lint` | Item 512 (`include/kr/schematic_lint.hpp`, `src/schematic_lint.cpp`, `tests/test_schematic_lint.cpp`) resolves each block in grid steps. The writer makes one sheet in memory. The viewer resolves symbol units, pins and graphics. The text audit supplies glyph bounds. The linter checks the sheet limits, wire segments and pin groups. It compares the pin groups with the expected nets before it permits a write. |
+| `fab_drawings` | Item 607. The [drawing exporter](FAB_DRAWINGS.md) (`include/kr/fab_drawings.hpp`, `src/fab_drawings.cpp`, `tools/fab_drawings.cpp`) binds dimensions, tables and notes to the saved board and variant. The SVG and PDF writers use the glyph strokes from the text collision audit. |
 | `text_collision_audit` | Item 450 (`include/kr/text_collision_audit.hpp`, `src/text_collision_audit.cpp`, `tests/test_text_collision_audit.cpp`) uses the resolved schematic scene or the native board tree. It compares KiCad glyph strokes in millimetres and draws the two objects in each SVG. It keeps sheet instances and fabrication faces separate. |
 | `semantic_silkscreen` | Item 197 (`include/kr/semantic_silkscreen.hpp`, `src/semantic_silkscreen.cpp`) checks marks on `F.SilkS` and `B.SilkS` after rotation and text reflection. It checks pin-1 marks separately from polarity marks. The audit uses pad names and schematic pin functions for polarity. It also checks connector nets. Both reports include the evidence and the reason for each decision. |
 | `package_3d` | Item 402 (`include/kr/package_3d.hpp`, `src/package_3d.cpp`) uses the dimensions and pads from `generate_footprint()`. Each solid has a set of planar faces. The STEP writer gives each pair of adjacent faces one common edge. The GLB writer makes triangles with a separate normal for each face. It converts millimeters to meters and maps (X, Y, Z) to (X, Z, −Y). The viewer uses the mesh bounds for a package without a board. |
@@ -183,17 +201,21 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `regulator_feedback` | Item 461 adds a separate check in `include/kr/regulator_feedback.hpp` and `src/regulator_feedback.cpp`. The check joins the selected assembly to the board by footprint index. It traces the fitted pins and uses the resistance parser from `current_infer`. The check uses explicit data sheet limits. The nominal rail estimate and the router do not participate. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
+| `assembly_stock` | `include/kr/assembly_stock.hpp` and `src/assembly_stock.cpp` allocate local stock for one order (item 615). See [Assembly stock](#assembly-stock). |
 | `assembly_checklist` | `tools/assembly_checklist.py` checks the board hash against the assembly audit (item 489). It joins fitted parts to the geometry from `tools/visual_report.py` by UUID and instance path. The exporter embeds both sides in `tools/assembly_checklist.html`. Each browser record and JSON backup identifies the design, variant and physical copy. Each mark identifies the part, its position, side, angle and pads. |
 | `pick_and_place_audit` | Item 200 uses `include/kr/pick_and_place_audit.hpp` and `src/pick_and_place_audit.cpp` to compare the KiCad CSV with the selected assembly. Both assembly checks use `src/assembly_csv.hpp`. The position check reads the original decimal tokens at the footprint anchor. Integer arithmetic keeps the half-digit limit exact in both units. Each mismatch links to the item 170 witness for the footprint when the reference is unique. |
+| `nozzle_pickup_audit` | Item 596 uses `include/kr/nozzle_pickup_audit.hpp` and `src/nozzle_pickup_audit.cpp`. The position reader shares the displacement from the anchor through `src/position_samples.hpp`. The separate contact report checks the entire nozzle disk against the local package profile. |
+| `supplier_placement` | Item 616. `include/kr/supplier_placement.hpp` and `src/supplier_placement.cpp` compare two local position files with the fitted variant. The comparison uses the declared frames and the package data for each assembly object. It checks the direction of pin 1 or the cathode separately from the pickup offset. Only an explicit half-turn symmetry permits a reversal. Each offset approval identifies the part, both file digests and the review context. See `tests/test_supplier_placement.cpp`. |
 | `open_pin_audit` | Item 379 uses `include/kr/open_pin_audit.hpp` and `src/open_pin_audit.cpp` to find each pin of a fitted part that has no other pin on its net. It groups the pads of one footprint by number and reads the pin type that KiCad saves in the board. It lists typed pads without numbers separately. With an assembly list, it uses only the fitted parts for the check and the connections. An open input is a finding, an open pin that can drive is a note, and a board without pin types gives `not_run`. The result does not change the verdict. |
 | `panel` | Item 268. `include/kr/panel.hpp` and `src/panel.cpp` use one panel profile for the placer, the router and the board audit. The profile gives a separate area for parts and copper at each score line, tab or cutting disc line (item 334). The two engines use Y up. The audit uses the KiCad board frame with Y down. |
-| `tools/panel_build.py` | Item 487. The separate panel tool uses the parser in `kicad_noswig.py`. It checks the cut envelope in nanometers and translates each circuit in the KiCad frame. It replaces the source outlines with one panel outline. It reverses each translation and identity change on the panel text. It compares all circuit fields and checks temporary copies with KiCad before export. |
+| `tools/panel_build.py` | Items 487 and 619. The panel tool uses the parser in `kicad_noswig.py`. It checks the cut envelope in nanometres and places each circuit in the KiCad frame. It replaces the source outlines with one panel outline. It reverses each placement and identity change on the panel text. It compares all circuit fields and checks temporary copies with KiCad before export. See [Production panel and assembly files](#production-panel-and-assembly-files-item-619). |
 | `tool_access_audit` | Item 201 uses `include/kr/tool_access_audit.hpp` and `src/tool_access_audit.cpp`. The board audit passes the fitted parts from item 199 and the specified dimensions to this check. It compares squared radial distances and outward heights. Kahn’s algorithm selects the smallest available object ID. A walk through the remaining predecessors gives a cycle. The check replays each step against the installed bodies before it returns an order. |
 | `passive_entry_audit` | Item 266 uses `include/kr/passive_entry_audit.hpp` and `src/passive_entry_audit.cpp`. The audit reads the local fabrication outline, tracks and saved zone fills. It compares the two pad entries of each small passive part. `BoardAuditOptions::passive_entry` sets the two limits. The findings are advisory. |
-| `part_heights` | `include/kr/part_heights.hpp` and `src/part_heights.cpp` read the height plan and select a height for each part in board order. Item 264 can use `resolve_part_heights()`. With `KR_STEP_HEIGHTS`, `src/step_height.cpp` reads the upper Z of a STEP box. The audit and the placer use the same area test in `src/placement_rules.cpp` (item 345). |
-| `test_access_audit` | `include/kr/test_access_audit.hpp` and `src/test_access_audit.cpp` report physical probe access per net for a named fixture. The audit checks mask openings, part heights, body clearance, probe side and pitch (item 264). |
+| `part_heights` | `include/kr/part_heights.hpp` and `src/part_heights.cpp` read the height plan and select a height for each part in board order. The fixture reader uses `src/height_plan.hpp` to read the same height plan and calls `resolve_part_heights()` (item 264). With `KR_STEP_HEIGHTS`, `src/step_height.cpp` reads the upper Z of a STEP box. The audit and the placer use the same area test in `src/placement_rules.cpp` (item 345). |
+| `dft_coverage` | `include/kr/dft_coverage.hpp` and `src/dft_coverage.cpp` read the local assembly test plan and match evidence to fitted references, nets, faults and the assembly revision (item 610). `src/bsdl.cpp` reads the IEEE 1149.1 subset for control and observation at distinct pins. `src/test_fixture.hpp` shares the fixture reader with `test_access_audit`. Each fixture checks the probe cone, grid and no-probe areas before pitch selection. `--dft-coverage` adds the results to the JSON and HTML reports in `src/audit_report.cpp`. The audit has no effect on routing or the board verdict. |
+| `test_access_audit` | `include/kr/test_access_audit.hpp` and `src/test_access_audit.cpp` report physical probe access per net for a named fixture. The audit checks mask openings, part heights, body clearance, probe side and pitch (item 264). `--test-access` selects an optional fixture. The standalone and unified reports use the same JSON writer in `src/audit_report.cpp`. Access does not affect the board verdict. |
 | `test_point_inserter` | `include/kr/test_point_inserter.hpp` and `src/test_point_inserter.cpp` add optional test pads and short tracks within a fixed budget. Each trial must preserve probe access, copper clearance and paths for open connections (item 265). |
-| `assembler_gap_audit` | Read-only package clearance audit (item 333, `include/kr/assembler_gap_audit.hpp`, `src/assembler_gap_audit.cpp`). An optional named assembler profile sets side and end gaps between oriented fabrication boxes. The report counts same-side pairs and identifies unassessed parts and conflicts with item 328. |
+| `assembler_gap_audit` | Read-only package clearance audit (item 333, `include/kr/assembler_gap_audit.hpp`, `src/assembler_gap_audit.cpp`). The optional `--assembler-profile jlcpcb-smd` uses oriented fabrication and land bounds. The assembly placement audit reports same-side gaps in integer nanometres, unknown packages and conflicts with the fixed-part supply pin assignments of item 328. Custom profiles may set different side and end limits. |
 | `prog_recovery_access` | `include/kr/prog_recovery_access.hpp` and `src/prog_recovery_access.cpp` check physical access for first load, update and recovery on each assembly variant (item 397). The audit checks a keyed fixture or fitted connector and all required controls in one straight approach. |
 | `assembly_placement_audit` | Read-only assembly heat, screw-access, and ceramic capacitor flex-stress placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan items 124 and 334): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), `hole-head-clear`, and `capacitor-stress` (two-pad chip capacitors near panel break lines or board edges, screw holes, and connectors, with slot visibility and cutting-disc handling, reporting a stress risk and not a failure rate) with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
 | `copper_density.cpp`, `copper_density.hpp`, `copper_density_report.cpp` | Item 269. Use closed board contours and saved zone fills to estimate the copper fraction in each 5 mm cell. Scan each horizontal strip once for the union of the copper shapes. Compare opposite copper layers and dielectric gaps. Show the user limits and the layer maps in the audit. |
@@ -208,15 +230,19 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `layout_checks` | Deterministic layout, floorplan, plane, audit, plan and fabrication checks (`include/kr/layout_checks.hpp`, `src/layout_checks.cpp`; plan item 115): converts cited datasheet layout rules into floorplan constraints, evaluates the per-side courtyard utilization gate (`62%` warn, `95%` refuse), checks per-part floorplan keys (`fixed_point`, `board_edge`, `attach_to_pin` + `max_distance_mm`), ranks placement candidates in tolerance bands (`10%` loop area, `5%` length) with per-candidate reasons, competes `intent`, `sheet`, `nearest_anchor`, and `louvain` partitions by purity, computes PCBWorld routability and compactness scores, selects fabrication profiles by copper layer count with critical vs advisory DRC splits, computes automatic `2`–`5 mm` ground stitching pitch while avoiding foreign pours, measures 2-layer return-path metrics, records input and output board SHA-256 digests and four provenance labels in verdict reports, and retries incomplete wide power nets at netclass width (`--power-width-fallback`). |
 | `audit_report` | Unified post-route audit pipeline, gated teardrops/hygiene orchestration, and JSON/HTML report engine (`include/kr/audit_report.hpp`, `src/audit_report.cpp`; plan item 71): combines stackup impedance, SI, hygiene, fab-drill, decoupling proximity, native copper/DRU verification, and teardrop telemetry into a single read-only-by-default pipeline with automatic `ImprovementGate` rollback on regression and CLI flags (`--audit-board`, `--audit-json`, `--report-html`, `--add-teardrops`, `--repair-hygiene`, `--max-drill-mm`, `--max-drill-aspect`, `--min-inside-radius-mm`). |
 | `live_view` | Embedded local live browser routing viewer (`include/kr/live_view.hpp`, `src/live_view.cpp`, `src/live_view_3d.cpp`, `src/live_scene.cpp`, `src/scene_export.hpp`, `src/scene_export.cpp`; plan items 85, 378, and 413, `--live`, `--live-port`, `--live-board`, `--live-hold`): zero-dependency single-thread loopback (`127.0.0.1`) HTTP/1.1 server serving a self-contained HTML5 Canvas 2D and WebGL2 GLSL 3D ray-traced PCB UI (`/`), a read-only Board Details card (outline dimensions, copper layer count, thickness, footprint count), a grouped BOM (`ICs`, `Passives`, `Connectors`, `Other`; `Ref`, `Qty`, `Value`, `Footprint`, `MPN`, `DNP`) with bidirectional 2D and 3D cross-probing, an optional studio PBR KiCad GLB scene with inner copper layers and a token check (`/api/scene`), smooth 3D-to-2D and 2D-to-3D camera transitions, all 14 graphical projections (Multiview Plan/Elevation/First-angle/Third-angle, Axonometric Isometric/Dimetric/Trimetric, Oblique Cabinet/Cavalier/Military, Perspective 1-point/2-point/3-point/Curvilinear), bottom-up layer and component-drop fly-through playback, offline PNG and browser `MediaRecorder` turntable/fly-through video export, JSON board/details/parts/cutout/drill-hole/exact-pad-shape/copper/via-span/airline/pass-history snapshots (`/api/state`), and an interactive stop endpoint (`POST /api/stop`) polled only at deterministic pass boundaries so non-stopped runs stay byte-identical. |
+| `kr_joint_pin_escape` | The opt-in study in `tools/joint_pin_escape.cpp` and `tools/joint_pin_escape.hpp` compares fixed Hungarian pin matching with joint pin and path selection on a synthetic 4×4 array (item 262). Both use the same item 82 window and limits. Paths sharing a pin conflict at its centre. The study verifies the permutation and certifies copper on the reassigned board. Only the study and `tests/test_joint_pin_escape.cpp` call this code. |
 | `conflict_sat` | Bounded deterministic minimal UNSAT-core (`SATRoute` pattern) and local conflict-zone multi-net solver (`include/kr/conflict_sat.hpp`, `src/conflict_sat.cpp`; plan item 82 / Step MC10, Track B, and plan item 228): builds exact continuous-geometry pairwise incompatibility graphs matching `verify_routes()`, solves coupled 1–32 net zones via zero-dependency CDCL (2-watched literals, 1-UIP learning, conflict-directed backjumping, deterministic Luby restarts) and connected-component weighted branch-and-bound (full exact optimization and MaxSAT partial fallback), extracts deletion-minimized minimal UNSAT cores, and commits solutions (including partial-target `--core-grow` commits via `certify_and_apply_core_grow_solution`) only after exact `verify_routes()` and physical copper connectivity certification with clean rollback on violations. |
 | `floorplan_check` | Read-only check of each rule of a floorplan file on a placed board (`include/kr/floorplan_check.hpp`, `src/floorplan_check.cpp`; plan item 346). It gives each rule the state `met`, `not_met` or `not_checked`. It uses `evaluate_part_floorplan_rules()`, `resolve_channel_arrays()` and `audit_placement_intent()` and adds no force to the placer. `verify_placement_legality()` stays separate, because the searches call it. `--check-floorplan`, `--place` and `--reuse-layout` report the result. |
 | `approved_floorplan` | The draft generator and review gate (`include/kr/approved_floorplan.hpp`, `src/approved_floorplan.cpp`, item 511) use the native board. Each part joins the nearest anchor. A search on a 64 by 64 grid connects anchors that share two or more signal nets. It avoids large parts and estimates one via per net at each end. Plane strips use whole cells inside the outline, clear of cutouts and keepouts. They exclude nets that end in `_SENSE` or `_EN`. If no layer has type power, the draft uses the first inner layer or the bottom layer. All coordinates are in micrometres with positive Y down. The reader rebuilds the items and checks their IDs, geometry, board SHA-256, obstacle fingerprint and optional DSN SHA-256. The CLI requires the export for a route. The review file records decisions. It does not authenticate the reviewer. |
 | `block_floorplan` | Interactive functional-block floorplan editor, advisory area estimator, reference-circuit matcher, and private-copy placement and route preview engine (`include/kr/block_floorplan.hpp`, `src/block_floorplan.cpp`; plan item 428). Loads `--floorplan-out` JSON, splits and joins groups, estimates block area and shape separately from hard constraints (`estimate_only = true`), guards drag and resize edits against locked parts, outlines, cutouts, keepouts and placement rule areas, reports exact Item 388 template sources and every pin or net deviation without accepting a wrong pin map, runs placement and route previews on private copies, and saves or reloads selected groups deterministically. |
 | `floorplan_signals` | `include/kr/floorplan_signals.hpp` and `src/floorplan_signals.cpp` group shared signal nets by pair of input part indices (item 349). The bus clusters of each pair give separate buses. Other shared signals form one more bus per pair. Only electrical copper pads enter package extents, group positions, pin lists and power pin checks. Region roles, rail names and power pin types exclude supply nets. The report and SVG use the same groups. These groups add no placement cost. |
+| `ai_routability` | Item 627. [Local pre-route estimates](#local-pre-route-estimates) from `include/kr/ai_routability.hpp` and `src/ai_routability.cpp`. Only an explicit caller trains or queries the models. |
 | `floorplan_svg` | Read-only preview of the input board (`src/floorplan_svg.cpp`). The placement loop and the preview use the same current, part power and region calculations. The renderer joins parts by input index and converts Y-up fences to Y-down board coordinates. |
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130) and bare-board obstacle attributions (plan item 229). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. For each bare-board proof, `explain_bare_board_obstacles()` in `src/router_repair.cpp` finds an inclusion-minimal set of static objects or rules whose removal opens a bare-board path and classifies each object as `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`. |
 | `unrouted_explain_pool` | `src/unrouted_explain_pool.cpp` runs pad searches with private worker marks and merges the results in net order. `include/kr/unrouted_explain_pool.hpp` describes batches of equal search windows. |
 | `region_infer` | Deterministic functional-region & net classification, hierarchical/hypergraph clustering, and placement weight/constraint synthesis (`include/kr/region_infer.hpp`, `src/region_infer.cpp`; plan item 47, PR 1 of 2): self-contained netlist/hierarchy model plus read-only `KiCadPcb` adapter, rail-aligned net-role classification (`power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable`, `digital_signal`), 4-tier cascade (floorplan hints → KiCad `(group ...)` → multi-sheet hierarchy → deterministic Louvain modularity clustering with decoupling-cap and pull-resistor attachment), smooth evidence-based `RegionKind` inference (`power`, `digital`, `analog_rf`, `mixed`, `other` with Decision 36 `other_parts` accounting), `PlacementRuleSet` synthesis (`keep_away`, signal-flow `adjacency`, cohesion/thermal/escape/switching-loop weights), and locale-independent JSON reporting. Item 335 keeps the type of each pair when a floorplan distance takes priority. After placement, `place_route_loop` records the four settings and the minimum gap between courtyard boxes in `PlacerSpacingReport`. |
+| `ai_npu` | Item 641. `include/kr/ai_npu.hpp` and `src/ai_npu.cpp` inventory Linux accelerator nodes and Windows ComputeAccelerator devices. The selector checks each approved provider separately. |
+| `ai_device_select` | Item 622. `include/kr/ai_device_select.hpp` and `src/ai_device_select.cpp` check local AI devices against the CPU before use. See the startup procedure below. |
 | `gpu_capability` | The workloads that a GPU can do, the result class of each (A to D), the variants, and the rule that selects one (`include/kr/gpu_capability.hpp`, `src/gpu_capability.cpp`; plan item 210). `include/kr/gpu_device.hpp` has the capability flags that cross the module boundary. This code needs no GPU SDK. The route report writes its `gpu` object in each build. |
 | `gpu_mis` | Item 83. `include/kr/gpu_mis.hpp` and `src/gpu_mis.cpp` define the conflict graph, fixed-point scores, and maximal independent set (MIS). With `--gpu-mis`, `src/router_negotiate.cpp` compares new and previous routes in wide batches. The optional HIP backend (`src/gpu_mis_hip.hpp`, `src/gpu_mis_hip.hip`) selects a discrete `gfx1201` adapter by capability. It checks the time after each dispatch. The CPU rejects incorrect scores and proposals that change its priority order. The exact clearance check still applies to the final routes. |
 | `gpu_bga_escape` | The CPU generates synthetic carriers, escape candidates (`CERT`) and layer assignments (`GAP-LA`) in `include/kr/gpu_bga_escape.hpp` and `src/gpu_bga_escape.cpp` (item 84). The optional `KR_GPU2_SCREEN` target uses `experiments/gpu_bga/screen.cpp`, `scores.hpp` and `scores.hip` on the RX 9070 XT. The CPU checks each fixed-point score before it applies live costs, resolves ties and checks copper. `connections.hpp` groups the balls by exit side and signal layer on the large synthetic carrier. It connects adjacent arrays and routes the outside tracks. `check.py` checks the paired boards and the connected carrier with KiCad 10.0.9. With `--gpu-escape-macros`, `src/router_escape.cpp` uses the certified exits and assigned layers as preferences for the first search pass. The macros cannot add copper. `include/kr/bga_cost.hpp` supplies saturated integer arithmetic for both processors. `KR_GPU_ESCAPE_MACROS` enables HIP. The router selects a discrete `gfx1201` device by compute units, memory and PCI address. It uses CPU scores if the device or a dispatch fails. Each dispatch has at most 65,536 rows. The host checks the two-second limit after synchronization. |
@@ -227,18 +253,20 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fdtd_checkpoint` | `include/kr/fdtd_checkpoint.hpp` and `src/fdtd_checkpoint.cpp` (item 545) inspect field samples in board coordinates and save and resume local CPU runs. |
 | `fdtd_port` | `include/kr/fdtd_port.hpp` and `src/fdtd_port.cpp` (item 540) measure reflection at a vertical gap. |
 | `fdtd_discontinuity_extract` | `include/kr/fdtd_discontinuity_extract.hpp` and `src/fdtd_discontinuity_extract.cpp` compare native board launches with a straight line. They use `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` for the port matrix, passivity checks and Touchstone output. |
-| `fdtd_accel` | `include/kr/fdtd_accel.hpp` and `src/fdtd_accel.cpp` (item 546) compare AVX2 and SSE2 planes, optional HIP kernels and the Vulkan shader in `experiments/native_gpu/fdtd_yee.comp` with the scalar solver. Spans share coefficients. Each solve starts with zero fields, absorber history and transform sums. See the [field kernel tests](../bench/sweeps/2026-12-28_item546-fdtd-kernels/README.md). |
+| `fdtd_accel` | `include/kr/fdtd_accel.hpp`, `src/fdtd_kernel.hpp` and `src/fdtd_accel.cpp` (item 546) compare AVX2, SSE2 and Arm64 NEON planes with the scalar solver. Optional GPU kernels use HIP, Vulkan (`experiments/native_gpu/fdtd_yee.comp`) or Metal (`src/fdtd_metal.mm` and `experiments/native_gpu/fdtd_yee.metal`). See the [CPU and AMD tests](../bench/sweeps/2026-12-28_item546-fdtd-kernels/README.md) and [M5 Max tests](../bench/sweeps/2026-12-29_item546-m5max-neon-metal/README.md). |
 | `fdtd_uncertainty` | `include/kr/fdtd_uncertainty.hpp` and `src/fdtd_uncertainty.cpp` (item 541) compare paired RF coupons and keep mesh spread separate from VNA error. |
 | `fdtd_multiport_tdr` | `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` (item 542) extract terminated port matrices, check coupling, export Touchstone and locate reflections. |
 | `fdtd_radiation` | `include/kr/fdtd_radiation.hpp` and `src/fdtd_radiation.cpp` (item 543) compare the far field with the power through a closed surface in air. |
 | `fdtd_matching` | `include/kr/fdtd_matching.hpp` and `src/fdtd_matching.cpp` (item 544) rank matching parts with paired solves and check the parallel RC reflection bound. |
 | `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
+| `zone_void_audit` | `include/kr/zone_void_audit.hpp` and `src/zone_void_audit.cpp` (item 601) measure missing and excess void area for each signal object on a verified reference layer. |
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp`, `include/kr/referee_codes.hpp` (the refusal codes) and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
 | `board_workflow_checks` | `include/kr/board_workflow_checks.hpp` and `src/board_workflow_checks.cpp` implement plan item 126 board workflow checks and thermal/DC via-plating additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
 | `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `gate_loop` | `include/kr/gate_loop.hpp` and `src/gate_loop.cpp` identify gate drives, including those with a series resistor. They build a guide from the return copper and check each loop on the refilled board. The audit uses the connected path between the source and the driver return. |
+| `rule_formula` | Item 599. `include/kr/rule_formula.hpp` and `src/rule_formula.cpp` evaluate a [local table of design limits](#design-limits-from-formulas-item-599). The caller supplies native floors separately. |
 | `rule_coverage` | `include/kr/rule_coverage.hpp` and `src/rule_coverage.cpp` check `.kicad_pro` net-class rules, `.kicad_dru` net, net-class, and differential-pair selectors (plan item 187), and footprint or pad local `(clearance ...)` overrides that a standard Specctra DSN cannot carry (`preflight.dsn-clearance-override`, plan item 235). The analyzer counts matched board nets, finds shadowed patterns and unused net classes, and reports exact sorted slash near-match candidates without modifying project rules. |
 | `kicad_rule_support` | `include/kr/kicad_rule_support.hpp` and `src/kicad_rule_support.cpp` hold the one table of KiCad 10 custom rule types and the stages that apply them: placement, routing and audit (plan item 351). `analyze_kicad_rules` gives the state of each rule of a `.kicad_dru` file for a job. The placement, routing and audit reports use it. `placement_rule_uses` (`src/placement_rules.cpp`) gives the result for the two gap types of item 332. A change that makes a stage apply a type must change the cell of that type and stage. The placement loop recompiles the rule engine after each placement. The KiCad cross-format path compiles from the same board and rule text that it loaded. The search radius includes both drill distances before the exact checks (item 374). |
 | `board_measure` | Item 427 (`include/kr/board_measure.hpp`, `src/board_measure.cpp`). Both views use the same board coordinates. The tool snaps to points, pad and track edges, outline segments, board faces and model triangles. It gives the signed offsets, point distance and minimum gap. It uses Item 247 for air clearance on a common face and for the surface path. It keeps the path in micrometres and shows distances and limits in mm, mil or um. A missing model or an unsupported surface cannot give a pass. |
@@ -259,6 +287,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `scene_2d` | `include/kr/scene_2d.hpp` and `src/scene_2d.cpp` define the [HR2D format](SCENE_2D.md), the writer and the desktop reader. The live page includes the browser reader from `src/scene_2d_js.cpp`. Both readers check the packet before display. Each view applies opacity once per layer. Only the native model supplies data for edits and clearance checks. |
 | `scene_worker` | Item 417 (`include/kr/scene_worker.hpp`, `src/scene_worker.cpp`). Builds 3D board geometry and executes offscreen draws on a dedicated worker thread with a separate graphics context. Uses a bounded superseding queue, explicit GPU completion fences, and tracked texture slot states (`Free`, `Rendering`, `ReadyForUi`, `InUseByUi`, `Retiring`). Discards stale frames and picks by board revision, emits unified 2D/3D inspector selection identities, and stops the worker before device release. |
 | `studio_render` | Item 442 (`include/kr/studio_render.hpp`, `src/studio_render.cpp`). Give the studio thread the geometry from a frame lease. Release the lease so the interactive view can use the texture again. A new request cancels the old job. The CPU path tracer uses the copper heights and shapes from the scene worker. It uses the part bounds for bodies and treats references that start with SH or RF as metal shields. All eight cameras use the same board coordinates as the 1 mm grid. Read immutable frames and the sample count with `progress()`. If the GPU stops, the CPU starts at zero samples. If OIDN is unavailable, the local filter preserves edges. Call `write_studio_still` off the interface thread to save the final image with the shared PNG writer (`src/gui_png.cpp`) and a JSON record. |
+| `project_resources` | Item 603. `include/kr/project_resources.hpp` and `src/project_resources.cpp` check the files and embedded data that a project needs after an offline transfer. See "Offline project transfer". |
 | `scene_asset_cache` | Item 453 (`include/kr/scene_asset_cache.hpp`, `src/scene_asset_cache.cpp`). A worker supplies the component or sheet instance ID, all relative file paths, the transform, the board datum and thickness, and the exporter version. The cache checks each path in the approved directory. It uses SHA-256 for each file and a separate value for a failed read. It keeps the geometry and object links together. Copper stays outside the cache. Workers share one export per key and revision. A new revision cancels pending work. A file change removes all dependent entries when the worker checks the file or calls `refresh()`. The cache removes complete entries in first-request order to keep the keys and data within the byte limit. The limit excludes temporary input files in memory, active jobs and copies that callers keep. |
 | `coedit_coordinator` | `include/kr/coedit_coordinator.hpp` and `src/coedit_coordinator.cpp` coordinate UUID and region leases, keep undo groups per actor and recover pending and confirmed batches from a checkout-local journal. |
 | `step_mesh_solder` | Item 517 (`include/kr/step_mesh_solder.hpp`, `src/step_mesh_solder.cpp`). Builds instanced display meshes with face-local normals and camera focus refinement. Keeps optional illustrative solder for matched two-pad SMD resistors and capacitors separate from source geometry. |
@@ -275,6 +304,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `SchematicGuidedPlace` | Item 467. `include/kr/schematic_guided_place.hpp` and `src/schematic_guided_place.cpp` use the cross-probe links to put each footprint in the queue once. The first selection sets its position in the queue. The preview shows the reference, courtyards, pads and connection lines. Each drop checks one document revision, the placement rules and pad contacts. A refusal keeps the active symbol. Undo restores the board and the queue. Cancel clears the queue and keeps the accepted changes. See `tests/test_schematic_guided_place.cpp`. |
 | `PadAlignSnap` | Item 468. `include/kr/pad_align_snap.hpp` and `src/pad_align_snap.cpp` use one preview for placement and moves. Give the raw cursor pose on each call. The smallest correction sets one axis. Pad IDs and then the axis resolve ties. The preview gives the two pad centers, the guide line, the net lines and the original pose for a move. It shows the nearest copper and courtyard edges separately. All distances are in micrometers. The courtyard limit includes the KiCad tolerance. Only a valid preview gives board text for the drop. Use that text only for the same board revision. See `tests/test_pad_align_snap.cpp`. |
 | `CopperFaultOverlay` | Item 470. `include/kr/copper_fault_overlay.hpp` and `src/copper_fault_overlay.cpp` keep the trace preview separate from each saved check. Use `trace_clearance` for a measured preview obstacle. Supply the exact copper pieces on the reported layer and the rule for that pair. Use one board coordinate system in micrometres. Call `changed` when the board revision changes. Pass each saved result and its board markers to `check`. Use `lists` to filter by layer or position. Use the row ID with `select` to get the view, labels and copper marks or a reason. The model does not change the board. See `tests/test_copper_fault_overlay.cpp`. |
+| `LocalClearance` | Item 597. `include/kr/local_clearance.hpp` and `src/local_clearance.cpp` check copper spacing on an immutable `GuiSnapshot`. Give one worker the revisions of one document in order, including undo and redo. Discard a report when its revision differs from the document revision. The worker removes all findings for a changed or removed track, arc or via. It searches the new copper bounds plus the largest rule distance, including pad and zone limits. A change to rules, layers, footprints, zone fills or other dependencies requires a full check. The report gives the cause, candidate pair count and all rows before filtering. Use `by_object` and `by_rule` to find each row in the complete list. Use `ClearanceMode::compare_with_full` to compare with `complete_clearance` and replace a differing report. A report with problems is incomplete. Keep the route verifier and KiCad DRC as final checks. See `tests/test_local_clearance.cpp`. |
 | `MultiTraceGesture` | Item 473. `include/kr/multi_trace_gesture.hpp` and `src/multi_trace_gesture.cpp` offset the selected nets along a common path, stagger vias on straight runs and check the complete preview with `verify_routes`. Commit the group to the working board or undo it in one step. See `tests/test_multi_trace_gesture.cpp`. |
 | `GuiCrossProbe` | Item 421. `include/kr/gui_schematic_view.hpp` and `src/gui_document.cpp` link each sheet instance and symbol to the PCB path and physical pads. The read-only schematic window opens the `.kicad_pcb` file with the same base name. For a component with several units, export the KiCad S-expression netlist to a `.net` file with this name. The model checks the unit IDs and the net of each pin. Without the file, only direct path matches are available. A missing or ambiguous link clears the highlight. Ctrl + click adds a net. Click a net name to select its next pad. Clear restores the sheet cameras and PCB layers. `tests/test_cross_probe.cpp` and `tests/test_cross_probe_view.cpp` check the links and the display. |
 | `gui_theme` | Headless desktop GUI theme token system, UI zoom helpers (`gui_clamp_zoom`, `gui_step_zoom`, `gui_zoom_percent`, `gui_parse_zoom`), and local user preference storage (`include/kr/gui_theme.hpp`, `src/gui_theme.cpp`). Supplies WCAG AA contrast-verified Dark and Light theme palettes, OS system theme detection, and atomic user-config JSON persistence outside the repository. Always compiled in `kr_core`. |
@@ -285,6 +315,35 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `gui_layer_grid` | Headless multi-layer copper preview grid model (`include/kr/gui_layer_grid.hpp`, `src/gui_layer_grid.cpp`, `tests/test_gui_layer_grid.cpp`). Extracts exact front-to-back copper stackup layers, pre-triangulates concave and keyhole-bridged `filled_polygon` pours with deterministic Z-order ear-clipping, classifies ground/power/voltage roles strictly from `.kicad_pcb` data, maps high-contrast per-layer copper colors, and drives synchronized multi-tile pan/zoom camera and grid layout math. Always compiled in `kr_core`. |
 | `hyperroute-gui` | Optional cross-platform C++20 desktop application (`-DKR_BUILD_GUI=ON`, off by default) built on vendored MIT Dear ImGui (`third_party/imgui/`): `src/gui_main.cpp` (Win32 + DirectX 11 with WARP fallback on Windows, GLFW + OpenGL3 on Linux and macOS, custom window icon wiring, `--screenshot-layers` capture, and dynamic DPI/UI zoom font atlas rebuilds), `src/gui_app.hpp` and `src/gui_app.cpp` (default Quick Start landing mode, All Options workspace cards, sidebar navigation, search, validation banner, and live execution dock with zoom-aware dynamic sizing), `src/gui_schematic_view.hpp` and `src/gui_schematic_view.cpp` (read-only schematic sheet and hierarchy tree viewer), `src/gui_quick_canvas.hpp` and `src/gui_quick_canvas.cpp` (Quick Start welcome card, `2D + 3D` / `2D Only` / `3D Only` / `X-Ray` / `Layers` switcher, and interactive in-window 2D and 3D board canvases), `src/gui_layer_grid_canvas.hpp` and `src/gui_layer_grid_canvas.cpp` (scrollable multi-layer copper preview grid with synchronized pan/zoom, solo layer focus, column layout toggle, and PNG export), `src/gui_icon.hpp`, `src/gui_icon.cpp`, `src/gui_icon.rc`, and `src/gui_icon.ico` (cross-platform RGBA and multi-resolution Windows application icon generated by `tools/gui_icon.py`), `src/gui_runner.hpp` and `src/gui_runner.cpp` (asynchronous child-process runner for `hyperroute`), `src/gui_dialogs.hpp` and `src/gui_dialogs.cpp` (native OS file and folder pickers), and `src/gui_png.hpp` and `src/gui_png.cpp` (dependency-free RGBA PNG screenshot capture). |
 
+**Passive RC reduction (item 638).** The default PEX model retains all branches.
+Set `PexOptions::extract_inductance` to false for an RC model. Keep the same
+setting for the reference and the candidate. Ports remain fixed. List internal
+probe and source nodes in `reduce_protected_nodes` by their PEX names.
+The extractor also retains both ends of each coupling capacitor and each
+magnetically coupled branch.
+
+- A short requires both `reduce_r_ohm` and `reduce_r_path_max_ohm` above zero.
+  Only resistors below the first threshold qualify. The second limits the sum
+  of shorted resistances in each merged node and across the network. A unit
+  current between two ports sends at most one ampere through each short.
+  Thus `dc_loss_bound_ohm` bounds the loss for any port pair. Multiply by
+  the load current to bound the voltage error. The manifest gives upper bounds
+  for connected port pairs before and after reduction. These use the sum of
+  branch resistances. A short cannot increase the effective resistance.
+- TICER visits internal nodes in order of degree, time constant and node ID.
+  Set `reduce_max_degree` from 1 to 4. The local time constant must be below
+  `reduce_tau_ps` and below `1 / (2 pi f_max)` in consistent units.
+  Each pair of neighbours gets conductance `g_a g_b / sum(g)`. Each neighbour
+  gets a share `g_a / sum(g)` of the shunt capacitance. A four-arm star adds
+  at most six resistors. Two series R-L branches retain their total inductance.
+  The extractor rejects a relative change in total capacitance above 1e-12.
+- DC agreement does not establish transient accuracy. Supply a fixed
+  `.tran` deck with `.probe` in `reduce_transient_deck` and set
+  `reduce_full_scale_v` for the test. Item 635 checks all accepted samples
+  from both models with the same deck. The peak and RMS limits are the larger
+  of 10 microvolts and 0.05 percent of full scale. A failed check rejects the
+  candidate. Without a deck, `transient_checked` is false.
+
 The optional `net_bounds` audit reads the final native copper for each specified net.
 The verification adapter for native boards reads the corner radius of each rounded pad.
 It uses one polygon with sides tangent to the corner arcs. This keeps all the copper
@@ -293,6 +352,240 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Assembly stock
+
+Call `allocate_assembly_stock` with an `AssemblyOrder`. Supply one batch for each
+board and variant. Give the board count and the assembly report for that batch.
+For each fitted reference, give the pin numbers and signal names in
+`by_reference`. List only the alternate parts that you approve for that reference.
+The base assembly has an empty variant name. The allocator ignores parts marked
+DNP. It includes fitted parts even if the export profile omits them.
+
+Supply local public offers with a stock date in the inclusive date range.
+A channel and offer ID identify one stock pool. Repeated IDs in the same channel
+make the input invalid. The manufacturer, order code and package must identify
+the fitted part or an approved alternate. The package and the full pin map must
+match the fitted part. The allocator does not use prices or contact a supplier.
+
+The search processes board, variant and reference names in that order. It tries
+the fitted part first, then alternates in part key order. It checks offers in
+channel and ID order. A shortest path can move earlier assignments to other
+approved offers to fit more units. Each candidate offer check and each edge
+inspection in the search uses one step of `search_limit`. If the limit stops
+the search, the result is `unknown` and has no assignments.
+
+`format_assembly_stock_json` gives the required quantity and shortage for each
+reference. Each assignment gives the number of fitted units and a zero-based
+index into `purchases`. Each purchase gives the stock date as [year, month, day].
+The allocator applies the minimum order and rounds up to full packs once for all
+units assigned to an offer. The purchase cannot exceed the stock. A shortage
+report retains the maximum number of units that the order can fit.
+
+## Ordered rigid-flex folds (item 612)
+
+Call `audit_rigid_flex_folds()` with the flat `MechAssembly` and the sidecar text.
+Set `schema_version` to 2. Keep the four arrays from version 1 and add this object.
+
+```json
+"fold_sequence": {
+  "root_region": 0,
+  "steps": [
+    {"bend": 0, "parent": 0, "child": 2, "radius_nm": 1000000, "neutral_z_nm": 0}
+  ],
+  "bodies": {"base": 0, "tail": 2, "U1": 2, "post": null}
+}
+```
+
+Count indices from zero. Select a rigid root in `stackup_zones`. Each other rigid
+region must have one parent. A planar flex tail can also be a child. Use each
+`bend_zones` index once. Steps run in array order.
+A step moves the child, all its descendants and their mounted solids. It also moves
+the axes of later steps on those regions.
+
+In flat board coordinates, `axis_nm` at `neutral_z_nm` is the tangent line at the
+start of the bend. Point the axis so that its cross product with board +Z points
+toward the child. Use the right-hand rule for `angle_deg` (nonzero, up to 180 degrees
+in either direction). The centre is one radius below the line for a positive angle
+and above it for a negative angle. The neutral surface uses an arc length equal to
+the radius times the absolute angle in radians. Supply a radius at least as large
+as `min_radius_nm` and allow this length of flexible material before the child.
+
+List every solid by its unique assembly name. Use a fold tree region index for a PCB
+section or a mounted solid. Use null for a fixed enclosure solid. Supply at least
+one PCB solid per region in the tree. Use `load_mech_step()` for local STEP solids.
+The check includes hidden solids. It excludes pairs fixed to the same region,
+contacts within the enclosure and the deforming bend material itself. It does
+not estimate fatigue life. Missing or unsupported geometry gives `Unknown`.
+
+The report records the flat pose and each end pose. A gap at or below the limit
+within the STEP closure tolerance counts as contact. For each interval, the check
+bounds travel from the midpoint by the largest vertex speed times the half angle.
+It subdivides uncertain intervals in travel order. The first failure gives the
+step, the signed angle interval and a witness in assembly millimetres at its last
+angle. If the subdivision budget runs out before the check can certify clearance
+or locate the first contact to the requested resolution, it reports `Unresolved`.
+
+## Production panel and assembly files (item 619)
+
+For a production panel, give `tools/panel_build.py` the limits file and the
+source boards in index order. Use the existing `--limits` and `--output` options.
+The row modes (`score` and `tabs`) keep their original inputs and output.
+The following example uses two 20 mm wide boards. The first is 20 mm high.
+The second is 27 mm high. All positions start at the upper left and Y increases
+down the board. Dimensions in the limits file are integer micrometres.
+
+```json
+{
+  "method": "production",
+  "rail_um": 8000, "fiducial_um": 1000, "tool_hole_um": 2000,
+  "copper_gap_um": 500, "part_gap_um": 2500, "score_width_um": 400,
+  "cutter_um": 2000, "tab_um": 4000, "drill_um": 500, "pitch_um": 800,
+  "layout": {
+    "width_um": 85000, "height_um": 40000, "slots_um": [28000],
+    "instances": [
+      {"source": 0, "revision": "A", "x_um": 8000, "y_um": 0, "rotation": 0,
+       "flip": false, "rows": 2, "columns": 2, "marks_um": [[3000, 3000]]},
+      {"source": 1, "revision": "B", "x_um": 50000, "y_um": 0, "rotation": 90,
+       "flip": true, "rows": 2}
+    ]
+  }
+}
+```
+
+Each instance gives the upper left corner of the transformed outline. A flip
+reflects local Y and exchanges the two faces before a counterclockwise quarter
+turn (0, 90, 180 or 270 degrees). Use a two-layer board with equal face treatments,
+a symmetric layer stack and no 3D models for a flip. All sources must use the same
+stack, layer list and setup. Supply standalone boards with rectangular outlines.
+The tool rejects shapes it cannot check. It uses the anchor, pad and fabrication
+or courtyard bounds for the part check. Supply the actual body outline.
+
+The grid repeats in row order. Each slot starts at the specified X position,
+uses the cutter width and has two perforated tabs per row. Other internal
+edges and rail joins use full V-scores. Fill the space between the two rails.
+A gap, overlap, cut through a board or insufficient clearance stops export.
+Give local fiducial centres relative to the original board outline in
+`marks_um`. The two rails carry the global marks and tooling holes.
+
+Put `kr_cpl_orientations.json` beside the limits file. Use the exact footprint
+identifier (including any library prefix), MPN and polarity pad number. This
+example is test data. Approve each entry against the package drawing before use.
+
+```json
+{
+  "schema_version": 1, "assembler": "Line 2", "bottom": "negate",
+  "entries": [
+    {"family": "QFN", "mpn": "QFN-1", "pin": "1", "ipc_zero_deg": 0, "offset_deg": 90},
+    {"family": "Diode", "mpn": "Diode-1", "pin": "1", "ipc_zero_deg": 0, "offset_deg": 90}
+  ]
+}
+```
+
+The CPL uses mm, Y up, with the panel origin at the upper left. Subtract the
+IPC-7351B zero angle from the board angle. For a bottom part with `negate`,
+negate X and subtract this angle from 180 degrees. With `normal`, keep X and
+the angle. Add the assembler offset and reduce the result modulo 360 degrees.
+Use 0, 90, 180 or 270 for either table angle. Component angles can be fractional.
+The C++ position audit accepts the same table in `orientations_json`. Select
+the matching profile, for example `mm,all,board,negate,all,include,exclude`.
+
+Check `.assembly.json` for the board hashes, revisions, instance transforms,
+table hash, rule and polarity pad position. Compare the top view in `.pins.svg`
+with the polarity marks. An absent rule or missing unique pad gives
+`orientation_unverified` and a blank rotation. Do not send those rows to a
+placement machine. The tool checks the combined `.cpl.csv` and the separate
+`.top.csv` and `.bottom.csv` against each source. It groups the `.bom.csv`
+by manufacturer, MPN, package, value and face. DNP and applicable export
+exclusions apply before output. KiCad 10.0.9 must report no violations or
+unconnected items on each source and on the panel.
+
+For an offline estimate, pass an `AssemblyCatalog` to `calculate_assembly_cost`.
+Give the snapshot date, channel, currency, part offers and all fees in
+millionths of the currency unit. Add the fixed cut-tape or reel loss once per
+distinct fitted part before the minimum order and pack rounding. The subtotal
+includes one feeder fee for an extended part, even if both sides use it.
+Add setup once per fitted side. Each selected quote must have the catalog date.
+A stale or unknown snapshot or incomplete calculation gives no total.
+
+## Local pre-route estimates
+
+Call `kr::routability::predict` on the current DSN board after rule floors. Supply the expansion
+budget, the local model bytes and their separately approved SHA-256 digest. Omit the last two
+arguments for the fixed estimate. The caller must check project consent and the approved
+runtime, rules and checker manifest before use. The library reads no files and starts no workers.
+No placement, routing or verification path calls it. A prediction cannot certify a route.
+
+Each copper layer has 64 tiles. The first tile is at the lower left of the outline box.
+Count pins per square millimetre. Spread each net's half-perimeter wire length times its
+width plus twice its clearance over the tiles in its bounding box and the copper layers.
+Use whole tiles for a straight net. Approximate obstacles with clipped boxes and cap the
+blocked fraction at one. Include existing via spans, wires and keepouts. A package with four
+or more pads supplies an escape estimate from nearest pad pitch. These are coarse features.
+Overlapping boxes can count the same area twice. The estimate cannot resolve a narrow slot.
+
+The CPU reference uses ordered binary64 operations. A tile has seven channels, a four-neighbour
+mean on its layer and a mean over nets that connect its pads. The board pools peaks.
+The two controls use peak pin density and peak fixed demand. The boosted trees fit residuals
+with 12 stumps. The raster network learns centre and surround weights. The graph network also
+learns weights for messages through the nets. Two further fits remove the net messages or
+the spatial neighbourhood. Each network uses six shared filters and 64 full passes in digest
+order, with fixed initial weights. Separate fits predict a board failure and tile conflicts.
+
+Use `compare` with disjoint training and evaluation families. Supply one permission per use,
+a digest of each input with its rules and settings, and the matching outcome from the authorized
+export. Freeze the feature digest before routing. The comparison and the SVG reject stale features.
+Supply only measured outcomes at the same expansion budget.
+Leave missing counts and incomplete conflict cells absent. A known failure has at least one
+open connection, residual overflow or new DRC error. All three counts must be known.
+Use complete negotiation passes for hotspot labels. A conflict that the endgame clears
+does not count as final overflow. Keep the demand map if the training tiles lack either class.
+The comparison returns weights for separate review. It cannot approve or install a model.
+
+The primary score is the mean of family Brier scores for failure, including the demand
+fallback on abstentions. Lower is better. Compare each candidate with the better of the two
+controls on the same boards. Require predictions in at least two independent families.
+Report every board with a higher loss by input digest. The other metrics use measured targets.
+Board calibration excludes abstentions and gives the Brier score, ten-bin expected calibration
+error, rank correlation with ties and abstention rate. Tile precision and recall use the displayed
+map at a threshold of 0.5. Report each family and each size group below or above 100 pads,
+with 100 in the larger group. Leave undefined metrics empty.
+
+A missing or invalid model, a different budget, fewer than two connected nets, a feature peak
+or net count outside the training bounds, or a risk within 0.05 of 0.5 leaves the clean
+probability unknown. Keep the demand map and risk in that case. `floorplan_svg` shows the
+selected layer, pads, map source and probability or unknown. The model format binds the
+feature schema by SHA-256. Never use a digest from the model itself as approval.
+
+### Synthetic checks for item 627
+
+Run `kr_tests "[ai-routability]"` to repeat the trials in `tests/test_ai_routability.cpp`.
+These are routing experiments on synthetic inputs. No private item 626 examples were available.
+Use one routing thread, a 100 micrometre grid, two negotiation passes and a limit of 500,000
+expansions. Check final connections, track overlaps and clearance. All boards have fewer
+than 100 pads and one routing layer. The table gives the primary Brier score on 29 December 2026.
+
+| Fit and held-out layouts | Pins | Demand | GBDT | CNN | GNN | No edges | No raster |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Mixed fit, five branch, elbow and crossing boards | .2400 | .0696 | .2640 | .1507 | .1150 | .1507 | .1094 |
+| Parallel pairs, four chain and fan boards | .3400 | .0457 | .0261 | .0654 | .0776 | .0654 | .0766 |
+| Added slanted pairs, same four boards | .3400 | .0457 | .0012 | .0820 | .1065 | .0820 | .1021 |
+| Same enlarged fit, four unseen tapped rail and staggered connector boards | .3400 | .0402 | .0012 | .0819 | .1059 | .0819 | .1021 |
+
+On the mixed set, the trees lost to demand on all five boards. The CNN and the fit without
+edges lost on both branch and both elbow boards. Both abstained on the crossing.
+The GNN and the fit without raster neighbours lost on the two blocked boards and abstained
+on the other three. Pins lost on the two blocked boards. No method found a true hotspot
+at the 0.5 threshold. The crossing had conflicts in negotiation but finished clean.
+
+The parallel fit abstained on both fan boards. One covered family was insufficient.
+All neural fits lost on both chain boards. After adding slanted pairs, the repeated test
+only checks coverage. On both sets with the enlarged fit, all neural fits lost on every board.
+Pins lost on both blocked layouts and the open-channel fan in the chain and fan set, and on
+the two blocked layouts in the last set. The trees had no losses on the channel sets.
+On the unseen layouts, the trees gave a calibration error of .0344, rank correlation of 1
+and zero abstentions. These cases test a full-height wall. They do not establish accuracy on
+other barriers or private boards. Keep the control pending an independent authorized comparison.
 
 ## Sparse circuit sweeps
 
@@ -318,6 +611,42 @@ One complex FP64 response per changed row requires 268,632,064 bytes.
 The extracted circuit changed 802 of 1,205 rows on the first step and zero rows on the next 1,999 steps.
 These counts give little reason to try a low-rank update on these two sweeps.
 The row count only bounds the rank. A single resistor change affected two rows in the reference circuit and merits a separate trial.
+
+### Sparse job comparison
+
+`detail::compare_sparse_job` in `src/sparse_sweep_diag.cpp` compares a complete
+linear circuit job with the portable sparse solver. It uses the same parse,
+grid, assembly, measurement and report code in `src/spice_sim.cpp` for each
+solver. Each trial starts with its own history. Both solvers check the
+original equations. A transient trial must also pass
+`transient_equivalence_check` on all samples, including any requested
+threshold windows. The caller always receives the portable result.
+
+The four policies are portable, fixed candidate, dimension only and structure
+with reuse. The last policy starts with 128 rows, a fill ratio of 2 and one
+additional right side. These are experimental settings. Set each threshold
+to zero to disable that check. Use the requested grid to count repeated
+right sides in a DC sweep or full steps after the first transient step.
+Exclude the initial operating point and a short final step. If a required
+fact is missing, record `unknown` and use the portable result.
+
+Check the dimension before symbolic analysis. For each new pattern, the
+symbolic estimate counts the diagonal once and both sides of the filled
+symmetric pattern. It visits columns in index order, defers columns with
+more than 32 entries and visits ground last. A walk up the elimination tree
+counts each earlier neighbor once per row. Stop at four million additional
+entries. Divide the estimate by the original nonzero count before numeric
+factorization. The estimate excludes numerical pivot changes. The trial also
+checks the local minimum factor and workspace sizes against the byte budget
+(256 MiB by default). Combined scaling and ordering cannot supply this
+checkpoint and is unavailable to a gated trial.
+
+The [offline experiment](../bench/sweeps/2026-12-29_item636-supernodal-gate/README.md)
+records input bytes, parts, assemblies, right sides, symbolic probes,
+analyses, factorizations, solves, checks and output samples. It stores
+estimated value bytes separately from actual portable fill. Native storage
+sizes and phase times go in a separate local record. Neither elapsed time
+nor an observed factor reuse count selects a backend.
 
 ## Private worker protocol
 
@@ -512,6 +841,45 @@ A violation or a confirmed circuit fault prevents power-up.
 Each operator record in `passed` must give the current `ledger_sha256`, the next consecutive `step` from 1 and `passed: true`.
 The tool cannot verify physical actions or control instruments.
 
+## Via grids, RF fences and planar copper (item 611)
+
+`include/kr/rf_copper.hpp` gives the board editor three optional operations.
+The default router calls none of them.
+Supply the saved board, project and custom rules in `ZoneRefillInput`.
+Use filled planes with a physical path to a pad of the specified net.
+The functions return a copy. A refusal leaves the input intact.
+
+`src/rf_copper.cpp` and `src/rf_copper.hpp` check the outline, holes, keepouts and copper.
+`stitch_grid` starts at the minimum X and Y of the polygon plus the inset and pad radius.
+Alternate rows of a staggered grid start half a pitch farther along X.
+`fence_tracks` uses the selected endpoint and the ordered UUIDs of the signal tracks and arcs.
+It measures pitch along each offset path, including the outer radius of a bend.
+The left side of a track in the positive X direction has smaller Y coordinates.
+The report gives each uncovered interval by side and distance from the start.
+Pitch alone gives no isolation rating.
+
+The KiCad 10.0.9 preview checks the refill and the saved copy.
+It rejects DRC violations and open connections. It keeps the original signal records.
+Each new via must contact two filled layers of the net within its drill span.
+The contact graph excludes the new vias from the proof of a path to a pad.
+
+`src/rf_primitive.cpp` builds an RF footprint with one custom surface pad per conductor.
+The hidden `kr_rf_primitive` property keeps the parameters on a KiCad save.
+Use `read_rf_primitive` to get the parameters. Call `preview_rf` with the same reference to replace the part.
+The input axis points into the part. The branch points along its positive normal in KiCad coordinates.
+For a junction or open stub, the branch length starts at the trunk centre.
+The miter uses the Douville and James diagonal cut.
+The Klopfenstein profile uses 64 intervals and the two specified end impedances from the strip widths.
+Quarter-wave lengths use the effective permittivity of the specified strip above the adjacent reference layer.
+The coupled pair uses the single-strip length as an estimate.
+For the Wilkinson divider, fit the specified isolation resistor across the output ports.
+The generator supplies copper and a resistor value. It makes no claim about electrical performance.
+
+The preview checks the pad polygons, branch contacts, port faces and return plane after reload.
+Copy each `RfPort::em` into `Em3dCutout::ports` for item 558.
+The two terminals use the same X and Y coordinates on separate copper layers.
+Set `KR_TEST_ZONE_REFILL=1` to run the live tests in `tests/test_rf_copper.cpp`.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
@@ -537,7 +905,9 @@ The outline and the cutouts keep the original ring order and arc points.
 The exporter does not replace a missing fill with the zone outline.
 
 Version 1 accepts circular, oval, rectangular and rounded rectangular pads.
-It rejects custom pads, chamfers, pad stacks with different shapes on different layers, and vias with backdrills or removed annular rings.
+It also accepts custom surface pads with a circular anchor and solid polygons with zero stroke width.
+The `polygons` array gives their vertices in board coordinates.
+It rejects other custom pads, chamfers, pad stacks with different shapes on different layers, and vias with backdrills or removed annular rings.
 It also rejects copper zones in footprints and arcs in fill polygons.
 The exporter ignores zones and graphics on non-copper layers.
 It rejects board and footprint graphics on copper layers with `em.graphic_unsupported`.
@@ -546,7 +916,9 @@ These checks apply to the entire board because the overlay needs the excluded co
 The stackup gives the copper layers and dielectric plies in order from top to bottom.
 Each ply includes its height, relative permittivity (`dk`) and loss tangent (`df`).
 The request supplies the barrel wall thickness for vias and plated holes.
-Each port identifies a signal pad and a return pad by reference, number, layer and net.
+Each port identifies a signal and a return by layer and net.
+Use a pad reference and number for a pad terminal.
+The C++ API also accepts an exact point (`at` in the JSON) on a surface pad or a filled plane.
 The exporter rejects incomplete stackups with `em.stackup_missing` and missing returns with `em.port_return_missing`.
 
 `board_sha256` covers all original board bytes.
@@ -685,6 +1057,52 @@ DC policy, RMS and maximum errors, minimum sampled passivity margin, port map an
 checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
 Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
 
+## Prepare a native SPICE sweep (item 639)
+
+Use `PreparedSpice` in `include/kr/spice_sim.hpp` for one fixed deck and one
+analysis. The request owns a snapshot of the schematic, ports and models.
+Make a new request if any of these inputs change. Call `run` in trial order.
+Specify positive SI values for resistors, capacitors and uncoupled inductors
+in the deck or schematic. Each trial starts with the original values. For a
+fresh comparison, write each changed value with `std::to_chars` in general
+format. This preserves the exact deck and experiment digests.
+
+The loader in `src/spice_sim.cpp` keeps card ranges, tokens and source offsets
+in flat arrays. It limits each deck and PEX input to 32 MiB and four million
+tokens. A circuit can have one million devices and 250,000 rows with ground.
+The stamp plan sorts matrix terms by column, row and insertion order. It
+sorts right-side terms by row and insertion order. Each worker adds all
+terms for its assigned destinations. A trial can use 1 to 64 workers.
+The sparse solver checks the column offsets and row indices after zero
+sums are removed. A change of right-side buffer keeps the same plan.
+
+`src/schematic_sweeps.cpp` prepares one circuit per tab. It selects plot
+rows from the full samples. Standard-value tuning also uses one native
+plan. Each trial has its own factors, history and diagnostics. IBIS changes
+the matrix during iteration, so it uses a fresh solve. The preparation
+record gives the reason, the number of preparations, plans and attempted
+solves, and the bytes for the main arena and stamp arrays. These counts
+exclude solver factors, nested strings, input attachments and reports.
+Pass a `TransientRecord` to `run` to check all samples before plot reduction.
+
+## Compare two transient runs (item 635)
+
+Use `simulate_transient_record` in `include/kr/spice_sim.hpp` to keep all samples
+before plot reduction. For imported records, supply the requested probe names,
+analysis interval and accepted row count from the experiment and solver.
+`transient_equivalence_check` rejects missing rows, probes and nonfinite data.
+It checks the circuit, models, port map, stimulus, initial state, start procedure
+and units. List each permitted change to the engine, version, solver or step.
+
+Set the RMS and peak limits in volts. The check visits each breakpoint of both
+traces and integrates the squared linear difference over the full interval.
+For each switching check, specify the probe, window, threshold, dwell time,
+time tolerance and maximum sample gap. Equality means high. Each new state must
+last at least the dwell time within the window. The check compares the ordered
+edges across probes and the states at both ends of each window. A sample pair
+that spans part of a window must meet its gap limit. Otherwise the verdict is
+`inconclusive`. Only `pass` confirms equivalence under the specified limits.
+
 ## Switching stress (item 564)
 
 `sweep_switching_stress` in `include/kr/switching_stress.hpp` and
@@ -797,38 +1215,55 @@ The live test needs both executables. Only that test can confirm the two line ex
 
 Run `python tools/em3d_openems.py cutout.json run --em-solver openems --tdr` with a new or
 empty output folder. Use `--prepare` to write the models and scripts without a solver.
-Use `--python` to select a local interpreter with NumPy, CSXCAD and openEMS.
-Only the child process loads the GPL-3.0 solver. The adapter does not download files.
-The router and the plugin do not start it.
+Put the openEMS 0.37 executable on `PATH`. Use `--python` to select an interpreter
+with NumPy, CSXCAD and the openEMS bindings. The Python child writes the XML input
+and reads the port probes. The adapter runs the GPL-3.0 executable in a separate
+process. It does not download files. The router and the plugin do not start a solve.
 
 The adapter keeps the cutout bytes, in nanometers with Y and depth increasing down.
 It clips tracks, pads and zone fills to the box. It uses eight chords per quadrant for
-round edges, perfect conductors, and dielectric conductivity at half the pulse bandwidth.
-It models circular holes and plated barrels. It refuses track arcs, slots, offset pads
-and holes or vias that cross the box. Each 50 ohm lumped port needs two solid,
-axis-aligned pads with centers on one Cartesian axis. All six air faces use Mur boundaries.
+round edges, perfect conductors, and dielectric conductivity at half the requested
+bandwidth. It models circular holes and plated barrels. It refuses track arcs, slots,
+offset pads and holes or vias that cross the box. Each 50 ohm lumped port needs two
+solid, axis-aligned pads with centers on one Cartesian axis.
 
-The coarse and fine folders each contain `model.json` and `solve.py`. The fine grid halves
-the maximum pitch. Grid lines follow material interfaces and copper edges. Adjacent
-cell widths differ by at most a factor of two, within rounding error. The time step
-is 95% of the vacuum Courant limit. Both grids must fit `--max-cells` and `--max-mib`
-before the first solve. The memory estimate uses 256 bytes per cell. It does not limit
-the resident memory of the process.
+The coarse and fine folders each contain `model.json` and `solve.py`. The fine grid
+halves the maximum pitch (800000 nm to 400000 nm by default). Grid lines follow
+material interfaces and copper edges. Extra lines resolve the field inside and
+outside each launch pad. The outer four cells on each face form a perfectly matched
+layer (PML) in the air gap. Adjacent cell widths differ by at most a factor of two,
+within rounding error. Both grids must fit `--max-cells` and `--max-mib` before
+the first solve. The estimate uses 256 bytes per field site, including boundary
+sites. It does not limit resident memory. The adapter checks the grid dimensions
+against the solver log. It records the solver time step as `dt_s`. The vacuum
+Courant estimate at 95 percent is for planning only.
 
-Each drive writes a solver log and a column of S. The adapter applies the item 559
-checks in Python. It needs at least two total energy readings after each pulse.
-It checks the first positive frequency for negative driving-point resistance.
-The refinement metric is the peak magnitude of input impedance at the first port
-with matched loads. The version 1 `kr.em3d.openems` report in `run.json` gives the
-limits and verdict. Missing bindings give `unavailable`. A failed check, missing energy
-data or a solver error gives `unresolved`. Use results only if the verdict is `pass`.
+Each drive uses a Gaussian pulse with a cutoff at 2.5 times the requested bandwidth.
+The shorter pulse ends before the reference measurement on the test lines.
+Each `drive-N` folder holds two XML files, logs and separate probe files.
+The solver saves the excitation in `et` and `ht`. The adapter uses
+`--exact-endcriteria` to check total field energy at fixed intervals.
+It runs the same drive to two stopping points. It asks for 40 percent of peak
+energy first and 0.06 times the end-energy limit second. Both measurements must
+follow the pulse. The ratio of the two measured energies must meet `--end-energy`,
+with 0.01 dB allowed for rounding in the conservative direction. Only the final
+run supplies the column of S. This avoids dependence on progress messages that
+the solver prints at intervals of four seconds.
+
+The adapter applies the item 559 checks in Python. It tests passivity and
+reciprocity at each frequency and checks the first positive frequency for negative
+driving-point resistance. The refinement metric is the peak magnitude of input
+impedance at the first port with matched loads. The version 1 `kr.em3d.openems`
+report in `run.json` gives the limits and verdict. A missing executable or missing
+bindings give `unavailable`. A failed check, missing energy data or a solver error
+gives `unresolved`. Use results only if the verdict is `pass`.
 
 Each mesh gives Touchstone 1.0 `ports.sNp` in Hz and real and imaginary pairs.
 Version 1 `rl.json` gives the real and imaginary parts of the Z matrix, equivalent
 L as Im(Z)/(2πf), and return loss in dB (null for zero reflection).
 With `--tdr`, version 1 `tdr.json` gives time in seconds and impedance in ohms per port.
 It integrates the inverse Fourier transform of the reflection coefficient and uses
-the real part of the first bin at DC. The result has the bandwidth of the pulse.
+the real part of the first bin at DC. The result has the requested bandwidth.
 `tests/python/test_em3d_openems.py` checks a line and a pad discontinuity with test
 bindings and runs the same fixtures with local bindings when available.
 
@@ -1039,6 +1474,20 @@ unless a dense trial gains access or a clean connection. Reject a gain if anothe
 access, a net loses a connection, a limit fails, a violation occurs, or via count or length
 increases.
 
+## Covered sites and trial moves (item 510)
+
+Use `--placer-fast-legalize` to enable this option. It is off by default.
+The CPU placer keeps the same rings, contact positions and scan rows. For each
+side and angle, it groups sites on a horizontal or vertical line. It searches
+out from the target and skips open intervals where a courtyard collision is
+certain. The exact checks decide the boundary points and all remaining sites.
+The placer compares the scores in the original order because ties use a tolerance.
+
+Each start uses a private board for trial poses and net costs. Grid queries include
+the trial parts at their proposed poses. Rejection clears the list of trial parts.
+Only accepted moves change the grid bins. The placer copies the final poses back
+to the input board.
+
 ## Part rules in the placer (item 302)
 
 The placer resolves each part reference or UUID before the first iteration.
@@ -1100,6 +1549,49 @@ switch node. IC-to-IC `PHASE` logic control inputs without power inductors, powe
 semiconductors, capacitors, load connectors, or switch pin functions classify as
 `control_or_enable` rather than `switching_node`.
 
+## Nozzle contact at the pickup point (item 596)
+
+Call `audit_nozzle_pickup()` with the board, the selected assembly, the position CSV
+and its seven-field profile from item 200, and a local JSON object. Use the full
+package name from the variant as the key. This synthetic example describes a
+connector with one flat area and a hole. Use integer micrometres for all dimensions.
+The absolute value of each dimension must be at most 100 000 000 micrometres.
+
+```json
+{
+  "Lib:Plug": {
+    "flat_um": {"rect": [1000, -600, 2000, 600]},
+    "excluded_um": [{"circle": [1850, 0, 100]}],
+    "radius_um": 300,
+    "tolerance_um": 100,
+    "machine_offset_um": [1500, 0]
+  }
+}
+```
+
+Use `rect` for [left, top, right, bottom] or `circle` for [X, Y, radius].
+Measure from the footprint anchor on the unflipped package with Y down.
+Include all holes, voids, raised features and uneven surfaces in `excluded_um`.
+Use an empty array if the surface has no exclusions. Set the offset to [0, 0]
+if the machine applies no correction. Use a positive nozzle radius and a
+nonnegative radial placement tolerance.
+
+The offset uses the position file axes, even for inch exports. The check adds
+the offset once. It converts the CSV displacement and offset to board axes
+with the declared bottom X convention. It then reverses the footprint rotation
+and the local Y flip on the back. A position mismatch in X or Y can therefore
+give a valid contact. A missing row, duplicate, wrong side, wrong package,
+rotation outside the export precision or incomplete profile gives `unassessed`.
+The check skips DNP parts and parts outside the export selection.
+
+Read `format_nozzle_pickup_json()` for the source row, local pickup point and
+limiting boundary. Row 0 means there is no source row. Exclusions start at 1.
+The signed margin is the least clearance to the flat area boundary and each
+exclusion, less the nozzle radius and tolerance. Zero permits contact.
+In the example, pickup at [1500, 0] gives 350 - 100 - 300 - 100 = -150 micrometres.
+The pad center is the mean of the local pad positions. It has no effect on the result.
+The check leaves the board and the position and vertical access reports unchanged.
+
 ## Assembly placement audit (item 124)
 
 `audit_assembly_placement()` in `src/assembly_placement_audit.cpp` checks three
@@ -1147,6 +1639,46 @@ membership fixed. It accepts a legal exchange only if the total count decreases.
 Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::to_json()`
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
+
+## Local placement proposals
+
+The default placer and router do not call `propose_ai_placement`. The caller supplies
+the initial board, rules, floorplan, project grant and local model. The grant must
+name the board revision and the SHA-256 digest of the model for this family.
+Use `placement_model_sha256` when the designer approves a model. Do not take
+the approved digest from the model at trial time. A missing grant, a different
+family, a changed model or an abstention leaves the CPU default in effect.
+
+- `Positions` tests positions from an approved example. A selector must name one
+  movable part. The coordinates are in micrometres with Y up. Reject an illegal
+  example before legalization.
+- `Cost` tests two starts. Move each part towards the other pins of its nets.
+  For the second start, move half the distance and select a less busy adjacent
+  region if two or more nets need the same region. The local linear model prices
+  weighted wire length in millimetres and pairs of nets per shared region on a
+  16 by 16 grid. The caller supplies the fitted coefficients and error bound.
+- `Both` also scores the example with the model.
+
+The CPU legalizes the starts. It checks the poses against the original parts and
+the hard rules, writes a copy, reads it back and checks the native courtyards,
+floorplan and group offsets. The trials use the distinct legal copies only.
+The interface declines boards with existing tracks, arcs or vias.
+
+Item 552 runs with the same pitch, pass count and expansion limit for each copy.
+Each trial uses one thread. Independent trials can run together. Rank completed
+trials first, then compare failed connections, contested cells, cost, wire length
+and candidate ID. Overlapping cost intervals at the first rank cause abstention.
+Route the first choice and both legal controls with the same full budget.
+Check continuous clearance and pad connectivity separately. A proposal must
+connect all pads and improve on each control in clean connections or, at equal
+completion, in full route expansions. The report lists the short and full costs
+separately. A lower full count does not imply less total work.
+
+The host must supply the item 625 certification check for the exact input,
+scratch copy, rules and route. This includes the project permissions, refill,
+reload, DRC comparison and applicable physical checks. Absent or failed checks
+give no proposal. The caller can discard the complete proposal. The interface
+never writes to the project or changes a live search.
 
 ## Ordered repeated-channel placement macros
 
@@ -1258,6 +1790,46 @@ same rule (plan item 326). A cutout with fewer than three points has no effect.
 `tools/kicad_noswig.py` is the Python reader. `KiCadZone::area()` and `KiCadZone::contains()` use the
 outline minus the cutouts. `KiCadZone::outline_um` has the outline only: do not use it as the area.
 The two DSN exporters write a cutout as a `(window ...)`.
+
+## Copper void limits
+
+Call `audit_zone_voids(preview, specification)` with a `ZoneRefillPreview` and local JSON text.
+The audit reads only the verified board and the project and rule files for that revision.
+An edit cancels the verification. Each requested object then gives `unknown` until a refill passes
+and the caller accepts it. The audit does not change the pour.
+
+```json
+{
+  "schema_version": 1,
+  "regions": [{
+    "layer": "In1.Cu",
+    "zone_uuid": "00000000-0000-4000-8000-000000000001",
+    "default": {"name": "signal", "min_um": 200},
+    "objects": [
+      {"uuid": "00000000-0000-4000-8000-000000000002"},
+      {"uuid": "00000000-0000-4000-8000-000000000003",
+       "exception": {"name": "clock", "min_um": 300, "max_um": 500}}
+    ]
+  }]
+}
+```
+
+Use one entry per layer and zone. List each signal object once in that entry.
+The audit projects a straight track or a routed arc onto the reference layer.
+It measures the circular sweep and both end caps. If clearance depends on a rule area,
+an arc gives `unknown`. A via must span the layer and have a uniform land.
+A pad must have copper on it. The signal and zone must have different nets.
+An absent or ambiguous object, unsupported geometry or unresolved native rule gives `unknown`.
+Each result identifies the default and any exception. The exception replaces the complete default.
+Measure distances in micrometres from the signal edge. The larger of the zone clearance and the
+native rule engine clearance sets the minimum for both rules. A maximum below that minimum fails.
+
+The audit splits the zone at vertices and edge crossings. It excludes zone cutouts and counts
+overlapping fill polygons once. Copper inside the required envelope gives the missing void area.
+Only an explicit `max_um` enables the excess check. It measures the part of each connected void
+under the object that extends outside the maximum envelope. A shared void is checked against
+each selected object separately. Do not sum these areas across objects.
+Results use square micrometres rounded to the nearest square nanometre.
 
 ## Native board readback checks
 
@@ -1564,6 +2136,28 @@ to 0.055 times the vacuum speed divided by the cell length (13.49 to
 16.49 GHz). The limit is 1% in amplitude for both 12 and 20 absorber cells.
 This test does not establish the reflection level for a board.
 
+## Field kernel comparison (item 546)
+
+Use `run_fdtd` or `run_fdtd_port` for these experiments. The default is the
+scalar solver. Set `FdtdOptions::backend` to `FdtdBackend::planes` for CPU
+vectors. Arm64 NEON updates two independent sites per pair. The scalar
+loop handles a last unpaired site, a wall or a span with absorber history.
+
+On a Mac with an Apple GPU, build with `-DKR_FDTD_METAL=ON` and select
+`FdtdBackend::metal`. Metal has no native double type. The shader uses
+64-bit integers for binary64 arithmetic. It rounds each operation to the
+nearest value and breaks ties toward the even significand. Each group of
+64 lanes updates one span. Both magnetic passes finish before the electric
+passes start. The host applies the port circuit. The GPU keeps the absorber
+history and the compensated voltage and current sums between steps.
+
+Each solve clears the field, history and sum storage before it loads the
+initial values. One shared buffer also holds the spans and coefficients.
+Count the buffer once in each of the host and device budgets. The peaks
+overlap. Transfer counts measure logical reads and writes on shared pages.
+An unavailable kernel, device mismatch or memory refusal gives an empty
+result and a reason in `FdtdProfile::refusals`. No route uses these kernels.
+
 ## Reflection at one port (item 540)
 
 Use `solve_fdtd_port` on a mesh that passed the contact checks. Specify two
@@ -1768,6 +2362,29 @@ files (`head.docType == "3"`) with zero network access.
   `.ses` export (`ses.inspection_only` / `ses.unsupported_constraint`) while permitting inspection
   until the common Item 164 contract confirms routing eligibility.
 
+## EasyEDA Pro reader (item 618)
+
+`read_easyeda_pro_input` reads bytes in memory. The public [V2 specification](https://github.com/easyeda/easyeda-file-format-v2)
+and [V3 specification](https://github.com/easyeda/easyeda-file-format) define the two record layouts.
+The tests use synthetic projects. No project reference opens a file or a network connection.
+
+- A V2 `.epro` ZIP holds positional arrays in PCB and footprint documents with format version 1.6.
+  A V3 `.epro2` ZIP contains document logs. A standalone log can also be read from an
+  `.eprj2` or `.eprj3` file. The native SQLite database requires a log export.
+  The reader requires one live PCB and rejects later timestamped headers because the
+  coordinate scale and conflict rules differ.
+- The ZIP reader checks paths, sizes and checksums before it returns bytes. Limits are 16 MiB
+  per archive, 256 members, 8 MiB per member and 32 MiB after decompression. The project
+  allows 100,000 rows of up to 256 KiB each. The caller can set a lower input budget.
+- For each V3 document, record type and ID, the highest ticket wins. On a tie, the smaller
+  client ID wins. Apply record and document deletions after revision selection.
+- Coordinates use 254 micrometres per unit. The display unit does not change this scale.
+  The reader places local footprint pads, mirrors back parts, maps pad nets, keeps slotted
+  holes and converts arc tracks to chords. A pour boundary is separate from its fill.
+- `EasyEdaProBoard::audit` identifies exact, approximated, preserved but uneditable and
+  unsupported records. All current imports permit inspection only. Rule data is retained
+  without assuming its scope, defaults or precedence. A missing rule never enables routing.
+
 ## Local Gerber view (item 411)
 
 `src/gerber_view.cpp` reads a plot folder or a release package. It checks the file sizes and SHA-256 values in the release manifest.
@@ -1780,6 +2397,31 @@ The page draws dark and clear shapes in sequence on a separate canvas for each l
 The view transform and its inverse use plot coordinates in micrometers.
 Only numeric geometry enters the script. The page shows input names and audit labels as text.
 The browser makes no network requests.
+
+## Solder process audit (item 608)
+
+`include/kr/dfa_solder_audit.hpp` and `src/dfa_solder_audit.cpp` provide
+`kr::dfa::audit_solder`. Give it the artwork for one face in micrometres and a local
+process profile. Supply the actual land, mask opening and body polygons in board
+coordinates. List all fitted two-terminal passives to check, their connected copper
+and via centres, and each separate paste window. Use the final openings after plot
+operations. Each process value needs a source and a calendar date. Omit unknown
+values. An incomplete check gives a reason and retains any known warnings.
+
+- The web check subtracts the registration tolerance at each opening edge. It gives
+  the limiting pair and each failing pair. Exposure and encroachment use one
+  relative shift between the mask and copper. The distance tests include cutouts.
+- Each straight-wall window uses its own area, perimeter, minimum caliper width
+  and local thickness. A step at the window makes its ratios unknown. Only the
+  paste coverage check adds the areas of disjoint windows on a land.
+- The check for 0201, 0402 and 0603 parts extends the track entry check in item 266.
+  It measures the union of contact intervals on each land perimeter. It compares
+  plane contact, thermal spokes, vias in the land and the permitted perimeter difference.
+- On the wave side, each body casts a shadow downstream. Its length equals the body
+  height divided by the tangent of the specified elevation angle.
+
+`solder_json` and `solder_html` report the inputs, measurements and assembly risks.
+The audit runs offline and does not run during routing.
 
 ## Mask and paste openings (item 446)
 
@@ -1799,6 +2441,44 @@ The planar arrangement in `src/gerber_reader.cpp` resolves the dark and clear op
 For a negative mask file, the dark image gives the openings.
 The check subtracts each complete image from the other. It does not convert the images to copper or use connectivity labels.
 The [user guide](USER_GUIDE.md#check-mask-and-paste-openings) gives the precision and the limits.
+
+## Inner rings and controlled-depth drills
+
+Run these commands on a saved board with filled zones. Use a new name for each output.
+
+```text
+kr_backdrill --suppress-unused-pads BOARD OUTPUT [--keep-layer LAYER] [--anchor UUID]
+kr_backdrill --plan BOARD DIRECTORY MAX_STUB OVERSIZE REGISTRATION DEPTH_TOL POINT_HEIGHT
+kr_backdrill --verify BOARD DIRECTORY MAX_STUB OVERSIZE REGISTRATION DEPTH_TOL POINT_HEIGHT
+```
+
+Repeat the retention options for each required layer and each via, pad or footprint anchor.
+The command sets the native conditional ring controls on through vias and plated pins.
+It keeps both end rings, checks tracks and arcs, and records filled plane contacts in
+`zone_layer_connections`. It keeps the full stack on locked items, test and mechanical
+anchors, and where a required ring has no contact. A refill can clear a zone override
+that has no contact. The command checks the pad connectivity partitions in both directions.
+Run KiCad DRC with a zone refill on the result. The live test checks the rings before
+and after KiCad saves the refill.
+
+Supply all five process dimensions in whole micrometres. Oversize is the increase in
+drill diameter. Registration is the maximum lateral error. Point height is the axial
+distance from the full tool diameter to its tip. Depth starts at the outer copper surface
+of the entry face. For each through via, the minimum tip depth is the distance to the
+first contact centre minus the maximum stub, plus point height and depth tolerance.
+The tip at maximum depth must stop strictly before the near surface of the first foil
+with a contact or copper in the swept circle. That circle includes registration error.
+The command refuses missing stack data, unknown copper, custom pad stacks and empty
+depth intervals. It does not plan a second cut on a barrel with an existing backdrill.
+
+The review table `schedule.csv` lists one row per hit. Each Excellon file contains one
+face, one diameter and one common depth interval. Coordinates use the board origin,
+positive Y up, with no mirror on the bottom. The face and selected point depth are
+review comments. The operator must set them on the machine. To check a return, use
+the same board and process and a directory with only the returned drill files and
+the optional original table. The verifier regenerates the schedule. It accepts the
+emitted absolute metric format, either line ending and any hit order. A different
+face, depth, tool, mode, coordinate or hit count stops the check.
 
 ## Gerber and drill reader (item 167)
 
@@ -1837,6 +2517,41 @@ files without KiCad.
   islands first, then loads Item 107's IPC-D-356 netlist to report opens, shorts, unmatched
   test points, missing plated drills, X2/X3 label mismatches and an optional second-opinion
   verdict from `klayout` or `pcb-rnd`.
+- **[Offline release jobsets](RELEASE_JOBSET.md) (item 605).** `tools/release_jobset.py` checks the pinned project files,
+  runs the declared jobs in dependency order and publishes a verified ZIP and its SHA-256 manifest in one directory rename.
+  The verifier reads the release without running project commands.
+- **Intelligent manufacturing packages (item 606).** Run
+  `python tools/verify_mfg_package.py export BOARD OUTPUT`. Use a new path. Use
+  `.xml` for IPC-2581 Revision C, `.zip` for an ODB++ archive, or a directory
+  name for an ODB++ job. Replace `export` with `verify` to check a saved package.
+  The tool runs offline. It does not change routing or issue a release certificate.
+  `tools/mfg_board.py` uses the native S-expression reader. It keeps integer nm
+  coordinates, changes the sign of Y and calculates arc centres with integer
+  arithmetic. Use one closed outline, an explicit copper, dielectric and mask
+  stack, circular or rectangular pads, round drills, orthogonal part rotations
+  and filled polygon zones. Use the fitted board for the selected variant.
+  The DNP flag sets the fitted quantity to zero. The board property
+  `Impedance_USB_P_USB_N` with value `90 ohm` specifies the target for that pair.
+  The tool does not infer a variant, a fill, a stack or a rule from a project file.
+  It rejects unsupported features such as slots, custom pads and cutouts.
+  `tools/mfg_ipc.py` writes the layer and material specifications, pad stacks,
+  profile, BOM, parts, logical nets and physical features. The history uses a
+  fixed epoch. The package outline is the land envelope. `tools/mfg_odb.py`
+  links EDA subnets to layer features and component pins. The ODB++ job requires
+  `user/stackup.json` for the laminate properties, finish and electrical intent.
+  A reader that ignores this extension cannot verify the stack.
+  `tools/verify_mfg_package.py` reads the records back, compares the net and
+  feature counts and geometry with the board and checks plated wall contact
+  with the integer predicate from item 506. This is a transfer check. It does
+  not certify the design against a schematic. The closed profile also compares
+  XML elements and attributes or ODB++ files with the canonical output.
+  It refuses unknown records and XML declarations that can define entities.
+  The size limit is 16 MB, including the expanded data in a ZIP file.
+  Use `cross-check` for the common data in KiCad 10.0.9 exports (millimetres,
+  precision 6, revision C or a ZIP file). This checks the layer order, copper,
+  pads, drill spans, part positions, population and pin nets. It cannot
+  approve release. External files can use different outlines, metadata and
+  laminate records. Run `tests/python/test_mfg_package.py` for both live exports.
 - **Release package (item 270).** `tools/release_manifest.py` reads the board file and the exported
   files without `pcbnew`. It has no table of what a format can carry. It looks for each special
   feature of the board (drill class, via protection, backdrill, stackup value, assembly variant) in
@@ -1876,6 +2591,60 @@ files without KiCad.
 
   `check_save` returns the report and the project bytes only on success. On refusal, it returns the report and `None`.
 
+- **Project libraries (item 602).** `tools/library_identity.py` validates the UUID graph in
+  `kr_library.json` and walks both revisions to report the affected devices and instances.
+  `tools/library_snapshot.py` extends the private save reader. It checks graphic pins, gates,
+  order codes, cached symbols and physical pads. It follows model includes and records SHA-256
+  digests in a project-local revision. A new revision becomes active with one atomic change
+  to `CURRENT` after verification and explicit approval. The previous revision stays available.
+  `tools/pin_table.cpp` calls `import_pin_table` in `src/schematic_writer.cpp` to validate CSV
+  rows against the footprint and datasheet count before the writer emits a symbol.
+
+- **Linked design blocks (item 604).** `tools/block_manifest.py` derives schema 1 of
+  `kr_block.json` from an item 602 snapshot. It maps UUIDs with UUIDv5 in the namespace
+  of the master and full sheet path. It applies exact quarter turns to relative coordinates.
+  `tools/design_block.py` gives each instance its own sheet, local net prefix, scoped
+  rules and reference map. The three inputs to the preview are the accepted records
+  in `kr_links.json`, the current project and the proposed revision. It checks the
+  accepted records against the saved master before selecting objects by UUID.
+  The board editor replaces only those spans. The input project stays intact.
+  `tools/block_check.cpp` calls `check_design_block` in `include/kr/design_block.hpp`
+  and `src/design_block.cpp`. It joins the schematic writer and native board model by
+  path and pin. It checks pad placement, net membership and the same `copper_connected`
+  function as the router tests in `include/kr/copper_connected.hpp`.
+  KiCad checks the exported netlist, parity, opens and DRC after refill. A second
+  comparison checks the nets of foreign tracks and vias and the filled polygons
+  outside the block. One directory rename publishes the verified project and
+  its inverse. `tests/test_design_block.cpp` and `tests/python/test_design_block.py`
+  cover the native checks, repeated channels and the hierarchical demo.
+
+## Offline project transfer (item 603)
+
+Give `audit_project_resources` a local project directory, the board name and the inputs of
+each selected output. Set `root_sheet` if the root sheet and board have different names.
+The audit follows child sheets, project library tables, symbol aliases, footprints, models,
+worksheet settings, fonts and simulation files. It includes the project settings and rule
+deck when present. A path starts in its document's directory. The project variable
+`${KIPRJMOD}` starts at the project root. A named font needs a binding for that document
+in `fonts`. The audit does not search installed libraries, fonts or environment variables.
+
+Each row identifies the owner, resource kind, original reference, source, SHA-256 digest
+and permission to redistribute. The source of an embedded asset includes the document,
+the member name and the object if it stores its own data. The digest covers the bytes
+after Base64 decoding, before decompression. A footprint can refer to data stored in its
+board. Its checksum declaration must agree with the board. No other document can supply
+a missing member. The audit reads literal simulation include paths without running a model.
+It refuses external paths, links, ambiguous names and cycles. It reads at most 4096 files,
+128 MiB per file and 256 MiB in total.
+
+Approve each source and its digest in `redistribution`, including embedded assets.
+`transfer_project_resources` writes only the checked bytes to a new directory under a
+trusted local parent. It writes nothing if a resource or permission is missing. Check
+`may_redistribute()` on the result. To check an existing copy, give
+`verify_project_transfer` the original request and audit. It reads the copy independently
+and reports missing, external, unresolved and changed references separately. A new
+reference also fails the comparison. Neither check needs the original files.
+
 ## Imported component models (item 455)
 
 `tools/model_check.py` reads a local OBJ mesh and one footprint with the parser in `tools/kicad_noswig.py`.
@@ -1910,6 +2679,14 @@ Only the selected body face supplies height data. The tool writes local reports 
   Each design revision has a local index. It gives each wire a storage key and a digest of both terminal names and their checked data.
   A change to the digest gives the wire a new key. A tab with an old key cannot restore a mark.
   Each check box writes only its own mark. Other tabs read the changes on a storage event.
+
+- **Harness cut list (item 617).** `src/harness_cut_list_main.cpp` reads the cable report and the
+  [dimensioned bundle](USER_GUIDE.md#calculate-a-harness-cut-list) offline.
+  `include/kr/harness_cut_list.hpp` and `src/harness_cut_list.cpp` check the wire IDs, pins and local nets
+  against a passing report from item 457. Each wire has its own path through the bundle.
+  The calculation adds each branch length once per conductor and splits the cuts at splices.
+  It checks integer sums before it writes the JSON and CSV lists. Both formats give the allowance sources,
+  stock by type and part counts. Wire names and part numbers determine the row order within each group.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 
@@ -1970,7 +2747,61 @@ hole gets a `path hole` record for the exact rule (plan item 384).
   10 µm safety margin (`--clearance-margin-um`) is added to every clearance rule to cover this
   and coordinate rounding. Without it, one track on the `video` demo landed 0.8 µm short.
 
+## Offline portfolio trials (item 630)
+
+`select_ai_portfolio` makes a local trial plan. It has no CLI switch and runs no routes.
+Supply only approved local records from the same build, rules and checkers.
+Freeze the board category, family ID, static features, available arms and expansion limit before routing.
+The category describes a group such as RF. Use one family ID for all revisions of one design.
+The selector excludes the target family. It groups all `fb_t2q_*` boards together.
+
+Slot zero keeps the full default attempt. A separate budget pays for extra attempts.
+Each extra slot reserves its full expansion limit. Count all workers in the cost of an arm.
+The selector never estimates a cost from earlier runs. It refuses records above the limit.
+The fixed control uses the same slots, available arms and item 135 table row.
+
+Log the inclusion probability in parts per million, the item 135 report and the independent
+DRC result for each action. Leave the report empty only for an untried arm.
+Use complete pairs when available. For partial records, every available arm needs positive
+support. The probabilities must sum to the number of extra attempts.
+Exclude incomplete verification, new violations and lost pad connections from training.
+
+The offline contextual bandit estimates the fraction of open connections that each arm closes.
+It uses the same category, static table row, action set and limit as the target.
+Weight each observed gain by the inverse inclusion probability. Average within each family first.
+For independent families, the Hoeffding intervals cover all five means together with at least
+95% confidence. Keep the fixed order if a selected interval overlaps an omitted interval,
+if support is missing or if the project has not enabled the selector.
+
+`evaluate_ai_portfolio` removes all test families from training before it replays complete trials.
+It passes each order to `evaluate_variant_candidates`. Item 135 retains the final choice and
+all rejection rules. The proposal log gives probability one to selected arms and zero to the rest.
+It omits all unselected results. A smaller gap to the best clean attempt counts as an improvement
+only if no board loses connections against the fixed order.
+Synthetic tests check this rule. They give no evidence of a gain on fresh boards.
+
 ## Router
+
+**Offline routing trials** (item 629). `run_route_proposals` runs the control with the original options and full budget.
+The caller must enable trials and supply the revision digest and independent checks.
+The fixed rule puts nets with more pads first and sets the via multiplier to four.
+An optional imitation model must match a separate approved digest and the same revision.
+Bind that revision to the project, board, rules, options and declared groups.
+The caller supplies each bus and pair in order. Keep each group together at its highest priority.
+Reject overlapping groups and competing order controls. Break equal priorities by board net index.
+
+For each source, try order alone, prices alone and both. Each run starts from the same board.
+The pass limit counts expansions. The fine search multiplies the via cost at the destination layer by a factor from 1 to 4.
+This preserves the lower bounds, span factors and exclusions. The standalone item 549 experiment stays separate.
+The model cannot change a search in progress.
+
+Check clearance and physical pad groups on the CPU. The item 625 checker must confirm the grants,
+locks, intended change and applicable checks for the same revision and session.
+Use KiCad 10.0.9 on a scratch copy. Refill, reload and compare violation identities and locations with the input.
+A missing result excludes the trial. Reject any lost join or increase in vias.
+Prefer more verified joins, then fewer vias. The earlier run wins a tie.
+With training permission on both results, copy the winning actions into a new model for that revision.
+The caller must approve its digest separately before replay.
 
 **Bus lane orders** (items 131 and 293). With `--bus-lane-orders`, each alternative has one expansion limit across all active buses.
 A bus needs at least two nets with two or more pads on the board.
@@ -2109,6 +2940,16 @@ The reference route cannot write a session or change the live view.
   `class_occupancy_lookups` and `class_occupancy_misses` count them; the tables are in the
   report's `large_pages` arrays as `class_slot`, `class_edge`, `class_disk` and `class_occ`,
   and a board with the default class alone sizes none of them.
+- Item 208 adds two optional CPU measurements in `src/router_bounds.cpp`. The routing
+  thread builds frozen class tables before dispatch and replaces them after a stamp,
+  including before a clipped net retries alone. Workers keep the normal correction for
+  their own stamped copper. The independent distance experiment runs reverse Dijkstra
+  on the static cell graph to the marked goals of each negotiation search. It tests
+  legality at the forward destination, even when a terminal or a neck-down makes the
+  edge asymmetric. It omits path-dependent and congestion costs. Each worker checks
+  the distance at every node on the returned path against the cost of the suffix.
+  See the [CPU screen](../bench/sweeps/2026-12-29_item208-wave-distance-bounds/README.md)
+  for the memory and expansion counts.
 - Two more of those nets' exact checks are not asked at all (plan item 10, at Lee's request):
   - *A zone per class.* The cells where the exact check replaces the disk are marked for the
     widest class on the board (`kStaticNearWide`): one high-voltage class of 1.5 mm puts
@@ -2229,24 +3070,31 @@ epoch loop (`K = 32` pops/shard within `min_f + 1.5`, canonical `0..7` shard inb
 admissible `global_min_key > best_goal_key` stopping bound, and thread-count-independent
 `1t == 4t == 8t == 32t` determinism).
 
-With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
-expansion does not decide the path. It stays off: even with exact integer backward distances (plan
-item 372, [record](../bench/sweeps/2026-12-25_item372-search-contract-bound/README.md)), it still
-expands 1.21 times the forward cells of `main` on the 29 boards at 4 threads (down from 2.07 times),
-and some boards lose connections ([item 207 record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)). Costs are integers, 128
-units for one straight step. Each cell has one label: its cost, its direction and the cell before
-it. The label is the best offer from the cells before it, each with its final label. A rule decides
-between equal offers: the smaller cell index (`index`), or first the step without a bend
-(`straight`). Of the target cells with the least cost, the search takes the smallest cell index. A
-bend price depends on the direction in the label of the cell before. Thus this is the least cost for
-one label in each cell, not for each pair of cell and direction.
+The optional search contract (plan item 207, `src/search_contract.hpp`) selects one path for
+each search. The [board results](../bench/sweeps/2026-12-28_item207-search-contract-work/README.md)
+compare the work of `--search-contract straight` with the default search. The default stays
+`off` pending the StudyPC timing run and Lee's decision.
 
-The search expands cells in the order of (bound, cost), with a consistent lower bound. Then each
-label is final when its cell is expanded, and the order of equal cells has no effect. The search
-throws an error if a final label would change. For the same reason it does not use the coarse
-`4 x 4` distances, which are not consistent. After 32,768 cells, it runs `FineBackwardHeuristic::build_units`
-(`src/heuristic.hpp`) in exact 32-bit integer units (`kNoCost` as unreachable) with no 4,096-cell stop,
-using saturating addition (`add_cost`) and exact octile bounds (`box_octile_units`, `unsettled_bound_units`).
+A straight step has a base cost of 128 integer units. Each cell keeps one label with the
+cost, the direction and the previous cell. The search selects the cheapest offer from a
+previous cell with a final label. For equal costs, `index` takes the previous cell with the
+smaller index. The `straight` rule first prefers a step without a bend, then uses the same
+index rule. For equal target costs, both rules take the smallest target index. The cost of a
+bend depends on the previous direction. The minimum applies to the model with one label per
+cell. This model discards other directions of arrival at that cell.
+
+The search expands cells in order of bound, then cost. Each step has a positive cost and the
+bound is consistent. Thus each label is final when the search expands its cell. The search
+reports an error if a later offer would change a final label. Both the fine search and the
+coarse corridor search discard an offer when the cost plus its lower bound reaches `kNoCost`.
+This value means unreachable. If two adjacent cells could keep that value, each could name
+the other as its parent.
+
+When backward guidance is available, the contract can reuse a compatible distance table.
+Otherwise, after 8,192 forward expansions it can build a coarse bound with four triangles per
+grid square (`CoarseTriangleHeuristic`, at most 4,096 coarse expansions). After 32,768 forward
+expansions it can build the fine bound (`FineBackwardHeuristic::build_units`). Both stages use
+integer units and the search cost limit. See `src/heuristic.hpp` and `src/router_search.cpp`.
 
 A budget cannot count expanded cells, because that count depends on the order. A search that finds
 a path of `L` cells has a charge of `L + L * L / 4` cells, and not more than the cells in its window.
@@ -2464,6 +3312,59 @@ The first pass starts with an empty set. A change of layer clears the old positi
 new one. A complete empty pass clears the previous conflicts. A missing or truncated pass
 prevents comparison on both sides of the gap. The next complete snapshot is still available.
 The tool marks an unknown comparison as `missing_data` and gives no change counts.
+
+**Route decisions** (item 626). Add `--profile-nets` and `--report` to a conflict replay.
+Use `--record-wave` for the fine searches of one wide dispatch. The command below uses the first one.
+Get permission for capture before you run this command. Use a local folder that contains the input `board.dsn`.
+
+```sh
+hyperroute --input board.dsn --output board.ses --report report.json --profile-nets \
+  --conflict-replay conflicts.json --record-wave wave.hrwave
+```
+
+The routing thread saves the net order before the pass and the actions before each dispatch.
+The report adds `route_trace` only for this combination of conflict capture and net profiles.
+It contains the grid, the cost settings, the expansion limits and the slot for each scheduled net.
+The pass and dispatch numbers start at one. The net, order and slot indices start at zero.
+Item 209 counts only wide dispatches across the run. The report gives that index and the dispatch
+number within the pass. It copies the fine search windows and results from the selected wave.
+The exporter does not need the binary wave file. It never reads or writes copper from a replay.
+
+Run `python3 tools/ai_route_trace.py --ledger grants.json --output dataset run-a run-b`
+from the source tree. Give one or more run folders. Use a new output directory.
+The exporter needs a current, trusted local snapshot from the independent checker.
+The item 626 input contract for that snapshot is `kr.route-ledger.v1`. It has three fields.
+
+- `schema` gives the contract name. `grants` and `certificates` are arrays.
+- Each grant has `project_sha256`, `family_sha256`, `capture`, `training` and `revoked`.
+  Use one current grant per project. Both permissions must be true for this project and family.
+- Each certificate has the same two identity hashes, `revoked`, `inputs`, `verified`, `connectivity`,
+  `drc_after_refill` and `kicad`. The last field must be `"10.0.9"`. The three checks must be true.
+  They certify the exact CPU check, a separate pad connectivity check and no new DRC violations
+  after refill and reload. Both revocation flags must be false.
+  The `inputs` object gives the SHA-256 of each original file in lower-case hexadecimal.
+  Use the keys `board`, `session`, `report` and `conflicts` for the four files in the command above
+  other than the binary wave. The exporter checks these bindings and the report's verifier list.
+  It cannot issue a certificate or refresh an old grant. Recheck permission before training.
+
+The manifest identifies the board, session, rules, options, grid, graph and each JSONL table.
+The ledger keeps the raw report digest because timings and paths vary. The dataset excludes those fields.
+The family digest as an integer modulo ten selects test for zero, validation for one and training otherwise.
+Two projects in the same family stay together. A board cannot occur in two families.
+The run key covers the board, rules, options and grid. Each decision adds the pass, dispatch and net.
+The exporter rejects duplicate keys. Use only the following inputs for each task.
+
+- `placement.jsonl` refers to the original input board by digest. Do not use the routing tables for placement inputs.
+- `features.jsonl` contains the frozen actions. Group by run and pass for the order and by dispatch for the available nets.
+  A gate on whole-net rip-up has its own flag. A zero expansion limit disables that limit.
+- `labels.jsonl` gives net work and solo retries. A missing net window or search list is null.
+  An empty search list means no recorded fine searches for that net in the selected wave.
+  A failed search, an omitted record and an untried slot have separate states. Never divide a wave total among cells.
+- `graph.jsonl` holds a sorted list of observed net-to-cell edges per pass. Each edge gives layer, X, Y,
+  net, via flag and competitor count. The labels refer to zero-based edge indices in that pass.
+  An incomplete pass keeps its observations and has a null conflict count. A complete empty pass has zero.
+- `runs.jsonl` gives the final connection counts, length in mm, vias, checks, expansions and dispatch count.
+  These labels apply to the whole session. They do not measure the effect of a single action.
 
 **A recorded wave** (plan item 209, `src/router_wave.cpp`, `src/wave_replay.cpp`). All searches of
 a wide-batch wave read the same frozen maps, so each search can run again alone. `route_pass`
@@ -2805,12 +3706,14 @@ select AVX2 (`src/exact_copper_simd_avx2.cpp`) or AVX-512 (`src/exact_copper_sim
 The AVX-512 kernels use eight or sixteen lanes.
 
 On Arm64, `-DKR_EXACT_SIMD_NEON=ON` selects the experimental kernels in
-`src/exact_copper_simd_neon.cpp` (item 297). The option is off by default until the Mac measurements
-are available. NEON checks four vertices, segments, wide tracks or vias at a time. It keeps the
-scalar callback order. Queries outside the 32-bit limits use the scalar reference.
+`src/exact_copper_simd_neon.cpp` (item 297). The option is off by default. The
+[M4 Pro profile](../bench/sweeps/2026-12-29_item297-neon-clearance/README.md)
+showed that the four scans used 2.78% of active samples. NEON checks four vertices, segments,
+wide tracks or vias at a time. It keeps the scalar callback order. Queries outside the 32-bit
+limits use the scalar reference.
 
-The SIMD level still reads `scalar` on Arm64. An explicit scalar override selects the reference
-without NEON.
+On Arm64 the active level reads `neon` when enabled. An explicit scalar override selects the
+reference. The scalar scan rejects distant coordinates before squaring their differences.
 
 Each query scans only occupied buckets within its clearance radius. Integer bounds on the squared
 distance give the same result for unit steps on all backends. The router uses exact floating-point
@@ -3523,6 +4426,48 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
   explicit human reasons and decisions to exact change and rule-file hashes; board approval alone leaves
   every rule change unapproved.
 
+## Design limits from formulas (item 599)
+
+Pass the text of a local table to `evaluate_rule_formulas`. Use one row for each
+input or limit. Give its full name, output unit, an equals sign and an expression.
+
+```text
+path.REF.delay ps = 120 ps
+class.bus.delay ps = path.REF.delay + 10 ps
+region.edge.delay ps = class.bus.delay + 10 ps
+```
+
+The example gives 120, 130 and 140 ps in dependency order. Names start with
+`class.`, `region.` or `path.`. Use ASCII letters, digits and underscores in each
+part of the name. Separate parts with a dot. Names and units are case sensitive.
+Each reference must name one row in this table. There is no implicit scope or
+fallback. To use a board or path measurement, add it as an input row.
+
+Use decimal numbers, an optional decimal exponent, parentheses, unary signs,
+`+`, `-`, `*`, `/`, `min(a,b)`, `max(a,b)` and `clamp(value,low,high)`. A number
+without a unit is a ratio. Use `ratio` for a dimensionless output. The other
+units are `nm um mm cm mil in`, `fs ps ns us ms s`, `Hz kHz MHz GHz`, `mV V`,
+`mA A`, `mOhm Ohm kOhm MOhm`, `mW W` and `oz`. Copper weight has no implicit
+conversion to thickness. Products and quotients combine dimensions. For
+example, `5 V / 10 mA` gives `500 Ohm`. A sum needs two like dimensions.
+
+Pass the native minimum for each protected name as a separate map of literals.
+For example, a floor of `135 ps` on `class.bus.delay` raises the effective class
+limit to 135 ps and the region limit to 145 ps. The table cannot edit the map.
+The trace gives each source expression, calculated value, applicable minimum
+and effective value in the output unit. References use the effective value.
+The evaluator visits names in lexical order and resolves dependencies first,
+from left to right. Evaluate the complete table again after an edit. No values
+persist between calls. The evaluator does not read or change routing state.
+
+Check `ok()` before use. An error discards the entire trace. This includes a
+duplicate name, missing reference or floor target, cycle, unit mismatch, zero
+divisor or overflow. The evaluator uses exact fractions in um, ns, mV, mA and
+oz. The magnitude of each product, numerator and denominator must fit within
+10^18. `text()` gives an exact decimal or a reduced fraction. The table limit
+is 1 MiB. Each line and floor has a limit of 4096 bytes. The expression stack
+has 64 levels, including nested references. See `tests/test_rule_formula.cpp`.
+
 ## Repository path check (item 161)
 
 In a Git checkout, CTest and CI run `tools/check_local_paths.py`. It reads the text files that
@@ -3580,6 +4525,62 @@ The time measurement can select a different variant in a different run. The resu
 because each permitted variant first gave the same bits as the CPU in the class test.
 The class test uses samples, so it cannot prove each input. `HR_GPU_VERIFY=1` compares each price that the router uses.
 
+### Local AI device selection (item 622)
+
+Use one `kr::ai::DeviceSelector` per project and workload. Call `ai_device_select()` at startup,
+before the router starts its budgets. Supply the approved CPU and the local runtime callbacks.
+The host must check the project grant, the manifest and the public calibration input first.
+Give each device and provider pair a stable ID. Use separate IDs for Metal and Core ML.
+A GPU capability flag alone gives no permission to run a model.
+
+The selector reads each approved profile. It checks the CPU output first. Each runtime must
+complete all operations before it returns and identify the device for each operation.
+The selector checks the shapes, finite values, score limits and named tensor limits on every call.
+IDs, masks, verified claims, refusals and the order of actions must match the CPU exactly.
+The CPU ranks the IDs by score. It uses the stable ID to break ties. This keeps the CPU order
+when score intervals overlap. Use `Reply::ranked_ids` for the final order.
+
+The first call loads the model and warms each device. The selector excludes that call from
+the latency samples. It reverses the order on alternate rounds and runs at least three rounds.
+The report gives the cold load, latency range and median, input units per second at the median,
+median transfer time and peak memory. The fastest median within the memory limit wins.
+If the CPU range overlaps that range, use the CPU. Break other ties by stable ID.
+
+The in-memory cache holds one choice. A change to the workload, artifacts, device list,
+driver, runtime or available memory starts a new comparison. A live reply still needs a CPU
+check. Discard a failed reply and use the verified CPU result. If the CPU fails, show evidence
+only. No calibration step calls the router or consumes an expansion.
+
+### Local neural accelerators (item 641)
+
+Run `hyperroute --ai-npus` to print the local inventory. Linux reads the PCI attributes in
+`/sys/class/accel` and checks read and write access under `/dev/accel`. It uses the driver
+module source version when the driver exposes no version number. Windows enumerates present
+ComputeAccelerator instances through SetupAPI and checks whether the device started.
+The command loads no provider and grants no model permission. A ready driver can therefore
+appear alongside `runtime_unavailable`. Other platforms return an empty list.
+
+For each approved local provider, return an `ai_device_profile` binding the current
+`NpuDevice`, provider and version to the runtime and its digest. The host must disable
+network access, synchronize execution and enforce cancellation at `Workload::npu_timeout_ns`.
+The selector also rejects reported network access and late returns. A driver or firmware
+change, a different provider or a different public input invalidates the in-memory verdict.
+If the driver has no version identifier, repeat qualification on every request.
+
+Set the class and format from the verified manifest. For ONNX embeddings, routability,
+placement, repair and portfolio scores, prefer the fastest qualified NPU whose entire
+measurement range beats the CPU. Otherwise compare discrete and shared-memory GPUs by
+the same median and CPU overlap rule as item 622. Unclassified workloads and GGUF models
+always skip NPUs. A local ONNX language model can enter the ordinary comparison only with
+explicit opt-in, declared provider support and a known footprint within both memory limits.
+
+Besides the CPU bounds above, an NPU must preserve the CPU ranking and reach cosine
+similarity 0.999 for scores and each named tensor. A zero vector matches only another zero
+vector. Every measured output must equal the warm-up output. The trial JSON records the
+provider, qualification and rejection for that model and class. A failed private reply
+invalidates the verdict and triggers CPU replay. `tests/test_ai_npu.cpp` exercises both
+platform inventories, provider bindings, fallback and cache invalidation.
+
 ## Small cases for defect reports (item 281)
 
 `tools/reduce_case.py` reduces a failing board to a small DSN that a user can share.
@@ -3610,6 +4611,18 @@ Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers u
 ## Local design query CLI (item 409)
 
 `tools/design_query_mcp.py` provides six deterministic, read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) through the CLI. It opens no network sockets. It reuses `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, and `tools/review_record.py` as read-only dependencies without modifying board or project files. Live schematic netlists run `kicad-cli sch export netlist` against a private temporary copy of the schematic sheets, project file, and local symbol tables so KiCad cannot write `.kicad_prl` or lock files into the user's project folder. Every response echoes exact SHA-256 digests for all active input files, escapes untrusted board text, enforces strict project-folder path boundaries, and marks truncated or unavailable responses explicitly. `tests/python/test_design_query_mcp.py` checks synthetic single-sheet and hierarchical projects, stale zone fill detection, multi-polygon outlines, pagination cursors, zero socket use, and live KiCad 10.0.9 runs on `pic_programmer` and `StickHub`.
+
+## Offline model packs
+
+`tools/ai_model_pack.py` builds separate Tier 2 ONNX and Tier 3 LoRA archives.
+The caller reviews the public input directory and supplies independently trusted pack and
+base digests. A checksum alone cannot authenticate a publisher or certify public data.
+Use a separate private store per user, model and tier with one writer. Staging leaves
+the active generation unchanged. An offline worker supplied by the operator reads JSON
+inputs on stdin, loads the files in its working directory and returns JSON outputs.
+Activation and rollback replay those vectors before replacing the active pointer.
+A private delta stays outside the archive, keyed by both the base and the shared digest.
+The host checks consent, compatibility and update approval before using either layer.
 
 ## Private circuit examples (item 586)
 
@@ -3660,6 +4673,110 @@ Invalid evidence scores 0. The example digest sorts equal scores. A tie for firs
 selection, stale evidence or missing limits gives `unknown`. A `match` identifies a prior example.
 It does not establish electrical safety. See `tests/python/test_circuit_memory.py` for the divider fixture.
 
+## Find approved examples by similarity (item 624)
+
+`tools/ai_hybrid_retrieval.py` extends `CircuitMemory`. Give the source project both read and write
+consent. After approval, add the example to the local search with its item 586 key. Use stable project
+and family identifiers across machines and revisions. The host supplies these identifiers.
+
+```python
+from ai_hybrid_retrieval import HybridRetrieval
+
+writer = HybridRetrieval(library, project_a, allow_read=["lab"], allow_write=["lab"])
+writer.index("lab", key, project_id="input-stage", family="controller", kind="verified_fix")
+reader = HybridRetrieval(library, project_b, allow_read=["lab"])
+selection = ("facts.json", "design.sch", ["R99", "R10"])
+report = reader.search(*selection, text="protect ADC input")
+if report["status"] == "match" and reader.replay(report, *selection, text="protect ADC input"):
+    print(report["candidates"][0]["source_id"])
+```
+
+The default kind is `subcircuit`. For `datasheet` and `application_note`, supply a project-relative
+`document` and a one-based `page`. The approved evidence must equal a full line on that page.
+The item 481 reader accepts a local PDF or UTF-8 text with form feeds between pages.
+For `review`, give the item 412 review JSON file and use `page` for the one-based note number.
+The note must have disposition `approved` and a current component, pad or net in the selection.
+The citation retains the document digest, quotation and review anchor. Include the applicable
+DRC, SPICE, SI, thermal and EMC results in the facts file's `checks`. The caller supplies these
+results. Retrieval runs no solver and grants no permission to edit.
+
+The SQLite table links each example to its family, project ID and citation. Revocation, deletion
+and supersession remove the link in the same transaction. A query scans the permitted approvals
+and checks source, revision and document digests before scoring. For a sealed evaluation, supply
+`sealed_family` on each search and replay. This excludes that family, the current project and copies
+of its revision. Vectors and file reads are shared only within one query.
+
+Scores use integer thousandths. The graph score is 1000 for the same canonical graph. Otherwise
+it is half the Dice similarity of net neighbourhoods with part, pin and net roles, pin numbers,
+polarity and external connections. Text uses the Jaccard similarity of ASCII words. The 64 integer
+coordinates sum fixed signs from the SHA-256 digests of the variant, part values, units, fit and
+supply limits. The vector score is the positive part of cosine similarity. The hybrid score gives
+90% to the weighted scores (graph 5, vector 3, text 2) and 10% to the mean reciprocal rank.
+Equal scores share a rank. The final tie break hashes the record and metadata with the stable
+project ID in place of the local path.
+
+Search checks the first `k` results (default five) against the exact graph. It drops different
+structures and weighted scores below 650. An empty result gives `no_match`. Unavailable evidence,
+a tie for first place or electrical differences in the first result give `unknown`. Each candidate
+has the source record, object map, differences, scores and ranks. `verified` means the stored
+facts agree with the selection. Replay recomputes the report on the CPU with current grants.
+
+The synthetic test in `tests/python/test_ai_hybrid_retrieval.py` uses eight renamed divider queries
+and 56 examples. Hybrid search returned a verified match in the first five results for all eight
+queries. Graph and vector search each did so for five queries. Text search found none. Restart
+gave the same counts. After one revocation the counts were seven, five, four and zero respectively. These counts apply
+only to the fixture.
+
+Use `python3 tests/python/test_ai_hybrid_retrieval.py --check-fixture` for the untimed 1,000-example
+check. On the exclusive PC, use `--benchmark` instead. It discards one warm-up, then measures
+20 first queries in fresh interpreters and 100 repeat queries. It leaves OS file caches intact.
+Each sample includes query embedding and evidence checks. The JSON gives all samples, the nearest-rank
+95th percentile and the result against the 10 ms warm target.
+
+## Local answers about a selection (item 623)
+
+`CircuitAdvisorBridge::answer` uses the item 441 inspector. The assistant is
+off by default. See `include/kr/circuit_advisor_bridge.hpp`,
+`include/kr/ai_answer_verifier.hpp` and `src/ai_answer_verifier.cpp`.
+The host supplies a new turn ID for each local question. On each read, return
+the current selection, item 409 manifest, PCB and rule digests, read grant
+digest and up to 64 approved rows. Return no turn if permission ends. Include
+changes to the approved sources in the turn. The decoder sees only the turn
+ID and typed rows. Keep board notes, service profiles and file paths out of it.
+
+Mask each candidate token with the supplied predicate before sampling. The
+bridge checks the token again. A reply is compact JSON in field order, for
+example `{"turn":"…","items":[{"requires":0},{"claim":1},{"check":2}]}` or
+`{"turn":"…","refuse":true}`. Replace the ellipsis with the 64 lower-case hex
+digits of the current ID. The indices refer to this turn only. The independent
+parser in `src/ai_answer_decode.hpp` accepts up to 16 distinct rows and
+1,024 bytes. There is no free text, schema extension or edit operation.
+
+Run the supplied `tools/design_query_mcp.py verify_claims --strict` arguments
+with local Python without a shell. Return at most 64 KiB of output from exit
+0 or 2. Check the selection and each reference, value, pad, pin and full net
+name against the same manifest and PCB. Use the SHA-256 of the project file
+as the rule digest when present. The manifest also covers custom rules.
+For a net class width or clearance, supply up to 1 MiB of current
+`.kicad_pro` bytes. Check their SHA-256 against both sources. Use the project class priority order.
+A missing dimension gives an unknown result. For a loss estimate,
+`compute_resistive_loss` uses class width and the stated current, copper
+thickness and temperatures.
+Compare the result in microwatts per metre, rounded to the nearest integer.
+
+`tools/ai_answer_evidence.py` reads current host records. Item 481 checks both
+the page and the circuit condition. Item 434 checks a proposed pin class
+against the local catalogue and permitted pin rows. Both bind the document
+and the UTF-8 text of the cited page by SHA-256. Item 472 resolves the open
+groups of one exact net. These checks cannot approve an edit or start a route.
+
+Call `AnswerReview::display` with a fresh host reader each time. It separates
+verified facts and prerequisites from proposed checks. A failure withholds
+the whole answer and gives a reason. Call `reject` to discard it. The editor
+retains all approval controls. No router or service calls this interface by
+default. See `tests/test_ai_answer_verifier.cpp` and
+`tests/python/test_ai_answer_evidence.py`.
+
 ## Offline advice for a circuit selection (item 587)
 
 The optional item 441 adapter (`include/kr/circuit_advisor_bridge.hpp`,
@@ -3707,11 +4824,19 @@ up to 4,096 rows of three zero-based word indices and a positive occurrence coun
 The CPU decoder uses the two previous words as context. It selects the most frequent next word.
 The lower index wins a tie. A period ends the sentence.
 
-See `tests/python/test_local_circuit_llm.py` for a small model that the test trains locally.
+The trigram model is a regression fixture. See `tests/python/test_local_circuit_llm.py`.
 The repository supplies no weights. Set `KR_ADVISOR_GOLDEN` to the absolute path of the
 `kr_tests` executable to check golden sessions before, during and after a helper interruption.
 
-Each comparison uses the same approved files twice. Each run starts a fresh isolated Python process
+For item 621, pass `GgufModel(runtime, model)` to `explain_selection`.
+Use an `ApprovedFile` for the complete llama.cpp directory and one for the GGUF file.
+The GGUF digest includes the tokenizer. The directory digest uses
+`local_circuit_runtime.package_digest` and includes the executable and its libraries.
+Obtain both digests from a trusted source outside the project.
+The CPU model receives only the two classification words for each arm.
+The same proposal and evidence checks apply to both models.
+
+The `CpuModel` trigram comparison uses the same approved files twice. Each run starts a fresh isolated Python process
 with private pipes, no service, download, telemetry or tool interface, and a five-second timeout.
 The limits are 128 KiB per file, 16 KiB per selection, 384 KiB per input packet and 16 words or
 8 KiB per reply. Linux also limits the address space to 128 MiB. Only the selection type and the
@@ -3738,12 +4863,77 @@ For a correction, also supply `correction=note`. Both operations require a contr
 Inspect the preview before a separate `b.save(preview)`. The helper cannot edit a design.
 An edit requires separate approval and the usual editor checks.
 
+## One offline worker per project (item 620)
+
+The host can start `hyperroute-ai` for the item 587 control. The inspector and the
+CPU router start without it. The worker cannot edit the board, execute a command,
+request a URL or select a file. It receives only the model, tokenizer, fixed task
+IDs and digests. No selection text, file path, service key or editor handle goes to it.
+
+Use `kr::ai::Client` in `include/kr/ai_worker_client.hpp` and `src/ai_worker_client.cpp`.
+The Python client in `tools/ai_worker.py` uses the same supervisor through
+`src/ai_worker_python.cpp` (the `kr_ai_python` module). Supply the module from a trusted
+installation. Supply all SHA-256 approvals from outside the project. Use absolute
+local paths. The model and tokenizer each have a limit of 128 KiB. The executable
+has a limit of 64 MiB. The host checks the paths, rejects links into the project
+and verifies the bytes before use. The worker has no model cache on disk.
+
+Give the host a stable project ID and the current revision, each as 64 lowercase
+hex digits. Consent defaults to false. Call `open` once after consent. The host
+reserves one worker per project across owner processes. It holds a nonblocking
+advisory lock on the project directory on POSIX and a named mutex for the project
+ID on Windows. The worker inherits neither. Call `predict` off the editor thread. Each
+call must supply the active project and one grant. A second call cannot queue.
+Call `close` to cancel, withdraw consent or retire a revision. Opening another
+project also stops and reaps the previous child before it checks the new approvals.
+A timeout, a broken pipe or an invalid reply discards the session. Reopen explicitly.
+No failure starts a service or retries a task.
+
+For Python, give `ResidentModel` four `ai_worker.Artifact` values with the approved
+paths and SHA-256 digests. Use a fresh `Project` on each change of revision.
+
+```python
+from ai_worker import Project
+from local_circuit_llm import ResidentModel, explain_selection
+
+scope = Project(reader.project, project_id, revision_digest, consent=True)
+with ResidentModel(binding, scope, executable, model, tokenizer) as control:
+    view = explain_selection(reader, "facts.json", "design.sch", refs, model=control)
+```
+
+The host still queries the evidence between the two calls and checks the final
+selection. A failed comparison returns `unknown` with the local evidence.
+
+**Wire format.** `include/kr/ai_worker_protocol.hpp` and `src/ai_worker_protocol.cpp`
+use the item 295 four-byte little-endian length and 1 MiB transport limit.
+Each payload starts with `HRA1`, one byte for request or reply (`Q` or `R`), one
+grant byte, an eight-byte little-endian sequence, the project ID and the revision.
+Sequence 1 grants one load (`L`). The body is a four-byte little-endian model
+length, the model JSON and the tokenizer JSON. The reply is `ready`.
+Each subsequent sequence increases by one. The grants are selection (`S`),
+selection with example (`E`), divider (`D`) and divider with example (`X`).
+They have no request body. Replies repeat the identity and grant and contain
+only the permitted control sentence or `unknown`. The decoder runs at most 16 steps.
+
+**Process limits.** `src/ai_worker_main.cpp` reads two inherited pipe ends until
+EOF. The client enforces a five-second maximum per exchange, including pipe writes.
+The memory limit is 256 MiB. Linux uses a sealed executable, a parent death signal
+and a system call filter. macOS uses a private executable copy, a sandbox and pipe
+EOF. Windows attaches a one-process Job Object at creation, terminates it on owner
+exit and uses an AppContainer with no network capabilities. A host that cannot set
+up the required isolation must leave the control unavailable.
+
+`tests/test_ai_worker.cpp` and `tests/ai_worker_fixture.cpp` check partial replies,
+timeouts, stale results and restart. `tests/python/test_ai_worker.py` checks the
+selection comparison, project changes, raw frames and the Linux process tree.
+
 ## Check a local circuit adapter (item 588)
 
 `tools/local_circuit_eval.py` uses the item 586 library and the approved item 587 CPU files.
 Use one private library for all cycles. Give each project family a stable name across revisions.
-The development manifest maps saved example IDs to family names. A read grant permits retrieval.
-Only IDs in `allow_train` also permit training. The evaluator checks each approved correction
+The development manifest maps saved example IDs to family names. Apply the item 625 grants below
+to the development and evaluation projects. A collection read grant is also necessary.
+Only IDs in `allow_train` can train the adapter. The evaluator checks each approved correction
 against its source again. It excludes stale, rejected, unsupported and restricted examples.
 
 ```python
@@ -3791,6 +4981,277 @@ The evaluator also checks for deletion, supersession and revocation in item 586 
 To rebuild, run a fresh cycle with the remaining grants. No version resumes automatically.
 See `tests/python/test_local_circuit_eval.py` for the offline checks.
 
+## Certify a local example (item 625)
+
+Use `tools/local_certification.py` with the private item 588 ledger. Keep that library outside
+all projects. Only the local application that controls the library can grant rights.
+Create a `Ledger(memory)` with a project writer. Call `grant(family, rights, ...)` with a stable
+family name and the rights record ID. Each flag defaults to false. Set `capture`, `retrieval`,
+`evaluation`, `training`, `use` and `synthetic_derivation` separately. Use `share_with` to name
+each other project that can receive the data. A family name alone does not permit transfer.
+A project has one current family. A replacement grant or `revoke_project()` ends the previous
+grant. See `audit()` for the grant history and withdrawal records.
+
+For item 588, supply the approved item 586 IDs in `facts`. The ID binds the decision, correction,
+evidence, source, revision and selected pins. The evaluator checks the pin map or ideal divider
+again. These are facts about one unchanged circuit. They cannot certify an edit. Permit capture,
+retrieval and evaluation for the development facts. Include the evaluation host in the recipient
+list. Grant evaluation on each test project. For advice, grant use on the source and destination
+and include the destination in the source recipients. The ledger records grant generations for
+each run. Withdrawal removes the affected candidate, active and previous weights.
+
+For a board edit, review `snapshot(project, source, proposal)`. Keep the two boards and the
+source project rules in the project. Supply the reviewed hashes to `certify` with a revision ID,
+decision ID, intended change, review ID and preference. For a KiCad fault, use
+`fault_id(category, finding)` on a KiCad JSON finding in mm. For a solver fault, use its solver name.
+Declare applicability for SPICE, SI, thermal, EMC and FDTD. Supply a trusted local function for
+each applicable solver. It receives the saved scratch board path. Its report must give the board
+SHA-256, evidence ID, checker version, model scope, units, minimum, maximum, value, absolute
+error and convergence. The complete error interval must meet the limits. An uncertain result
+stops certification. The reviewer determines applicability and approves the exact proposed bytes.
+
+Give the paths to KiCad CLI 10.0.9 and `kr_local_board_check` (`src/local_board_check.cpp`).
+KiCad refills and saves each scratch copy. A second DRC run reloads it. Compare the finding
+identities, positions and multiplicities. The native checker compares the input, setup and locks.
+It submits all tracks and vias to `verify_routes` and checks pad connectivity separately with
+`check_copper_connected`. It refuses routed arcs and import warnings. An open or a CPU violation
+on the result blocks a positive example. A rejected proposal needs a verified failure and
+`approve_negative=True` to enter the negative set. Missing evidence stops both paths.
+See `tests/python/test_local_certification.py` for a complete example.
+
+Call `export(family, purpose, recipient=...)` for canonical JSON bytes and their SHA-256.
+Only evaluation and training exports can include labelled negatives. Supply parent IDs when
+a proposal uses derived data. Each export checks the grant, parent chain and current input files.
+Treat exports as snapshots. Check again before use. Withdrawal cannot erase copies outside
+the managed library.
+
+## Qualify a local model update (item 634)
+
+`tools/ai_model_qualify.py` selects one approved generation per private directory.
+Use one directory for all versions of the same task. Keep it outside project and pack directories.
+The gate runs no model code. The library owner supplies the grants, case identities and
+independent local checker. Never take them from a candidate. Example approvals stay separate.
+The router and plugins do not load weights or change the default CPU path.
+
+Keep the current grants in `grants.json`. Replace the file atomically when permissions change.
+Use lowercase SHA-256 digests of exact bytes for files. The following Python example shows
+the registry fields for an adapter. Each source key identifies the verified source record.
+
+```python
+from ai_model_qualify import Gate, circuit_identity
+
+gate = Gate(private_directory)
+identity = circuit_identity(project, family, refs)
+registry = {
+    "licenses": ["MIT"],
+    "sources": {source_sha: dict(identity=identity, license="MIT", allow=["train"])},
+    "artifacts": {adapter_sha: dict(kind="lora", license="MIT", route=False,
+                                    uses={source_sha: ["train"]}, parents=[])},
+}
+```
+
+List all approved prompt and retrieval sources, even unused ones. List all actual uses
+(`train`, `retrieve`, `prompt`) and parent artifact digests. A pack also needs `share`
+on every source in its ancestry. Each artifact and source needs an allowed license.
+Kinds are `model`, `index`, `retrieval`, `weights`, `policy`, `lora`, `qlora`, `dpo` and `pack`.
+Set `route` for any route advice. Weights, policies and derivatives of route advice require it.
+
+Map each question digest to `dict(identity=identity, split="sealed", unknown=False)`.
+Use `validation` for earlier tasks. Mark unknown cases with `unknown=True`.
+Each identity gives the project, family, revision digest, shape digest and `ancestors` list.
+For circuits, `circuit_identity` checks the design revision and groups copies by the item 588
+connection counts. For boards, supply a canonical geometry or near-duplicate group digest
+as `shape`. Use one family for revisions with different connections. Include the source
+identity digests of all synthetic ancestors. No synthetic case can enter a sealed set.
+The gate groups shared identities before counting families. It excludes the reserved boards
+by manifest metadata. The 8 demos and 21 KRT boards stay in development.
+
+```python
+report = gate.evaluate(file, adapter_sha, cases, checker, base=base_sha,
+                       retrieval=retrieval_sha, markers=private_markers)
+# Review the report. Only an explicit approval of this generation can activate it.
+if report["action"] == "qualified" and user_approved:
+    gate.promote(report["generation"], approved=True)
+active_bytes = gate.read()
+```
+
+The ledger commits the plan and retires the seal before `checker(plan, candidate_bytes,
+current_bytes)` runs. With no approved version, `current_bytes` is `None`. Use the unchanged
+control. The checker must verify the frozen base and retrieval inputs. Return the canonical
+JSON SHA-256 of the plan in `plan`, per-question observations in `cases` and replay data in
+`boards`. Use the exact arms in `plan["controls"]` and `candidate`. Check raw output for
+private markers. Require zero unsupported claims, verifier failures and new DRC violations.
+Require abstention on unknown cases. No case can lose a correct transfer, citation or
+connection against any control. Keep every earlier validation task.
+
+The primary measure is correct answers, or connections for route advice. Sum paired changes
+within each sealed family. Exclude ties from the one-sided sign test. With no losses, five
+independent wins against each control give a probability of 1/32 under the null hypothesis.
+Require at most 1/20 and a positive net gain. The limits are 512 cases, 512 MiB per artifact
+and 500 million steps per observation. Route advice also requires the fixed heuristic and CPU
+controls and a KiCad 10.0.9 replay on all 29 development boards. Compare the original session
+digests, proposals, expansion counts and verdicts at one and many threads. An interruption
+must give the CPU result. See `tests/python/test_ai_model_qualify.py` for the observation
+format and synthetic replay fixtures. These fixtures establish no real policy gain.
+
+Use `gate.read()` before each use. It checks the live grants, lineage and managed copies.
+Use `gate.fail(generation)` to report a safety failure. Use `gate.revoke(project)` to withdraw
+a project permanently. A failed check removes invalid copies and restores the last valid
+approved predecessor. A return value of `None` selects the original CPU flow. Rebuild from
+permitted sources in a fresh cycle. The gate never changes the source library.
+
+The append-only SQLite audit log holds linked digests and failure reasons. The writer flushes
+a temporary file and replaces `active_model_pointer.json` atomically. A locked read repairs
+an interrupted change from the committed log. Never load a file from the pointer alone.
+Run `python3 tools/ai_model_qualify.py DIRECTORY rollback` to restore the previous version.
+Append a generation number to select a specific valid approval. Use `history` to review decisions.
+
+## Build local preference data (item 633)
+
+`tools/ai_dpo_synthetic.py` has a Python API. Use one live item 625 ledger per project.
+Give both changes the same decision ID, input board, rules, revision and target.
+Store the exact reply in each certificate's change field. The accepted change must pass.
+The other change must have a verified failure and approval for use as a negative example.
+Supply the two certificate IDs, two review reasons and the input board claims.
+Item 409 must confirm each claim. The checker does not interpret free text.
+Review the complete reply and list all citations in the claims.
+
+```python
+from ai_dpo_synthetic import Question, Review, build
+
+question = Question(project_id, board_sha256, "supply", "rail", {"pin": 2}, prompt)
+pair = Review(question, approved_id, negative_id, reason_for, reason_against, claims)
+# Show pair.grants() for separate approval of each side. Supply only approved IDs.
+corpus = build([pair], ledgers={project_id: ledger}, grants=approved_grants,
+               sealed=held_out_questions, markers=private_markers)
+```
+
+Use the same family and topology names across revisions. Use canonical numeric parameters
+and units. For a generated circuit, the topology name is its name in `FAMILIES`.
+Reserve all evaluation questions in `sealed`. Supply validation family names in `validation`.
+A project, board digest, family, topology, parameter set or prompt cannot cross partitions.
+Supply the revoked project IDs in `revoked`. The builder also checks the live training export
+before and after the build. Discard private outputs on revocation. Rebuild before each use.
+Use `difference_questions` on a reviewed row for local repair, comparison and refusal prompts.
+A follow-up question grants no permission to train.
+
+Request original cases with `synthetic=[("rc_low", 42, False), ("rc_low", 42, True)]`.
+This request needs at least four reviewed pairs in the same partition.
+Set `per_hundred` before the run. The maximum is 50 synthetic rows per 100 reviewed rows
+in each partition. Pass all earlier manifest descendant IDs in `previous`.
+The generator takes no parent answers. It changes a circuit parameter to test a fault.
+It checks a second calculation and the limit verdict. The examples cover ideal models only.
+Set `router` or `KR_ROUTER` to the local executable for the native SPICE check of the loaded
+divider, six filters, two amplifiers, feedback divider, sense taps and clamp. The other five
+cases use analytical checks. A failed native check stops the build.
+
+Keep `corpus.reviewed` private. Only `corpus.synthetic` (UTF-8 JSONL) and `corpus.manifest`
+are for redistribution under Apache-2.0. Each row has a SHA-256 over its canonical JSON
+before the hash field is added. The manifest identifies the exact synthetic file bytes.
+
+`compare` calls the approved local trainer four times with the same frozen base bytes.
+It tests supervised adaptation and direct preference optimization (DPO) on reviewed data
+alone and with generated cases. The trainer receives the objective and training JSONL.
+It returns a function that takes one prompt. Only the scorer reads the expected answers.
+Give it independent human evaluation cases for earlier skills, rare faults and transfer.
+Pass earlier correct case hashes in `prior`. A missing prior task, private marker, lost skill
+or failure to beat both supervised controls blocks the candidate. The tool cannot activate it.
+`tests/python/test_ai_dpo_synthetic.py` checks the loss and the comparison with a small CPU
+fixture. A gain on real adapters still needs the approved item 632 trainer and local examples.
+
+## Train a local low-rank adapter (item 632)
+
+`tools/ai_lora_trainer.py` fits the output layer of a small attention model.
+The two outputs select the divider check or the physical pin check from item 588.
+The trainer checks each approved correction against the current source and the independent task checker.
+
+It reserves the development families in the item 588 ledger. A revoked source or a held-out family stops the job.
+No adapter can become active here. Item 634 controls that decision.
+
+Use two local `local_circuit_llm.ApprovedFile` records outside the project.
+Supply the approved SHA-256 values separately. Each JSON file has `version` 1 and a `license`
+of `MIT`, `Apache-2.0` or `CC0-1.0`.
+
+The tokenizer has a `words` list with
+`divider`, `selection` and `example` in the order of the rows in `embedding`.
+The base has an `attention` object with three `embedding` rows and two `head` rows.
+Use one even width from 2 to 256 for all rows.
+
+The last token queries the two input embeddings. The query, key and value use the same frozen table.
+Only matrices A and B in `W + (alpha / rank) BA` change.
+The `qlora` method packs the frozen rows at four bits per value with one scale per row.
+The worker receives the decoded output weights for each step. This test does not measure large model memory savings.
+
+```python
+from ai_lora_trainer import Example, Job, Limits, Slot, run, verify
+
+example = Example(saved_id, family, allow_training=True)
+job = Job("cycle-3", base, tokenizer, (example,), backend="reference",
+          method="lora", seed=7, limits=Limits(steps=32))
+grant_id = job.grant(reader)
+
+def sample(pid):
+    reading = owner.read_resources(pid)
+    return Slot(owner.current_grant(), owner.editor_is_idle(),
+                reading.ram_bytes, reading.vram_bytes, reading.watts)
+
+result = run(reader, job, sample)
+if result["status"] == "inactive":
+    manifest, adapter = verify(reader, job, result["sha256"])
+```
+
+Obtain a separate grant for `grant_id` from the project owner before each job.
+Use a new name for each job. Supply live totals for the supervisor and its worker.
+The callback receives the worker PID during a request and `None` between requests.
+
+The supervisor checks the readings at step boundaries and every 50 ms during a worker wait.
+These checks need a trusted meter. They cannot prevent a transient peak between samples.
+The disk limit covers the previous file and the staged file. The time limit includes earlier complete steps.
+
+Editor activity stops the worker. Keep the digest in `result["checkpoint"]` outside the private library.
+After a new consent check, call `run(reader, job, sample, resume=digest)`.
+A null digest means that no step completed.
+
+Each atomic file contains the manifest and both matrices.
+The supervisor compares each update with the CPU calculation. A fresh CPU process must reproduce the final scores.
+
+Use `probe(backend)` to check the local runtime. An available runtime still needs a successful update.
+The standard library supplies `reference`. The `torch-cpu`, `cuda`, `hip` and `directml` paths use PyTorch and PEFT.
+The last path also needs torch-directml.
+
+The `mlx` path uses MLX and MLX LM on Metal.
+The experimental `vulkan` path reports the missing backward and optimizer operations.
+The worker has no model loader, network client or alternative backend.
+
+Use `model_pack(reader, job, digest, license="MIT")` only with separate distribution rights for the adapter.
+Each example also needs `redistributable=True` before the fit.
+The function returns ZIP bytes and their SHA-256 value. Keep the digest separate.
+
+Use `verify_pack(data, digest)` to check the archive. It contains only the inactive adapter and the manifest.
+No base weights, tokenizer files or source examples enter the archive.
+
+See `tests/python/test_ai_lora_trainer.py` for the synthetic divider and the interruption checks.
+Set `KR_LORA_DEVICE` to a backend name for the optional device test with psutil.
+
+### Local device checks, 29 December 2026
+
+StudyPC was in use. Each job ran 12 steps on one synthetic divider with seed 17 and rank 1.
+All six jobs passed the CPU replay. The table gives LoRA first and QLoRA second.
+
+| Backend | Peak sampled RAM, bytes | Final file, bytes | Last loss |
+|---|---:|---:|---:|
+| Python 3.12 reference | 62,132,224 / 62,091,264 | 2,061 / 2,063 | 0.01920 / 0.02708 |
+| CPU, PyTorch 2.16.0, PEFT 0.22.0 | 677,126,144 / 677,273,600 | 2,367 / 2,369 | 0.01920 / 0.02708 |
+| RX 9070 XT, DirectML, PyTorch 2.4.1, PEFT 0.14.0 | 682,774,528 / 683,192,320 | 2,423 / 2,424 | 0.01920 / 0.02708 |
+
+The RAM figures sum the resident sizes of the test process and its worker. They can count shared pages twice.
+The test supplied simulated power and VRAM readings. It did not trace individual GPU operations.
+These results establish no transfer gain on other circuits.
+
+The installed builds had no CUDA or HIP device. This Windows host had no MLX runtime.
+Metal on the M5 Max and HIP on the RX 7900 XTX still need device checks.
+Vulkan has no trainer.
+
 ## Core ML comparison for local advice (item 589, in progress)
 
 `tools/local_circuit_coreml.py` is an optional test tool. Item 587 works without it.
@@ -3802,6 +5263,7 @@ No driver, model or converter is downloaded. The router and plugins do not load 
 | macOS before 15 | Use the portable CPU model. The comparison returns `unsupported_os`. |
 | Intel Mac | The comparison requires Apple silicon. |
 | Apple silicon, macOS 15 or 26 | Probe the local installation. Both native runs are pending. |
+| Apple M1 Max, macOS 27.3.1 | [All eight configurations matched the CPU control](../bench/sweeps/2026-12-29_item589-coreml-m1max/README.md) on two synthetic projects. |
 
 Use the approved `cpu` and selection from item 587. Supply a trusted function that reads all
 current session hashes and all reference verdicts again at each call. For example,
@@ -3836,8 +5298,11 @@ weight and unit combination. It decodes the two prompts in sequence with fresh w
 Only the model data and prompt words reach prediction. The process exits and the folder is
 removed at the end of the comparison. No project shares a decoder or a cache.
 
-Each row records package bytes, prediction process peak resident bytes, verified answers
-and refusals. Compare `CPU_ONLY`, `CPU_AND_GPU`, `CPU_AND_NE` and `ALL` separately.
+The probe asks the native runtime for available devices. The Python wrappers can load even
+when the native binding is missing. Each row records package bytes, peak resident bytes
+and Python network attempts for the conversion and prediction processes, verified answers
+and refusals. Rows for one precision share a conversion. Compare `CPU_ONLY`, `CPU_AND_GPU`,
+`CPU_AND_NE` and `ALL` separately.
 The compute plan lists expected devices per operation. Actual execution stays `unknown`
 without a device trace. A request for the Neural Engine cannot prove its use.
 Decision 48 gives no speed exception for Core ML.
@@ -3905,6 +5370,34 @@ commit `4c7c50196`). The default run used the RX 7900 XTX. A second test set
 Both passed the live comparison, including the 4,096-row model. On each device
 `strace` recorded four successful `DRM_IOCTL_AMDGPU_CS` calls and no socket calls.
 Native CUDA execution on Windows and Linux remains pending.
+
+## Local model qualification (item 621)
+
+`tools/local_circuit_runtime.py` runs one explicit target in a private temporary directory.
+The host supplies an approved model and a `Target(backend, device, driver, index, strict, isa)`.
+The device and driver fields identify the host probe. The index selects the device.
+Use `baseline`, `AVX2` or `AVX512F` for the minimum CPU instruction set.
+NumPy checks CPU support before the worker loads the model runtime.
+The router has no dependency on these packages.
+
+- Use `run(model, target, tensors)` for ONNX. Supply a dictionary of named input arrays as JSON lists.
+  The isolated Python environment needs NumPy, ONNX and one ONNX Runtime build.
+  The CPU reference uses `Target("cpu")`. The `ONNX` table lists the other providers.
+  The profile gives each operation and its provider. Strict mode rejects partial CPU execution.
+  Core ML permission alone cannot identify the device.
+- Use `run(model, target, prompt, runtime=package)` for GGUF. The package must contain
+  `llama-completion` and its libraries. The `GGUF` table lists the device selectors.
+  The worker limits the prompt to 1024 bytes, the context to 256 tokens and the reply to 16 tokens.
+  A layer count cannot prove kernel placement. Set `strict=False` for a GPU layer trial.
+- Use `apple_manifest(source, conversion)` to check a separate MLX or Core ML package.
+  The approval binds the CPU source digest, package digest, converter, format and precision.
+  The manifest gives no permission to use an unverified result.
+
+The worker checks the input and output limits of 4 MiB each. The process limit is 120 seconds.
+Only a row with status `ran` supplies output. No error starts a second provider.
+The caller must compare the output with the CPU reference before device selection (item 622).
+The [StudyPC checks](../bench/sweeps/2026-12-29_item621-studypc-backends/README.md)
+give the optional packages, trace limits and reproduction steps.
 
 ## Release packages (item 137)
 

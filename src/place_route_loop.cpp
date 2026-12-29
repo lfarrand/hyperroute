@@ -3856,9 +3856,10 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     return res;
 }
 
-PlaceRouteLoopResult run_place_route_verify_loop(
-    const KiCadPcb& pcb,
-    const PlaceRouteLoopOptions& options) {
+// A grid trial uses the same board adapter, design rules, routing, thermal
+// solve and write-back as the ordinary loop. Never place its parts again.
+static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+                                     const PlacerBoard* grid_candidate) {
     PlaceRouteLoopResult res;
     res.max_rounds = options.max_rounds;
     if (options.thermal_dc_options.surface_loss) {
@@ -4054,6 +4055,49 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
     }
 
+    if (options.gpu_placer && !grid_candidate) {
+        if (options.placement_mode == PlacementMode::Off || options.max_rounds != 1 ||
+            options.layout_templates || options.router_options.time_limit_s > 0) {
+            res.verdict = LoopVerdict::InvalidInput;
+            res.recommended_exit_code = 2;
+            res.error = "Grid placement needs one placement round without layout templates or a time limit.";
+            return res;
+        }
+        // The route verifier cannot check thermal spokes after a pour refill.
+        const auto copper_pour = [&](const KiCadZone& zone) {
+            return !zone.is_keepout && std::any_of(copper_layer_names.begin(), copper_layer_names.end(),
+                [&](const std::string& layer) { return zone.on_layer(layer); });
+        };
+        const auto& routing = options.router_options;
+        if (options.enable_auto_planes || routing.power_stage_pours || !routing.plane_specs.empty() ||
+            !routing.zone_families.empty() || std::any_of(pcb.zones.begin(), pcb.zones.end(), copper_pour)) {
+            res.verdict = LoopVerdict::InvalidInput;
+            res.recommended_exit_code = 2;
+            res.error = "Grid placement cannot verify copper pours. Use a board without pours or automatic planes.";
+            return res;
+        }
+        GpuPlacerOptions grid;
+        grid.placement = base_placer_opt;
+        PlaceRouteLoopResult trial;
+        grid.keep_route = [&] { res = std::move(trial); };
+        auto selected = place_board_gpu(initial_placer_board, base_floorplan, grid,
+            [&](const PlacerBoard& candidate, std::uint64_t) {
+                trial = run_loop(pcb, options, &candidate);
+                if (!trial.error.empty() || trial.rounds.empty() || trial.final_route_result.stopped_early ||
+                    trial.floorplan_rules.hard_rule_broken()) return PlacerRouteScore{};
+                const auto& r = trial.rounds.back();
+                return PlacerRouteScore{r.placement_legal, r.verifier_violations, r.connections_routed,
+                                        r.connections, r.vias, r.total_length_mm * 1000.0, 0.0};
+            });
+        if (!selected.board) {
+            res.verdict = LoopVerdict::InvalidInput;
+            res.recommended_exit_code = 2;
+            res.error = selected.error;
+        }
+        res.gpu_placement = std::move(selected);
+        return res;
+    }
+
     // 4. Loop state carried across rounds.
     std::map<std::string, double> escalated_net_widths_um;
     std::map<std::string, int> escalated_net_required_vias;
@@ -4134,13 +4178,22 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             PlacerOptions round_placer_opt = base_placer_opt;
             round_placer_opt.seed = base_placer_opt.seed + static_cast<std::uint64_t>(round - 1);
 
-            const ThermalPlacementResult tpr = place_board_with_thermals(
-                initial_placer_board,
-                working_part_specs,
-                round_fp,
-                round_placer_opt,
-                working_copper_model,
-                working_thermal_opt);
+            ThermalPlacementResult tpr;
+            if (grid_candidate) {
+                tpr.board = *grid_candidate;
+                tpr.report.legality = verify_placement_legality(
+                    tpr.board, round_fp, round_placer_opt, &initial_placer_board);
+                tpr.ok = tpr.report.legality.ok;
+                auto& spacing = tpr.report.placer_report.spacing;
+                spacing.gap_um = round_placer_opt.courtyard_margin_um;
+                spacing.gap_source = round_placer_opt.courtyard_margin_source;
+                spacing.grid_um = round_placer_opt.placement_grid_um;
+                spacing.grid_source = round_placer_opt.placement_grid_source;
+                if (tpr.board.rules) spacing.board_rules = tpr.board.rules->rules();
+            } else {
+                tpr = place_board_with_thermals(initial_placer_board, working_part_specs, round_fp,
+                                                round_placer_opt, working_copper_model, working_thermal_opt);
+            }
 
             current_placer_board = tpr.board;
             rec.connectors = tpr.report.placer_report.connectors;
@@ -4199,6 +4252,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             placement_violations = kleg.error_count();
         }
 
+        // A write-back can change a pose at the file precision. Reject that
+        // start before routing if the native placement fails its checks.
+        if (grid_candidate && (!placement_legal ||
+            (rules_ptr && !check_placement_legality(current_placement).legal))) return res;
         rec.placement_legal = placement_legal;
         rec.placement_violations = placement_violations;
         rec.hpwl_mm = compute_weighted_hpwl(current_placer_board) / 1000.0;
@@ -4790,6 +4847,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     return res;
 }
 
+PlaceRouteLoopResult run_place_route_verify_loop(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    return run_loop(pcb, options, nullptr);
+}
+
 PlaceRouteLoopResult run_place_route_verify_loop_from_text(
     std::string_view pcb_text,
     const PlaceRouteLoopOptions& options) {
@@ -4862,6 +4924,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     }
     os << "\"rounds_run\":" << result.rounds_run << ",";
     os << "\"max_rounds\":" << result.max_rounds << ",";
+    if (result.gpu_placement) os << "\"gpu_placement\":" << result.gpu_placement->to_json() << ",";
     if (result.placement_spacing) os << "\"spacing\":" << result.placement_spacing->to_json() << ",";
     if (result.input_signals) os << "\"input_pin_groups\":" << result.input_signals->to_json() << ",";
     if (result.designators) os << "\"designators\":" << result.designators->to_json() << ",";

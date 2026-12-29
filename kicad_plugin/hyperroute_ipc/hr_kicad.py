@@ -920,13 +920,23 @@ class LiveBoard:
         """Make the pad identified by KiCad UUID `pad_uuid` the only selected item."""
         if not isinstance(pad_uuid, str) or not pad_uuid.strip():
             return False
+        self._select_ids([pad_uuid.strip()])
+        return True
+
+    def _select_ids(self, ids):
         from kipy.proto.common.commands import editor_commands_pb2
         from kipy.proto.common.types import KIID
         self.board.clear_selection()
-        command = editor_commands_pb2.AddToSelection()
-        command.items.append(KIID(value=pad_uuid.strip()))
-        self._raw(command, editor_commands_pb2.SelectionResponse)
-        return True
+        if ids:
+            command = editor_commands_pb2.AddToSelection()
+            command.items.extend(KIID(value=uid) for uid in ids)
+            self._raw(command, editor_commands_pb2.SelectionResponse)
+
+    def focus_connection(self, ids, target):
+        """Select existing board items only. KiCad 10 exposes zoom via a tool action."""
+        self._select_ids(ids)
+        if not self.pan_and_zoom(target)["supported"] and ids:
+            self.kicad.run_action("common.Control.zoomFitSelection")
 
     def selected_graphics(self):
         """Return selected board graphic shapes (lines, arcs, polygons) in KiCad mm (Y-down)."""

@@ -31,6 +31,7 @@ struct JsonValue {
     std::string str_val;
     std::vector<JsonValue> arr_val;
     std::map<std::string, JsonValue> obj_val;
+    std::size_t byte_start = 0;
 };
 
 class StrictJsonParser {
@@ -67,6 +68,7 @@ private:
             error = "unexpected end of JSON input";
             return false;
         }
+        out.byte_start = pos_;
         const char c = text_[pos_];
         if (c == '{') return parse_object(out, depth + 1, error);
         if (c == '[') return parse_array(out, depth + 1, error);

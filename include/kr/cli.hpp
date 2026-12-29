@@ -23,6 +23,9 @@ namespace detail {
 std::string violations_json(const Board& board, const std::vector<Violation>& violations);
 }  // namespace detail
 
+// Read-only standalone query. Arguments start with --explain-rule.
+int explain_rule_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err);
+
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err);
 
 }  // namespace kr

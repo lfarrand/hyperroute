@@ -3,6 +3,7 @@
 // Grid choice, static stamping, via classes and terminals.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "exact_raster.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/router_session_daemon.hpp"
 
@@ -1913,15 +1914,38 @@ void GridRouter::mark(std::size_t i, int net) {
         static_cell_[i] = (sc & ~kStaticOwnerMask) | kCellBlocked;
 }
 
+namespace {
+// The owner, wide-band and gap updates stay in the original order. Only
+// the strict copper test is replaced, over precisely the same clipped box.
+struct CopperStamp {
+    int x0, y0, width;
+    raster::Mask cells;
+
+    CopperStamp(raster::Audit* audit, int left, int top, int right, int bottom,
+                Vec2 first, double pitch, const Shape& shape, double clearance)
+        : x0(left), y0(top), width(right < left ? 0 : right - left + 1) {
+        if (audit && width > 0 && bottom >= top && clearance > 0)
+            cells = raster::mask(*audit, {width, bottom - top + 1, first, pitch},
+                                 shape, raster::Test::Clearance, clearance);
+    }
+    bool blocked(int x, int y, bool reference) const {
+        if (cells.empty()) return reference;
+        return raster::checked(cells[static_cast<std::size_t>(y - y0) * width + (x - x0)] != 0, reference);
+    }
+};
+}  // namespace
+
 void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net) {
     min_static_r_ = std::min(min_static_r_, r);
     const double band = wide_band(r);
     Box bb = s.bbox().inflated(band);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
     int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+    const CopperStamp stamp(opt_.raster_audit, x0, y0, x1, y1, center(x0, y0), g_, s, r);
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
             double d = dist_point_shape(center(x, y), s);
+            const bool blocked = stamp.blocked(x, y, d < r);
             if (d >= band) continue;
             for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                 std::size_t i = idx(l, x, y);
@@ -1929,7 +1953,7 @@ void GridRouter::stamp_static_shape(const Shape& s, int layer, double r, int net
                 if (!near_gap_.empty()) note_gap(i, d - r);
                 if (d >= r + m_) continue;
                 static_cell_[i] |= kStaticNear;
-                if (d < r) mark(i, net);
+                if (blocked) mark(i, net);
             }
         }
 }
@@ -1940,9 +1964,11 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
     Box bb = s.bbox().inflated(band);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
     int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+    const CopperStamp stamp(opt_.raster_audit, x0, y0, x1, y1, center(x0, y0), g_, s, r);
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
             double d = dist_point_shape(center(x, y), s);
+            const bool blocked = stamp.blocked(x, y, d < r);
             if (d >= band) continue;
             for (int l = (layer < 0 ? 0 : layer); l < (layer < 0 ? nl_ : layer + 1); ++l) {
                 std::size_t i = idx(l, x, y);
@@ -1950,7 +1976,7 @@ void GridRouter::stamp_wire_block(const Shape& s, int layer, double r) {
                 if (!near_gap_.empty()) note_gap(i, d - r);
                 if (d >= r + m_) continue;
                 static_cell_[i] |= kStaticNear;
-                if (d < r) static_cell_[i] |= kStaticWireBlock;
+                if (blocked) static_cell_[i] |= kStaticWireBlock;
             }
         }
 }
@@ -3600,9 +3626,11 @@ void GridRouter::stamp_no_via(const Shape& s, double r, ViaClass* mask_class, in
     Box bb = s.bbox().inflated(r);
     int x0 = std::max(0, to_cx(bb.x0) - 1), x1 = std::min(nx_ - 1, to_cx(bb.x1) + 1);
     int y0 = std::max(0, to_cy(bb.y0) - 1), y1 = std::min(ny_ - 1, to_cy(bb.y1) + 1);
+    const CopperStamp stamp(opt_.raster_audit, x0, y0, x1, y1, center(x0, y0), g_, s, r);
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
-            if (dist_point_shape(center(x, y), s) >= r) continue;
+            const bool clear = dist_point_shape(center(x, y), s) >= r;
+            if (!stamp.blocked(x, y, !clear)) continue;
             const std::size_t cell = static_cast<std::size_t>(y) * nx_ + x;
             if (!mask_class) {
                 no_via_[cell] = 1;

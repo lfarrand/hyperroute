@@ -159,6 +159,14 @@ struct Copper {
 
 }  // namespace
 
+std::vector<double> copper_centres_um(const KiCadPcb& pcb) {
+    std::vector<Interval> steps;
+    if (!read_intervals(pcb.stackup, pcb.copper_layer_names(), steps)) return {};
+    std::vector<double> depths{*pcb.stackup.copper_layers.front().thickness_um / 2};
+    for (const auto& step : steps) depths.push_back(depths.back() + step.height);
+    return depths;
+}
+
 ViaStubReport audit_via_stubs(const KiCadPcb& pcb, const KiCadDesignRules* rules, const ViaStubOptions& options) {
     ViaStubReport report;
     report.via_count = pcb.vias.size();

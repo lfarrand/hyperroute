@@ -69,6 +69,26 @@ struct UnifiedAuditOptions {
     std::string budget;
 };
 
+// A review annotation cannot change the verdict, the DRC totals or the finding order.
+struct RuleWaiver {
+    std::string document, kind, target, code;
+    std::string pad, uuid;  // target is the net name or the component reference (item 412)
+    std::vector<std::string> object_ids;
+    std::string geometry_digest, rule_digest, net_class_digest, fab_digest;
+    std::string reviewer, rationale;
+    std::string to_json() const;
+};
+
+struct RuleWaiverReport {
+    std::vector<RuleWaiver> candidates, active_waived, stale_waiver;
+    std::string source_digest;  // Detect an audit from an earlier project with the same board.
+    std::string to_json() const;
+};
+
+RuleWaiverReport review_rule_waivers(const KiCadPcb& pcb, const KiCadDesignRules& rules,
+                                     const FindingOrder& findings, const FabCapabilityProfile& profile,
+                                     std::string_view document, std::string_view raw_dru_text);
+
 struct UnifiedAuditResult {
     int schema_version = kUnifiedAuditReportSchemaVersion;
     std::string board_name;
@@ -100,6 +120,7 @@ struct UnifiedAuditResult {
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
     int drc_violations = 0;  // Board violations, excluding unread rules (plan item 383).
     std::vector<UnreadCustomRule> unread_custom_rules;
+    std::optional<RuleWaiverReport> rule_waivers;
     FindingOrder finding_order;  // The findings of all the audits, with the worst ones first (plan item 382).
 
     // Populated only when apply_hygiene_repairs or apply_teardrops mutates

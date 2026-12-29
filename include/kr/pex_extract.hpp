@@ -115,6 +115,14 @@ struct PexOptions {
     std::vector<std::string> include_nets;  // Empty = all non-reference routed nets.
     std::vector<std::string> reference_nets;
     std::string subckt_name;                // Empty = "hyperroute_pex".
+    bool extract_inductance = true;         // Set false for an RC model without L or K.
+    double reduce_r_path_max_ohm = 0.0;     // Maximum cumulative DC loss. Zero forbids shorts.
+    std::size_t reduce_max_degree = 4;      // Maximum TICER star degree, from 1 to 4.
+    // Internal SPICE node names to retain for probes or sources. Ports are always retained.
+    std::vector<std::string> reduce_protected_nodes;
+    // Optional fixed .tran deck with .probe. Check the same deck on both PEX models.
+    std::string reduce_transient_deck;
+    double reduce_full_scale_v = 1.0;
 };
 
 struct PexPort {
@@ -191,6 +199,17 @@ struct PexReductionSummary {
     std::size_t cc_after = 0;
     double total_c_before_pf = 0.0;
     double total_c_after_pf = 0.0;
+    std::size_t nodes_merged = 0;
+    std::size_t nodes_eliminated = 0;
+    std::size_t max_eliminated_degree = 0;
+    double r_path_max_ohm = 0.0;
+    double worst_shorted_path_ohm = 0.0;
+    double dc_loss_bound_ohm = 0.0;
+    double dc_bound_before_ohm = 0.0;
+    double dc_bound_after_ohm = 0.0;
+    bool transient_checked = false;
+    double transient_limit_v = 0.0;
+    double transient_peak_v = 0.0;
 };
 
 struct PexResult {

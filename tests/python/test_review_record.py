@@ -3,6 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Tests of the review record (plan item 277). They need no KiCad: small files stand in for a run."""
 import contextlib
+import hashlib
 import copy
 import io
 import json
@@ -404,6 +405,41 @@ class Drc(Run):
 
 
 class Audits(Run):
+    def test_rule_waivers_never_change_a_live_failure(self):
+        before = self.record()
+        audit = self.load("audit.json")
+        current = dict(anchor=dict(view="pcb", document="demo.routed.kicad_pcb", kind="net", net="GND"),
+                       code="width", object_ids=["seg"], reviewer="", rationale="", geometry_digest="a" * 64,
+                       rule_digest="b" * 64, fab_digest="c" * 64, net_class_digest="d" * 64)
+        active = dict(current, reviewer="<Ada>", rationale="Keep <R1>")
+        old = dict(active, geometry_digest="e" * 64)
+        stale = dict(active, fab_digest="f" * 64)
+        inputs = "".join(kr.file_sha256(self.path("demo.routed" + ext)) for ext in (".kicad_pro", ".kicad_dru"))
+        digest = hashlib.sha256((inputs + "-").encode()).hexdigest()
+        audit["rule_waivers"] = dict(schema_version=1, candidates=[current], active_waived=[active, old],
+                                    source_digest=digest, stale_waiver=[stale])
+        self.put("audit.json", audit)
+        record = self.record()
+        self.assertEqual(record["rule_waivers"], dict(schema_version=1, active_waived=[active],
+                                                      stale_waiver=[stale, old]))
+        self.assertEqual(schema_errors(record, SCHEMA), [])
+        self.assertTrue(record["drc"]["new"])
+        for key in ("drc", "audit", "result", "finding_order"):
+            self.assertEqual(before[key], record[key])
+        page = rr.record_html(record)
+        for label in ("Active waivers", "Stale waivers", "&lt;Ada&gt;", "Keep &lt;R1&gt;"):
+            self.assertIn(label, page)
+        self.assertNotIn("<Ada>", page)
+        audit["rule_waivers"]["source_digest"] = "0" * 64
+        self.put("audit.json", audit)
+        self.assertEqual(self.record()["rule_waivers"]["active_waived"], [])
+        audit["rule_waivers"]["active_waived"][0]["reviewer"] = ""
+        self.put("audit.json", audit)
+        self.fails("Invalid rule waiver record")
+        audit["rule_waivers"]["schema_version"] = True
+        self.put("audit.json", audit)
+        self.fails("Invalid rule waiver report")
+
     def test_each_section_is_in_the_record(self):
         audit = self.record()["audit"]
         rows = {s["key"]: s for s in audit["sections"]}
@@ -486,10 +522,10 @@ class Audits(Run):
         self.assertEqual((set(rr.AUDITS) | rr.NOT_AUDITS) - sections, set())
         # These have no common list of findings. The record keeps them whole.
         self.assertEqual(sections - set(rr.AUDITS) - rr.NOT_AUDITS,
-                         {"commutation_loop_audit", "copper_density", "copper_overlap", "diff_channels",
+                         {"commutation_loop_audit", "copper_density", "copper_overlap", "dft_coverage", "diff_channels",
                           "fab_weight_mask", "insulation", "kicad_rules",
                           "net_bounds", "passive_ratings", "pdn_cavity", "pdn_impedance", "placement_intent", "pour_connections",
-                          "protection_checks", "regulator_feedback", "sense_tap_audit", "unread_custom_rules", "via_currents",
+                          "protection_checks", "regulator_feedback", "sense_tap_audit", "test_access", "unread_custom_rules", "via_currents",
                           "vmin_signoff"})
 
     def test_pour_connections_keeps_counts_and_refill_status(self):

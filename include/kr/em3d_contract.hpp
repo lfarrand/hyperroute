@@ -20,6 +20,8 @@ struct Em3dTerminal {
     Em3dPadRef pad;
     std::string layer;
     std::string net;
+    // An explicit point must touch the selected pad or, without a pad, a filled plane.
+    std::optional<Vec2> position_um = {};
 };
 
 struct Em3dPort {

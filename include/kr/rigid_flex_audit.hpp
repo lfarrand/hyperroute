@@ -6,6 +6,7 @@
 #include "kr/kicad_pcb.hpp"
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,12 +38,25 @@ struct CoverlayOpening {
     FlexRing polygon_nm;
     std::string side;
 };
+// Version 2 adds an ordered tree of cylindrical bends. Region and bend
+// indices refer to the two zone arrays. The order can differ from tree order.
+struct FoldStep {
+    std::size_t bend, parent, child;
+    std::int64_t radius_nm, neutral_z_nm;
+};
+struct FoldSequence {
+    std::size_t root_region;
+    std::vector<FoldStep> steps;
+    // Every solid has a unique name. A null region denotes a fixed enclosure.
+    std::map<std::string, std::optional<std::size_t>> bodies;
+};
 struct RigidFlexSpec {
     std::vector<StackupZone> stackup_zones;
     std::vector<BendZone> bend_zones;
     std::vector<Stiffener> stiffeners;
     std::vector<CoverlayOpening> coverlay_openings;
     double tolerance_deg = 5;
+    std::optional<FoldSequence> fold_sequence;
 };
 
 enum class RigidFlexStatus { Incomplete, Fail, Pass };

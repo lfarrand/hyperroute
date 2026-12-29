@@ -361,3 +361,19 @@ TEST_CASE("Reject invalid panel geometry before changing either board", "[panel]
     CHECK(board.keepouts.empty());
     CHECK(placement.keepouts.empty());
 }
+
+TEST_CASE("Rotated panel bodies must clear adjoining boards and the separation tool", "[panel]") {
+    const auto pcb = open_connector("F.Fab", true, true);
+    PanelProfile profile;
+    profile.rails_um = {{17500, 1000, 18500, 2500}};
+    profile.neighbours_um = {{19500, 1000, 21000, 2500}};
+    profile.separation = PanelVScore{{{0, 3000, 20000, 3000}}, 350, 800};
+    const auto score = audit_panel(pcb, profile);
+    CHECK(hit(score, "rail[0]", "body"));
+    CHECK(hit(score, "neighbour[0]", "body"));
+    CHECK(hit(score, "v_score[0]", "body"));
+    profile.separation = PanelTabs{{{17500, 1000, 18500, 2500}}, 350, 800};
+    const auto bites = audit_panel(pcb, profile);
+    CHECK(hit(bites, "tab[0]", "body"));
+    CHECK(format_panel_audit_json(bites) == format_panel_audit_json(audit_panel(pcb, profile)));
+}

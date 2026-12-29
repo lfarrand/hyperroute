@@ -101,20 +101,24 @@ bool scan_one(const Bucket& b, std::size_t bi, const Query& q, Callback callback
         uint32_t conflict = 0;
         int32_t distances[4];
         if constexpr (std::is_same_v<Bucket, ExactDefBucket>) {
-            const auto near_start = vcltq_s32(squared(ax, ay), vdupq_n_s32(q.lo_pt_d2_32));
-            Vec twice;
-            auto check_distance = keep;
-            if constexpr (vertex) {
-                twice = point_distance_twice(ax, ay, dx, dy);
-            } else {
-                // The endpoint distances cannot detect a crossing inside overlapping boxes.
-                check_distance = vandq_u32(keep, vcgtq_s32(box, vdupq_n_s32(0)));
-                twice = segment_distance_twice(ax, ay, dx, dy, vdupq_n_s32(q.sdx), vdupq_n_s32(q.sdy));
+            conflict = mask & lane_mask(vcltq_s32(squared(ax, ay), vdupq_n_s32(q.lo_pt_d2_32)));
+            uint32_t remaining = mask & ~conflict;
+            if constexpr (!vertex) {
+                // A crossing inside overlapping boxes needs the exact callback.
+                remaining &= lane_mask(vcgtq_s32(box, vdupq_n_s32(0)));
             }
-            const auto far = vandq_u32(check_distance, vcgtq_s32(twice, vdupq_n_s32(q.hi_d2_twice_32)));
-            const auto near_seg = vandq_u32(check_distance, vcltq_s32(twice, vdupq_n_s32(q.lo_d2_twice_32)));
-            mask &= ~lane_mask(vbicq_u32(far, near_start));
-            conflict = lane_mask(vorrq_u32(near_start, near_seg));
+            // Skip the projections when every live lane is already decided or
+            // needs the callback. Resolve conflicts in lane order below.
+            if (remaining) {
+                Vec twice;
+                if constexpr (vertex) {
+                    twice = point_distance_twice(ax, ay, dx, dy);
+                } else {
+                    twice = segment_distance_twice(ax, ay, dx, dy, vdupq_n_s32(q.sdx), vdupq_n_s32(q.sdy));
+                }
+                mask &= ~(remaining & lane_mask(vcgtq_s32(twice, vdupq_n_s32(q.hi_d2_twice_32))));
+                conflict |= remaining & lane_mask(vcltq_s32(twice, vdupq_n_s32(q.lo_d2_twice_32)));
+            }
         } else {
             vst1q_s32(distances, box);
         }
@@ -155,7 +159,7 @@ bool scan_bucket(const Bucket& b, const Query& q, Callback callback, void* ctx) 
 const ExactCopperOps& exact_copper_ops_neon() noexcept {
     // NEON is part of the Arm64 baseline. The explicit Scalar override stays portable.
     static const ExactCopperOps ops = {
-        SimdLevel::Scalar,
+        SimdLevel::Neon,
         &scan_grid<&ExactCopperOps::scan_def_vertex_grid>,
         &scan_grid<&ExactCopperOps::scan_def_segment_grid>,
         &scan_grid<&ExactCopperOps::scan_wide_grid>,

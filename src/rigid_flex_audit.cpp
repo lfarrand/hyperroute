@@ -78,6 +78,52 @@ bool has(const Strings& list, const std::string& value) {
     return std::find(list.begin(), list.end(), value) != list.end();
 }
 
+FoldSequence read_folds(const Json& j, const RigidFlexSpec& spec) {
+    fields(j, {"root_region", "steps", "bodies"});
+    const auto region = [&](const Json& value) {
+        const auto index = integer(value, 0);
+        require(static_cast<std::uint64_t>(index) < spec.stackup_zones.size(), "invalid stackup region");
+        return static_cast<std::size_t>(index);
+    };
+    FoldSequence sequence{region(field(j, "root_region", Json::Kind::Number)), {}, {}};
+    require(!spec.stackup_zones[sequence.root_region].dielectric_nm, "expected a rigid root");
+    std::vector<bool> used(spec.bend_zones.size());
+    std::vector<std::vector<std::size_t>> children(spec.stackup_zones.size());
+    std::vector<bool> attached(children.size());
+    attached[sequence.root_region] = true;
+    for (const auto& step : array(j, "steps")) {
+        fields(step, {"bend", "parent", "child", "radius_nm", "neutral_z_nm"});
+        const auto bend = integer(field(step, "bend", Json::Kind::Number), 0);
+        require(static_cast<std::uint64_t>(bend) < used.size() && !used[bend], "invalid or repeated bend");
+        used[bend] = true;
+        const auto parent = region(field(step, "parent", Json::Kind::Number));
+        const auto child = region(field(step, "child", Json::Kind::Number));
+        require(!attached[child], "multiple parents or moving root");
+        attached[child] = true;
+        children[parent].push_back(child);
+        sequence.steps.push_back({static_cast<std::size_t>(bend), parent, child,
+            integer(field(step, "radius_nm", Json::Kind::Number), spec.bend_zones[bend].min_radius_nm),
+            integer(field(step, "neutral_z_nm", Json::Kind::Number), -10'000'000'000LL)});
+    }
+    require(!sequence.steps.empty() && sequence.steps.size() == used.size(), "expected each bend once");
+    // Each child has exactly one parent. A cycle cannot be reachable from the root.
+    std::vector<std::size_t> queue{sequence.root_region};
+    for (std::size_t i = 0; i < queue.size(); ++i)
+        for (auto child : children[queue[i]]) queue.push_back(child);
+    require(queue.size() == sequence.steps.size() + 1, "disconnected fold cycle");
+    for (std::size_t i = 0; i < attached.size(); ++i)
+        require(attached[i] || spec.stackup_zones[i].dielectric_nm, "unattached rigid region");
+    for (const auto& [name, value] : field(j, "bodies", Json::Kind::Object).obj_val) {
+        require(!name.empty(), "missing solid name");
+        auto& owner = sequence.bodies[name];
+        if (value.kind != Json::Kind::Null) {
+            owner = region(value);
+            require(attached[*owner], "body outside the fold tree");
+        }
+    }
+    return sequence;
+}
+
 }  // namespace
 
 RigidFlexSpec parse_rigid_flex(std::string_view json) {
@@ -85,8 +131,9 @@ RigidFlexSpec parse_rigid_flex(std::string_view json) {
     std::string error;
     if (!detail::StrictJsonParser(json).parse(root, error)) throw std::invalid_argument(error);
     fields(root, {"schema_version", "stackup_zones", "bend_zones", "stiffeners", "coverlay_openings",
-                  "tolerance_deg"});
-    require(integer(field(root, "schema_version", Json::Kind::Number), 0) == 1, "unsupported schema_version");
+                  "tolerance_deg", "fold_sequence"});
+    const auto version = integer(field(root, "schema_version", Json::Kind::Number), 0);
+    require(version == (root.obj_val.contains("fold_sequence") ? 2 : 1), "unsupported schema_version");
     RigidFlexSpec spec;
     if (root.obj_val.contains("tolerance_deg")) {
         spec.tolerance_deg = field(root, "tolerance_deg", Json::Kind::Number).num_val;
@@ -125,6 +172,7 @@ RigidFlexSpec parse_rigid_flex(std::string_view json) {
         fields(j, {"polygon_nm", "side"});
         spec.coverlay_openings.push_back({ring(j), side(j)});
     }
+    if (version == 2) spec.fold_sequence = read_folds(field(root, "fold_sequence", Json::Kind::Object), spec);
     return spec;
 }
 

@@ -40,6 +40,7 @@ class LocalEvaluation(unittest.TestCase):
             self.addCleanup(patch.stop)
             self.addCleanup(guard.assert_not_called)
         self.library = self.root / "private"
+        self.approved = {}
         self.model = train(self.root)
         # Hold out one transition. The base still knows the words and the
         # other three sentences. The approved divider can supply this count.
@@ -78,10 +79,19 @@ class LocalEvaluation(unittest.TestCase):
         return cm.CircuitMemory(self.library, case.project, allow_read=["lab"],
                                 allow_write=["lab"], **options)
 
-    def save(self, case, correction="Use 20 kΩ above the tap", **options):
+    def save(self, case, correction="Use 20 kΩ above the tap", *, enroll=True, **options):
         memory = self.memory(case)
-        return memory.save(memory.preview("lab", case.source, case.revision, case.refs,
-                           correction=correction, reason=MARKER, evidence="checked", **options))
+        preview = memory.preview("lab", case.source, case.revision, case.refs, correction=correction,
+                                 reason=MARKER, evidence="checked", **options)
+        key = memory.save(preview)
+
+        if enroll and case.partition == "development":
+            facts = self.approved.setdefault(case.project, set())
+            facts.add(key)
+            ev.cert.Ledger(memory).grant(case.family, "local test", capture=True, retrieval=True,
+                                         evaluation=True, training=True, use=True, facts=facts,
+                                         share_with=[self.old.project, self.new.project])
+        return key
 
     def restart(self, **options):
         return ev.Evaluator(self.memory(self.old, **options), self.model)
@@ -89,8 +99,12 @@ class LocalEvaluation(unittest.TestCase):
     def run_cycle(self, cycle="one", cases=None, **options):
         fields = dict(allow_train=[self.key], markers=[MARKER], seed=15)
         fields.update(options)
-        return self.router.evaluate(cycle, self.dev, cases if cases is not None else
-                                    [self.old, self.new, self.other], **fields)
+        cases = cases if cases is not None else [self.old, self.new, self.other]
+        for case in cases:
+            owner = cm.CircuitMemory(self.router.memory.library, case.project, allow_write=["lab"])
+            ev.cert.Ledger(owner).grant(case.family, "local test", evaluation=True, use=True,
+                                        share_with=[self.router.memory.project])
+        return self.router.evaluate(cycle, self.dev, cases, **fields)
 
     def fresh(self, n):
         return [self.old, self.case(f"fresh{n}", n), self.case(f"next{n}", n + 1)]
@@ -150,9 +164,11 @@ class LocalEvaluation(unittest.TestCase):
         self.assertEqual(cm.canonical_json(first), cm.canonical_json(second))
 
     def test_only_verified_consented_examples_train(self):
-        unconfirmed = self.save(self.train_case, "unconfirmed", decision="rejected")
-        false = self.save(self.train_case, "Use 22 kΩ above the tap")
+        unconfirmed = self.save(self.train_case, "unconfirmed", decision="rejected", enroll=False)
+        false = self.save(self.train_case, "Use 22 kΩ above the tap", enroll=False)
         for key in [unconfirmed, false, "missing"]:
+            with self.assertRaisesRegex(ValueError, "Unverified circuit fact"):
+                ev.cert.Ledger(self.writer).grant(self.train_case.family, "test", capture=True, facts=[key])
             self.dev[key] = "other"
         report = self.run_cycle(allow_train=[unconfirmed, false, "missing"])
         self.assertEqual((report["trained"], report["retrieved_from"]), (0, 2))
@@ -238,7 +254,8 @@ class LocalEvaluation(unittest.TestCase):
             self.run_cycle()
         with self.assertRaisesRegex(ValueError, "Used partition"):
             self.run_cycle("renamed", [self.case("copy", 4)])
-        self.dev[self.save(self.other)] = "changed"
+        reused = self.other._replace(partition="development")
+        self.dev[self.save(reused)] = reused.family
         with self.assertRaisesRegex(ValueError, "Used partition"):
             self.run_cycle("train", self.fresh(6))
 
@@ -399,6 +416,7 @@ class LocalEvaluation(unittest.TestCase):
         self.writer.revoke("lab", self.key)
         self.assertEqual(self.advise(), {"status": "unknown"})
         self.assertEqual(self.restart().history()[0]["state"], "revoked")
+        self.approved[self.train_case.project].remove(self.key)
         other = self.save(self.train_case, "Use 20000 Ω above the tap")
         self.dev[other] = self.train_case.family
         score = ev._score
@@ -411,6 +429,55 @@ class LocalEvaluation(unittest.TestCase):
             report = self.run_cycle("race", self.fresh(6), allow_train=[other])
         self.assertIn("changed inputs", report["failures"])
         self.assertEqual(report["state"], "refused")
+
+    def test_missing_use_or_evaluation_grant_and_project_tombstones(self):
+        with self.assertRaisesRegex(PermissionError, "evaluation consent"):
+            self.router.evaluate("no consent", self.dev, [self.old], allow_train=[self.key], markers=[MARKER])
+        owner = ev.cert.Ledger(self.writer)
+        owner.grant(self.train_case.family, "selection", capture=True, retrieval=True, evaluation=True,
+                    facts=[self.key], share_with=[self.old.project])
+        report = self.run_cycle()
+        self.assertEqual((report["trained"], report["retrieved_from"]), (0, 2))
+        owner.grant(self.train_case.family, "selection", capture=True, retrieval=True, evaluation=True,
+                    training=True, facts=[self.key], share_with=[self.old.project])
+        self.promote("train", self.fresh(5))
+        self.assertEqual(self.advise(), {"status": "unknown"})
+        owner.revoke_project()
+        self.assertEqual(self.router.history()[-1]["state"], "revoked")
+        report = self.run_cycle("again", self.fresh(7))
+        self.assertEqual((report["trained"], report["retrieved_from"]), (0, 1))
+
+    def test_inspector_checks_source_project_recipients_and_tombstones(self):
+        def query(reader):
+            return reader.query("facts.json", "design.sch", self.train_case.refs)["candidates"]
+
+        self.assertEqual([row["id"] for row in query(self.writer)], [self.key])
+        self.assertEqual(query(self.memory(self.train_case, exclude_projects=[self.train_case.project])), [])
+        copy = self.case("same-board", 0)
+        self.assertEqual(query(self.memory(copy)), [])
+        owner = ev.cert.Ledger(self.writer)
+        owner.grant(self.train_case.family, "local test", capture=True, retrieval=True,
+                    facts=[self.key], share_with=[copy.project])
+        self.assertEqual([row["id"] for row in query(self.memory(copy))], [self.key])
+        with mock.patch.object(llm.CpuModel, "predict") as predict:
+            result = llm.explain_selection(self.memory(copy), copy.source, copy.revision, copy.refs, model=self.model)
+            self.assertEqual(result["status"], "unknown")
+            predict.assert_not_called()
+        owner.revoke_project()
+        self.assertEqual(query(self.memory(copy)), [])
+        self.assertEqual(query(self.memory(self.train_case)), [])
+
+    def test_withdraw_evaluation_during_score(self):
+        score = ev._score
+
+        def withdraw(*args):
+            ev.cert.Ledger(self.memory(self.new)).revoke_project()
+            return score(*args)
+
+        with mock.patch.object(ev, "_score", side_effect=withdraw):
+            report = self.run_cycle()
+        self.assertEqual(report["state"], "refused")
+        self.assertIn("changed inputs", report["failures"])
 
     def test_route_evidence_and_verdict_are_independent(self):
         reader = self.memory(self.train_case)

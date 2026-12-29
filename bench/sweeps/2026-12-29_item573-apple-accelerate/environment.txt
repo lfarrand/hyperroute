@@ -1,0 +1,375 @@
+8bbcdc5ed5c1d8bc581140fcf2fe127db84f412f
+
+27.3
+
+Apple clang version 21.0.0 (clang-2100.5.3.3)
+
+threads=1 round=0 before
+2026-12-29T11:38:29.837095+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=1 round=0 after
+2026-12-29T11:38:30.534738+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000000
+
+threads=1 round=1 before
+2026-12-29T11:38:30.997161+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=1 round=1 after
+2026-12-29T11:38:31.689386+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000000
+
+threads=1 round=2 before
+2026-12-29T11:38:32.138590+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=1 round=2 after
+2026-12-29T11:38:32.847603+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000001
+
+threads=1 round=3 before
+2026-12-29T11:38:33.297407+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=1 round=3 after
+2026-12-29T11:38:33.989001+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000001
+
+threads=1 round=4 before
+2026-12-29T11:38:34.457132+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=3.75/4.93/4.42
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=1 round=4 after
+2026-12-29T11:38:35.157338+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000000
+
+threads=default round=0 before
+2026-12-29T11:38:35.610711+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=default round=0 after
+2026-12-29T11:38:36.448925+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000001
+
+threads=default round=1 before
+2026-12-29T11:38:36.895173+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=default round=1 after
+2026-12-29T11:38:37.721119+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000001
+
+threads=default round=2 before
+2026-12-29T11:38:38.178931+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=default round=2 after
+2026-12-29T11:38:39.007569+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.01/4.96/4.43
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000001
+
+threads=default round=3 before
+2026-12-29T11:38:39.462870+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.09/4.96/4.44
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=default round=3 after
+2026-12-29T11:38:40.295908+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.09/4.96/4.44
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000002
+
+threads=default round=4 before
+2026-12-29T11:38:40.749342+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.09/4.96/4.44
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+
+threads=default round=4 after
+2026-12-29T11:38:41.567061+00:00
+Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6
+CPU: Apple M5 Max
+Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0
+Memory: 128.0 GiB
+Slot: exclusive=yes, load_avg=4.09/4.96/4.44
+Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,powerd,caffeinate
+Thermal: state=nominal, throttled=no
+Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded
+KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=36175971)	80%; AC attached; not charging present: true
+powermode            0
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+drift_s=0.000000

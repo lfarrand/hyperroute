@@ -1,0 +1,357 @@
+{
+  "base": "b7f9adda06d709ca598f9b64b46e2a98205ea105",
+  "date": "2026-12-29",
+  "platform": "Linux x86_64",
+  "references": [
+    "native-mna-1",
+    "ngspice-45.2"
+  ],
+  "cases": [
+    {
+      "fixture": "amp.cir",
+      "schema_version": 1,
+      "engine": "xyce",
+      "version": "XyceNF Release 7.10.0",
+      "solver": "xyce",
+      "analysis": "op",
+      "options": {
+        "reltol": 1e-06,
+        "abstol": 1e-12,
+        "temperature_c": 27
+      },
+      "input_sha256": {
+        "deck": "c391c5702c86d78757a12ac755dc47e0ed1a08750267fbde52fefb677fa99731",
+        "sheets": []
+      },
+      "command": [
+        "Xyce",
+        "-l",
+        "run.log",
+        "deck.cir"
+      ],
+      "netlist_sha256": "960b30a5f8acb2cc5cdf9910f5f9d4d7f2c938bcba62f0aba80e7b2f63160044",
+      "comparisons": {
+        "native": {
+          "verdict": "compared",
+          "probes": [
+            {
+              "node": "out",
+              "rms_v": 1.1102230246251565e-16,
+              "peak_v": 1.1102230246251565e-16
+            }
+          ]
+        },
+        "ngspice": {
+          "verdict": "compared",
+          "probes": [
+            {
+              "node": "out",
+              "rms_v": 1.1102230246251565e-16,
+              "peak_v": 1.1102230246251565e-16
+            }
+          ]
+        }
+      },
+      "convergence": {
+        "accepted_points": 1,
+        "reported_points": 1,
+        "failures": 0,
+        "rejected_steps": 0,
+        "failed_linear_solves": 0,
+        "nonlinear_convergence_failures": 0
+      },
+      "units": "V, V",
+      "probes": [
+        {
+          "node": "out",
+          "metrics": {
+            "dc_voltage": -0.9998900120986691
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "node": "out",
+          "metric": "dc_voltage",
+          "min": -1.001,
+          "max": -0.999,
+          "value": -0.9998900120986691,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "fixture": "pdn.cir",
+      "schema_version": 1,
+      "engine": "xyce",
+      "version": "XyceNF Release 7.10.0",
+      "solver": "xyce",
+      "analysis": "dc",
+      "options": {
+        "reltol": 1e-06,
+        "abstol": 1e-12,
+        "temperature_c": 27
+      },
+      "input_sha256": {
+        "deck": "48888ec4363d12bcbee8f5308cd802d9d831ab66254e096c86afece8f222fc2c",
+        "sheets": []
+      },
+      "command": [
+        "Xyce",
+        "-l",
+        "run.log",
+        "deck.cir"
+      ],
+      "netlist_sha256": "cba4b5ad0cf705952cdbbb437372d536f0baaea969f167bf7e79594c2ec55cfa",
+      "comparisons": {
+        "native": {
+          "verdict": "compared",
+          "probes": [
+            {
+              "node": "rail",
+              "rms_v": 0,
+              "peak_v": 0
+            }
+          ]
+        },
+        "ngspice": {
+          "verdict": "compared",
+          "probes": [
+            {
+              "node": "rail",
+              "rms_v": 0,
+              "peak_v": 0
+            }
+          ]
+        }
+      },
+      "convergence": {
+        "accepted_points": 3,
+        "reported_points": 3,
+        "failures": 0,
+        "rejected_steps": 0,
+        "failed_linear_solves": 0,
+        "nonlinear_convergence_failures": 0
+      },
+      "units": "A, V",
+      "probes": [
+        {
+          "node": "rail",
+          "metrics": {
+            "dc_voltage": 1
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "node": "rail",
+          "metric": "dc_voltage",
+          "min": 0.999,
+          "max": 1.001,
+          "value": 1,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "fixture": "rc.cir",
+      "schema_version": 1,
+      "engine": "xyce",
+      "version": "XyceNF Release 7.10.0",
+      "solver": "xyce",
+      "analysis": "ac",
+      "options": {
+        "reltol": 1e-06,
+        "abstol": 1e-12,
+        "temperature_c": 27
+      },
+      "input_sha256": {
+        "deck": "d1cf1af152b6a4d99749334357aaacb6bb7659195a9f5c62f861dce906ab2407",
+        "sheets": []
+      },
+      "command": [
+        "Xyce",
+        "-l",
+        "run.log",
+        "deck.cir"
+      ],
+      "netlist_sha256": "fd1e375ac3bb7ff0cfda77043a6fbbed184a3f241ed6b44d59cc5b52077e380f",
+      "comparisons": {
+        "native": {
+          "verdict": "compared",
+          "probes": [
+            {
+              "node": "out",
+              "rms_v": 1.9219074065504613e-15,
+              "peak_v": 5.347542221830668e-15
+            }
+          ]
+        },
+        "ngspice": {
+          "verdict": "compared",
+          "probes": [
+            {
+              "node": "out",
+              "rms_v": 1.230807275163324e-16,
+              "peak_v": 4.577566798522237e-16
+            }
+          ]
+        }
+      },
+      "convergence": {
+        "accepted_points": 601,
+        "reported_points": 601,
+        "failures": 0,
+        "rejected_steps": 0,
+        "failed_linear_solves": 0,
+        "nonlinear_convergence_failures": 0
+      },
+      "units": "Hz, V",
+      "probes": [
+        {
+          "node": "out",
+          "metrics": {
+            "bandwidth": 1591.4876994288106,
+            "gain": 0.9999998026079705,
+            "phase_deg": -0.03599999526259101
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "node": "out",
+          "metric": "bandwidth",
+          "min": 1590,
+          "max": 1593,
+          "value": 1591.4876994288106,
+          "passed": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "fixture": "pair.cir",
+      "schema_version": 1,
+      "engine": "xyce",
+      "version": "XyceNF Release 7.10.0",
+      "solver": "xyce",
+      "analysis": "tran",
+      "options": {
+        "reltol": 1e-06,
+        "abstol": 1e-12,
+        "temperature_c": 27,
+        "method": "gear-1"
+      },
+      "input_sha256": {
+        "deck": "1496d2ee06ad53ee20a49868a715f5d16724cbbad228fadc32a5c48553ee2e58",
+        "pex": "d2b0d62ce3a7b978d4afb73854e244b80bc0ca72344515a24da022e938ca18d8",
+        "sheets": []
+      },
+      "command": [
+        "Xyce",
+        "-l",
+        "run.log",
+        "deck.cir"
+      ],
+      "netlist_sha256": "4b15a06367e5dffc7e71aa876722b9ff170a01e3044174f7332a8f810b3771df",
+      "limits": {
+        "rms_v": 0.001,
+        "peak_v": 0.005
+      },
+      "comparisons": {
+        "native": {
+          "verdict": "pass",
+          "first_mismatch": "",
+          "probes": [
+            {
+              "node": "b",
+              "rms_v": 1.3634624396012286e-05,
+              "peak_v": 6.561973097059595e-05,
+              "peak_time_s": 1.4422981288355036e-10
+            },
+            {
+              "node": "d",
+              "rms_v": 2.234523419060218e-06,
+              "peak_v": 1.1424549289306318e-05,
+              "peak_time_s": 1.6071618157611098e-10
+            }
+          ],
+          "windows": []
+        },
+        "ngspice": {
+          "verdict": "pass",
+          "first_mismatch": "",
+          "probes": [
+            {
+              "node": "b",
+              "rms_v": 5.513203627881592e-06,
+              "peak_v": 3.346335591308813e-05,
+              "peak_time_s": 1.1340328721820024e-09
+            },
+            {
+              "node": "d",
+              "rms_v": 8.410935684284718e-07,
+              "peak_v": 4.362559136917698e-06,
+              "peak_time_s": 1.156132872181999e-09
+            }
+          ],
+          "windows": []
+        }
+      },
+      "convergence": {
+        "accepted_points": 5706,
+        "reported_points": 5706,
+        "failures": 0,
+        "rejected_steps": 9,
+        "failed_linear_solves": 0,
+        "nonlinear_convergence_failures": 0
+      },
+      "units": "s, V",
+      "probes": [
+        {
+          "node": "b",
+          "metrics": {
+            "crosstalk_peak": 0.5001554920828156,
+            "final_voltage": 0.5000001973877366,
+            "overshoot": 0.00015529469507902238,
+            "ripple": 0.5001554920828156,
+            "settling_time": 1.124302468039812e-09,
+            "undershoot": 0
+          }
+        },
+        {
+          "node": "d",
+          "metrics": {
+            "crosstalk_peak": 0.0014296954176562866,
+            "final_voltage": 2.4356922796752095e-07,
+            "overshoot": 0.0014294518484283191,
+            "ripple": 0.0022413439038293788,
+            "settling_time": 1.499682872181961e-09,
+            "undershoot": 0.0008116484861730922
+          }
+        }
+      ],
+      "assertions": [
+        {
+          "node": "b",
+          "metric": "final_voltage",
+          "min": 0.499,
+          "max": 0.501,
+          "value": 0.5000001973877366,
+          "passed": true
+        },
+        {
+          "node": "d",
+          "metric": "crosstalk_peak",
+          "min": 0.001,
+          "max": 0.05,
+          "value": 0.0014296954176562866,
+          "passed": true
+        }
+      ],
+      "passed": true
+    }
+  ]
+}

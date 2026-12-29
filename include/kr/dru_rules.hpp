@@ -65,6 +65,8 @@ struct DruRule {
     std::string condition;           // KiCad .kicad_dru expression
     std::string severity = "error";  // "error", "warning", "ignore", "exclusion"
     std::vector<DruConstraint> constraints;
+    int source_line = 0;
+    std::string source_file;
 };
 
 // Parse raw .kicad_dru text into full DruRule records (preserving priority, source order,
@@ -79,9 +81,12 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text,
 std::vector<DruRule> convert_kicad_dru_rules(const std::vector<KiCadDruRule>& rules,
                                              int starting_source_order = 0);
 
-// Load companion <stem>.kicad_dru raw text next to `pcb_path` if present (empty string if absent).
+// Load <stem>.kicad_dru and append any local <stem>.kr_cset.json bindings in declaration order.
 // Throws std::exception if the file exists and cannot be read.
-std::string load_companion_dru_text(const std::string& pcb_path);
+std::string load_companion_dru_text(const std::string& pcb_path, std::vector<int>* binding_lines = nullptr);
+
+// Resolve local .kr_cset.json bindings into ordinary scalar rules. Refuse ambiguous inheritance.
+std::string constraint_set_rules(std::string_view json, std::vector<int>* binding_lines = nullptr);
 
 // The copper layers that the layer clause of a rule selects: bit i is `copper_layers[i]`, in board
 // order. An empty clause selects each layer. The rule engine uses this function.
@@ -549,6 +554,21 @@ struct WidthQuery {
     std::optional<std::pair<Vec2, Vec2>> segment_um;
 };
 
+struct RuleCandidate {
+    std::string name, source_file;
+    int line = 0, priority = 0, source_order = 0;
+    std::string status;  // winner, overridden, not_matched or requires_pair
+    std::optional<double> min_um, opt_um, max_um;
+    std::string condition = {}, layer = {};
+};
+
+struct RuleExplanation {
+    std::string constraint;
+    ResolvedScalarRule effective;
+    std::vector<RuleCandidate> candidates;
+    std::string to_json() const;
+};
+
 class DruRuleEngine {
 public:
     DruRuleEngine();
@@ -573,6 +593,10 @@ public:
     // (preserving full priority, disallow, and via_span metadata without duplication).
     static DruRuleEngine compile_from_files(const std::string& pcb_path,
                                             const DruEngineConfig& config = {});
+
+    // Read-only. Use the compiled decision, then evaluate the shadowed candidates too.
+    RuleExplanation explain_rule(const ClearanceQuery& query) const;
+    RuleExplanation explain_rule(const WidthQuery& query) const;
 
     bool ok() const;
     // True when compile errors include a structural, syntax, or config failure rather than

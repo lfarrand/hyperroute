@@ -1,0 +1,51 @@
+{
+  "item": 212,
+  "date": "2026-12-29",
+  "scope": "Mac in use — correctness & Class-A parity only, no speed claim",
+  "base": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+  "source_revision": "f67a151f7c90e38b3f88d68f7fad920a4002582f",
+  "host": {
+    "chip": "Apple M5 Max",
+    "os": "macOS 27.3 (26C62)",
+    "architecture": "arm64",
+    "compiler": "Apple Clang 21.0.0 (clang-2100.5.3.3)",
+    "page_bytes": 16384,
+    "kicad_cli": "10.0.9"
+  },
+  "release": {
+    "KR_WERROR": true,
+    "CMAKE_COMPILE_WARNING_AS_ERROR": true,
+    "metal": {"cases_passed": 105, "assertions_passed": 254563, "skipped": 0, "raster_cases": 7, "raster_assertions": 370},
+    "cpu_only": {"cases_passed": 105, "assertions_passed": 254559, "skipped": 0, "raster_cases": 7, "raster_assertions": 366}
+  },
+  "synthetic_direct": {
+    "repetitions": 4,
+    "totals_include_repetitions": true,
+    "fixtures": [
+      {"name": "static", "metal_cells": 243540, "final_cells": 243540, "differences": 0},
+      {"name": "extremes", "metal_cells": 6256, "final_cells": 6256, "differences": 0},
+      {"name": "zone", "metal_cells": 34916, "final_cells": 14964, "differences": 0},
+      {"name": "labels", "metal_cells": 85224, "final_cells": 85224, "differences": 0},
+      {"name": "edt", "metal_cells": 272456, "final_cells": 272456, "differences": 0}
+    ],
+    "metal_cells": 642392,
+    "final_cells": 622440,
+    "cpu_fallback_cells": 0,
+    "repeat_differences": 0
+  },
+  "synthetic_route_and_plane_verification": {
+    "metal_clearance_cells_including_cutouts": 52989,
+    "metal_zone_outline_cells": 21736,
+    "metal_island_cells": 21736,
+    "metal_cells": 96461,
+    "cpu_fallback_cells": 2116,
+    "session_byte_identical": true,
+    "verifier_violations": 0,
+    "signal_connected": true
+  },
+  "changed_line_coverage": {
+    "metal_build_cpp": {"covered": 205, "executable": 205},
+    "portable_only_stubs": {"covered": 3, "executable": 3},
+    "objective_cpp": {"covered": 60, "executable": 63}
+  }
+}

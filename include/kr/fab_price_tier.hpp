@@ -41,6 +41,8 @@ struct FabPriceTierReport {
     std::string profile;
     std::vector<FabTierCrossing> crossings;
     std::vector<std::string> unchecked;
+    std::string version, conditions;
+    std::vector<FabTierLimit> limits;  // published boundaries, even on boards with no crossings
 };
 
 // precision_standard (standard to advanced) or eurocircuits_pool (pooled to

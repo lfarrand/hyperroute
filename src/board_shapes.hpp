@@ -110,6 +110,10 @@ std::vector<std::string> outline_notes(const std::vector<Box>& skipped);
 // The same message for a complete board, for the terminal.
 std::vector<std::string> outline_warnings(const KiCadPcb& pcb, bool reads_old_arcs = false);
 
+// Points midway across the closest gap, using chords for the location only.
+std::vector<Vec2> trace_gap_probes(const KiCadSegment& a, const KiCadArc* arc_a,
+                                   const KiCadSegment& b, const KiCadArc* arc_b);
+
 // The smallest distance from the copper of an arc to a solid shape, 0 if they touch.
 double arc_shape_gap(const KiCadArc& arc, const Shape& shape);
 

@@ -1,0 +1,7 @@
+Vin in 0 dc 1 ac 1
+R1 in out 1k
+C1 out 0 100n
+.probe out
+.ac dec 100 1 1meg
+.assert bandwidth out 1590 1593
+.end

@@ -18,6 +18,7 @@ struct RouterOptions;
 
 namespace grid_router {
 class GridRouter;
+class AiRouteTrace;
 
 // Item 553. These are grid indices. They cannot specify a wire or a via padstack.
 struct ConflictCell {
@@ -36,7 +37,7 @@ public:
                    std::size_t limit = max_cells);
 
     // One CLI route. Bind the options digest to the prepared item 209 grid.
-    RouteResult route(const Board& board, const RouterOptions& options);
+    RouteResult route(const Board& board, const RouterOptions& options, AiRouteTrace* trace = nullptr);
 
     // Call from the progress function of one GridRouter on its routing thread.
     void observe(const GridRouter& router, const Progress& progress);

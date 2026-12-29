@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "release_id": "R-1",
+  "project": "test",
+  "variants": [
+    "base",
+    "Lite"
+  ],
+  "inputs": {
+    "test.kicad_sch": "6cead5033151f7c01a9e1c3daec74707d85ce9030fb78172d26ef945c3aeee21",
+    "test.kicad_pcb": "a6069c56599f7d26a80834c17ca0fb3c4f74c2f2824cf4fc8bcb9fb0988aa3f5",
+    "test.pins": "7053b0c2d92b527d58d63cfb54d853e173350c06173e58f517d6d8b5ec9004da"
+  },
+  "profile": {
+    "name": "2026-standard-2layer",
+    "required_jobs": [
+      "bom",
+      "cpl",
+      "drawings",
+      "gerber",
+      "drill",
+      "ipc2581",
+      "odbpp",
+      "step",
+      "netlist_cert"
+    ],
+    "optional_audits": ["impedance", "reference_planes", "return_vias", "fab_profile.min_copper_to_vcut_edge", "open_pins"],
+    "resources": [],
+    "active_waivers": []
+  },
+  "jobs": [
+    {"id": "resources", "kind": "resources", "needs": [], "output": "resources"},
+    {"id": "audit", "kind": "audit", "needs": ["resources"], "output": "audit"},
+    {"id": "erc", "kind": "erc", "needs": ["resources"], "output": "erc"},
+    {"id": "drc", "kind": "drc", "needs": ["resources"], "output": "drc"},
+    {"id": "gerber", "kind": "gerber", "needs": ["drc", "erc"], "output": "gerber"},
+    {"id": "drill", "kind": "drill", "needs": ["drc", "erc"], "output": "drill"},
+    {"id": "step", "kind": "step", "needs": ["drc", "erc"], "output": "step"},
+    {"id": "verify", "kind": "verify", "needs": ["gerber", "drill"], "output": "verify"},
+    {"id": "bom-base", "kind": "bom", "needs": ["audit"], "output": "bom-base", "variant": "base"},
+    {"id": "cpl-base", "kind": "cpl", "needs": ["audit"], "output": "cpl-base", "variant": "base"},
+    {"id": "drawings-base", "kind": "drawings", "needs": ["audit"], "output": "drawings-base", "variant": "base"},
+    {"id": "ipc2581-base", "kind": "ipc2581", "needs": ["audit"], "output": "ipc2581-base", "variant": "base"},
+    {"id": "odbpp-base", "kind": "odbpp", "needs": ["audit"], "output": "odbpp-base", "variant": "base"},
+    {"id": "bom-Lite", "kind": "bom", "needs": ["audit"], "output": "bom-Lite", "variant": "Lite"},
+    {"id": "cpl-Lite", "kind": "cpl", "needs": ["audit"], "output": "cpl-Lite", "variant": "Lite"},
+    {"id": "drawings-Lite", "kind": "drawings", "needs": ["audit"], "output": "drawings-Lite", "variant": "Lite"},
+    {"id": "ipc2581-Lite", "kind": "ipc2581", "needs": ["audit"], "output": "ipc2581-Lite", "variant": "Lite"},
+    {"id": "odbpp-Lite", "kind": "odbpp", "needs": ["audit"], "output": "odbpp-Lite", "variant": "Lite"},
+    {"id": "cert", "kind": "netlist_cert", "needs": ["verify"], "output": "certificate"},
+    {"id": "archive_zip", "kind": "archive_zip", "needs": ["resources", "audit", "erc", "drc", "gerber", "drill", "step", "verify", "bom-base", "cpl-base", "drawings-base", "ipc2581-base", "odbpp-base", "bom-Lite", "cpl-Lite", "drawings-Lite", "ipc2581-Lite", "odbpp-Lite", "cert"], "output": "release.zip"}
+  ]
+}

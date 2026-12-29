@@ -11,6 +11,9 @@ namespace kr {
 struct KiCadPcb;
 struct KiCadDesignRules;
 
+// Depths from the top copper surface, in board layer order. Empty for an incomplete stack.
+std::vector<double> copper_centres_um(const KiCadPcb& pcb);
+
 struct ViaStubOptions {
     std::map<std::string, double> net_limits_um;
     std::map<std::string, double> class_limits_um;

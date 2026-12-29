@@ -48,6 +48,7 @@ add_library(kr_core STATIC
   src/altium_writer.cpp
   src/gerber_netlist_cert.cpp
   src/easyeda_reader.cpp
+  src/easyeda_pro_reader.cpp
   src/gerber_reader.cpp
   src/aperture_check.cpp
   src/gerber_view.cpp
@@ -55,6 +56,7 @@ add_library(kr_core STATIC
   src/pour_cost.cpp
   src/via_spans.cpp
   src/via_stubs.cpp
+  src/backdrill.cpp
   src/via_span_congestion.cpp
   src/via_protection.cpp
   src/dsn_reader.cpp
@@ -74,16 +76,23 @@ add_library(kr_core STATIC
   src/kicad_pcb_stream.cpp
   src/zone_refill_preview.cpp
   src/schematic_writer.cpp
+  src/design_block.cpp
   src/schematic_arrange.cpp
   src/schematic_editor.cpp
   src/sync_sch_pcb_workflow.cpp
   src/select_similar.cpp
   src/circuit_advisor_bridge.cpp
+  src/ai_answer_verifier.cpp
   src/library_mech_audit.cpp
+  src/idx_exchange.cpp
+  src/idx_review.cpp
   src/plug_cable_transit.cpp
+  src/harness_cut_list.cpp
+  src/multiboard.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
   src/dru_rules.cpp
+  src/rule_query.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp
   src/operating_power.cpp
@@ -98,6 +107,7 @@ add_library(kr_core STATIC
   src/protection_audit.cpp
   src/ground_join_audit.cpp
   src/rigid_flex_audit.cpp
+  src/rigid_flex_folds.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/current_infer.cpp
@@ -130,11 +140,13 @@ add_library(kr_core STATIC
   src/gpu_placer.cpp
   src/legalize_runs.cpp
   src/placer.cpp
+  src/ai_placement_proposer.cpp
   src/two_sided_groups.cpp
   src/mirrored_groups.cpp
   src/placement_crossing_cost.cpp
   src/semantic_silkscreen.cpp
   src/text_collision_audit.cpp
+  src/fab_drawings.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
   src/antipad_sliver_audit.cpp
@@ -147,12 +159,18 @@ add_library(kr_core STATIC
   src/finding_page.cpp
   src/assembly_variant.cpp
   src/variant_cost.cpp
+  src/assembly_stock.cpp
   src/pick_and_place_audit.cpp
+  src/nozzle_pickup_audit.cpp
+  src/supplier_placement.cpp
   src/passive_entry_audit.cpp
+  src/dfa_solder_audit.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp
+  src/bsdl.cpp
+  src/dft_coverage.cpp
   src/test_point_inserter.cpp
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
@@ -195,6 +213,7 @@ add_library(kr_core STATIC
   src/layout_template.cpp
   src/designator_placement.cpp
   src/floorplan_svg.cpp
+  src/ai_routability.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp
@@ -208,12 +227,15 @@ add_library(kr_core STATIC
   src/ccd_domains.cpp
   src/exact_copper_simd.cpp
   src/router_search.cpp
+  src/router_bounds.cpp
   src/router_surface.cpp
   src/router_negotiate.cpp
   src/router_endgame.cpp
   src/router_repair.cpp
   src/router_speculate.cpp
   src/conflict_replay.cpp
+  src/ai_route_trace.cpp
+  src/ai_repair_ranker.cpp
   src/router_wave.cpp
   src/wave_replay.cpp
   src/router_escape.cpp
@@ -227,9 +249,15 @@ add_library(kr_core STATIC
   src/portfolio_pareto.cpp
   src/via_price_hull.cpp
   src/variant_portfolio.cpp
+  src/ai_route_proposals.cpp
+  src/ai_portfolio_selector.cpp
   src/gpu_mis.cpp
+  src/ai_device_select.cpp
+  src/ai_npu.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
+  src/rf_copper.cpp
+  src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
   src/return_via_repair.cpp
@@ -250,13 +278,16 @@ add_library(kr_core STATIC
   src/em3d_macromodel.cpp
   src/switching_stress.cpp
   src/spice_sim.cpp
+  src/external_spice_adapter.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
   src/sparse_sweep_diag.cpp
+  src/sparse_solver_dispatch.cpp
   src/sparse_lu_accelerate.cpp
   src/ibis.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
+  src/pin_assignment.cpp
   src/bus_router.cpp
   src/swap_contract.cpp
   src/swap_change_record.cpp
@@ -290,6 +321,7 @@ add_library(kr_core STATIC
   src/studio_render.cpp
   src/gui_png.cpp
   src/scene_asset_cache.cpp
+  src/project_resources.cpp
   src/step_mesh_solder.cpp
   src/doctor.cpp
   src/cli.cpp
@@ -300,9 +332,11 @@ add_library(kr_core STATIC
   src/complete_route.cpp
   src/preflight.cpp
   src/rule_coverage.cpp
+  src/rule_formula.cpp
   src/kicad_rule_support.cpp
   src/zone_fill_check.cpp
   src/zone_signature.cpp
+  src/zone_void_audit.cpp
   src/input_referee.cpp
   src/board_workflow_checks.cpp
   src/canvas_focus_notes.cpp
@@ -319,6 +353,7 @@ add_library(kr_core STATIC
   src/schematic_guided_place.cpp
   src/pad_align_snap.cpp
   src/copper_fault_overlay.cpp
+  src/local_clearance.cpp
   src/multi_trace_gesture.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
@@ -375,6 +410,17 @@ target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/ge
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
 
+option(KR_ENABLE_METAL "Build the opt-in exact raster experiment on Apple GPUs (item 212)" OFF)
+target_sources(kr_core PRIVATE src/exact_raster.cpp)
+if(APPLE AND KR_ENABLE_METAL)
+  enable_language(OBJCXX)
+  set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+  target_sources(kr_core PRIVATE experiments/native_gpu/raster_metal.mm)
+  set_source_files_properties(experiments/native_gpu/raster_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_source_files_properties(src/exact_raster.cpp PROPERTIES COMPILE_DEFINITIONS KR_ENABLE_METAL=1)
+  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+endif()
+
 option(KR_STEP_HEIGHTS "Read part heights from STEP files with Open CASCADE" OFF)
 if(KR_STEP_HEIGHTS)
   find_package(OpenCASCADE REQUIRED)
@@ -382,6 +428,25 @@ if(KR_STEP_HEIGHTS)
   target_include_directories(kr_core SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
   target_compile_definitions(kr_core PRIVATE KR_STEP_HEIGHTS)
   target_link_libraries(kr_core PRIVATE TKSTEP TKXSBase TKBRep TKMath TKernel TKTopAlgo)
+endif()
+
+option(KR_FDTD_METAL "Build the experimental Metal field kernel on macOS" OFF)
+if(KR_FDTD_METAL)
+  if(NOT APPLE)
+    message(FATAL_ERROR "KR_FDTD_METAL requires an Apple SDK")
+  endif()
+  enable_language(OBJCXX)
+  set(yee_metal "${CMAKE_CURRENT_SOURCE_DIR}/experiments/native_gpu/fdtd_yee.metal")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${yee_metal}")
+  file(READ "${yee_metal}" yee_source)
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/fdtd_yee_metal.inc"
+       CONTENT [=[R"metal(@yee_source@)metal"]=] @ONLY)
+  target_sources(kr_core PRIVATE src/fdtd_metal.mm "${yee_metal}")
+  set_source_files_properties("${yee_metal}" PROPERTIES HEADER_FILE_ONLY TRUE)
+  set_source_files_properties(src/fdtd_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES)
+  set_source_files_properties(src/fdtd_accel.cpp src/fdtd_metal.mm PROPERTIES COMPILE_DEFINITIONS KR_FDTD_METAL=1)
+  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
 endif()
 
 option(KR_FDTD_VULKAN "Build the experimental binary64 Vulkan field kernel" OFF)
@@ -408,7 +473,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv setupapi cfgmgr32)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
@@ -463,18 +528,21 @@ else()
   endif()
 endif()
 
-if(KR_COVERAGE AND NOT MSVC)
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
-    # per-process .profraw output (no shared .gcda lock contention).
-    target_compile_options(kr_core PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
-    target_link_options(kr_core PUBLIC -fprofile-instr-generate)
-  else()
-    # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
-    target_compile_options(kr_core PUBLIC --coverage -O0 -g -fprofile-update=atomic)
-    target_link_options(kr_core PUBLIC --coverage)
+function(kr_coverage target)
+  if(KR_COVERAGE AND NOT MSVC)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+      # Source-based coverage at -O1: keeps the A* test suite fast with accurate line mapping and
+      # per-process .profraw output (no shared .gcda lock contention).
+      target_compile_options(${target} PUBLIC -fprofile-instr-generate -fcoverage-mapping -O1 -g)
+      target_link_options(${target} PUBLIC -fprofile-instr-generate)
+    else()
+      # Atomic counters: the router is multithreaded, and racy counters give gcovr negative hits.
+      target_compile_options(${target} PUBLIC --coverage -O0 -g -fprofile-update=atomic)
+      target_link_options(${target} PUBLIC --coverage)
+    endif()
   endif()
-endif()
+endfunction()
+kr_coverage(kr_core)
 
 if(KR_ENABLE_GPU_MIS_HIP)
   find_path(KR_GPU_MIS_ROCM include/hip/hip_runtime.h HINTS ENV HIP_PATH ENV ROCM_PATH /opt/rocm REQUIRED)
@@ -498,7 +566,18 @@ if(KR_ENABLE_GPU_MIS_HIP)
 endif()
 
 option(KR_GPU_PLACER "Build the Vulkan grid placer (item 217)" OFF)
-if(KR_GPU_PLACER)
+option(KR_METAL_PLACER "Build the Apple Metal grid placer (item 217)" OFF)
+if(KR_METAL_PLACER)
+  if(NOT APPLE OR KR_GPU_PLACER)
+    message(FATAL_ERROR "KR_METAL_PLACER requires Apple and KR_GPU_PLACER=OFF.")
+  endif()
+  enable_language(OBJCXX)
+  target_sources(kr_core PRIVATE experiments/native_gpu/placer_metal.mm)
+  target_compile_definitions(kr_core PRIVATE KR_METAL_PLACER)
+  set_source_files_properties(experiments/native_gpu/placer_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+elseif(KR_GPU_PLACER)
   find_path(KR_VULKAN_HEADERS vulkan/vulkan_raii.hpp HINTS "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include" REQUIRED)
   find_program(KR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin" REQUIRED)
   set(placer_shader "${CMAKE_CURRENT_SOURCE_DIR}/experiments/native_gpu/placer_density.comp")
@@ -563,15 +642,92 @@ function(kr_link_core target)
   endif()
 endfunction()
 
+# Only the transport and digest are shared with the router. The offline worker
+# has no CLI job executor, editor, service or accelerator dependency.
+add_library(kr_worker_io STATIC src/worker_frame.cpp src/input_sha256.cpp)
+target_link_libraries(kr_worker_io PUBLIC Threads::Threads)
+target_include_directories(kr_worker_io PUBLIC include)
+target_link_libraries(kr_core PUBLIC kr_worker_io)
+
+add_library(kr_ai STATIC src/ai_worker_protocol.cpp src/ai_worker_client.cpp)
+target_link_libraries(kr_ai PUBLIC kr_worker_io)
+if(WIN32)
+  target_link_libraries(kr_ai PRIVATE userenv advapi32)
+  target_compile_definitions(kr_ai PRIVATE _WIN32_WINNT=0x0A00)
+endif()
+add_executable(hyperroute-ai src/ai_worker_main.cpp)
+target_link_libraries(hyperroute-ai PRIVATE kr_ai)
+add_library(kr_ai_python MODULE src/ai_worker_python.cpp)
+target_link_libraries(kr_ai_python PRIVATE kr_ai)
+set_target_properties(kr_ai kr_worker_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
+foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${KR_WERROR}>:-Werror>)
+  endif()
+endforeach()
+kr_coverage(kr_worker_io)
+
+add_executable(kr_fab_drawings tools/fab_drawings.cpp)
+kr_link_core(kr_fab_drawings)
+if(KR_WERROR)
+  if(MSVC)
+    target_compile_options(kr_fab_drawings PRIVATE /W4 /WX)
+  else()
+    target_compile_options(kr_fab_drawings PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+endif()
 add_executable(kr_drc_refill_repair src/drc_refill_repair_main.cpp)
 kr_link_core(kr_drc_refill_repair)
 
+add_executable(kr_backdrill src/backdrill_main.cpp)
+kr_link_core(kr_backdrill)
+if(MSVC)
+  target_compile_options(kr_backdrill PRIVATE /W4 /permissive- /utf-8)
+  if(KR_WERROR)
+    target_compile_options(kr_backdrill PRIVATE /WX)
+  endif()
+endif()
+
+add_executable(kr_harness_cut_list src/harness_cut_list_main.cpp)
+kr_link_core(kr_harness_cut_list)
+if(MSVC)
+  target_compile_options(kr_harness_cut_list PRIVATE /W4 /permissive- /utf-8)
+  if(KR_WERROR)
+    target_compile_options(kr_harness_cut_list PRIVATE /WX)
+  endif()
+endif()
+
+add_executable(kr_block_check tools/block_check.cpp)
+kr_link_core(kr_block_check)
+add_executable(kr_pin_table tools/pin_table.cpp)
+kr_link_core(kr_pin_table)
+if(MSVC)
+  target_compile_options(kr_pin_table PRIVATE /W4 /permissive- /utf-8)
+  if(KR_WERROR)
+    target_compile_options(kr_pin_table PRIVATE /WX)
+  endif()
+endif()
+
+add_executable(kr_local_board_check src/local_board_check.cpp)
+kr_link_core(kr_local_board_check)
+if(MSVC)
+  target_compile_options(kr_local_board_check PRIVATE /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
+endif()
+
+add_executable(kr_multiboard src/multiboard_main.cpp)
+kr_link_core(kr_multiboard)
 add_executable(hyperroute src/main.cpp)
 kr_link_core(hyperroute)
 
 # Item 257 is a separate study. Build only on request.
 add_executable(kr_pin_permutation EXCLUDE_FROM_ALL tools/pin_permutation.cpp)
 kr_link_core(kr_pin_permutation)
+
+# Item 262 uses one synthetic array, outside the router.
+add_executable(kr_joint_pin_escape EXCLUDE_FROM_ALL tools/joint_pin_escape.cpp)
+kr_link_core(kr_joint_pin_escape)
 
 if(KR_BUILD_GUI)
   set(KR_IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
@@ -841,6 +997,8 @@ if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   kr_link_core(fuzz_allegro_reader_compile)
   add_library(fuzz_gerber_reader_compile OBJECT fuzz/fuzz_gerber_reader.cpp)
   kr_link_core(fuzz_gerber_reader_compile)
+  add_library(fuzz_easyeda_pro_compile OBJECT fuzz/fuzz_easyeda_pro.cpp)
+  kr_link_core(fuzz_easyeda_pro_compile)
 endif()
 
 if(KR_BUILD_TESTS)
@@ -874,6 +1032,12 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  if(KR_FDTD_METAL)
+    target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
+    target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
+    set_source_files_properties(tests/test_fdtd_metal.mm TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    set_target_properties(kr_tests PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES)
+  endif()
   if(KR_EXACT_SIMD_NEON)
     target_compile_definitions(kr_tests PRIVATE KR_EXACT_SIMD_NEON=1)
   endif()

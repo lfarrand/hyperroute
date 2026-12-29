@@ -2897,6 +2897,22 @@ TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread 
     CHECK_THAT(read_file(plan_ovr), ContainsSubstring("\"max_iterations\": 20"));
 }
 
+TEST_CASE("cli: negotiation table reports are opt-in", "[cli][table_bounds]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 3000}, {"TP1", "B", 17000, 7000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    const auto dsn = d.file("bounds.dsn", krtest::make_dsn(s));
+    const auto out = d.at("bounds.ses"), rep = d.at("bounds.json");
+    REQUIRE(cli({"--input", dsn, "--output", out, "--report", rep}).code == kExitOk);
+    CHECK_THAT(read_file(rep), !ContainsSubstring("table_bounds"));
+    REQUIRE(cli({"--input", dsn, "--output", out, "--report", rep, "--wave-occupancy-bound",
+                 "--static-distance-bound"}).code == kExitOk);
+    CHECK_THAT(read_file(rep), ContainsSubstring("seconds_excluding_wave_build"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("distance_worker_seconds"));
+    CHECK(cli({"--input", dsn, "--output", out, "--static-distance-bound", "--search-contract", "index"}).code == kExitUsage);
+}
+
 TEST_CASE("cli: --search-contract takes a rule and reports the cells it expanded", "[cli][search_contract]") {
     TempDir d;
     krtest::BoardSpec s;
@@ -4520,6 +4536,8 @@ TEST_CASE("cli: --place-decoupling places a capacitor at its supply pin only whe
         return std::pair{read_file(d.at(name + ".kicad_pcb")), read_file(d.at(name + ".json"))};
     };
     const auto absent = place("absent", {});
+    CHECK(place("fast", {"--placer-fast-legalize"}) == absent);
+    CHECK(cli({"--pcb-in", input, "--placer-fast-legalize"}).code == kExitUsage);
     const auto off = place("off", {"--place-decoupling", "off"});
     const auto on = place("on", {"--place-decoupling", "on"});
     CHECK(absent == off);

@@ -85,7 +85,7 @@ TEST_CASE("cross_format: detect_board_format identifies magic bytes and extensio
     CHECK(detect_board_format("board.gbrjob") == BoardFormatKind::GerberJob);
     CHECK(detect_board_format("manifest.json", "{\"manifest_version\": 1}") == BoardFormatKind::GerberJob);
     CHECK(detect_board_format("board.json", "{\"head\":{\"docType\":\"3\"}}") == BoardFormatKind::EasyEdaStandard);
-    CHECK(detect_board_format("board.epro", "PK\x03\x04") == BoardFormatKind::EasyEdaStandard);
+    CHECK(detect_board_format("board.epro", "PK\x03\x04") == BoardFormatKind::EasyEdaPro);
     CHECK(detect_board_format("notes.txt", "plain text") == BoardFormatKind::Unknown);
 }
 

@@ -6,6 +6,7 @@
 #include "exact_copper_simd.hpp"
 
 #include <atomic>
+#include <cstdlib>
 
 #if defined(KR_EXACT_SIMD_X86_64) && (defined(__x86_64__) || defined(_M_X64))
 #define KR_SIMD_CAN_DETECT_X86_64 1
@@ -80,6 +81,8 @@ SimdLevel detect_hw_simd_level() noexcept {
     }
     return SimdLevel::Avx2;
 }
+#elif defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+SimdLevel detect_hw_simd_level() noexcept { return SimdLevel::Neon; }
 #else
 SimdLevel detect_hw_simd_level() noexcept { return SimdLevel::Scalar; }
 #endif
@@ -89,6 +92,14 @@ inline bool scalar_match_net(int32_t item_net, int32_t match_net, bool single_ot
     if (item_net == match_net) return false;
     if (ov_slot && ov_slot[static_cast<std::size_t>(item_net)] >= 0) return false;
     return true;
+}
+
+// A difference of two int32_t coordinates can overflow even a signed 64-bit
+// square. Fast queries have a radius below 10^7 cells (make_int_bounds).
+// Leave room for two unit steps and twice the sum of both squared gaps.
+inline bool outside_unit_scan(int64_t ax, int64_t ay) noexcept {
+    constexpr int64_t limit = (int64_t{1} << 30) - 3;
+    return std::abs(ax) > limit || std::abs(ay) > limit;
 }
 
 bool scalar_scan_def_vertex_bucket_idx(const ExactDefBucket& b, std::size_t bi, const DefVertexQuery& q,
@@ -105,6 +116,7 @@ bool scalar_scan_def_vertex_bucket_idx(const ExactDefBucket& b, std::size_t bi, 
         if (q.fast) {
             const int64_t ax = static_cast<int64_t>(xs[i]) - static_cast<int64_t>(q.x);
             const int64_t ay = static_cast<int64_t>(ys[i]) - static_cast<int64_t>(q.y);
+            if (outside_unit_scan(ax, ay)) continue;
             const int64_t dx = static_cast<int64_t>(dxs[i]);
             const int64_t dy = static_cast<int64_t>(dys[i]);
             const int64_t ix0 = dx < 0 ? ax + dx : ax;
@@ -140,6 +152,7 @@ bool scalar_scan_def_segment_bucket_idx(const ExactDefBucket& b, std::size_t bi,
         if (q.fast) {
             const int64_t ax = static_cast<int64_t>(xs[i]) - static_cast<int64_t>(q.x0);
             const int64_t ay = static_cast<int64_t>(ys[i]) - static_cast<int64_t>(q.y0);
+            if (outside_unit_scan(ax, ay)) continue;
             const int64_t dx = static_cast<int64_t>(dxs[i]);
             const int64_t dy = static_cast<int64_t>(dys[i]);
             const int64_t ix0 = dx < 0 ? ax + dx : ax;
@@ -177,6 +190,7 @@ bool scalar_scan_wide_bucket_idx(const ExactWideBucket& b, std::size_t bi, const
         if (q.fast) {
             const int64_t ax = static_cast<int64_t>(xs[i]) - static_cast<int64_t>(q.x0);
             const int64_t ay = static_cast<int64_t>(ys[i]) - static_cast<int64_t>(q.y0);
+            if (outside_unit_scan(ax, ay)) continue;
             const int64_t dx = static_cast<int64_t>(dxs[i]);
             const int64_t dy = static_cast<int64_t>(dys[i]);
             const int64_t ix0 = dx < 0 ? ax + dx : ax;
@@ -207,6 +221,7 @@ bool scalar_scan_via_bucket_idx(const ExactViaBucket& b, std::size_t bi, const V
         if (q.fast) {
             const int64_t ax = static_cast<int64_t>(xs[i]) - static_cast<int64_t>(q.x0);
             const int64_t ay = static_cast<int64_t>(ys[i]) - static_cast<int64_t>(q.y0);
+            if (outside_unit_scan(ax, ay)) continue;
             const int64_t gx = ax > qx1 ? (ax - qx1) : (qx0 > ax ? (qx0 - ax) : 0);
             const int64_t gy = ay > qy1 ? (ay - qy1) : (qy0 > ay ? (qy0 - ay) : 0);
             box_d2 = gx * gx + gy * gy;
@@ -277,19 +292,8 @@ const ExactCopperOps kScalarOps = {
     &scalar_scan_via_bucket,
 };
 
-const ExactCopperOps* select_default_ops() noexcept {
-#if KR_SIMD_CAN_DETECT_X86_64
-    const SimdLevel lvl = detected_simd_level();
-    if (lvl == SimdLevel::Avx512) return &exact_copper_ops_avx512();
-    if (lvl == SimdLevel::Avx2) return &exact_copper_ops_avx2();
-#elif defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
-    return &exact_copper_ops_neon();
-#endif
-    return &kScalarOps;
-}
-
 std::atomic<const ExactCopperOps*>& active_ops_slot() noexcept {
-    static std::atomic<const ExactCopperOps*> slot{select_default_ops()};
+    static std::atomic<const ExactCopperOps*> slot{exact_copper_ops_for(detected_simd_level())};
     return slot;
 }
 
@@ -312,6 +316,8 @@ const ExactCopperOps* exact_copper_ops_for(SimdLevel level) noexcept {
     const SimdLevel hw = detected_simd_level();
     if (level == SimdLevel::Avx2 && hw >= SimdLevel::Avx2) return &exact_copper_ops_avx2();
     if (level == SimdLevel::Avx512 && hw >= SimdLevel::Avx512) return &exact_copper_ops_avx512();
+#elif defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+    if (level == SimdLevel::Neon) return &exact_copper_ops_neon();
 #endif
     return nullptr;
 }

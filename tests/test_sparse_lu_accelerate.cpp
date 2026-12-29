@@ -8,10 +8,12 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <new>
 #include <numbers>
+#include <sstream>
 
 #ifdef KR_TEST_SPICE_ACCELERATE
 #include <Availability.h>
@@ -41,19 +43,24 @@ void check_result(const SpiceLUComparison<T>& result, bool available, [[maybe_un
     REQUIRE(getrusage(RUSAGE_SELF, &usage) == 0);
     const char* orders[] = {"automatic", "AMD", "METIS", "MT-METIS"};
     const char* scalings[] = {"standard", "Hungarian", "Hungarian+order"};
-    std::cout << "LU stats sdk=" << __MAC_OS_X_VERSION_MAX_ALLOWED << " pivot=TPP"
-              << " order=" << orders[static_cast<unsigned>(options.order)]
-              << " scaling=" << scalings[static_cast<unsigned>(options.scaling)]
-              << " peak_rss_bytes=" << usage.ru_maxrss << " factor_bytes=" << s.factor_bytes
-              << " workspace_bytes=" << s.workspace_bytes << " fill=unavailable"
-              << " symbolic_s=" << s.symbolic_seconds << " numeric_s=" << s.numeric_seconds
-              << " combined_s=" << s.combined_seconds << " solve_s=" << s.solve_seconds << '\n';
-    std::cout << "LU trial";
-    for (const auto& value : result.trial) {
-        std::cout << ' ' << std::bit_cast<std::uint64_t>(std::real(value))
-                  << ' ' << std::bit_cast<std::uint64_t>(std::imag(value));
+    std::ostringstream log;
+    log << std::setprecision(17) << "LU stats sdk=" << __MAC_OS_X_VERSION_MAX_ALLOWED << " pivot=TPP"
+        << " order=" << orders[static_cast<unsigned>(options.order)]
+        << " scaling=" << scalings[static_cast<unsigned>(options.scaling)]
+        << " peak_rss_bytes=" << usage.ru_maxrss << " factor_bytes=" << s.factor_bytes
+        << " workspace_bytes=" << s.workspace_bytes << " fill=unavailable"
+        << " symbolic_s=" << s.symbolic_seconds << " numeric_s=" << s.numeric_seconds
+        << " combined_s=" << s.combined_seconds << " solve_s=" << s.solve_seconds
+        << " residual=" << s.worst << " analyses=" << s.analyses << " factors=" << s.factorizations
+        << " solves=" << s.solves;
+    for (const auto* values : {&result.solution, &result.trial}) {
+        log << "\nLU trial";
+        for (const auto& value : *values) {
+            log << ' ' << std::bit_cast<std::uint64_t>(std::real(value))
+                << ' ' << std::bit_cast<std::uint64_t>(std::imag(value));
+        }
     }
-    std::cout << '\n';
+    std::cout << log.str() << '\n';
 #endif
 }
 }  // namespace
@@ -129,6 +136,12 @@ TEST_CASE("Accelerate cannot mask a singular sample in the portable analysis", "
     const SpiceCsc<double> empty(1, [](auto) {});
     const Step steps[]{{a, {2}}, {empty, {1}, 7}};
     CHECK_THROWS_WITH(compare_spice_accelerate<double>(steps), "Singular SPICE matrix at sample 7, row 0");
+    // Both columns are populated. The second pivot fails inside the framework.
+    const SpiceCsc<double> singular(2, [](auto add) {
+        add(0, 0, 1); add(1, 0, 1); add(0, 1, 1); add(1, 1, 1);
+    });
+    const Step pivot[]{{a, {2}}, {singular, {1, 1}, 8}};
+    CHECK_THROWS_WITH(compare_spice_accelerate<double>(pivot), "Singular SPICE matrix at sample 8, row 1");
 }
 
 TEST_CASE("Accelerate applies the voltage tolerance only to voltage rows", "[sparse_lu_accelerate]") {

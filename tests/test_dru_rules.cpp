@@ -3615,3 +3615,105 @@ TEST_CASE("Edge clearance table preserves sessions and expansions across worker 
         CHECK((m.area_tests.load() > 0) == (mode != 0));
     }
 }
+
+TEST_CASE("Rule explanations follow compiled priority and geometry", "[dru_rules][explain_rule]") {
+    auto pcb = read_kicad_pcb(make_test_pcb());
+    auto rules = make_test_rules();
+    rules.source_stem = "example";
+    KiCadLayerConstraint layer;
+    layer.name = "surface";
+    layer.layer_pattern = "F.Cu";
+    layer.min_clearance_um = 290;
+    layer.opt_width_um = 250;
+    rules.layer_constraints.push_back(layer);
+    DruEngineConfig cfg;
+    cfg.precompute_pair_clearance = GENERATE(false, true);
+    cfg.raw_dru_text = R"DRU((version 1)
+(rule "class" (condition "A.NetClass == 'HV'") (constraint clearance (min 400um)))
+(rule "pair" (condition "A.NetClass == 'HV' && B.NetName == 'SIG_A'") (constraint clearance (min 500um)))
+(rule "layer" (layer "F.Cu") (constraint clearance (min 600um)))
+(rule "area" (priority 2) (condition "A.insideArea('BGA_AREA')") (constraint clearance (min 700um)))
+(rule "area" (priority 2) (condition "A.insideArea('BGA_AREA')") (constraint clearance (min 800um)))
+(rule "other" (priority 3) (layer "B.Cu") (constraint clearance (min 900um)))
+(rule "width" (constraint track_width (min 120um) (opt 200um) (max 250um)))
+(rule "ignored" (severity ignore) (constraint clearance (min 4mm))))DRU";
+    cfg.keep_away_rules = {{"guard", {KeepAwaySelector::Kind::Net, "SIG_B"},
+                            {KeepAwaySelector::Kind::Net, "SIG_A"}, 1100, 0, 0}};
+    auto engine = DruRuleEngine::compile(pcb, rules, cfg);
+    REQUIRE(engine.ok());
+    const int hv = engine.net_index("HV_RAIL"), sig = engine.net_index("SIG_A");
+    auto q = track_pair(hv, sig, 0);
+    q.point_um = Vec2{110000, 110000};
+    const auto trace = engine.explain_rule(q);
+    CHECK(trace.effective.effective_um == 800);
+    CHECK(trace.effective.source_name == "area");
+    std::vector<std::string> steps;
+    for (const auto& c : trace.candidates) if (c.line) {
+        CHECK(c.source_file == "example.kicad_dru");
+        steps.push_back(c.name + "/" + std::to_string(c.line) + "/" + c.status);
+    }
+    CHECK(steps == std::vector<std::string>{"other/7/not_matched", "area/6/winner", "area/5/overridden",
+                                          "layer/4/overridden", "pair/3/overridden", "class/2/overridden"});
+    CHECK(trace.to_json() == engine.explain_rule(q).to_json());
+    CHECK_THAT(trace.to_json(), ContainsSubstring("\"area\",\"layer\",\"pair\",\"class\"]"));
+    auto verify = [&](const ClearanceQuery& query) {
+        const auto actual = engine.query_clearance(query);
+        const auto explained = engine.explain_rule(query);
+        CHECK(explained.effective.effective_um == actual.effective_um);
+        CHECK(explained.effective.source_name == actual.source_name);
+        CHECK(std::count_if(explained.candidates.begin(), explained.candidates.end(),
+                            [](const auto& c) { return c.status == "winner"; }) == 1);
+        for (const auto& c : explained.candidates) if (c.status == "winner") CHECK(c.name == actual.source_name);
+    };
+    for (int l = 0; l < engine.num_layers(); ++l) {
+        q.layer_idx = l;
+        verify(q);
+        q.point_um.reset();
+        verify(q);
+        std::swap(q.net_a, q.net_b);
+        verify(q);
+        q.single_net = true;
+        verify(q);
+        q.single_net = false;
+        auto w = track_width(hv, l);
+        CHECK(engine.explain_rule(w).effective.effective_um == engine.query_track_width(w).effective_um);
+        CHECK_THAT(engine.explain_rule(w).to_json(), ContainsSubstring("\"opt_um\":200,\"max_um\":250"));
+    }
+    q.pad_uuid_a = "pad-u1-1";
+    q.footprint_ref_a = "U1";
+    verify(q);
+    q.net_b = engine.net_index("SIG_B");
+    q.net_a = sig;
+    verify(q);
+    CHECK(engine.explain_rule(q).effective.source_kind == RuleSourceKind::KeepAwayHard);
+    cfg.raw_dru_text = R"DRU((rule "track" (condition "A.Type == 'Track'") (constraint track_width (min 190um))))DRU";
+    const auto base = DruRuleEngine::compile(pcb, rules, cfg);
+    auto via = track_width(hv, 0);
+    via.item_type = DruItemType::Via;
+    CHECK(base.explain_rule(via).candidates.back().status == "winner");
+    CHECK(base.explain_rule(via).effective.effective_um == base.query_track_width(via).effective_um);
+    const auto empty = DruRuleEngine::compile(pcb, {});
+    CHECK(empty.explain_rule(track_width(sig, 0)).candidates.front().status == "winner");
+}
+
+TEST_CASE("Local constraint sets reject cycles and ambiguous limits", "[dru_rules][constraint_sets]") {
+    auto sets = [](const std::string& definitions) {
+        return constraint_set_rules("{\"schema_version\":1,\"sets\":{" + definitions + "},\"apply\":[{\"set\":\"a\"}]}");
+    };
+    CHECK_THROWS_WITH(sets(R"("b":{"extends":["a"]},"a":{"extends":["b"]})"),
+                      ContainsSubstring("cycle at a"));
+    CHECK_THROWS_WITH(sets(R"("a":{"extends":["b","c"]},"b":{"clearance_um":1},"c":{"clearance_um":2})"),
+                      ContainsSubstring("conflicting clearance_um"));
+    CHECK_THROWS(sets(R"("a":{"extends":["missing"]})"));
+    CHECK_THROWS(sets(R"("a":{"track_width_um":0})"));
+    CHECK_THROWS(sets(R"("a":{"unknown":12})"));
+    CHECK_THROWS(sets(R"("a":{})"));
+    CHECK_THROWS(sets(R"("a":{"clearance_um":1,"clearance_um":1})"));
+    CHECK_THROWS(sets(R"("a":false)"));
+    CHECK_THROWS(constraint_set_rules(R"({"schema_version":2})"));
+    CHECK_THROWS(constraint_set_rules(R"({"schema_version":1,"sets":{},"apply":[]})"));
+    CHECK_THROWS(constraint_set_rules(R"({"schema_version":1,"sets":{"a":{"clearance_um":2}},
+                                         "apply":[{"set":"a"},{"set":"a"}]})"));
+    const auto diamond = sets(R"("a":{"extends":["b","c"]},"b":{"extends":["c"]},"c":{"clearance_um":300})");
+    CHECK(parse_dru_rules(diamond).front().constraints.front().min_um == 300);
+}

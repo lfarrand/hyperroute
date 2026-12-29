@@ -14,8 +14,21 @@
 #include "kr/spice_sim.hpp"
 #include "strict_json.hpp"
 
+#ifdef KR_TEST_SPICE_ACCELERATE
+#include "sparse_lu_accelerate.hpp"
+#include <bit>
+#include <cstdint>
+#include <cstring>
+#include <iomanip>
+#include <iostream>
+#include <sys/resource.h>
+#endif
+
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -221,8 +234,8 @@ TEST_CASE("Sparse SPICE resolves both probes of a large coupled PEX circuit", "[
     CHECK(wave.probes[1].metrics.at("crosstalk_peak") > .01);
     REQUIRE(wave.axis.size() == 2001);
     kr::detail::JsonValue report;
-    std::string error;
-    REQUIRE(kr::detail::StrictJsonParser(wave.json).parse(report, error));
+    std::string parse_error;
+    REQUIRE(kr::detail::StrictJsonParser(wave.json).parse(report, parse_error));
     const auto& stats = report.obj_val.at("convergence").obj_val;
     CHECK(stats.at("fill").num_val < 10*stats.at("nonzeros").num_val);
     CHECK(stats.at("factorizations").num_val == 2);
@@ -655,4 +668,345 @@ TEST_CASE("SPICE GUI uses separate analysis and local model checks", "[spice_sim
     CHECK(kr::gui_build_cli_args(state) == args);
     state.set_string("spice", "");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}
+#ifdef KR_TEST_SPICE_ACCELERATE
+TEST_CASE("Accelerate advances independent circuit histories and preserves assertions",
+          "[sparse_lu_accelerate][lu_parity][lu_circuits]") {
+    using namespace kr;
+    if (spice_accelerate_support() == AccelerateSupport::unavailable) SKIP("No sparse LU");
+    auto compare = [](const char* name, const std::string& deck, const SpiceOptions& options = {},
+                      AccelerateOptions config = {}) {
+        CAPTURE(name, config.order, config.scaling);
+        const auto run = [&](const AccelerateOptions* backend) {
+            try {
+                return detail::trial_spice_lu(deck, options, backend);
+            } catch (AccelerateStatus status) {
+                FAIL("Accelerate rejected circuit with status " << static_cast<int>(status));
+                throw;
+            }
+        };
+        detail::CircuitTrial a, b;
+        if (std::getenv("KR_ACCELERATE_FIRST")) {
+            b = run(&config);
+            a = run(nullptr);
+        } else {
+            a = run(nullptr);
+            b = run(&config);
+        }
+        const auto& stats = b.stats;
+        REQUIRE(a.wave.passed);
+        REQUIRE(b.wave.passed == a.wave.passed);
+        REQUIRE(b.wave.axis == a.wave.axis);
+        REQUIRE(b.wave.probes.size() == a.wave.probes.size());
+        CHECK(stats.solves == a.wave.axis.size());
+        CHECK(stats.worst <= 1);
+        CHECK(a.portable.worst <= 1);
+        CHECK(stats.factor_bytes > 0);
+        CHECK(stats.workspace_bytes > 0);
+        double peak = 0, rms = 0;
+        std::size_t equal = 0, samples = 0;
+        for (std::size_t p = 0; p < a.wave.probes.size(); ++p) {
+            const auto& x = a.wave.probes[p].samples;
+            const auto& y = b.wave.probes[p].samples;
+            REQUIRE(x.size() == y.size());
+            double squares = 0;
+            for (std::size_t i = 0; i < x.size(); ++i) {
+                const double error = std::abs(x[i] - y[i]);
+                REQUIRE(error <= 1e-9 + 1e-6*std::abs(x[i]));
+                squares += error*error;
+                peak = std::max(peak, error);
+                equal += std::memcmp(&x[i], &y[i], sizeof(x[i])) == 0;
+                ++samples;
+            }
+            rms = std::max(rms, std::sqrt(squares/x.size()));
+        }
+        CHECK(rms <= .001);
+        CHECK(peak <= .005);
+        if (std::getenv("KR_ACCELERATE_REPORT")) {
+            rusage usage{};
+            REQUIRE(getrusage(RUSAGE_SELF, &usage) == 0);
+            std::ostringstream log;
+            log << std::setprecision(17) << "LU circuit name=" << name << " rows=" << a.rows
+                << " order=" << static_cast<int>(config.order) << " scaling=" << static_cast<int>(config.scaling)
+                << " peak_rss_bytes=" << usage.ru_maxrss << " factor_bytes=" << stats.factor_bytes
+                << " workspace_bytes=" << stats.workspace_bytes << " fill=unavailable"
+                << " symbolic_s=" << stats.symbolic_seconds << " numeric_s=" << stats.numeric_seconds
+                << " combined_s=" << stats.combined_seconds << " solve_s=" << stats.solve_seconds
+                << " analyses=" << stats.analyses << " factors=" << stats.factorizations
+                << " solves=" << stats.solves << " residual=" << stats.worst
+                << " portable_residual=" << a.portable.worst << " portable_fill=" << a.portable.fill
+                << " portable_symbolic_s=" << a.portable.symbolic_seconds
+                << " portable_numeric_s=" << a.portable.numeric_seconds
+                << " portable_solve_s=" << a.portable.solve_seconds
+                << " portable_s=" << a.seconds << " accelerate_s=" << b.seconds
+                << " rms=" << rms << " peak=" << peak << " exact=" << equal << " samples=" << samples;
+            for (const auto* wave : {&a.wave, &b.wave}) {
+                log << "\nLU trial";
+                for (const auto& probe : wave->probes)
+                    for (auto v : probe.samples)
+                        log << ' ' << std::bit_cast<std::uint64_t>(v.real())
+                            << ' ' << std::bit_cast<std::uint64_t>(v.imag());
+            }
+            std::cout << log.str() << '\n';
+        }
+        return b;
+    };
+
+    const std::string rc = "Vin in 0 dc 1 ac 1\nR1 in out 1k\nC1 out 0 100n\n.probe out\n";
+    compare("cutoff", rc + ".ac dec 100 1 1meg\n.assert bandwidth out 1590 1593");
+    compare("sweep", rc + ".dc Vin 1 -1 -.5\n.assert dc_voltage out -1.01 -.99");
+    const std::string amp = "V1 in 0 .1 ac 1\nRin in neg 1k\nRf out neg 10k\n"
+                            "E1 raw 0 0 neg 100k\nRp raw out 1\nCp out 0 1u\n.probe out\n";
+    compare("bias", amp + ".op\n.assert dc_voltage out -1.001 -.999");
+    compare("gain", amp + ".ac lin 5 1 5\n.assert gain out 9.99 10.01");
+    compare("phase", "V1 in 0 ac 1\nG1 0 out in 0 .1\nR1 out 0 1k\nC1 out 0 1u\n"
+                     ".ac dec 60 1 1meg\n.probe out\n.assert phase_margin out 90 91");
+    const auto noise = compare("noise", "V1 in 0 ac 1 white 3n\nR1 in a 1k\nEamp out 0 a 0 10\n"
+                     ".noise v(out) V1 dec 50 10 10k\n.assert rms_noise out 5u 5.1u");
+    const double density = 10*std::sqrt(4*1.380649e-23*300.15*1000+9e-18);
+    CHECK(noise.wave.probes.front().metrics.at("spot_noise") == Approx(density).epsilon(.01));
+
+    const std::string parts = "V1 in 0 1 ac 1 pulse(0 1 0 2n 2n 1n 6n)\n"
+        "R1 in a 1m\nR2 a b .1m\nC1 b 0 1p\nE1 d 0 b 0 2\nG1 0 out b 0 .002\n"
+        "L1 d out 2n\nL2 y 0 3n\nK1 L1 L2 .3\nR3 y out 10\nR4 out 0 50\n";
+    compare("coils-dc", parts + ".dc V1 -1 1 .5\n.probe out b");
+    compare("coils-ac", parts + ".ac lin 5 1k 1meg\n.probe out b");
+    compare("coils-noise", parts + ".noise v(out) V1 lin 5 1k 1meg");
+    const bool modern = spice_accelerate_support() == AccelerateSupport::lu26;
+    for (auto order : {AccelerateOrder::automatic, AccelerateOrder::amd, AccelerateOrder::metis,
+                       AccelerateOrder::mt_metis}) {
+        if (!modern && order == AccelerateOrder::mt_metis) continue;
+        for (auto scaling : {AccelerateScaling::standard, AccelerateScaling::hungarian,
+                             AccelerateScaling::hungarian_and_order}) {
+            if (!modern && scaling != AccelerateScaling::standard) continue;
+            const auto transient = compare("coils-tran", parts + ".tran 1n 7.5n\n.probe out b", {}, {order, scaling});
+            CHECK(transient.wave.axis.back() == Approx(7.5e-9));
+            CHECK(transient.stats.factorizations == 3);
+            CHECK(transient.stats.analyses == (scaling == AccelerateScaling::hungarian_and_order ? 3 : 2));
+        }
+        for (int n : {64, 1024, 4096}) {
+            std::ostringstream deck;
+            deck << "V1 n0 0 ac 1\n";
+            for (int i = 1; i <= n; ++i)
+                deck << "R" << i << " n" << i-1 << " n" << i << " 1k\nC" << i << " n" << i << " 0 1p\n";
+            deck << ".probe n" << n << "\n.ac lin 3 1 30";
+            const auto ladder = compare("ladder", deck.str(), {}, {order});
+            CHECK(ladder.stats.analyses == 1);
+            CHECK(ladder.stats.factorizations == 3);
+        }
+    }
+    const auto file = schematic();
+    const auto netlist = extract_schematic_netlist_memory(file.relative_path, {{file.relative_path, file.content}});
+    SpiceOptions options;
+    options.schematic = &netlist;
+    options.pex = coupled_pex(true);
+    const auto pex = compare("pex", "V1 IN 0 pulse(0 1 10p 200p 200p 3n 5n)\n.tran .5p 1n\n"
+                            ".probe r2.1 r4.1\n.assert final_voltage r2.1 .49 .51", options);
+    CHECK(pex.rows > 1024);
+    CHECK(pex.stats.factorizations == 2);
+    CHECK(pex.wave.probes.at(1).metrics.at("crosstalk_peak") > .01);
+}
+#endif
+
+namespace {
+void identical_spice(const kr::SpiceResult& actual, const kr::SpiceResult& fresh) {
+    REQUIRE(actual.json == fresh.json);
+    CHECK(actual.html == fresh.html);
+    CHECK(actual.diagnostic == fresh.diagnostic);
+    CHECK(actual.passed == fresh.passed);
+    REQUIRE(actual.axis == fresh.axis);
+    REQUIRE(actual.probes.size() == fresh.probes.size());
+    for (std::size_t i = 0; i < fresh.probes.size(); ++i) {
+        const auto& a = actual.probes[i];
+        const auto& b = fresh.probes[i];
+        CHECK(a.metrics == b.metrics);
+        REQUIRE(a.samples.size() == b.samples.size());
+        for (std::size_t j = 0; j < b.samples.size(); ++j) {
+            REQUIRE(std::bit_cast<std::uint64_t>(a.samples[j].real()) ==
+                    std::bit_cast<std::uint64_t>(b.samples[j].real()));
+            REQUIRE(std::bit_cast<std::uint64_t>(a.samples[j].imag()) ==
+                    std::bit_cast<std::uint64_t>(b.samples[j].imag()));
+        }
+    }
+}
+
+std::string shunt_grid(int count) {
+    std::string deck;
+    for (int i = 0; i < count; ++i)
+        deck += "Rp" + std::to_string(i) + " n" + std::to_string(i%2000) + " 0 1k\n";
+    return deck;
+}
+}  // namespace
+
+TEST_CASE("Prepared AC and transient sweeps preserve addition order and full records", "[spice_sim][item639]") {
+    const std::string model = "* mixed case and continuations\r\nV1 IN 0 AC 1 PULSE(0,1,0,\r\n"
+        "+ 0.1 0.1 2 4)\nI1 OUT 0 2m\nI2 0 OUT 1m\nR2 in mid 5k\nC2 out 0 10m\n"
+        "E1 copy 0 out 0 2\nG1 out 0 copy 0 1m\n.probe out copy in\n";
+    const std::string base = "R1 in mid 1meg\nL1 mid out 2m\nC1 out 0\n+ 100u\n";
+    const std::string changed = "R1 in mid 2\nL1 mid out 3\nC1 out 0\n+ 4\n";
+    const kr::SpiceParameter point[]{{"C1", 4}, {"r1", 2}, {"L1", 3}};
+    kr::SpiceOptions opts;
+    opts.max_points = 14;
+    for (const std::string analysis : {".ac lin 29 1 80", ".tran .25 7.125"}) {
+        const auto expected = kr::simulate_spice(model+changed+analysis, opts);
+        for (std::size_t threads : {1u, 4u, 8u}) {
+            CAPTURE(analysis, threads);
+            kr::PreparedSpice trial(model+base+analysis, opts, threads);
+            kr::TransientRecord record;
+            const bool tran = analysis.starts_with(".tran");
+            identical_spice(trial.run(point, tran ? &record : nullptr), expected);
+            if (tran) {
+                const auto ref = kr::simulate_transient_record(model+changed+analysis, opts);
+                REQUIRE(record.time_s.back() == 7.125);
+                CHECK(record.time_s.size() > expected.axis.size());
+                CHECK(record.volts == ref.volts);
+                const kr::TransientLimits exact{{}, 0, 0, {{"in", 0, 7.125, .5, 0, 0, .25}}};
+                const auto verdict = kr::transient_equivalence_check(ref, record, exact);
+                INFO(verdict.json);
+                REQUIRE(verdict.verdict == "pass");
+                CHECK(verdict.json == kr::transient_equivalence_check(ref, ref, exact).json);
+            }
+            identical_spice(trial.run(), kr::simulate_spice(model+base+analysis, opts));
+            identical_spice(trial.run(point), expected);
+            CHECK(trial.counts().preparations == 1);
+            CHECK(trial.counts().plans == 1);
+            CHECK(trial.counts().solves == 3);
+            CHECK(trial.counts().fallback.empty());
+        }
+    }
+}
+
+TEST_CASE("Prepared trials reset failed solves and reject unsupported edits", "[spice_sim][item639]") {
+    const std::string deck = "I1 0 out 1\nG1 out 0 out 0 -1\nR1 out 0 2\nC1 out 0 1\n.tran 1 3.5\n.probe out";
+    kr::PreparedSpice trial(deck, {}, 4);
+    const auto fresh = kr::simulate_spice(deck);
+    identical_spice(trial.run(), fresh);
+    const kr::SpiceParameter singular[]{{"R1", 1}};
+    kr::TransientRecord failed;
+    failed.accepted_points = 7;
+    REQUIRE_THROWS_WITH(trial.run(singular, &failed), Catch::Matchers::ContainsSubstring("Singular SPICE matrix"));
+    CHECK(failed.accepted_points == 0);
+    identical_spice(trial.run(), fresh);
+    const kr::SpiceParameter overflow[]{{"R1", std::numeric_limits<double>::denorm_min()}};
+    REQUIRE_THROWS(trial.run(overflow));
+    identical_spice(trial.run(), fresh);
+    const std::vector<std::vector<kr::SpiceParameter>> invalid{
+        {{"R1", 3}, {"r1", 4}}, {{"C1", 0}}, {{"C1", -1}}, {{"R1", INFINITY}}, {{"R1", NAN}},
+        {{"I1", 1}}, {{"G1", 1}}, {{"other", 1}}, {{"out", 1}}};
+    for (const auto& changes : invalid) CHECK_THROWS(trial.run(changes));
+    identical_spice(trial.run(), fresh);
+    CHECK(trial.counts().solves == 6);
+    CHECK(trial.counts().plans == 1);
+    kr::PreparedSpice coils("L1 a 0 1\nL2 b 0 2\nK1 L1 L2 .3\nI1 0 a 1\n.tran 1 4\n.probe b");
+    const kr::SpiceParameter coil[]{{"L2", 3}};
+    CHECK_THROWS_WITH(coils.run(coil), "Cannot tune a coupled inductor");
+    identical_spice(coils.run(), kr::simulate_spice("L1 a 0 1\nL2 b 0 2\nK1 L1 L2 .3\nI1 0 a 1\n.tran 1 4\n.probe b"));
+}
+
+TEST_CASE("The arena rejects invalid cards and keeps strict continuation diagnostics", "[spice_sim][item639]") {
+    const std::string end = "\n.op\n.probe out";
+    for (const std::string start : {"+ out", "* comment\n+ (X,Y)", "R1 out 0", "R1 out 0 1kk",
+                                    "R1 out 0 1k extra", "R1 out 0 1\nr1 out 0 2", "R1 out 0 1\n.end",
+                                    "R1 out 0 1\n+extra", "I1 out 0 +-1", "I1 out 0 pulse(1,2,3)", "X1 out 0 1"})
+        CHECK_THROWS_AS(kr::PreparedSpice(start+end), std::runtime_error);
+    CHECK_THROWS_WITH(kr::PreparedSpice("R1 out 0 1"+end+"\n.end extra"), "Invalid SPICE .end");
+    CHECK_THROWS_WITH(kr::PreparedSpice("* comment\n+ (X,Y)"), "Unexpected continuation: +  X Y ");
+    CHECK_THROWS_WITH(kr::PreparedSpice(std::string(32*1024*1024+1, ' ')), "SPICE input exceeds 32 MiB");
+    CHECK_THROWS(kr::PreparedSpice("R1 out 0 1"+end, {}, 0));
+    CHECK_THROWS(kr::PreparedSpice("R1 out 0 1"+end, {}, 65));
+}
+
+TEST_CASE("Sparse gather compacts cancellations with equal nonzero counts", "[spice_sim][item639][sparse_lu]") {
+    const auto base = shunt_grid(1100) + "V1 in 0 ac 1\nG1 a 0 in 0 1\nG2 b 0 in 0 1\n"
+        "Ra a 0 1\nRb b 0 1\n.ac lin 3 1 3\n.probe a b\n";
+    const std::string left = "R1 a in 1\nR2 b in 2\n", right = "R1 a in 2\nR2 b in 1\n";
+    const kr::SpiceParameter move[]{{"R1", 2}, {"R2", 1}};
+    for (std::size_t threads : {1u, 4u, 8u}) {
+        kr::PreparedSpice trial(base+left, {}, threads);
+        identical_spice(trial.run(), kr::simulate_spice(base+left));
+        identical_spice(trial.run(move), kr::simulate_spice(base+right));
+        identical_spice(trial.run(), kr::simulate_spice(base+left));
+        CHECK(trial.counts().plans == 1);
+    }
+}
+
+TEST_CASE("A 100000 element PDN reuses one bounded stamp plan", "[spice_sim][item639][sparse_lu]") {
+    const auto deck = shunt_grid(99998) + "Iload 0 n0 1\nRfeed n0 n1 1\n.tran 1 2.5\n.probe n0 n1";
+    const auto fresh = kr::simulate_spice(deck);
+    const auto modified = deck.substr(0, deck.find("Rfeed")) + "Rfeed n0 n1 2\n.tran 1 2.5\n.probe n0 n1";
+    const auto changed = kr::simulate_spice(modified);
+    const kr::SpiceParameter point[]{{"Rfeed", 2}};
+    for (std::size_t threads : {1u, 4u, 8u}) {
+        kr::PreparedSpice prepared(deck, {}, threads);
+        identical_spice(prepared.run(), fresh);
+        identical_spice(prepared.run(point), changed);
+        const auto& counts = prepared.counts();
+        CHECK(counts.preparations == 1);
+        CHECK(counts.plans == 1);
+        CHECK(counts.solves == 2);
+        CHECK(counts.arena_bytes > deck.size());
+        CHECK(counts.arena_bytes <= 128*1024*1024);
+        CHECK(counts.stamp_bytes > 0);
+        CHECK(counts.stamp_bytes <= 32*1024*1024);
+    }
+}
+
+TEST_CASE("Each request owns its schematic and PEX port map", "[spice_sim][item639]") {
+    const auto file = schematic();
+    auto netlist = kr::extract_schematic_netlist_memory(file.relative_path, {{file.relative_path, file.content}});
+    kr::SpiceOptions options;
+    options.schematic = &netlist;
+    options.pex = coupled_pex();
+    const std::string deck = "V1 IN 0 pulse(0 1 10p 10p 10p 1n 3n)\n.tran 3p 100p\n.probe r2.1 r4.1";
+    kr::PreparedSpice prepared(deck, options, 4);
+    const kr::SpiceParameter point[]{{"R1", 75}};
+    for (auto& part : netlist.components)
+        if (part.reference == "R1") part.value = "75";
+    const auto fresh = kr::simulate_spice(deck, options);
+    const auto reference = kr::simulate_transient_record(deck, options);
+    options.pex = ".subckt pins R1.2 R2.1\nC1 R1.2 R2.1 1p\n.ends";
+    CHECK_THROWS_WITH(kr::PreparedSpice(deck, options), "PEX connectivity differs at r2.1");
+    netlist.components.clear();
+    kr::TransientRecord record;
+    identical_spice(prepared.run(point, &record), fresh);
+    CHECK(kr::transient_equivalence_check(reference, record, {}).verdict == "pass");
+    CHECK(prepared.counts().plans == 1);
+}
+
+TEST_CASE("Nonlinear buffer trials report a fresh solve and keep model inputs local", "[spice_sim][item639]") {
+    const std::string path = KR_SOURCE_DIR "/bench/sweeps/2026-12-26_item480-ibis/";
+    auto deck = kr::read_file(path+"pair.cir");
+    kr::SpiceOptions options;
+    options.pex = kr::read_file(path+"line.spice");
+    options.ibis = kr::read_file(path+"pair.ibs");
+    kr::PreparedSpice prepared(deck, options, 8);
+    REQUIRE_FALSE(prepared.counts().fallback.empty());
+    CHECK(prepared.counts().plans == 0);
+    const kr::SpiceParameter point[]{{"Rload", 100}};
+    deck.replace(deck.find("150"), 3, "100");
+    const auto expected = kr::simulate_spice(deck, options);
+    options.ibis.clear();
+    CHECK_THROWS(kr::PreparedSpice(deck, options));
+    identical_spice(prepared.run(point), expected);
+}
+
+TEST_CASE("Prepared noise and DC sweeps reset the adjoint and source drive", "[spice_sim][item639]") {
+    const std::string deck = "V1 in 0 dc 1 ac 2\nR1 in out 10\nC1 out 0 1n\nR2 out 0 30\n";
+    const kr::SpiceParameter edit[]{{"R1", 20}};
+    for (const std::string analysis : {".noise v(out) V1 lin 5 10 100", ".dc V1 -2 2 1\n.probe out"}) {
+        auto changed = deck;
+        changed.replace(changed.find("10"), 2, "20");
+        kr::PreparedSpice trial(deck+analysis, {}, 4);
+        identical_spice(trial.run(edit), kr::simulate_spice(changed+analysis));
+        identical_spice(trial.run(), kr::simulate_spice(deck+analysis));
+    }
+}
+
+TEST_CASE("Coupled history terms keep card order across opposite coils", "[spice_sim][item639]") {
+    const std::string deck = "V1 in 0 pulse(0 1 0 .03 .07 1 2)\n"
+        "R1 in a 3\nR2 in b 7\nR3 in c 11\nL1 a 0 2\nL2 b 0 3\nL3 c 0 5\n"
+        "K13 L1 L3 -.15\nK12 L1 L2 .45\nK32 L3 L2 .2\n.tran .1 3.25\n.probe a b c";
+    const auto fresh = kr::simulate_spice(deck);
+    for (std::size_t workers : {1u, 4u, 8u})
+        identical_spice(kr::PreparedSpice(deck, {}, workers).run(), fresh);
 }

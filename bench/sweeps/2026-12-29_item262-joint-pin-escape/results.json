@@ -1,0 +1,38 @@
+{
+  "fixture": "synthetic-4x4",
+  "free_pins": 16,
+  "paths_tested": 1360,
+  "max_decisions": 100000,
+  "max_conflict_edges": 200000,
+  "full_escape_lower_bound_um": 44000,
+  "two_stage": {
+    "destinations": ["A1", "A2", "B3", "A3", "A4", "B4", "C3", "C4", "D4", "D3", "D2", "C2", "D1", "C1", "B1", "B2"],
+    "escapes": 16,
+    "wire_um": 48000,
+    "vias": 0,
+    "expansions": 0,
+    "candidates": 38,
+    "conflict_edges": 6,
+    "decisions": 14,
+    "proved_optimal": true,
+    "clearance_and_connectivity_verified": true,
+    "violations": 0,
+    "session_sha256_without_version": "ddb61f8d8f63e577e81c37e0deb59c1cae7adedf9595857b6f18519b406dccfa"
+  },
+  "joint": {
+    "destinations": ["A1", "A2", "B2", "A3", "A4", "B4", "B3", "C4", "D4", "D3", "C3", "D2", "D1", "C1", "C2", "B1"],
+    "escapes": 16,
+    "wire_um": 44000,
+    "vias": 0,
+    "expansions": 0,
+    "candidates": 340,
+    "conflict_edges": 14012,
+    "decisions": 4079,
+    "proved_optimal": true,
+    "clearance_and_connectivity_verified": true,
+    "violations": 0,
+    "session_sha256_without_version": "15549351c82e7bfe9a95542d559335a8d2f413c07ea582f06d8ae016e801d0d8"
+  },
+  "joint_escape_gain": 0,
+  "kill_criterion_met": true
+}

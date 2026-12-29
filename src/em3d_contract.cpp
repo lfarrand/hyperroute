@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_contract.hpp"
+#include "board_shapes.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -138,6 +139,36 @@ Box region(const KiCadPcb& board, const Em3dCutout& request) {
 
 std::string ports_json(const KiCadPcb& board, const Em3dCutout& request, Box box) {
     auto terminal = [&](const Em3dTerminal& t, const char* error) {
+        if (t.position_um) {
+            const auto p = *t.position_um;
+            if (!box.contains(p) || blank(t.net) || !board.stackup.find_copper(t.layer) ||
+                std::abs(p.x * 1000 - std::round(p.x * 1000)) > kZeroGap ||
+                std::abs(p.y * 1000 - std::round(p.y * 1000)) > kZeroGap)
+                throw std::invalid_argument(error);
+            bool contact = false;
+            std::string pad_field;
+            if (t.pad.reference.empty() && t.pad.number.empty()) {
+                for (const auto* fill : board.filled_polygons_on_layer(t.layer, t.net))
+                    if (!fill->is_island && point_in_polygon(p, fill->pts_um)) contact = true;
+            } else {
+                for (const auto& fp : board.footprints) {
+                    if (fp.reference != t.pad.reference) continue;
+                    const auto pads = board.root.items.at(fp.top_level_index).find_all("pad");
+                    for (std::size_t i = 0; i < fp.pads.size(); ++i) {
+                        const auto& pad = fp.pads[i];
+                        if (pad.pad_number != t.pad.number || pad.net_name != t.net ||
+                            !pad.on_layer(t.layer) || pad.pad_type != "smd") continue;
+                        if (!pad_field.empty()) throw std::invalid_argument(error);
+                        pad_field = "\"pad\":" + pad_ref(t.pad) + ",";
+                        for (const auto& part : detail::checked_pad_copper(pad, pads.at(i)))
+                            if (dist_point_shape(p, part) <= kZeroGap) contact = true;
+                    }
+                }
+            }
+            if (!contact) throw std::invalid_argument(error);
+            return "{" + pad_field + "\"at\":" + point(p) + ",\"layer\":" + quote(t.layer) +
+                   ",\"net\":" + quote(t.net) + "}";
+        }
         if (blank(t.net) || blank(t.pad.reference) || blank(t.pad.number) || blank(t.layer))
             throw std::invalid_argument(error);
         const KiCadPad* match = nullptr;
@@ -280,6 +311,7 @@ void holes_and_pads(Manifest& out, const KiCadPcb& board, Box box, const Shape& 
             if (pad.size_um.x <= 0 || pad.size_um.y <= 0 || (plated && pad.drill_um <= 0))
                 throw std::invalid_argument("em.pad_invalid");
             std::vector<Shape> parts;
+            std::string polygons;
             const auto& shape = pad.pad_shape;
             if (shape == "roundrect" && pad.roundrect_rratio && *pad.roundrect_rratio <= 0.5) {
                 const auto bounds = pad.copper_shape_world().bbox();
@@ -288,6 +320,20 @@ void holes_and_pads(Manifest& out, const KiCadPcb& board, Box box, const Shape& 
                                            std::min(pad.size_um.x, pad.size_um.y), pad.rotation_deg, parts);
             } else if (shape == "circle" || shape == "oval" || shape == "rect") {
                 parts.push_back(pad.copper_shape_world());
+            } else if (shape == "custom" && pad.pad_type == "smd") {
+                parts = detail::checked_pad_copper(pad, pads[i]);
+                const auto* primitives = pads[i]->find("primitives");
+                if (!primitives || parts.size() < 2 || parts.size() != primitives->size() ||
+                    parts.front().kind != Shape::Kind::Circle)
+                    throw std::invalid_argument("em.pad_unsupported");
+                polygons = ",\"anchor\":\"circle\",\"polygons\":[";
+                for (std::size_t k = 1; k < parts.size(); ++k) {
+                    if (parts[k].kind != Shape::Kind::Polygon || primitives->items[k].head() != "gr_poly")
+                        throw std::invalid_argument("em.pad_unsupported");
+                    if (k > 1) polygons += ',';
+                    polygons += array(parts[k].pts, point);
+                }
+                polygons += ']';
             } else {
                 throw std::invalid_argument("em.pad_unsupported");
             }
@@ -303,7 +349,7 @@ void holes_and_pads(Manifest& out, const KiCadPcb& board, Box box, const Shape& 
                     ",\"size\":" + point(pad.size_um) + ",\"rotation_deg\":" + number(pad.rotation_deg) +
                     ",\"corner_ratio\":" + number(pad.roundrect_rratio.value_or(0)) +
                     ",\"drill\":" + point(pad.drill_size_um) + ",\"offset\":" + point(pad.drill_offset_um) +
-                    ",\"layers\":" + array(pad.copper_layers, quote));
+                    ",\"layers\":" + array(pad.copper_layers, quote) + polygons);
         }
     }
 }

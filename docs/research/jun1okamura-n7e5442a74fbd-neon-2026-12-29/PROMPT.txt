@@ -1,0 +1,29 @@
+Perform deep technical research on the Japanese article https://note.com/jun1okamura/n/n7e5442a74fbd ("Apple Accelerate.framework による SPICE 高速化" by jun1okamura, published 2026-12-29) and every primary-source repository, tool, paper, benchmark, and technique it discusses, for a clean-room, deterministic, local-first, offline, cross-platform (Linux, Windows, macOS) PCB and circuit simulation toolkit.
+
+Use primary sources. Cite exact URLs, commit SHAs, file paths, licenses, SDK declarations, and evidence gaps. Do not copy upstream code. Separate directly verified primary-source facts from author claims, third-party reports, and unverified details.
+
+1. Article analysis:
+   - Accurately translate and summarize the technical content of https://note.com/jun1okamura/n/n7e5442a74fbd, including all benchmark figures/tables, linked repositories, and the author's concluding thesis on general-purpose versus circuit-specific ("tailor-made") open-source EDA customization.
+   - Trace the provenance chain from OpenSUSI/TR-1um and kentaroy47/ngspice-cuda to jun1okamura/ngspice-accel, jun1okamura/Xyce-accel, Sandia Xyce (https://xyce.sandia.gov/), and ShenShan123/OpenYield.
+
+2. Deep audit of https://github.com/jun1okamura/Xyce-accel:
+   - Check repository license, commit history, release tags, build dependencies (Trilinos, Amesos/Amesos2, KLU, Basker/ShyLU, OpenMP, MPI, Apple Accelerate), and exact integration points inside Xyce's linear solver stack (N_LAS_Solver, N_LAS_KLU, symbolic/numeric factorization, refactor, pivot recovery, scaling, ordering with MT-METIS/METIS/AMD, complex AC vs real transient paths).
+   - Identify every non-LU optimization (if any): setup/arena allocation, RCR reduction, factor reuse (L2-W Woodbury, L2-K GMRES/Krylov, Chord-Newton), device evaluation parallelization, bypass/latency, or solver dispatch thresholds.
+   - Audit all Xyce-accel benchmarks (ASAP7 RC-PEX, OpenYield SRAM, others): hardware, OS/SDK versions, thread counts, solver modes, accuracy/waveform error metrics, controls, and reproducibility gaps.
+
+3. Deep audit of https://github.com/jun1okamura/ngspice-accel (all commits including latest state beyond v0.1.0 fc6ab5bc):
+   - Document every optimization named in the article: Apple Accelerate IEEE-754 FP64 SparseFactorizationLU + MT-METIS, RCR reduction (exact algorithm, node-elimination criteria, passivity/accuracy guarantees, frequency/DC preservation), OpenMP device evaluation, Arena CKTsetup (memory layout, setup speedup on large netlists), L2-W (Woodbury low-rank update), L2-K (preconditioned GMRES), SIMD/NEON or device-bypass changes, and OpenYield benchmark additions.
+   - Audit what changed between earlier releases and the article's reported 290x (conservative) ASAP7 transient result and ~2x OpenYield result.
+
+4. Deep audit of https://github.com/ShenShan123/OpenYield and device-evaluation-bound SPICE workloads:
+   - Check license, paper/citation, circuit topology (SRAM arrays, bitcells, peripherals, yield analysis, transistor sizing), matrix fill-in characteristics, active vs inactive/dormant cells, and model-expansion/subcircuit-instantiation overhead.
+   - Analyze why sparse LU acceleration yields ~2x on OpenYield versus >100x on RC-PEX ASAP7, and survey established deterministic, clean-room techniques for device-evaluation-bound and setup-bound circuit simulation: phase-level bottleneck profiling (setup vs device-load vs sparse-LU vs convergence), deterministic latency/dormant-subcircuit bypass, structure-of-arrays (SoA) vectorized device evaluation, arena/flat netlist setup and model-card deduplication, and passivity-preserving RCR/RC network reduction.
+
+5. Sandia Xyce and OpenSUSI/TR-1um primary-source context:
+   - Verify Xyce's license (GPL-3.0), native linear solver architecture (KLU, ShyLU_Basker, Amesos2, parallel MPI/OpenMP), harmonic balance/transient/AC/sensitivity capabilities, and suitability as an optional process-isolated external reference simulator alongside ngspice for PCB/PDN/PEX verification.
+   - Verify OpenSUSI/TR-1um scope and license briefly as background context.
+
+6. Clean-room engineering assessment for a deterministic, cross-platform PCB/circuit simulator:
+   - Distinguish ideas that apply to PCB/PEX/PDN/SPICE simulation from IC/PDK-only concerns.
+   - Identify determinism, floating-point reproducibility, passivity, waveform-accuracy, and licensing hazards (including Apple Accelerate multithreading nondeterminism, time-based budgets, RCR accuracy drift, and unverified AI-generated solver patches).
+   - Provide concrete verification criteria, accuracy tolerances, and falsification/kill criteria for each viable technique.

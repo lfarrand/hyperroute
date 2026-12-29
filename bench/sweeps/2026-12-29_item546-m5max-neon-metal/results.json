@@ -1,0 +1,338 @@
+{
+  "item": 546,
+  "date": "2026-12-29",
+  "base": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+  "implementation": "616a28da27ba2b45e08935b4bfa4664237357d95",
+  "status": "in use",
+  "speed_claim": false,
+  "automatic_selection": false,
+  "host": {
+    "model": "Mac17,6",
+    "processor": "Apple M5 Max",
+    "physical_cores": 18,
+    "memory_bytes": 137438953472,
+    "os": "macOS 27.3 (26C62)",
+    "compiler": "Apple Clang 21.0.0 (clang-2100.5.3.3)",
+    "cmake": "4.5.2",
+    "build": "Release arm64, -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror -ffp-contract=off",
+    "field_workers": 1
+  },
+  "metal": {
+    "device": "Apple M5 Max",
+    "driver": "macOS Version 27.3 (Build 26C62)",
+    "unified_memory": true,
+    "int64": true,
+    "float64": false,
+    "precision": "binary64 (software)",
+    "lanes": 64,
+    "max_buffer_bytes": 86586540032,
+    "max_field_words": 4294967295,
+    "max_spans": 4294967295
+  },
+  "cpu": {
+    "precision": "binary64",
+    "neon_pair_width": 2,
+    "default_backend": "reference"
+  },
+  "workload_columns": [
+    "nx",
+    "ny",
+    "nz",
+    "steps"
+  ],
+  "workloads": {
+    "coupon": [
+      9,
+      5,
+      9,
+      16
+    ],
+    "dense": [
+      25,
+      13,
+      9,
+      16
+    ],
+    "large": [
+      129,
+      65,
+      9,
+      16
+    ],
+    "line": [
+      25,
+      2,
+      2,
+      800
+    ]
+  },
+  "valid_hz": [
+    64000000000,
+    80000000000,
+    96000000000
+  ],
+  "max_allowed_complex_s11_error": 0.001,
+  "physical_verdict_changes": 0,
+  "repeated_profiles": 48,
+  "non_timing_row_mismatches": 0,
+  "arithmetic": {
+    "seed": 546,
+    "pairs": 1048576,
+    "operations": [
+      "add",
+      "multiply",
+      "divide_by_positive_spacing"
+    ],
+    "mismatches": 0,
+    "nan_comparison": "classification"
+  },
+  "refusals": [
+    {
+      "build": "default",
+      "condition": "Metal requested",
+      "reason": "Metal field kernel unavailable in this build"
+    },
+    {
+      "build": "Metal",
+      "condition": "no such compute device",
+      "reason": "Apple M5 Max:  device name mismatch"
+    },
+    {
+      "build": "Metal",
+      "condition": "host cap one byte below peak",
+      "reason": "Host memory limit exceeded"
+    },
+    {
+      "build": "Metal",
+      "condition": "device cap one byte below peak",
+      "reason": "Device memory limit exceeded"
+    },
+    {
+      "build": "planes",
+      "condition": "host cap one byte below peak",
+      "reason": "Host memory limit exceeded"
+    }
+  ],
+  "route_check": {
+    "scope": "Three synthetic golden sessions after each of scalar, NEON and Metal. Direct byte comparison includes the version.",
+    "normalized_fnv1a64": {
+      "crossing": "654bfb51ba711c29",
+      "smd-4-layer": "26d319b74fa4269b",
+      "reverse-conflict": "d1f50581d2f7b657"
+    },
+    "raw_fnv1a64": {
+      "crossing": "ee29a926b90ac51a",
+      "smd-4-layer": "b736aaa99af82c60",
+      "reverse-conflict": "d9b2b7be664d2296"
+    },
+    "raw_session_bytes": {
+      "crossing": 1756,
+      "smd-4-layer": 3016,
+      "reverse-conflict": 551
+    },
+    "comparisons": 9,
+    "mismatches": 0
+  },
+  "exclusions": {
+    "reason": "No exclusive timing slot. No board-level speed or route parity claim.",
+    "boards": {
+      "pc": [
+        "ecc83-pp",
+        "interf_u",
+        "pic_programmer",
+        "StickHub",
+        "multichannel_mixer-unrouted",
+        "complex_hierarchy",
+        "kit-dev-coldfire-xilinx_5213",
+        "video"
+      ],
+      "krt-boards": [
+        "cap_chain",
+        "esp_prog",
+        "fb_t2q_fresh",
+        "fb_t2q_human",
+        "fb_t2q_pairs",
+        "fb_t2q_pairs2",
+        "flat_hierarchy",
+        "glasgow_revC",
+        "haasoscope_pro_max_test",
+        "lvds_converter_dualclk",
+        "orangecrab_ext_pll",
+        "qfn_csi_underpad_diff",
+        "qfn_diffpair_escape",
+        "qfn_interior_pads",
+        "qfn_underpad_coupling",
+        "rp2350_fpga_eensy_prePlane",
+        "sonde_u",
+        "splitflap_driver",
+        "tigard",
+        "ulx3s",
+        "watchy"
+      ]
+    }
+  },
+  "untested_here": [
+    "HIP",
+    "Vulkan",
+    "CUDA",
+    "Level Zero",
+    "Other Apple GPUs"
+  ],
+  "tests": {
+    "default-required": {
+      "filters": "[fdtd_accel],[fdtd_cpu],[fdtd_port],[golden]",
+      "assertions": 1171,
+      "cases": 23
+    },
+    "default-related": {
+      "filters": "[fdtd_checkpoint],[fdtd_extract],[fdtd_matching],[fdtd_multiport_tdr],[fdtd_radiation],[fdtd_uncertainty],[field_mesh]",
+      "assertions": 7373,
+      "cases": 54
+    },
+    "metal-required": {
+      "filters": "[fdtd_accel],[fdtd_cpu],[fdtd_port],[golden]",
+      "assertions": 1167,
+      "cases": 23
+    },
+    "metal-related": {
+      "filters": "[fdtd_checkpoint],[fdtd_extract],[fdtd_matching],[fdtd_multiport_tdr],[fdtd_radiation],[fdtd_uncertainty],[field_mesh]",
+      "assertions": 7373,
+      "cases": 54
+    },
+    "hardware": {
+      "filters": "[fdtd_metal],[fdtd_metal_long]",
+      "assertions": 383,
+      "cases": 5
+    },
+    "record1": {
+      "filters": "[fdtd_record_cpu],[fdtd_record_metal]",
+      "assertions": 447,
+      "cases": 2
+    },
+    "record2": {
+      "filters": "[fdtd_record_cpu],[fdtd_record_metal]",
+      "assertions": 447,
+      "cases": 2
+    },
+    "covered": {
+      "filters": "[fdtd_accel],[fdtd_metal],[fdtd_metal_long],[fdtd_record_cpu],[fdtd_record_metal]",
+      "assertions": 1103,
+      "cases": 12
+    },
+    "raw": {
+      "filters": "[field_routes]",
+      "assertions": 33,
+      "cases": 1
+    }
+  },
+  "llvm_cov_changed_host_lines": {
+    "src/fdtd_accel.cpp": {
+      "hit": 40,
+      "lines": 40,
+      "missed": []
+    },
+    "src/fdtd_kernel.hpp": {
+      "hit": 2,
+      "lines": 2,
+      "missed": []
+    },
+    "src/fdtd_metal.mm": {
+      "hit": 87,
+      "lines": 89,
+      "missed": [
+        58,
+        76
+      ]
+    },
+    "tests/test_fdtd_accel.cpp": {
+      "hit": 90,
+      "lines": 90,
+      "missed": []
+    },
+    "tests/test_fdtd_metal.mm": {
+      "hit": 47,
+      "lines": 50,
+      "missed": [
+        69,
+        70,
+        71
+      ]
+    }
+  },
+  "columns": [
+    "backend",
+    "case",
+    "separate_cpml",
+    "compact_coefficients",
+    "steps",
+    "peak_host_bytes",
+    "peak_device_bytes",
+    "uploaded_bytes",
+    "downloaded_bytes",
+    "spans",
+    "coefficients",
+    "vector_pairs",
+    "max_abs_field_error",
+    "max_abs_energy_error_j",
+    "max_abs_power_error_w",
+    "max_complex_s11_error",
+    "setup_s",
+    "transfer_s",
+    "update_s",
+    "total_s",
+    "repeat_setup_s",
+    "repeat_transfer_s",
+    "repeat_update_s",
+    "repeat_total_s"
+  ],
+  "rows": [
+    ["scalar", "coupon", false, true, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000111584, 0.0, 0.0, 0.0, 0.000106875],
+    ["scalar", "coupon", false, false, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000106375, 0.0, 0.0, 0.0, 0.000110167],
+    ["scalar", "coupon", true, true, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000104333, 0.0, 0.0, 0.0, 0.0001035],
+    ["scalar", "coupon", true, false, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000103708, 0.0, 0.0, 0.0, 0.000102959],
+    ["scalar", "dense", false, true, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000826791, 0.0, 0.0, 0.0, 0.000834625],
+    ["scalar", "dense", false, false, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000812167, 0.0, 0.0, 0.0, 0.000810042],
+    ["scalar", "dense", true, true, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000812083, 0.0, 0.0, 0.0, 0.000810459],
+    ["scalar", "dense", true, false, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.000810667, 0.0, 0.0, 0.0, 0.000811042],
+    ["scalar", "large", false, true, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.022429833, 0.0, 0.0, 0.0, 0.022393958],
+    ["scalar", "large", false, false, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.022243334, 0.0, 0.0, 0.0, 0.022228917],
+    ["scalar", "large", true, true, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.02226125, 0.0, 0.0, 0.0, 0.022418833],
+    ["scalar", "large", true, false, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null, 0.0, 0.0, 0.0, 0.022208958, 0.0, 0.0, 0.0, 0.022235375],
+    ["scalar", "line", false, true, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.000866834, 0.0, 0.0, 0.0, 0.00087225],
+    ["scalar", "line", false, false, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.000869208, 0.0, 0.0, 0.0, 0.000867875],
+    ["scalar", "line", true, true, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.000862292, 0.0, 0.0, 0.0, 0.000864792],
+    ["scalar", "line", true, false, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00086625, 0.0, 0.0, 0.0, 0.000872209],
+    ["neon", "coupon", false, true, 16, 106424, 0, 0, 0, 471, 71, 3504, 0.0, 0.0, null, null, 3.1375e-05, 7.997e-06, 2.4336e-05, 9.4458e-05, 3.2041e-05, 8.248e-06, 2.4541e-05, 9.0625e-05],
+    ["neon", "coupon", false, false, 16, 140216, 0, 0, 0, 471, 471, 3504, 0.0, 0.0, null, null, 2.7291e-05, 7.75e-06, 2.3376e-05, 8.3709e-05, 2.6208e-05, 7.501e-06, 2.3167e-05, 8.3458e-05],
+    ["neon", "coupon", true, true, 16, 106424, 0, 0, 0, 471, 71, 3504, 0.0, 0.0, null, null, 2.4208e-05, 7.294e-06, 2.3625e-05, 8.0125e-05, 2.4291e-05, 7.124e-06, 2.35e-05, 8.0375e-05],
+    ["neon", "coupon", true, false, 16, 140216, 0, 0, 0, 471, 471, 3504, 0.0, 0.0, null, null, 2.1917e-05, 7.458e-06, 2.375e-05, 7.8542e-05, 2.1708e-05, 7.582e-06, 2.35e-05, 7.8e-05],
+    ["neon", "dense", false, true, 16, 549352, 0, 0, 0, 1644, 71, 54784, 0.0, 0.0, null, null, 0.000148334, 0.000170999, 0.000147916, 0.000662375, 0.000148625, 0.000170501, 0.000147248, 0.000659834],
+    ["neon", "dense", false, false, 16, 718312, 0, 0, 0, 1644, 1644, 54784, 0.0, 0.0, null, null, 0.00014325, 0.000177082, 0.000148206, 0.000664083, 0.000138833, 0.000174291, 0.000145335, 0.000651542],
+    ["neon", "dense", true, true, 16, 557544, 0, 0, 0, 1644, 71, 54784, 0.0, 0.0, null, null, 0.000149167, 0.000172876, 0.000152166, 0.000668125, 0.000144375, 0.000172834, 0.000150875, 0.000665541],
+    ["neon", "dense", true, false, 16, 726504, 0, 0, 0, 1644, 1644, 54784, 0.0, 0.0, null, null, 0.000141375, 0.000172789, 0.000157377, 0.000671708, 0.000140208, 0.000173418, 0.000157374, 0.000665167],
+    ["neon", "large", false, true, 16, 12028184, 0, 0, 0, 8571, 71, 2070384, 0.0, 0.0, null, null, 0.004367042, 0.005929957, 0.003266042, 0.018867417, 0.004384708, 0.005932875, 0.003276919, 0.018910417],
+    ["neon", "large", false, false, 16, 13458712, 0, 0, 0, 8571, 8571, 2070384, 0.0, 0.0, null, null, 0.003940833, 0.00593379, 0.00335142, 0.018564042, 0.003912125, 0.005948706, 0.003361584, 0.018540458],
+    ["neon", "large", true, true, 16, 12126488, 0, 0, 0, 8571, 71, 2070384, 0.0, 0.0, null, null, 0.00400475, 0.005924665, 0.003344623, 0.018585417, 0.004041459, 0.005968706, 0.00338221, 0.018722833],
+    ["neon", "large", true, false, 16, 13557016, 0, 0, 0, 8571, 8571, 2070384, 0.0, 0.0, null, null, 0.003865792, 0.005939838, 0.003490333, 0.018615083, 0.003847959, 0.005959248, 0.003493293, 0.018623208],
+    ["neon", "line", false, true, 800, 19552, 0, 0, 0, 49, 20, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 8.084e-06, 0.000114285, 0.000122716, 0.000591917, 1.0125e-05, 0.000115853, 0.000124349, 0.000594],
+    ["neon", "line", false, false, 800, 22368, 0, 0, 0, 49, 49, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 1e-05, 0.000114688, 0.000122451, 0.000602959, 1.15e-05, 0.000115063, 0.000123045, 0.000603083],
+    ["neon", "line", true, true, 800, 19744, 0, 0, 0, 49, 20, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 5.459e-06, 0.000113571, 0.00012362, 0.000592208, 5.667e-06, 0.000115185, 0.000123001, 0.000598208],
+    ["neon", "line", true, false, 800, 22560, 0, 0, 0, 49, 49, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 4.958e-06, 0.000116468, 0.000122278, 0.000589084, 5.084e-06, 0.000114817, 0.000124, 0.000596375],
+    ["metal", "coupon", false, true, 16, 127744, 51512, 186560, 311040, 471, 71, 0, 0.0, 0.0, null, null, 0.064766958, 1.5878e-05, 0.009238165, 0.074664, 0.031597584, 1.6e-05, 0.009679543, 0.0413895],
+    ["metal", "coupon", false, false, 16, 196736, 86712, 221760, 311040, 471, 471, 0, 0.0, 0.0, null, null, 0.000415958, 1.5336e-05, 0.007829835, 0.00887, 0.000431666, 1.6957e-05, 0.009902416, 0.010935083],
+    ["metal", "coupon", true, true, 16, 127744, 51512, 186560, 311040, 471, 71, 0, 0.0, 0.0, null, null, 0.000347833, 1.6124e-05, 0.011121625, 0.011887875, 0.000831167, 1.6835e-05, 0.009350748, 0.010278167],
+    ["metal", "coupon", true, false, 16, 196736, 86712, 221760, 311040, 471, 471, 0, 0.0, 0.0, null, null, 0.000310667, 1.7209e-05, 0.009552375, 0.009952, 0.000351459, 1.6791e-05, 0.009729414, 0.010167833],
+    ["metal", "dense", false, true, 16, 608208, 271176, 1252256, 2246400, 1644, 71, 0, 0.0, 0.0, null, null, 0.0004465, 0.000200457, 0.007280542, 0.008467958, 0.000472667, 0.000200873, 0.007219832, 0.0084255],
+    ["metal", "dense", false, false, 16, 915592, 409600, 1390680, 2246400, 1644, 1644, 0, 0.0, 0.0, null, null, 0.000421875, 0.000198505, 0.007180166, 0.008340542, 0.000448625, 0.000190415, 0.007147293, 0.008333541],
+    ["metal", "dense", true, true, 16, 616400, 271176, 1252256, 2246400, 1644, 71, 0, 0.0, 0.0, null, null, 0.000417083, 0.000197374, 0.008777124, 0.009961708, 0.000427041, 0.000200833, 0.008339417, 0.009512208],
+    ["metal", "dense", true, false, 16, 923784, 409600, 1390680, 2246400, 1644, 1644, 0, 0.0, 0.0, null, null, 0.0004675, 0.000199916, 0.008784083, 0.010002541, 0.000428375, 0.000187253, 0.006541459, 0.007870667],
+    ["metal", "large", false, true, 16, 12308704, 5572472, 31070240, 57957120, 8571, 71, 0, 0.0, 0.0, null, null, 0.004728042, 0.005914582, 0.010409086, 0.02690975, 0.004656084, 0.005906211, 0.008839164, 0.025209291],
+    ["metal", "large", false, false, 16, 14487232, 6320472, 31818240, 57957120, 8571, 8571, 0, 0.0, 0.0, null, null, 0.004523833, 0.005928163, 0.010145125, 0.026511792, 0.004464083, 0.005910707, 0.007913041, 0.024141708],
+    ["metal", "large", true, true, 16, 12407008, 5572472, 31070240, 57957120, 8571, 71, 0, 0.0, 0.0, null, null, 0.00468375, 0.005918041, 0.011523045, 0.0280065, 0.004612916, 0.005894083, 0.009630667, 0.025929833],
+    ["metal", "large", true, false, 16, 14585536, 6320472, 31818240, 57957120, 8571, 8571, 0, 0.0, 0.0, null, null, 0.005122459, 0.005892709, 0.01207429, 0.028892709, 0.005777042, 0.005914291, 0.012077126, 0.029584875],
+    ["metal", "line", false, true, 800, 22880, 9408, 2079328, 3993600, 49, 20, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 0.0003275, 0.000312425, 0.337421549, 0.339389, 0.000349917, 0.00031953, 0.332920293, 0.334946625],
+    ["metal", "line", false, false, 800, 28248, 11960, 2081880, 3993600, 49, 49, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 0.000367791, 0.000304212, 0.33777364, 0.339704, 0.000358875, 0.000313629, 0.335941948, 0.337927791],
+    ["metal", "line", true, true, 800, 23072, 9408, 2079328, 3993600, 49, 20, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 0.000361458, 0.000305596, 0.406080238, 0.408046541, 0.00034925, 0.000314137, 0.410038595, 0.411991],
+    ["metal", "line", true, false, 800, 28440, 11960, 2081880, 3993600, 49, 49, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16, 0.000370584, 0.000309323, 0.411936326, 0.413951042, 0.000385667, 0.000297601, 0.403055669, 0.405027]
+  ]
+}

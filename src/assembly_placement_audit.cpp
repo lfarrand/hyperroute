@@ -15,6 +15,8 @@
 
 #include "kr/commutation_loop.hpp"
 #include "kr/decoupling_names.hpp"
+#include "kr/decoupling_placement.hpp"
+#include "kr/place_route_loop.hpp"
 #include "kr/region_infer.hpp"
 
 namespace kr {
@@ -740,6 +742,50 @@ std::string cap_stress_limit_source(double cap_stress_mm, bool direction_rule_ap
     return src;
 }
 
+void write_assembler_gaps(std::ostream& os, const AssemblerProfile& profile, const AssemblerGapReport& gaps) {
+    const auto& source = profile.source;
+    os << "    \"assembler_gaps\": {\"assembler\":" << json_escape(profile.assembler)
+       << ",\"version\":" << json_escape(profile.version)
+       << ",\"effective_date\":" << json_escape(profile.effective_date)
+       << ",\"measurement_basis\":" << json_escape(profile.measurement_basis)
+       << ",\"source\":{\"limit\":" << json_escape(source.limit)
+       << ",\"page\":" << json_escape(source.page) << ",\"read_on\":" << json_escape(source.read_on)
+       << ",\"conditions\":" << json_escape(source.conditions)
+       << ",\"confirmed\":" << (source.confirmed ? "true" : "false") << "}"
+       << ",\"unlisted_packages\":" << gaps.unlisted_packages << ",\"not_assessed\":[";
+    for (const auto& part : gaps.not_assessed) {
+        if (&part != &gaps.not_assessed.front()) os << ',';
+        os << "{\"reference\":" << json_escape(part.reference) << ",\"footprint\":" << json_escape(part.footprint)
+           << ",\"reason\":" << json_escape(part.reason) << '}';
+    }
+    os << "],\"counts\":[";
+    for (const auto& count : gaps.counts) {
+        if (&count != &gaps.counts.front()) os << ',';
+        os << "{\"first_type\":" << json_escape(count.rule.first_type)
+           << ",\"second_type\":" << json_escape(count.rule.second_type)
+           << ",\"side_gap_nm\":" << count.rule.side_gap_nm << ",\"end_gap_nm\":" << count.rule.end_gap_nm
+           << ",\"assessed\":" << count.assessed << ",\"near\":" << count.near
+           << ",\"violations\":" << count.violations << '}';
+    }
+    os << "],\"near_pairs\":[";
+    for (const auto& pair : gaps.near_pairs) {
+        if (&pair != &gaps.near_pairs.front()) os << ',';
+        os << "{\"first_ref\":" << json_escape(pair.first_ref) << ",\"second_ref\":" << json_escape(pair.second_ref)
+           << ",\"first_type\":" << json_escape(pair.first_type) << ",\"second_type\":" << json_escape(pair.second_type)
+           << ",\"measured_nm\":" << pair.measured_nm << ",\"limit_nm\":" << pair.limit_nm
+           << ",\"contact\":" << json_escape(pair.contact)
+           << ",\"below_limit\":" << (pair.measured_nm < pair.limit_nm ? "true" : "false");
+        if (pair.decoupling_conflict) {
+            os << ",\"decoupling_conflict\":{\"priority\":\"decoupling\",\"capacitor\":" << json_escape(pair.capacitor)
+               << ",\"supply_pin\":" << json_escape(pair.supply_pin)
+               << ",\"proximity_limit_nm\":" << pair.proximity_limit_nm
+               << ",\"source\":" << json_escape(pair.proximity_source) << '}';
+        }
+        os << '}';
+    }
+    os << "]},\n";
+}
+
 }  // namespace
 
 const char* assembly_audit_class_name(AssemblyAuditClass cls) {
@@ -844,6 +890,16 @@ AssemblyPlacementAuditReport audit_assembly_placement(
     report.read_only = true;
     report.options = options;
     if (!options.enabled) return report;
+
+    if (options.assembler_profile) {
+        // Audit the fitted positions. Item 328 assigns a fixed capacitor to
+        // its nearest fixed supply pin. No escape space is reserved or moved.
+        auto fixed = build_placer_board_from_placement(placement, pcb);
+        for (auto& part : fixed.parts) part.locked = true;
+        const auto regions = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb));
+        const auto plan = assign_decoupling_capacitors(fixed, regions.decoupling_facts, {}, {}, 0);
+        report.assembler_gaps = audit_assembler_gaps(pcb, placement, &*options.assembler_profile, &plan);
+    }
 
     const double min_drill_um = std::max(0.0, options.mounting_hole_min_drill_mm) * 1000.0;
 
@@ -1636,6 +1692,8 @@ std::string format_assembly_placement_audit_json(const AssemblyPlacementAuditRep
     std::ostringstream os;
     os.imbue(std::locale::classic());
     os << "{\n";
+    if (report.enabled && report.options.assembler_profile)
+        write_assembler_gaps(os, *report.options.assembler_profile, report.assembler_gaps);
     os << "    \"chip_capacitors_checked\": " << report.chip_capacitors_checked << ",\n";
     os << "    \"counts\": {"
        << "\"capacitor_stress\":" << report.counts.capacitor_stress << ","

@@ -2,10 +2,12 @@
 # Copyright (C) 2026 Lee Farrand
 """Item 457. Check cable paths with synthetic boards and modules."""
 import contextlib
+import csv
 import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -88,6 +90,40 @@ class Cables(unittest.TestCase):
             dict(code="supply_conflict", path=[wire("A.J1.2", "black", "B.J1.1")])])
         self.assertEqual((self.root / "unit.kicad_pcb").read_text(), BOARD)
         self.assertFalse((self.root / "parts.json").exists())
+
+    @unittest.skipUnless(os.environ.get("KR_HARNESS_CUT_LIST"), "Build the harness cut list tool.")
+    def test_harness_cut_list_uses_checked_assembly_nets(self):
+        self.boards()
+        self.data["wires"] = {"red": pair("A.J1.1", "B.J1.1")}
+        report = self.root / "checked.json"
+        report.write_text(json.dumps(self.cli(0)))
+        bundle = self.root / "bundle.json"
+        ends = {name + ".J1.1": dict(node=name, net="3V3", part="T") for name in "AB"}
+        segment = {"type": "Cu", "path": ["run"], "loop": 5, "loop_source": "D",
+                   "from": dict(id="A.J1.1", strip=2, crimp=1, source="P"),
+                   "to": dict(id="B.J1.1", strip=2, crimp=1, source="P")}
+        data = dict(units="mm", branches={"run": dict(pair("A", "B"), length=50)},
+                    ends=ends, wires={"red": [segment]})
+
+        def run(fmt, code=0):
+            result = subprocess.run([os.environ["KR_HARNESS_CUT_LIST"], report, bundle, fmt],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, code, result.stderr)
+            if code:
+                self.assertEqual(result.stdout, "")
+                self.assertTrue(result.stderr)
+            return result.stdout
+
+        run("json", 2)  # No bundle file.
+        bundle.write_text(json.dumps(data))
+        run("other", 2)
+        self.assertEqual(json.loads(run("json"))["stock"], {"Cu": 61})
+        rows = list(csv.DictReader(io.StringIO(run("csv"))))
+        self.assertEqual([(r["kind"], r["quantity"]) for r in rows],
+                         [("cut", "61"), ("stock", "61"), ("terminals", "2")])
+        ends["B.J1.1"]["net"] = "GND"
+        bundle.write_text(json.dumps(data))
+        run("csv", 2)
 
     def test_no_join_by_net_name_or_empty_net(self):
         boards = self.boards()

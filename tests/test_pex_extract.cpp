@@ -7,6 +7,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <utility>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -14,6 +16,7 @@
 #include "kr/cli.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/pex_extract.hpp"
+#include "kr/spice_sim.hpp"
 
 namespace fs = std::filesystem;
 
@@ -478,7 +481,9 @@ TEST_CASE("PEX lambda/20 partitioning, opt-in RC reduction conservation, pours, 
         CHECK(r_tau.ports.size() == r_hi.ports.size());
 
         kr::PexOptions red_r = high_f;
+        red_r.extract_inductance = false;
         red_r.reduce_r_ohm = 1.0;
+        red_r.reduce_r_path_max_ohm = 0.02;
         const auto r_short = kr::extract_pex(pcb, red_r);
         REQUIRE(r_short.ok);
         CHECK(r_short.reduction.enabled);
@@ -618,4 +623,301 @@ TEST_CASE("PEX error handling and CLI --extract-pex end-to-end", "[pex_extract]"
 
     std::error_code ec;
     fs::remove_all(tmp, ec);
+}
+
+namespace {
+
+using Point = std::pair<int, int>;
+using Link = std::pair<Point, Point>;
+
+// Each axial edge is 1 mm long. Use a 200 um by 35 um cross section.
+kr::KiCadPcb rc_board(const std::vector<Point>& pins, const std::vector<Link>& links) {
+    std::ostringstream out;
+    out << R"((kicad_pcb (version 20240108) (generator "rc_test")
+        (general (thickness 1.6))
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "SIG")
+        (gr_rect (start -5 -5) (end 205 10) (stroke (width 0.1)) (layer "Edge.Cuts"))
+    )";
+    std::size_t ref = 0;
+    for (const auto& [x, y] : pins) {
+        out << "(footprint \"Test:Pad\" (layer \"F.Cu\") (at " << x << ' ' << y << ")\n"
+            << "(property \"Reference\" \"J" << ++ref << "\")\n"
+            << "(pad \"1\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net 1 \"SIG\")))\n";
+    }
+    for (const auto& [a, b] : links) {
+        out << "(segment (start " << a.first << ' ' << a.second << ") (end "
+            << b.first << ' ' << b.second << ") (width 0.2) (layer \"F.Cu\") (net 1))\n";
+    }
+    return kr::read_kicad_pcb(out.str() + ")");
+}
+
+kr::PexOptions rc_options() {
+    kr::PexOptions opt;
+    opt.skin_effect = false;
+    opt.extract_inductance = false;
+    opt.extract_coupling = false;
+    opt.copper_conductivity_s_m = 1e-3 / (0.04 * 200e-6 * 35e-6);
+    return opt;
+}
+
+kr::KiCadPcb ladder(int count) {
+    std::vector<Link> links;
+    for (int i = 0; i < count; ++i) links.push_back({{i, 0}, {i + 1, 0}});
+    return rc_board({{0, 0}, {count, 0}}, links);
+}
+
+std::string pulse_deck() {
+    return "V1 src 0 pulse(0 1 100p 200p 200p 500p 2n)\n"
+           "Rdrive src J1.1 10\nRload J2.1 0 50\nCload J2.1 0 2p\n"
+           // Use a final half step so the solver emits the exact stop time.
+           ".tran 2p 1501p\n.probe J1.1 J2.1\n";
+}
+
+// A one ampere test source gives the port resistance directly in volts.
+double port_resistance(const kr::PexResult& result, const std::string& a, const std::string& b) {
+    kr::SpiceOptions opt;
+    opt.pex = kr::format_pex_spice_subckt(result);
+    const auto op = kr::simulate_spice("Itest " + b + " " + a + " 1\nRg " + b +
+                                       " 0 1\n.op\n.probe " + a + " " + b + "\n", opt);
+    REQUIRE(op.passed);
+    return op.probes.at(0).samples.at(0).real() - op.probes.at(1).samples.at(0).real();
+}
+
+}  // namespace
+
+TEST_CASE("PEX bounds all shorts across 200 series resistors", "[pex_extract][item638]") {
+    const auto pcb = ladder(200);
+    auto opt = rc_options();
+    const auto exact = kr::extract_pex(pcb, opt);
+    REQUIRE(exact.ok);
+    REQUIRE(exact.resistors.size() == 200);
+    for (const auto& r : exact.resistors) CHECK(r.r_ohm == Catch::Approx(0.04));
+    CHECK(port_resistance(exact, "J1.1", "J2.1") == Catch::Approx(8.0));
+
+    opt.reduce_r_ohm = 0.05;
+    const auto no_budget = kr::extract_pex(pcb, opt);
+    REQUIRE(no_budget.ok);
+    CHECK(no_budget.reduction.nodes_merged == 0);
+    CHECK(no_budget.resistors.size() == 200);
+
+    opt.reduce_r_path_max_ohm = 0.101;
+    const auto reduced = kr::extract_pex(pcb, opt);
+    INFO(reduced.error);
+    REQUIRE(reduced.ok);
+    const auto& stats = reduced.reduction;
+    CHECK(stats.nodes_merged == 2);
+    CHECK(stats.nodes_eliminated == 0);
+    CHECK(stats.worst_shorted_path_ohm == Catch::Approx(0.08));
+    CHECK(stats.dc_loss_bound_ohm == Catch::Approx(0.08));
+    CHECK(stats.dc_bound_before_ohm == Catch::Approx(8));
+    CHECK(stats.dc_bound_after_ohm == Catch::Approx(7.92));
+    CHECK(stats.total_c_after_pf == Catch::Approx(stats.total_c_before_pf).epsilon(1e-12));
+    const auto r = port_resistance(reduced, "J1.1", "J2.1");
+    CHECK(r == Catch::Approx(7.92));
+    CHECK(8.0 - r <= opt.reduce_r_path_max_ohm);
+    const auto manifest = kr::format_pex_manifest_json(reduced);
+    CHECK(manifest.find("\"nodes_merged\": 2") != std::string::npos);
+    CHECK(manifest.find("\"dc_loss_bound_ohm\"") != std::string::npos);
+    CHECK(manifest.find("\"transient_checked\": false") != std::string::npos);
+
+    opt.reduce_r_path_max_ohm = -1;
+    CHECK_FALSE(kr::extract_pex(pcb, opt).ok);
+    opt.reduce_r_path_max_ohm = std::numeric_limits<double>::infinity();
+    CHECK_FALSE(kr::extract_pex(pcb, opt).ok);
+}
+
+TEST_CASE("PEX TICER checks every DC port pair and both transient edges", "[pex_extract][item638]") {
+    auto verify = [](const kr::KiCadPcb& pcb, std::size_t degree) {
+        auto opt = rc_options();
+        const auto exact = kr::extract_pex(pcb, opt);
+        REQUIRE(exact.ok);
+        opt.reduce_tau_ps = 1.0;
+        opt.reduce_transient_deck = pulse_deck();
+        const auto reduced = kr::extract_pex(pcb, opt);
+        INFO(reduced.error);
+        REQUIRE(reduced.ok);
+        const auto& stats = reduced.reduction;
+        CHECK(stats.nodes_merged == 0);
+        CHECK(stats.nodes_eliminated > 0);
+        CHECK(stats.max_eliminated_degree == degree);
+        CHECK(stats.dc_loss_bound_ohm == 0);
+        CHECK(stats.total_c_before_pf > 0);
+        CHECK(stats.total_c_after_pf == Catch::Approx(stats.total_c_before_pf).epsilon(1e-12));
+        CHECK(stats.transient_checked);
+        CHECK(stats.transient_limit_v == Catch::Approx(0.0005));
+        CHECK(stats.transient_peak_v <= stats.transient_limit_v);
+        REQUIRE(reduced.ports.size() == exact.ports.size());
+        for (std::size_t i = 0; i < exact.ports.size(); ++i) {
+            const auto& a = exact.ports[i].port_name;
+            CHECK(reduced.ports[i].port_name == a);
+            for (std::size_t j = i + 1; j < exact.ports.size(); ++j) {
+                const auto& b = exact.ports[j].port_name;
+                CHECK(port_resistance(reduced, a, b) ==
+                      Catch::Approx(port_resistance(exact, a, b)).epsilon(1e-11));
+            }
+        }
+        for (const auto& r : reduced.resistors) CHECK(r.r_ohm > 0);
+        for (const auto& c : reduced.capacitors) CHECK(c.c_f >= 0);
+        const auto again = kr::extract_pex(pcb, opt);
+        REQUIRE(again.ok);
+        CHECK(kr::format_pex_spice_subckt(again) == kr::format_pex_spice_subckt(reduced));
+        CHECK(kr::format_pex_manifest_json(again) == kr::format_pex_manifest_json(reduced));
+        return reduced;
+    };
+    SECTION("Series ladder preserves its first moment") {
+        const auto pcb = ladder(8);
+        const auto reduced = verify(pcb, 2);
+        REQUIRE(reduced.resistors.size() == 1);
+        CHECK(reduced.resistors.front().r_ohm == Catch::Approx(0.32));
+        // In a uniform line the centre of charge is halfway along the line.
+        // The far-end Elmore delay is R_total * C_total / 2.
+        REQUIRE(reduced.capacitors.size() == 2);
+        for (const auto& c : reduced.capacitors)
+            CHECK(c.c_f == Catch::Approx(reduced.reduction.total_c_before_pf * 0.5e-12).epsilon(1e-12));
+    }
+    SECTION("Asymmetric three arm tree") {
+        const auto tree = rc_board({{0, 0}, {3, 0}, {1, 3}},
+                                   {{{0, 0}, {1, 0}}, {{1, 0}, {3, 0}}, {{1, 0}, {1, 3}}});
+        const auto reduced = verify(tree, 3);
+        CHECK(reduced.resistors.size() == 3);
+    }
+    SECTION("A mesh changes the next star from three arms to four") {
+        const auto mesh = rc_board({{0, 0}, {2, 1}, {0, 1}, {2, 0}},
+                                   {{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}},
+                                    {{0, 1}, {1, 1}}, {{1, 1}, {2, 1}},
+                                    {{0, 0}, {0, 1}}, {{1, 0}, {1, 1}}, {{2, 0}, {2, 1}}});
+        const auto reduced = verify(mesh, 4);
+        CHECK(reduced.reduction.nodes_eliminated == 2);
+    }
+    SECTION("Two dimensional copper grid with four arm centre") {
+        std::vector<Link> grid;
+        std::vector<Point> pins{{0, 0}, {2, 2}};
+        for (int x = 0; x <= 2; ++x) {
+            for (int y = 0; y <= 2; ++y) {
+                if (x < 2) grid.push_back({{x, y}, {x + 1, y}});
+                if (y < 2) grid.push_back({{x, y}, {x, y + 1}});
+                if (x != y) pins.emplace_back(x, y);
+            }
+        }
+        const auto pcb = rc_board(pins, grid);
+        auto opt = rc_options();
+        opt.reduce_tau_ps = 1;
+        opt.reduce_max_degree = 3;
+        const auto limited = kr::extract_pex(pcb, opt);
+        REQUIRE(limited.ok);
+        CHECK(limited.reduction.nodes_eliminated == 0);
+        const auto reduced = verify(pcb, 4);
+        CHECK(reduced.reduction.nodes_eliminated == 1);
+        CHECK(reduced.resistors.size() == 12 - 4 + 6);
+    }
+}
+
+TEST_CASE("PEX refuses excessive fill and protects sources and probes", "[pex_extract][item638]") {
+    const std::vector<Point> ends{{0, 1}, {2, 1}, {1, 0}, {1, 2}, {2, 2}};
+    std::vector<Link> arms;
+    for (const auto& p : ends) arms.push_back({{1, 1}, p});
+    auto opt = rc_options();
+    opt.reduce_tau_ps = 100;
+    const auto star = rc_board(ends, arms);
+    const auto refused = kr::extract_pex(star, opt);
+    REQUIRE(refused.ok);
+    CHECK(refused.resistors.size() == 5);
+    CHECK(refused.reduction.nodes_collapsed == 0);
+    opt.reduce_max_degree = 5;
+    CHECK_FALSE(kr::extract_pex(star, opt).ok);
+    opt.reduce_max_degree = 0;
+    CHECK_FALSE(kr::extract_pex(star, opt).ok);
+
+    const auto pcb = ladder(3);
+    opt.reduce_max_degree = 4;
+    opt.reduce_r_ohm = 1;
+    opt.reduce_r_path_max_ohm = 1;
+    opt.reduce_protected_nodes = {"n_SIG_1", "N_sig_2"};
+    const auto kept = kr::extract_pex(pcb, opt);
+    INFO(kept.error);
+    REQUIRE(kept.ok);
+    CHECK(kept.reduction.nodes_collapsed == 0);
+    CHECK(kept.resistors.size() == 3);
+    opt.reduce_protected_nodes = {"missing"};
+    CHECK_FALSE(kr::extract_pex(pcb, opt).ok);
+
+    opt = rc_options();
+    opt.reduce_tau_ps = 1e-9;
+    CHECK(kr::extract_pex(pcb, opt).reduction.nodes_eliminated == 0);
+}
+
+TEST_CASE("PEX rejects a transient mismatch and invalid experiment", "[pex_extract][item638]") {
+    const auto pcb = ladder(20);
+    auto opt = rc_options();
+    opt.reduce_r_ohm = 1;
+    opt.reduce_r_path_max_ohm = 1;
+    opt.reduce_transient_deck = pulse_deck();
+    const auto bad = kr::extract_pex(pcb, opt);
+    CHECK_FALSE(bad.ok);
+    CHECK(bad.error.find("PEX transient fail:") != std::string::npos);
+    CHECK(bad.resistors.empty());
+    opt.reduce_transient_deck = ".op\n";
+    CHECK_FALSE(kr::extract_pex(pcb, opt).ok);
+    opt.reduce_full_scale_v = 0;
+    CHECK_FALSE(kr::extract_pex(pcb, opt).ok);
+}
+
+TEST_CASE("PEX keeps coupled branches and the default network intact", "[pex_extract][item638]") {
+    const auto pcb = kr::read_kicad_pcb(make_4layer_microstrip_pcb(true, false));
+    const auto original = kr::extract_pex(pcb);
+    REQUIRE(original.ok);
+    auto opt = kr::PexOptions{};
+    opt.reduce_r_path_max_ohm = 0.25;
+    const auto dormant = kr::extract_pex(pcb, opt);
+    CHECK(kr::format_pex_spice_subckt(dormant) == kr::format_pex_spice_subckt(original));
+    CHECK(kr::format_pex_manifest_json(dormant) == kr::format_pex_manifest_json(original));
+    CHECK(kr::format_pex_manifest_json(original).find("nodes_merged") == std::string::npos);
+
+    opt.f_max_hz = 5e9;
+    const auto exact = kr::extract_pex(pcb, opt);
+    REQUIRE(exact.ok);
+    REQUIRE(exact.mutual_inductances.size() > 1);
+    opt.reduce_r_ohm = 10;
+    opt.reduce_tau_ps = 100;
+    const auto checked = kr::extract_pex(pcb, opt);
+    REQUIRE(checked.ok);
+    CHECK(checked.reduction.nodes_collapsed == 0);
+    CHECK(checked.mutual_inductances.size() == exact.mutual_inductances.size());
+    CHECK(checked.reduction.cc_before == checked.reduction.cc_after);
+    CHECK(checked.inductors.size() == exact.inductors.size());
+}
+
+TEST_CASE("PEX shares the DC loss limit across separate shorted paths", "[pex_extract][item638]") {
+    // Keep the centre pin. Each side has two 40 milliohm arms.
+    const auto pcb = rc_board({{0, 0}, {2, 0}, {4, 0}},
+                              {{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}}, {{2, 0}, {3, 0}}, {{3, 0}, {4, 0}}});
+    auto opt = rc_options();
+    opt.reduce_r_ohm = 0.05;
+    opt.reduce_r_path_max_ohm = 0.06;
+    const auto reduced = kr::extract_pex(pcb, opt);
+    REQUIRE(reduced.ok);
+    CHECK(reduced.reduction.nodes_merged == 1);
+    CHECK(reduced.reduction.dc_loss_bound_ohm == Catch::Approx(0.04));
+    CHECK(port_resistance(reduced, "J1.1", "J3.1") == Catch::Approx(0.12));
+}
+
+TEST_CASE("PEX retains the inductance of a series pair and refuses an RL star", "[pex_extract][item638]") {
+    auto opt = rc_options();
+    opt.extract_inductance = true;
+    const auto pcb = ladder(2);
+    const auto exact = kr::extract_pex(pcb, opt);
+    REQUIRE(exact.ok);
+    REQUIRE(exact.inductors.size() == 2);
+    opt.reduce_tau_ps = 1;
+    const auto series = kr::extract_pex(pcb, opt);
+    REQUIRE(series.ok);
+    REQUIRE(series.inductors.size() == 1);
+    CHECK(series.inductors[0].l_h == Catch::Approx(exact.inductors[0].l_h + exact.inductors[1].l_h));
+    const auto star = rc_board({{0, 0}, {2, 0}, {1, 1}},
+                               {{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}}, {{1, 0}, {1, 1}}});
+    const auto kept = kr::extract_pex(star, opt);
+    REQUIRE(kept.ok);
+    CHECK(kept.inductors.size() == 3);
+    CHECK(kept.reduction.nodes_collapsed == 0);
 }

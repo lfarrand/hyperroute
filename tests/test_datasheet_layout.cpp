@@ -808,6 +808,9 @@ TEST_CASE("item388: an IC moves away from a fixed part that takes the space of i
     }
     const auto r = place(c, {t});
     CHECK(r.ok);
+    PlacerOptions fast;
+    fast.fast_legalize = true;
+    CHECK(place(c, {t}, fast).report.to_json() == r.report.to_json());
     CHECK_FALSE(r.report.layout->released);
     for (const auto& row : r.report.layout->parts) {
         INFO(row.target.part_ref << " " << (row.constraints.empty() ? "" : row.constraints[0]));

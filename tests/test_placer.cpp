@@ -966,6 +966,21 @@ TEST_CASE("Reference-free coordinate withholding and input-permutation determini
     const auto r1 = place_board(b1, fp, opts);
     const auto r2 = place_board(b2, fp, opts);
     const auto r3 = place_board(b3, fp, opts);
+    opts.fast_legalize = true;
+    const auto fast = place_board(b3, fp, opts);
+    REQUIRE(fast.ok);
+    CHECK(fast.report.to_json() == r1.report.to_json());
+    const auto bits = [](double v) { return std::bit_cast<std::uint64_t>(v); };
+    CHECK(bits(fast.report.final_objective) == bits(r1.report.final_objective));
+    CHECK(bits(fast.report.final_weighted_hpwl_um) == bits(r1.report.final_weighted_hpwl_um));
+    for (std::size_t i = 0; i < b3.parts.size(); ++i) {
+        const auto& a = r3.board.parts[i];
+        const auto& b = fast.board.parts[i];
+        CHECK(bits(a.pos_um.x) == bits(b.pos_um.x));
+        CHECK(bits(a.pos_um.y) == bits(b.pos_um.y));
+        CHECK(bits(a.angle_deg) == bits(b.angle_deg));
+        CHECK(a.side == b.side);
+    }
 
     REQUIRE(r1.ok);
     REQUIRE(r2.ok);
@@ -1112,6 +1127,16 @@ TEST_CASE("Six reversed bus headers need three explicit position swaps", "[place
     }
     CHECK(verify_placement_legality(board, {}, options, &original).ok);
     CHECK(refine_placement(board, {}, options).bus_swap_eco.empty());
+
+    auto staged = original;
+    auto fast = options;
+    fast.fast_legalize = true;
+    REQUIRE(refine_placement(staged, {}, fast).swaps_improved == stats.swaps_improved);
+    for (std::size_t i = 0; i < staged.parts.size(); ++i) {
+        CHECK(staged.parts[i].pos_um.x == board.parts[i].pos_um.x);
+        CHECK(staged.parts[i].pos_um.y == board.parts[i].pos_um.y);
+    }
+    CHECK(refine_placement(staged, {}, fast).bus_swap_eco.empty());
 
     auto permuted = original;
     std::reverse(permuted.parts.begin(), permuted.parts.end());
@@ -1596,8 +1621,20 @@ TEST_CASE("Post-legalization refiner improves quarter-turn rotations and pairwis
         PlacerOptions opts;
         opts.mode = PlacerMode::All;
         opts.max_swap_passes = 4;
+        auto staged = b;
+        auto fast = opts;
+        fast.fast_legalize = true;
+        const auto fast_stats = refine_placement(staged, {}, fast);
         const auto stats = refine_placement(b, {}, opts);
         const double hpwl_after = compute_weighted_hpwl(b);
+        CHECK(fast_stats.swaps_improved == stats.swaps_improved);
+        CHECK(compute_weighted_hpwl(staged) == hpwl_after);
+        for (std::size_t k = 0; k < b.parts.size(); ++k) {
+            CHECK(staged.parts[k].pos_um.x == b.parts[k].pos_um.x);
+            CHECK(staged.parts[k].pos_um.y == b.parts[k].pos_um.y);
+            CHECK(staged.parts[k].angle_deg == b.parts[k].angle_deg);
+            CHECK(staged.parts[k].side == b.parts[k].side);
+        }
         CHECK(stats.swaps_improved >= 1);
         CHECK(hpwl_after < hpwl_before - 10000.0);
         CHECK(b.parts[3].pos_um.x < 12000.0);

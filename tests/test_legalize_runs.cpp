@@ -3,8 +3,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <future>
 #include <limits>
 #include <string>
 #include <vector>
@@ -77,13 +79,15 @@ PlacerBoard make_rect_board(const std::string& name, double w_um, double h_um) {
     return b;
 }
 
+std::uint64_t bits(double value) { return std::bit_cast<std::uint64_t>(value); }
+
 void require_poses_bit_identical(const PlacerBoard& a, const PlacerBoard& b) {
     REQUIRE(a.parts.size() == b.parts.size());
     for (std::size_t i = 0; i < a.parts.size(); ++i) {
         INFO("Part index " << i << " ref " << a.parts[i].ref);
-        REQUIRE(a.parts[i].pos_um.x == b.parts[i].pos_um.x);
-        REQUIRE(a.parts[i].pos_um.y == b.parts[i].pos_um.y);
-        REQUIRE(a.parts[i].angle_deg == b.parts[i].angle_deg);
+        REQUIRE(bits(a.parts[i].pos_um.x) == bits(b.parts[i].pos_um.x));
+        REQUIRE(bits(a.parts[i].pos_um.y) == bits(b.parts[i].pos_um.y));
+        REQUIRE(bits(a.parts[i].angle_deg) == bits(b.parts[i].angle_deg));
         REQUIRE(a.parts[i].side == b.parts[i].side);
     }
 }
@@ -697,8 +701,8 @@ TEST_CASE("Synthetic dense 150-, 300-, and 600-part boards legalize cleanly with
             REQUIRE(prn_s.legality_checks_run < ref_s.legality_checks_run);
         }
 
-        // 1-thread vs 4-thread zero-undo trial-move staging determinism on 150- and 300-part boards.
-        if (count == 150 || count == 300) {
+        // All workers read the same committed grid and net values.
+        {
             PlacementSharedState shared = PlacementSharedState::build(board_run1, opts);
             const std::vector<std::uint8_t> all_active(board_run1.parts.size(), std::uint8_t{1});
 
@@ -740,6 +744,9 @@ TEST_CASE("Synthetic dense 150-, 300-, and 600-part boards legalize cleanly with
             const auto eval_4t = evaluate_trial_proposals_parallel(
                 shared, board_run1, fp, opts, all_active, proposals, 4);
 
+            const auto eval_8t = evaluate_trial_proposals_parallel(
+                shared, board_run1, fp, opts, all_active, proposals, 8);
+            REQUIRE(eval_8t.size() == proposals.size());
             REQUIRE(shared.counters().total_writes() == 0);
             REQUIRE(eval_1t.size() == proposals.size());
             REQUIRE(eval_4t.size() == proposals.size());
@@ -747,9 +754,13 @@ TEST_CASE("Synthetic dense 150-, 300-, and 600-part boards legalize cleanly with
             bool saw_illegal = false;
             for (std::size_t k = 0; k < proposals.size(); ++k) {
                 REQUIRE(eval_1t[k].legal == eval_4t[k].legal);
-                REQUIRE(eval_1t[k].hpwl_delta_um == eval_4t[k].hpwl_delta_um);
-                REQUIRE(eval_1t[k].new_total_hpwl_um == eval_4t[k].new_total_hpwl_um);
+                REQUIRE(bits(eval_1t[k].hpwl_delta_um) == bits(eval_4t[k].hpwl_delta_um));
+                REQUIRE(bits(eval_1t[k].new_total_hpwl_um) == bits(eval_4t[k].new_total_hpwl_um));
                 REQUIRE(eval_1t[k].nets_evaluated == eval_4t[k].nets_evaluated);
+                REQUIRE(eval_1t[k].legal == eval_8t[k].legal);
+                REQUIRE(bits(eval_1t[k].hpwl_delta_um) == bits(eval_8t[k].hpwl_delta_um));
+                REQUIRE(bits(eval_1t[k].new_total_hpwl_um) == bits(eval_8t[k].new_total_hpwl_um));
+                REQUIRE(eval_1t[k].nets_evaluated == eval_8t[k].nets_evaluated);
                 saw_legal |= eval_1t[k].legal;
                 saw_illegal |= !eval_1t[k].legal;
             }
@@ -855,4 +866,165 @@ TEST_CASE("Polygon hard fences, panel keepouts, local keepouts, and unplaceable 
     REQUIRE_FALSE(tp.ok);
     REQUIRE(tr.unplaced_parts == std::vector<std::string>{"HUGE"});
     REQUIRE(tp.unplaced_parts == std::vector<std::string>{"HUGE"});
+}
+
+namespace {
+
+struct Legalization {
+    PlacerBoard board;
+    PlacementPairCounts counts;
+    std::vector<std::string> unplaced;
+    std::string error;
+    int relocated = 0;
+    bool ok = false;
+    double score = 0.0;
+};
+
+Legalization run_legalizer(const PlacerBoard& input, const PlacerOptions& options) {
+    Legalization result;
+    result.board = input;
+    result.ok = legalize_placement(result.board, {}, options, input, &result.unplaced,
+                                   &result.relocated, &result.error, &result.counts);
+    result.score = compute_weighted_hpwl(result.board);
+    return result;
+}
+
+void require_same_legalization(const Legalization& reference, const Legalization& fast) {
+    REQUIRE(fast.ok == reference.ok);
+    REQUIRE(fast.error == reference.error);
+    REQUIRE(fast.unplaced == reference.unplaced);
+    REQUIRE(fast.relocated == reference.relocated);
+    REQUIRE(bits(fast.score) == bits(reference.score));
+    require_poses_bit_identical(reference.board, fast.board);
+}
+
+}  // namespace
+
+TEST_CASE("Fast placement matches every target and obstacle mask on a three by three board",
+          "[placer][item510]") {
+    PlacerOptions options;
+    REQUIRE_FALSE(options.fast_legalize);
+    options.placement_grid_um = 500;
+    options.courtyard_margin_um = 0;
+    const auto cell = [](int i) { return Vec2{500.0 + (i % 3) * 1000, 500.0 + (i / 3) * 1000}; };
+    std::uint64_t pruned = 0;
+    for (int mask = 0; mask < 512; ++mask) {
+        auto input = make_rect_board("small", 3000, 3000);
+        for (int i = 0; i < 9; ++i) {
+            if (mask & (1 << i))
+                input.parts.push_back(make_part("F" + std::to_string(i), 1000, 1000, cell(i), true));
+        }
+        input.parts.push_back(make_part("U", 1000, 1000, {}, false, "N"));
+        input.parts.back().allowed_rotations_deg = {0};
+        for (int target = 0; target < 9; ++target) {
+            CAPTURE(mask, target);
+            input.parts.back().pos_um = cell(target);
+            options.fast_legalize = false;
+            const auto reference = run_legalizer(input, options);
+            REQUIRE(reference.counts.sites_pruned == 0);
+            REQUIRE(reference.ok == (mask != 511));
+            options.fast_legalize = true;
+            const auto fast = run_legalizer(input, options);
+            require_same_legalization(reference, fast);
+            pruned += fast.counts.sites_pruned;
+        }
+    }
+    CHECK(pruned > 0);
+}
+
+TEST_CASE("Fast placement preserves near ties and exact keepout boundaries", "[placer][item510]") {
+    TestRng rng(510);
+    for (int i = 0; i < 100; ++i) {
+        CAPTURE(i);
+        auto input = make_rect_board("ties", 12000, 12000);
+        const auto side = i % 2 ? PlacerSidePreference::Back : PlacerSidePreference::Front;
+        auto ko = PlacerKeepout::from_box("center", {3500, 3000, 8500, 9000},
+                                          PlacerKeepoutKind::FootprintForbid, side);
+        if (i % 4 == 0) ko.cutouts_um.push_back({{4500, 4500}, {7500, 4500}, {7500, 7500}, {4500, 7500}});
+        if (i % 4 == 1) ko.polygon_um = {{3000, 5000}, {7000, 2500}, {9000, 8000}, {5000, 6500}};
+        if (i % 4 == 2) ko.kind = PlacerKeepoutKind::PanelCopper;
+        input.keepouts.push_back(ko);
+        input.cutouts_um.push_back({{750, 9000}, {2500, 9000}, {1250, 10500}});
+        input.nets.push_back({"N", i % 2 ? 0.0 : 1.0, 200});
+        auto fixed = make_part("J", 1500, 1500, {6000, 6000}, true, "N", "A", i % 5 == 0);
+        fixed.local_keepouts_um.push_back({750, -500, 1800, 500});
+        input.parts.push_back(fixed);
+        for (int k = 0; k < 3; ++k) {
+            const double delta = rng.range(-1e-6, 1e-6);
+            auto p = make_part("R" + std::to_string(k), 1000, 500 * rng.range_int(1, 3),
+                               {6000 + delta, 6000 - delta}, false, "N", "B");
+            p.side = rng.range_int(0, 1) ? PlacerSide::Front : PlacerSide::Back;
+            p.angle_deg = 90 * rng.range_int(0, 3);
+            p.local_courtyard_um.x0 -= rng.range_int(0, 1) * 125;
+            input.parts.push_back(p);
+        }
+        PlacerOptions options;
+        options.allow_side_flip = i % 3 != 0;
+        options.placement_grid_um = i % 3 == 0 ? 333.3 : 250;
+        options.courtyard_margin_um = 250 * rng.range_int(0, 2);
+        const auto reference = run_legalizer(input, options);
+        options.fast_legalize = true;
+        require_same_legalization(reference, run_legalizer(input, options));
+    }
+}
+
+TEST_CASE("Fast placement stages successful and refused blocker moves", "[placer][item510]") {
+    for (double width : {8000.0, 10000.0}) {
+        CAPTURE(width);
+        auto input = make_rect_board("blockers", width, 6000);
+        for (const auto* ref : {"U1", "U2"}) {
+            input.parts.push_back(make_part(ref, 4000, 4000, {width / 2, 3000}, false, "N", "B"));
+        }
+        PlacerOptions options;
+        options.placement_grid_um = options.courtyard_margin_um = 500;
+        const auto reference = run_legalizer(input, options);
+        REQUIRE(reference.ok == (width == 10000));
+        REQUIRE(reference.relocated == (reference.ok ? 1 : 0));
+        options.fast_legalize = true;
+        require_same_legalization(reference, run_legalizer(input, options));
+    }
+}
+
+TEST_CASE("Production legalization agrees on dense boards with one four and eight workers",
+          "[placer][item510]") {
+    for (int count : {150, 300, 600}) {
+        CAPTURE(count);
+        const auto input = make_synthetic_dense_board(count, 51000 + count);
+        PlacerOptions options;
+        options.placement_grid_um = 1000;
+        const auto reference = run_legalizer(input, options);
+        REQUIRE(reference.ok);
+        REQUIRE(verify_placement_legality(reference.board, {}, options, &input).ok);
+        options.fast_legalize = true;
+        // A CPU start is serial. Run independent starts on the same read-only input.
+        for (int workers : {1, 4, 8}) {
+            CAPTURE(workers);
+            std::vector<std::future<Legalization>> starts;
+            for (int i = 0; i < workers; ++i) {
+                starts.push_back(std::async(std::launch::async, [&] { return run_legalizer(input, options); }));
+            }
+            for (auto& start : starts) {
+                const auto fast = start.get();
+                require_same_legalization(reference, fast);
+                REQUIRE(fast.counts.sites_pruned > 0);
+                REQUIRE(fast.counts.legalizer < reference.counts.legalizer);
+            }
+        }
+    }
+}
+
+TEST_CASE("Fast placement checks a courtyard that spans more than 64 grid bins", "[placer][item510]") {
+    auto input = make_rect_board("wide", 20000, 20000);
+    for (int i = 0; i < 100; ++i) {
+        const Vec2 pos{500.0 + 1900 * (i % 10), 500.0 + 1900 * (i / 10)};
+        auto fixed = make_part("J" + std::to_string(i), 500, 500, pos, true);
+        fixed.side = PlacerSide::Back;
+        input.parts.push_back(fixed);
+    }
+    input.parts.push_back(make_part("U", 18000, 18000, {10000, 10000}, false, "N"));
+    PlacerOptions options;
+    const auto reference = run_legalizer(input, options);
+    REQUIRE(reference.ok);
+    options.fast_legalize = true;
+    require_same_legalization(reference, run_legalizer(input, options));
 }

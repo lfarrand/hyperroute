@@ -181,6 +181,33 @@ struct MeanderRunRecord {
     std::vector<std::string> locked_segment_uuids;
 };
 
+struct GuiSnapshot;
+struct GuiCommand;
+
+// One straight run, including its two leads. Distances along the base start
+// at base_start_um. The target and tolerance apply to this run alone.
+struct LengthPattern {
+    std::string id;
+    std::string net_name;
+    std::string layer;
+    std::vector<std::string> member_uuids;
+    Vec2 base_start_um, base_end_um;
+    double target_um = 0, tolerance_um = 0;
+    double begin_um = 0, end_um = 0;
+    double amplitude_um = 0, min_amplitude_um = 0, max_amplitude_um = 0;
+    int bumps = 0;
+};
+
+struct LengthPatternEdit {
+    std::optional<double> begin_um, end_um, amplitude_um;
+};
+
+// Reject damaged records, changed members and duplicate ownership. Stage
+// the returned command on the source document to preview it before Accept.
+std::vector<LengthPattern> read_length_patterns(const KiCadPcb& pcb);
+GuiCommand preview_length_pattern(const GuiSnapshot& source, std::string_view id,
+                                  const LengthPatternEdit& edit);
+
 struct LengthMatchMemberReport {
     std::string name;
     LengthMatchMemberKind kind = LengthMatchMemberKind::SingleEnded;

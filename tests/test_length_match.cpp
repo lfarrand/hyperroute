@@ -17,6 +17,7 @@
 
 #include "kr/board.hpp"
 #include "kr/cli.hpp"
+#include "kr/gui_document.hpp"
 #include "kr/length_match.hpp"
 #include "kr/movable_fills.hpp"
 #include "kr/router.hpp"
@@ -2493,4 +2494,246 @@ TEST_CASE("A permitted pair edit keeps its locks and stays within the gap limit"
     REQUIRE(result.modified);
     CHECK(result.protected_nets == std::vector<std::string>{"BUS_N", "BUS_P"});
     verify_native_with_core_verifier(read_kicad_pcb(result.tuned_pcb_text), 200, {"BUS_N", "BUS_P"});
+}
+
+namespace {
+std::string adjacent_patterns() {
+    LmBoardBuilder bb;
+    for (int i = 0; i < 3; ++i) {
+        const std::string net = "LANE" + std::to_string(i);
+        const double y = 8.0 + 5 * i;
+        const double x = i == 2 ? 19.0 : 17.0;
+        bb.pads.push_back({"U1", std::to_string(i + 1), 5.0, y, "F.Cu", net});
+        bb.pads.push_back({"U2", std::to_string(i + 1), x, y, "F.Cu", net});
+        bb.segs.push_back({5.0, y, x, y, 0.2, "F.Cu", net, i == 2});
+    }
+    LengthMatchOptions options;
+    options.groups.emplace_back();
+    REQUIRE(parse_length_group_spec("bus:LANE*;tol=0.1mm", options.groups.back()));
+    const auto result = match_board_lengths(read_kicad_pcb(bb.build()), nullptr, options);
+    REQUIRE(result.ok);
+    REQUIRE(result.all_matched);
+    REQUIRE(result.groups.front().total_meanders == 2);
+    return result.tuned_pcb_text;
+}
+
+const KiCadSegment& member_track(const KiCadPcb& pcb, const std::string& id) {
+    const auto it = std::find_if(pcb.segments.begin(), pcb.segments.end(), [&](const auto& s) { return s.uuid == id; });
+    REQUIRE(it != pcb.segments.end());
+    return *it;
+}
+}  // namespace
+
+TEST_CASE("A reloaded pattern changes only its own extent and Undo restores the board", "[length_match][item600]") {
+    TempDir files;
+    const auto bytes = adjacent_patterns();
+    REQUIRE(bytes == adjacent_patterns());
+    GuiDocument doc;
+    doc.open(files.write("bus.kicad_pcb", bytes));
+    const auto before = read_kicad_pcb(doc.snapshot().design->board);
+    const auto patterns = read_length_patterns(before);
+    REQUIRE(patterns.size() == 2);
+    const auto& first = patterns.front();
+    REQUIRE(first.member_uuids.size() > 4);
+    CHECK(first.target_um == Approx(14000).margin(0.2));
+    CHECK(first.tolerance_um == Approx(100));
+    CHECK(norm(first.base_start_um - first.base_end_um) == Approx(12000));
+    CHECK(first.bumps == 1);
+    LengthPatternEdit edit;
+    edit.end_um = first.end_um - 100;
+    const auto command = preview_length_pattern(doc.snapshot(), first.id, edit);
+    doc.stage(command);
+    REQUIRE(doc.preview());
+    const auto preview = doc.preview()->board;
+    CHECK(doc.snapshot().design->board == bytes);
+    doc.cancel();
+    doc.stage(preview_length_pattern(doc.snapshot(), first.id, edit));
+    CHECK(doc.preview()->board == preview);
+    doc.accept();
+    doc.save();
+    GuiDocument reloaded;
+    reloaded.open(doc.path());
+    const auto after = read_kicad_pcb(reloaded.snapshot().design->board);
+    const auto saved = read_length_patterns(after);
+    REQUIRE(saved.size() == 2);
+    CHECK(saved[0].member_uuids == first.member_uuids);
+    CHECK(saved[0].end_um == Approx(*edit.end_um));
+    CHECK(saved[0].begin_um == Approx(first.begin_um));
+    CHECK(saved[0].amplitude_um == Approx(first.amplitude_um));
+    CHECK(saved[0].target_um == first.target_um);
+    CHECK(saved[1].member_uuids == patterns[1].member_uuids);
+    CHECK(after.segments.size() == before.segments.size());
+    double measured = 0;
+    for (const auto& old : before.segments) {
+        const auto& s = member_track(after, old.uuid);
+        CHECK(s.locked == old.locked);
+        if (s.net_name != first.net_name) {
+            CHECK(preview.substr(s.byte_start, s.byte_end - s.byte_start) ==
+                  bytes.substr(old.byte_start, old.byte_end - old.byte_start));
+        } else {
+            measured += std::hypot(s.end_um.x - s.start_um.x, s.end_um.y - s.start_um.y);
+        }
+    }
+    CHECK(measured == Approx(14000).margin(100));
+    verify_native_with_core_verifier(after, 200.0, {"LANE0", "LANE1", "LANE2"});
+
+    LengthPatternEdit height;
+    height.amplitude_um = first.amplitude_um + 25;
+    reloaded.stage(preview_length_pattern(reloaded.snapshot(), first.id, height));
+    reloaded.accept();
+    const auto raised = read_kicad_pcb(reloaded.snapshot().design->board);
+    CHECK(read_length_patterns(raised).front().amplitude_um == Approx(*height.amplitude_um));
+    double length = 0;
+    for (const auto* track : raised.segments_on_net(first.net_name)) length += track->length_um();
+    CHECK(length == Approx(measured + 50).margin(0.2));
+    CHECK(length == Approx(14000).margin(100));
+    verify_native_with_core_verifier(raised, 200.0, {"LANE0", "LANE1", "LANE2"});
+    reloaded.undo();
+    CHECK(reloaded.snapshot().design->board == preview);
+    doc.undo();
+    CHECK(doc.snapshot().design->board == bytes);
+    CHECK_THROWS_WITH(doc.stage(command), ContainsSubstring("old revision"));
+    doc.redo();
+    CHECK(doc.snapshot().design->board == preview);
+}
+
+TEST_CASE("A stale or ambiguous length pattern cannot overwrite a manual edit", "[length_match][item600]") {
+    TempDir files;
+    auto bytes = adjacent_patterns();
+    const auto pcb = read_kicad_pcb(bytes);
+    const auto pattern = read_length_patterns(pcb).at(0);
+    const auto& member = member_track(pcb, pattern.member_uuids.at(1));
+    const auto& item = pcb.root.items.at(member.top_level_index);
+    const auto groups = pcb.root.find_all("group");
+    REQUIRE(groups.size() == 2);
+    const auto& group = *groups.front();
+    std::string reason;
+    SECTION("one nanometer change") {
+        const auto& atom = item.find("end")->items.at(1);
+        bytes.replace(atom.byte_start, atom.byte_end - atom.byte_start,
+                      std::to_string((member.end_um.x + 0.001) / 1000));
+        reason = "External edit";
+    }
+    SECTION("changed lock") {
+        const auto* lock = item.find("locked");
+        REQUIRE(lock);
+        bytes.erase(lock->byte_start, lock->byte_end - lock->byte_start);
+        reason = "External edit";
+    }
+    SECTION("missing track") {
+        bytes.erase(member.byte_start, member.byte_end - member.byte_start);
+        reason = "Missing length pattern member";
+    }
+    SECTION("duplicate track") {
+        bytes.insert(member.byte_end, bytes.substr(member.byte_start, member.byte_end - member.byte_start));
+        reason = "Duplicate track";
+    }
+    SECTION("duplicate ownership") {
+        bytes.insert(group.byte_end, bytes.substr(group.byte_start, group.byte_end - group.byte_start));
+        reason = "Duplicate length pattern";
+    }
+    SECTION("another generator claims the track") {
+        bytes.insert(bytes.rfind(')'), "(generated (members \"" + member.uuid + "\"))");
+        reason = "Another group";
+    }
+    SECTION("group lock") {
+        bytes.insert(group.byte_end - 1, " (locked yes)");
+        reason = "locked length pattern";
+    }
+    SECTION("new owner of a member") {
+        const auto& id = group.find("members")->items.at(1);
+        bytes.replace(id.byte_start, id.byte_end - id.byte_start, "\"other\"");
+        reason = "Unexpected length pattern member";
+    }
+    SECTION("damaged group name") {
+        bytes[group.items.at(1).byte_end - 2] = 'x';
+        reason = "Damaged length pattern";
+    }
+    GuiDocument doc;
+    doc.open(files.write("changed.kicad_pcb", bytes));
+    LengthPatternEdit edit;
+    edit.end_um = pattern.end_um - 100;
+    CHECK_THROWS_WITH(preview_length_pattern(doc.snapshot(), pattern.id, edit), ContainsSubstring(reason));
+    CHECK(doc.snapshot().design->board == bytes);
+    CHECK_FALSE(doc.preview());
+    CHECK_FALSE(doc.can_undo());
+}
+
+TEST_CASE("Length pattern previews enforce clearance, extent and target limits", "[length_match][item600]") {
+    TempDir files;
+    auto bytes = adjacent_patterns();
+    const auto pcb = read_kicad_pcb(bytes);
+    const auto pattern = read_length_patterns(pcb).front();
+    LengthPatternEdit edit;
+    std::string reason;
+    SECTION("amplitude limit") {
+        edit.amplitude_um = pattern.max_amplitude_um + 1;
+        reason = "limits";
+    }
+    SECTION("length limit") {
+        edit.amplitude_um = pattern.amplitude_um + 100;
+        reason = "tolerance";
+    }
+    SECTION("lead margin") {
+        edit.begin_um = 0;
+        reason = "limits";
+    }
+    SECTION("turns cannot fit") {
+        edit.end_um = pattern.begin_um + 100;
+        reason = "too short";
+    }
+    SECTION("a new obstacle blocks the requested position") {
+        edit.begin_um = pattern.begin_um + 3000;
+        edit.end_um = pattern.end_um + 3000;
+        KiCadSegment obstacle;
+        obstacle.net_name = "GND";
+        obstacle.layer = pattern.layer;
+        obstacle.width_um = 200;
+        obstacle.start_um = {14000, pattern.base_start_um.y + 900};
+        obstacle.end_um = {14000, pattern.base_start_um.y + 1800};
+        KiCadEditSet edits;
+        edits.add_segments.push_back(obstacle);
+        bytes = pcb.write_with_edits(edits);
+        reason = "clearance";
+    }
+    GuiDocument doc;
+    doc.open(files.write("limits.kicad_pcb", bytes));
+    CHECK_THROWS_WITH(preview_length_pattern(doc.snapshot(), pattern.id, edit), ContainsSubstring(reason));
+    CHECK_THROWS_WITH(preview_length_pattern(doc.snapshot(), "unknown", edit), ContainsSubstring("unsupported"));
+    CHECK_FALSE(doc.preview());
+}
+
+TEST_CASE("A board editor can sort group members and remove board properties", "[length_match][item600]") {
+    const auto pcb = read_kicad_pcb(adjacent_patterns());
+    const auto before = read_length_patterns(pcb);
+    REQUIRE(before.size() == 2);
+    KiCadEditSet edits;
+    for (const auto& p : pcb.properties) edits.remove_top_level_indices.push_back(p.top_level_index);
+    for (std::size_t i = 1; i < pcb.root.size(); ++i) {
+        const auto& group = pcb.root.items[i];
+        if (group.head() != "group") continue;
+        const auto* members = group.find("members");
+        REQUIRE(members);
+        std::string sorted = "(members";
+        auto ids = before.at(edits.replace_top_level_raw.size()).member_uuids;
+        std::sort(ids.begin(), ids.end());
+        for (const auto& id : ids) sorted += " " + quote_kicad_string(id);
+        auto raw = pcb.raw_text.substr(group.byte_start, group.byte_end - group.byte_start);
+        raw.replace(members->byte_start - group.byte_start, members->byte_end - members->byte_start, sorted + ")");
+        edits.replace_top_level_raw.emplace_back(i, raw);
+    }
+    const std::string other = "(generated (type \"other\") (members \"seg-2\"))";
+    edits.append_raw_elements.push_back(other);
+    TempDir files;
+    GuiDocument doc;
+    doc.open(files.write("sorted.kicad_pcb", pcb.write_with_edits(edits)));
+    LengthPatternEdit move;
+    move.begin_um = before[1].begin_um + 100;
+    doc.stage(preview_length_pattern(doc.snapshot(), before[1].id, move));
+    CHECK(doc.preview()->board.find(other) != std::string::npos);
+    const auto after = read_length_patterns(read_kicad_pcb(doc.preview()->board));
+    REQUIRE(after.size() == 2);
+    CHECK(after[1].member_uuids == before[1].member_uuids);
+    CHECK(after[1].begin_um == Approx(*move.begin_um));
+    CHECK(after[0].begin_um == before[0].begin_um);
 }

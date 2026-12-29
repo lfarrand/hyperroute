@@ -302,3 +302,69 @@ TEST_CASE("Position witnesses identify the footprint and both reports are read-o
     CHECK(read_bytes(pos) == csv);
     fs::remove_all(root);
 }
+
+TEST_CASE("Panel CPL checks IPC zero and reflected bottom angles against the exact table", "[position][panel]") {
+    const auto board = read_bytes(KR_SOURCE_DIR "/tests/fixtures/position.kicad_pcb");
+    const auto pcb = kr::read_kicad_pcb(replace_one(board, "8.115)", "8.115 37.125)"));
+    const auto assembly = kr::audit_assembly_variant(pcb, assembly_options());
+    const std::string table = R"({"schema_version":1,"assembler":"Line 2","bottom":"negate","entries":[
+        {"family":"Lib:Offset","mpn":"AAA","ipc_zero_deg":270,"offset_deg":90,"pin":"1"},
+        {"family":"Lib:Plug","mpn":"BBB","ipc_zero_deg":90,"offset_deg":180,"pin":"1"}]})";
+    const auto csv = header + replace_one(front, "-0.0", "217.125000") +
+                     "J2,Conn,Plug,-31.004000,-15.625000,180.000000,bottom\n";
+    const auto audit = [&](const std::string& data, const std::string& database) {
+        return kr::audit_pick_and_place(pcb, assembly, {data, "mm,all,board,negate,all,include,include", database});
+    };
+    const auto good = audit(csv, table);
+    CHECK(good.status == "verified");
+    CHECK(good.assembler == "Line 2");
+    CHECK(good.orientations_sha256.size() == 64);
+    CHECK(kr::format_pick_and_place_json(good).find(good.orientations_sha256) != std::string::npos);
+    CHECK(audit(csv, table + "\n").orientations_sha256 != good.orientations_sha256);
+    CHECK(audit(replace_one(csv, "-31.004000", "31.004000"), table).status == "violated");
+    CHECK(audit(replace_one(csv, "180.000000", "0.000000"), table).status == "violated");
+    for (const auto& bad : {replace_one(table, "AAA", "unmapped"), replace_one(table, "Lib:Plug", "Plug"),
+                            replace_one(table, "negate", "normal"), replace_one(table, "270", "45"),
+                            replace_one(table, "\"pin\":\"1\"", "\"pin\":\"K\""),
+                            replace_one(table, "version\":1", "version\":2"),
+                            replace_one(table, "version\":1", "version\":1,\"schema_version\":1")}) {
+        const auto report = audit(csv, bad);
+        CHECK(report.status == "unassessed");
+        REQUIRE_FALSE(report.findings.empty());
+        CHECK(report.findings.front().message.starts_with("orientation_unverified"));
+    }
+}
+
+TEST_CASE("A mixed panel uses exact side frames for four board rotations", "[position][panel]") {
+    const auto pcb = kr::read_kicad_pcb(R"((kicad_pcb (version 20260206) (generator "test")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "QFN" (layer "F.Cu") (at 18 10) (uuid "a") (path "/a")
+        (property "Reference" "P1_U1") (property "MPN" "Q1")
+        (pad "1" smd rect (at 1 -2) (size 1 1) (layers "F.Cu")))
+      (footprint "QFN" (layer "F.Cu") (at 40 10 180) (uuid "b") (path "/b")
+        (property "Reference" "P2_U1") (property "MPN" "Q1")
+        (pad "1" smd rect (at 1 -2 180) (size 1 1) (layers "F.Cu")))
+      (footprint "Diode" (layer "B.Cu") (at 67 10 90) (uuid "c") (path "/c")
+        (property "Reference" "P3_D1") (property "MPN" "D1")
+        (pad "K" smd rect (at -2 0 90) (size 1 1) (layers "B.Cu")))
+      (footprint "Diode" (layer "B.Cu") (at 60 30 270) (uuid "d") (path "/d")
+        (property "Reference" "P4_D1") (property "MPN" "D1")
+        (pad "K" smd rect (at -2 0 270) (size 1 1) (layers "B.Cu")))))");
+    const auto assembly = kr::audit_assembly_variant(pcb, assembly_options());
+    const std::string rules = R"({"schema_version":1,"assembler":"A","bottom":"negate","entries":[
+        {"family":"QFN","mpn":"Q1","ipc_zero_deg":0,"offset_deg":90,"pin":"1"},
+        {"family":"Diode","mpn":"D1","ipc_zero_deg":0,"offset_deg":90,"pin":"K"}]})";
+    const auto csv = header + "P1_U1,,QFN,18.000000,-10.000000,90.000000,top\n"
+                              "P2_U1,,QFN,40.000000,-10.000000,270.000000,top\n"
+                              "P3_D1,,Diode,-67.000000,-10.000000,180.000000,bottom\n"
+                              "P4_D1,,Diode,-60.000000,-30.000000,0.000000,bottom\n";
+    const auto audit = [&](const std::string& data) {
+        return kr::audit_pick_and_place(pcb, assembly, {data, "mm,all,board,negate,all,include,include", rules});
+    };
+    const auto clean = audit(csv);
+    REQUIRE(clean.status == "verified");
+    CHECK(clean.matched == 4);
+    CHECK(kr::format_pick_and_place_json(clean) == kr::format_pick_and_place_json(audit(csv)));
+    CHECK(audit(replace_one(csv, "-67.000000", "-67.001000")).status == "violated");
+    CHECK(audit(replace_one(csv, "270.000000", "270.010000")).status == "violated");
+}

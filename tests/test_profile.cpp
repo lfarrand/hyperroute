@@ -375,6 +375,27 @@ std::string session_of(const Board& b, const RouteResult& r) {
 long long tests_of(const LegalityCounts& g) { return g.cell + g.disk + g.exact + g.edge; }
 }  // namespace
 
+TEST_CASE("Occupancy tables follow the frozen map through a solo retry", "[profile][table_bounds]") {
+    Board b = clipped_board();
+    b.nets[0].width = 450;
+    auto o = opts();
+    o.wide_batch = false;
+    o.threads = 2;
+    SECTION("ordinary batches") { o.first_pass_at_once = false; }
+    SECTION("free pass") { o.first_pass_at_once = true; }
+    const auto base = route_board(b, o);
+    o.wave_occupancy_bound = true;
+    const auto result = route_board(b, o);
+    const auto* first = find_phase(result, "negotiate 1");
+    REQUIRE(first);
+    REQUIRE(first->solo_reroutes == 1);
+    CHECK(first->bounds.wave_tables == 2);
+    CHECK(session_of(b, result) == session_of(b, base));
+    CHECK(result.expansions == base.expansions);
+    CHECK(verify_routes(b, result, o).empty());
+    for (int i : {0, 1}) CHECK(krtest::copper_connected(b, result, i));
+}
+
 TEST_CASE("wave census: pool dispatches and serial retries agree at 1, 4 and 16 threads", "[wave_census][profile]") {
     Board board = grid_board();
     RouterOptions o = opts();

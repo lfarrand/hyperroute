@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/spice_sim.hpp"
+#include "kr/external_spice_adapter.hpp"
 #include "ibis.hpp"
 #include "sparse_lu.hpp"
+#include "sparse_lu_accelerate.hpp"
+#include "scheduler.hpp"
+#include <chrono>
 
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
@@ -12,16 +16,20 @@
 #include <cerrno>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <locale>
 #include <numbers>
 #include <optional>
+#include <queue>
 #include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -52,8 +60,8 @@ constexpr std::size_t max_points = 100000;
 constexpr std::size_t max_transient_points = 4000000;
 constexpr std::size_t dense_rows = 1025;  // Include ground.
 
-void require(bool ok, const std::string& message) {
-    if (!ok) throw std::runtime_error(message);
+void require(bool ok, std::string_view message) {
+    if (!ok) throw std::runtime_error(std::string(message));
 }
 
 std::string lower(std::string s) {
@@ -63,34 +71,104 @@ std::string lower(std::string s) {
 }
 
 double number(const std::string& word) {
-    static const std::map<std::string, double> scale{
+    static constexpr std::pair<std::string_view, double> scale[]{
         {"", 1}, {"t", 1e12}, {"g", 1e9}, {"meg", 1e6}, {"k", 1e3}, {"m", 1e-3},
         {"u", 1e-6}, {"n", 1e-9}, {"p", 1e-12}, {"f", 1e-15}};
     double x{};
     const char* end = word.data() + word.size();
     auto [ptr, ec] = std::from_chars(word.data() + word.starts_with('+'), end, x);
-    const auto it = scale.find(std::string(ptr, end));
-    require(ec == std::errc{} && it != scale.end() && std::isfinite(x * it->second),
-            "Invalid SPICE value: " + word);
-    return x * it->second;
+    if (ec == std::errc{} && !word.starts_with("+-")) {
+        for (const auto& [suffix, factor] : scale)
+            if (std::string_view(ptr, end) == suffix && std::isfinite(x * factor)) return x * factor;
+    }
+    throw std::runtime_error("Invalid SPICE value: " + word);
 }
 
-std::vector<Words> cards(std::string_view text) {
-    std::istringstream in{std::string(text)};
-    std::vector<Words> result;
-    for (std::string line; std::getline(in, line);) {
-        for (char& c : line)
-            if (c == '(' || c == ')' || c == ',') c = ' ';
-        std::istringstream row(lower(line));
-        row.imbue(std::locale::classic());
-        std::string s;
-        if (!(row >> s) || s.starts_with('*')) continue;
-        if (s == "+") require(!result.empty(), "Unexpected continuation: " + line);
-        else result.push_back({s});
-        while (row >> s) result.back().push_back(s);
+// A card is a range of consecutive tokens. Keep the source offsets so that a
+// trial can identify its exact deck bytes without parsing a second time.
+using Card = std::span<const std::string>;
+constexpr std::size_t max_deck_bytes = 32 * 1024 * 1024;
+constexpr std::size_t max_parts = 1000000;
+struct DeckArena {
+    Words words;
+    std::vector<std::uint32_t> starts, offsets;
+
+    std::size_t size() const { return starts.size()-1; }
+    Card back() const { return (*this)[size()-1]; }
+    Card operator[](std::size_t i) const {
+        return Card(words).subspan(starts[i], starts[i+1]-starts[i]);
     }
-    return result;
+};
+
+DeckArena spice_arena_loader(std::string_view text) {
+    require(text.size() <= max_deck_bytes, "SPICE input exceeds 32 MiB");
+    DeckArena arena;
+    constexpr std::string_view delimiters = " \t\r\v\f(),";
+    for (std::size_t pos = 0; pos < text.size();) {
+        auto line = text.substr(pos);
+        line = line.substr(0, line.find('\n'));
+        bool first = true;
+        for (auto i = line.find_first_not_of(delimiters); i < line.size();) {
+            const auto end = std::min(line.size(), line.find_first_of(delimiters, i));
+            const auto word = line.substr(i, end-i);
+            if (first && word.starts_with('*')) break;
+            if (first && word == "+") {
+                if (arena.starts.empty()) {
+                    std::string bad(line);
+                    for (char& c : bad) if (c == '(' || c == ')' || c == ',') c = ' ';
+                    throw std::runtime_error("Unexpected continuation: " + bad);
+                }
+            } else {
+                require(arena.words.size() < 4000000, "SPICE token limit");
+                if (first) arena.starts.push_back(static_cast<std::uint32_t>(arena.words.size()));
+                arena.offsets.push_back(static_cast<std::uint32_t>(pos+i));
+                arena.words.push_back(lower(std::string(word)));
+            }
+            first = false;
+            i = line.find_first_not_of(delimiters, end);
+        }
+        pos += line.size()+1;
+    }
+    arena.starts.push_back(static_cast<std::uint32_t>(arena.words.size()));
+    return arena;
 }
+
+// Open addressing keeps the index flat. Only insertion order assigns IDs.
+// No output depends on the hash function or on the order of slots.
+class NameIndex {
+    struct Entry { std::string name; std::size_t id{}; };
+    std::vector<Entry> slots = std::vector<Entry>(16);
+    std::size_t used{};
+
+    std::size_t find(const std::string& name) const {
+        auto i = std::hash<std::string>{}(name) % slots.size();
+        while (!slots[i].name.empty() && slots[i].name != name) i = (i+1) % slots.size();
+        return i;
+    }
+
+public:
+    bool contains(const std::string& name) const { return !slots[find(name)].name.empty(); }
+    std::size_t at(const std::string& name) const {
+        const auto& slot = slots[find(name)];
+        if (slot.name.empty()) throw std::out_of_range("Unknown SPICE name");
+        return slot.id;
+    }
+    bool insert(const std::string& name, std::size_t id) {
+        require(!name.empty(), "Empty SPICE name");
+        if (used*2 == slots.size()) {
+            auto old = std::move(slots);
+            slots.resize(old.size()*2);
+            for (auto& slot : old)
+                if (!slot.name.empty()) slots[find(slot.name)] = std::move(slot);
+        }
+        auto& slot = slots[find(name)];
+        if (!slot.name.empty()) return false;
+        slot = {name, id};
+        ++used;
+        return true;
+    }
+    std::size_t bytes() const { return slots.capacity()*sizeof(Entry); }
+};
 
 struct Element {
     std::string name;
@@ -112,8 +190,11 @@ struct Port {
 };
 
 struct Circuit {
-    std::map<std::string, std::size_t> nodes{{"0", 0}, {"gnd", 0}};
-    std::map<std::string, std::size_t> devices;
+    NameIndex nodes, devices;
+    Circuit() {
+        nodes.insert("0", 0);
+        nodes.insert("gnd", 0);
+    }
     std::set<std::size_t> voltage_rows;
     std::vector<Element> parts;
     std::vector<ibis::Buffer> buffers;
@@ -126,15 +207,16 @@ struct Circuit {
     double amplitude{};
     bool optional_analysis() const { return mode == "sp" || mode == "pz" || mode == "disto"; }
     double start{}, stop{}, step{};
-    std::size_t size = 1;
+    std::size_t size = 1, pex_parts = 0;
     std::size_t node(const std::string& name) {
-        const auto [it, fresh] = nodes.emplace(name, size);
-        if (fresh) ++size;
-        return it->second;
+        if (!nodes.insert(name, size)) return nodes.at(name);
+        require(size < SpiceCsc<double>::max_rows, "SPICE sparse row limit");
+        return size++;
     }
 };
 
-void add_element(Circuit& c, const Words& w) {
+void add_element(Circuit& c, Card w) {
+    require(c.parts.size() < max_parts, "SPICE device limit");
     Element e;
     e.name = w.front();
     e.kind = e.name.front();
@@ -143,7 +225,7 @@ void add_element(Circuit& c, const Words& w) {
     require(source || controlled || e.kind == 'r' || e.kind == 'c' || e.kind == 'l' || e.kind == 'k' || e.kind == 'd',
             "Missing SPICE model for " + e.name);
     const std::string bad = "Invalid SPICE element: " + e.name;
-    require(w.size() >= 4 && c.devices.emplace(e.name, c.parts.size()).second, bad);
+    require(w.size() >= 4 && c.devices.insert(e.name, c.parts.size()), bad);
     if (e.kind != 'k') {
         e.a = c.node(w[1]);
         e.b = c.node(w[2]);
@@ -156,14 +238,16 @@ void add_element(Circuit& c, const Words& w) {
         require(w.size() == 4, bad);
         e.diode = w[3];
     } else if (source) {
-        std::set<std::string> seen;
+        bool dc = false, ac = false, white = false, pulse_seen = false;
         for (std::size_t i = 3; i < w.size();) {
             auto key = w[i++];
             if (i == 4 && key != "ac" && key != "dc" && key != "pulse" && key != "white") {
                 key = "dc";
                 --i;
             }
-            require(i < w.size() && seen.insert(key).second, bad);
+            bool& seen = key == "dc" ? dc : key == "ac" ? ac : key == "white" ? white : pulse_seen;
+            require(i < w.size() && !seen, bad);
+            seen = true;
             if (key == "dc") e.value = number(w[i++]);
             else if (key == "ac") e.ac = number(w[i++]);
             else if (key == "white" && e.kind == 'v') {
@@ -176,7 +260,7 @@ void add_element(Circuit& c, const Words& w) {
                 require(t[2] >= 0 && t[3] > 0 && t[4] > 0 && t[5] >= 0 && t[6] >= t[3]+t[4]+t[5], bad);
             }
         }
-        if (!e.pulse.empty() && !seen.contains("dc")) e.value = e.pulse.front();
+        if (!e.pulse.empty() && !dc) e.value = e.pulse.front();
     } else {
         require(w.size() == (controlled ? 6u : 4u), bad);
         e.value = number(w.back());
@@ -197,7 +281,7 @@ void add_element(Circuit& c, const Words& w) {
     c.parts.push_back(std::move(e));
 }
 
-void analysis(Circuit& c, const Words& w) {
+void analysis(Circuit& c, Card w) {
     const std::string bad = "Invalid or repeated SPICE analysis: " + w[0];
     require(c.mode.empty(), bad);
     c.mode = w[0].substr(1);
@@ -257,6 +341,7 @@ void connect_buffers(Circuit& c, const SpiceOptions& options, const std::vector<
     for (auto& b : c.buffers) {
         const auto terminal = c.nodes.at(b.port);
         auto passive = [&](char kind, double value, std::size_t a, std::size_t end) {
+            require(c.parts.size() < max_parts, "SPICE device limit");
             Element e;
             e.kind = kind;
             e.a = a;
@@ -280,22 +365,26 @@ void connect_buffers(Circuit& c, const SpiceOptions& options, const std::vector<
             passive('l', b.inductance, start, b.die);
         }
         if (b.die_cap) passive('c', b.die_cap, b.die, 0);
-        require(c.nodes.emplace("die:" + b.port, b.die).second, "Reserved IBIS node for " + b.port);
+        require(c.nodes.insert("die:" + b.port, b.die), "Reserved IBIS node for " + b.port);
     }
 }
 
-Circuit compile(std::string_view deck, const SpiceOptions& options) {
+Circuit compile(const DeckArena& deck, const SpiceOptions& options, Words* port_header = nullptr,
+                SpicePreparation* counts = nullptr) {
+    if (counts) ++counts->preparations;
     Circuit c;
+    if (options.engine == "xyce") detail::check_xyce_syntax(options.pex);
     std::set<std::string> ports, used;
     if (!options.pex.empty()) {
-        const auto lines = cards(options.pex);
-        require(lines.size() >= 3 && lines.front()[0] == ".subckt" && lines.front().size() >= 3 &&
+        const auto lines = spice_arena_loader(options.pex);
+        require(lines.size() >= 3 && lines[0][0] == ".subckt" && lines[0].size() >= 3 &&
                 lines.back()[0] == ".ends" && (lines.back().size() == 1 ||
-                (lines.back().size() == 2 && lines.back()[1] == lines.front()[1])), "Invalid PEX .subckt");
-        ports.insert(lines.front().begin()+2, lines.front().end());
-        require(ports.size()+2 == lines.front().size(), "Duplicate PEX port");
+                (lines.back().size() == 2 && lines.back()[1] == lines[0][1])), "Invalid PEX .subckt");
+        if (port_header) port_header->assign(lines[0].begin(), lines[0].end());
+        ports.insert(lines[0].begin()+2, lines[0].end());
+        require(ports.size()+2 == lines[0].size(), "Duplicate PEX port");
         for (std::size_t i = 1; i+1 < lines.size(); ++i) {
-            Words w = lines[i];
+            Words w(lines[i].begin(), lines[i].end());
             require(w.size() == 4 && std::string("rlck").find(w[0][0]) != std::string::npos,
                     "Invalid PEX element: " + w[0]);
             for (std::size_t j = 1; j <= 2; ++j) {
@@ -305,6 +394,7 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
             w[0] = w[0].substr(0, 1) + ":pex:" + w[0];
             add_element(c, w);
         }
+        c.pex_parts = c.parts.size();
         for (const auto& port : ports) require(c.nodes.contains(port), "Disconnected PEX port: " + port);
     }
     if (options.schematic) {
@@ -344,7 +434,8 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
             if (ref.starts_with('j')) continue;
             require(!ref.empty() && part.pins.size() == (ref.starts_with('e') || ref.starts_with('g') ? 4u : 2u),
                     "Missing SPICE pin model for " + ref);
-            const auto values = cards(part.value);
+            if (options.engine == "xyce") detail::check_xyce_syntax(part.value);
+            const auto values = spice_arena_loader(part.value);
             require(values.size() == 1, "Missing SPICE value for " + ref);
             w.insert(w.end(), values[0].begin(), values[0].end());
             add_element(c, w);
@@ -354,10 +445,13 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
     }
     std::vector<Words> bindings;
     bool ended = false;
-    for (const auto& w : cards(deck)) {
+    for (std::size_t row = 0; row < deck.size(); ++row) {
+        const auto w = deck[row];
         require(!ended, "Unexpected card after .end");
-        if (w[0] == ".end") ended = true;
-        else if (w[0] == ".port") {
+        if (w[0] == ".end") {
+            require(w.size() == 1, options.engine == "xyce" ? "Unexpected arguments after .end" : "Invalid SPICE .end");
+            ended = true;
+        } else if (w[0] == ".port") {
             require(w.size() == 5 && c.ports.size() < 2 && w[1] == std::to_string(c.ports.size()+1),
                     "Specify .port 1 and .port 2 in order with both nodes and impedance in ohms");
             c.ports.push_back({w[2], w[3], number(w[4])});
@@ -368,7 +462,7 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
             const double is = number(w[3].substr(3)), n = number(w[4].substr(2));
             require(is > 0 && n > 0 && c.diodes.emplace(w[1], std::pair{is, n}).second,
                     "Invalid or duplicate diode model: " + w[1]);
-        } else if (w[0] == ".ibis") bindings.push_back(w);
+        } else if (w[0] == ".ibis") bindings.emplace_back(w.begin(), w.end());
         else if (w[0] == ".probe") {
             require(w.size() >= 2, "Empty .probe");
             c.probes.insert(c.probes.end(), w.begin()+1, w.end());
@@ -406,6 +500,8 @@ Circuit compile(std::string_view deck, const SpiceOptions& options) {
     for (const auto& e : c.parts)
         if (e.kind == 'd') require(c.mode == "disto" && c.diodes.contains(e.diode), "Missing SPICE model for " + e.name);
     if (!bindings.empty() || !options.ibis.empty()) connect_buffers(c, options, bindings, ports);
+    require(c.parts.size() <= max_parts, "SPICE device limit");
+    require(c.size <= SpiceCsc<double>::max_rows, "SPICE sparse row limit");
     require(c.size <= dense_rows || c.buffers.empty(), "Native IBIS exceeds 1024 unknowns");
     std::set<std::string> names;
     for (const auto& name : c.probes) {
@@ -460,35 +556,57 @@ struct Factors {
     }
 };
 
-void stamp_parts(const Circuit& c, Complex s, auto add) {
-    for (const auto& e : c.parts) {
+// Enumerate the topology once. The sign applies to either a unit branch
+// connection or the coefficient of the element.
+enum class Stamp { unit, minus_unit, value, minus_value };
+
+void matrix_terms(const Circuit& c, auto emit) {
+    for (std::size_t i = 0; i < c.parts.size(); ++i) {
+        const auto& e = c.parts[i];
         const auto a = e.a, b = e.b, k = e.branch;
+        const auto add = [&](std::size_t row, std::size_t col, Stamp op) {
+            if (row) emit(row, col, i, op);
+        };
         if (k) {
-            add(a, k, 1);
-            add(b, k, -1);
-            add(k, a, 1);
-            add(k, b, -1);
+            add(a, k, Stamp::unit);
+            add(b, k, Stamp::minus_unit);
+            add(k, a, Stamp::unit);
+            add(k, b, Stamp::minus_unit);
         }
         if (e.kind == 'r' || e.kind == 'c') {
-            const Complex y = e.kind == 'r' ? 1/e.value : s*e.value;
-            add(a, a, y);
-            add(b, b, y);
-            add(a, b, -y);
-            add(b, a, -y);
-        } else if (e.kind == 'l') add(k, k, -(s*e.value));
+            add(a, a, Stamp::value);
+            add(b, b, Stamp::value);
+            add(a, b, Stamp::minus_value);
+            add(b, a, Stamp::minus_value);
+        } else if (e.kind == 'l') add(k, k, Stamp::minus_value);
         else if (e.kind == 'k') {
-            add(e.p, e.q, -(s*e.value));
-            add(e.q, e.p, -(s*e.value));
+            add(e.p, e.q, Stamp::minus_value);
+            add(e.q, e.p, Stamp::minus_value);
         } else if (e.kind == 'e') {
-            add(k, e.p, -e.value);
-            add(k, e.q, e.value);
+            add(k, e.p, Stamp::minus_value);
+            add(k, e.q, Stamp::value);
         } else if (e.kind == 'g') {
-            add(a, e.p, e.value);
-            add(a, e.q, -e.value);
-            add(b, e.p, -e.value);
-            add(b, e.q, e.value);
+            add(a, e.p, Stamp::value);
+            add(a, e.q, Stamp::minus_value);
+            add(b, e.p, Stamp::minus_value);
+            add(b, e.q, Stamp::value);
         }
     }
+}
+
+Complex coefficient(char kind, double value, Complex s, Stamp op) {
+    if (op == Stamp::unit) return 1;
+    if (op == Stamp::minus_unit) return -1;
+    const Complex y = kind == 'r' ? Complex(1/value) :
+                      kind == 'e' || kind == 'g' ? Complex(value) : s*value;
+    return op == Stamp::value ? y : -y;
+}
+
+void stamp_parts(const Circuit& c, Complex s, auto add) {
+    matrix_terms(c, [&](std::size_t row, std::size_t col, std::size_t i, Stamp op) {
+        const auto& e = c.parts[i];
+        add(row, col, coefficient(e.kind, e.value, s, op));
+    });
 }
 
 Matrix stamp(const Circuit& c, Complex s) {
@@ -585,12 +703,14 @@ RealRows pulse_map(const Circuit& c, const Element& load, const Matrix& dynamic,
 
 // Solve A^T z = selector once per frequency. Each source contributes
 // its power density times the square of its transfer magnitude.
-double noise_density(const Circuit& c, const Vector& z) {
+double noise_density(const Circuit& c, const Vector& z, std::span<const double> values) {
     double power = 0;
-    for (const auto& e : c.parts) {
+    for (std::size_t i = 0; i < c.parts.size(); ++i) {
+        const auto& e = c.parts[i];
         if (e.kind == 'r') {
             const auto gain = (e.a ? z[e.a] : Complex{}) - (e.b ? z[e.b] : Complex{});
-            power += thermal/e.value * std::norm(gain);
+            const double r = values.empty() ? e.value : values[i];
+            power += thermal/r * std::norm(gain);
         }
         if (e.white) power += std::norm(z[e.branch]*e.white);
     }
@@ -625,7 +745,7 @@ struct Stats {
     std::string status;
     std::size_t factors = 0;
     std::size_t accepted = 0;
-    std::string tuning;
+    std::string tuning, external, convergence;
     double worst = 0;
     SpiceSparseStats sparse;
 };
@@ -665,17 +785,182 @@ Vector solve_buffers(const Circuit& c, const Matrix& a, Vector& b, const Vector&
     throw std::runtime_error("IBIS did not converge at sample " + std::to_string(sample));
 }
 
+// A destination owns a consecutive range of terms. The ordinal is part
+// of the sort key, including when both terminals have the same node.
+struct Gather {
+    struct Term {
+        std::uint32_t row, col, part, ordinal;
+        Stamp op;
+    };
+    std::vector<Term> terms;
+    std::vector<std::uint32_t> starts;
+
+    void add(std::size_t row, std::size_t col, std::size_t part, Stamp op) {
+        terms.push_back({static_cast<std::uint32_t>(row), static_cast<std::uint32_t>(col),
+                         static_cast<std::uint32_t>(part), static_cast<std::uint32_t>(terms.size()), op});
+    }
+    void prepare() {
+        std::sort(terms.begin(), terms.end(), [](const Term& a, const Term& b) {
+            return std::tie(a.col, a.row, a.ordinal) < std::tie(b.col, b.row, b.ordinal);
+        });
+        for (std::size_t i = 0; i < terms.size(); ++i) {
+            if (i && terms[i].row == terms[i-1].row && terms[i].col == terms[i-1].col) continue;
+            require(starts.size() < SpiceCsc<double>::max_entries, "SPICE sparse storage limit");
+            starts.push_back(static_cast<std::uint32_t>(i));
+        }
+        starts.push_back(static_cast<std::uint32_t>(terms.size()));
+    }
+    std::size_t size() const { return starts.size()-1; }
+    std::size_t bytes() const {
+        return terms.capacity()*sizeof(Term) + starts.capacity()*sizeof(std::uint32_t);
+    }
+    void run(WorkerPool& pool, auto task) const {
+        const auto chunks = std::min(pool.workers(), size());
+        auto range = [&](std::size_t, std::size_t k) {
+            for (auto i = size()*k/chunks; i < size()*(k+1)/chunks; ++i)
+                task(i, std::span(terms).subspan(starts[i], starts[i+1]-starts[i]));
+        };
+        if (chunks == 1) range(0, 0);
+        else if (chunks) pool.run(chunks, range, [] { return false; });
+    }
+};
+
+struct StampPlan {
+    Gather matrix, rhs;
+    WorkerPool pool;
+    std::vector<double> values;
+    Vector sums, buffers[2];
+    Matrix dense;
+    std::optional<SpiceCsc<double>> real;
+    std::optional<SpiceCsc<Complex>> complex;
+
+    StampPlan(const Circuit& c, std::size_t threads) : pool(threads) {
+        // At most six matrix and two history terms per device.
+        require(c.parts.size() <= max_parts, "SPICE device limit");
+        values.resize(c.parts.size());
+        matrix.add(0, 0, 0, Stamp::unit);
+        matrix_terms(c, [&](auto r, auto col, auto i, Stamp op) { matrix.add(r, col, i, op); });
+        matrix.prepare();
+        for (std::size_t i = 0; i < c.parts.size(); ++i) {
+            const auto& e = c.parts[i];
+            values[i] = e.value;
+            if (e.kind == 'v' || e.kind == 'l') rhs.add(e.branch, 0, i, Stamp::value);
+            if (e.kind == 'i' || e.kind == 'c') {
+                if (e.a) rhs.add(e.a, 0, i, Stamp::value);
+                if (e.b) rhs.add(e.b, 0, i, Stamp::minus_value);
+            }
+            if (e.kind == 'k') {
+                // Both contributions have only a row as destination. The
+                // opposite coil is an input and must not affect the sort.
+                rhs.add(e.p, 0, i, Stamp::value);
+                rhs.add(e.q, 0, i, Stamp::value);
+            }
+        }
+        rhs.prepare();
+        sums.resize(matrix.size());
+        for (auto& b : buffers) b.resize(c.size);
+        if (c.size <= dense_rows) dense.assign(c.size, Vector(c.size));
+        else if (c.mode == "ac" || c.mode == "noise") complex.emplace(c.size, [](auto) {});
+        else real.emplace(c.size, [](auto) {});
+        auto reserve = [&](auto& a) {
+            a.rows.reserve(matrix.size());
+            a.values.reserve(matrix.size());
+        };
+        if (real) reserve(*real);
+        if (complex) reserve(*complex);
+    }
+    std::size_t bytes() const {
+        auto storage = [](const auto& a) {
+            return (a.offsets.capacity()+a.rows.capacity())*sizeof(std::size_t) +
+                   a.values.capacity()*sizeof(a.values.front());
+        };
+        return matrix.bytes()+rhs.bytes()+values.capacity()*sizeof(double) +
+               (sums.capacity()+2*buffers[0].capacity()+dense.size()*dense.size())*sizeof(Complex) +
+               (real ? storage(*real) : 0) + (complex ? storage(*complex) : 0);
+    }
+
+    void assemble(const Circuit& c, Complex s) {
+        matrix.run(pool, [&](std::size_t i, std::span<const Gather::Term> group) {
+            Complex sum{};
+            for (const auto& t : group) {
+                if (!t.row) sum = 1;
+                else {
+                    const auto y = coefficient(c.parts[t.part].kind, values[t.part], s, t.op);
+                    if (c.size <= dense_rows || y != Complex{}) sum += y;
+                }
+            }
+            sums[i] = sum;
+            const auto& dest = group.front();
+            if (!dense.empty()) {
+                if (c.mode == "noise") dense[dest.col][dest.row] = sum;
+                else dense[dest.row][dest.col] = sum;
+            }
+        });
+    }
+
+    template<class T>
+    void scatter(SpiceCsc<T>& a, std::size_t n) const {
+        // Compact after cancellation. LU checks every offset and row even
+        // when the new matrix has the same number of nonzero entries.
+        a.offsets.assign(n+1, 0);
+        a.rows.clear();
+        a.values.clear();
+        for (std::size_t i = 0; i < sums.size(); ++i) {
+            if (sums[i] == Complex{}) continue;
+            const auto& t = matrix.terms[matrix.starts[i]];
+            ++a.offsets[t.col+1];
+            a.rows.push_back(t.row);
+            if constexpr (std::is_same_v<T, double>) a.values.push_back(sums[i].real());
+            else a.values.push_back(sums[i]);
+        }
+        for (std::size_t i = 0; i < n; ++i) a.offsets[i+1] += a.offsets[i];
+    }
+
+    void excite(const Circuit& c, Vector& b, double x, const Vector& previous, double dt) {
+        std::fill(b.begin(), b.end(), Complex{});
+        if (c.mode == "noise") return;
+        rhs.run(pool, [&](std::size_t, std::span<const Gather::Term> group) {
+            Complex sum{};
+            for (const auto& t : group) {
+                const auto& e = c.parts[t.part];
+                const auto value = values[t.part];
+                if (e.kind == 'v' || e.kind == 'i') {
+                    double drive = c.mode == "ac" ? e.ac : value;
+                    if (c.mode == "dc" && e.name == c.source) drive = x;
+                    if (dt && !e.pulse.empty()) drive = pulse(e.pulse, x);
+                    if (e.kind == 'v') sum = drive;
+                    else if (t.op == Stamp::value) sum -= drive;
+                    else sum += drive;
+                } else if (dt && e.kind == 'c') {
+                    const auto history = (previous[e.a]-previous[e.b])*(value/dt);
+                    if (t.op == Stamp::value) sum += history;
+                    else sum -= history;
+                } else if (dt) {
+                    const auto coil = e.kind != 'k' ? e.branch : t.row == e.p ? e.q : e.p;
+                    sum -= previous[coil]*(value/dt);
+                }
+            }
+            b[group.front().row] = sum;
+        });
+    }
+};
+
 template<class T>
 struct SparseCircuit {
     std::optional<SpiceCsc<T>> matrix;
-    SpiceSparseLU<T> lu;
 
-    Vector solve(const Circuit& c, Complex s, bool restamp, const Vector& b, std::size_t sample) {
+    Vector solve(const Circuit& c, Complex s, bool restamp, const Vector& b, std::size_t sample,
+                 auto& lu, StampPlan* plan = nullptr) {
         auto scalar = [](Complex z) -> T {
             if constexpr (std::is_same_v<T, double>) return z.real();
             else return z;
         };
-        if (restamp) {
+        auto* active = &matrix;
+        if (plan) {
+            if constexpr (std::is_same_v<T, double>) active = &plan->real;
+            else active = &plan->complex;
+            if (restamp) plan->scatter(**active, c.size);
+        } else if (restamp) {
             matrix.emplace(c.size, [&](auto add) {
                 add(0, 0, 1);
                 stamp_parts(c, s, [&](std::size_t r, std::size_t j, Complex value) {
@@ -685,21 +970,21 @@ struct SparseCircuit {
         }
         std::vector<T> rhs(b.size());
         std::transform(b.begin(), b.end(), rhs.begin(), scalar);
-        const auto x = lu.solve(*matrix, rhs, sample, c.voltage_rows, c.mode == "noise");
+        const auto x = lu(**active, std::move(rhs), sample, c.voltage_rows, c.mode == "noise");
         return Vector(x.begin(), x.end());
     }
 };
 
 struct DenseCircuit {
-    Matrix a;
+    Matrix fresh;
     std::optional<Factors> factors;
 
     Vector solve(const Circuit& c, Complex s, bool restamp, Vector& b, const Vector& previous,
-                 double x, std::size_t i, Stats& stats) {
-        const bool noise = c.mode == "noise";
+                 double x, std::size_t i, Stats& stats, StampPlan* plan) {
+        auto& a = plan ? plan->dense : fresh;
         if (restamp) {
-            a = stamp(c, s);
-            if (noise)
+            if (!plan) a = stamp(c, s);
+            if (!plan && c.mode == "noise")
                 for (std::size_t r = 0; r < a.size(); ++r)
                     for (std::size_t j = 0; j < r; ++j) std::swap(a[r][j], a[j][r]);
             if (c.buffers.empty()) {
@@ -726,14 +1011,12 @@ struct DenseCircuit {
     }
 };
 
-void native(const Circuit& c, SpiceResult& result, Stats& stats) {
-    DenseCircuit dense;
+void native_steps(const Circuit& c, SpiceResult& result, auto solve, StampPlan* plan = nullptr) {
     Vector previous;
     double last_dt = 0;
     const bool noise = c.mode == "noise";
     const bool frequency = noise || c.mode == "ac";
-    SparseCircuit<double> real;
-    SparseCircuit<Complex> complex;
+    const std::span<const double> values = plan ? std::span<const double>(plan->values) : std::span<const double>{};
     for (std::size_t i = 0; i < result.axis.size(); ++i) {
         const double x = result.axis[i];
         double dt = 0;
@@ -742,36 +1025,65 @@ void native(const Circuit& c, SpiceResult& result, Stats& stats) {
         const bool restamp = !i || frequency || dt != last_dt;
         const Complex s = frequency ? Complex(0, 2*pi*x) : Complex(dt ? 1/dt : 0);
         last_dt = dt;
-        Vector b = noise ? Vector(c.size) : excitation(c, x, previous, dt);
+        Vector fresh;
+        auto& b = plan ? plan->buffers[i%2] : fresh;
+        if (plan) {
+            if (restamp) plan->assemble(c, s);
+            plan->excite(c, b, x, previous, dt);
+        } else b = noise ? Vector(c.size) : excitation(c, x, previous, dt);
         if (noise) b[c.nodes.at(c.probes.front())] = 1;
-        if (c.size > dense_rows) {
-            previous = frequency ? complex.solve(c, s, restamp, b, i) : real.solve(c, s, restamp, b, i);
-        } else {
-            previous = dense.solve(c, s, restamp, b, previous, x, i, stats);
-        }
+        previous = solve(s, restamp, b, previous, x, i);
         for (auto& probe : result.probes)
-            probe.samples.push_back(noise ? noise_density(c, previous) : previous[c.nodes.at(probe.node)]);
+            probe.samples.push_back(noise ? noise_density(c, previous, values) : previous[c.nodes.at(probe.node)]);
     }
+}
+
+template<class T>
+void sparse_steps(const Circuit& c, SpiceResult& result, auto solve, detail::CircuitTrial* trial = nullptr,
+                  StampPlan* plan = nullptr) {
+    SparseCircuit<T> circuit;
+    native_steps(c, result, [&](Complex s, bool restamp, Vector& b, const Vector&, double, std::size_t i) {
+        if (trial) trial->assemble(restamp);
+        return circuit.solve(c, s, restamp, b, i, solve, plan);
+    }, plan);
+}
+
+template<class T>
+SpiceSparseStats portable_steps(const Circuit& c, SpiceResult& result, detail::CircuitTrial* trial = nullptr,
+                                StampPlan* plan = nullptr) {
+    SpiceSparseLU<T> lu;
+    sparse_steps<T>(c, result, [&](const auto&... args) { return lu.solve(args...); }, trial, plan);
+    return lu.stats();
+}
+
+void native(const Circuit& c, SpiceResult& result, Stats& stats, StampPlan* plan = nullptr) {
     if (c.size > dense_rows) {
         stats.solver = "sparse-lu";
-        stats.sparse = frequency ? complex.lu.stats() : real.lu.stats();
+        stats.sparse = c.mode == "noise" || c.mode == "ac" ? portable_steps<Complex>(c, result, nullptr, plan)
+                                                            : portable_steps<double>(c, result, nullptr, plan);
         stats.factors = stats.sparse.factorizations;
         stats.worst = stats.sparse.worst;
+    } else {
+        DenseCircuit dense;
+        native_steps(c, result, [&](Complex s, bool restamp, Vector& b, const Vector& previous,
+                                    double x, std::size_t i) {
+            return dense.solve(c, s, restamp, b, previous, x, i, stats, plan);
+        }, plan);
     }
 }
 
 // Emit only numeric node and device IDs. User text cannot add control commands.
-std::string ng_deck(const Circuit& c) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::setprecision(17) << "* HyperRoute\n.option "
-        << (c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu")
-        << " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
-        << ".control\nversion\n.endc\n";
-    auto node = [](std::size_t i) { return i ? "n" + std::to_string(i) : std::string("0"); };
-    auto id = [&](const Element& e) {
-        return std::string(1, e.kind) + std::to_string(e.branch ? e.branch : c.devices.at(e.name));
-    };
+std::string external_node(std::size_t i) {
+    return i ? "n" + std::to_string(i) : std::string("0");
+}
+
+std::string external_id(const Circuit& c, const Element& e) {
+    return std::string(1, e.kind) + std::to_string(e.branch ? e.branch : c.devices.at(e.name));
+}
+
+void element_cards(std::ostream& out, const Circuit& c) {
+    const auto node = external_node;
+    const auto id = [&](const Element& e) { return external_id(c, e); };
     std::map<std::size_t, double> coils;
     std::map<std::string, std::size_t> models;
     for (const auto& [name, params] : c.diodes) {
@@ -807,6 +1119,18 @@ std::string ng_deck(const Circuit& c) {
         else out << e.value;
         out << '\n';
     }
+}
+
+std::string ng_deck(const Circuit& c) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17) << "* HyperRoute\n.option "
+        << (c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu")
+        << " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
+        << ".control\nversion\n.endc\n";
+    const auto node = external_node;
+    const auto id = [&](const Element& e) { return external_id(c, e); };
+    element_cards(out, c);
     if (c.mode == "sp") {
         for (std::size_t i = 0; i < c.ports.size(); ++i) {
             const auto& p = c.ports[i];
@@ -1008,13 +1332,13 @@ void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const s
             "Incomplete ngspice sweep\n" + log);
 }
 
-void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
+void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats, bool isolated = false) {
     Workspace temp;
     std::ofstream input(temp.dir/"deck");
     input << ng_deck(c);
     input.close();
     require(input.good(), "Cannot write the ngspice deck");
-    const bool ok = launch(temp.dir);
+    const bool ok = isolated ? detail::run_isolated_ngspice(temp.dir) : launch(temp.dir);
     const auto log = read_file((temp.dir/"log").string());
     const auto version = log.find("ngspice-");
     const auto diagnostic = lower(log);
@@ -1053,7 +1377,7 @@ void ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
         "V1 a 0 .6\nR1 a b 1k\nD1 b 0 dm\n.model dm d(is=1e-14 n=1)\n.probe b\n.disto dec 1 1k 10k Hz V1 10m 2";
     SpiceOptions local;
     local.engine = "ngspice";
-    const auto test = compile(check, local);
+    const auto test = compile(spice_arena_loader(check), local);
     SpiceResult trial;
     trial.axis = grid(test);
     for (const auto& name : test.probes) trial.probes.push_back({name, {}, {}});
@@ -1106,9 +1430,11 @@ void measure(const Circuit& c, const std::vector<double>& axis, SpiceProbe& prob
 
 // Select whole rows. Every plotted trace contributes its extrema to the same
 // axis, so a spike on one channel never shifts another channel in time.
-void decimate(SpiceResult& result, std::size_t limit, bool phasors) {
+}  // namespace
+std::vector<std::size_t> spice_plot_rows(const SpiceResult& result, std::size_t limit, bool phasors) {
     const auto n = result.axis.size();
-    if (n <= limit) return;
+    if (n <= limit) return {};
+    for (const auto& probe : result.probes) require(probe.samples.size() == n, "Incomplete SPICE plot");
     const auto per_bin = result.probes.size() * (phasors ? 4u : 2u);
     require(per_bin && limit >= per_bin, "Increase --spice-max-points to fit all probe extrema");
     const bool endpoints = limit >= per_bin+2;
@@ -1136,6 +1462,13 @@ void decimate(SpiceResult& result, std::size_t limit, bool phasors) {
     }
     if (endpoints) keep.push_back(n-1);
     keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
+    return keep;
+}
+
+namespace {
+void decimate(SpiceResult& result, std::size_t limit, bool phasors) {
+    const auto keep = spice_plot_rows(result, limit, phasors);
+    if (keep.empty()) return;
     const auto reduce = [&](auto& data) {
         for (std::size_t i = 0; i < keep.size(); ++i) data[i] = data[keep[i]];
         data.resize(keep.size());
@@ -1171,15 +1504,62 @@ std::vector<double> standard_values(const std::string& series, double low, doubl
     return values;
 }
 
-SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats) {
+TransientRecord make_record(const Circuit& c, const DeckArena& deck, const SpiceOptions& options,
+                            const Stats& stats, const SpiceResult& raw, const Words& port_header,
+                            const std::map<std::string, std::string>& changes = {});
+
+SpiceResult solve_samples(const Circuit& circuit, const SpiceOptions& options, Stats& stats,
+                          StampPlan* plan = nullptr, bool isolated = false) {
     SpiceResult result;
     result.axis = grid(circuit);
     for (const auto& node : circuit.probes) result.probes.push_back({node, {}, {}});
     if (options.engine == "native") {
         reserve_samples(result, result.axis.size());
-        native(circuit, result, stats);
-    } else ngspice(circuit, result, stats);
+        native(circuit, result, stats, plan);
+    } else if (options.engine == "xyce") {
+        reserve_samples(result, result.axis.size());
+        detail::ExternalSpiceDeck input;
+        input.mode = circuit.mode;
+        input.sweep = circuit.sweep;
+        input.start = circuit.start;
+        input.stop = circuit.stop;
+        input.step = circuit.step;
+        if (input.mode == "dc")
+            input.source = external_id(circuit, circuit.parts.at(circuit.devices.at(circuit.source)));
+        for (const auto& name : circuit.probes) input.nodes.push_back(circuit.nodes.at(name));
+        for (const auto& e : circuit.parts) require(!e.white, "xyce does not support WHITE noise");
+        std::ostringstream cards;
+        cards.imbue(std::locale::classic());
+        cards << std::setprecision(17);
+        element_cards(cards, circuit);
+        input.elements = cards.str();
+        const auto report = detail::run_xyce(input, result);
+        stats.version = report.version;
+        stats.solver = "xyce";
+        stats.external = report.metadata;
+        stats.convergence = report.convergence;
+    } else if (isolated) run_ngspice(circuit, result, stats, true);
+    else ngspice(circuit, result, stats);
     stats.accepted = result.axis.size();
+    return result;
+}
+
+SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats,
+                          StampPlan* plan = nullptr, const DeckArena* deck = nullptr,
+                          const Words* port_header = nullptr) {
+    auto result = solve_samples(circuit, options, stats, plan);
+    if (options.engine == "xyce") {
+        stats.external += detail::xyce_comparisons([&](const std::string& engine) {
+            SpiceOptions ref = options;
+            ref.engine = engine;
+            Stats other;
+            const auto raw = solve_samples(circuit, ref, other, nullptr, true);
+            return circuit.mode == "tran" ?
+                detail::transient_deltas(make_record(circuit, *deck, ref, other, raw, *port_header),
+                                         make_record(circuit, *deck, options, stats, result, *port_header)) :
+                detail::sweep_deltas(raw, result);
+        });
+    }
     if (!circuit.optional_analysis())
         for (auto& probe : result.probes) measure(circuit, result.axis, probe);
     decimate(result, options.max_points, circuit.mode == "ac" || circuit.optional_analysis());
@@ -1204,10 +1584,13 @@ SpiceResult tune(Circuit& circuit, const SpiceOptions& options, Stats& stats) {
     const auto target = number(fields[6]);
     SpiceResult best;
     double error = 0, selected = 0;
+    std::optional<StampPlan> plan;
+    if (options.engine == "native" && circuit.buffers.empty()) plan.emplace(circuit, 1);
     for (double value : candidates) {
-        part.value = value;
+        if (plan) plan->values[circuit.devices.at(ref)] = value;
+        else part.value = value;
         Stats trial;
-        auto result = solve_circuit(circuit, options, trial);
+        auto result = solve_circuit(circuit, options, trial, plan ? &*plan : nullptr);
         const auto& probes = result.probes;
         const auto it = std::find_if(probes.begin(), probes.end(), [&](const auto& p) { return p.node == fields[5]; });
         require(it != probes.end(), "Missing tuning probe");
@@ -1254,6 +1637,14 @@ void plot(std::ostream& html, const SpiceProbe& probe, const std::vector<double>
     html << "\"/></svg><p>" << x.front() << " to " << x.back() << "</p>";
 }
 
+double assertion_value(const SpiceResult& result, const Limit& limit) {
+    const auto it = std::find_if(result.probes.begin(), result.probes.end(),
+                                 [&](const SpiceProbe& p) { return p.node == limit.node; });
+    require(it != result.probes.end() && it->metrics.contains(limit.metric) && limit.low <= limit.high,
+            "Invalid or unavailable SPICE assertion: " + limit.metric + " " + limit.node);
+    return it->metrics.at(limit.metric);
+}
+
 void reports(const Circuit& c, const SpiceOptions& options, std::string_view deck,
              const Stats& stats, SpiceResult& result) {
     std::ostringstream json, html;
@@ -1268,15 +1659,18 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     metadata.imbue(std::locale::classic());
     metadata << std::setprecision(12) << "\"engine\":\"" << options.engine << "\",\"version\":\""
              << stats.version << "\",\"solver\":\"" << stats.solver << "\",\"analysis\":\"" << c.mode
-             << "\",\"options\":{\"reltol\":1e-6,\"abstol\":1e-12,\"vntol\":1e-9,\"temperature_c\":27,"
-             << "\"method\":\"" << (native_engine ? "backward-euler" : "gear-1")
-             << "\"},\"input_sha256\":{\"deck\":\"" << input_sha256(deck) << '"';
+             << "\",\"options\":{\"reltol\":1e-6,\"abstol\":1e-12,";
+    if (options.engine != "xyce") metadata << "\"vntol\":1e-9,";
+    metadata << "\"temperature_c\":27";
+    if (options.engine != "xyce" || c.mode == "tran")
+        metadata << ",\"method\":\"" << (native_engine ? "backward-euler" : "gear-1") << '"';
+    metadata << "},\"input_sha256\":{\"deck\":\"" << input_sha256(deck) << '"';
     if (options.schematic) metadata << ",\"schematic\":\"" << options.schematic->root_sha256 << '"';
     if (!options.pex.empty()) metadata << ",\"pex\":\"" << input_sha256(options.pex) << '"';
     metadata << ",\"sheets\":[";
     for (std::size_t i = 0; i < options.sheet_hashes.size(); ++i)
         metadata << (i ? "," : "") << std::quoted(options.sheet_hashes[i]);
-    metadata << "]}" << stats.tuning;
+    metadata << "]}" << stats.tuning << stats.external;
     if (c.optional_analysis()) {
         metadata << std::setprecision(17) << ",\"frequency_unit\":\"" << (c.mode == "pz" ? "rad/s" : "Hz") << '"';
         if (c.mode == "disto") {
@@ -1301,6 +1695,7 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     metadata << ",\"convergence\":{\"accepted_points\":" << stats.accepted << ",\"reported_points\":"
              << result.axis.size() << ",\"failures\":"
              << (stats.status == "unavailable" ? "null" : stats.status == "failed" ? "1" : "0");
+    metadata << stats.convergence;
     if (native_engine) metadata << ",\"factorizations\":" << stats.factors << ",\"max_scaled_residual\":" << stats.worst;
     if (stats.sparse.analyses)
         metadata << ",\"nonzeros\":" << stats.sparse.nonzeros << ",\"fill\":" << stats.sparse.fill
@@ -1341,11 +1736,7 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     }
     json << "],\"assertions\":[";
     for (const auto& limit : c.limits) {
-        const auto it = std::find_if(result.probes.begin(), result.probes.end(),
-                                     [&](const SpiceProbe& p) { return p.node == limit.node; });
-        require(it != result.probes.end() && it->metrics.contains(limit.metric) && limit.low <= limit.high,
-                "Invalid or unavailable SPICE assertion: " + limit.metric + " " + limit.node);
-        const double value = it->metrics.at(limit.metric);
+        const double value = assertion_value(result, limit);
         const bool ok = limit.low <= value && value <= limit.high;
         result.passed &= ok;
         if (&limit != &c.limits.front()) json << ',';
@@ -1360,6 +1751,57 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     result.html = html.str() + (result.passed ? "<strong>PASS</strong>\n" : "<strong>FAIL</strong>\n");
 }
 }  // namespace
+
+void detail::run_spice_trial(CircuitTrial& trial, std::string_view deck, const SpiceOptions& options,
+                             const AccelerateOptions* accelerate) {
+    using Clock = std::chrono::steady_clock;
+    const auto input = Clock::now();
+    const auto arena = spice_arena_loader(deck);
+    Words header;
+    const auto c = compile(arena, options, &header);
+    require(options.engine == "native" && options.tune.empty() && c.buffers.empty() && !c.optional_analysis(),
+            "Expected a linear native circuit");
+    const auto setup = Clock::now();
+    trial.parse_seconds = std::chrono::duration<double>(setup-input).count();
+    trial.bytes = deck.size() + options.pex.size() + options.ibis.size();
+    trial.rows = c.size;
+    trial.parts = c.parts.size();
+    auto& wave = trial.wave;
+    wave.axis = grid(c);
+    for (const auto& node : c.probes) wave.probes.push_back({node, {}, {}});
+    reserve_samples(wave, wave.axis.size());
+    trial.plan(c.mode, c.step, c.stop);
+    auto run = [&]<class T>() {
+        if (!accelerate) {
+            trial.portable = portable_steps<T>(c, wave, &trial);
+            return;
+        }
+        auto config = *accelerate;
+        config.planned_reuse = trial.planned_reuse;
+        with_accelerate<T>(config, trial.stats, [&](const StepSolver<T>& solve) {
+            sparse_steps<T>(c, wave, [&](const auto& a, auto rhs, auto sample, const auto& rows, bool transpose) {
+                return solve({a, std::move(rhs), sample, rows, transpose});
+            }, &trial);
+        });
+    };
+    const auto start = Clock::now();
+    trial.setup_seconds = std::chrono::duration<double>(start-setup).count();
+    if (c.mode == "ac" || c.mode == "noise") run.operator()<Complex>();
+    else run.operator()<double>();
+    trial.seconds = std::chrono::duration<double>(Clock::now()-start).count();
+    const auto output = Clock::now();
+    for (auto& probe : wave.probes) measure(c, wave.axis, probe);
+    Stats stats;
+    stats.solver = accelerate ? "accelerate" : "sparse-lu";
+    stats.sparse = trial.portable;
+    stats.factors = accelerate ? trial.stats.factorizations : trial.portable.factorizations;
+    stats.worst = accelerate ? trial.stats.worst : trial.portable.worst;
+    stats.accepted = wave.axis.size();
+    reports(c, options, deck, stats, wave);
+    if (c.mode == "tran") trial.record = make_record(c, arena, options, stats, wave, header);
+    trial.output_samples = wave.axis.size()*wave.probes.size();
+    trial.output_seconds = std::chrono::duration<double>(Clock::now()-output).count();
+}
 
 SpiceWaveform::SpiceWaveform(std::span<const double> x, std::span<const double> y, bool log_x)
     : axis(x), real(y), log_axis(log_x) {
@@ -1474,7 +1916,7 @@ double SpiceWaveform::rms_noise() const {
 }
 
 SpicePulse simulate_spice_pulse(std::string_view deck, double v_min, double v_max) {
-    const auto c = compile(deck, {});
+    const auto c = compile(spice_arena_loader(deck), {});
     require(c.mode == "tran" && c.probes.size() == 1 && c.size <= 128 && v_min < v_max,
             "The pulse needs one transient probe, ordered limits and at most 127 unknowns.");
     const Element* load = nullptr;
@@ -1566,8 +2008,11 @@ SpicePulse simulate_spice_pulse(std::string_view deck, double v_min, double v_ma
     throw std::runtime_error("Pulse convergence not established after 12 refinements.");
 }
 
-SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
-    require(options.engine == "native" || options.engine == "ngspice", "Expected native or ngspice");
+namespace {
+void check_spice_options(const SpiceOptions& options) {
+    require(options.engine == "native" || options.engine == "ngspice" || options.engine == "xyce",
+            "Expected native, ngspice or xyce");
+    require(options.engine != "xyce" || options.tune.empty(), "xyce does not support tuning");
     const auto hash = [](const std::string& s) {
         require(s.size() == 64 && s.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos,
                 "Invalid schematic SHA-256");
@@ -1575,10 +2020,508 @@ SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
     if (options.schematic) hash(options.schematic->root_sha256);
     for (const auto& digest : options.sheet_hashes) hash(digest);
     require(options.max_points >= 2, "Specify at least two SPICE points");
-    auto circuit = compile(deck, options);
+}
+}  // namespace
+
+SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
+    check_spice_options(options);
+    if (options.engine == "xyce") detail::check_xyce_syntax(deck);
+    const auto arena = spice_arena_loader(deck);
+    Words header;
+    auto circuit = compile(arena, options, &header);
     Stats stats;
-    auto result = options.tune.empty() ? solve_circuit(circuit, options, stats) : tune(circuit, options, stats);
+    auto result = options.tune.empty() ? solve_circuit(circuit, options, stats, nullptr, &arena, &header)
+                                       : tune(circuit, options, stats);
     reports(circuit, options, deck, stats, result);
     return result;
+}
+
+namespace {
+TransientRecord make_record(const Circuit& c, const DeckArena& deck, const SpiceOptions& options,
+                            const Stats& stats, const SpiceResult& raw, const Words& port_header,
+                            const std::map<std::string, std::string>& changes) {
+    TransientRecord run;
+    run.requested.insert(c.probes.begin(), c.probes.end());
+    run.start_s = c.start;
+    run.stop_s = c.stop;
+    run.step_s = c.step;
+    run.engine = options.engine;
+    run.start_procedure = "dc_operating_point";
+    run.initial_state = "equilibrium";
+
+    // Freeze inputs separately from the requested grid and probe order. Prefix
+    // each field with its length so that embedded delimiters cannot join fields.
+    const auto append = [](std::string& dst, const std::string& value) {
+        dst += std::to_string(value.size()) + ":" + value;
+    };
+    std::string circuit = input_sha256(options.pex), models = input_sha256(options.ibis);
+    std::string ports, stimulus;
+    for (const auto& word : port_header) append(ports, word);
+    if (options.schematic) {
+        append(circuit, options.schematic->root_sha256);
+        for (const auto& digest : options.sheet_hashes) append(circuit, digest);
+        for (const auto& part : options.schematic->components) {
+            if (part.dnp) continue;
+            append(circuit, part.reference);
+            const auto changed = changes.find(lower(part.reference));
+            append(circuit, changed == changes.end() ? part.value : changed->second);
+            append(ports, part.reference);
+            for (const auto& pin : part.pins) {
+                append(ports, pin.number);
+                append(ports, pin.net_name);
+            }
+        }
+    }
+    for (std::size_t row = 0; row < deck.size(); ++row) {
+        const auto w = deck[row];
+        const auto& key = w.front();
+        if (key == ".tran" || key == ".probe" || key == ".assert" || key == ".end") continue;
+        auto& group = key == ".model" ? models : key == ".ibis" ? ports :
+                      key.front() == 'v' || key.front() == 'i' ? stimulus : circuit;
+        const auto changed = changes.find(key);
+        for (std::size_t j = 0; j < w.size(); ++j)
+            append(group, j == 3 && changed != changes.end() ? changed->second : w[j]);
+        group += '\n';
+    }
+    run.circuit = input_sha256(circuit);
+    run.models = input_sha256(models);
+    run.port_map = input_sha256(ports);
+    run.stimulus = input_sha256(stimulus);
+
+    run.version = stats.version;
+    run.solver = stats.solver;
+    run.accepted_points = stats.accepted;
+    run.time_s = raw.axis;
+    for (const auto& probe : raw.probes) {
+        auto& values = run.volts[probe.node];
+        values.reserve(probe.samples.size());
+        for (auto v : probe.samples) {
+            require(v.imag() == 0, "Expected real transient samples");
+            values.push_back(v.real());
+        }
+    }
+    return run;
+}
+
+}  // namespace
+
+TransientRecord simulate_transient_record(std::string_view deck, const SpiceOptions& options) {
+    check_spice_options(options);
+    if (options.engine == "xyce") detail::check_xyce_syntax(deck);
+    const auto arena = spice_arena_loader(deck);
+    Words header;
+    const auto c = compile(arena, options, &header);
+    require(c.mode == "tran" && options.tune.empty(), "Specify a fixed transient experiment");
+    Stats stats;
+    const auto raw = solve_samples(c, options, stats);
+    return make_record(c, arena, options, stats, raw, header);
+}
+
+struct PreparedSpice::State {
+    std::string source;
+    SpiceOptions options;
+    std::optional<ExtractedSchematicNetlist> schematic;
+    DeckArena arena;
+    Words header;
+    SpicePreparation counts;
+    const Circuit circuit;
+    std::optional<StampPlan> plan;
+    std::vector<std::uint32_t> value_tokens;
+    std::vector<std::size_t> changed;
+
+    State(std::string_view deck, const SpiceOptions& input, std::size_t threads)
+        : source(deck), options(input), arena(spice_arena_loader(deck)),
+          circuit(compile(arena, options, &header, &counts)), value_tokens(circuit.parts.size(), UINT32_MAX) {
+        if (input.schematic) {
+            schematic.emplace(*input.schematic);
+            options.schematic = &*schematic;
+        }
+        for (std::size_t i = 0; i < arena.size(); ++i) {
+            const auto& key = arena[i].front();
+            if (key.front() == 'r' || key.front() == 'l' || key.front() == 'c')
+                value_tokens[circuit.devices.at(key)] = arena.starts[i]+3;
+        }
+        counts.arena_bytes = source.size() + arena.words.capacity()*sizeof(std::string) +
+            (arena.starts.capacity()+arena.offsets.capacity()+value_tokens.capacity())*sizeof(std::uint32_t) +
+            circuit.parts.capacity()*sizeof(Element) + circuit.nodes.bytes() + circuit.devices.bytes();
+        if (!circuit.buffers.empty()) {
+            counts.fallback = "IBIS changes the matrix during iteration";
+        } else {
+            plan.emplace(circuit, threads);
+            ++counts.plans;
+            counts.stamp_bytes = plan->bytes();
+        }
+    }
+};
+
+PreparedSpice::PreparedSpice(std::string_view deck, const SpiceOptions& options, std::size_t threads) {
+    check_spice_options(options);
+    require(options.engine == "native" && options.tune.empty(), "Prepare a fixed native SPICE analysis");
+    require(threads && threads <= 64, "Specify 1 to 64 SPICE workers");
+    require(deck.size() <= max_deck_bytes && options.pex.size() <= max_deck_bytes, "SPICE input exceeds 32 MiB");
+    state = std::make_unique<State>(deck, options, threads);
+}
+
+PreparedSpice::~PreparedSpice() = default;
+
+const SpicePreparation& PreparedSpice::counts() const { return state->counts; }
+
+SpiceResult PreparedSpice::run(std::span<const SpiceParameter> changes, TransientRecord* record) {
+    if (record) *record = TransientRecord{};
+    auto& data = *state;
+    const auto& c = data.circuit;
+    require(!record || c.mode == "tran", "Specify a fixed transient experiment");
+    require(changes.size() <= c.parts.size(), "Too many SPICE parameters");
+    std::map<std::string, std::string> literals;
+    std::map<std::uint32_t, std::string> edits;
+    std::optional<Circuit> fresh;
+    if (!data.plan) fresh.emplace(c);
+    else {
+        // Restore only the slots written by the previous trial, even if it failed.
+        for (auto i : data.changed) data.plan->values[i] = c.parts[i].value;
+        data.changed.clear();
+    }
+    for (const auto& change : changes) {
+        const auto key = lower(change.reference);
+        require(c.devices.contains(key), "Unknown SPICE parameter: " + key);
+        const auto i = c.devices.at(key);
+        const auto& e = c.parts[i];
+        require((e.kind == 'r' || e.kind == 'c' || e.kind == 'l') && i >= c.pex_parts,
+                "Change only R, C or L in the deck or schematic");
+        if (e.kind == 'l')
+            for (const auto& other : c.parts)
+                require(other.kind != 'k' || (other.p != e.branch && other.q != e.branch),
+                        "Cannot tune a coupled inductor");
+        require(std::isfinite(change.value) && change.value > 0, "Invalid SPICE element: " + key);
+        char bytes[64];
+        const auto text = std::to_chars(bytes, bytes+sizeof(bytes), change.value, std::chars_format::general);
+        require(text.ec == std::errc{}, "Cannot format SPICE value");
+        const auto [it, inserted] = literals.emplace(key, std::string(bytes, text.ptr));
+        require(inserted, "Duplicate SPICE parameter: " + key);
+        const auto token = data.value_tokens[i];
+        if (token != UINT32_MAX) edits.emplace(token, it->second);
+        if (fresh) fresh->parts[i].value = change.value;
+        else {
+            data.changed.push_back(i);
+            data.plan->values[i] = change.value;
+        }
+    }
+
+    // Hash the same bytes a fresh deck would contain. Preserve comments,
+    // continuation lines, punctuation and all unchanged number spellings.
+    std::string edited;
+    if (!edits.empty()) {
+        std::size_t bytes = data.source.size();
+        for (const auto& [token, literal] : edits)
+            bytes = bytes-data.arena.words[token].size()+literal.size();
+        require(bytes <= max_deck_bytes, "SPICE input exceeds 32 MiB");
+        edited.reserve(bytes);
+    }
+    std::size_t pos = 0;
+    for (const auto& [token, literal] : edits) {
+        const auto offset = data.arena.offsets[token];
+        edited.append(data.source, pos, offset-pos);
+        edited += literal;
+        pos = offset+data.arena.words[token].size();
+    }
+    if (pos) edited.append(data.source, pos);
+    const auto& trial = fresh ? *fresh : c;
+    Stats stats;
+    ++data.counts.solves;
+    auto result = solve_samples(trial, data.options, stats, data.plan ? &*data.plan : nullptr);
+    std::optional<TransientRecord> full;
+    if (record) full = make_record(c, data.arena, data.options, stats, result, data.header, literals);
+    for (auto& probe : result.probes) measure(c, result.axis, probe);
+    decimate(result, data.options.max_points, c.mode == "ac");
+    reports(trial, data.options, pos ? edited : data.source, stats, result);
+    if (record) *record = std::move(*full);
+    return result;
+}
+
+namespace {
+std::string invalid_record(const TransientRecord& r) {
+    if (r.circuit.empty() || r.models.empty() || r.port_map.empty() || r.stimulus.empty() ||
+        r.initial_state.empty() || r.start_procedure.empty() || r.engine.empty() ||
+        r.solver.empty() || r.version.empty() || r.units.empty()) return "missing experiment identity";
+    if (!(r.step_s > 0) || !std::isfinite(r.step_s) || !(r.start_s < r.stop_s) ||
+        !std::isfinite(r.stop_s-r.start_s)) return "invalid analysis interval or step";
+    const auto n = r.time_s.size();
+    if (n < 2 || n != r.accepted_points || n > max_transient_points ||
+        r.time_s.front() != r.start_s || r.time_s.back() != r.stop_s)
+        return "incomplete transient interval or reduced sample count";
+    if (r.requested.empty() || r.requested.size() != r.volts.size() || r.volts.size() > 8000000/n)
+        return "invalid probe count";
+    for (std::size_t i = 1; i < n; ++i)
+        if (!(r.time_s[i-1] < r.time_s[i])) return "expected strictly increasing sample times";
+    for (const auto& name : r.requested) {
+        constexpr auto characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:+-";
+        if (name.empty() || name.find_first_not_of(characters) != std::string::npos)
+            return "invalid probe name";
+        const auto it = r.volts.find(name);
+        if (it == r.volts.end() || it->second.size() != n) return "missing probe or samples for " + name;
+        for (double value : it->second)
+            if (!std::isfinite(value)) return "nonfinite sample for " + name;
+    }
+    return {};
+}
+
+std::string experiment_difference(const TransientRecord& a, const TransientRecord& b,
+                                  const TransientLimits& limits) {
+    if (a.circuit != b.circuit) return "circuit";
+    if (a.models != b.models) return "models";
+    if (a.port_map != b.port_map) return "port map";
+    if (a.stimulus != b.stimulus) return "stimulus";
+    if (a.start_procedure != b.start_procedure) return "start procedure";
+    if (a.initial_state != b.initial_state) return "initial state";
+    if (a.units != b.units) return "units";
+    if (a.start_s != b.start_s || a.stop_s != b.stop_s) return "analysis interval";
+    if (a.requested != b.requested) return "probe set";
+    const auto& allowed = limits.permitted;
+    if (a.engine != b.engine && !allowed.contains(TransientDifference::engine)) return "engine";
+    if (a.version != b.version && !allowed.contains(TransientDifference::version)) return "version";
+    if (a.solver != b.solver && !allowed.contains(TransientDifference::solver)) return "solver";
+    if (a.step_s != b.step_s && !allowed.contains(TransientDifference::step)) return "step";
+    return {};
+}
+
+// Walk the union once. Between adjacent breakpoints the difference is linear,
+// so its absolute peak is at an endpoint. Integrate its square exactly, with
+// both endpoints scaled by the running peak to avoid squaring a large voltage.
+TransientError trace_error(const TransientRecord& a, const TransientRecord& b, const std::string& node) {
+    const auto& y = a.volts.at(node);
+    const auto& z = b.volts.at(node);
+    const auto sample = [](const auto& x, const auto& v, std::size_t i, double t) {
+        return t == x[i] ? v[i] : std::lerp(v[i-1], v[i], (t-x[i-1])/(x[i]-x[i-1]));
+    };
+    double t = a.start_s, d = y.front()-z.front(), area = 0;
+    TransientError error{0, std::abs(d), t};
+    std::size_t i = 1, j = 1;
+    while (t < a.stop_s) {
+        const double next = std::min(a.time_s[i], b.time_s[j]);
+        const double diff = sample(a.time_s, y, i, next)-sample(b.time_s, z, j, next);
+        if (std::abs(diff) > error.peak_v) {
+            const double scale = error.peak_v/std::abs(diff);
+            area *= scale*scale;
+            error.peak_v = std::abs(diff);
+            error.peak_time_s = next;
+        }
+        if (error.peak_v > 0) {
+            const double u = d/error.peak_v, v = diff/error.peak_v;
+            area += (next-t)*((u*u+u*v+v*v)/3);
+        }
+        if (next == a.time_s[i]) ++i;
+        if (next == b.time_s[j]) ++j;
+        t = next;
+        d = diff;
+    }
+    error.rms_v = error.peak_v*std::sqrt(area/(a.stop_s-a.start_s));
+    return error;
+}
+
+struct Transition {
+    double time;
+    std::size_t window;
+    bool high;
+    bool operator>(const Transition& other) const {
+        return time != other.time ? time > other.time : window > other.window;
+    }
+};
+
+// Keep one pending transition per window. Suppress a pulse shorter than
+// dwell_s together with its return edge. Compare the raw final level as well.
+struct WindowTrace {
+    const TransientWindow& spec;
+    const std::vector<double>& x;
+    const std::vector<double>& y;
+    std::size_t index, last, count = 0;
+    bool initial, final, stable;
+    double gap = 0;
+
+    WindowTrace(const TransientRecord& run, const TransientWindow& w)
+        : spec(w), x(run.time_s), y(run.volts.at(w.node)) {
+        const SpiceWaveform wave(x, y);
+        initial = stable = wave.at(w.begin_s).real() >= w.threshold_v;
+        final = wave.at(w.end_s).real() >= w.threshold_v;
+        index = static_cast<std::size_t>(std::upper_bound(x.begin(), x.end(), w.begin_s)-x.begin());
+        last = static_cast<std::size_t>(std::lower_bound(x.begin(), x.end(), w.end_s)-x.begin());
+        for (auto k = index; k <= last; ++k) gap = std::max(gap, x[k]-x[k-1]);
+    }
+
+    std::optional<double> next() {
+        std::optional<double> pending;
+        while (index <= last) {
+            const auto i = index;
+            const bool high = y[i] >= spec.threshold_v;
+            if (high == (y[i-1] >= spec.threshold_v)) {
+                ++index;
+                continue;
+            }
+            // A fall from equality starts at the last equal sample.
+            const SpiceWaveform segment(std::span{x}.subspan(i-1, 2), std::span{y}.subspan(i-1, 2));
+            const auto time = y[i-1] == spec.threshold_v ? x[i-1] : segment.crossing(spec.threshold_v).value();
+            if (time > spec.end_s) break;
+            if (pending && time-*pending >= spec.dwell_s) break;
+            ++index;
+            if (time < spec.begin_s || (time == spec.end_s && !high)) continue;
+            if (high == stable) pending.reset();
+            else pending = time;
+        }
+        if (!pending || spec.end_s-*pending < spec.dwell_s) return {};
+        stable = !stable;
+        ++count;
+        return pending;
+    }
+};
+
+struct EventStream {
+    std::vector<WindowTrace> traces;
+    std::priority_queue<Transition, std::vector<Transition>, std::greater<>> queue;
+
+    void advance(std::size_t window) {
+        auto& trace = traces[window];
+        if (auto time = trace.next()) queue.push({*time, window, trace.stable});
+    }
+
+    Transition pop() {
+        const auto event = queue.top();
+        queue.pop();
+        advance(event.window);
+        return event;
+    }
+};
+
+std::string compare_events(EventStream& a, EventStream& b) {
+    for (std::size_t k = 0; k < a.traces.size(); ++k) {
+        a.advance(k);
+        b.advance(k);
+    }
+    std::string mismatch;
+    std::size_t number = 0;
+    double prior_a = 0, prior_b = 0;
+    while (!a.queue.empty() && !b.queue.empty()) {
+        const auto left = a.pop(), right = b.pop();
+        ++number;
+        if (!mismatch.empty()) continue;
+        const auto& w = a.traces[left.window].spec;
+        std::string reason;
+        if (left.window != right.window ||
+            (number > 1 && (left.time == prior_a) != (right.time == prior_b))) reason = "order";
+        else if (left.high != right.high) reason = "direction";
+        else if (std::abs(left.time-right.time) > w.time_tolerance_s) reason = "time";
+        prior_a = left.time;
+        prior_b = right.time;
+        if (!reason.empty()) {
+            std::ostringstream msg;
+            msg.imbue(std::locale::classic());
+            msg << std::setprecision(17) << "event " << number << ' ' << reason << " differs ("
+                << w.node << (left.high ? " rise " : " fall ") << left.time << " s, "
+                << b.traces[right.window].spec.node << (right.high ? " rise " : " fall ")
+                << right.time << " s)";
+            mismatch = msg.str();
+        }
+    }
+    if (mismatch.empty() && (!a.queue.empty() || !b.queue.empty())) {
+        const auto& extra = a.queue.empty() ? b : a;
+        const auto event = extra.queue.top();
+        mismatch = "event count differs at event " + std::to_string(number+1) +
+                   " on " + extra.traces[event.window].spec.node;
+    }
+    while (!a.queue.empty()) a.pop();
+    while (!b.queue.empty()) b.pop();
+    for (std::size_t k = 0; k < a.traces.size() && mismatch.empty(); ++k) {
+        const auto& left = a.traces[k];
+        const auto& right = b.traces[k];
+        if (left.initial != right.initial) mismatch = "initial threshold state differs on " + left.spec.node;
+        else if (left.final != right.final) mismatch = "final threshold state differs on " + left.spec.node;
+    }
+    return mismatch;
+}
+}  // namespace
+
+TransientComparison transient_equivalence_check(const TransientRecord& reference,
+                                               const TransientRecord& candidate,
+                                               const TransientLimits& limits) {
+    TransientComparison result;
+    EventStream a, b;
+    const auto finish = [&](std::string verdict, std::string reason) {
+        result.verdict = std::move(verdict);
+        result.first_mismatch = std::move(reason);
+        std::ostringstream json;
+        json.imbue(std::locale::classic());
+        json << std::setprecision(17) << std::boolalpha << "{\"verdict\":" << std::quoted(result.verdict)
+             << ",\"first_mismatch\":" << std::quoted(result.first_mismatch) << ",\"probes\":[";
+        for (const auto& [node, e] : result.errors) {
+            if (node != result.errors.begin()->first) json << ',';
+            json << "{\"node\":" << std::quoted(node) << ",\"rms_v\":" << e.rms_v
+                 << ",\"peak_v\":" << e.peak_v << ",\"peak_time_s\":" << e.peak_time_s << '}';
+        }
+        json << "],\"windows\":[";
+        for (std::size_t k = 0; k < a.traces.size(); ++k) {
+            const auto& w = a.traces[k].spec;
+            json << (k ? "," : "") << "{\"node\":" << std::quoted(w.node)
+                 << ",\"begin_s\":" << w.begin_s << ",\"end_s\":" << w.end_s
+                 << ",\"threshold_v\":" << w.threshold_v << ",\"dwell_s\":" << w.dwell_s
+                 << ",\"time_tolerance_s\":" << w.time_tolerance_s << ",\"max_gap_s\":" << w.max_gap_s;
+            const auto trace = [&](const WindowTrace& t) {
+                json << "{\"gap_s\":" << t.gap;
+                if (result.verdict != "inconclusive" && result.verdict != "invalid")
+                    json << ",\"events\":" << t.count << ",\"initial_high\":" << t.initial
+                         << ",\"final_high\":" << t.final;
+                json << '}';
+            };
+            json << ",\"reference\":";
+            trace(a.traces[k]);
+            json << ",\"candidate\":";
+            trace(b.traces[k]);
+            json << '}';
+        }
+        json << "]}\n";
+        result.json = json.str();
+        return std::move(result);
+    };
+    if (auto why = invalid_record(reference); !why.empty()) return finish("invalid", "reference " + why);
+    if (auto why = invalid_record(candidate); !why.empty()) return finish("invalid", "candidate " + why);
+    if (auto why = experiment_difference(reference, candidate, limits); !why.empty())
+        return finish("different_experiment", why + " differs");
+    const auto nonnegative = [](double x) { return x >= 0 && std::isfinite(x); };
+    if (reference.units != "s, V" || !nonnegative(limits.rms_v) || !nonnegative(limits.peak_v))
+        return finish("invalid", "invalid voltage limits or units");
+    std::vector<const TransientWindow*> windows;
+    for (const auto& w : limits.windows) {
+        if (!reference.requested.contains(w.node) || !(reference.start_s <= w.begin_s &&
+            w.begin_s < w.end_s && w.end_s <= reference.stop_s) || !std::isfinite(w.threshold_v) ||
+            !nonnegative(w.dwell_s) || w.dwell_s > w.end_s-w.begin_s ||
+            !nonnegative(w.time_tolerance_s) || !(w.max_gap_s > 0) || !std::isfinite(w.max_gap_s))
+            return finish("invalid", "invalid threshold window");
+        windows.push_back(&w);
+    }
+    // Use the same order for simultaneous transitions and the report, even
+    // when the caller declares windows in the probe order of a different deck.
+    const auto key = [](const TransientWindow* w) {
+        return std::tie(w->node, w->begin_s, w->end_s, w->threshold_v, w->dwell_s,
+                        w->time_tolerance_s, w->max_gap_s);
+    };
+    std::sort(windows.begin(), windows.end(), [&](auto x, auto y) { return key(x) < key(y); });
+    std::string gap;
+    for (const auto* window : windows) {
+        const auto& w = *window;
+        const auto& left = a.traces.emplace_back(reference, w);
+        const auto& right = b.traces.emplace_back(candidate, w);
+        if (gap.empty() && std::max(left.gap, right.gap) > w.max_gap_s)
+            gap = "sample gap exceeds limit on " + w.node;
+    }
+    std::string voltage;
+    for (const auto& node : reference.requested) {
+        const auto e = trace_error(reference, candidate, node);
+        if (!std::isfinite(e.rms_v) || !std::isfinite(e.peak_v))
+            return finish("invalid", "unrepresentable voltage error on " + node);
+        result.errors.emplace(node, e);
+        if (voltage.empty() && (e.peak_v > limits.peak_v || e.rms_v > limits.rms_v))
+            voltage = (e.peak_v > limits.peak_v ? "peak" : "RMS") + std::string(" error exceeds limit on ") + node;
+    }
+    if (!gap.empty()) return finish("inconclusive", gap);
+    if (auto why = compare_events(a, b); !why.empty()) return finish("fail", why);
+    if (!voltage.empty()) return finish("fail", voltage);
+    return finish("pass", {});
 }
 }  // namespace kr

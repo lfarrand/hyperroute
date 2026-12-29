@@ -1197,6 +1197,7 @@ private:
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
     struct Ctx {
+        TableBounds bounds;
         // Two-level 32x32 tile-paged per-worker search scratch (plan item 75, Step MC3).
         // nodes, sites, occ_memo, and forbid allocate slabs lazily through the router's page pool
         // when --large-pages is active; fheur is likewise tile-paged on first Stage-2 escalation.
@@ -1646,8 +1647,23 @@ private:
 
     void phase(const std::string& next);
     friend class ConflictReplay;
+    class AiRouteTrace* ai_trace_ = nullptr;
     friend struct ConflictReplayTest;
     friend struct PhaseProfileTest;
+    friend struct TableBoundsTest;
+
+    // Shared read-only from pool dispatch through join. Single-cell classes already
+    // have count_/count_m_ and static_cell_ and need no additional table.
+    struct WaveClass {
+        std::vector<uint16_t> occupancy;
+        std::vector<int32_t> blocker;
+    };
+    std::vector<WaveClass> wave_classes_;
+    std::vector<std::array<const WaveClass*, 2>> wave_class_of_;
+    void build_wave_classes(const std::vector<int>& nets);
+    bool distance_bound_active_ = false;
+    std::vector<double> static_distances(Ctx& cx, int net);
+    void finish_bounds();
     void close_phase_profile();
     std::chrono::steady_clock::time_point profile_now() const {
         return opt_.profile_clock ? opt_.profile_clock() : std::chrono::steady_clock::now();
@@ -3056,6 +3072,8 @@ private:
         std::vector<Conn> conns;
         std::vector<uint8_t> pads;
     };
+    void trace_pass(const std::vector<int>& todo, bool partial) const;
+    void trace_dispatch(const std::vector<int>& nets, const std::vector<Seed>& seeds, bool wide) const;
     std::vector<Seed> batch_seeds_;  // per batch entry, filled by route_pass
     // Per batch entry, written by the worker that routes it: the expansions it took.
     std::vector<long long> batch_expansions_;

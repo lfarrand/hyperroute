@@ -10,6 +10,16 @@
     "schema": {"const": "hyperroute-review-record"},
     "schema_version": {"const": 1},
     "board": {"type": "string"},
+    "rule_waivers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "active_waived", "stale_waiver"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "active_waived": {"type": "array", "items": {"type": "object"}},
+        "stale_waiver": {"type": "array", "items": {"type": "object"}}
+      }
+    },
     "gerber_freshness": {
       "type": "object",
       "required": ["status", "export_mode"],

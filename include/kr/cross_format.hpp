@@ -290,7 +290,9 @@ SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& r
                                         const RouterOptions& opt = {}, bool require_anchors = false);
 
 // Independent exact-geometry copper connectivity check for net `net_idx`.
-bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing = true);
+// Optionally return one component label per net pad, even for a partial route.
+bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing = true,
+                            std::vector<int>* components = nullptr);
 
 // Parse an independent expected-truth JSON manifest.
 ExpectedTruthManifest parse_expected_truth_json(std::string_view json_text);

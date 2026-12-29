@@ -447,7 +447,15 @@ TEST_CASE("Gap rules: the placer and its final check use the same gap for a pair
         const auto placed = place_board(board, {}, opt);
         INFO(placed.report.to_json());
         REQUIRE(placed.ok);
+        opt.fast_legalize = true;
+        const auto fast = place_board(board, {}, opt);
+        REQUIRE(fast.ok);
+        CHECK(fast.report.to_json() == placed.report.to_json());
         for (std::size_t i = 0; i < parts.size(); ++i) {
+            CHECK(fast.board.parts[i].pos_um.x == placed.board.parts[i].pos_um.x);
+            CHECK(fast.board.parts[i].pos_um.y == placed.board.parts[i].pos_um.y);
+            CHECK(fast.board.parts[i].angle_deg == placed.board.parts[i].angle_deg);
+            CHECK(fast.board.parts[i].side == placed.board.parts[i].side);
             const Box a = placer_part_courtyard_world(placed.board.parts[i]);
             // The placer has Y up: the board is from y = -30000 to y = 0.
             CHECK(std::min({a.x0, -a.y1, 30000 - a.x1, 30000 + a.y0}) >= 1580.0 - 0.1);

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "assembler": "Line 2",
+  "bottom": "negate",
+  "entries": [
+    {"family": "QFN", "mpn": "QFN-1", "pin": "1", "ipc_zero_deg": 0, "offset_deg": 90},
+    {"family": "Diode", "mpn": "Diode-1", "pin": "1", "ipc_zero_deg": 0, "offset_deg": 90}
+  ]
+}

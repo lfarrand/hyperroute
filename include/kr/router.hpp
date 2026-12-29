@@ -34,8 +34,12 @@
 
 namespace kr {
 
+namespace raster { struct Audit; }
+
 namespace detail {
 class SurfaceRouting;
+class TrialViaPrices;
+const float* trial_via_row(const TrialViaPrices& prices, int net);
 }
 
 struct BgaCandidateBatch;
@@ -440,6 +444,9 @@ struct RouterOptions {
     // Lazily allocates 4 B/node (tflood_seen) plus up to 100,001 queue entries per worker that
     // encounters a failure, outside max_scratch_mb and the large-page pool.
     bool count_target_failures = false;
+    // Item 208. Independent CPU bounds, negotiation only.
+    bool wave_occupancy_bound = false;
+    bool static_distance_bound = false;
     // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
     PinOrder pin_order = PinOrder::Prim;
     std::vector<PinTree> pin_trees;  // Indexed by net. An empty order keeps pin_order.
@@ -588,6 +595,12 @@ struct RouterOptions {
 
     // Item 249. The direct, serial route owns the checked board and the counters.
     detail::SurfaceRouting* surface_routing = nullptr;
+    // Item 629. Only the offline trial owns a frozen price table.
+    const detail::TrialViaPrices* trial_via_prices = nullptr;
+
+    // Item 212. Caller-owned for this route only. Compare every candidate cell
+    // with the CPU before using it. The normal build never selects a device.
+    raster::Audit* raster_audit = nullptr;
 };
 
 struct RoutedWire {
@@ -818,7 +831,16 @@ struct ViaReduceAttempt {
     bool operator==(const ViaReduceAttempt&) const = default;
 };
 
+struct TableBounds {
+    // Payloads only. Occupancy is shared per wave, distance is private per search.
+    std::uint64_t wave_peak_bytes = 0, distance_bytes = 0;
+    long long wave_tables = 0, distance_tables = 0, wave_lookups = 0, own_corrections = 0;
+    double wave_build_seconds = 0;       // routing thread wall time
+    double distance_worker_seconds = 0;  // sum across workers, can overlap
+};
+
 struct PhaseProfile {
+    TableBounds bounds;
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
     // "second chance", "repair", "cleanup", "cleanup second chance", "via pair removal",
     // "layer-change reroute", "export", "smoothing", "finish escapes" or "verify"; phases that

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "kr/ai_route_trace.hpp"
 #include "kr/board_input.hpp"
 #include "router_internal.hpp"
 
@@ -33,13 +34,23 @@ std::size_t ConflictReplay::storage_bytes() const {
            passes_.capacity() * sizeof(Pass) + cells_.capacity() * sizeof(ConflictCell);
 }
 
-RouteResult ConflictReplay::route(const Board& board, const RouterOptions& options) {
+RouteResult ConflictReplay::route(const Board& board, const RouterOptions& options, AiRouteTrace* trace) {
     require_routing_input(board);
     if (options.wave_capture) check_wave_options(options);
     GridRouter router(board, detail::with_margin(options), options);
+    if (trace) {
+        if (!options.profile_nets || !trace->board_.empty())
+            throw std::invalid_argument("Use a new trace with net profiles.");
+        trace->board_ = board_;
+        trace->options_ = rules_;
+        router.ai_trace_ = trace;
+    }
     router.opt_.progress = [&](const Progress& progress) {
-        if (progress.phase == "negotiate" && last_pass_ == 0)
-            rules_ = input_sha256(rules_ + ":" + std::to_string(router.wave_fingerprint()));
+        if (progress.phase == "negotiate" && last_pass_ == 0) {
+            const auto fingerprint = std::to_string(router.wave_fingerprint());
+            if (trace) trace->fingerprint_ = fingerprint;
+            rules_ = input_sha256(rules_ + ":" + fingerprint);
+        }
         observe(router, progress);
         if (options.progress) options.progress(progress);
     };

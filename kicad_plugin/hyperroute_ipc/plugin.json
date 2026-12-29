@@ -50,7 +50,7 @@
     {
       "identifier": "explain-unrouted",
       "name": "HyperRoute: Explain unrouted",
-      "description": "List what cannot be routed and which nets are in the way; choosing a row selects the pad",
+      "description": "Show each open connection, its cause and proof scope. Select a row to locate its blockers.",
       "show-button": false,
       "scopes": ["pcb"],
       "entrypoint": "explain_unrouted.py",
