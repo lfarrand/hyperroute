@@ -5553,6 +5553,58 @@ The caller must compare the output with the CPU reference before device selectio
 The [StudyPC checks](../bench/sweeps/2026-12-29_item621-studypc-backends/README.md)
 give the optional packages, trace limits and reproduction steps.
 
+## Synthesize a KiCad schematic from a board spec (item 643)
+
+Run `python3 tools/prompt_schematic.py --spec spec.json --out-dir out` with a dedicated
+output directory. The standard-library API is `synthesize_schematic(spec, out_dir)` followed
+by `verify_schematic(out_dir, run_erc=True, run_spice=True)`. For example, this subset of
+`kr_board_spec_v1` supplies an indicator from a 3.3 V buck converter.
+
+```json
+{
+  "schema_version": "kr_board_spec_v1",
+  "project_name": "indicator",
+  "safety": {"status": "ok"},
+  "rails": [{"name": "GND", "voltage_v": 0}, {"name": "VIN", "voltage_v": 5},
+            {"name": "VOUT", "voltage_v": 3.3}],
+  "blocks": [
+    {"id": "supply", "kind": "usb_c_power", "edge": "left", "params": {}},
+    {"id": "converter", "kind": "buck_regulator", "edge": "interior", "params": {}},
+    {"id": "light", "kind": "led_indicator", "edge": "interior", "params": {"current_ma": 5}}
+  ]
+}
+```
+
+The compiler owns prompt interpretation and safety review. Synthesis rejects a refused board
+before creating files. Unknown blocks, unverified pin overrides, incompatible supplies and
+ambiguous regulator stages fail closed. The power path is USB-C or a centre-positive barrel
+jack, then optional buck and LDO stages. A screw terminal supplies a board without a jack
+or exposes the final rail when a jack is present. The templates use the MCU's internal
+oscillator, SWD on PA13/PA14 and I2C on PB6/PB7. The RC output feeds the non-inverting
+amplifier when both blocks are present. Component choices still need engineering review.
+
+`VERIFIED_PART_CATALOG` records KiCad 10.0.9 symbol sources and local footprint pad
+centres in mm. Compare pin numbers, types and package drawings to the named library parts
+before updating the catalog digest in `tests/python/test_prompt_schematic.py`. The buck
+divider follows TPS562200 data sheet SLVSCB0E equation 2. E24 rounding applies to filter
+values, gain and LED resistors. A project-local symbol table and library accompany the
+embedded symbols. KiCad uses the standard footprint libraries for footprint lookup.
+
+The function returns the same data it writes to `netlist.json`. Each component has a
+`ref`, `part_id`, `block_id`, `edge_preference`, footprint, logical pins, connections and
+physical pads. Several pads can share a pin number. Nets carry `name`, `class` (Power or
+Signal) and `endpoints` with string `ref` and `pin`. The BOM groups references by part and
+value. UUIDv5 keys use the project and stable object identifiers. Verification rebuilds
+these artifacts from the recorded design inputs and checks every byte before running tools.
+
+`schematic_report.json` records SHA-256 digests, part provenance, ERC findings and ideal
+SPICE pre-checks. KiCad runs in a temporary project copy. Its absence and the `--no-erc`
+and `--no-spice` switches are explicit report states. With ngspice present the tool checks
+RC cutoff from AC magnitude and measures DC gain, fixed-drop LED current, LDO headroom
+and buck feedback voltage. Without ngspice it uses the analytical values. These checks
+omit switching dynamics, tolerances and thermal limits. A pass never grants fabrication
+approval. The live tests compare KiCad's exported pins, classes and footprints to the JSON.
+
 ## Release packages (item 137)
 
 The release workflow compares two independent sets of nine unsigned ZIP files and their records.

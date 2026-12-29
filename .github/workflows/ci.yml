@@ -449,7 +449,7 @@ jobs:
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb ngspice
           python3 -m pip install --break-system-packages coverage kicad-python 'pypdf>=5'
           rm -f .coverage .coverage.*
           mkdir -p py-logs
@@ -628,6 +628,7 @@ jobs:
           run_bg test_ai_worker 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_worker.py || rc=1'
           run_bg test_ai_answer_evidence 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_answer_evidence.py || rc=1'
           run_bg test_ai_hybrid_retrieval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_hybrid_retrieval.py || rc=1'
+          run_bg test_prompt_schematic 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_schematic.py || rc=1'
           run_bg test_ai_dpo_synthetic 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_dpo_synthetic.py || rc=1'
           run_bg test_ai_model_pack 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_pack.py || rc=1'
           run_bg test_local_circuit_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_llm.py || rc=1'
