@@ -5030,6 +5030,99 @@ or failure to beat both supervised controls blocks the candidate. The tool canno
 `tests/python/test_ai_dpo_synthetic.py` checks the loss and the comparison with a small CPU
 fixture. A gain on real adapters still needs the approved item 632 trainer and local examples.
 
+## Train a local low-rank adapter (item 632)
+
+`tools/ai_lora_trainer.py` fits the output layer of a small attention model.
+The two outputs select the divider check or the physical pin check from item 588.
+The trainer checks each approved correction against the current source and the independent task checker.
+
+It reserves the development families in the item 588 ledger. A revoked source or a held-out family stops the job.
+No adapter can become active here. Item 634 controls that decision.
+
+Use two local `local_circuit_llm.ApprovedFile` records outside the project.
+Supply the approved SHA-256 values separately. Each JSON file has `version` 1 and a `license`
+of `MIT`, `Apache-2.0` or `CC0-1.0`.
+
+The tokenizer has a `words` list with
+`divider`, `selection` and `example` in the order of the rows in `embedding`.
+The base has an `attention` object with three `embedding` rows and two `head` rows.
+Use one even width from 2 to 256 for all rows.
+
+The last token queries the two input embeddings. The query, key and value use the same frozen table.
+Only matrices A and B in `W + (alpha / rank) BA` change.
+The `qlora` method packs the frozen rows at four bits per value with one scale per row.
+The worker receives the decoded output weights for each step. This test does not measure large model memory savings.
+
+```python
+from ai_lora_trainer import Example, Job, Limits, Slot, run, verify
+
+example = Example(saved_id, family, allow_training=True)
+job = Job("cycle-3", base, tokenizer, (example,), backend="reference",
+          method="lora", seed=7, limits=Limits(steps=32))
+grant_id = job.grant(reader)
+
+def sample(pid):
+    reading = owner.read_resources(pid)
+    return Slot(owner.current_grant(), owner.editor_is_idle(),
+                reading.ram_bytes, reading.vram_bytes, reading.watts)
+
+result = run(reader, job, sample)
+if result["status"] == "inactive":
+    manifest, adapter = verify(reader, job, result["sha256"])
+```
+
+Obtain a separate grant for `grant_id` from the project owner before each job.
+Use a new name for each job. Supply live totals for the supervisor and its worker.
+The callback receives the worker PID during a request and `None` between requests.
+
+The supervisor checks the readings at step boundaries and every 50 ms during a worker wait.
+These checks need a trusted meter. They cannot prevent a transient peak between samples.
+The disk limit covers the previous file and the staged file. The time limit includes earlier complete steps.
+
+Editor activity stops the worker. Keep the digest in `result["checkpoint"]` outside the private library.
+After a new consent check, call `run(reader, job, sample, resume=digest)`.
+A null digest means that no step completed.
+
+Each atomic file contains the manifest and both matrices.
+The supervisor compares each update with the CPU calculation. A fresh CPU process must reproduce the final scores.
+
+Use `probe(backend)` to check the local runtime. An available runtime still needs a successful update.
+The standard library supplies `reference`. The `torch-cpu`, `cuda`, `hip` and `directml` paths use PyTorch and PEFT.
+The last path also needs torch-directml.
+
+The `mlx` path uses MLX and MLX LM on Metal.
+The experimental `vulkan` path reports the missing backward and optimizer operations.
+The worker has no model loader, network client or alternative backend.
+
+Use `model_pack(reader, job, digest, license="MIT")` only with separate distribution rights for the adapter.
+Each example also needs `redistributable=True` before the fit.
+The function returns ZIP bytes and their SHA-256 value. Keep the digest separate.
+
+Use `verify_pack(data, digest)` to check the archive. It contains only the inactive adapter and the manifest.
+No base weights, tokenizer files or source examples enter the archive.
+
+See `tests/python/test_ai_lora_trainer.py` for the synthetic divider and the interruption checks.
+Set `KR_LORA_DEVICE` to a backend name for the optional device test with psutil.
+
+### Local device checks, 29 December 2026
+
+StudyPC was in use. Each job ran 12 steps on one synthetic divider with seed 17 and rank 1.
+All six jobs passed the CPU replay. The table gives LoRA first and QLoRA second.
+
+| Backend | Peak sampled RAM, bytes | Final file, bytes | Last loss |
+|---|---:|---:|---:|
+| Python 3.12 reference | 62,132,224 / 62,091,264 | 2,061 / 2,063 | 0.01920 / 0.02708 |
+| CPU, PyTorch 2.16.0, PEFT 0.22.0 | 677,126,144 / 677,273,600 | 2,367 / 2,369 | 0.01920 / 0.02708 |
+| RX 9070 XT, DirectML, PyTorch 2.4.1, PEFT 0.14.0 | 682,774,528 / 683,192,320 | 2,423 / 2,424 | 0.01920 / 0.02708 |
+
+The RAM figures sum the resident sizes of the test process and its worker. They can count shared pages twice.
+The test supplied simulated power and VRAM readings. It did not trace individual GPU operations.
+These results establish no transfer gain on other circuits.
+
+The installed builds had no CUDA or HIP device. This Windows host had no MLX runtime.
+Metal on the M5 Max and HIP on the RX 7900 XTX still need device checks.
+Vulkan has no trainer.
+
 ## Core ML comparison for local advice (item 589, in progress)
 
 `tools/local_circuit_coreml.py` is an optional test tool. Item 587 works without it.
