@@ -66,6 +66,7 @@ add_executable(kr_tests
   test_protection_audit.cpp
   test_ground_join_audit.cpp
   test_rigid_flex_audit.cpp
+  test_rigid_flex_folds.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
   test_current_infer.cpp

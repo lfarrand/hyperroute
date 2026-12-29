@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/library_mech_audit.hpp"
+#include "mech_geometry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -207,19 +208,9 @@ LibraryPartEditor LibraryPartEditor::reload(std::istream& source) {
     return LibraryPartEditor(std::move(part));
 }
 
+using namespace mech;
+
 namespace {
-
-using V = MechPoint;
-constexpr double eps = 1e-9; // mm, for closure and coplanarity
-constexpr double radians = std::numbers::pi / 180;
-
-V operator+(V a, V b) { return {a.x+b.x, a.y+b.y, a.z+b.z}; }
-V operator-(V a, V b) { return {a.x-b.x, a.y-b.y, a.z-b.z}; }
-V operator*(V a, double s) { return {a.x*s, a.y*s, a.z*s}; }
-double dot(V a, V b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
-V cross(V a, V b) { return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; }
-double length(V v) { return std::sqrt(dot(v,v)); }
-V unit(V v) { return v * (1 / length(v)); }
 
 void rotate(double& a, double& b, double degrees) {
     const double c = std::cos(degrees*radians), s = std::sin(degrees*radians);
@@ -250,19 +241,6 @@ MechPoint MechAssembly::position(std::size_t i, MechPoint local) const {
 
 namespace {
 
-struct Face {
-    MechFace id;
-    V normal;
-    std::vector<V> points;
-    V next(std::size_t i) const { return points[(i+1) % points.size()]; }
-};
-
-struct Solid {
-    std::vector<V> points;
-    std::vector<Face> faces;
-    std::vector<V> directions;
-};
-
 void add_direction(std::vector<V>& directions, V v) {
     if (length(v) < 1e-13) return;
     v = unit(v);
@@ -271,10 +249,13 @@ void add_direction(std::vector<V>& directions, V v) {
     directions.push_back(v);
 }
 
+}  // namespace
+
 // Validate the actual shell, even when its producer says it is complete.
 // Every directed edge needs exactly one reverse. All other vertices must
 // lie on or behind each outward plane. Reject flat and non-convex inputs.
-std::optional<Solid> solid(const MechAssembly& assembly, std::size_t index) {
+
+std::optional<Solid> mech::solid(const MechAssembly& assembly, std::size_t index) {
     const auto& body = assembly.bodies[index];
     if (!body.complete || body.faces.size() < 4) return {};
     Solid s;
@@ -321,6 +302,8 @@ std::optional<Solid> solid(const MechAssembly& assembly, std::size_t index) {
     return s;
 }
 
+namespace {
+
 std::pair<double,double> extent(const Solid& s, V axis) {
     double lo = std::numeric_limits<double>::infinity(), hi = -lo;
     for (auto p : s.points) {
@@ -330,44 +313,82 @@ std::pair<double,double> extent(const Solid& s, V axis) {
     return {lo,hi};
 }
 
-double point_segment(V p, V a, V b) {
+struct Gap {
+    double mm = std::numeric_limits<double>::infinity();
+    V point; // On the first face.
+
+    void consider(double distance, V p) {
+        if (distance < mm) *this = {distance, p};
+    }
+};
+
+void point_segment(Gap& gap, V p, V a, V b, bool first) {
     const auto d = b-a;
-    return length(p - (a + d*std::clamp(dot(p-a,d)/dot(d,d), 0., 1.)));
+    const auto q = a + d*std::clamp(dot(p-a,d)/dot(d,d), 0., 1.);
+    gap.consider(length(p-q), first ? p : q);
 }
 
-double segment_distance(V a, V b, V c, V d) {
+void segment_distance(Gap& gap, V a, V b, V c, V d) {
     // The minimum is either at an endpoint or at the common perpendicular.
     const V u = b-a, v = d-c, n = cross(u,v);
     const double nn = dot(n,n);
     if (nn > 0) {
         const double t = dot(cross(c-a,v),n)/nn, r = dot(cross(c-a,u),n)/nn;
-        if (t >= 0 && t <= 1 && r >= 0 && r <= 1) return length((a+u*t)-(c+v*r));
+        if (t >= 0 && t <= 1 && r >= 0 && r <= 1) {
+            gap.consider(length((a+u*t)-(c+v*r)), a+u*t);
+            return;
+        }
     }
-    return std::min({point_segment(a,c,d), point_segment(b,c,d),
-                     point_segment(c,a,b), point_segment(d,a,b)});
+    point_segment(gap,a,c,d,true);
+    point_segment(gap,b,c,d,true);
+    point_segment(gap,c,a,b,false);
+    point_segment(gap,d,a,b,false);
 }
 
-double projected_distance(V p, const Face& f) {
+void projected_distance(Gap& gap, V p, const Face& f, bool first) {
     for (std::size_t i = 0; i < f.points.size(); ++i) {
         const auto q = f.points[i];
-        if (dot(cross(f.next(i)-q,p-q),f.normal) < 0)
-            return std::numeric_limits<double>::infinity();
+        if (dot(cross(f.next(i)-q,p-q),f.normal) < 0) return;
     }
-    return std::abs(dot(p-f.points.front(), f.normal));
+    const double h = dot(p-f.points.front(), f.normal);
+    gap.consider(std::abs(h), first ? p : p-f.normal*h);
 }
 
-double face_distance(const Face& a, const Face& b) {
-    double best = std::numeric_limits<double>::infinity();
-    for (auto p : b.points) best = std::min(best, projected_distance(p,a));
+Gap face_distance(const Face& a, const Face& b) {
+    Gap gap;
+    for (auto p : b.points) projected_distance(gap,p,a,false);
     for (std::size_t i = 0; i < a.points.size(); ++i) {
-        best = std::min(best, projected_distance(a.points[i],b));
+        projected_distance(gap,a.points[i],b,true);
         for (std::size_t j = 0; j < b.points.size(); ++j)
-            best = std::min(best, segment_distance(a.points[i],a.next(i),b.points[j],b.next(j)));
+            segment_distance(gap,a.points[i],a.next(i),b.points[j],b.next(j));
     }
-    return best;
+    return gap;
 }
 
-MechFinding clearance(const Solid& a, const Solid& b, double limit) {
+// Clip the edges of one shell to the half spaces of the other. This also
+// finds a witness when the two solids cross without enclosing a vertex.
+std::optional<V> intersection(const Solid& a, const Solid& b) {
+    for (const auto& edge : a.faces) {
+        for (std::size_t i = 0; i < edge.points.size(); ++i) {
+            const V p = edge.points[i], d = edge.next(i)-p;
+            double lo = 0, hi = 1;
+            for (const auto& face : b.faces) {
+                const double h = dot(face.normal,face.points.front()-p);
+                const double slope = dot(face.normal,d);
+                if (slope > 0) hi = std::min(hi,h/slope);
+                else if (slope < 0) lo = std::max(lo,h/slope);
+                else if (h < -eps) hi = -1;
+                if (lo > hi) break;
+            }
+            if (lo <= hi) return p+d*lo;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+MechFinding mech::clearance(const Solid& a, const Solid& b, double limit, V* witness) {
     // SAT gives the shortest translation out of overlap, including containment.
     // A separating axis alone does not give a Euclidean gap. For a gap use
     // vertex/face and edge/edge minima. For penetration identify the faces
@@ -392,21 +413,29 @@ MechFinding clearance(const Solid& a, const Solid& b, double limit) {
         if (depth > 0)
             for (auto& p : g.points) p = p + separation*depth;
         for (const auto& f : a.faces) {
-            const double gap = face_distance(f,g);
+            const auto gap = face_distance(f,g);
             // At a shared edge prefer the two faces that oppose each other along the SAT axis.
             const auto score = dot(f.normal-g.normal, separation);
-            if (gap < best || (gap == best && score > facing)) {
-                best = gap;
+            if (gap.mm < best || (gap.mm == best && score > facing)) {
+                best = gap.mm;
+                if (witness) *witness = gap.point;
                 left = f.id;
                 right = g.id;
                 facing = score;
             }
         }
     }
+    if (witness && depth > 0) {
+        auto point = intersection(a,b);
+        if (!point) point = intersection(b,a);
+        if (point) *witness = *point;
+    }
     const double value = depth > 0 ? -depth : best;
     return {MechCheck::Clearance, value < limit ? MechStatus::Fail : MechStatus::Pass,
             left, right, value, limit};
 }
+
+namespace {
 
 void print_limits(const Solid& s, const MechLimits& limits, MechReport& report) {
     const V up = unit(limits.build_direction);

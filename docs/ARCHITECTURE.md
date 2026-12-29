@@ -126,7 +126,8 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, return-via and trunk/breakout inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan items 58, 368): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, per-width and per-layer length reporting, trunk/breakout/narrow-leg checks, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
 | `diff_channel_audit` | `include/kr/diff_channel_audit.hpp` and `src/diff_channel_audit.cpp` check each differential channel (item 189). The audit follows the P and N pins through series components and each mux state. It checks skew, via balance, polarity, ESD stubs, launch width and reference planes. Both `--inspect-channel` and the board audit use this code. |
 | `protection_audit` | `include/kr/protection_audit.hpp`, `src/protection_audit.cpp` and `src/copper_graph.hpp` check for paths around a series protection switch (item 203). The module builds one contact graph from the pads, tracks, arcs, vias, zone fills and copper graphics of a native board. It adds the part paths from the `protection_checks` plan array. Each contact is certain or possible, so missing data gives `unassessed`. The board audit writes the results to the JSON and HTML reports. |
-| `rigid_flex_audit` | `include/kr/rigid_flex_audit.hpp` and `src/rigid_flex_audit.cpp` read the version 1 rigid-flex sidecar and check stackup layers, bend copper, transition anchors, stiffener margins and coverlay openings (item 514). |
+| `rigid_flex_audit` | `include/kr/rigid_flex_audit.hpp` and `src/rigid_flex_audit.cpp` read versions 1 and 2 of the rigid-flex sidecar and check stackup layers, bend copper, transition anchors, stiffener margins and coverlay openings (item 514). |
+| `rigid_flex_folds` | `include/kr/rigid_flex_folds.hpp` and `src/rigid_flex_folds.cpp` check ordered folds (item 612). They share the closed convex solid checks in `src/mech_geometry.hpp` and `src/library_mech_audit.cpp` with the static STEP audit. |
 | `ground_join_audit` | `include/kr/ground_join_audit.hpp` and `src/ground_join_audit.cpp` check where separate ground nets join (item 344). The module reuses the physical copper contact graph and path search in `src/copper_graph.hpp` from item 203. It detects net ties, fitted low-impedance parts below the stated limit, mounting holes that connect a shield, and direct copper shorts across the base assembly and each board variant. With a `ground_joins` plan entry, it reports missing joins (`ground_join.missing`), extra or unpermitted joins (`ground_join.extra`) and unassessed cases (`ground_join.unassessed`). Without a plan entry, it lists the joins and gives no verdict. For each signal between two ground nets, it reports the distance to the nearest join. |
 | `diff_pair_tuner` | Deterministic local differential-pair skew tuner (`include/kr/diff_pair_tuner.hpp`, `src/diff_pair_tuner.cpp`; plan item 60): leaves in-budget pairs untouched, evaluates local sparse excursions, broad trombones, and dense/remote controls against exact copper clearance, area, impedance, uncertainty, and Step D4-calibrated EM-effective skew and mode-conversion heuristics outside A*, and preserves tuned spans through native cleanup via `(locked yes)` and board metadata. |
 | `current_sizing` | Per-layer copper-weight and IPC-2152 steady-state ampacity estimator (`include/kr/current_sizing.hpp`, `src/current_sizing.cpp`; plan item 17 / Step W2): resolves layer copper thickness from `KiCadStackup` with explicit fallback flagging, evaluates the conservative IPC-2152 Universal Chart model and the item 17 empirical fit with resistive loss (`I²ρ/(w·t)`) and SES tick-ceiling width floors, and estimates via-barrel, thermal-spoke, pour-neck ampacity and plane-vs-trace preference. |
@@ -331,6 +332,49 @@ The allocator applies the minimum order and rounds up to full packs once for all
 units assigned to an offer. The purchase cannot exceed the stock. A shortage
 report retains the maximum number of units that the order can fit.
 
+## Ordered rigid-flex folds (item 612)
+
+Call `audit_rigid_flex_folds()` with the flat `MechAssembly` and the sidecar text.
+Set `schema_version` to 2. Keep the four arrays from version 1 and add this object.
+
+```json
+"fold_sequence": {
+  "root_region": 0,
+  "steps": [
+    {"bend": 0, "parent": 0, "child": 2, "radius_nm": 1000000, "neutral_z_nm": 0}
+  ],
+  "bodies": {"base": 0, "tail": 2, "U1": 2, "post": null}
+}
+```
+
+Count indices from zero. Select a rigid root in `stackup_zones`. Each other rigid
+region must have one parent. A planar flex tail can also be a child. Use each
+`bend_zones` index once. Steps run in array order.
+A step moves the child, all its descendants and their mounted solids. It also moves
+the axes of later steps on those regions.
+
+In flat board coordinates, `axis_nm` at `neutral_z_nm` is the tangent line at the
+start of the bend. Point the axis so that its cross product with board +Z points
+toward the child. Use the right-hand rule for `angle_deg` (nonzero, up to 180 degrees
+in either direction). The centre is one radius below the line for a positive angle
+and above it for a negative angle. The neutral surface uses an arc length equal to
+the radius times the absolute angle in radians. Supply a radius at least as large
+as `min_radius_nm` and allow this length of flexible material before the child.
+
+List every solid by its unique assembly name. Use a fold tree region index for a PCB
+section or a mounted solid. Use null for a fixed enclosure solid. Supply at least
+one PCB solid per region in the tree. Use `load_mech_step()` for local STEP solids.
+The check includes hidden solids. It excludes pairs fixed to the same region,
+contacts within the enclosure and the deforming bend material itself. It does
+not estimate fatigue life. Missing or unsupported geometry gives `Unknown`.
+
+The report records the flat pose and each end pose. A gap at or below the limit
+within the STEP closure tolerance counts as contact. For each interval, the check
+bounds travel from the midpoint by the largest vertex speed times the half angle.
+It subdivides uncertain intervals in travel order. The first failure gives the
+step, the signed angle interval and a witness in assembly millimetres at its last
+angle. If the subdivision budget runs out before the check can certify clearance
+or locate the first contact to the requested resolution, it reports `Unresolved`.
 ## Sparse circuit sweeps
 
 `SparseSweepDiagnostics<T>::observe` takes the original compressed columns, right side and optional solution from one real or complex FP64 circuit.

@@ -102,6 +102,7 @@ add_library(kr_core STATIC
   src/protection_audit.cpp
   src/ground_join_audit.cpp
   src/rigid_flex_audit.cpp
+  src/rigid_flex_folds.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/current_infer.cpp
