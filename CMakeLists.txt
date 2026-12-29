@@ -266,6 +266,7 @@ add_library(kr_core STATIC
   src/rf_copper.cpp
   src/coax_launch_synth.cpp
   src/pcb_antenna_synth.cpp
+  src/rf_frontend_audit.cpp
   src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
@@ -1089,6 +1090,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_dual_limit_drc.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

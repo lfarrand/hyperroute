@@ -1137,6 +1137,55 @@ matching on its host and gives no gain. Missing data sheet or port evidence leav
 measurements or predict performance. Read `kr.discrete_antenna` with `from_json` and assemble again
 to recompute the assessment. `tests/test_discrete_antenna_assembly.cpp` exercises the handoff.
 
+## RF front ends and rectangular shields (item 713)
+
+`include/kr/rf_frontend_audit.hpp` and `src/rf_frontend_audit.cpp` expose two
+read-only checks on a `KiCadPcb`. Both reports have a `json()` method. A warning
+or an unassessed check prevents a pass. Malformed limits and duplicate state
+or stage names raise `std::invalid_argument`.
+
+Give `RfFrontendAuditor::audit` one directed edge per characterised transfer
+and a source and sink for each active state. Use pad UUIDs, including both
+pins of a balanced terminal. List the states that use each switch throw or
+filter band. An empty list shares that edge across states. Trace in signal
+order, from the antenna for receive and towards it for transmit. An open,
+ambiguous or cyclic path has no budget. The caller supplies the pin functions,
+the complete state list and the RF data at each state's frequency.
+
+For a feed, supply straight segment UUIDs in traversal order between pad
+centres. Each segment may run either way. One non-island ground fill must
+cover the strip on the named reference layer. CPWG fence spacing follows
+the centreline on both sides. Ground vias must span the surface and reference.
+The shunt stub estimate is the shortest distance from pad centre to feed.
+Series alignment, filter bypass distance, via proximity and pair skew are
+layout screens. They do not prove electrical contact or predict coupling.
+
+Supply matched power gain, noise figure, input intercept and port impedances
+for each stage. Include shunts in the feed data. Supply differential ohms
+for a pair and worst-case isolation for each switch or multiplexer transfer.
+Adjacent port impedances are compared across the joint. In linear units,
+add `(F - 1) / G_before` to an initial noise factor of one and
+`G_before / IIP3_mW` to the reciprocal input intercept. This assumes
+uncorrelated noise and coherent third-order products. TX loss sums passive
+losses only. Missing inputs leave affected results null with an unassessed
+finding. These scalar estimates exclude mismatch and compression.
+
+Give `ShieldCanAuditor::audit` the frame centreline rectangle, lid height,
+mask opening evidence and each centred wall crossing in micrometres.
+Use the highest operating band edge for the guided wavelength divided by
+10 (20 for high isolation) and the free-space wavelength divided by 20
+for unshielded openings. Via pitch includes the closing interval. Check
+side and ceiling clearance even for a shielded feed-through.
+
+For the ideal closed, uniformly loaded cavity, multiply
+`sqrt((m/X)^2 + (n/Y)^2 + (p/height)^2)` by `c / (2 sqrt(cavity_er))`.
+The longitudinal axis is X. TE requires positive m and at least one of n
+and p positive. TM requires positive n and p. Keep both polarizations when
+degenerate. Search through the highest requested harmonic (third by default).
+More than four million candidate index, band and harmonic combinations
+leave the mode search unassessed. This screen gives no shielding rating.
+`tests/test_rf_frontend_audit.cpp` contains the offline fixtures.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
