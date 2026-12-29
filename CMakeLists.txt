@@ -107,6 +107,7 @@ add_library(kr_core STATIC
   src/cable_shield_audit.cpp
   src/multiboard.cpp
   src/package_codesign.cpp
+  src/multiboard_eco_prop.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
   src/schematic_lod.cpp
@@ -1264,6 +1265,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_part_library_workflow.cpp)
   target_sources(kr_tests PRIVATE tests/test_parametric_enclosure.cpp)
   target_sources(kr_tests PRIVATE tests/test_rigid_flex_fold.cpp)
+  target_sources(kr_tests PRIVATE tests/test_multiboard_eco_prop.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_multiboard_eco_prop.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
