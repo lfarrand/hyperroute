@@ -1,0 +1,337 @@
+{
+  "answer_counts": {
+    "base": {
+      "B": 48
+    },
+    "candidate": {
+      "B": 48
+    }
+  },
+  "device": "AMD Radeon RX 9070 XT",
+  "directml_device": 0,
+  "environment": "PC in use, training and qualification only, no timing claim",
+  "exclusions": {
+    "checked": 37,
+    "geometry": {
+      "glasgow": "b1d7eeeba346152ec4003ce48225678cd1c58f13a7db5bf0155befdb2892d5b7",
+      "nxp-esc": "5d9317567c73260e8312b61b3d35c29a405ce922920f05ee706192e86f766f9f",
+      "usb-pd": "1e731eb303203281c440079cea46d64a2e697a0b77a8f42533ac4571344a4eab"
+    },
+    "matches": 0
+  },
+  "packs": [
+    {
+      "base_sha256": "40efbf7d60d1c397c38b44a5e71bef5e1859408f00f547faa565c637983fdc71",
+      "bytes": 8148,
+      "model_card": "924641a98c6f5cdd5fe11a01c7545c9ea837197e9e264c18ce8ad5a20451512a",
+      "name": "hyperroute-tier2-guidance-mixed-v1.tar.gz",
+      "replay": true,
+      "rolled_back": true,
+      "sha256": "0bb30956dcbd16986189eed0a4dd8188ed6eaebf5816e763498e31fec266b10d",
+      "tamper_rejected": true
+    },
+    {
+      "base_sha256": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee",
+      "bytes": 339239,
+      "model_card": "2cead977ad2316b5055adf31d0008a0a7a737f2ad9cae61d21860f77921fb5d2",
+      "name": "hyperroute-tier3-advisor-dml-mixed-v1.tar.gz",
+      "replay": true,
+      "rolled_back": true,
+      "sha256": "1f9b6e685423c6485dc194bdcaefb9a51a749c2b6451f66859d32043d945ef7b",
+      "tamper_rejected": true
+    }
+  ],
+  "release_approved": false,
+  "replay": {
+    "agreement": 246,
+    "comparison": {
+      "cases": 48,
+      "correct": {
+        "base": 15,
+        "candidate": 15
+      },
+      "families": [
+        "nxp-esc"
+      ],
+      "item634_score": {
+        "evidence": "28f2540d4d20a9d88907a24d6b701b0bfa16335b16fbfaad13ad65de06406ce3",
+        "paired": {
+          "base": {
+            "deltas": {
+              "nxp-esc": 0
+            },
+            "gain": 0,
+            "p": [
+              1,
+              1
+            ]
+          }
+        },
+        "reason": "Inconclusive gain"
+      },
+      "losses": 0,
+      "retired": true,
+      "wins": 0
+    },
+    "cpu_max_abs": 1.33514404296875e-05,
+    "unchanged_base": true
+  },
+  "review_files": 29,
+  "review_sha256": "9909b0a7f758c4e3efae0f91061dd8d39f769c27649b7c3af1132927dc4ca2c0",
+  "splits": {
+    "sealed_holdout": {
+      "families": {
+        "nxp-esc": 48
+      },
+      "rows": 48,
+      "sha256": "9623d186b21b4ad94d7196db35cfd7560e8e7380aa8c59979412d78b3117e248",
+      "synthetic": 0
+    },
+    "train": {
+      "families": {
+        "boost": 6,
+        "buck": 7,
+        "feast": 26,
+        "glasgow": 108,
+        "inverting": 7,
+        "loaded_divider": 7,
+        "ng-rc": 4,
+        "noninverting": 7
+      },
+      "rows": 172,
+      "sha256": "39bec3f4be05370f18936da50bdbb26002a2f88ccdffc146b2eba813e1192abd",
+      "synthetic": 34
+    },
+    "valid": {
+      "families": {
+        "usb-pd": 74
+      },
+      "rows": 74,
+      "sha256": "d491763b5518891b3ef51005b4c810242b70de2408985a584e19c720b72d16c7",
+      "synthetic": 0
+    }
+  },
+  "tier2": {
+    "evaluation": {
+      "nxp-esc": {
+        "graphs": 128,
+        "max_abs": 1.7881393432617188e-07,
+        "metrics": {
+          "no_detour": {
+            "auc": 0.925924229236337,
+            "brier": 0.12640008330345154
+          },
+          "reachable": {
+            "auc": 0.895670135854453,
+            "brier": 0.19664525985717773
+          },
+          "short": {
+            "auc": 0.9853365384615385,
+            "brier": 0.06411637365818024
+          },
+          "top1": 0.8828125,
+          "top2": 0.9375
+        },
+        "rank_agreement": 1.0,
+        "top1_agreement": 1.0
+      },
+      "synthetic": {
+        "graphs": 256,
+        "max_abs": 1.7881393432617188e-07,
+        "metrics": {
+          "no_detour": {
+            "auc": 0.8766984528186275,
+            "brier": 0.14364378154277802
+          },
+          "reachable": {
+            "auc": 0.8982377612307471,
+            "brier": 0.10566527396440506
+          },
+          "short": {
+            "auc": 0.9576169857789784,
+            "brier": 0.08086462318897247
+          },
+          "top1": 0.7734375,
+          "top2": 0.9140625
+        },
+        "rank_agreement": 1.0,
+        "top1_agreement": 1.0
+      },
+      "usb-pd": {
+        "graphs": 128,
+        "max_abs": 1.7881393432617188e-07,
+        "metrics": {
+          "no_detour": {
+            "auc": 0.8734277708592777,
+            "brier": 0.14908820390701294
+          },
+          "reachable": {
+            "auc": 0.7838895173453997,
+            "brier": 0.15291458368301392
+          },
+          "short": {
+            "auc": 0.9534883720930233,
+            "brier": 0.0918928012251854
+          },
+          "top1": 0.8359375,
+          "top2": 0.9140625
+        },
+        "rank_agreement": 1.0,
+        "top1_agreement": 1.0
+      }
+    },
+    "finite_gradients": true,
+    "onnx": "a7e03183aae2f55b9fbd0c044833d7f4058239febf0fe62b11102d37c3cdbd8a",
+    "repeat_identical": true,
+    "rounding_max_abs": 0.00017315149307250977,
+    "trace": {
+      "DmlExecutionProvider": 6
+    },
+    "train_mse": [
+      0.25444474816322327,
+      0.1341535896062851,
+      0.11502949148416519,
+      0.10754363983869553,
+      0.10452549159526825,
+      0.10318157821893692,
+      0.10246840119361877,
+      0.10201290994882584,
+      0.10166949033737183,
+      0.10137579590082169,
+      0.10110298544168472,
+      0.10083664953708649,
+      0.10056883096694946
+    ],
+    "training_maps": {
+      "glasgow": 512,
+      "synthetic": 1024
+    }
+  },
+  "tier3": {
+    "adapter_sha256": "ef28d0b1bd7a11e087c32f737bf1ddf5e26a1c5ccbea5cd716589d472fff45f8",
+    "base_sha256": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee",
+    "curve": [
+      [
+        0,
+        0.6581054329872131,
+        0.8147960901260376
+      ],
+      [
+        5,
+        0.6580191254615784,
+        0.8130261301994324
+      ],
+      [
+        10,
+        0.6579414010047913,
+        0.8114190101623535
+      ],
+      [
+        15,
+        0.6578672528266907,
+        0.8099311590194702
+      ],
+      [
+        20,
+        0.6577932238578796,
+        0.8085317611694336
+      ],
+      [
+        25,
+        0.6577175259590149,
+        0.8071997761726379
+      ],
+      [
+        30,
+        0.6576368808746338,
+        0.8059211373329163
+      ],
+      [
+        35,
+        0.6575499773025513,
+        0.8046866655349731
+      ],
+      [
+        40,
+        0.6574544906616211,
+        0.8034906387329102
+      ],
+      [
+        45,
+        0.6573483347892761,
+        0.8023317456245422
+      ],
+      [
+        50,
+        0.657228946685791,
+        0.8012097477912903
+      ],
+      [
+        55,
+        0.6570941805839539,
+        0.8001278042793274
+      ],
+      [
+        60,
+        0.6569406986236572,
+        0.7990898489952087
+      ],
+      [
+        65,
+        0.656764566898346,
+        0.7981048226356506
+      ],
+      [
+        70,
+        0.6565617322921753,
+        0.7971786856651306
+      ],
+      [
+        75,
+        0.6563271284103394,
+        0.7963253855705261
+      ],
+      [
+        80,
+        0.6560543179512024,
+        0.795556366443634
+      ],
+      [
+        85,
+        0.6557357907295227,
+        0.7948864102363586
+      ],
+      [
+        90,
+        0.6553633213043213,
+        0.7943324446678162
+      ],
+      [
+        95,
+        0.6549260020256042,
+        0.793911337852478
+      ],
+      [
+        100,
+        0.6544110774993896,
+        0.7936396598815918
+      ]
+    ],
+    "finite_gradients": true,
+    "parameters": 83968,
+    "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+    "selected_step": 100,
+    "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+  },
+  "training_approved": true,
+  "versions": {
+    "numpy": "1.26.4",
+    "onnx": "1.17.0",
+    "onnxruntime-directml": "1.24.4",
+    "peft": "0.13.2",
+    "safetensors": "0.8.0",
+    "torch": "2.4.1",
+    "torch-directml": "0.2.5.dev240914",
+    "transformers": "4.46.3"
+  }
+}
