@@ -306,6 +306,7 @@ add_library(kr_core STATIC
   src/existing.cpp
   src/manual_trace.cpp
   src/trace_drag.cpp
+  src/pns_shove.cpp
   src/trace_via_insert.cpp
   src/pair_part_drag.cpp
   src/verify.cpp
@@ -1091,6 +1092,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
