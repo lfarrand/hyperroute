@@ -32,7 +32,7 @@ std::string route_model_digest(const Board& board, const RouteProposalModel& mod
 enum class RouteTrialSource { Control, Heuristic, Imitation };
 enum class RouteTrialChange { None, Order, Prices, Both };
 enum class RouteTrialDecision {
-    Control, Disabled, Incompatible, InvalidModel, Unverified, LostConnection, NoGain, Improved
+    Control, Incompatible, InvalidModel, Unverified, LostConnection, NoGain, Improved
 };
 
 struct RouteTrialRecord {
@@ -40,6 +40,7 @@ struct RouteTrialRecord {
     RouteTrialChange change = RouteTrialChange::None;
     RouteTrialDecision decision = RouteTrialDecision::Unverified;
     std::vector<int> order;  // Empty keeps the original order.
+    // SHA-256 of write_ses with session "trial.ses" and base design "input.dsn".
     std::string session_sha256;
     long long expansions = 0;
     int routed = 0, vias = 0;
@@ -50,7 +51,7 @@ struct RouteTrialRecord {
 // refill and reload with the input under the same rules. Missing evidence fails.
 struct RouteTrialChecks {
     std::string revision_sha256, session_sha256, kicad_version;
-    bool reloaded = false, no_new_violations = false, connections_preserved = false;
+    bool refilled_and_reloaded = false, no_new_violations = false, connections_preserved = false;
     bool locks_and_intent_preserved = false, applicable_checks_passed = false;
     bool evaluation_allowed = false, use_allowed = false, training_allowed = false;
 };
@@ -75,7 +76,7 @@ struct RouteProposalRun {
 
 // The control gets the original options and full budget. Each source adds
 // three independent CPU runs. No proposal enters route_board by default.
-RouteProposalRun run_route_proposals(const Board& board, const RouterOptions& options,
-                                     const RouteProposalRequest& request = {});
+RouteProposalRun run_route_proposals(const Board& board, RouterOptions options,
+                                     RouteProposalRequest request = {});
 
 }  // namespace kr

@@ -8,10 +8,11 @@
 #include "kr/board_input.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/ses_writer.hpp"
+#include "kr/version.hpp"
 
-#include <algorithm>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 
 namespace {
 using namespace kr;
@@ -82,26 +83,32 @@ TEST_CASE("Route proposals keep the control and repeat the verified escape", "[a
     CHECK(off.selected.expansions == baseline.expansions);
     CHECK(baseline.expansions == 87175);
 
-    // These three distinct sessions passed refill, reload and KiCad 10.0.9 DRC.
-    const std::string base = "ab060547d1cb60d1a50086d9a52c9875638ca4c763d6711de57bae215ae71c79";
-    const std::string order = "dae57b605255c83a612e6d4ec1144dd61750c2a3617c251ece5d71097c80493a";
-    const std::string prices = "863612e21f36c35ee0cb5ca430acd29b6634fff2dd0927fa720621886ecd7375";
+    // KiCad 10.0.9 passed all three distinct sessions after refill and reload.
+    // Omit only the host version from the golden comparison. The independent
+    // check still binds to the full session bytes for this build.
     auto q = experiment();
     q.check = [&, certify = q.check](const Board& board, const RouteResult& r, const RouteTrialRecord& t) {
         check_copper(board, o, r);
-        if (t.session_sha256 != base && t.session_sha256 != order && t.session_sha256 != prices)
-            return RouteTrialChecks{};
+        auto text = session(board, r);
+        const std::string version = "(host_version \"" KR_VERSION "\")";
+        text.replace(text.find(version), version.size(), "(host_version)");
+        const auto hash = input_sha256(text);
+        CHECK((hash == "4759b024c49b20c4b1754e63f7967bf3412cec78b40b15a1d3e26c48508f8b84" ||
+               hash == "eaffd322b376610e2b3eb4ba33fd805d57838893a21804eae19490572d6d7391" ||
+               hash == "470f21b2fa1966f9af657dc846dd07df04430601523700395050801350f6b1c9"));
         return certify(board, r, t);
     };
     const auto first = run_route_proposals(b, o, q);
     REQUIRE(first.trials.size() == 4);
     REQUIRE(first.winner == 1);
+    const auto base = input_sha256(session(b, baseline));
+    const auto order = input_sha256(session(b, first.selected));
     CHECK(first.trials[0].session_sha256 == base);
     CHECK(first.trials[0].expansions == baseline.expansions);
     CHECK(first.trials[0].vias == 2);
     CHECK(first.trials[1].session_sha256 == order);
-    CHECK(first.trials[2].session_sha256 == prices);
-    CHECK(first.trials[3].session_sha256 == prices);
+    CHECK(first.trials[2].session_sha256 != order);
+    CHECK(first.trials[3].session_sha256 == first.trials[2].session_sha256);
     for (std::size_t i = 1; i < first.trials.size(); ++i) {
         CHECK(first.trials[i].decision == RouteTrialDecision::Improved);
         CHECK(first.trials[i].routed == 4);
@@ -219,6 +226,12 @@ TEST_CASE("Route proposals abstain when checks or permission are absent", "[ai_r
     auto o = options();
     auto q = experiment();
     SECTION("No checker") { q.check = {}; }
+    SECTION("Missing model") { q.approved_model_sha256 = input_sha256("approved"); }
+    SECTION("Checker failed") {
+        q.check = [](const Board&, const RouteResult&, const RouteTrialRecord&) -> RouteTrialChecks {
+            throw std::runtime_error("refill failed");
+        };
+    }
     SECTION("No budget for the control") { o.max_expansions = 1; }
     SECTION("Reserved bus order") { o.bus_net_order_override = {0}; }
     SECTION("Nested search") { o.parallel_astar = true; }
@@ -249,5 +262,53 @@ TEST_CASE("Route proposal training needs separate consent", "[ai_route_proposals
     const auto run = run_route_proposals(b, options(), q);
     CHECK(run.winner == 1);
     CHECK_FALSE(run.learned);
+}
+
+TEST_CASE("Route proposals keep locked copper on the input board", "[ai_route_proposals]") {
+    auto b = escape_board({0, 1, 3, 5});
+    b.fixed_wires.push_back({0, 0, 250, {{2000, 2000}, {4000, 2000}}, true});
+    auto q = experiment();
+    const auto o = options();
+    q.check = [&, certify = q.check](const Board& board, const RouteResult& r, const RouteTrialRecord& t) {
+        check_copper(board, o, r);
+        CHECK(r.connections_existing == 1);
+        CHECK(r.fixed_wire_removed.empty());
+        return certify(board, r, t);
+    };
+    const auto run = run_route_proposals(b, o, q);
+    REQUIRE(run.trials.size() == 4);
+    CHECK(run.winner == 0);
+    CHECK(run.trials[3].decision == RouteTrialDecision::NoGain);
+    CHECK(b.fixed_wires.front().locked);
+}
+
+TEST_CASE("Route proposals freeze the model and learn the winning price trial", "[ai_route_proposals]") {
+    const auto b = escape_board();
+    auto q = experiment();
+    q.model = neutral(b);
+    for (auto& row : q.model->rows) row.via_multipliers = {4, 4};
+    q.model->rows.front().via_multipliers = {3.5, 4};
+    q.approved_model_sha256 = route_model_digest(b, *q.model);
+    auto o = options();
+    q.check = [&, certify = q.check](const Board& board, const RouteResult& r, const RouteTrialRecord& t) {
+        auto checks = certify(board, r, t);
+        if (t.source == RouteTrialSource::Control) {
+            q.model->rows.clear();
+            o.via_cost = 1;
+        }
+        // Only the price trial has independent approval for this change.
+        if (t.source == RouteTrialSource::Heuristic || t.change == RouteTrialChange::Order)
+            checks.locks_and_intent_preserved = false;
+        return checks;
+    };
+    const auto run = run_route_proposals(b, o, q);
+    REQUIRE(run.trials.size() == 7);
+    CHECK(run.trials[4].order == std::vector<int>{0, 1, 2, 3});
+    REQUIRE(run.winner == 5);
+    REQUIRE(run.learned);
+    CHECK(run.learned->rows.front().via_multipliers == std::vector<double>{4, 4});
+    CHECK(run.learned->rows.back().via_multipliers == std::vector<double>{3.5, 4});
+    CHECK(run.learned->rows.front().priority == 0);
+    check_copper(b, options(), run.selected);
 }
 }  // namespace

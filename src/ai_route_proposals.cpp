@@ -10,6 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <locale>
 #include <numeric>
 #include <sstream>
@@ -101,7 +102,7 @@ std::optional<Proposal> freeze(const Board& board, const Groups& groups, const R
     return proposal;
 }
 
-RouteTrialChecks check_trial(const Board& board, const RouterOptions& options, const RouteResult& result,
+std::optional<RouteTrialChecks> check_trial(const Board& board, const RouterOptions& options, const RouteResult& result,
                              const RouteProposalRequest& request, RouteTrialRecord& trial) {
     trial.routed = result.connections_routed;
     trial.expansions = result.expansions;
@@ -119,9 +120,15 @@ RouteTrialChecks check_trial(const Board& board, const RouterOptions& options, c
     session.imbue(std::locale::classic());
     write_ses(session, board, result, "trial.ses", "input.dsn");
     trial.session_sha256 = input_sha256(session.str());
-    const auto evidence = request.check(board, result, trial);
+    RouteTrialChecks evidence;
+    try {
+        evidence = request.check(board, result, trial);
+    } catch (const std::exception&) {
+        // An unavailable independent checker cannot certify a route.
+        return {};
+    }
     if (evidence.revision_sha256 != request.revision_sha256 || evidence.session_sha256 != trial.session_sha256 ||
-        evidence.kicad_version != "10.0.9" || !evidence.reloaded || !evidence.no_new_violations ||
+        evidence.kicad_version != "10.0.9" || !evidence.refilled_and_reloaded || !evidence.no_new_violations ||
         !evidence.connections_preserved || !evidence.locks_and_intent_preserved || !evidence.applicable_checks_passed ||
         !evidence.evaluation_allowed || !evidence.use_allowed) return {};
     return evidence;
@@ -176,8 +183,8 @@ std::string route_model_digest(const Board& board, const RouteProposalModel& mod
     return input_sha256(bytes.str());
 }
 
-RouteProposalRun run_route_proposals(const Board& board, const RouterOptions& options,
-                                     const RouteProposalRequest& request) {
+RouteProposalRun run_route_proposals(const Board& board, const RouterOptions options,
+                                     const RouteProposalRequest request) {
     RouteProposalRun run;
     run.selected = route_board(board, options);
     if (!request.enabled) return run;
@@ -188,9 +195,10 @@ RouteProposalRun run_route_proposals(const Board& board, const RouterOptions& op
         return run;
     }
     if (!digest_format(request.revision_sha256) || !request.check) return run;
-    if (request.model && (request.model->revision_sha256 != request.revision_sha256 ||
-                          !digest_format(request.approved_model_sha256) ||
-                          route_model_digest(board, *request.model) != request.approved_model_sha256)) {
+    if ((!request.model && !request.approved_model_sha256.empty()) ||
+        (request.model && (request.model->revision_sha256 != request.revision_sha256 ||
+                           !digest_format(request.approved_model_sha256) ||
+                           route_model_digest(board, *request.model) != request.approved_model_sha256))) {
         control.decision = RouteTrialDecision::InvalidModel;
         return run;
     }
@@ -205,7 +213,7 @@ RouteProposalRun run_route_proposals(const Board& board, const RouterOptions& op
     if (request.model) proposals.push_back(*freeze(board, request.ordered_groups, &*request.model));
 
     const auto base_checks = check_trial(board, options, run.selected, request, control);
-    if (!base_checks.use_allowed) return run;
+    if (!base_checks) return run;
     control.decision = RouteTrialDecision::Control;
     std::optional<RouteResult> best;
     for (const auto& proposal : proposals) {
@@ -214,11 +222,14 @@ RouteProposalRun run_route_proposals(const Board& board, const RouterOptions& op
             trial.source = proposal.source;
             trial.change = change;
             RouterOptions arm = options;
-            if (change != RouteTrialChange::Prices) trial.order = arm.bus_net_order_override = proposal.order;
+            if (change != RouteTrialChange::Prices) {
+                arm.bus_net_order_override = proposal.order;
+                trial.order = proposal.order;
+            }
             if (change != RouteTrialChange::Order) arm.trial_via_prices = &proposal.prices;
             auto candidate = route_board(board, arm);
             const auto checks = check_trial(board, options, candidate, request, trial);
-            if (!checks.use_allowed) continue;
+            if (!checks) continue;
             trial.decision = compare(board, run.selected, candidate);
             if (trial.decision != RouteTrialDecision::Improved) continue;
             if (best && (trial.routed < best->connections_routed ||
@@ -226,7 +237,7 @@ RouteProposalRun run_route_proposals(const Board& board, const RouterOptions& op
             run.winner = run.trials.size() - 1;
             best = std::move(candidate);
             run.learned.reset();
-            if (base_checks.training_allowed && checks.training_allowed)
+            if (base_checks->training_allowed && checks->training_allowed)
                 run.learned = imitate(proposal, trial, request.revision_sha256);
         }
     }
