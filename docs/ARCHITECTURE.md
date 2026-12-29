@@ -1773,6 +1773,84 @@ Each of the two or three axes gives the coordinates from low to high.
 `tests/python/test_em3d_palace.py` checks the file interface with synthetic meshes and responses.
 The live test needs both executables. Only that test can confirm the two line examples with Palace.
 
+## Offline external wire antennas (item 717)
+
+`include/kr/wire_antenna_mom.hpp` and `src/wire_antenna_mom.cpp` define
+`WireAntennaModel`, `generate_nec2_deck` and `parse_nec2_output`. The
+`kr_wire_antenna` executable exposes the same translator to
+`tools/wire_antenna_nec2.py`. Only the Python adapter starts a local
+`nec2c` process. No solver code is linked into the router.
+
+Build the helper and save this single-frequency manifest as `wire.json`.
+
+```json
+{
+  "schema": "kr.em3d.wire_antenna", "schema_version": 1,
+  "topology": "dipole", "ground": "free_space",
+  "frequency_hz": 299792458, "radius_m": 0.00001, "segments": 21
+}
+```
+
+```sh
+cmake --build build --target kr_wire_antenna
+python3 tools/wire_antenna_nec2.py wire.json run --helper build/kr_wire_antenna --em-solver wire-mom
+```
+
+Use a new or empty run folder. Give `--nec2c` the executable path if it is
+outside `PATH`. Each process has a `--timeout` of 120 seconds by default.
+`--prepare` writes both decks without running the solver. The verdicts
+`prepared` and `pass` return zero. `unavailable` and `fail` return two.
+
+All dimensions are metres. The feed is a 1 V peak delta gap on one segment,
+with optional series resistance `load_ohm`. The reference is `reference_ohm`
+(default 50). Use one of four geometries.
+
+- `dipole` is vertical and centre fed. The default `length_m` is half a wavelength.
+- `whip` starts at the feed and rises a quarter wavelength by default.
+  A `perfect` ground requires contact at zero height. In `free_space` and over
+  `sommerfeld_norton` soil four equal-length horizontal radials share the feed.
+- `helix` joins straight chords around the z axis. Set `turns`, `coil_radius_m`
+  and `pitch_m` for a centre-fed coil. Use at least eight segments per turn.
+- `yagi` has parallel y elements. Set `length_m` for the driven element,
+  `reflector_m` for the reflector behind it, `directors` and `director_m`
+  for equal directors on the positive x side, and `spacing_m` for the boom pitch.
+
+Set `height_m` to the lowest centreline above ground, zero in free space.
+Elevated wires must clear their radius and the solver's junction tolerance.
+Soil uses `ground_er` and `conductivity_s_m`. A PCB trace, stackup or substrate
+with `substrate_er` other than one needs a full-wave dielectric model.
+The adapter refuses those inputs. It cannot represent a finite dielectric host.
+
+The coarse `segments` count applies per straight element or to the whole helix.
+Centre feeds require an odd count. The fine deck doubles the count and adds
+one for a centre feed. Each deck has a limit of 2048 segments. Segment length
+must be 0.001 to 0.1 wavelength. Aim for at most 0.05, required at bends and
+radial junctions. Use at least eight wire radii per segment, or two on straight
+wires with `extended_kernel` enabled. Circumference cannot exceed 0.05 wavelength.
+
+`run.json` records the input and solver hashes, limits, impedance, complex
+reflection, S11 in dB (null at a perfect match), VSWR, efficiency in percent,
+segment currents in amperes and total power gain in dBi. Complex pairs are
+real then imaginary. The fields are the radius-scaled theta and phi peak
+phasors in volts with the outgoing propagation factor removed. Theta runs
+from +z in 10 degree steps to 180 degrees in free space or 90 over ground.
+`phi_count` azimuths run from +x towards +y, 36 by default or one for a cut.
+The accepted-power gain excludes mismatch. The efficiency is the solver's
+power budget for the modelled losses.
+
+Both grids must be passive and agree within 5% in complex input impedance,
+feed current and complex field (maximum vector error divided by the fine
+peak). Other limits are 0.02 absolute complex reflection, 0.5 dB peak gain
+and two efficiency percentage points. Only a pass writes the fine result to
+`antenna.s1p`. The decks and raw responses stay in `coarse` and `fine`.
+
+`tests/test_wire_antenna_mom.cpp` checks the cards, guards and response tables.
+`tests/python/test_wire_antenna_nec2.py` uses the helper from CTest or
+`KR_WIRE_ANTENNA`. With `nec2c` on `PATH` it also checks the ideal dipole
+and whip, real soil, a loaded wire, an array and two helix refinements.
+With `pymininec` as well it compares the helix impedance, feed current and
+76 gain directions against a second method.
+
 ## Local openEMS runs (item 561)
 
 Run `python tools/em3d_openems.py cutout.json run --em-solver openems --tdr` with a new or
