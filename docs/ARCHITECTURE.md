@@ -586,7 +586,7 @@ reference and set `return_plane` to `TP3'`. Table 3-9 and section 3.1.4.1.1
 supply the equation in place of linear interpolation. The checker applies it
 to all supplied points above 0.05 GHz through 12 GHz.
 
-### Construction audit
+## Construction audit
 
 Pass the filled board and a `BoardCavityInlayEngine::Design` to `audit`. Supply measured or specified
 copper and dielectric thicknesses. Each cut starts on the stated face. Its depth must reach the
@@ -602,7 +602,11 @@ over one projected pitch. At each point the nearest return has lateral offset d.
 The model uses RMS distance √(h² + mean(d²)) as the effective microstrip height and
 attenuates phase dependence by exp(−2πh/p). It calls the same `solve_impedance` on both
 heights. The inductance change follows from impedance times delay per length.
-This screens for aperture sensitivity. It does not solve the periodic Maxwell problem.
+This screens for aperture sensitivity. For a separate EM run, `hatch_cutout` exports a
+finite, lossless two-port coupon using the item 558 contract. The signal crosses two projected
+pitches on an eight-by-eight array of cells. The launch phase, angle and stack match the
+estimate. The export accepts trace widths up to twice the pitch. The audit does not solve the
+periodic Maxwell problem.
 
 For a centred heat source the coin and IMS estimates integrate dz/(k A) along a 45-degree
 spreading cone capped at each section's equal-area radius. The reference via array conducts
