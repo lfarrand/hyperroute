@@ -1,0 +1,221 @@
+[
+  {
+    "slug": "inspection-release-summary",
+    "title": "Show check coverage and release holds together beside the active board",
+    "domain": "Review UI",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:02.70–00:04.47",
+      "00:17.03–00:18.00",
+      "00:19.87–00:21.33"
+    ],
+    "why_it_matters": "A full check count can coexist with a release hold. A reviewer can also be looking at a previous revision while a new job runs.",
+    "scope": "Render the same read-only summary beside desktop and browser canvases. Bind rows to the displayed design, variant and job. Keep current checks over required checks and an independent release state with first blocking reason in the collapsed strip. Expand to aligned metric, unit, age, source and state columns with a detail line and focusable evidence links. Use the existing status sources and semantic colours. Preserve warnings and show unavailable when no release decision exists.",
+    "tests": [
+      "Show seven passing groups and a separate hold. Collapse, change tabs and reopen. The hold and reason must remain visible.",
+      "Change variant during a run, deliver the old report late, then undo. Check foreign, skipped, failed, missing and empty groups separately.",
+      "Check a 360 CSS pixel browser viewport and a narrow desktop inspector at 200% text with keyboard-only input, long units, light, dark and high contrast."
+    ],
+    "done_when": "Both clients agree on the displayed identity, denominator, missing groups and release reason for every fixture. A user can reach the source and return without losing the canvas selection.",
+    "kill_criterion": "Stop if a count implies approval, a stale row counts as current, a hold disappears on collapse or the view changes any release decision.",
+    "depends_on": [
+      412,
+      437,
+      440,
+      521,
+      522,
+      523,
+      566,
+      605,
+      646
+    ]
+  },
+  {
+    "slug": "thermal-layer-maximum",
+    "title": "Inspect the source layer of each maximum on a composite temperature map",
+    "domain": "Thermal UI",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:12.50–00:15.30"
+    ],
+    "why_it_matters": "A global peak and outer-face plots can hide a second hot area on buried copper.",
+    "scope": "For one solved load case at a time, reduce valid copper temperatures at each board grid location across the selected layers. Retain all layers tied for the maximum. Draw the composite, a peak marker and a labelled scale. Pick a point to see its layer values and solo the winning layer. Keep board coordinates when switching ambient or case and offer a shared scale for comparable temperatures. Keep voltage loss in a separate unit and label all simulations.",
+    "tests": [
+      "Use four layers with different winners at two coordinates, one tie, a masked hole and a colder outer face. Compare every cell with a direct scan.",
+      "Switch case and solo layer on a flipped view. Verify position, units, legend extrema and tied layer order.",
+      "Remove the inner layer data, replace the board revision and supply a failed solve. Verify the composite is marked incomplete or unavailable."
+    ],
+    "done_when": "Every plotted value, contributing layer and picked board coordinate matches the source grid. A keyboard selection reaches the corresponding layer and returns to the same point.",
+    "kill_criterion": "Stop if any missing sample becomes zero, a buried maximum is lost, or a case, unit or revision changes without invalidating the reduction.",
+    "depends_on": [
+      45,
+      117,
+      188,
+      416,
+      477
+    ]
+  },
+  {
+    "slug": "chain-contact-current",
+    "title": "Resolve local and downstream current through each mated supply and return contact",
+    "domain": "Power integrity",
+    "priority": "P1",
+    "video_timestamps": [
+      "00:14.30–00:15.30",
+      "00:21.33–00:22.73"
+    ],
+    "why_it_matters": "The same board may consume a fraction of its incoming current and forward the rest. Two parallel contacts can carry very different loads.",
+    "scope": "Join declared board instances, wires and mated pin paths to local DC networks. For each case separate local sinks from downstream demand, solve the supply and return with declared contact and wire resistances, and report per-contact current, drop, dissipation and utilisation at the stated ambient and rating conditions. Show the limiting contact and path on the instance. Leave unknown ratings unassessed.",
+    "tests": [
+      "Feed 0.5 A locally and 1.5 A downstream. Check 2 A upstream, 1.5 A onward and equal return magnitudes.",
+      "Put 10 and 30 milliohm contacts in parallel across the same nodes at 2 A. Expect 1.5 and 0.5 A, a 15 mV drop and one overload at a 1 A limit.",
+      "Reverse a mate, omit a return, remove a resistance or rating and repeat a board reference on two instances. Require explicit path diagnostics."
+    ],
+    "done_when": "The reference networks balance current at every node within 1 µA, match each closed-form drop within 1 µV and identify the overloaded instance and pin even when aggregate capacity suffices.",
+    "kill_criterion": "Stop if the solver divides by pin count without a network, double counts forwarded demand or assigns a safe verdict to an incomplete path.",
+    "depends_on": [
+      117,
+      188,
+      324,
+      457,
+      462,
+      477,
+      614
+    ]
+  },
+  {
+    "slug": "assembly-inspection-views",
+    "title": "Recall sectioned and separated assembly views by component group",
+    "domain": "3D inspection",
+    "priority": "P2",
+    "video_timestamps": [
+      "00:04.47–00:11.30",
+      "00:18.00–00:22.73",
+      "00:27.37–00:33.17"
+    ],
+    "why_it_matters": "A reviewer needs to move between an installed assembly, its connectors and a buried board while preserving the physical context of a clearance finding.",
+    "scope": "Store named inspection states containing a revision, instance paths, camera, selected object, visible groups, label mask, clipping plane and separation vectors. In the interactive scene offer a percentage spread, optional transition and direct jump. Apply sections and offsets only to rendering and picking. Show the active view and a one-step return to assembled geometry.",
+    "tests": [
+      "Separate two boards with repeated references, a housing and a motor along two axes. Pick a connector at half spread and recover its original instance.",
+      "Clip the housing across a known interference and confirm the same assembled clearance witness before, during and after the view change.",
+      "Round-trip 100 spread cycles, interrupt a transition, enable reduced motion and reload with one missing instance."
+    ],
+    "done_when": "All saved views recover the expected object and camera. Zero spread restores the exact stored transforms. Missing groups are identified and checks and exported geometry remain unchanged.",
+    "kill_criterion": "Stop if a display transform affects clearance, a clipped body disappears from verification or a preset silently binds to another instance.",
+    "depends_on": [
+      417,
+      442,
+      443,
+      490,
+      521,
+      614
+    ]
+  },
+  {
+    "slug": "extraction-comparison-context",
+    "title": "Compare two coupling extractions while identifying the board currently on screen",
+    "domain": "Signal integrity review",
+    "priority": "P2",
+    "video_timestamps": [
+      "00:17.03–00:18.00"
+    ],
+    "why_it_matters": "A large reduction in pickup on two earlier layouts can be mistaken for a result on the board now displayed.",
+    "scope": "Show distinct baseline, candidate and displayed identities in a compact table. Match directed aggressor and victim endpoints and reference conductors by reviewed identities. Check stimulus, units, edge, delay, model and extraction scope. Show before, after, signed delta and ratio only for like quantities. Link rows to affected geometry and label a third board as needing extraction until a matching result arrives.",
+    "tests": [
+      "Compare 19.02 and 0.45 mV with matching inputs while showing a third revision. Keep the historical ratio of about 42.27 visible alongside the current-board warning.",
+      "Swap driver and receiver, change edge time, remove a shield mapping and mix compatible unit prefixes. Check each comparison decision.",
+      "Supply zero and below-resolution denominators, a failed extraction and a late result for a prior displayed design."
+    ],
+    "done_when": "Every comparison identifies both sources and the current board. Only comparable rows get numeric deltas. Undefined ratios have explicit reasons and the third board gains no result until independently matched.",
+    "kill_criterion": "Stop if a stale improvement is attributed to the displayed board or a field, stimulus or endpoint mismatch is silently compared.",
+    "depends_on": [
+      403,
+      412,
+      413,
+      437,
+      476,
+      542,
+      558
+    ]
+  },
+  {
+    "slug": "paired-pose-field-review",
+    "title": "Replay stationary and rotating field maps at matched mechanical poses",
+    "domain": "Field visualisation",
+    "priority": "P2",
+    "video_timestamps": [
+      "00:15.30–00:18.00"
+    ],
+    "why_it_matters": "Two maps can look compatible while showing different angular samples, coordinate frames or physical quantities.",
+    "scope": "Read finite pose sets with an assembly datum, orientation, angle convention, frequency, plane and layer. Pair stationary normal flux density with moving conductor current density by pose and run identity. Draw registered views with independent units and fixed per-quantity scales across poses. Offer step, pause, plane selection and a paired numeric probe using the inverse transforms. Identify unsampled angles and missing partners. Do not synthesize intermediate fields.",
+    "tests": [
+      "Use six known rotations and an off-axis landmark with an asymmetric notch. Shuffle input order, wrap through zero and compare world and local probe coordinates.",
+      "Give the maps different grids and units, change the stationary plane and remove one moving pose. Verify independent scales and a visible gap.",
+      "Mix frequencies, invert handedness without a transform, duplicate a pose and select reduced motion. Check refusal and deterministic stepping."
+    ],
+    "done_when": "Every displayed pair traces to the same sampled pose and frequency. Landmarks map to the expected cells, legends remain independent and no missing or intermediate angle is presented as measured.",
+    "kill_criterion": "Stop if a missing pose reuses the previous frame, a reflection silently changes orientation or the two quantities share a numeric scale.",
+    "depends_on": [
+      539,
+      545,
+      558,
+      559,
+      562,
+      614
+    ]
+  },
+  {
+    "slug": "cyclic-sensor-error-budget",
+    "title": "Measure angular sensor residuals and switching pickup against a timing budget",
+    "domain": "Sensor verification",
+    "priority": "P3",
+    "video_timestamps": [
+      "00:02.70–00:04.47",
+      "00:11.30–00:12.50",
+      "00:17.03–00:18.00"
+    ],
+    "why_it_matters": "A receiver voltage peak alone cannot establish angle error or show which sampling delay breaches the sensor budget.",
+    "scope": "Accept calibrated local sweeps with reference angle, signal channels, gap, receiver spacing, trim, sample delay, converter scale and electrical cycles per turn. Keep calibration and evaluation samples separate. Report wrapped raw and corrected residuals, peak and RMS, conversion to mechanical angle and converter counts, and budget margin per delay. Show paired traces and one cursor with explicit angle domains. Require supplied transfer data for voltage-to-angle conversion.",
+    "tests": [
+      "Use 72 positions with a known sinusoidal angular error of 0.1 degree peak and zero bias. Recover 0.1 peak and 0.1 divided by the square root of two RMS.",
+      "Cross 359.99 to 0.01 degrees in both directions and convert a 0.12 degree electrical error at six cycles per turn to 0.02 degree mechanical.",
+      "At a 0.10 degree electrical limit, classify 0.0340 and 0.1732 degree samples on opposite sides. Remove calibration, mix gaps and duplicate a reference angle."
+    ],
+    "done_when": "Independent calculations agree within 0.000001 degree on the analytic fixtures. Each plotted sample and margin names its angle domain, geometry, delay and evaluation set. Incomplete inputs give no pass.",
+    "kill_criterion": "Stop if wraparound creates a false spike, training data is presented as independent validation or voltage is translated into angle without a calibrated response.",
+    "depends_on": [
+      404,
+      476,
+      478,
+      513,
+      564,
+      566
+    ]
+  },
+  {
+    "slug": "firmware-trace-board-check",
+    "title": "Check build memory and recorded pin behaviour against a fitted board variant",
+    "domain": "Hardware and firmware review",
+    "priority": "P3",
+    "video_timestamps": [
+      "00:02.70–00:04.47",
+      "00:07.10–00:08.70"
+    ],
+    "why_it_matters": "A static pin map cannot show that the reviewed build fits the device or drives the intended pin during a recorded operating mode.",
+    "scope": "Import a local build memory summary and bounded, timestamped pin and mode trace with build identity, board revision, device, variant, declared memory limits and required observations. Resolve pins through the fitted interface. Compare recorded direction, reset sequence and protection latch transitions with explicit expectations. Link mismatches to pins and times. Display observed, missing and failed modes separately. Exclude binary execution and simulator development.",
+    "tests": [
+      "Check memory use at the exact limit and one byte over. Remove the memory limit and require unknown.",
+      "Run the same trace against two fitted variants with different pin roles and an absent device. Locate the first divergence.",
+      "Supply a missing mode, a latch that clears before reset, out-of-order samples and a build mismatch. Verify incomplete evidence cannot pass."
+    ],
+    "done_when": "Each verdict names the build, variant, memory region or resolved pin, time and coverage. All seeded mismatches are located and unobserved modes stay unverified.",
+    "kill_criterion": "Stop if pin names alone can join unrelated builds, missing events imply success or the importer executes firmware.",
+    "depends_on": [
+      397,
+      410,
+      421,
+      460,
+      566
+    ]
+  }
+]
