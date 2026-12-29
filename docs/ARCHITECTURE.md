@@ -232,7 +232,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fdtd_checkpoint` | `include/kr/fdtd_checkpoint.hpp` and `src/fdtd_checkpoint.cpp` (item 545) inspect field samples in board coordinates and save and resume local CPU runs. |
 | `fdtd_port` | `include/kr/fdtd_port.hpp` and `src/fdtd_port.cpp` (item 540) measure reflection at a vertical gap. |
 | `fdtd_discontinuity_extract` | `include/kr/fdtd_discontinuity_extract.hpp` and `src/fdtd_discontinuity_extract.cpp` compare native board launches with a straight line. They use `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` for the port matrix, passivity checks and Touchstone output. |
-| `fdtd_accel` | `include/kr/fdtd_accel.hpp` and `src/fdtd_accel.cpp` (item 546) compare AVX2 and SSE2 planes, optional HIP kernels and the Vulkan shader in `experiments/native_gpu/fdtd_yee.comp` with the scalar solver. Spans share coefficients. Each solve starts with zero fields, absorber history and transform sums. See the [field kernel tests](../bench/sweeps/2026-12-28_item546-fdtd-kernels/README.md). |
+| `fdtd_accel` | `include/kr/fdtd_accel.hpp`, `src/fdtd_kernel.hpp` and `src/fdtd_accel.cpp` (item 546) compare AVX2, SSE2 and Arm64 NEON planes with the scalar solver. Optional GPU kernels use HIP, Vulkan (`experiments/native_gpu/fdtd_yee.comp`) or Metal (`src/fdtd_metal.mm` and `experiments/native_gpu/fdtd_yee.metal`). See the [CPU and AMD tests](../bench/sweeps/2026-12-28_item546-fdtd-kernels/README.md) and [M5 Max tests](../bench/sweeps/2026-12-29_item546-m5max-neon-metal/README.md). |
 | `fdtd_uncertainty` | `include/kr/fdtd_uncertainty.hpp` and `src/fdtd_uncertainty.cpp` (item 541) compare paired RF coupons and keep mesh spread separate from VNA error. |
 | `fdtd_multiport_tdr` | `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` (item 542) extract terminated port matrices, check coupling, export Touchstone and locate reflections. |
 | `fdtd_radiation` | `include/kr/fdtd_radiation.hpp` and `src/fdtd_radiation.cpp` (item 543) compare the far field with the power through a closed surface in air. |
@@ -1672,6 +1672,28 @@ the difference by the incident spectrum at eleven frequencies from 0.045
 to 0.055 times the vacuum speed divided by the cell length (13.49 to
 16.49 GHz). The limit is 1% in amplitude for both 12 and 20 absorber cells.
 This test does not establish the reflection level for a board.
+
+## Field kernel comparison (item 546)
+
+Use `run_fdtd` or `run_fdtd_port` for these experiments. The default is the
+scalar solver. Set `FdtdOptions::backend` to `FdtdBackend::planes` for CPU
+vectors. Arm64 NEON updates two independent sites per pair. The scalar
+loop handles a last unpaired site, a wall or a span with absorber history.
+
+On a Mac with an Apple GPU, build with `-DKR_FDTD_METAL=ON` and select
+`FdtdBackend::metal`. Metal has no native double type. The shader uses
+64-bit integers for binary64 arithmetic. It rounds each operation to the
+nearest value and breaks ties toward the even significand. Each group of
+64 lanes updates one span. Both magnetic passes finish before the electric
+passes start. The host applies the port circuit. The GPU keeps the absorber
+history and the compensated voltage and current sums between steps.
+
+Each solve clears the field, history and sum storage before it loads the
+initial values. One shared buffer also holds the spans and coefficients.
+Count the buffer once in each of the host and device budgets. The peaks
+overlap. Transfer counts measure logical reads and writes on shared pages.
+An unavailable kernel, device mismatch or memory refusal gives an empty
+result and a reason in `FdtdProfile::refusals`. No route uses these kernels.
 
 ## Reflection at one port (item 540)
 
