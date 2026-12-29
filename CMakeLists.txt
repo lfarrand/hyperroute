@@ -101,6 +101,7 @@ add_library(kr_core STATIC
   src/ai_autofix_studio_bridge.cpp
   src/ai_tool_reasoning_loop.cpp
   src/ai_copilot_controller.cpp
+  src/ai_project_memory.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1315,6 +1316,9 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_copilot_controller.cpp)
   target_sources(kr_tests PRIVATE tests/test_local_ai_model_manager.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_project_memory.cpp)
+  set_source_files_properties(tests/test_ai_project_memory.cpp TARGET_DIRECTORY kr_tests
+    PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
