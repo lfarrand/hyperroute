@@ -330,6 +330,7 @@ add_library(kr_core STATIC
   src/schematic_guided_place.cpp
   src/pad_align_snap.cpp
   src/copper_fault_overlay.cpp
+  src/local_clearance.cpp
   src/multi_trace_gesture.cpp
   src/gui_pcb.cpp
   src/board_search.cpp
