@@ -168,6 +168,39 @@ TEST_CASE("A thin detached deletion remains visible below the boundary tolerance
     CHECK(std::abs(paste.differences[0].area_um2 - 4) < 1e-5);
 }
 
+TEST_CASE("The caller can tighten the precision without permitting larger errors", "[non_pad_aperture]") {
+    const auto pcb = read_kicad_pcb(header + R"(
+(gr_rect (start 1 1) (end 2 2) (fill yes) (layer "F.Mask"))
+))");
+    auto plots = empty_plots();
+    add(plots["F.Mask"], "%ADD10R,1X1*%\nD10*\nX1500001Y-1500000D03*");
+    matches(verify_non_pad_apertures(pcb, plots));
+    ApertureLimits limits;
+    limits.max_tolerance_um = 0;
+    const auto reports = verify_non_pad_apertures(pcb, plots, limits);
+    const auto& mask = reports.at("F.Mask");
+    CHECK(mask.tolerance_um == 0);
+    REQUIRE(mask.status == ApertureStatus::Different);
+    REQUIRE(mask.differences.size() == 2);
+    CHECK(std::abs(mask.differences[0].area_um2 - 1) < 1e-5);
+    limits.max_tolerance_um = 100;
+    CHECK(verify_non_pad_apertures(pcb, plots, limits).at("F.Mask").tolerance_um == 0.005);
+}
+
+TEST_CASE("Conflicting fields and incomplete polygons stay unknown", "[non_pad_aperture]") {
+    const auto pcb = read_kicad_pcb(header + R"(
+(gr_poly (pts (xy 1) (xy 0 1) (xy 1 0)) (fill yes) (layer "B.Mask"))
+(gr_line (start 0 1) (end 0 2) (end 1 2) (width 0.1) (layer "B.Mask"))
+(gr_rect (start 0 0) (end 1 1) (stroke (width 0.2)) (width 0.1) (layer "B.Mask"))
+(footprint "bad" (layer "B.Cu") (at 2 3 0) (mirror yes)
+ (fp_rect (start 1 1) (end 2 2) (fill yes) (layer "B.Mask")))
+))");
+    const auto reports = verify_non_pad_apertures(pcb, empty_plots());
+    matches(reports, "B.Mask");
+    REQUIRE(reports.at("B.Mask").status == ApertureStatus::Unknown);
+    CHECK(reports.at("B.Mask").unknown.size() == 4);
+}
+
 struct PlotFolder {
     fs::path dir = fs::temp_directory_path() / ("kr-apertures-" + std::to_string(std::random_device{}()));
     PlotFolder() { REQUIRE(fs::create_directory(dir)); }
@@ -187,7 +220,10 @@ struct PlotFolder {
             auto name = layer;
             name[1] = '_';
             plots[layer] = read_file((dir / ("unit-" + name + ".gbr")).string());
-            REQUIRE(plots[layer].find("KiCad,Pcbnew,10.0.9*") != std::string::npos);
+            if (plots[layer].find("KiCad,Pcbnew,10.0.9*") == std::string::npos) {
+                if (krtest::require_live_kicad()) FAIL("Expected KiCad 10.0.9 plot");
+                SKIP("Live aperture test needs KiCad 10.0.9");
+            }
         }
         return plots;
     }

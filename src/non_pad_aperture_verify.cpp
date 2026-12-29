@@ -50,7 +50,11 @@ struct Artwork {
     InputBudget budget;
 
     void add(const std::string& id, Shape shape) {
+        const auto b = shape.bbox();
+        require(valid_length_um(std::abs(b.x0)) && valid_length_um(std::abs(b.x1)) &&
+                valid_length_um(std::abs(b.y0)) && valid_length_um(std::abs(b.y1)), "Opening outside board range");
         budget.expand(1, 1 + shape.pts.size());
+        for (const auto& hole : shape.holes) budget.expand(1, 1 + hole.pts.size());
         ops.emplace_back().shape = std::move(shape);
         ids.push_back(id);
     }
@@ -105,14 +109,22 @@ Shape circle_artwork(Vec2 center, double radius, double half, bool filled) {
 }
 
 void graphic(Artwork& out, const std::string& id, const Node& node, const Face& face, const Transform& frame) {
-    require(node.find_all("layer").size() == 1 && !node.find("layers") && !node.find("mirror") &&
-            !node.find("transform") && !node.find("angle") && !node.find("at"), "Ambiguous layer or transform");
+    require(node.find_all("layer").size() == 1 && node.find("layer")->size() == 2 && !node.find("layers") &&
+            !node.find("mirror") && !node.find("transform") && !node.find("angle") && !node.find("at") &&
+            !node.find("rotate") && !node.find("scale"), "Ambiguous layer or transform");
+    for (auto key : {"start", "mid", "end", "center", "pts", "stroke", "fill", "width"})
+        require(node.find_all(key).size() <= 1, "Duplicate graphic field");
+    if (const auto* points = node.find("pts"))
+        for (const auto* xy : points->find_all("xy")) require(xy->size() == 3, "Incomplete polygon vertex");
     const auto* stroke = node.find("stroke");
+    require(!stroke || (!node.find("width") && stroke->find_all("width").size() == 1 &&
+                        stroke->find_all("type").size() <= 1), "Ambiguous stroke");
     const auto* style = stroke ? stroke->find("type") : nullptr;
     require(!style || style->atom_at(1) == "solid" || style->atom_at(1) == "default", "Unsupported stroke");
     const double half = 500 * value(stroke ? *stroke : node, "width");
     const auto* fill = node.find("fill");
-    const auto filled = fill ? fill->atom_at(1) == "yes" || fill->atom_at(1) == "solid" : node.head().ends_with("_poly");
+    const bool filled = fill ? fill->atom_at(1) == "yes" || fill->atom_at(1) == "solid"
+                             : node.head().ends_with("_poly");
     require(!fill || filled || fill->atom_at(1) == "no" || fill->atom_at(1) == "none", "Unsupported fill");
     const auto path = detail::read_outline_shape(node, [&](Vec2 p) { return frame.apply(flip(p)); }, face.name);
     using Kind = detail::OutlineShape::Kind;
@@ -138,8 +150,13 @@ void graphic(Artwork& out, const std::string& id, const Node& node, const Face& 
 // The KiCad RoundRect macro rotates the corner centres, keeping the four
 // circular flashes aligned with the plot axes even for an oblique rectangle.
 void pad_shape(Artwork& out, const std::string& id, const KiCadPad& pad, const Node& node, Vec2 margin) {
-    require(node.find("at") && !node.find("padstack") && !node.find("primitives") && !node.find("chamfer"),
-            "Unsupported pad geometry");
+    const auto* at = node.find("at");
+    require(at && node.find_all("at").size() == 1 && (at->size() == 3 || at->size() == 4) &&
+            !node.find("mirror") && !node.find("transform"), "Ambiguous pad transform");
+    if (at->size() == 4) require(at->number_at(3) == pad.rotation_deg, "Invalid pad rotation");
+    require(!node.find("padstack") && !node.find("primitives") && !node.find("chamfer") &&
+            (pad.pad_shape == "circle" || pad.pad_shape == "oval" || pad.pad_shape == "rect" ||
+             pad.pad_shape == "roundrect"), "Unsupported pad geometry " + pad.pad_shape);
     const Vec2 half = pad.size_um * 0.5 + margin;
     require(pad.size_um.x > 0 && pad.size_um.y > 0, "Missing pad dimensions");
     if (half.x <= 0 || half.y <= 0) return;
@@ -151,13 +168,12 @@ void pad_shape(Artwork& out, const std::string& id, const KiCadPad& pad, const N
             out.add(id, Shape::circle(world.offset, small));
             return;
         }
-    } else {
-        require(pad.pad_shape == "rect" || pad.pad_shape == "roundrect", "Unsupported pad " + pad.pad_shape);
     }
     const double ratio = pad.pad_shape == "roundrect" ? pad.roundrect_rratio.value_or(0.25) : 0;
     require(ratio >= 0 && ratio <= 0.5, "Invalid roundrect ratio");
-    const double corner = ratio > 0 && margin.x != margin.y ? 2 * small * ratio :
-                          std::min(pad.size_um.x, pad.size_um.y) * ratio + margin.x;
+    const double corner = pad.pad_shape == "roundrect" && margin.x != margin.y
+                              ? 2 * small * ratio
+                              : std::min(pad.size_um.x, pad.size_um.y) * ratio + margin.x;
     const double r = pad.pad_shape == "oval" ? small : std::clamp(corner, 0.0, small);
     const double x = half.x - r, y = half.y - r;
     if (x > 0) out.add(id, world.apply(Shape::rect(-x, -half.y, x, half.y)));
@@ -299,7 +315,10 @@ void compare(const Face& face, Artwork& artwork, const std::string& text, const 
             plot.file_attributes[".SameCoordinates"] == "Original", "Wrong face, polarity or origin");
     require(plot.unit == "mm" && (plot.precision_um == 0.001 || plot.precision_um == 0.01), "Unsupported precision");
     report.precision_um = plot.precision_um;
-    const double tolerance = 2 * plot.precision_um + 0.003;
+    const double allowance = 2 * plot.precision_um + 0.003;
+    const double tolerance = std::min(limits.max_tolerance_um.value_or(allowance), allowance);
+    require(tolerance >= 0, "Invalid boundary tolerance");
+    report.tolerance_um = tolerance;
     const auto expected = detail::plot_image(artwork.ops, {}, budget);
     const auto actual = detail::plot_image(plot.ops, {}, budget);
     audit(face, expected, limits, report);
@@ -308,15 +327,18 @@ void compare(const Face& face, Artwork& artwork, const std::string& text, const 
     detail::GerberBoxIndex sources(artwork.ops.size(), [&](auto i) { return artwork.ops[i].shape.bbox(); });
     using Kind = ApertureDifference::Kind;
     auto subtract = [&](Kind kind, const auto& ops, const std::vector<Shape>& other) {
+        detail::GerberBoxIndex index(other.size(), [&](auto i) { return other[i].bbox(); });
         for (const auto& region : detail::plot_image(ops, other, budget)) {
             const Measures m(region);
             // A rounding strip has two long sides. Never dismiss a detached
             // deletion (or extra island) on its area/perimeter ratio alone.
-            if (2 * m.area <= tolerance * m.perimeter &&
-                std::any_of(other.begin(), other.end(), [&](const Shape& s) {
-                    return std::all_of(region.pts.begin(), region.pts.end(),
-                                       [&](Vec2 p) { return dist_point_shape(p, s) <= tolerance; });
-                })) continue;
+            if (2 * m.area <= tolerance * m.perimeter) {
+                const auto near = index.query(region.bbox(), tolerance);
+                if (std::any_of(near.begin(), near.end(), [&](auto i) {
+                        return std::all_of(region.pts.begin(), region.pts.end(),
+                                           [&](Vec2 p) { return dist_point_shape(p, other[i]) <= tolerance; });
+                    })) continue;
+            }
             ApertureDifference diff{kind, board_box(region), m.area, {}};
             for (auto i : sources.query(region.bbox(), tolerance)) {
                 if (!diff.sources.empty() && diff.sources.back() == artwork.ids[i]) continue;
