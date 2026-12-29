@@ -542,7 +542,7 @@ TEST_CASE("Quick View 3D fit constrains both viewport axes and near-plane clips 
 }
 
 TEST_CASE("All preview modes load the same DSN and route to a session", "[gui_quick]") {
-    const auto path = (fs::path(__FILE__).parent_path() / "fixtures/cross_format/dsn/hr_crossfmt_4l.dsn").string();
+    const auto path = (fs::path(KR_SOURCE_DIR) / "tests/fixtures/cross_format/dsn/hr_crossfmt_4l.dsn").string();
     kr::GuiQuickBoardScene scene;
     kr::GuiLayerFilter filter;
     kr::GuiQuickBoardSync sync;
