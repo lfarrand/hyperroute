@@ -1,0 +1,1184 @@
+[
+  {
+    "id": "push",
+    "feature": "Interactive single and paired routing",
+    "article_location": "Opening quote",
+    "status": "partial",
+    "items_checked": [
+      436,
+      474,
+      648,
+      656
+    ],
+    "evidence": [
+      {
+        "file": "src/pns_shove.cpp",
+        "symbols": [
+          "PnsShoveEngine::preview",
+          "flip_posture",
+          "commit",
+          "undo"
+        ]
+      },
+      {
+        "file": "src/interactive_gloss.cpp",
+        "symbols": [
+          "InteractiveGlossEngine::stage",
+          "preview_retrace"
+        ]
+      },
+      {
+        "file": "include/kr/pns_shove.hpp",
+        "symbols": [
+          "PnsPair"
+        ]
+      }
+    ],
+    "finding": "The transactional engines implement shove, blocker and clearance checks, posture changes, paired movement, retrace and undo. Pair shove compares geometric skew in nm.",
+    "gap": "Engine calls occur in the implementation and tests. A full editor gesture with fresh rule markers and frame presentation is unproven.",
+    "proposed_number": 745
+  },
+  {
+    "id": "live",
+    "feature": "Real-time rules on unsaved edits",
+    "article_location": "Opening quote",
+    "status": "partial",
+    "items_checked": [
+      437,
+      470,
+      597,
+      655,
+      703
+    ],
+    "evidence": [
+      {
+        "file": "src/local_clearance.cpp",
+        "symbols": [
+          "LocalClearance",
+          "complete_clearance"
+        ]
+      },
+      {
+        "file": "src/live_process_rules.cpp",
+        "symbols": [
+          "LiveProcessChecker::preview",
+          "settle",
+          "complete_process_rules"
+        ]
+      },
+      {
+        "file": "src/dual_limit_drc.cpp",
+        "symbols": [
+          "reconcile_dual_limit_drc"
+        ]
+      }
+    ],
+    "finding": "Incremental copper clearance and revision-aware mask, legend, paste, courtyard and assembly findings exist. Dual-limit reconciliation compares project and fabrication findings.",
+    "gap": "No combined shove-to-current-frame evidence. Local checks cover defined rule subsets.",
+    "proposed_number": 745
+  },
+  {
+    "id": "scale",
+    "feature": "Compute responsiveness on a ten-layer, 1,125-part processor board",
+    "article_location": "Opening and closing quotes",
+    "status": "missing",
+    "items_checked": [
+      132,
+      232,
+      597,
+      648,
+      655,
+      656
+    ],
+    "evidence": [
+      {
+        "file": "tests/test_pns_shove.cpp",
+        "symbols": [
+          "PnsShoveEngine"
+        ]
+      },
+      {
+        "file": "tests/test_live_process_rules.cpp",
+        "symbols": [
+          "LiveProcessChecker"
+        ]
+      },
+      {
+        "file": "tools/ab_bench.py",
+        "symbols": [
+          "--rounds"
+        ]
+      }
+    ],
+    "finding": "The large-board corpus and A/B tool address routing work. The cited tests exercise component behavior.",
+    "gap": "No matching end-to-end interactive trace, latency distribution or regression threshold was found. There is no speed measurement in the screenshot.",
+    "proposed_number": 745
+  },
+  {
+    "id": "discover",
+    "feature": "A signal crossing a coupling capacitor or termination resistor",
+    "article_location": "Lead 1 and split-path graphic",
+    "status": "implemented",
+    "items_checked": [
+      69,
+      141,
+      189,
+      408
+    ],
+    "evidence": [
+      {
+        "file": "src/xsignal.cpp",
+        "symbols": [
+          "discover_series_passive_links",
+          "discover_xsignals"
+        ]
+      },
+      {
+        "file": "include/kr/xsignal.hpp",
+        "symbols": [
+          "XSignalSpec",
+          "XSignalDiscoverySpec"
+        ]
+      },
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "trace_net_chain"
+        ]
+      },
+      {
+        "file": "src/diff_channel_audit.cpp",
+        "symbols": [
+          "inspect_diff_channel"
+        ]
+      }
+    ],
+    "finding": "Named endpoints, ordered two-pin passive bridges, differential mates, groups, discovery and branch diagnostics already exist. Separate nets retain their identities.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "sum",
+    "feature": "Combined length, flight time and skew across series parts",
+    "article_location": "Lead 1 and split-path graphic",
+    "status": "implemented",
+    "items_checked": [
+      58,
+      69,
+      312,
+      408,
+      571,
+      652
+    ],
+    "evidence": [
+      {
+        "file": "src/xsignal.cpp",
+        "symbols": [
+          "measure_one_xsignal",
+          "audit_xsignals"
+        ]
+      },
+      {
+        "file": "src/protocol_compliance.cpp",
+        "symbols": [
+          "protocol_path"
+        ]
+      },
+      {
+        "file": "include/kr/xsignal.hpp",
+        "symbols": [
+          "XSignalSeriesBreakdown"
+        ]
+      }
+    ],
+    "finding": "Length sums copper, optional barrel length and endpoint die lengths. Delay sums copper, barrel, declared series time and both endpoint times. Group spread and signed pair skew use totals. No physical body length is invented. Missing component time can warn and prevents a qualified protocol path.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "tune",
+    "feature": "Route and tune the whole path instead of two isolated targets",
+    "article_location": "Lead 1 and split-path graphic",
+    "status": "implemented",
+    "items_checked": [
+      57,
+      60,
+      69,
+      408,
+      571,
+      575
+    ],
+    "evidence": [
+      {
+        "file": "src/xsignal.cpp",
+        "symbols": [
+          "route_xsignal_diff_pairs"
+        ]
+      },
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "tune_xsignals",
+          "tune_chain_deficit"
+        ]
+      },
+      {
+        "file": "src/diff_pair_tuner.cpp",
+        "symbols": [
+          "tune_xsignal_diff_pair_skew"
+        ]
+      },
+      {
+        "file": "src/native_plan.cpp",
+        "symbols": [
+          "xsignal_config"
+        ]
+      },
+      {
+        "file": "src/cli.cpp",
+        "symbols": [
+          "match_board_lengths_with_project"
+        ]
+      },
+      {
+        "file": "tests/test_xsignal.cpp",
+        "symbols": [
+          "route_xsignal_diff_pairs"
+        ]
+      }
+    ],
+    "finding": "The library routes multi-hop pairs by hop and can then tune against one end-to-end budget. The CLI passes named paths into matching. Only tests were found calling the multi-hop routing entry point directly. Meanders can be distributed over series sides. Single-ended chain tuning also exists. This establishes path matching without claiming a global optimum for arbitrary branched networks.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "exchange",
+    "feature": "Version 11 net-chain interchange",
+    "article_location": "Lead 1, lower graphic badge",
+    "status": "missing",
+    "items_checked": [
+      65,
+      136,
+      141,
+      162,
+      311,
+      408
+    ],
+    "evidence": [
+      {
+        "file": "src/kicad_pcb.cpp",
+        "symbols": [
+          "board_version",
+          "read_kicad_pcb"
+        ]
+      },
+      {
+        "file": "src/xsignal.cpp",
+        "symbols": [
+          "kXSignalPropPrefix"
+        ]
+      },
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "NetChainSpec"
+        ]
+      }
+    ],
+    "finding": "Internal chains and hyperroute.xsignal properties exist. The version guard rejects 20261031 and unsupported newer boards with downgrade guidance. Items 136 and 311 cover readiness. Item 162 is a blocked production migration.",
+    "gap": "No native chain metadata mapping, semantic reload proof or downgrade loss report. Neither a readiness matrix nor an internal NetChainSpec supplies that mapping.",
+    "proposed_number": 739
+  },
+  {
+    "id": "impedance",
+    "feature": "Post-layout impedance on routed copper",
+    "article_location": "Lead 2 and recap",
+    "status": "implemented",
+    "items_checked": [
+      58,
+      71,
+      403,
+      475
+    ],
+    "evidence": [
+      {
+        "file": "src/board_audit.cpp",
+        "symbols": [
+          "audit_board_signal_integrity",
+          "audit_board",
+          "solve_impedance"
+        ]
+      },
+      {
+        "file": "src/diff_pair_inspector.cpp",
+        "symbols": [
+          "inspect_diff_pair"
+        ]
+      },
+      {
+        "file": "src/pex_extract.cpp",
+        "symbols": [
+          "extract_pex"
+        ]
+      }
+    ],
+    "finding": "The board audit computes SI on saved geometry and the pair inspector reports impedance and reference context. Extraction is also available.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "reflection",
+    "feature": "Post-layout reflections and TDR",
+    "article_location": "Lead 2 and closing failure example",
+    "status": "implemented",
+    "items_checked": [
+      540,
+      542,
+      558,
+      661
+    ],
+    "evidence": [
+      {
+        "file": "src/fdtd_port.cpp",
+        "symbols": [
+          "solve_fdtd_port"
+        ]
+      },
+      {
+        "file": "src/fdtd_multiport_tdr.cpp",
+        "symbols": [
+          "solve_fdtd_multiport",
+          "fdtd_tdr"
+        ]
+      },
+      {
+        "file": "src/via_transition_synth.cpp",
+        "symbols": [
+          "ViaTransitionSynthesizer::evaluate"
+        ]
+      }
+    ],
+    "finding": "Selected field meshes and defined ports support reflection and time-domain evaluation. Transition analysis includes stub reflections. These need configured inputs.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "coupling",
+    "feature": "Crosstalk and aggressor screening",
+    "article_location": "Lead 2 and closing failure example",
+    "status": "implemented",
+    "items_checked": [
+      338,
+      406,
+      651,
+      652
+    ],
+    "evidence": [
+      {
+        "file": "src/parallel_runs.cpp",
+        "symbols": [
+          "audit_parallel_runs"
+        ]
+      },
+      {
+        "file": "src/board_audit.cpp",
+        "symbols": [
+          "audit_board"
+        ]
+      },
+      {
+        "file": "src/emc_audit.cpp",
+        "symbols": [
+          "CrosstalkCoupling"
+        ]
+      },
+      {
+        "file": "src/serdes_com.cpp",
+        "symbols": [
+          "SerdesChannel::add_aggressor"
+        ]
+      },
+      {
+        "file": "src/diff_pair_inspector.cpp",
+        "symbols": [
+          "check_crosstalk_screening"
+        ]
+      }
+    ],
+    "finding": "Board audit calls parallel-run screening including a saturated near-end bound. Dedicated channel analysis accepts near- and far-end aggressor data. The pair inspector explicitly marks its own edge-rate screen deferred.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "drc",
+    "feature": "SI within ordinary live and batch DRC",
+    "article_location": "Lead 2 and recap",
+    "status": "partial",
+    "items_checked": [
+      71,
+      338,
+      542,
+      597,
+      655,
+      703
+    ],
+    "evidence": [
+      {
+        "file": "src/verify.cpp",
+        "symbols": [
+          "verify_routes_raw"
+        ]
+      },
+      {
+        "file": "include/kr/live_process_rules.hpp",
+        "symbols": [
+          "ProcessRule"
+        ]
+      },
+      {
+        "file": "src/board_audit.cpp",
+        "symbols": [
+          "audit_board"
+        ]
+      },
+      {
+        "file": "src/local_clearance.cpp",
+        "symbols": [
+          "complete_clearance"
+        ]
+      },
+      {
+        "file": "src/dual_limit_drc.cpp",
+        "symbols": [
+          "reconcile_dual_limit_drc"
+        ]
+      }
+    ],
+    "finding": "Geometry verification, board audit, live process rules and field analysis are distinct call paths.",
+    "gap": "No ordinary live and batch check combining impedance, reflection and coupling with evidence and affected-path invalidation.",
+    "proposed_number": 743
+  },
+  {
+    "id": "hyp",
+    "feature": "External whole-board HyperLynx file handoff",
+    "article_location": "Lead 2 and recap",
+    "status": "missing",
+    "items_checked": [
+      65,
+      403,
+      536,
+      558
+    ],
+    "evidence": [
+      {
+        "file": "src/board_input.cpp",
+        "symbols": [
+          "detect_board_format"
+        ]
+      },
+      {
+        "file": "src/cross_format.cpp",
+        "symbols": [
+          "load_cross_format_file",
+          "write_native_copper_file"
+        ]
+      },
+      {
+        "file": "src/pex_extract.cpp",
+        "symbols": [
+          "extract_pex"
+        ]
+      },
+      {
+        "file": "include/kr/em3d_contract.hpp",
+        "symbols": [
+          "export_em3d_cutout"
+        ]
+      }
+    ],
+    "finding": "There are board converters, parasitic extraction and field cutouts. The article names HyperLynx. The conventional .hyp suffix is the proposed exchange target.",
+    "gap": "No routed .hyp writer or independent readback found in the sources, tools or plan. The proposal requires a public, testable subset.",
+    "proposed_number": 747
+  },
+  {
+    "id": "flex",
+    "feature": "Rigid and flex zones with different copper counts",
+    "article_location": "Lead 3 and recap",
+    "status": "implemented",
+    "items_checked": [
+      514,
+      612,
+      673
+    ],
+    "evidence": [
+      {
+        "file": "include/kr/rigid_flex_audit.hpp",
+        "symbols": [
+          "StackupZone"
+        ]
+      },
+      {
+        "file": "src/rigid_flex_audit.cpp",
+        "symbols": [
+          "check_stackup",
+          "audit_rigid_flex"
+        ]
+      },
+      {
+        "file": "src/rigid_flex_folds.cpp",
+        "symbols": [
+          "audit_rigid_flex_folds"
+        ]
+      },
+      {
+        "file": "include/kr/rigid_flex_fold.hpp",
+        "symbols": [
+          "RigidFlexFoldEngine"
+        ]
+      }
+    ],
+    "finding": "Sidecar zones list allowed foils and a flex dielectric thickness. The audit checks layer occupancy and transition anchors. Fold sequence, bend editing and mechanical preview exist.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "regions",
+    "feature": "Different full materials and stack definitions",
+    "article_location": "Lead 3",
+    "status": "implemented",
+    "items_checked": [
+      514,
+      650,
+      668,
+      673
+    ],
+    "evidence": [
+      {
+        "file": "include/kr/stackup_dispersion.hpp",
+        "symbols": [
+          "StackupRegion",
+          "StackupModel"
+        ]
+      },
+      {
+        "file": "src/stackup_dispersion.cpp",
+        "symbols": [
+          "StackupModel::validate",
+          "sample_stackup",
+          "to_kicad_pcb"
+        ]
+      }
+    ],
+    "finding": "The materials model stores multiple foil and ply stacks and evaluates a selected region. Native projection selects one stack and carries a manifest. This is separate from geometric zone membership.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "boundary",
+    "feature": "Layer continuity and regional impedance at a rigid-flex boundary",
+    "article_location": "Lead 3, issue #3823",
+    "status": "partial",
+    "items_checked": [
+      514,
+      611,
+      612,
+      650,
+      673
+    ],
+    "evidence": [
+      {
+        "file": "src/rigid_flex_audit.cpp",
+        "symbols": [
+          "check_stackup"
+        ]
+      },
+      {
+        "file": "src/stackup_dispersion.cpp",
+        "symbols": [
+          "ImpedanceSynthesizer::solve"
+        ]
+      },
+      {
+        "file": "src/router_grid.cpp",
+        "symbols": [
+          "build_effective_stackup"
+        ]
+      },
+      {
+        "file": "src/router_search.cpp",
+        "symbols": [
+          "GridRouter::via_policy_static_ok"
+        ]
+      }
+    ],
+    "finding": "Regional solvers and zone checks exist separately. Item 611 covers stitching and RF structures. The cited issue is a feature request, not a file specification.",
+    "gap": "No shared spatial stack binding for search, legal layer transitions and piecewise impedance/time. Preserve the sidecar until a native mapping can be verified.",
+    "proposed_number": 744
+  },
+  {
+    "id": "time",
+    "feature": "Time-domain matching on outer microstrip and inner stripline",
+    "article_location": "Basics and recap",
+    "status": "implemented",
+    "items_checked": [
+      58,
+      60,
+      69,
+      312,
+      366,
+      497,
+      571
+    ],
+    "evidence": [
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "match_board_lengths",
+          "microstrip_ps_per_mm"
+        ]
+      },
+      {
+        "file": "src/diff_pair_tuner.cpp",
+        "symbols": [
+          "tune_diff_pair_skew"
+        ]
+      },
+      {
+        "file": "src/diff_pair_router.cpp",
+        "symbols": [
+          "leg_delay_ps"
+        ]
+      },
+      {
+        "file": "src/xsignal.cpp",
+        "symbols": [
+          "StackupDelayModel::track_ps_per_mm",
+          "via_span_len_um_and_delay_ps"
+        ]
+      }
+    ],
+    "finding": "The matcher supports ps targets and per-layer rates, including calibrated and estimated values. Pair routing measures delay and the tuner selects the earlier leg and evaluates skew in ps. Barrel contributions follow span. Search itself need not minimize ps at every step.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "pads",
+    "feature": "Per-pad package length or explicit delay",
+    "article_location": "Basics and recap",
+    "status": "implemented",
+    "items_checked": [
+      56,
+      65,
+      69,
+      189,
+      312
+    ],
+    "evidence": [
+      {
+        "file": "include/kr/kicad_pcb.hpp",
+        "symbols": [
+          "package_length_um",
+          "package_delay_ps"
+        ]
+      },
+      {
+        "file": "src/kicad_pcb.cpp",
+        "symbols": [
+          "read_kicad_pcb",
+          "write_with_edits"
+        ]
+      },
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "measure_chain"
+        ]
+      },
+      {
+        "file": "src/diff_pair_inspector.cpp",
+        "symbols": [
+          "package_delay_source"
+        ]
+      },
+      {
+        "file": "src/dsn_reader.cpp",
+        "symbols": [
+          "read_dsn_input"
+        ]
+      }
+    ],
+    "finding": "The native parser converts die_length in mm to µm and reads die_delay in ps. Native edits preserve untouched records. Batch matching and pair inspection identify estimated time from length. No equivalent DSN field path was found.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "retune",
+    "feature": "Package delay in the interactive path budget",
+    "article_location": "Basics, package callout",
+    "status": "partial",
+    "items_checked": [
+      69,
+      189,
+      408,
+      474,
+      600,
+      652,
+      669
+    ],
+    "evidence": [
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "preview_length_pattern"
+        ]
+      },
+      {
+        "file": "src/diff_channel_audit.cpp",
+        "symbols": [
+          "resolve_endpoint_package_delay"
+        ]
+      },
+      {
+        "file": "src/xsignal.cpp",
+        "symbols": [
+          "measure_one_xsignal"
+        ]
+      },
+      {
+        "file": "src/protocol_compliance.cpp",
+        "symbols": [
+          "protocol_path"
+        ]
+      },
+      {
+        "file": "src/pair_part_drag.cpp",
+        "symbols": [
+          "fixed_p_ps"
+        ]
+      },
+      {
+        "file": "include/kr/package_codesign.hpp",
+        "symbols": [
+          "PackageCodesignEngine"
+        ]
+      }
+    ],
+    "finding": "The pin-path matcher estimates from a connected layer at 200 µm width and treats only positive pad time as supplied. Channel fallback uses 149.896229 µm/ps, and named paths add die length to mm but use explicit time for ps. Protocol import checks both spec times. Pair drag consumes supplied fixed terms. Pattern re-edit checks target_um and rejects paired records.",
+    "gap": "No consistent, source-labelled endpoint policy and complete path time recheck on interactive re-edit and reload. Package co-design is separate.",
+    "proposed_number": 740
+  },
+  {
+    "id": "drills",
+    "feature": "Top, bottom and two-face drill manufacturing",
+    "article_location": "Basics and recap",
+    "status": "implemented",
+    "items_checked": [
+      66,
+      340,
+      574,
+      609
+    ],
+    "evidence": [
+      {
+        "file": "src/backdrill.cpp",
+        "symbols": [
+          "plan_backdrills",
+          "verify_backdrills"
+        ]
+      },
+      {
+        "file": "tests/test_backdrill.cpp",
+        "symbols": [
+          "plan_backdrills"
+        ]
+      },
+      {
+        "file": "src/via_stubs.cpp",
+        "symbols": [
+          "audit_via_stubs"
+        ]
+      }
+    ],
+    "finding": "The planner visits both faces of a through barrel, computes protected depth intervals and verifies grouped drill hits. One test protects the same foil from cuts on both faces. Existing modified barrels are guarded. Stub audit evaluates the two ends.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "via",
+    "feature": "Both cuts on a single native via and their SI model",
+    "article_location": "Basics, backdrilling callout",
+    "status": "partial",
+    "items_checked": [
+      66,
+      340,
+      574,
+      609,
+      658,
+      661,
+      662
+    ],
+    "evidence": [
+      {
+        "file": "include/kr/kicad_pcb.hpp",
+        "symbols": [
+          "backdrill_start_layer",
+          "backdrill_end_layer",
+          "backdrill_size_um"
+        ]
+      },
+      {
+        "file": "src/kicad_pcb.cpp",
+        "symbols": [
+          "make_kicad_via"
+        ]
+      },
+      {
+        "file": "src/kicad_pcb_stream.cpp",
+        "symbols": [
+          "via_geometry"
+        ]
+      },
+      {
+        "file": "src/fab_padstack.cpp",
+        "symbols": [
+          "FabPadstackEmitter"
+        ]
+      },
+      {
+        "file": "src/via_stubs.cpp",
+        "symbols": [
+          "audit_via_stubs"
+        ]
+      },
+      {
+        "file": "src/via_transition_synth.cpp",
+        "symbols": [
+          "ViaTransitionSynthesizer::fixture",
+          "quarter_wave_ghz"
+        ]
+      },
+      {
+        "file": "src/em3d_contract.cpp",
+        "symbols": [
+          "backdrill"
+        ]
+      }
+    ],
+    "finding": "One cut is parsed and serialized per via. Stub audit distinguishes the cut face. Transition synthesis sweeps one bottom depth and supplies that separately from intact fixture geometry. The v1 cutout rejects a backdrilled via.",
+    "gap": "Independent two-face native semantics and residual checks must survive edit and reload. Existing item 661 owns full-wave characterization. No separate solver proposal.",
+    "proposed_number": 742
+  },
+  {
+    "id": "profiles",
+    "feature": "Calculate width, differential gap and delay from a board stack",
+    "article_location": "Basics and recap",
+    "status": "implemented",
+    "items_checked": [
+      65,
+      71,
+      475,
+      650
+    ],
+    "evidence": [
+      {
+        "file": "src/board_audit.cpp",
+        "symbols": [
+          "solve_width_for_z0",
+          "solve_width_for_zdiff"
+        ]
+      },
+      {
+        "file": "src/stackup_dispersion.cpp",
+        "symbols": [
+          "StackupModel::from_kicad_pcb",
+          "ImpedanceSynthesizer::synthesize"
+        ]
+      },
+      {
+        "file": "include/kr/stackup_dispersion.hpp",
+        "symbols": [
+          "SynthesisAxis",
+          "StackupEstimate"
+        ]
+      },
+      {
+        "file": "tests/test_stackup_dispersion.cpp",
+        "symbols": [
+          "sample_stackup"
+        ]
+      }
+    ],
+    "finding": "The inverse solver can vary width or gap under specified geometry. The estimate includes ps/mm. Tests feed a frequency-sampled selected stack to StackupDelayModel and check changed velocity.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "apply",
+    "feature": "Automatically apply a class tuning profile to routing and timing",
+    "article_location": "Basics and recap",
+    "status": "partial",
+    "items_checked": [
+      56,
+      69,
+      475,
+      650,
+      654,
+      660
+    ],
+    "evidence": [
+      {
+        "file": "src/length_match.cpp",
+        "symbols": [
+          "discover_kicad_tuning_profile_groups"
+        ]
+      },
+      {
+        "file": "src/kicad_pcb.cpp",
+        "symbols": [
+          "parse_kicad_project_rules",
+          "resolve_diff_pair_rules"
+        ]
+      },
+      {
+        "file": "src/constraint_workbook.cpp",
+        "symbols": [
+          "ConstraintWorkbook::preview"
+        ]
+      },
+      {
+        "file": "src/fiber_weave.cpp",
+        "symbols": [
+          "FiberWeaveAnalyzer::analyze",
+          "WeaveMitigator::preview"
+        ]
+      },
+      {
+        "file": "src/board_input.cpp",
+        "symbols": [
+          "read_kicad_input"
+        ]
+      }
+    ],
+    "finding": "Profile discovery reads length targets and tolerances. The workbook and pair rule resolver handle widths, gaps and skew. Dispersion sampling and weave analysis exist as separate operations. Board input records material availability.",
+    "gap": "No single accepted class profile was traced through geometry synthesis, rule precedence, emitted copper and ps tuning with change invalidation. Item 650 already owns the material solver and delay handoff. Item 660 owns weave mitigation.",
+    "proposed_number": 741
+  },
+  {
+    "id": "text",
+    "feature": "Plain-text copper coordinates, width, layer, net and identity",
+    "article_location": "Format graphic",
+    "status": "implemented",
+    "items_checked": [
+      56,
+      65,
+      415,
+      465
+    ],
+    "evidence": [
+      {
+        "file": "src/kicad_pcb.cpp",
+        "symbols": [
+          "read_kicad_pcb",
+          "KiCadPcb::write_with_edits"
+        ]
+      },
+      {
+        "file": "include/kr/kicad_pcb.hpp",
+        "symbols": [
+          "KiCadEditSet"
+        ]
+      },
+      {
+        "file": "src/board_input.cpp",
+        "symbols": [
+          "read_kicad_input"
+        ]
+      }
+    ],
+    "finding": "The S-expression reader and edit writer operate on readable board records. Unchanged bytes can be retained. Structured edits avoid trusting arbitrary generated copper.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "binary",
+    "feature": "Binary default file and native alternatives",
+    "article_location": "Format graphic",
+    "status": "implemented",
+    "items_checked": [
+      165,
+      313,
+      536
+    ],
+    "evidence": [
+      {
+        "file": "src/altium_reader.cpp",
+        "symbols": [
+          "read_altium_cfb",
+          "read_altium_input"
+        ]
+      },
+      {
+        "file": "src/cross_format.cpp",
+        "symbols": [
+          "write_native_copper_file"
+        ]
+      },
+      {
+        "file": "src/hr_format.cpp",
+        "symbols": [
+          "read_hr_bytes",
+          "write_hr_file"
+        ]
+      },
+      {
+        "file": "src/board_input.cpp",
+        "symbols": [
+          "read_hr_input"
+        ]
+      }
+    ],
+    "finding": "The binary .PcbDoc reader and scoped native copper writer exist. HyperRoute .hr is also binary, with text interchange through the native board model and CLI export. It does not need another text format.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "agent",
+    "feature": "Local model context, reasoning and bounded edits",
+    "article_location": "Opening and closing quotes",
+    "status": "implemented",
+    "items_checked": [
+      620,
+      621,
+      622,
+      623,
+      624,
+      625,
+      626,
+      627,
+      628,
+      629,
+      630,
+      631,
+      632,
+      633,
+      634,
+      642,
+      645,
+      646,
+      647,
+      733,
+      734,
+      735,
+      736,
+      737,
+      738
+    ],
+    "evidence": [
+      {
+        "file": "include/kr/local_ai_model_manager.hpp",
+        "symbols": [
+          "Manager"
+        ]
+      },
+      {
+        "file": "src/ai_copilot_controller.cpp",
+        "symbols": [
+          "pack_context",
+          "Controller::push_stream_chunk",
+          "verify_patch",
+          "apply_patch"
+        ]
+      },
+      {
+        "file": "src/ai_tool_reasoning_loop.cpp",
+        "symbols": [
+          "dispatch"
+        ]
+      },
+      {
+        "file": "include/kr/ai_project_memory.hpp",
+        "symbols": [
+          "ProjectMemoryStore"
+        ]
+      },
+      {
+        "file": "src/ai_route_proposals.cpp",
+        "symbols": [
+          "run_route_proposals"
+        ]
+      },
+      {
+        "file": "src/ai_provenance_ledger.cpp",
+        "symbols": [
+          "classify_claim",
+          "verify_ledger_chain"
+        ]
+      }
+    ],
+    "finding": "Local model management, scoped context, streamed responses, tool observations, project memory, typed patch review, independent routing trials and a claim ledger exist. The training and prompt plans cover model qualification and board generation. This does not establish arbitrary autonomous design competence.",
+    "gap": "",
+    "proposed_number": null
+  },
+  {
+    "id": "approval",
+    "feature": "Prevent clearance-clean electrical failures before accepting AI edits",
+    "article_location": "Closing quote and conclusion",
+    "status": "partial",
+    "items_checked": [
+      408,
+      542,
+      651,
+      652,
+      699,
+      724,
+      729,
+      730,
+      734,
+      736,
+      738
+    ],
+    "evidence": [
+      {
+        "file": "src/ai_remediation_loop.cpp",
+        "symbols": [
+          "AiRemediationLoop::run",
+          "verify_all"
+        ]
+      },
+      {
+        "file": "src/ai_autofix_studio_bridge.cpp",
+        "symbols": [
+          "AutoFix::verify",
+          "approve_and_commit"
+        ]
+      },
+      {
+        "file": "include/kr/ai_autofix_studio_bridge.hpp",
+        "symbols": [
+          "VerifyBoardCallback"
+        ]
+      },
+      {
+        "file": "src/verification_scorecard.cpp",
+        "symbols": [
+          "VerificationScorecardAggregator::aggregate"
+        ]
+      },
+      {
+        "file": "include/kr/physics_revision_diff.hpp",
+        "symbols": [
+          "PhysicsRevisionDiffEngine"
+        ]
+      },
+      {
+        "file": "src/reliability_preflight_audit.cpp",
+        "symbols": [
+          "audit_network"
+        ]
+      }
+    ],
+    "finding": "The remediation loop calls all six checks on each board, including SI. AutoFix runs the requested active disciplines through host callbacks, checks regressions and requires approval of the current digest. Scorecards, comparisons, reliability checks and provenance help review.",
+    "gap": "Items 699 and 736 own general gating. No evidence of production callbacks exercising reflection, coupling, skew, DRC and connectivity together on a 1,125-part candidate, or of mandatory coverage when SI is omitted. A green scorecard alone cannot supply that proof.",
+    "proposed_number": 746
+  }
+]
