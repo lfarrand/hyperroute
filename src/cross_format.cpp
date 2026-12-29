@@ -995,9 +995,11 @@ static LoadedCrossFormatBoard load_cross_format(const fs::path& path, const Cros
     facts.format = kind;
     facts.source_path = path.string();
 
-    if (kind == BoardFormatKind::KiCadPcb) {
-        facts.format_key = "kicad";
-        BoardInput bi = read_kicad_input(primary_bytes, path.filename().string());
+    if (kind == BoardFormatKind::KiCadPcb || kind == BoardFormatKind::HyperRouteHr) {
+        facts.format_key = board_format_name(kind);
+        BoardInput bi = kind == BoardFormatKind::HyperRouteHr
+            ? read_hr_input(primary_bytes, path.filename().string())
+            : read_kicad_input(primary_bytes, path.filename().string());
         const auto& pcb = std::get<KiCadPcb>(bi.records);
         facts.revision = pcb.format_version > 0 ? ("kicad_" + std::to_string(pcb.format_version)) : "kicad_pcb";
         facts.file_hashes[path.filename().string()] = input_sha256(primary_bytes);

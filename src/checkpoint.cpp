@@ -50,7 +50,9 @@ bool sync_file_handle(std::FILE* f) {
     if (std::fflush(f) != 0) return false;
 #ifdef _WIN32
     const int fd = _fileno(f);
-    return fd >= 0 && _commit(fd) == 0;
+    if (fd < 0) return false;
+    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    return handle != INVALID_HANDLE_VALUE && FlushFileBuffers(handle);
 #else
     const int fd = ::fileno(f);
     return fd >= 0 && ::fsync(fd) == 0;
@@ -202,7 +204,15 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
 #endif
     for (int attempt = 0; attempt < kRenameAttempts; ++attempt) {
         ec.clear();
-        fs::rename(tmp, target, ec);
+#ifdef _WIN32
+        if (durable_sync) {
+            if (!MoveFileExW(tmp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+                ec = {static_cast<int>(GetLastError()), std::system_category()};
+        } else
+#endif
+        {
+            fs::rename(tmp, target, ec);
+        }
         if (!ec) break;
         if (attempt + 1 < kRenameAttempts && ec == std::errc::permission_denied) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10 * (attempt + 1)));

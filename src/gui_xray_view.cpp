@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "native_records.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -174,14 +175,13 @@ bool XrayBoard::load_text(std::string_view text, std::string& error) {
 }
 
 bool XrayBoard::load_file(const std::string& path, std::string& error) {
-    std::ifstream in(path, std::ios::binary);
-    std::ostringstream data;
-    if (!in || !(data << in.rdbuf())) {
+    try {
+        return load_text(detail::read_native_bytes(path), error);
+    } catch (const std::exception& e) {
         *this = {};
-        error = "Cannot read X-Ray board '" + path + "'.";
+        error = "Cannot read X-Ray board '" + path + "': " + e.what();
         return false;
     }
-    return load_text(data.view(), error);
 }
 
 std::string xray_sibling(std::string net) {

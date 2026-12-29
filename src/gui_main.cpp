@@ -107,7 +107,7 @@ void print_gui_usage() {
         << "  --screenshot-xray PATH      Render the X-Ray view of --demo-board to PNG\n"
         << "  --xray-net NAME             Highlight this net in --screenshot-xray\n"
         << "  --screenshot-layers PATH    Render Multi-Layer Copper Preview Grid to PNG (loads --demo-board if set)\n"
-        << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for screenshot capture\n"
+        << "  --demo-board PATH           Board file (.hr, .kicad_pcb or .dsn) for screenshot capture\n"
         << "  --exit-after-frames N       Exit after rendering N frames\n"
         << "  --version                   Print version and exit\n"
         << "  -h, --help                  Print this help text\n";
@@ -362,7 +362,7 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         if (!args.demo_board.empty()) {
             const std::string ext = fs::path(args.demo_board).extension().string();
             const fs::path out_dir = fs::path(task.output_path).parent_path();
-            if (ext == ".kicad_pcb") {
+            if (ext == ".kicad_pcb" || ext == ".hr") {
                 st.set_string("pcb_in", args.demo_board);
                 st.set_bool("audit_board", true);
                 st.set_string("audit_json", (out_dir / "gui_demo_audit.json").string());

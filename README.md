@@ -1,7 +1,7 @@
 # HyperRoute
 
 HyperRoute routes printed circuit boards in KiCad. Run it in the PCB editor, exchange
-Specctra design and session files, or work directly with a native `.kicad_pcb` for
+Specctra design and session files, or work directly with a native `.hr` or `.kicad_pcb` for
 placement, tuning and inspection. Version 0.1 uses the CPU for production routing.
 The GPU kernels are experimental.
 
@@ -133,6 +133,21 @@ for the reviewer. The user guide explains each field.
 If the run includes a schematic, the record also gives the result of the KiCad parity check.
 Use `--review-anchors` to list targets for review notes. Use `--review-notes` with
 `--baseline-review` to see which decisions need a new review.
+
+### Save a HyperRoute board
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --save-hr board.hr
+hyperroute --inspect-hr board.hr
+hyperroute --pcb-in board.hr --pcb-out routed.hr
+hyperroute --pcb-in routed.hr --export-kicad routed.kicad_pcb
+```
+
+The conversion commands leave copper alone. Use `--pcb-out` to route. The desktop editor
+opens both formats and chooses the format from the destination suffix on **Save As**.
+The binary board retains comments, original number spellings and unedited records.
+Project and custom rule files stay separate. Keep the same directory and stem to reuse
+them. The wire layout and reader limits are in `docs/HR_FORMAT.md` in the repository.
 
 ### Check a project before a KiCad save
 
@@ -971,8 +986,11 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--auto-stitch` | off | Compute an automatic ground stitching pitch (`2`–`5 mm` from board size) while avoiding foreign copper pours. |
 | `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
-| `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
-| `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and retained copper verbatim. Direct incremental output applies the removals reported by the router even on a partial route. |
+| `--save-hr FILE` | | Convert the board given by `--pcb-in` to a distinct `.hr` file without routing. |
+| `--export-kicad FILE` | | Export the `.hr` board given by `--pcb-in` to a distinct `.kicad_pcb` file without routing. |
+| `--inspect-hr FILE` | | Verify the entire binary board and print its size and entity counts as JSON. Use alone. |
+| `--pcb-in FILE` | | Optional native `.hr` or `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
+| `--pcb-out FILE` | | Write a lossless native `.hr` or `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and retained copper verbatim. Direct incremental output applies the removals reported by the router even on a partial route. |
 | `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
 | `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |

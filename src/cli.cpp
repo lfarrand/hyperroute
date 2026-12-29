@@ -67,6 +67,7 @@
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/hr_format.hpp"
 #include "kr/schematic_writer.hpp"
 #include "kr/schematic_lint.hpp"
 #include "kr/text_collision_audit.hpp"
@@ -289,9 +290,12 @@ Options:
                          result, and report nets left narrow (default off)
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
-  --pcb-in FILE          optional native .kicad_pcb input for stackup copper-thickness reporting
+  --save-hr FILE         convert --pcb-in to FILE.hr without routing
+  --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
+  --inspect-hr FILE      verify an entire .hr file and print JSON counts
+  --pcb-in FILE          optional native .hr or .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
-  --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
+  --pcb-out FILE         write a lossless native .hr or .kicad_pcb (requires --pcb-in) containing all
                          generated power-plane zones plus routed tracks and vias
   --verify-against-input FILE  Compare a native board against reference input FILE. Use with
                          --pcb-in (read-only) or before --pcb-out write-back.
@@ -902,6 +906,11 @@ std::string lower_extension(const fs::path& p) {
     return ext;
 }
 
+bool native_extension(const fs::path& path) {
+    const auto ext = lower_extension(path);
+    return ext == ".hr" || ext == ".kicad_pcb";
+}
+
 std::string to_lower_ascii(std::string s) {
     for (auto& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     return s;
@@ -1109,6 +1118,15 @@ bool write_atomic_bytes(const fs::path& dst,
                         const std::vector<fs::path>& protected_paths,
                         const char* label,
                         std::ostream& err) {
+    if (lower_extension(dst) == ".hr") {
+        try {
+            write_hr_file(dst, read_kicad_pcb(content, UnknownBoardToken::Preserve));
+            return true;
+        } catch (const std::exception& e) {
+            err << "error: cannot save '" << dst.string() << "': " << e.what() << "\n";
+            return false;
+        }
+    }
     if (lower_extension(dst) == ".kicad_pcb" && detail::kicad_editor_lock_exists(dst)) {
         err << "preflight.editor-lock: " << detail::kicad_editor_lock_path(dst).string()
             << ": Close KiCad before writing this board.\n";
@@ -1624,7 +1642,7 @@ void report_unknown_option(const std::vector<std::string>& args, std::size_t ind
         if (&arg == &path || arg.empty()) continue;
         protected_paths.emplace_back(arg);
         if (arg.starts_with('@')) protected_paths.emplace_back(arg.substr(1));
-        if (lower_extension(arg) == ".kicad_pcb") {
+        if (native_extension(arg)) {
             protected_paths.push_back(fs::path(arg).replace_extension(".kicad_pro"));
             protected_paths.push_back(fs::path(arg).replace_extension(".kicad_dru"));
         }
@@ -1724,8 +1742,8 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
     const bool allows_output = !action.pair.empty() || !action.groups.empty() || action.swap_channels ||
                                !action.swap_pairs.empty() || !action.swap_bus_pins.empty() ||
                                !action.swap_change_record.empty() || action.applies_swap_record();
-    if (lower_extension(input) != ".kicad_pcb" ||
-        (!output.empty() && (lower_extension(output) != ".kicad_pcb" || !allows_output))) {
+    if (!native_extension(input) ||
+        (!output.empty() && (!native_extension(output) || !allows_output))) {
         err << "error: Use --input FILE.kicad_pcb. Only a pair, pin or channel change permits --output FILE.kicad_pcb.\n";
         return kExitUsage;
     }
@@ -1880,8 +1898,8 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
                 throw std::invalid_argument("cannot apply a refused swap change record");
             }
             const auto& dir = is_revert ? rec.inverse : rec.forward;
-            const std::string sha_before = input_sha256(bytes);
-            board_text = apply_swap_direction_to_pcb_text(bytes, dir, true);
+            const std::string sha_before = input_sha256(pcb.raw_text);
+            board_text = apply_swap_direction_to_pcb_text(pcb.raw_text, dir, true);
             const std::string sha_after = input_sha256(board_text);
             const std::string& expected_sha = is_revert ? rec.board_sha256_before : rec.board_sha256_after;
             const bool matches_expected = !expected_sha.empty() && sha_after == expected_sha;
@@ -1985,7 +2003,7 @@ int run_what_if(WhatIf& request, const std::string& input, const std::string& pc
         err << "error: Use --pcb-in only with --without-dnp for a what-if report.\n";
         return kExitUsage;
     }
-    if (request.dnp && lower_extension(pcb_in) != ".kicad_pcb") {
+    if (request.dnp && !native_extension(pcb_in)) {
         err << "error: --without-dnp needs --pcb-in FILE.kicad_pcb.\n";
         return kExitUsage;
     }
@@ -3267,7 +3285,7 @@ int run_em_cutout(const std::vector<std::string>& args, std::ostream& out, std::
     const auto& spec = files["--em-cutout"];
     const auto& report = files["--report"];
     const auto& html = files["--report-html"];
-    if (lower_extension(pcb) != ".kicad_pcb" || spec.empty()) {
+    if (!native_extension(pcb) || spec.empty()) {
         err << "error: use --pcb-in BOARD.kicad_pcb --em-cutout REQUEST.json\n";
         return kExitUsage;
     }
@@ -3316,7 +3334,7 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
             return kExitUsage;
         }
     }
-    if (lower_extension(pcb) != ".kicad_pcb") {
+    if (!native_extension(pcb)) {
         err << "error: " << mode << " needs --pcb-in FILE.kicad_pcb\n";
         return kExitUsage;
     }
@@ -3862,6 +3880,47 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--inspect-hr" || a == "--save-hr" || a == "--export-kicad") {
+            try {
+                if (a == "--inspect-hr") {
+                    if (args.size() != 2 || args.front() != a) {
+                        err << "error: use --inspect-hr FILE alone\n";
+                        return kExitUsage;
+                    }
+                    const auto bytes = read_file(args.back());
+                    const auto info = inspect_hr_bytes(bytes);
+                    read_hr_bytes(bytes, {}, UnknownBoardToken::Preserve);
+                    out << "{\"format\":\"hr\",\"verified\":true,\"bytes\":" << info.file_bytes
+                        << ",\"board_bytes\":" << info.board_bytes << ",\"layers\":" << info.layers
+                        << ",\"nets\":" << info.nets << ",\"footprints\":" << info.footprints
+                        << ",\"segments\":" << info.segments << ",\"arcs\":" << info.arcs
+                        << ",\"vias\":" << info.vias << ",\"zones\":" << info.zones << "}\n";
+                    return kExitOk;
+                }
+                const auto src = args.front() == a ? 2u : 0u;
+                const auto dst = 2u - src;
+                const bool save = a == "--save-hr";
+                if (args.size() != 4 || args[src] != "--pcb-in" || args[dst] != a ||
+                    !native_extension(args[src + 1]) || (!save && lower_extension(args[src + 1]) != ".hr") ||
+                    lower_extension(args[dst + 1]) != (save ? ".hr" : ".kicad_pcb") ||
+                    same_file(args[src + 1], args[dst + 1])) {
+                    err << "error: use --pcb-in BOARD with " << a << " and a distinct "
+                        << (save ? ".hr" : ".kicad_pcb") << " destination\n";
+                    return kExitUsage;
+                }
+                const auto& path = args[src + 1];
+                const auto pcb = lower_extension(path) == ".hr"
+                    ? read_hr_file(path, {}, UnknownBoardToken::Preserve)
+                    : read_kicad_pcb(read_file(path), UnknownBoardToken::Preserve);
+                if (save) write_hr_file(args[dst + 1], pcb);
+                else if (!write_atomic_bytes(args[dst + 1], pcb.raw_text, {path}, "board", err)) return kExitError;
+                if (job) job->artifacts["pcb_out"] = args[dst + 1];
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: " << a << ": " << e.what() << "\n";
+                return kExitError;
+            }
+        }
         if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
         if (a == "--fab-price-class") {
             const std::size_t profile = args.front() == a ? 1 : 3;
@@ -6497,7 +6556,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     if (seed_plan || !approval_file.empty()) {
         if (seed_plan && pcb_in.empty()) pcb_in.swap(input);
         if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
-            lower_extension(pcb_in) != ".kicad_pcb" || (!input.empty() && lower_extension(input) != ".dsn") ||
+            !native_extension(pcb_in) || (!input.empty() && lower_extension(input) != ".dsn") ||
             (seed_plan && (seed_conflict || !approval_file.empty())) ||
             (!seed_plan && (approval_conflict || input.empty() || output.empty()))) {
             err << "error: Use --seed-routing-plan with a PCB and optional DSN and JSON output.\n"
@@ -6690,7 +6749,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     if (!live_board.empty()) {
         const fs::path path(std::u8string(live_board.begin(), live_board.end()));
-        if (viewer_args != args.size() || (lower_extension(path) != ".kicad_pcb" && lower_extension(path) != ".glb")) {
+        if (viewer_args != args.size() || (!native_extension(path) && lower_extension(path) != ".glb")) {
             err << "error: Use --live-board FILE.kicad_pcb or FILE.glb with an optional --live-port N only.\n";
             return kExitUsage;
         }
@@ -6793,7 +6852,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: " << reuse_missing_path << " needs a file path\n";
         return kExitUsage;
     }
-    if (reuse && lower_extension(reuse_file) != ".kicad_pcb") {
+    if (reuse && !native_extension(reuse_file)) {
         err << "error: --reuse-layout needs a .kicad_pcb file\n";
         return kExitUsage;
     }
@@ -6887,7 +6946,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             err << "error: --extract-pex is read-only and cannot be combined with --output or --pcb-out\n";
             return kExitUsage;
         }
-        if (lower_extension(pex_board_path) != ".kicad_pcb") {
+        if (!native_extension(pex_board_path)) {
             err << "error: --extract-pex requires a .kicad_pcb input file\n";
             return kExitUsage;
         }
@@ -7074,7 +7133,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                               floorplan_out})
             if (!p.empty()) paths.emplace_back(p);
         for (const auto& p : {input, pcb_in, match_lengths_file}) {
-            if (p.empty() || lower_extension(p) != ".kicad_pcb") continue;
+            if (p.empty() || !native_extension(p)) continue;
             paths.push_back(fs::path(p).replace_extension(".kicad_pro"));
             paths.push_back(fs::path(p).replace_extension(".kicad_dru"));
         }
@@ -7576,7 +7635,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         fs::path in_path(input);
         std::string in_ext = in_path.extension().string();
         for (auto& ch : in_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (in_ext != ".kicad_pcb") {
+        if (in_ext != ".kicad_pcb" && in_ext != ".hr") {
             err << "error: --inspect-diff-pair requires a .kicad_pcb input file\n";
             return kExitUsage;
         }
@@ -7636,7 +7695,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return kExitUsage;
         }
         const fs::path in_path(input);
-        if (lower_extension(in_path) != ".kicad_pcb") {
+        if (!native_extension(in_path)) {
             err << "error: --inspect-channel requires a .kicad_pcb input file\n";
             return kExitUsage;
         }
@@ -7809,7 +7868,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         cf_opts.expected_truth_path = truth_manifest;
         CrossFormatRunReport cf_rep;
         try {
-            if (lower_extension(fs::path(input)) == ".kicad_pcb" && !load_companion_dru_text(input).empty()) {
+            if (native_extension(fs::path(input)) && !load_companion_dru_text(input).empty()) {
                 RuleJob rule_job;
                 rule_job.stages = {RuleStage::Routing};
                 check_custom_rules(input, read_kicad_pcb_file(input), rule_job);
@@ -7974,7 +8033,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         fs::path in_path(match_lengths_file);
         std::string in_ext = in_path.extension().string();
         for (auto& ch : in_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (in_ext != ".kicad_pcb") {
+        if (in_ext != ".kicad_pcb" && in_ext != ".hr") {
             err << "error: --match-lengths requires a .kicad_pcb input file\n";
             return kExitUsage;
         }
@@ -7983,7 +8042,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             fs::path out_path(output);
             std::string out_ext = out_path.extension().string();
             for (auto& ch : out_ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            if (out_ext != ".kicad_pcb") {
+            if (out_ext != ".kicad_pcb" && out_ext != ".hr") {
                 err << "error: with --match-lengths, --output must end in .kicad_pcb\n";
                 return kExitUsage;
             }
@@ -8070,7 +8129,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         };
 
         if (!output.empty() && lm_res.ok) {
-            if (!write_atomic(fs::path(output), lm_res.tuned_pcb_text, "output"))
+            if (!write_atomic_bytes(output, lm_res.tuned_pcb_text, {in_path}, "output", err))
                 return fail("output.write", output, "Cannot write the board.");
             if (!report.empty()) status.completed.push_back(output);
         }
@@ -8103,7 +8162,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --no-verify-against-input cannot be combined with --verify-against-input or --eco-in\n";
         return kExitUsage;
     }
-    if (!verify_against_input.empty() && lower_extension(fs::path(verify_against_input)) != ".kicad_pcb") {
+    if (!verify_against_input.empty() && !native_extension(fs::path(verify_against_input))) {
         err << "error: --verify-against-input requires a .kicad_pcb file\n";
         return kExitUsage;
     }
@@ -8135,6 +8194,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         std::string ref_bytes;
         try {
             ref_bytes = read_file(ref_path);
+            if (ref_bytes.starts_with(hr_magic)) ref_bytes = read_hr_bytes(ref_bytes).raw_text;
         } catch (const std::exception& e) {
             err << "error: reference board '" << ref_path << "': " << e.what() << "\n";
             out_rc = fail("input.read", ref_path, e.what());
@@ -8161,7 +8221,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     };
 
     if (!check_floorplan_file.empty()) {
-        if (lower_extension(fs::path(pcb_in)) != ".kicad_pcb") {
+        if (!native_extension(fs::path(pcb_in))) {
             err << "error: --check-floorplan requires --pcb-in <board.kicad_pcb>\n";
             return kExitUsage;
         }
@@ -8219,7 +8279,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     const bool pre_place_active = reuse || place_mode != PlacementMode::Off || !floorplan_file.empty();
     if (!verify_against_input.empty() && input.empty() && output.empty() && pcb_out.empty() &&
         !pre_audit_or_mutate && !pre_place_active && save_plan_file.empty()) {
-        if (pcb_in.empty() || lower_extension(fs::path(pcb_in)) != ".kicad_pcb") {
+        if (pcb_in.empty() || !native_extension(fs::path(pcb_in))) {
             err << "error: standalone --verify-against-input requires --pcb-in <board.kicad_pcb>\n";
             return kExitUsage;
         }
@@ -8251,12 +8311,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         std::string ref_bytes, cand_bytes;
         try {
             ref_bytes = read_file(verify_against_input);
+            if (ref_bytes.starts_with(hr_magic)) ref_bytes = read_hr_bytes(ref_bytes).raw_text;
         } catch (const std::exception& e) {
             err << "error: --verify-against-input '" << verify_against_input << "': " << e.what() << "\n";
             return fail("input.read", verify_against_input, e.what());
         }
         try {
             cand_bytes = read_primary(pcb_in);
+            if (cand_bytes.starts_with(hr_magic)) cand_bytes = read_hr_bytes(cand_bytes).raw_text;
         } catch (const std::exception& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return fail("input.read", pcb_in, e.what());
@@ -8341,11 +8403,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return kExitUsage;
         }
         const fs::path pcb_in_path(pcb_in);
-        if (lower_extension(pcb_in_path) != ".kicad_pcb") {
+        if (!native_extension(pcb_in_path)) {
             err << "error: --pcb-in must end in .kicad_pcb for " << (reuse ? "--reuse-layout" : "--place") << "\n";
             return kExitUsage;
         }
-        if (!pcb_out.empty() && lower_extension(fs::path(pcb_out)) != ".kicad_pcb") {
+        if (!pcb_out.empty() && !native_extension(fs::path(pcb_out))) {
             err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
             return kExitUsage;
         }
@@ -9036,7 +9098,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             err << "error: --finding-page requires a standalone audit with --pcb-in, not a route\n";
             return kExitUsage;
         }
-        if (lower_extension(pcb_in_path) != ".kicad_pcb") {
+        if (!native_extension(pcb_in_path)) {
             err << "error: --pcb-in must end in .kicad_pcb for audit/teardrop operations\n";
             return kExitUsage;
         }
@@ -9047,7 +9109,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
         if (!pcb_out.empty()) {
             const fs::path pcb_out_path(pcb_out);
-            if (lower_extension(pcb_out_path) != ".kicad_pcb") {
+            if (!native_extension(pcb_out_path)) {
                 err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
                 return kExitUsage;
             }
@@ -9454,7 +9516,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     if (!pcb_out.empty()) {
         std::string pext = fs::path(pcb_out).extension().string();
         for (auto& ch : pext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (pext != ".kicad_pcb") {
+        if (pext != ".kicad_pcb" && pext != ".hr") {
             err << "error: --pcb-out must end in .kicad_pcb (refusing to write '" << pcb_out << "')\n";
             return kExitUsage;
         }
@@ -9553,7 +9615,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (!conflict_replay_file.empty()) {
             const auto& path = conflict_path.emplace(std::u8string(conflict_replay_file.begin(), conflict_replay_file.end()));
             const auto suffix = lower_extension(path);
-            if (suffix == ".ses" || suffix == ".dsn" || suffix == ".kicad_pcb" || conflict_replay_file == "-") {
+            if (suffix == ".ses" || suffix == ".dsn" || suffix == ".kicad_pcb" || suffix == ".hr" || conflict_replay_file == "-") {
                 err << "error: --conflict-replay needs a separate diagnostic file.\n";
                 return kExitUsage;
             }
@@ -10510,7 +10572,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<ViaProtectionFinding> via_protection_findings;
     if (pcb_in_doc && pcb_out.empty()) via_protection_findings = uncarried_via_protection(*pcb_in_doc, "the session file");
     std::optional<UnifiedAuditResult> post_route_audit;
-    std::string pcb_bytes;
+    std::string pcb_bytes, hr_bytes;
     if ((!pcb_out.empty() || audit_or_mutate) && pcb_in_doc) {
         try {
             if (surface) pcb_bytes = std::move(checked_pcb);
@@ -10778,7 +10840,17 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
             via_protection_findings = lost_via_protection(*pcb_in_doc, pcb_bytes);
             if (require_complete) {
-                route_files.back().candidate = &pcb_bytes;
+                if (lower_extension(pcb_out) == ".hr") {
+                    try {
+                        hr_bytes = write_hr_bytes(read_kicad_pcb(pcb_bytes));
+                    } catch (const std::exception& e) {
+                        err << "error: " << e.what() << "\n";
+                        return fail("output.write", pcb_out, e.what());
+                    }
+                    route_files.back().candidate = &hr_bytes;
+                } else {
+                    route_files.back().candidate = &pcb_bytes;
+                }
             } else if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }

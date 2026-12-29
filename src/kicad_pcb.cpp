@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/kicad_pcb.hpp"
+#include "kr/hr_format.hpp"
+#include "native_records.hpp"
 
 #include <algorithm>
 #include <array>
@@ -212,6 +214,15 @@ class KiCadSExprReader {
 public:
     explicit KiCadSExprReader(std::string_view text)
         : text_(text), record_limit_(kicad_record_limit(text.size())), nodes_left_(record_limit_) {}
+
+    KiCadSExpr single_atom(int& line) {
+        if (text_.empty() || text_.front() == '#') throw HrError("hr.atom: expected token");
+        line_ = line;
+        auto atom = read_atom();
+        if (pos_ != text_.size()) throw HrError("hr.atom: invalid token boundary");
+        line = line_;
+        return atom;
+    }
 
     void reject_nul() const {
         if (const std::size_t nul = text_.find('\0'); nul != std::string_view::npos) {
@@ -2135,10 +2146,19 @@ void check_board_records(const KiCadSExpr& root, UnknownBoardToken policy) {
 
 }  // namespace
 
+KiCadSExpr detail::native_atom(std::string_view spelling, int& line) {
+    return KiCadSExprReader(spelling).single_atom(line);
+}
+
 KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
+    if (text.starts_with(hr_magic)) return read_hr_bytes(text, {}, policy);
     KiCadPcb pcb;
     pcb.raw_text.assign(text.data(), text.size());
     pcb.root = parse_kicad_sexpr(pcb.raw_text);
+    return detail::board_from_records(std::move(pcb), policy);
+}
+
+KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
     if (pcb.root.head() != "kicad_pcb") {
         throw ParseError("expected top-level (kicad_pcb ...), got '(" + pcb.root.head() + "...)'",
                          pcb.root.line);

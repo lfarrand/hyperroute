@@ -45,12 +45,14 @@ enum class BoardFormatKind {
     EagleXml,
     EasyEdaStandard,
     EasyEdaPro,
+    HyperRouteHr,
 };
 
 const char* board_format_name(BoardFormatKind kind);
 BoardFormatKind detect_board_format(const std::filesystem::path& path, std::string_view content_prefix = {});
 
 BoardInput read_dsn_input(std::string_view text, std::string source);
+BoardInput read_hr_input(std::string_view bytes, std::string source);
 BoardInput read_kicad_input(std::string_view text, std::string source);
 BoardInput read_altium_input(std::string_view pcbdoc_bytes, std::string source, InputBudget budget = {});
 BoardInput read_altium_project_input(std::string_view prjpcb_text, std::string prjpcb_source,

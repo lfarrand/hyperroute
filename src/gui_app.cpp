@@ -545,7 +545,7 @@ void GuiApp::render_frame() {
         cb.on_pick_board = [this]() {
             std::string picked;
             if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Open KiCad Board",
-                                     "KiCad Board (*.kicad_pcb)", state_.value("pcb_in").str_val, picked)) {
+                                     "Board (*.kicad_pcb;*.hr)", state_.value("pcb_in").str_val, picked)) {
                 open_quick_board(picked);
             }
         };
@@ -1364,10 +1364,10 @@ void GuiApp::render_document() {
         return fs::path(std::u8string(board_path_input_.begin(), board_path_input_.end()));
     };
     ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##BoardFile", "Board path (.kicad_pcb)", &board_path_input_);
+    ImGui::InputTextWithHint("##BoardFile", "Board path (.hr or .kicad_pcb)", &board_path_input_);
     if (ImGui::Button("Browse")) {
         std::string picked;
-        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select a board", "Board (*.kicad_pcb)",
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select a board", "Board (*.kicad_pcb;*.hr)",
                                  board_path_input_, picked)) board_path_input_ = picked;
     }
     ImGui::SameLine();
