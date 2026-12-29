@@ -62,6 +62,8 @@ class Release(unittest.TestCase):
                 self.assertEqual(archive.getinfo(exe).external_attr >> 16 & 0o777, 0o755)
                 for name in pcm.release.IPC_SHARED:
                     self.assertIn("plugins/" + name, archive.namelist())
+                self.assertEqual(archive.read("resources/icon.png"),
+                                 (ROOT / "assets/brand/icons/pcm-64.png").read_bytes())
                 data = json.loads(archive.read("metadata.json"))
                 self.assertEqual(data["$schema"], "https://go.kicad.org/pcm/schemas/v1")
                 self.assertEqual(data["license_spdx"], "AGPL-3.0-or-later")

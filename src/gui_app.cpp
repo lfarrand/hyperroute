@@ -318,26 +318,21 @@ bool GuiApp::trigger_run() {
 }
 
 void GuiApp::draw_brand_icon(ImDrawList* dl, ImVec2 pos, float size) const {
-    const float r = size * 0.22f;
-    const float border_lw = std::max(1.0f, size * 0.04f);
-    const float trace_lw = std::max(1.5f, size * 0.072f);
-    const ImVec2 pmax(pos.x + size, pos.y + size);
-    dl->AddRectFilled(pos, pmax, to_imu32(tokens_.accent_secondary_bg), r);
-    dl->AddRect(pos, pmax, to_imu32(tokens_.accent_secondary, 0.75f), r, 0, border_lw);
-
-    const ImU32 copper = to_imu32(tokens_.accent_secondary);
-    const ImU32 pad_hole = to_imu32(tokens_.accent_secondary_bg);
-    const ImVec2 a(pos.x + size * 0.26f, pos.y + size * 0.72f);
-    const ImVec2 b(pos.x + size * 0.46f, pos.y + size * 0.72f);
-    const ImVec2 c(pos.x + size * 0.56f, pos.y + size * 0.28f);
-    const ImVec2 d(pos.x + size * 0.75f, pos.y + size * 0.28f);
-    dl->AddLine(a, b, copper, trace_lw);
-    dl->AddLine(b, c, copper, trace_lw);
-    dl->AddLine(c, d, copper, trace_lw);
-    dl->AddCircleFilled(a, size * 0.13f, copper);
-    dl->AddCircleFilled(a, size * 0.055f, pad_hole);
-    dl->AddCircleFilled(d, size * 0.13f, copper);
-    dl->AddCircleFilled(d, size * 0.055f, pad_hole);
+    const ImU32 face = IM_COL32(15, 29, 45, 255);
+    dl->AddRectFilled(pos, ImVec2(pos.x + size, pos.y + size), face, size * 0.22f);
+    for (bool lower : {false, true}) {
+        const auto point = [&](float x, float y) {
+            const float scale = size / 100.0f;
+            return ImVec2(pos.x + (lower ? 100 - x : x) * scale, pos.y + (lower ? 100 - y : y) * scale);
+        };
+        const ImU32 ink = lower ? IM_COL32(255, 171, 72, 255) : IM_COL32(67, 230, 220, 255);
+        const ImVec2 trace[] = {point(20, 22), point(25, 17), point(32, 17), point(32, 45),
+                                point(33.515f, 45), point(57.515f, 21), point(74, 21), point(74, 33),
+                                point(62.485f, 33), point(38.485f, 57), point(20, 57)};
+        dl->AddConcavePolyFilled(trace, IM_ARRAYSIZE(trace), ink);
+        dl->AddCircleFilled(point(74, 27), size * 0.12f, ink);
+        dl->AddCircleFilled(point(74, 27), size * 0.05f, face);
+    }
 }
 
 void GuiApp::draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 c, float r, ImU32 col) const {

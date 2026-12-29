@@ -6,8 +6,7 @@
   python3 tools/gui_icon.py [OUTPUT_ICO]      default: src/gui_icon.ico
   python3 tools/gui_icon.py --iconset DIR     write macOS PNGs for iconutil
 
-Draws the copper-trace and two-via-pads emblem matching GuiApp::draw_brand_icon
-in src/gui_app.cpp using only the Python standard library. Produces a Windows
+Draws the routed H using only the Python standard library. Produces a Windows
 .ico containing 32-bit BGRA DIB images (16, 24, 32, 48, 64) and a 256x256 PNG
 image for Explorer, taskbar, Alt+Tab, and window titlebars.
 """
@@ -20,85 +19,59 @@ import sys
 import zlib
 
 SIZES = (16, 24, 32, 48, 64, 256)
-BG_RGB = (45, 29, 18)          # #2D1D12 (accent_secondary_bg)
-BORDER_RGB = (217, 119, 54)    # #D97736 (accent_secondary)
-COPPER_RGB = (230, 132, 62)    # #E6843E (warm copper trace and via rings)
-PADS = ((0.26, 0.72), (0.75, 0.28))
-TRACK = ((0.26, 0.72), (0.46, 0.72), (0.56, 0.28), (0.75, 0.28))
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def _clamp01(v):
-    return 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)
+    return min(1.0, max(0.0, v))
 
 
-def _to_segment(x, y, a, b):
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    t = _clamp01(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))
-    return math.sqrt((x - a[0] - t * dx) ** 2 + (y - a[1] - t * dy) ** 2)
+def trace_distance(x, y, *, stencil=False):
+    """Signed distance to the edges of the upper trace, in a 100-unit tile.
+
+    A chamfered upright and two horizontal runs meet a 45-degree segment.
+    Each run extends into the next so there is no seam along the mitre.
+    Rotate the sample by half a turn for the other trace.
+    """
+    stem = max(20 - x, x - 32, 17 - y, y - 57, (42 - x - y) * 0.707107)
+    elbow = max(20 - x, x - 38.5, 45 - y, y - 57)
+    diagonal = max(abs(x + y - 87) * 0.707107 - 6, 31 - x, x - 65, 21 - y, y - 57)
+    end = max(57.5 - x, x - 74, 21 - y, y - 33)
+    radius = math.hypot(x - 74, y - 27)
+    # The stencil joins each pad to the upright for a continuous silhouette.
+    bridge = max(68 - x, x - 80, 27 - y, y - 50) if stencil else math.inf
+    return max(5 - radius, min(stem, elbow, diagonal, end, radius - 12, bridge))
+
+
+def _blend(a, b, t):
+    return tuple(int(lo + (hi - lo) * t + 0.5) for lo, hi in zip(a, b))
 
 
 def rgba_pixels(size):
     """Return tightly packed top-down RGBA8888 pixels for a size x size icon."""
     if size <= 0:
         raise ValueError("icon size must be positive")
-    px = 1.0 / float(size)
-    half = 0.46
-    rad = 0.20
-    border_w = max(0.052, 1.25 * px)
-    trace_hw = max(0.048, 1.05 * px)
-    pad_r = 0.145
-    hole_r = 0.056
-
-    out = bytearray(size * size * 4)
-    idx = 0
+    px = 100.0 / size
+    out = bytearray()
     for j in range(size):
         y = (j + 0.5) * px
-        qy = abs(y - 0.5) - (half - rad)
+        bg = _blend((30, 52, 73), (7, 15, 27), _clamp01((y - 4) / 92))
+        rim = _blend((111, 150, 178), (22, 42, 62), y / 100)
+        cyan = _blend((112, 253, 230), (15, 185, 225), _clamp01((y - 15) / 42))
+        gold = _blend((255, 207, 99), (255, 128, 50), _clamp01((y - 43) / 42))
         for i in range(size):
             x = (i + 0.5) * px
-            qx = abs(x - 0.5) - (half - rad)
-            mx = qx if qx > 0.0 else 0.0
-            my = qy if qy > 0.0 else 0.0
-            inner = qx if qx > qy else qy
-            sdf_box = math.sqrt(mx * mx + my * my) + (inner if inner < 0.0 else 0.0) - rad
-            box_alpha = _clamp01(0.5 - sdf_box / px)
-            if box_alpha <= 0.0:
-                idx += 4
+            dx, dy = abs(x - 50) - 25, abs(y - 50) - 25
+            edge = 21 - math.hypot(max(0, dx), max(0, dy)) - min(0, max(dx, dy))
+            alpha = _clamp01(0.5 + edge / px)
+            if not alpha:
+                out.extend((0, 0, 0, 0))
                 continue
-
-            border_t = _clamp01((sdf_box + border_w) / px) * 0.85
-
-            d_trace = min(
-                _to_segment(x, y, TRACK[0], TRACK[1]),
-                _to_segment(x, y, TRACK[1], TRACK[2]),
-                _to_segment(x, y, TRACK[2], TRACK[3]),
-            )
-            copper_t = _clamp01((trace_hw - d_trace) / px + 0.5)
-            hole_t = 0.0
-            for cx, cy in PADS:
-                dist = math.sqrt((x - cx) ** 2 + (y - cy) ** 2)
-                ring = _clamp01((pad_r - dist) / px + 0.5)
-                if ring > copper_t:
-                    copper_t = ring
-                hole = _clamp01((hole_r - dist) / px + 0.5)
-                if hole > hole_t:
-                    hole_t = hole
-            copper_t *= (1.0 - hole_t)
-
-            r = BG_RGB[0] * (1.0 - border_t) + BORDER_RGB[0] * border_t
-            g = BG_RGB[1] * (1.0 - border_t) + BORDER_RGB[1] * border_t
-            b = BG_RGB[2] * (1.0 - border_t) + BORDER_RGB[2] * border_t
-
-            r = r * (1.0 - copper_t) + COPPER_RGB[0] * copper_t
-            g = g * (1.0 - copper_t) + COPPER_RGB[1] * copper_t
-            b = b * (1.0 - copper_t) + COPPER_RGB[2] * copper_t
-
-            out[idx] = int(r + 0.5)
-            out[idx + 1] = int(g + 0.5)
-            out[idx + 2] = int(b + 0.5)
-            out[idx + 3] = int(box_alpha * 255.0 + 0.5)
-            idx += 4
+            rgb = _blend(bg, rim, _clamp01(0.5 + (0.9 - edge) / px))
+            for distance, colour in ((trace_distance(x, y), cyan), (trace_distance(100 - x, 100 - y), gold)):
+                if distance < px / 2:
+                    rgb = _blend(rgb, colour, _clamp01(0.5 - distance / px))
+            out.extend((*rgb, int(alpha * 255 + 0.5)))
     return bytes(out)
 
 
@@ -226,14 +199,23 @@ def _deterministic_zlib_compress(raw, stride):
 
 def png_bytes(size):
     """Encode size x size icon as a deterministic 8-bit RGBA PNG."""
-    raw = rgba_pixels(size)
+    return encode_png(size, rgba_pixels(size))
+
+
+def encode_png(size, raw):
+    """Encode square RGBA pixels, including opaque mobile touch icons."""
     row_bytes = size * 4
     scanlines = bytearray()
     for j in range(size):
         scanlines.append(0)
         start = j * row_bytes
         scanlines += raw[start:start + row_bytes]
-    compressed = _deterministic_zlib_compress(bytes(scanlines), row_bytes + 1)
+    return encode_scanlines(size, bytes(scanlines))
+
+
+def encode_scanlines(size, scanlines):
+    """Use the same fixed DEFLATE stream for the toolbar and desktop."""
+    compressed = _deterministic_zlib_compress(scanlines, size * 4 + 1)
     return (
         PNG_SIGNATURE
         + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))

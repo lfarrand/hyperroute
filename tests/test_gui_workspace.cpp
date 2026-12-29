@@ -2,11 +2,29 @@
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
 #include "imgui_internal.h"
+#include "gui_icon.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 namespace {
+
+TEST_CASE("Window icon keeps its drilled pads and separate traces", "[gui_workspace][brand]") {
+    CHECK(kr::gui_render_app_icon_rgba(0).pixels.empty());
+    const auto icon = kr::gui_render_app_icon_rgba(16);
+    REQUIRE(icon.pixels.size() == 16 * 16 * 4);
+    CHECK(icon.pixels[3] == 0);
+    const auto pixel = [&](int x, int y) { return &icon.pixels[4 * (16 * y + x)]; };
+    CHECK(pixel(4, 5)[1] > 180);
+    CHECK(pixel(11, 10)[0] > 200);
+    for (int x : {4, 7, 8, 11}) {
+        const auto* p = pixel(x, 15 - x);
+        CHECK(p[3] == 255);
+        CHECK(p[0] < 100);
+        CHECK(p[1] < 100);
+        CHECK(p[2] < 100);
+    }
+}
 
 // Exercise the real child windows and input queue with the built-in font, without a display.
 struct Workspace {
