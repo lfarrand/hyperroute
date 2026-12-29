@@ -197,6 +197,7 @@ add_library(kr_core STATIC
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
+  src/rf_regulatory_ota.cpp
   src/panel.cpp
   src/board_audit.cpp
   src/signal_boundary_audit.cpp
@@ -1167,6 +1168,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_eco_reqif_governance.cpp)
   target_sources(kr_tests PRIVATE tests/test_sar_prescreen.cpp)
   target_sources(kr_tests PRIVATE tests/test_schematic_lod.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rf_regulatory_ota.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
