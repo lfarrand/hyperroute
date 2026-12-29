@@ -1027,6 +1027,46 @@ does not model the mating coax, shield current or cable. Verify the installed tr
 and any claimed bandwidth with the full 3D geometry or measured coupons.
 Set `KR_TEST_ZONE_REFILL=1` for the live KiCad 10.0.9 coupon tests.
 
+## Printed antenna seeds (item 709)
+
+`include/kr/pcb_antenna_synth.hpp` and `src/pcb_antenna_synth.cpp` provide
+`PcbAntennaSynthesizer::synthesize`. Supply a homogeneous two- or four-layer stack, the
+finished thickness including copper but excluding mask, the foil thickness, laminate Dk
+and loss tangent, and ordered band edges in Hz. The coupon divides the dielectric
+equally between foils. Dimensions are integer nanometers. The feed is at the origin,
+the return is to its left and the radiator extends towards negative Y.
+
+The initial lengths use a quasi-static microstrip filling factor with a finite copper
+width correction. A coating of thickness t covers an estimated t/(t + w/2) of the
+air-side fringe for effective width w. Opening the mask removes this contribution.
+A quarter wave at each band centre seeds the arms. The UWB disc, bowtie and exponential
+slot use the low edge. The PIFA uses a printed plate over back copper. An elevated
+plate, contacts, the enclosure and a balun are outside this model. The optional trim
+extends the open end. Keep the stock and trimmed parameters separately.
+
+For the requested box including the counterpoise, or the coupon if omitted, use half
+the diagonal for radius a and the free-space wavenumber for k. Compare each band's
+fractional bandwidth with 1/Q for Q = 1/(ka)^3 + 1/(ka) when ka < 1. This single-mode
+Chu-Harrington screen warns separately from a failure to fit. It cannot certify a
+match, efficiency or radiation performance. Every footprint carries
+`initial_analytical_geometry_requires_full_wave_verification`.
+
+The library footprint has a hidden `kr_antenna_primitive` property. Use `parameters`
+to read it, edit the returned spec and regenerate. Use `verify` on the unplaced
+footprint or standalone coupon to compare pad shapes, terminals, ties and keepouts
+after reload. The coupon assigns nets and provides finite back copper for single-ended
+feeds. Only pads 1 and 2 can form an intentional short. The six paste lands take
+a Pi or T network. The return rail on a balanced design is the negative terminal.
+The network is unpopulated. Choose components separately. Every radiator reserves
+tracks, vias and pours. Its own front pads must be allowed, so check for foreign pads
+when placing it on a host board.
+
+Call `export_em3d_cutout(result.coupon, result.cutout)` for the feed port and geometry.
+The coupon assumes 20 µm barrel plating. Version 1 of the cutout describes dielectric
+plies between copper layers. Supply the external mask and matching components to the
+solver separately. Set `KR_TEST_ZONE_REFILL=1` for the KiCad 10.0.9 refill, DRC and
+reload tests in `tests/test_pcb_antenna_synth.cpp`.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
