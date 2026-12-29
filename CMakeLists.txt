@@ -422,6 +422,7 @@ add_library(kr_core STATIC
   src/gui_schematic_editor.cpp
   src/gui_layer_grid.cpp
   src/gui_options.cpp
+  src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
   src/gui_xray_view.cpp
   include/kr/gui_xray_view.hpp
@@ -1235,6 +1236,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_package_codesign.cpp)
   target_sources(kr_tests PRIVATE tests/test_ecxml_thermal_cfd.cpp)
   target_sources(kr_tests PRIVATE tests/test_harness_3d_router.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
