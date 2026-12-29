@@ -1150,7 +1150,7 @@ void GuiLocalAiPanel::State::show_setup() {
 float GuiLocalAiPanel::header_width() const {
     const char* pill = verified() ? "100% LOCAL · ZERO NETWORK" : "Local AI: Setup";
     return ImGui::CalcTextSize(pill).x + ImGui::CalcTextSize("Copilot").x + ImGui::CalcTextSize("View").x +
-           6 * ImGui::GetStyle().FramePadding.x + 24;
+           6 * ImGui::GetStyle().FramePadding.x + 2 * ImGui::GetStyle().ItemInnerSpacing.x;
 }
 void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
     auto& s = *state_;
@@ -1159,9 +1159,9 @@ void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
     auto setup = [&] { s.setup = !s.setup; s.drawer = false; s.stop(); };
     if (!compact) {
         if (ImGui::Button(verified() ? "100% LOCAL · ZERO NETWORK" : "Local AI: Setup")) setup();
-        ImGui::SameLine(0, 6);
+        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
         if (ImGui::Button("Copilot")) toggle();
-        ImGui::SameLine(0, 6);
+        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     }
     if (ImGui::Button("View")) ImGui::OpenPopup("Local AI view");
     if (ImGui::BeginPopup("Local AI view")) {
@@ -1340,15 +1340,15 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     const auto layout = GuiHudPresetController{}.layout({static_cast<int>(vp->WorkSize.x),
                                                         static_cast<int>(vp->WorkSize.y)}, appearance, true);
     const float em = std::max(layout ? static_cast<float>(layout->tokens.font_px) : 12.f, ImGui::GetFontSize());
-    const float margin = em * .75f;
-    const float width = std::max(1.f, std::min(vp->WorkSize.x - 2 * margin, (s.setup ? 35 : 30) * em));
+    const float margin = em;
+    const float width = std::max(1.f, std::min(vp->WorkSize.x - 2 * margin, (s.setup ? 37 : 25) * em));
     const float height = std::max(1.f, std::min(vp->WorkSize.y - header_height - 2 * margin,
                                                 (s.setup ? 54 : 74) * em));
     const float x = s.setup ? (vp->WorkSize.x - width) / 2 : vp->WorkSize.x - width - margin;
     ImGui::SetNextWindowPos({vp->WorkPos.x + x, vp->WorkPos.y + header_height + margin});
     ImGui::SetNextWindowSize({width, height});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em, em});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {em * .5f, em * .55f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em * 1.25f, em * 1.1f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {em * .6f, em * .7f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1);
     bool* show = s.setup ? &s.setup : &s.drawer;

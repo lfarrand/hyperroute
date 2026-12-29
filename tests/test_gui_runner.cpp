@@ -4,6 +4,7 @@
 
 #ifdef KR_TEST_RUNNER_BUTTONS
 #include "gui_app.hpp"
+#include "imgui_internal.h"
 #include <fstream>
 #include <random>
 
@@ -69,12 +70,25 @@ TEST_CASE("Quick Start exposes launch errors from both board buttons", "[gui_run
         ImGui::Render();
     };
     frame();
-    // Built-in font, 100% zoom, native-front.kicad_pcb. Route Board and Open WebGL 3D.
-    for (float x : {240.f, 910.f}) {
+    for (const char* label : {"Route Board", "Open WebGL 3D"}) {
         REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
         frame();
-        io.AddMousePosEvent(x, 94.f);
+        frame();  // Let the toolbar auto-size before measuring its buttons.
         frame();
+        ImGuiWindow* bar = nullptr;
+        for (auto* child : context.ctx->Windows)
+            if (child->Active && std::string_view(child->Name).find("##QuickBoardBar") != std::string_view::npos)
+                bar = child;
+        REQUIRE(bar);
+        context.ctx->NavWindow = bar;
+        context.ctx->NavId = bar->GetID(label);
+        frame();
+        REQUIRE(context.ctx->NavIdIsAlive);
+        const auto pos = ImGui::WindowRectRelToAbs(bar, bar->NavRectRel[ImGuiNavLayer_Main]).GetCenter();
+        io.AddMousePosEvent(pos.x, pos.y);
+        frame();
+        CAPTURE(label, pos.x, pos.y, bar->Pos.x, bar->Pos.y);
+        REQUIRE(context.ctx->HoveredId == bar->GetID(label));
         io.AddMouseButtonEvent(0, true);
         frame();
         io.AddMouseButtonEvent(0, false);
