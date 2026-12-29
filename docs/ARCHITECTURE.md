@@ -119,6 +119,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `antenna_feed_audit` | `include/kr/antenna_feed_audit.hpp` and `src/antenna_feed_audit.cpp` check the layout and feed of an antenna (item 537). Call `audit_antenna_feed` with a local rule, a board edge, named ground nets and the pads in feed order. The rule uses the antenna pad as its origin. On the back, reflect X and reverse the layer order before rotation. Compare filled ground, forbidden copper and the mounting offset. Check straight outer traces above a continuous return with the board impedance model and an independent two-dimensional electrostatic calculation. The report gives both mesh results and their difference in ohms. It does not give antenna gain. |
 | `antenna_placement` | `include/kr/antenna_placement.hpp` and `src/antenna_placement.cpp` check part-specific antenna sites, copper and mechanical clearances at 1 nm resolution (item 707). `AntennaPlacementChecker` enumerates supplied origins on both faces at quarter turns. Its report lists violations and KiCad rule areas. `reserve` inserts the areas on a copy and checks the fills, DRC and opens before returning it. See [Antenna placement](#antenna-placement). |
 | `discrete_antenna_assembly` | `include/kr/discrete_antenna_assembly.hpp` and `src/discrete_antenna_assembly.cpp` resolve installed chip, stamped, adhesive flex, molded, whip and helical antennas (item 708). `DiscreteAntennaAssembler` checks the drawing and returns named 3D envelopes, a board cutout and host-specific evidence in version 1 JSON. |
+| `stackup_dispersion` | Item 650. Edit the regional stack and laminate library in `include/kr/stackup_dispersion.hpp`. The solver and manifest readers in `src/stackup_dispersion.cpp` return impedance, delay, conductor and dielectric loss, and process corners. See [Broadband stackup estimates](#broadband-stackup-estimates) and `tests/test_stackup_dispersion.cpp`. |
 | `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports optional passive RC reduction (item 638), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
 | `spice_gpu` | Experimental Class D PEX transient analysis (item 405). `include/kr/spice_gpu.hpp` and `src/spice_gpu.cpp` prepare the sparse matrix and check each probe against CPU replay. `src/spice_gpu_internal.hpp` defines the solver interface. The optional backends in `experiments/native_gpu/` use `spice.cmake`, `spice_vulkan.cpp`, `spice.comp` and `spice_cudss.cpp`. |
 | `receiver_noise_inspect` | `include/kr/receiver_noise_inspect.hpp` and `src/receiver_noise_inspect.cpp` account for the copper on two traces, check the reference plane and use PEX and SPICE to calculate the noise at the quiet input (item 476). |
@@ -857,6 +858,55 @@ a courtyard pair by zero-based reference order. Each relaxation removes one
 rule from the proof. Other conflicts can remain on the board.
 `verify_side_certificate` checks each implication, the closed path, the exact
 JSON fields and a legal assignment for each single removal from the proof.
+
+## Broadband stackup estimates
+
+`StackupModel` stores each named region from front to back. For every copper foil except
+the last, list the core and prepreg plies below it. Each count multiplies the pressed
+thickness and tolerance of one ply. The optional board thickness includes the finished
+copper and excludes the two surface coatings. The sum must agree within 1 nm.
+The starting foil weight is informational. Plating can change the finished thickness.
+
+Use `to_json` and `from_json` for the version 1 local `kr_stackup.json` manifest.
+`to_kicad_pcb` writes a new board containing one region. The native fields hold the
+foil and gap thicknesses and scalar dielectric values. The new board has no outline.
+Title block comments 8 and 9 retain the selected region and complete manifest,
+including other regions and coverlay details, across a native save. Import rejects
+a disagreement between the physical stack and those comments.
+On a plain board, mark the return planes and confirm Dk, Df, their reference frequency
+and the valid band before solving. Glass style and resin content identify a layup.
+They cannot establish its electrical properties.
+
+`ImpedanceSynthesizer` takes a validated snapshot. Choose a region, signal foil and
+frequency from 1 MHz to 100 GHz within every sampled material's declared range.
+The Djordjevic-Sarkar model integrates positive Debye relaxation strengths between
+two pole frequencies and fits the complex permittivity at the declared reference.
+The series capacitance of the pressed plies sets the complex permittivity of each gap.
+The board audit equations give the lossless modal impedance for microstrip, stripline
+and grounded coplanar lines. Their validity limits still apply. A separate finite
+substrate mapping handles single-ended and differential unbacked CPW. For those planar equations the
+mean of the two etched widths preserves copper area. The existing conformal mask
+correction estimates coating loading. A mirrored pair of trapezoids in a homogeneous,
+symmetric stack uses a 48-panel electrostatic solution between parallel planes.
+Broadside differential impedance is twice the odd impedance. The single-ended
+diagonal is the mean of the even and odd impedances.
+
+The loss estimate combines DC and skin resistance on the two wide trace faces.
+Hammerstad-Bekkadal or Cannonball-Huray factors scale each face. The surface
+reactance estimate gives a first-order phase delay correction. Plane resistance,
+radiation and weave orientation are outside this model. The returned `LayerDelayModel`
+is an estimate in ps/mm. The optional `PexLineCrossSection` represents the bare
+equivalent microstrip or stripline rectangle. Callers can pass it to
+`solve_pex_line_2d_mom`. To run extraction or length matching at a chosen frequency,
+assign `sample_stackup` to a board copy's stackup. It checks copper order and
+samples each ply and coating. These adapters leave the default routing path unchanged.
+
+Supply a legal bracket in micrometres to solve for one dimension at a time.
+Broadside spacing overrides the middle gap for a design trial. Apply the chosen
+gap to the plies before exporting the new stack. Sensitivity samples all 16 sign
+combinations of width, copper thickness, Dk and correlated pressed thickness.
+These are sampled engineering estimates. Fabrication still requires supplier
+confirmation and coupon measurements.
 
 ## Measured capacitor impedance
 
