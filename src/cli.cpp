@@ -78,7 +78,7 @@
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/router.hpp"
 #include "kr/router_session_daemon.hpp"
 #include "router_surface.hpp"

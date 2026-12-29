@@ -4,7 +4,7 @@
 #include "kr/board_audit.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/thermal_dc.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/part_data.hpp"
 #include "kr/placement_io.hpp"
 

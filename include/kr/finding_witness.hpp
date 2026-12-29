@@ -3,7 +3,7 @@
 #pragma once
 // Deterministic object-linked board finding witnesses, stale/missing geometry
 // guards, off-board probe refusals, and electrical-intent contract obligations
-// (plan item 170 and 2026-12-20 Cathode research extension).
+// (plan item 170 and electrical-intent contract extension).
 //
 // Conventions:
 //  * Object IDs derive strictly from canonical quantized geometry, layer or

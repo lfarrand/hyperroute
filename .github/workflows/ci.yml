@@ -477,7 +477,7 @@ jobs:
           run_bg test_permitted_keepouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_permitted_keepouts.py || rc=1'
           run_bg test_movable_fills 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_movable_fills.py || rc=1'
           run_bg test_assembly_variant 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_assembly_variant.py || rc=1'
-          run_bg test_copperhead_parity_115 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead_parity_115.py || rc=1'
+          run_bg test_layout_checks_115 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_layout_checks_115.py || rc=1'
           run_bg test_gridless_replay_extract 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gridless_replay_extract.py || rc=1'
           run_bg test_operating_power 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_operating_power.py || rc=1'
           run_bg test_pick_and_place 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pick_and_place.py || rc=1'

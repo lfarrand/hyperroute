@@ -168,7 +168,7 @@ add_library(kr_core STATIC
   src/fab_profile_conditions.cpp
   src/fab_board_limits.cpp
   src/finding_witness.cpp
-  src/copperhead_parity.cpp
+  src/layout_checks.cpp
   src/floorplan_check.cpp
   src/block_floorplan.cpp
   src/engine_activity.cpp
@@ -304,7 +304,7 @@ add_library(kr_core STATIC
   src/zone_fill_check.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
-  src/workflow_parity.cpp
+  src/board_workflow_checks.cpp
   src/canvas_focus_notes.cpp
   src/dense_hit_picker.cpp
   src/gui_document.cpp

@@ -1876,7 +1876,7 @@ void GuiApp::render_workspace(float width, float height) {
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
     } else {
-        // Grouped card layout matching BoardRepo's crisp elevated surface hierarchy
+        // Grouped card layout with elevated surface hierarchy
         std::vector<std::string> group_order;
         std::map<std::string, std::vector<std::size_t>> grouped;
         for (const auto& m : matches) {

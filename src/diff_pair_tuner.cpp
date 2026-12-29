@@ -51,7 +51,7 @@ constexpr double kKiCadDefaultMinEdgeClearanceUm = 500.0;
 constexpr const char* kModelDisclaimer =
     "All effective-skew efficiencies, mode-conversion (|S_cd21|) proxies, return-loss (|S_dd11|) "
     "proxies, and impedance estimates are analytical or grounded in Step D4's simulated openEMS "
-    "Copperhead ranking (hardware_calibrated = false; hardware accuracy claims withheld until "
+    "meander topology ranking (hardware_calibrated = false; hardware accuracy claims withheld until "
     "de-embedded VNA coupon measurement).";
 
 std::string format_clean_num(double v, int decimals = 4) {
@@ -1012,7 +1012,7 @@ void evaluate_candidate_metrics_and_checks(MeanderCandidateReport& cand,
     const double width_um = std::max(50.0, baseline.target_width_um.value_or(200.0));
     const double gap_ratio = cand.geometry.modified ? (cand.geometry.inter_finger_gap_um / width_um) : 0.0;
 
-    // 1. D4-calibrated compensation efficiency eta (Copperhead ranking: F > C > C_far > D > B).
+    // 1. D4-calibrated compensation efficiency eta (meander topology ranking: F > C > C_far > D > B).
     if (!cand.geometry.modified) {
         cand.compensation_efficiency_eta = 0.0;
     } else if (cand.kind == MeanderCandidateKind::BroadTrombone) {
@@ -1048,7 +1048,7 @@ void evaluate_candidate_metrics_and_checks(MeanderCandidateReport& cand,
         const double d4_unc_ps = d4_gci_base_ps * d4_scale;
         cand.em_skew_uncertainty_ps = std::sqrt(d3_unc_ps * d3_unc_ps + d4_unc_ps * d4_unc_ps);
 
-        // Mode-conversion proxy |S_cd21| RMS (dB), calibrated to D4's 0.1-20 GHz 50 ps Copperhead table.
+        // Mode-conversion proxy |S_cd21| RMS (dB), calibrated to D4's 0.1-20 GHz 50 ps meander table.
         const double f_rms_per_ps = 0.53 / edge_ps;
         const double peak_local_ps =
             cand.inspect.peak_local_delay_skew.valid ? cand.inspect.peak_local_delay_skew.abs_value : em_skew;

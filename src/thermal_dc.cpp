@@ -3,7 +3,7 @@
 #include "kr/thermal_dc.hpp"
 #include "kr/thermal_validation.hpp"
 #include "kr/operating_power.hpp"
-#include "kr/workflow_parity.hpp"
+#include "kr/board_workflow_checks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -248,7 +248,7 @@ ThermalDcAssumptions make_assumptions(
             const auto bd = compute_via_barrel_conduction(
                 via.via_type, via.drill_um, via.plating_um, via.filled,
                 via.bore_fill_k_w_mk, via.bore_fill_sigma_s_m, board.materials);
-            if (bd.used_nonstandard_fyta_assumption && !bd.assumption_note.empty()) {
+            if (bd.used_nonstandard_plating_assumption && !bd.assumption_note.empty()) {
                 notes.insert(bd.assumption_note);
             }
         }

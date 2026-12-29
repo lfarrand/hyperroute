@@ -22,12 +22,12 @@ CTEST_SKIPS = {
     "tests/python/test_fab_sliver_190.py": "CTest supplies KR_ROUTER.",
     "tests/python/test_floorplan_signals.py": "CTest supplies KR_ROUTER.",
     "tests/python/test_region_agreement.py": "CTest supplies KR_ROUTER.",
-    "tests/python/test_workflow_parity_126.py": "CTest supplies KR_ROUTER.",
+    "tests/python/test_board_workflow_checks_126.py": "CTest supplies KR_ROUTER.",
 }
 
 
 ROUTER_REQUIRED = {"tests/python/test_" + name + ".py" for name in
-                   ("fab_sliver_190", "floorplan_signals", "live_scene", "region_agreement", "workflow_parity_126")}
+                   ("fab_sliver_190", "floorplan_signals", "live_scene", "region_agreement", "board_workflow_checks_126")}
 
 
 def configured_files(tests):
@@ -170,7 +170,7 @@ jobs:
     def test_live_cases_fail_instead_of_skipping_when_required(self):
         # No router, and -I -S keeps pcbnew out of the interpreter search path.
         cases = [
-            ("test_copperhead_parity_115.py", "CopperheadParity115Tests.test_live_cli_audit_probe_and_determinism",
+            ("test_layout_checks_115.py", "LayoutChecks115Tests.test_live_cli_audit_probe_and_determinism",
              "Set KR_ROUTER"),
             ("test_gridless_replay_extract.py", "GridlessReplayExtract.test_real_four_layer_board_has_ordered_physical_spans",
              "No module named 'pcbnew'"),

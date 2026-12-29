@@ -267,7 +267,7 @@ TEST_CASE("Native reader names unsupported board tokens and file versions", "[ki
     const std::string current = "(kicad_pcb (version 20260206) (property \"future_copper\" \"ok\"))";
     CHECK(read_kicad_pcb(current).serialize() == current);
 
-    // KiCad 10.99 nightly board format written by Sprocket, Backplane, and Cathode.
+    // KiCad 10.99 nightly board format written by external nightly generators.
     const std::string nightly_1099 =
         "(kicad_pcb (version 20261031) (generator \"pcbnew\") (generator_version \"10.99\"))";
     CHECK_THROWS_WITH(
@@ -344,8 +344,8 @@ TEST_CASE("KiCad 10.99 downgrade invariants hold under input referee", "[kicad_p
         return os.str();
     };
 
-    const std::string pre_nightly = build_board(kKiCad1099NightlyBoardVersion, "Sprocket", "10.99", -0.8, 1.0, "SIG_A", 25.0, false);
-    const std::string ref_baseline = build_board(kMaxSupportedKiCadPcbVersion, "Sprocket", "10.0", -0.8, 1.0, "SIG_A", 25.0, false);
+    const std::string pre_nightly = build_board(kKiCad1099NightlyBoardVersion, "NightlyTool", "10.99", -0.8, 1.0, "SIG_A", 25.0, false);
+    const std::string ref_baseline = build_board(kMaxSupportedKiCadPcbVersion, "NightlyTool", "10.0", -0.8, 1.0, "SIG_A", 25.0, false);
     const std::string post_downgrade = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "SIG_A", 25.0, true);
 
     // 1. Un-downgraded KiCad 10.99 nightly input must refuse cleanly in both reader and referee.

@@ -45,7 +45,7 @@ add_executable(kr_tests
   test_multi_layout_project.cpp
   test_schematic_lint.cpp
   test_copperhead.cpp
-  test_copperhead_parity.cpp
+  test_layout_checks.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
   test_hole_distances.cpp
@@ -261,7 +261,7 @@ add_executable(kr_tests
   test_zone_fill_check.cpp
   test_zone_cutouts.cpp
   test_protected_areas.cpp
-  test_workflow_parity.cpp
+  test_board_workflow_checks.cpp
   test_widen_kept.cpp
   test_arc_chord_error.cpp
   test_free_angle_formats.cpp
@@ -702,8 +702,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_fab_sliver_190 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_sliver_190.py)
   set_tests_properties(python_fab_sliver_190 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 115: Copperhead parity capabilities on placement, plane, audit, plan, and corpus modules.
-  add_test(NAME python_copperhead_parity_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead_parity_115.py)
-  set_tests_properties(python_copperhead_parity_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_layout_checks_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_layout_checks_115.py)
+  set_tests_properties(python_layout_checks_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 178: eight-demo missing and full placement scorer.
   add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
   add_test(NAME python_net_weight_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_net_weight_sweep.py)
@@ -718,8 +718,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_decoupling_placement_328 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_decoupling_placement_328.py)
   set_tests_properties(python_decoupling_placement_328 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 126: kicad-pcb-workflow parity checks, survey group tables, zone DRC localization, editor lock.
-  add_test(NAME python_workflow_parity_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_workflow_parity_126.py)
-  set_tests_properties(python_workflow_parity_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_board_workflow_checks_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_board_workflow_checks_126.py)
+  set_tests_properties(python_board_workflow_checks_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
   add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
   set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

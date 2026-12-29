@@ -18,7 +18,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
-#include "kr/workflow_parity.hpp"
+#include "kr/board_workflow_checks.hpp"
 #include "obstacles.hpp"
 
 namespace kr::detail {

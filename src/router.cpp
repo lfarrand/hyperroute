@@ -12,7 +12,7 @@
 #include "kr/live_view.hpp"
 #include "kr/ses_reader.hpp"
 #include "kr/via_spans.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 
 #include <tuple>
 #include <unordered_set>

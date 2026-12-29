@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Plan Item 126: kicad-pcb-workflow parity checks and FYTA thermal additions
+// Plan Item 126: board workflow checks and thermal/DC plating additions
 // across thermal/DC analysis, copper-weight and design-rule profiles, power
 // zones and stitching, placement and pre-flight checks, and audit / DRC
 // localization / survey reporting.
@@ -33,10 +33,10 @@
 namespace kr {
 
 // ---------------------------------------------------------------------------
-// 1. Thermal/DC parity + FYTA thermal additions
+// 1. Thermal/DC workflow checks and via-plating additions
 // ---------------------------------------------------------------------------
 
-// Non-standard FYTA plating assumptions by via kind (in micrometres).
+// Non-IPC plating assumptions by via kind (in micrometres).
 struct ViaKindPlatingProfile {
     double through_um = 25.0;
     double blind_um = 25.0;
@@ -48,7 +48,7 @@ struct ViaBarrelConductionBreakdown {
     std::string via_type = "through";
     double drill_um = 0.0;
     double plating_um = 25.0;
-    bool used_nonstandard_fyta_assumption = false;
+    bool used_nonstandard_plating_assumption = false;
     std::string assumption_note;
     double wall_area_mm2 = 0.0;
     double bore_area_mm2 = 0.0;

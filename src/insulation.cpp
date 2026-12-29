@@ -15,7 +15,7 @@
 #include "insulation_surface.hpp"
 #include "router_surface.hpp"
 #include "kr/audit_report.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/placement_io.hpp"

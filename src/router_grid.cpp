@@ -3,7 +3,7 @@
 // Grid choice, static stamping, via classes and terminals.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
-#include "kr/copperhead_parity.hpp"
+#include "kr/layout_checks.hpp"
 #include "kr/router_session_daemon.hpp"
 
 namespace kr::grid_router {
