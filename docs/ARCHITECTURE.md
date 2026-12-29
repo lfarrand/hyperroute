@@ -108,6 +108,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `part_library_workflow` | `include/kr/part_library_workflow.hpp` and `src/part_library_workflow.cpp` track requests, checklist evidence, review decisions and the released catalog (item 698). `tests/test_part_library_workflow.cpp` checks revision binding and audit replay. |
 | `idx_exchange` | Offline mechanical review (`include/kr/idx_exchange.hpp`, `src/idx_exchange.cpp`, `src/idx_review.cpp`, item 613). The [IDX profile](IDX.md) defines the XML and JSON records. The reviewer checks each proposal against a common revision and the current board. Only explicit decisions can produce a new copy. |
 | `package_codesign` | Item 669. `include/kr/package_codesign.hpp` and `src/package_codesign.cpp` compare a placed die, interposer and board pin table with independent ordered paths. The offline screen checks swept bond loops, bumps, RDL and bundle lengths. It joins analytical ABCD sections and coupled Touchstone blocks and samples the die supply impedance. Fixtures are in `tests/test_package_codesign.cpp`. |
+| `mcad_interactive_bridge` | Item 693. [Live assembly review](#live-assembly-review-item-693) over private pipes, with IDX fallback. See `include/kr/mcad_interactive_bridge.hpp`, `src/mcad_interactive_bridge.cpp` and `tests/test_mcad_interactive_bridge.cpp`. |
 | `multiboard` | The [stack check](MULTIBOARD.md) (item 614, `include/kr/multiboard.hpp`, `src/multiboard.cpp`, `src/multiboard_main.cpp`) propagates rigid connector frames, checks each mate and measures signed clearances with the enclosure checker. `tools/multiboard_check.py` resolves the fitted solids and pad nets for each board revision. It sends the resulting connections to the cable check for power and signal limits. |
 | `multiboard_eco_prop` | Item 689 (`include/kr/multiboard_eco_prop.hpp`, `src/multiboard_eco_prop.cpp`, `tests/test_multiboard_eco_prop.cpp`) traces reviewed pin edits through board-local nets and mated contact rows. It checks keying, continuity, drivers, limits and adjacent differential pairs across the whole assembly before exposing reversible per-instance patches. Apply and undo compare the entire live system with the expected revision and swap in the staged system only after the last cancellation check. The result SHA-256 identifies the projected in-memory revision from its parent digest and ordered edits. Saving child design files and hashing their bytes belongs to the caller. |
 | `assembly_view_3d` | Item 728. `include/kr/assembly_view_3d.hpp` and `src/assembly_view_3d.cpp` provide the headless `AssemblyView3dController`. It takes resolved rigid mate frames and closed convex pieces per instance (one piece per wall around a port). The mechanical checker computes signed interference witnesses in the assembled frame at construction. Spread translates motion groups for display and picking. The section plane clips selected groups in display space. Picking uses the same triangles and caps as the depth-writing and transparent passes. Draw witness markers last with depth testing and clipping disabled. Named JSON views bind the revision and full instance paths. OBJ and SVG are display snapshots. See `tests/test_assembly_view_3d.cpp`. |
@@ -1075,6 +1076,67 @@ Promoting an existing alternate removes its redundant approval. `ProjectEco`
 records both part identities and both snapshot digests. `preview` returns a
 copy, verifies the input and output digests in either direction and never writes
 a release. The caller retains approval authority. See `tests/test_where_used_eol.cpp`.
+
+## Live assembly review (item 693)
+
+`McadInteractiveBridge` works on an open, caller-owned `McadHostSession`.
+Supply a trusted [IDX baseline](IDX.md), one unique reference and centred
+courtyard per component, and the trace and copper-zone exclusion rectangles.
+The board owner supplies the clearance in nm. The adapter accepts one rectangular
+outline, centred mounting holes, rectangular keepout polygons in corner order
+(low, top right, high, bottom left), and rectangular height limits. Components
+rotate in quarter turns. A hole uses the square enclosing its drill, rounded
+outwards to whole nm. Witnesses are exact for these envelopes. Either side
+can select by persistent ID or reference, or resolve an exact assembly focus box
+to a single instance. An ambiguous box fails.
+
+Serialize host edits and bridge calls on the host event loop. Call `rpc` in
+process or `serve_once` with inherited local pipes. The host assigns the side
+of each endpoint. Each frame has a four-byte little-endian byte count and one
+JSON-RPC 2.0 request or response, up to 1 MiB. Use a string request ID and an
+object for `params`. A baseline must fit in 522240 bytes so one commit event
+can carry both IDX records. The bridge opens no sockets or files.
+
+1. Send `handshake` with `host` (`ipc`, `localhost`, `127.0.0.1` or `::1`),
+   `baseline_sha256`, `origin_mm` (XYZ in mm to 1 nm), `unit` (`mm`), `Z_up_handedness`
+   (`right`) and `quarter_turns` (0 through 3). The camera transform reverses
+   board Y, turns counterclockwise around Z, then adds the assembly origin.
+   Change geometry stays in the IDX board frame.
+2. Send `propose` with a unique `proposal_id`, `author_side` (`ECAD` or `MCAD`),
+   `baseline_sha256`, `rationale`, `target`, `kind` and `delta`. Strings in the
+   review record use printable ASCII. Link a replacement to the other side's
+   proposal with `counter_to`. A locked edit requires `override_lock_ack` and
+   a trusted ECAD verifier that checks the signature over the request, including
+   its resolved ID and exact delta. The verifier runs again at commit.
+3. Read `before`, `proposed` and any interference. A suggested
+   `counter_offset_nm` is added to the proposed position. The other side
+   sends `accept` or `reject` with `proposal_id`. Only acceptance authorizes
+   the suggested position. Use `poll` with a zero-based event `cursor` on
+   either endpoint to receive decisions and selections. Advance after each
+   record. A null result means there are no more events.
+4. ECAD sends `commit` with `baseline_sha256` and selected proposal `ids`.
+   The bridge checks the selected set together and reads back the new IDX
+   snapshot before publishing it. `sync` takes `baseline_sha256` and returns
+   the new baseline, or null when current. ECAD can send `rollback` with
+   the current `baseline_sha256` to restore the preceding snapshot once.
+   An external change to the assembly, its datum or its identity map
+   invalidates outstanding proposals. Start a fresh session to rebase.
+
+| Change kind | Wire delta |
+|---|---|
+| `MoveComponent`, `EditMountingHole` | Relative `[dx,dy]` in nm |
+| `RotateComponent` | Signed change in millidegrees |
+| `EditBoardOutline`, `EditKeepoutRegion` | Replacement `[[xmin,ymin],[xmax,ymax]]` in nm |
+| `SetMaxHeightZone` | New positive height in nm |
+| `HighlightSelection` | Null for an ID or reference, or two XYZ corners in assembly nm with an empty target |
+
+`transcript_json()` preserves the ordered reviews, approval digest and undo
+history. Its `baseline`, `commit` and `rollback` values are standalone
+`idx-1` documents. A commit carries `SendChanges` relative to the previous
+baseline. The content hash covers the IDX geometry, sources, project context,
+courtyards, copper envelopes and clearance independent of transaction order.
+It identifies the live assembly revision. Saving a native board and running
+its refill and electrical checks remain the board owner's [IDX workflow](IDX.md).
 
 ## Ordered rigid-flex folds (item 612)
 
