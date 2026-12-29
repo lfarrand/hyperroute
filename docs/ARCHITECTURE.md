@@ -4769,11 +4769,19 @@ up to 4,096 rows of three zero-based word indices and a positive occurrence coun
 The CPU decoder uses the two previous words as context. It selects the most frequent next word.
 The lower index wins a tie. A period ends the sentence.
 
-See `tests/python/test_local_circuit_llm.py` for a small model that the test trains locally.
+The trigram model is a regression fixture. See `tests/python/test_local_circuit_llm.py`.
 The repository supplies no weights. Set `KR_ADVISOR_GOLDEN` to the absolute path of the
 `kr_tests` executable to check golden sessions before, during and after a helper interruption.
 
-The `CpuModel` comparison uses the same approved files twice. Each run starts a fresh isolated Python process
+For item 621, pass `GgufModel(runtime, model)` to `explain_selection`.
+Use an `ApprovedFile` for the complete llama.cpp directory and one for the GGUF file.
+The GGUF digest includes the tokenizer. The directory digest uses
+`local_circuit_runtime.package_digest` and includes the executable and its libraries.
+Obtain both digests from a trusted source outside the project.
+The CPU model receives only the two classification words for each arm.
+The same proposal and evidence checks apply to both models.
+
+The `CpuModel` trigram comparison uses the same approved files twice. Each run starts a fresh isolated Python process
 with private pipes, no service, download, telemetry or tool interface, and a five-second timeout.
 The limits are 128 KiB per file, 16 KiB per selection, 384 KiB per input packet and 16 words or
 8 KiB per reply. Linux also limits the address space to 128 MiB. Only the selection type and the
@@ -5307,6 +5315,34 @@ commit `4c7c50196`). The default run used the RX 7900 XTX. A second test set
 Both passed the live comparison, including the 4,096-row model. On each device
 `strace` recorded four successful `DRM_IOCTL_AMDGPU_CS` calls and no socket calls.
 Native CUDA execution on Windows and Linux remains pending.
+
+## Local model qualification (item 621)
+
+`tools/local_circuit_runtime.py` runs one explicit target in a private temporary directory.
+The host supplies an approved model and a `Target(backend, device, driver, index, strict, isa)`.
+The device and driver fields identify the host probe. The index selects the device.
+Use `baseline`, `AVX2` or `AVX512F` for the minimum CPU instruction set.
+NumPy checks CPU support before the worker loads the model runtime.
+The router has no dependency on these packages.
+
+- Use `run(model, target, tensors)` for ONNX. Supply a dictionary of named input arrays as JSON lists.
+  The isolated Python environment needs NumPy, ONNX and one ONNX Runtime build.
+  The CPU reference uses `Target("cpu")`. The `ONNX` table lists the other providers.
+  The profile gives each operation and its provider. Strict mode rejects partial CPU execution.
+  Core ML permission alone cannot identify the device.
+- Use `run(model, target, prompt, runtime=package)` for GGUF. The package must contain
+  `llama-completion` and its libraries. The `GGUF` table lists the device selectors.
+  The worker limits the prompt to 1024 bytes, the context to 256 tokens and the reply to 16 tokens.
+  A layer count cannot prove kernel placement. Set `strict=False` for a GPU layer trial.
+- Use `apple_manifest(source, conversion)` to check a separate MLX or Core ML package.
+  The approval binds the CPU source digest, package digest, converter, format and precision.
+  The manifest gives no permission to use an unverified result.
+
+The worker checks the input and output limits of 4 MiB each. The process limit is 120 seconds.
+Only a row with status `ran` supplies output. No error starts a second provider.
+The caller must compare the output with the CPU reference before device selection (item 622).
+The [StudyPC checks](../bench/sweeps/2026-12-29_item621-studypc-backends/README.md)
+give the optional packages, trace limits and reproduction steps.
 
 ## Release packages (item 137)
 

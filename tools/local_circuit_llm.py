@@ -2,8 +2,9 @@
 # Copyright (C) 2026 Lee Farrand
 """Opt-in, read-only circuit advice for a selection (item 587).
 
-The CPU helpers decode a word trigram model. The caller pins the runtime
-and two data files independently. Only the resident control uses the native binding.
+The CPU regression helpers decode a word trigram model, and only the resident
+control uses the native binding. An optional GGUF runtime uses an embedded
+tokenizer and a pinned local package.
 Project data never supply code, paths, prompts or commands to the decoder.
 """
 from fractions import Fraction
@@ -71,6 +72,24 @@ class ApprovedFile(NamedTuple):
                  and type(doc["version"]) is int and doc["version"] == self.version
                  and doc["license"] == self.license, "Incorrect file metadata")
         return doc[kind]
+
+
+class GgufModel(NamedTuple):
+    runtime: ApprovedFile
+    model: ApprovedFile
+
+    @property
+    def tokenizer(self):
+        return self.model  # GGUF binds the vocabulary and weights in one digest.
+
+    def predict(self, request):
+        from local_circuit_runtime import Target, run
+        example = request["example"]
+        divider = example["check"] == "ideal_divider" if example else request["divider"]
+        prompt = ("divider" if divider else "selection") + (" example" if example else " alone")
+        row = run(self.model, Target("cpu"), prompt, runtime=self.runtime)
+        _require(row["status"] == "ran", row.get("reason", "Local model failed"))
+        return _proposal(request, row["output"])
 
 
 class CpuModel(NamedTuple):
@@ -302,7 +321,7 @@ def explain_selection(memory, source, revision, refs, *, model=None, revision_sh
                          and report["current"]["revision_sha256"] == model.project.revision,
                          "Obsolete project or revision")
             else:
-                _require(type(model) is CpuModel and all(type(f) is ApprovedFile for f in model),
+                _require(type(model) in (CpuModel, GgufModel) and all(type(f) is ApprovedFile for f in model),
                          "Expected the offline CPU helper")
             alone = model.predict(dict(request, example=None))
             fresh = evidence()
