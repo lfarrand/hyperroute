@@ -21,6 +21,14 @@ struct ExternalSpiceReport {
     std::string version, metadata, convergence;
 };
 
+// Single isolated reference run. Preserve every accepted sample and
+// leave comparison to the caller, including any threshold windows.
+struct ExternalReference {
+    SpiceResult wave;
+    std::optional<TransientRecord> record;
+    std::string version;
+};
+ExternalReference isolated_reference(std::string_view deck, const SpiceOptions& options);
 void check_xyce_syntax(std::string_view input);
 ExternalSpiceReport run_xyce(const ExternalSpiceDeck& deck, SpiceResult& result);
 bool run_isolated_ngspice(const std::filesystem::path& directory);

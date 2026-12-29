@@ -11,19 +11,18 @@
 
 namespace kr {
 namespace {
-// Compile out the clock in the normal build.
+// Ordinary simulations never consult the clock.
 class PhaseTimer {
-#ifdef KR_SPICE_ACCELERATE
     using Clock = std::chrono::steady_clock;
-    Clock::time_point start = Clock::now();
-    double& seconds;
+    double* seconds;
+    Clock::time_point start{};
 public:
-    explicit PhaseTimer(double& total) : seconds(total) {}
-    ~PhaseTimer() { seconds += std::chrono::duration<double>(Clock::now()-start).count(); }
-#else
-public:
-    explicit PhaseTimer(double&) {}
-#endif
+    PhaseTimer(bool enabled, double& total) : seconds(enabled ? &total : nullptr) {
+        if (seconds) start = Clock::now();
+    }
+    ~PhaseTimer() {
+        if (seconds) *seconds += std::chrono::duration<double>(Clock::now()-start).count();
+    }
 };
 
 struct SpicePivotError {
@@ -181,23 +180,23 @@ std::vector<T> SpiceSparseLU<T>::solve(const SpiceCsc<T>& a, const std::vector<T
     if (a.offsets.empty() || n != a.offsets.size() - 1 || n > SpiceCsc<T>::max_rows)
         throw std::invalid_argument("Invalid SPICE right side");
     if (a.offsets != offsets_ || a.rows != rows_) {
-        PhaseTimer timer(stats_.symbolic_seconds);
+        PhaseTimer timer(timed_, stats_.symbolic_seconds);
         analyze(a);
     }
     bool refactor = !coefficients_.empty() && coefficients_ != a.values;
     for (;;) {
         try {
             if (coefficients_.empty() || refactor) {
-                PhaseTimer timer(stats_.numeric_seconds);
+                PhaseTimer timer(timed_, stats_.numeric_seconds);
                 factor(a, refactor);
             }
             ++stats_.solves;
             std::vector<T> x;
             {
-                PhaseTimer timer(stats_.solve_seconds);
+                PhaseTimer timer(timed_, stats_.solve_seconds);
                 x = substitute(rhs, transpose);
             }
-            PhaseTimer verify(stats_.verify_seconds);
+            PhaseTimer verify(timed_, stats_.verify_seconds);
             auto delta = rhs;
             std::vector<double> scale(n);
             for (std::size_t i = 0; i < n; ++i) {

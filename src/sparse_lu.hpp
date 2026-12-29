@@ -15,7 +15,7 @@ namespace kr {
 struct SpiceSparseStats {
     std::size_t nonzeros{}, fill{}, analyses{}, factorizations{}, solves{}, retries{};
     double worst{};
-    // Only the optional comparison build collects these. Never put them in a report.
+    // Local phase measurements for diagnostic trials only.
     double symbolic_seconds{}, numeric_seconds{}, solve_seconds{}, verify_seconds{};
 };
 
@@ -57,12 +57,14 @@ public:
     explicit SpiceSparseLU(std::size_t max_fill = 4000000) : max_fill_(max_fill) {}
     std::vector<T> solve(const SpiceCsc<T>& a, const std::vector<T>& rhs, std::size_t sample,
                          const std::set<std::size_t>& voltage_rows = {}, bool transpose = false);
+    void enable_phase_timing() { timed_ = true; }
     const SpiceSparseStats& stats() const { return stats_; }
 
 private:
     using Line = std::vector<std::pair<std::size_t, T>>;
     const std::size_t max_fill_;
     SpiceSparseStats stats_;
+    bool timed_ = false;
     std::vector<std::size_t> offsets_, rows_, order_, pivots_;
     std::vector<T> coefficients_, diagonal_;
     std::vector<Line> lower_, upper_;

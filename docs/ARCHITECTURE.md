@@ -118,6 +118,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `schematic_sweeps` | Schematic probe and parameter sweeps (`include/kr/schematic_sweeps.hpp`, `src/schematic_sweeps.cpp`, item 478). The JSON sidecar stores the tabs, pin or net selectors, cursors and SI trial values. SHA-256 covers the root name, all sheet names and bytes, and the SPICE model bytes. Each trial changes one component in a private copy. The runner measures full samples and uses the SPICE peak filter for the SVG overlay. A failed trial has no traces. If the inputs change, the runner and the exporters reject the old data. |
 | `external_spice_adapter` | Optional serial Xyce reference (item 637, `include/kr/external_spice_adapter.hpp`, `src/external_spice_adapter.cpp`). The compiler shares numeric device cards with the ngspice writer. The adapter adds one analysis and a fixed print list. It runs each external process in a private directory without network access. It checks the table against the requested probes, sweep and solution summary before measurement. The report compares full samples with native and, when available, ngspice. Transients use item 635 before plot reduction. |
 | `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. The engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
+| `spice_regime_bench` | [Offline solver verification](#offline-solver-verification) (item 640). The standalone tool in `src/spice_regime_main.cpp` links the `kr_spice_regimes` library (`include/kr/spice_regime_bench.hpp`, `src/spice_regime_bench.cpp`, `src/spice_regime_checks.hpp`). The synthetic circuits live in `tests/spice_regime_fixtures.hpp`. |
 | `sparse_lu` | Portable CPU solver for linear SPICE circuits (item 572, `src/sparse_lu.hpp`, `src/sparse_lu.cpp`). Above 1,024 unknowns, the native solver uses compressed sparse columns and real or complex FP64 factors. Each circuit keeps its column order until the pattern changes and its factors until a coefficient changes. The solver checks each solution against the original equations and uses the ordinary transpose for noise. The limits are 250,000 rows with ground, 4 million distinct stamp positions and 4 million additional factor entries. The reports give peak nonzero and fill counts and totals for analyses, factorizations, solves and retries. |
 | `sparse_sweep_diag` | Offline sparse circuit diagnostics (item 590, `include/kr/sparse_sweep_diag.hpp`, `src/sparse_sweep_diag.cpp`, `tests/test_sparse_sweep_diag.cpp`). See [Sparse circuit sweeps](#sparse-circuit-sweeps). |
 | `sparse_solver_dispatch` | Offline sparse LU selection (item 636, `src/sparse_solver_dispatch.hpp`, `src/sparse_solver_dispatch.cpp`). The [complete job comparison](#sparse-job-comparison) checks the dimension, requested reuse and estimated fill before a trial. |
@@ -612,6 +613,54 @@ One complex FP64 response per changed row requires 268,632,064 bytes.
 The extracted circuit changed 802 of 1,205 rows on the first step and zero rows on the next 1,999 steps.
 These counts give little reason to try a low-rank update on these two sweeps.
 The row count only bounds the rank. A single resistor change affected two rows in the reference circuit and merits a separate trial.
+
+### Offline solver verification
+
+Build the `spice_regime_bench` target and run it without arguments for six
+analyses of four generated circuits. The library function of the same name
+returns verification JSON and a separate diagnostics string. The CLI writes
+the verification JSON to stdout and exits nonzero on any failed check.
+`--diagnostics` includes both objects. The diagnostics give elapsed seconds
+for parsing, setup, assembly (including RHS and sample collection), symbolic
+analysis, numeric factorization, substitution, verification and reporting.
+Peak working set is cumulative for the harness process, excludes child
+solvers and is null if the OS cannot report it. No clock or memory
+observation enters the functional report or a pass decision.
+
+The portable sparse reference checks the original equations at every solve.
+The structural trial uses 128 rows, 3.5 times fill and one planned reuse.
+Only the AC trial disables the reuse threshold. An eligible trial runs the
+checked Accelerate comparison when built and available. Elsewhere it must
+report `unavailable`. The normal prepared native run has dispatch off.
+`--threads N` controls its stamp workers. The tests compare the complete
+functional output at 1, 4 and 8 workers.
+
+* A schematic RC filter must stop at the dimension gate.
+* A coupled 3D RC mesh must reach at least ten times estimated fill in
+  transient and AC. `--ticer` also reduces the extracted two-section
+  feed and checks the loaded transient at both mesh probes.
+* The irregular supply mesh stops at the reuse gate for one operating
+  point and the fill gate for the load pulse. Three resistance changes
+  reuse one plan and match fresh reports byte for byte.
+* A chain of shunted transconductance stages has both directions of every
+  adjacent link. The exact nonzero count checks that no link vanished.
+  Its non-ground system has one irreducible block and must fail the fill gate.
+
+`--full N` selects the larger fixtures with 10,000 to 250,000 PDN rows,
+including ground. Add `--ngspice` or `--xyce` for installed, isolated
+references. A requested engine must run. Operating points and complex AC
+samples must agree within 1 nV plus one part per million. All transient
+comparisons use complete records, 1 mV RMS and 5 mV peak. Built-in pulses
+also check threshold events, dwell, final level and gaps. See the
+[local run](../bench/sweeps/2026-12-29_item640-spice-regimes/README.md).
+
+`--manifest FILE` adds local linear transient decks. Each line contains
+a license (`BSD-3-Clause` or `Apache-2.0`), lowercase SHA-256 and sibling
+filename separated by whitespace. Use ASCII letters, digits, dot, dash or
+underscore and start with a non-dot character. The loader rejects symlinks,
+paths, malformed lines and mismatched bytes. It reads at most 64 KiB of
+manifest and 32 MiB per deck. The simulator parses the pinned bytes locally
+and regenerates external element cards. No downloads or model imports occur.
 
 ### Sparse job comparison
 

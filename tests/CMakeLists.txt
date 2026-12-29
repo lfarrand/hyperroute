@@ -307,6 +307,7 @@ add_executable(kr_tests
   test_em3d_macromodel.cpp
   test_switching_stress.cpp
   test_spice_sim.cpp
+  test_spice_regime_bench.cpp
   test_external_spice_adapter.cpp
   test_transient_equivalence.cpp
   test_spice_gpu.cpp
@@ -383,7 +384,7 @@ set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
-kr_link_core(kr_tests Catch2::Catch2WithMain)
+kr_link_core(kr_tests Catch2::Catch2WithMain kr_spice_regimes)
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp)
   target_link_libraries(kr_tests PRIVATE kr_imgui)
@@ -418,6 +419,7 @@ target_compile_definitions(kr_tests PRIVATE "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMA
 target_compile_definitions(kr_tests PRIVATE KR_REJECTED_SEED_DSN="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/rejected-seed.dsn")
 include(Catch)
 catch_discover_tests(kr_tests)
+add_test(NAME spice_regime_ci COMMAND spice_regime_bench --ticer --diagnostics)
 
 if(KR_SPICE_ACCELERATE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND KR_ACCELERATE_FRAMEWORK)
   target_compile_definitions(kr_tests PRIVATE KR_TEST_SPICE_ACCELERATE=1)
