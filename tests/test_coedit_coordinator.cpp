@@ -4,11 +4,18 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <future>
 #include <stdexcept>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace {
 using namespace kr::coedit;
@@ -18,9 +25,21 @@ namespace fs = std::filesystem;
 const Actor human{"designer", Role::Human}, tool{"router", Role::Tool}, assistant{"helper", Role::Assistant};
 const Region west{0, 0, 10, 20}, east{20, 0, 40, 20}, cross{10, 8, 30, 25};
 
+fs::path unique_coedit_root() {
+    static std::atomic<std::uint64_t> counter{0};
+#ifdef _WIN32
+    const auto pid = static_cast<long long>(_getpid());
+#else
+    const auto pid = static_cast<long long>(::getpid());
+#endif
+    const auto seq = counter.fetch_add(1, std::memory_order_relaxed);
+    const auto tick = Clock::now().time_since_epoch().count();
+    return fs::temp_directory_path() /
+        ("kr-coedit-" + std::to_string(pid) + "-" + std::to_string(seq) + "-" + std::to_string(tick));
+}
+
 struct Workspace {
-    fs::path root = fs::temp_directory_path() /
-        ("kr-coedit-" + std::to_string(Clock::now().time_since_epoch().count()));
+    fs::path root = unique_coedit_root();
     Target here{root};
     fs::path journal = root / ".hyperroute-coedit";
     Clock::time_point time{};
