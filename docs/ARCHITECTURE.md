@@ -5715,6 +5715,76 @@ The caller must compare the output with the CPU reference before device selectio
 The [StudyPC checks](../bench/sweeps/2026-12-29_item621-studypc-backends/README.md)
 give the optional packages, trace limits and reproduction steps.
 
+## Stage a cited datasheet part (item 653)
+
+`tools/datasheet_extractor.py` reads local text PDFs with optional PyMuPDF
+(tested with 1.26.7). It makes no network or model calls. The local worker has
+no PDF grant. The reader accepts explicit tables and sends ambiguous documents
+back for human review. Install the reader in a virtual environment, then run
+
+```sh
+python -m pip install "PyMuPDF>=1.26,<2"
+python tools/datasheet_extractor.py device.pdf --package QFN-16 --router build/hyperroute --out-dir proposal
+python tools/datasheet_extractor.py device.pdf --package QFN-16 --verify proposal/part.json
+```
+
+Use a new directory. The generator defaults to `KR_ROUTER` or `hyperroute` on PATH.
+`--package` can be omitted for one variant. `--verify` reconstructs the complete
+`kr_datasheet_part_v1` envelope from the PDF and rejects any changed or extra
+field. It checks the evidence only. It does not approve library installation.
+
+The supported input is a sequence of horizontal text rows. For example, the
+beginning of a two-package table could read
+
+```text
+Manufacturer: Test Devices
+Revision: B2
+Package MPN Pads
+SOIC-8 XA8 8
+QFN-16 XA16 17
+Name Type Swap SOIC-8 QFN-16
+VIN power_in - 8 1
+NC no_connect - 2 5
+D0 input D 5 7
+D1 input D 6 8
+GND passive - - EP
+```
+
+Supply every pin. Each package occurs in one header. Tables can continue across
+pages. A dash marks an absent terminal or swap group. The optional `Swap` column
+groups interchangeable pins of one electrical type. The package suffix counts
+ordinary terminals. `Pads` includes NC and the exposed pad. An explicit `EP` or
+`ThermalPad` number or signal identifies the extra QFN pad. Supported geometries
+are SOIC, SOT-23 with 3, 5 or 6 leads, equal-sided QFN and full rectangular BGA
+with up to 20 JEDEC rows.
+
+- Use `Package dimensions QFN-16` and `Dimension Min Typ Max Unit`. In multi-package
+  sheets each dimension table needs its own package. All families require `body_x`,
+  `body_y`, `body_height` and `pitch` in mm. Add `ball_diameter` for BGA, or
+  `lead_length` and `lead_width` for leaded parts. SOIC and SOT also need
+  `lead_span_x`. Exposed pads need `ep_width` and `ep_length`. Item 401 receives
+  typical values and the larger deviation where it accepts a symmetric tolerance.
+- Optional `Absolute maximum ratings` and `Thermal characteristics` use
+  `Parameter Min Max Unit` or `Parameter Value Unit`, such as `VIN -0.3 6 V`
+  and `RthJA 45 °C/W`. `Layout rules` uses `Rule Limit Value Unit`, for example
+  `VIN_bypass_distance <= 2 mm`. Append the package to a section title to
+  restrict its scope. The reader rejects unknown units and unsupported rows.
+
+Each row and its header carry the PDF SHA-256, one-based page, the union of
+the text boxes normalized to the page from the upper left, and the verbatim
+text. Independently drawn cells retain their line breaks. The reader checks
+the text in that rectangle before accepting it. Scans, rotated pages, free-form
+prose and unsupported tables need manual review.
+
+Staging runs item 401 on `footprint.json` in a temporary directory and reads the
+numbered copper pads back from `Datasheet.pretty`. The centres in `catalog.json`
+come from those pads. Item 643 supplies the symbol writer for `Datasheet.kicad_sym`.
+Item 602 checks the graphic, signal and pad bindings in `kr_library.json`. Its
+`/U1` entry is a review placeholder for the actual instance path. Review the
+proposal before assigning it to a project. No project or built-in catalog is
+changed. `tests/python/test_datasheet_extractor.py` generates multi-page PDFs
+and checks the evidence and native outputs offline.
+
 ## Synthesize a KiCad schematic from a board spec (item 643)
 
 Run `python3 tools/prompt_schematic.py --spec spec.json --out-dir out` with a dedicated
