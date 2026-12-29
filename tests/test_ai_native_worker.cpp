@@ -6,10 +6,48 @@
 #include <algorithm>
 #include <fstream>
 #include <limits>
+#include <memory>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <aclapi.h>
+#include <userenv.h>
+#endif
 
 namespace {
 using namespace kr::ai_worker_proto;
 using namespace std::chrono_literals;
+
+#ifdef _WIN32
+// Capability-free Windows AppContainer workers can only read files explicitly
+// granted to the HyperRoute.NativeAI AppContainer SID.
+void grant_worker_read(const std::filesystem::path& path) {
+    PSID sid = nullptr;
+    REQUIRE(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(L"HyperRoute.NativeAI", &sid)));
+    std::unique_ptr<void, decltype(&FreeSid)> sid_guard(sid, FreeSid);
+    PACL old_dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    auto wpath = path.wstring();
+    REQUIRE(GetNamedSecurityInfoW(wpath.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                                  &old_dacl, nullptr, &sd) == ERROR_SUCCESS);
+    std::unique_ptr<void, decltype(&LocalFree)> sd_guard(sd, LocalFree);
+    EXPLICIT_ACCESSW ea{};
+    ea.grfAccessPermissions = FILE_GENERIC_READ;
+    ea.grfAccessMode = GRANT_ACCESS;
+    ea.grfInheritance = NO_INHERITANCE;
+    ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
+    ea.Trustee.ptstrName = static_cast<LPWSTR>(sid);
+    PACL new_dacl = nullptr;
+    REQUIRE(SetEntriesInAclW(1, &ea, old_dacl, &new_dacl) == ERROR_SUCCESS);
+    std::unique_ptr<void, decltype(&LocalFree)> dacl_guard(new_dacl, LocalFree);
+    REQUIRE(SetNamedSecurityInfoW(wpath.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                                  new_dacl, nullptr) == ERROR_SUCCESS);
+}
+#endif
 
 Request request(Operation op) {
     Request r;
@@ -393,6 +431,9 @@ TEST_CASE("Native worker checks projector digest, image bounds and vision availa
         REQUIRE(out.good());
     };
     write("abc");
+#ifdef _WIN32
+    grant_worker_read(file.path);
+#endif
     auto path = std::filesystem::absolute(file.path).u8string();
     load.mmproj_path.assign(path.begin(), path.end());
     load.expected_sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
