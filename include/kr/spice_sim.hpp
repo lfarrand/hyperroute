@@ -5,6 +5,7 @@
 #include <complex>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -84,5 +85,52 @@ struct SpiceResult {
 // Use one analysis per deck. Invalid input and linear solver failures throw.
 // A failed limit or optional analysis returns both reports with passed = false.
 SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options = {});
+
+// Keep the requested probes and accepted row count separate from the data.
+// An importer must get these from the experiment and solver, never from a plot.
+struct TransientRecord {
+    std::string circuit, models, port_map, stimulus, initial_state, start_procedure;
+    std::string units = "s, V";
+    double start_s{}, stop_s{};
+    std::set<std::string> requested;
+    std::string engine, version, solver;
+    double step_s{};
+    std::size_t accepted_points{};
+    std::vector<double> time_s;
+    std::map<std::string, std::vector<double>> volts;
+};
+
+// Run one fixed .tran deck. Return all accepted samples before plot reduction.
+TransientRecord simulate_transient_record(std::string_view deck, const SpiceOptions& options = {});
+
+enum class TransientDifference { engine, version, solver, step };
+
+// Equality is high. A transition must persist for dwell_s inside the window.
+// Apply the gap limit to every sample pair that spans any part of the window.
+struct TransientWindow {
+    std::string node;
+    double begin_s{}, end_s{}, threshold_v{}, dwell_s{}, time_tolerance_s{}, max_gap_s{};
+};
+
+struct TransientLimits {
+    std::set<TransientDifference> permitted;
+    double rms_v{}, peak_v{};
+    std::vector<TransientWindow> windows;
+};
+
+struct TransientError {
+    double rms_v{}, peak_v{}, peak_time_s{};
+};
+
+struct TransientComparison {
+    std::string verdict;  // pass, fail, different_experiment, invalid or inconclusive
+    std::string first_mismatch;
+    std::map<std::string, TransientError> errors;
+    std::string json;
+};
+
+TransientComparison transient_equivalence_check(const TransientRecord& reference,
+                                               const TransientRecord& candidate,
+                                               const TransientLimits& limits);
 
 }  // namespace kr

@@ -717,6 +717,24 @@ DC policy, RMS and maximum errors, minimum sampled passivity margin, port map an
 checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
 Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
 
+## Compare two transient runs (item 635)
+
+Use `simulate_transient_record` in `include/kr/spice_sim.hpp` to keep all samples
+before plot reduction. For imported records, supply the requested probe names,
+analysis interval and accepted row count from the experiment and solver.
+`transient_equivalence_check` rejects missing rows, probes and nonfinite data.
+It checks the circuit, models, port map, stimulus, initial state, start procedure
+and units. List each permitted change to the engine, version, solver or step.
+
+Set the RMS and peak limits in volts. The check visits each breakpoint of both
+traces and integrates the squared linear difference over the full interval.
+For each switching check, specify the probe, window, threshold, dwell time,
+time tolerance and maximum sample gap. Equality means high. Each new state must
+last at least the dwell time within the window. The check compares the ordered
+edges across probes and the states at both ends of each window. A sample pair
+that spans part of a window must meet its gap limit. Otherwise the verdict is
+`inconclusive`. Only `pass` confirms equivalence under the specified limits.
+
 ## Switching stress (item 564)
 
 `sweep_switching_stress` in `include/kr/switching_stress.hpp` and

@@ -279,6 +279,7 @@ add_executable(kr_tests
   test_em3d_macromodel.cpp
   test_switching_stress.cpp
   test_spice_sim.cpp
+  test_transient_equivalence.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
   test_sparse_sweep_diag.cpp

@@ -18,14 +18,17 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <locale>
 #include <numbers>
 #include <optional>
+#include <queue>
 #include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -1192,7 +1195,7 @@ std::vector<double> standard_values(const std::string& series, double low, doubl
     return values;
 }
 
-SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats) {
+SpiceResult solve_samples(const Circuit& circuit, const SpiceOptions& options, Stats& stats) {
     SpiceResult result;
     result.axis = grid(circuit);
     for (const auto& node : circuit.probes) result.probes.push_back({node, {}, {}});
@@ -1201,6 +1204,11 @@ SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, S
         native(circuit, result, stats);
     } else ngspice(circuit, result, stats);
     stats.accepted = result.axis.size();
+    return result;
+}
+
+SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats) {
+    auto result = solve_samples(circuit, options, stats);
     if (!circuit.optional_analysis())
         for (auto& probe : result.probes) measure(circuit, result.axis, probe);
     decimate(result, options.max_points, circuit.mode == "ac" || circuit.optional_analysis());
@@ -1628,7 +1636,8 @@ SpicePulse simulate_spice_pulse(std::string_view deck, double v_min, double v_ma
     throw std::runtime_error("Pulse convergence not established after 12 refinements.");
 }
 
-SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
+namespace {
+void check_spice_options(const SpiceOptions& options) {
     require(options.engine == "native" || options.engine == "ngspice", "Expected native or ngspice");
     const auto hash = [](const std::string& s) {
         require(s.size() == 64 && s.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos,
@@ -1637,10 +1646,370 @@ SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
     if (options.schematic) hash(options.schematic->root_sha256);
     for (const auto& digest : options.sheet_hashes) hash(digest);
     require(options.max_points >= 2, "Specify at least two SPICE points");
+}
+}  // namespace
+
+SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
+    check_spice_options(options);
     auto circuit = compile(deck, options);
     Stats stats;
     auto result = options.tune.empty() ? solve_circuit(circuit, options, stats) : tune(circuit, options, stats);
     reports(circuit, options, deck, stats, result);
     return result;
+}
+
+TransientRecord simulate_transient_record(std::string_view deck, const SpiceOptions& options) {
+    check_spice_options(options);
+    const auto c = compile(deck, options);
+    require(c.mode == "tran" && options.tune.empty(), "Specify a fixed transient experiment");
+    TransientRecord run;
+    run.requested.insert(c.probes.begin(), c.probes.end());
+    run.start_s = c.start;
+    run.stop_s = c.stop;
+    run.step_s = c.step;
+    run.engine = options.engine;
+    run.start_procedure = "dc_operating_point";
+    run.initial_state = "equilibrium";
+
+    // Freeze inputs separately from the requested grid and probe order. Prefix
+    // each field with its length so that embedded delimiters cannot join fields.
+    const auto append = [](std::string& dst, const std::string& value) {
+        dst += std::to_string(value.size()) + ":" + value;
+    };
+    std::string circuit = input_sha256(options.pex), models = input_sha256(options.ibis);
+    std::string ports, stimulus;
+    if (!options.pex.empty()) {
+        const auto pex = cards(options.pex);
+        for (const auto& word : pex.front()) append(ports, word);
+    }
+    if (options.schematic) {
+        append(circuit, options.schematic->root_sha256);
+        for (const auto& digest : options.sheet_hashes) append(circuit, digest);
+        for (const auto& part : options.schematic->components) {
+            if (part.dnp) continue;
+            append(circuit, part.reference);
+            append(circuit, part.value);
+            append(ports, part.reference);
+            for (const auto& pin : part.pins) {
+                append(ports, pin.number);
+                append(ports, pin.net_name);
+            }
+        }
+    }
+    for (const auto& w : cards(deck)) {
+        const auto& key = w.front();
+        if (key == ".tran" || key == ".probe" || key == ".assert" || key == ".end") continue;
+        auto& group = key == ".model" ? models : key == ".ibis" ? ports :
+                      key.front() == 'v' || key.front() == 'i' ? stimulus : circuit;
+        for (const auto& word : w) append(group, word);
+        group += '\n';
+    }
+    run.circuit = input_sha256(circuit);
+    run.models = input_sha256(models);
+    run.port_map = input_sha256(ports);
+    run.stimulus = input_sha256(stimulus);
+
+    Stats stats;
+    auto raw = solve_samples(c, options, stats);
+    run.version = stats.version;
+    run.solver = stats.solver;
+    run.accepted_points = stats.accepted;
+    run.time_s = std::move(raw.axis);
+    for (const auto& probe : raw.probes) {
+        auto& values = run.volts[probe.node];
+        values.reserve(probe.samples.size());
+        for (auto v : probe.samples) {
+            require(v.imag() == 0, "Expected real transient samples");
+            values.push_back(v.real());
+        }
+    }
+    return run;
+}
+
+namespace {
+std::string invalid_record(const TransientRecord& r) {
+    if (r.circuit.empty() || r.models.empty() || r.port_map.empty() || r.stimulus.empty() ||
+        r.initial_state.empty() || r.start_procedure.empty() || r.engine.empty() ||
+        r.solver.empty() || r.version.empty() || r.units.empty()) return "missing experiment identity";
+    if (!(r.step_s > 0) || !std::isfinite(r.step_s) || !(r.start_s < r.stop_s) ||
+        !std::isfinite(r.stop_s-r.start_s)) return "invalid analysis interval or step";
+    const auto n = r.time_s.size();
+    if (n < 2 || n != r.accepted_points || n > max_transient_points ||
+        r.time_s.front() != r.start_s || r.time_s.back() != r.stop_s)
+        return "incomplete transient interval or reduced sample count";
+    if (r.requested.empty() || r.requested.size() != r.volts.size() || r.volts.size() > 8000000/n)
+        return "invalid probe count";
+    for (std::size_t i = 1; i < n; ++i)
+        if (!(r.time_s[i-1] < r.time_s[i])) return "expected strictly increasing sample times";
+    for (const auto& name : r.requested) {
+        constexpr auto characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:+-";
+        if (name.empty() || name.find_first_not_of(characters) != std::string::npos)
+            return "invalid probe name";
+        const auto it = r.volts.find(name);
+        if (it == r.volts.end() || it->second.size() != n) return "missing probe or samples for " + name;
+        for (double value : it->second)
+            if (!std::isfinite(value)) return "nonfinite sample for " + name;
+    }
+    return {};
+}
+
+std::string experiment_difference(const TransientRecord& a, const TransientRecord& b,
+                                  const TransientLimits& limits) {
+    if (a.circuit != b.circuit) return "circuit";
+    if (a.models != b.models) return "models";
+    if (a.port_map != b.port_map) return "port map";
+    if (a.stimulus != b.stimulus) return "stimulus";
+    if (a.start_procedure != b.start_procedure) return "start procedure";
+    if (a.initial_state != b.initial_state) return "initial state";
+    if (a.units != b.units) return "units";
+    if (a.start_s != b.start_s || a.stop_s != b.stop_s) return "analysis interval";
+    if (a.requested != b.requested) return "probe set";
+    const auto& allowed = limits.permitted;
+    if (a.engine != b.engine && !allowed.contains(TransientDifference::engine)) return "engine";
+    if (a.version != b.version && !allowed.contains(TransientDifference::version)) return "version";
+    if (a.solver != b.solver && !allowed.contains(TransientDifference::solver)) return "solver";
+    if (a.step_s != b.step_s && !allowed.contains(TransientDifference::step)) return "step";
+    return {};
+}
+
+// Walk the union once. Between adjacent breakpoints the difference is linear,
+// so its absolute peak is at an endpoint. Integrate its square exactly, with
+// both endpoints scaled by the running peak to avoid squaring a large voltage.
+TransientError trace_error(const TransientRecord& a, const TransientRecord& b, const std::string& node) {
+    const auto& y = a.volts.at(node);
+    const auto& z = b.volts.at(node);
+    const auto sample = [](const auto& x, const auto& v, std::size_t i, double t) {
+        return t == x[i] ? v[i] : std::lerp(v[i-1], v[i], (t-x[i-1])/(x[i]-x[i-1]));
+    };
+    double t = a.start_s, d = y.front()-z.front(), area = 0;
+    TransientError error{0, std::abs(d), t};
+    std::size_t i = 1, j = 1;
+    while (t < a.stop_s) {
+        const double next = std::min(a.time_s[i], b.time_s[j]);
+        const double diff = sample(a.time_s, y, i, next)-sample(b.time_s, z, j, next);
+        if (std::abs(diff) > error.peak_v) {
+            const double scale = error.peak_v/std::abs(diff);
+            area *= scale*scale;
+            error.peak_v = std::abs(diff);
+            error.peak_time_s = next;
+        }
+        if (error.peak_v > 0) {
+            const double u = d/error.peak_v, v = diff/error.peak_v;
+            area += (next-t)*((u*u+u*v+v*v)/3);
+        }
+        if (next == a.time_s[i]) ++i;
+        if (next == b.time_s[j]) ++j;
+        t = next;
+        d = diff;
+    }
+    error.rms_v = error.peak_v*std::sqrt(area/(a.stop_s-a.start_s));
+    return error;
+}
+
+struct Transition {
+    double time;
+    std::size_t window;
+    bool high;
+    bool operator>(const Transition& other) const {
+        return time != other.time ? time > other.time : window > other.window;
+    }
+};
+
+// Keep one pending transition per window. Suppress a pulse shorter than
+// dwell_s together with its return edge. Compare the raw final level as well.
+struct WindowTrace {
+    const TransientWindow& spec;
+    const std::vector<double>& x;
+    const std::vector<double>& y;
+    std::size_t index, last, count = 0;
+    bool initial, final, stable;
+    double gap = 0;
+
+    WindowTrace(const TransientRecord& run, const TransientWindow& w)
+        : spec(w), x(run.time_s), y(run.volts.at(w.node)) {
+        const SpiceWaveform wave(x, y);
+        initial = stable = wave.at(w.begin_s).real() >= w.threshold_v;
+        final = wave.at(w.end_s).real() >= w.threshold_v;
+        index = static_cast<std::size_t>(std::upper_bound(x.begin(), x.end(), w.begin_s)-x.begin());
+        last = static_cast<std::size_t>(std::lower_bound(x.begin(), x.end(), w.end_s)-x.begin());
+        for (auto k = index; k <= last; ++k) gap = std::max(gap, x[k]-x[k-1]);
+    }
+
+    std::optional<double> next() {
+        std::optional<double> pending;
+        while (index <= last) {
+            const auto i = index;
+            const bool high = y[i] >= spec.threshold_v;
+            if (high == (y[i-1] >= spec.threshold_v)) {
+                ++index;
+                continue;
+            }
+            // A fall from equality starts at the last equal sample.
+            const SpiceWaveform segment(std::span{x}.subspan(i-1, 2), std::span{y}.subspan(i-1, 2));
+            const auto time = y[i-1] == spec.threshold_v ? x[i-1] : segment.crossing(spec.threshold_v).value();
+            if (time > spec.end_s) break;
+            if (pending && time-*pending >= spec.dwell_s) break;
+            ++index;
+            if (time < spec.begin_s || (time == spec.end_s && !high)) continue;
+            if (high == stable) pending.reset();
+            else pending = time;
+        }
+        if (!pending || spec.end_s-*pending < spec.dwell_s) return {};
+        stable = !stable;
+        ++count;
+        return pending;
+    }
+};
+
+struct EventStream {
+    std::vector<WindowTrace> traces;
+    std::priority_queue<Transition, std::vector<Transition>, std::greater<>> queue;
+
+    void advance(std::size_t window) {
+        auto& trace = traces[window];
+        if (auto time = trace.next()) queue.push({*time, window, trace.stable});
+    }
+
+    Transition pop() {
+        const auto event = queue.top();
+        queue.pop();
+        advance(event.window);
+        return event;
+    }
+};
+
+std::string compare_events(EventStream& a, EventStream& b) {
+    for (std::size_t k = 0; k < a.traces.size(); ++k) {
+        a.advance(k);
+        b.advance(k);
+    }
+    std::string mismatch;
+    std::size_t number = 0;
+    double prior_a = 0, prior_b = 0;
+    while (!a.queue.empty() && !b.queue.empty()) {
+        const auto left = a.pop(), right = b.pop();
+        ++number;
+        if (!mismatch.empty()) continue;
+        const auto& w = a.traces[left.window].spec;
+        std::string reason;
+        if (left.window != right.window ||
+            (number > 1 && (left.time == prior_a) != (right.time == prior_b))) reason = "order";
+        else if (left.high != right.high) reason = "direction";
+        else if (std::abs(left.time-right.time) > w.time_tolerance_s) reason = "time";
+        prior_a = left.time;
+        prior_b = right.time;
+        if (!reason.empty()) {
+            std::ostringstream msg;
+            msg.imbue(std::locale::classic());
+            msg << std::setprecision(17) << "event " << number << ' ' << reason << " differs ("
+                << w.node << (left.high ? " rise " : " fall ") << left.time << " s, "
+                << b.traces[right.window].spec.node << (right.high ? " rise " : " fall ")
+                << right.time << " s)";
+            mismatch = msg.str();
+        }
+    }
+    if (mismatch.empty() && (!a.queue.empty() || !b.queue.empty())) {
+        const auto& extra = a.queue.empty() ? b : a;
+        const auto event = extra.queue.top();
+        mismatch = "event count differs at event " + std::to_string(number+1) +
+                   " on " + extra.traces[event.window].spec.node;
+    }
+    while (!a.queue.empty()) a.pop();
+    while (!b.queue.empty()) b.pop();
+    for (std::size_t k = 0; k < a.traces.size() && mismatch.empty(); ++k) {
+        const auto& left = a.traces[k];
+        const auto& right = b.traces[k];
+        if (left.initial != right.initial) mismatch = "initial threshold state differs on " + left.spec.node;
+        else if (left.final != right.final) mismatch = "final threshold state differs on " + left.spec.node;
+    }
+    return mismatch;
+}
+}  // namespace
+
+TransientComparison transient_equivalence_check(const TransientRecord& reference,
+                                               const TransientRecord& candidate,
+                                               const TransientLimits& limits) {
+    TransientComparison result;
+    EventStream a, b;
+    const auto finish = [&](std::string verdict, std::string reason) {
+        result.verdict = std::move(verdict);
+        result.first_mismatch = std::move(reason);
+        std::ostringstream json;
+        json.imbue(std::locale::classic());
+        json << std::setprecision(17) << std::boolalpha << "{\"verdict\":" << std::quoted(result.verdict)
+             << ",\"first_mismatch\":" << std::quoted(result.first_mismatch) << ",\"probes\":[";
+        for (const auto& [node, e] : result.errors) {
+            if (node != result.errors.begin()->first) json << ',';
+            json << "{\"node\":" << std::quoted(node) << ",\"rms_v\":" << e.rms_v
+                 << ",\"peak_v\":" << e.peak_v << ",\"peak_time_s\":" << e.peak_time_s << '}';
+        }
+        json << "],\"windows\":[";
+        for (std::size_t k = 0; k < a.traces.size(); ++k) {
+            const auto& w = a.traces[k].spec;
+            json << (k ? "," : "") << "{\"node\":" << std::quoted(w.node)
+                 << ",\"begin_s\":" << w.begin_s << ",\"end_s\":" << w.end_s
+                 << ",\"threshold_v\":" << w.threshold_v << ",\"dwell_s\":" << w.dwell_s
+                 << ",\"time_tolerance_s\":" << w.time_tolerance_s << ",\"max_gap_s\":" << w.max_gap_s;
+            const auto trace = [&](const WindowTrace& t) {
+                json << "{\"gap_s\":" << t.gap;
+                if (result.verdict != "inconclusive" && result.verdict != "invalid")
+                    json << ",\"events\":" << t.count << ",\"initial_high\":" << t.initial
+                         << ",\"final_high\":" << t.final;
+                json << '}';
+            };
+            json << ",\"reference\":";
+            trace(a.traces[k]);
+            json << ",\"candidate\":";
+            trace(b.traces[k]);
+            json << '}';
+        }
+        json << "]}\n";
+        result.json = json.str();
+        return std::move(result);
+    };
+    if (auto why = invalid_record(reference); !why.empty()) return finish("invalid", "reference " + why);
+    if (auto why = invalid_record(candidate); !why.empty()) return finish("invalid", "candidate " + why);
+    if (auto why = experiment_difference(reference, candidate, limits); !why.empty())
+        return finish("different_experiment", why + " differs");
+    const auto nonnegative = [](double x) { return x >= 0 && std::isfinite(x); };
+    if (reference.units != "s, V" || !nonnegative(limits.rms_v) || !nonnegative(limits.peak_v))
+        return finish("invalid", "invalid voltage limits or units");
+    std::vector<const TransientWindow*> windows;
+    for (const auto& w : limits.windows) {
+        if (!reference.requested.contains(w.node) || !(reference.start_s <= w.begin_s &&
+            w.begin_s < w.end_s && w.end_s <= reference.stop_s) || !std::isfinite(w.threshold_v) ||
+            !nonnegative(w.dwell_s) || w.dwell_s > w.end_s-w.begin_s ||
+            !nonnegative(w.time_tolerance_s) || !(w.max_gap_s > 0) || !std::isfinite(w.max_gap_s))
+            return finish("invalid", "invalid threshold window");
+        windows.push_back(&w);
+    }
+    // Use the same order for simultaneous transitions and the report, even
+    // when the caller declares windows in the probe order of a different deck.
+    const auto key = [](const TransientWindow* w) {
+        return std::tie(w->node, w->begin_s, w->end_s, w->threshold_v, w->dwell_s,
+                        w->time_tolerance_s, w->max_gap_s);
+    };
+    std::sort(windows.begin(), windows.end(), [&](auto x, auto y) { return key(x) < key(y); });
+    std::string gap;
+    for (const auto* window : windows) {
+        const auto& w = *window;
+        const auto& left = a.traces.emplace_back(reference, w);
+        const auto& right = b.traces.emplace_back(candidate, w);
+        if (gap.empty() && std::max(left.gap, right.gap) > w.max_gap_s)
+            gap = "sample gap exceeds limit on " + w.node;
+    }
+    std::string voltage;
+    for (const auto& node : reference.requested) {
+        const auto e = trace_error(reference, candidate, node);
+        if (!std::isfinite(e.rms_v) || !std::isfinite(e.peak_v))
+            return finish("invalid", "unrepresentable voltage error on " + node);
+        result.errors.emplace(node, e);
+        if (voltage.empty() && (e.peak_v > limits.peak_v || e.rms_v > limits.rms_v))
+            voltage = (e.peak_v > limits.peak_v ? "peak" : "RMS") + std::string(" error exceeds limit on ") + node;
+    }
+    if (!gap.empty()) return finish("inconclusive", gap);
+    if (auto why = compare_events(a, b); !why.empty()) return finish("fail", why);
+    if (!voltage.empty()) return finish("fail", voltage);
+    return finish("pass", {});
 }
 }  // namespace kr
