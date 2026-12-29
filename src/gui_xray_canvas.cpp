@@ -142,14 +142,15 @@ void XrayCanvas::sync(const GuiQuickBoardScene& scene, const std::string& pcb_ou
 void XrayCanvas::controls(float scale) {
     const float start = ImGui::GetCursorScreenPos().x;
     const float width = ImGui::GetContentRegionAvail().x;
-    const float gap = 6 * scale;
+    const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     bool wrap = false;
-    auto flow = [&](float w) {
-        if (!wrap && ImGui::GetItemRectMax().x + gap + w <= start + width) ImGui::SameLine(0, gap);
+    auto flow = [&](float w, bool new_group) {
+        const float spacing = new_group ? 2 * gap : gap;
+        if (!wrap && ImGui::GetItemRectMax().x + spacing + w <= start + width) ImGui::SameLine(0, spacing);
         wrap = false;
     };
-    auto button = [&](const char* label, bool selected = false) {
-        flow(ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2 + 2);
+    auto button = [&](const char* label, bool selected = false, bool new_group = false) {
+        flow(ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2, new_group);
         if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
         const bool click = ImGui::Button(label);
         if (selected) ImGui::PopStyleColor();
@@ -160,16 +161,17 @@ void XrayCanvas::controls(float scale) {
     ImGui::SetNextItemWidth(field);
     net_menu(*this);
     if (button("Show All", view.net.empty())) view.spotlight({});
-    if (button("Light Table", !view.dark)) view.dark = false;
+    if (button("Light Table", !view.dark, true)) view.dark = false;
     if (button("Dark X-Ray", view.dark)) view.dark = true;
-    flow(field);
+    flow(field, true);
     int pct = view.opacity();
+    ImGui::AlignTextToFramePadding();
     ImGui::Text("Context Opacity %d%%", pct);
-    flow(field);
+    flow(field, false);
     ImGui::SetNextItemWidth(field);
     if (ImGui::SliderInt("##Opacity", &pct, 10, 85, "")) view.set_opacity(pct);
 
-    if (button("Single", !view.compare)) {
+    if (button("Single", !view.compare, true)) {
         view.compare = false;
         view.needs_fit = true;
         if (!view.spotlight(view.net, !view.sibling.empty())) view.spotlight({});
@@ -190,7 +192,7 @@ void XrayCanvas::controls(float scale) {
             if (!view.spotlight(view.net, !view.sibling.empty())) view.spotlight({});
         }
     }
-    if (button("Export PNG...")) {
+    if (button("Export PNG...", false, true)) {
         std::string path;
         if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export X-Ray", "PNG image (*.png)", "xray.png", path)) {
             export_path = std::move(path);

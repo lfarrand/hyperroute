@@ -57,6 +57,39 @@ struct Workspace {
         frame();
         frame();
     }
+    ImGuiWindow* find_pane(const char* pane) {
+        CAPTURE(pane);
+        ImGuiWindow* window = nullptr;
+        for (auto* child : context->Windows)
+            if (child->Active && std::string_view(child->Name).find(pane) != std::string_view::npos) {
+                window = child;
+                break;
+            }
+        REQUIRE(window);
+        return window;
+    }
+    // ImGui updates the focused item rectangle even when a toolbar wraps.
+    ImRect item(const char* pane, const char* label) {
+        CAPTURE(pane, label);
+        auto* window = find_pane(pane);
+        context->NavWindow = window;
+        context->NavId = window->GetID(label);
+        frame();
+        REQUIRE(context->NavIdIsAlive);
+        return ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]);
+    }
+    void tap(const char* pane, const char* label) {
+        const auto pos = item(pane, label).GetCenter();
+        click(pos.x, pos.y);
+    }
+    void front_layer() {
+        const auto start = find_pane("##LayerRows")->WorkRect.Min;
+        click(start.x + 10, start.y + 10);
+    }
+    ImVec2 canvas_origin() {
+        const auto fit = item("##Board2D", "Fit");
+        return {find_pane("##Board2D")->WorkRect.Min.x, fit.Max.y + ImGui::GetStyle().ItemSpacing.y};
+    }
     void wheel(float x, float y, float amount) {
         io.AddMousePosEvent(x, y);
         frame();
@@ -65,6 +98,47 @@ struct Workspace {
         frame();
     }
 };
+
+TEST_CASE_METHOD(Workspace, "Scaled button groups keep their gaps and stay inside the toolbar", "[gui_workspace]") {
+    const float zoom = GENERATE(1.0f, 1.5f, 2.0f);
+    const float width = GENERATE(1024.0f, 1440.0f, 1920.0f);
+    CAPTURE(zoom, width);
+    io.DisplaySize = {width, width == 1024 ? 680.0f : width == 1440 ? 920.0f : 1080.0f};
+    io.FontGlobalScale = zoom;
+    app.set_ui_zoom(zoom, false, false);
+    app.set_search_query("via");
+    frame();
+    frame();
+    const auto check_group = [&](const char* pane, std::initializer_list<const char*> labels) {
+        ImRect prev = {0, 0, -1, -1};
+        for (const auto* label : labels) {
+            CAPTURE(pane, label);
+            const auto rect = item(pane, label);
+            CHECK(rect.Min.x >= context->NavWindow->InnerRect.Min.x);
+            CHECK(rect.Max.x <= context->NavWindow->InnerRect.Max.x);
+            CHECK(rect.Min.y >= context->NavWindow->InnerRect.Min.y);
+            CHECK(rect.Max.y <= context->NavWindow->InnerRect.Max.y);
+            if (!prev.IsInverted()) {
+                const float gap = std::max(rect.Min.x - prev.Max.x, rect.Min.y - prev.Max.y);
+                CHECK(gap >= 6 * zoom);
+            }
+            prev = rect;
+        }
+    };
+    check_group("##HeaderBar", {"Quick Start", "View", "Import CLI", "Load", "Save", "Reset"});
+    check_group("##HeaderBar", {"##GlobalSearch", "Clear##Search", "Basic", "Advanced", "Modified (0)##ModChip"});
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    REQUIRE(app.open_quick_board("cross_format/dsn/hr_crossfmt_4l.dsn"));
+    for (int i = 0; i < 5; ++i) frame();
+    if (width >= 780 * zoom) {
+        check_group("##QuickHeaderBar", {"Quick Start", "All Options", "Schematic Editor"});
+        check_group("##QuickHeaderBar", {"Local AI: Setup", "Copilot", "View", "Dark", "Light", "Auto"});
+    } else {
+        check_group("##QuickHeaderBar", {"All Options", "Theme", "View"});
+    }
+    check_group("##QuickBoardBar", {"2D + 3D", "2D Only", "3D Only", "X-Ray", "Layers", "Fit##All"});
+    check_group("##Quick3DPane", {"Iso", "Top", "Bottom", "Fit##3D"});
+}
 
 TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes from the canvas", "[gui_workspace]") {
     kr::GuiSchematicView view;
@@ -215,19 +289,19 @@ TEST_CASE_METHOD(Workspace, "Keyboard activation reaches a boolean in compact se
 TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the pointer", "[gui_workspace][item416]") {
     app.set_theme_mode(GENERATE(kr::GuiThemeMode::Dark, kr::GuiThemeMode::Light));
     frame();
-    click(60, 96);  // Local board
+    click(60, 110);  // Local board
     const auto& view = app.pcb();
     wheel(1300, 150, -1);
     CHECK(view.layers().empty());
-    click(60, 128);  // Board path
+    tap("##SidebarScroll", "##BoardFile");
     io.AddInputCharactersUTF8("native-front.kicad_pcb");
     frame();
-    click(96, 154);  // Open
+    tap("##SidebarScroll", "Open");
     REQUIRE(view.layers().size() == 3);
     const auto scale = view.camera().scale;
-    // The top left of the canvas is (262, 245) with this viewport and font.
     const auto pad = view.camera().screen({10500, 9000});
-    click(262 + static_cast<float>(pad.x), 245 + static_cast<float>(pad.y));
+    const auto origin = canvas_origin();
+    click(origin.x + static_cast<float>(pad.x), origin.y + static_cast<float>(pad.y));
     REQUIRE(view.selected());
     CHECK(view.selected()->kind == kr::GuiPcbKind::Pad);
     CHECK(view.selected()->index == 1);
@@ -259,7 +333,7 @@ TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the point
         io.AddMousePosEvent(700, 450);
         frame();
     }
-    click(1166, 108);     // Front copper check box
+    front_layer();
     CHECK_FALSE(view.visible(0));
     CHECK_FALSE(view.selected());
     CHECK(view.active() == 2);
@@ -267,39 +341,40 @@ TEST_CASE_METHOD(Workspace, "The PCB wheel acts on only the pane under the point
 
 TEST_CASE_METHOD(Workspace, "The PCB inspector cancels on hide and shares Undo and Redo", "[gui_workspace][item416]") {
     frame();
-    click(60, 96);
-    click(60, 128);
+    click(60, 110);  // Local board
+    tap("##SidebarScroll", "##BoardFile");
     io.AddInputCharactersUTF8("position.kicad_pcb");
     frame();
-    click(96, 154);
+    tap("##SidebarScroll", "Open");
     const auto& view = app.pcb();
     REQUIRE(view.board().footprints.size() == 2);
     const auto preview = [&] {
         const auto pad = view.camera().screen({15345.67, 9115});
-        click(262 + static_cast<float>(pad.x), 245 + static_cast<float>(pad.y));
+        const auto origin = canvas_origin();
+        click(origin.x + static_cast<float>(pad.x), origin.y + static_cast<float>(pad.y));
         REQUIRE(view.selected());
         REQUIRE(view.selected()->kind == kr::GuiPcbKind::Pad);
-        click(1350, 500);
+        tap("##Inspector", "##NewPartValue");
         io.AddInputCharactersUTF8("A");
         frame();
-        click(1200, 521);
+        tap("##Inspector", "Preview value");
         REQUIRE(view.value_pending());
         CHECK(view.board().footprints.front().value == "10k");
     };
     preview();
-    click(1174, 115);
+    front_layer();
     CHECK_FALSE(view.value_pending());
     CHECK_FALSE(view.selected());
-    click(1174, 115);
+    front_layer();
     preview();
-    click(1185, 517);  // Accept
+    tap("##Inspector", "Accept");
     REQUIRE_FALSE(view.value_pending());
     REQUIRE(view.board().footprints.front().value == "10kA");
-    click(30, 218);  // Undo
+    tap("##SidebarScroll", "Undo");
     CHECK(view.board().footprints.front().value == "10k");
-    click(80, 218);  // Redo
+    tap("##SidebarScroll", "Redo");
     CHECK(view.board().footprints.front().value == "10kA");
-    click(60, 270);  // Discard edits and reload
+    tap("##SidebarScroll", "Discard edits and reload");
     CHECK_FALSE(view.selected());
     CHECK(view.board().footprints.front().value == "10k");
 }
