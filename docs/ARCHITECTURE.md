@@ -4723,6 +4723,30 @@ Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers u
 
 `CMakeLists.txt` compiles all three harnesses as GCC object targets so `gcc-werror` checks them at `-O3 -Werror`. The `fuzz` job in `.github/workflows/ci.yml` replays `fuzz/regressions/` and runs fixed-seed mutations on all three corpora.
 
+## Prompt to PCB (item 645)
+
+`src/cli.cpp` runs `tools/prompt_to_pcb.py` through the argument-vector
+launcher in `src/gui_runner.cpp`. Prompt mode accepts only the description and
+two directory options. The normal native routing path stays separate.
+
+`run_prompt_to_pcb` works in a fresh directory beside the destination. It
+snapshots an edit source before applying the prompt to `spec.json`. The
+optional `prompt_spec`, `prompt_schematic` and `prompt_board_build` modules own
+the design, catalog checks and placement. Missing modules allow a small
+standalone 5 V indicator. A broken import or unsupported design stops the
+stage. A safety refusal stops before schematic generation.
+
+The native router writes the copper and the results of `verify_routes` to
+the board and `route.json`. The board reader measures track length and vias.
+KiCad refills and saves zones, checks the board and exports the routed SVG.
+The pipeline supplies missing standard footprint fields with stable UUIDs
+before refill. The report hashes the saved KiCad files. A partial route,
+verifier finding, failed check invocation, DRC violation or open connection
+prevents completion. Missing DRC evidence or an unverified part requires
+review. The progress callback receives the stage name, percentage and message.
+`tests/python/test_prompt_to_pcb.py` checks the stage contracts, exact snapshots,
+refusals and repeated live KiCad runs in CTest and the round-trip job.
+
 ## Local design query CLI (item 409)
 
 `tools/design_query_mcp.py` provides six deterministic, read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) through the CLI. It opens no network sockets. It reuses `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, and `tools/review_record.py` as read-only dependencies without modifying board or project files. Live schematic netlists run `kicad-cli sch export netlist` against a private temporary copy of the schematic sheets, project file, and local symbol tables so KiCad cannot write `.kicad_prl` or lock files into the user's project folder. Every response echoes exact SHA-256 digests for all active input files, escapes untrusted board text, enforces strict project-folder path boundaries, and marks truncated or unavailable responses explicitly. `tests/python/test_design_query_mcp.py` checks synthetic single-sheet and hierarchical projects, stale zone fill detection, multi-polygon outlines, pagination cursors, zero socket use, and live KiCad 10.0.9 runs on `pic_programmer` and `StickHub`.

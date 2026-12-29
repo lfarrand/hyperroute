@@ -899,10 +899,47 @@ opens. To select a row without rerouting, write its `ses` string as UTF-8 bytes
 without adding a newline. Check its `ses_sha256` before import. Use a different
 output file to keep both sessions. The report contains board data and can be large.
 
+## Generate a board from a description
+
+Use a build from this checkout with Python 3 and KiCad 10's `kicad-cli` on
+`PATH`. If you move the executable away from the checkout, copy the `tools`
+directory beside it. Start with an empty output directory.
+
+```sh
+hyperroute --prompt "40x30 mm board with a 5 V status LED" --prompt-out indicator
+hyperroute --prompt "make board 5 mm narrower" --prompt-edit indicator
+```
+
+Open the generated `.kicad_pro` in KiCad. The directory also contains the
+schematic, routed board, `preview.svg`, `bom.json`, `netlist.json` and
+`pipeline_report.json`. The report lists assumptions, part checks, routing
+counts, KiCad DRC findings and SHA-256 hashes. Check the assumptions and part
+ratings before ordering a board. A verified result covers the recorded checks
+and does not certify the electrical design.
+
+The prompt compiler, schematic catalog and board builder extend the available
+designs. With those modules absent the standalone example supports one red
+LED, a series resistor and a two-pin 5 V input on a rectangular two-layer
+board. It checks the current analytically. The standalone editor changes
+the board width. Unsupported requests stop with a diagnostic.
+
+An edit saves the previous files under `history/rev-001`, then `rev-002`
+and so on. To undo, copy the chosen revision to a fresh directory and open
+its project. Supply both directory options to keep the original in place and
+write the edit elsewhere. A failed in-place edit records `last_attempt.json`
+and leaves the previous design intact.
+
+The Python entry point accepts `python3 tools/prompt_to_pcb.py --prompt "5 V LED" --out-dir indicator --router build/hyperroute --json`.
+Use `--edit-from DIR` to refine a project. Skipping KiCad with `--no-drc`
+also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
+`verified` or `needs_review`, 1 for `incomplete` and 2 for a safety refusal.
 ## Command-line reference
 
 | Option | Default | Meaning |
 |---|---|---|
+| `--prompt TEXT` | | Generate, place, route and verify a KiCad 10 project from a description. Use only with the two prompt directory options. |
+| `--prompt-out DIR` | `prompt-project` or the edit directory | Write project files and verification evidence here. |
+| `--prompt-edit DIR` | | Apply the description to a previous project and keep its prior files under `history/`. |
 | `--input FILE` | | The Specctra DSN to route, or a native board for pair inspection, tuning, pin swaps, current estimates or part lookup. |
 | `--output FILE` | | For DSN routing, the required `.ses` output. For tuning, pin swaps or length matching, an optional new `.kicad_pcb` file. |
 | `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |

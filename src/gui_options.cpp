@@ -167,6 +167,13 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 1. Quick Start & Inputs
     // -----------------------------------------------------------------------
+    add(SpecBuilder("prompt", "--prompt", "Describe Your Board", C::QuickStart, "Prompt to PCB", T::String)
+            .hint("A 40x30 mm board with a 5 V status LED")
+            .desc("Generate, place, route and check a KiCad 10 project. Use only with the prompt options."));
+    add(SpecBuilder("prompt_out", "--prompt-out", "Project Output", C::QuickStart, "Prompt to PCB", T::DirPath)
+            .out_path().desc("Write the generated project and verification report here."));
+    add(SpecBuilder("prompt_edit", "--prompt-edit", "Previous Project", C::QuickStart, "Prompt to PCB", T::DirPath)
+            .desc("Apply the description as an edit and save a snapshot for undo."));
     add(SpecBuilder("input", "--input", "Primary Board / DSN Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .filter("Specctra DSN (*.dsn);;KiCad PCB (*.kicad_pcb);;Altium/Allegro (*.PcbDoc;*.PrjPcb;*.brd);;Gerber Job (*.gbrjob)")
             .hint("board.dsn or board.kicad_pcb")

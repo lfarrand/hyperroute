@@ -106,6 +106,7 @@
 #include "doctor.hpp"
 #include "existing.hpp"
 #include "file_set.hpp"
+#include "gui_runner.hpp"
 #include "name_hint.hpp"
 #include "native_checkpoint.hpp"
 #include "native_plan.hpp"
@@ -141,6 +142,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute session [idle_timeout_ms]
+  hyperroute --prompt TEXT [--prompt-out DIR] [--prompt-edit DIR]
   hyperroute --doctor[=json]
   hyperroute --sim-triage BOARD.kicad_pcb [text|json|html] < request.json
   hyperroute --pcb-in BOARD.kicad_pcb --sim-triage REQUEST.json [text|json|html]
@@ -780,6 +782,9 @@ Options:
 )" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
   --spice-max-points N   Retain waveform extrema in at most N rows (default 200000).
   --spice-tune SPEC      Search ref,series,min,max,metric,node,target with E12, E24 or E96.
+  --prompt TEXT          Generate, place, route and check a KiCad 10 project from a description.
+  --prompt-out DIR       Write the project here (default prompt-project, or the edit directory).
+  --prompt-edit DIR      Refine a previous project, saving the previous revision under history.
   --sim-triage FILE      Select a simulation method and estimate serial sweep costs. With --pcb-in,
                          FILE is the JSON request. Otherwise FILE is the board and stdin supplies JSON.
   --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
@@ -3797,9 +3802,61 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 
 }  // namespace
 
+static int run_prompt(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    std::map<std::string, std::string> values;
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        const auto& a = args[i];
+        if (!(a == "--prompt" || a == "--prompt-out" || a == "--prompt-edit") ||
+            i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--") ||
+            !values.emplace(a, args[i + 1]).second) {
+            err << "error: use --prompt TEXT [--prompt-out DIR] [--prompt-edit DIR] alone\n";
+            return kExitUsage;
+        }
+    }
+    if (!values.contains("--prompt")) {
+        err << "error: --prompt is required\n";
+        return kExitUsage;
+    }
+    const auto router = gui_find_hyperroute_binary();
+    const auto relative = fs::path("tools") / "prompt_to_pcb.py";
+    auto script = gui_path(router).parent_path() / relative;
+    std::error_code ec;
+    if (!script.is_absolute() || !fs::is_regular_file(script, ec))
+        script = fs::path(__FILE__).parent_path().parent_path() / relative;
+    if (!script.is_absolute() || !fs::is_regular_file(script, ec)) {
+        err << "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute\n";
+        return kExitError;
+    }
+    const auto& edit = values["--prompt-edit"];
+    const auto& dest = values["--prompt-out"];
+    std::vector<std::string> command{"-I", gui_path_text(script), "--prompt=" + values.at("--prompt"),
+                                     "--router=" + router, "--out-dir=" +
+                                     (dest.empty() ? (edit.empty() ? "prompt-project" : edit) : dest)};
+    if (!edit.empty()) command.push_back("--edit-from=" + edit);
+    GuiProcessRunner child;
+#ifdef _WIN32
+    const char* preferred = "python";
+    const char* alternate = "python3";
+#else
+    const char* preferred = "python3";
+    const char* alternate = "python";
+#endif
+    if (!child.start(preferred, command) && !child.start(alternate, command)) {
+        err << "error: --prompt needs Python 3. " << child.snapshot().status_detail << '\n';
+        return kExitError;
+    }
+    while (child.is_running()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const auto result = child.snapshot();
+    for (const auto& line : result.lines) out << line << '\n';
+    return result.exit_code;
+}
+
 static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
                         JobResult* job) {
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
+    if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||
+                          args.front() == "--prompt-edit"))
+        return run_prompt(args, out, err);
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
