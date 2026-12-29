@@ -205,12 +205,31 @@ TEST_CASE("0402 plane and 150 um trace imbalance is a risk, not a prediction", "
     a.traces = {Shape::rect(-100, 0, 100, 400)};
     a.traces.front().holes.push_back(Shape::rect(-10, 150, 10, 250));
     report = audit_solder(board, p);
-    CHECK(find(report, "thermal_contact", a.land).measurements.at("connected_um") == Approx(500));
+    CHECK(find(report, "thermal_contact", a.land).measurements.at("connected_um") == Approx(300));
     CHECK(warns(report, "dfa.passive_thermal_asymmetry"));
     p.max_perimeter_delta_um.reset();
     CHECK_FALSE(find(audit_solder(board, p), "passive_thermal", "C1").unassessed.empty());
     part.package = "0805";
     CHECK_FALSE(warns(audit_solder(board, p), "dfa.passive_thermal_asymmetry"));
+}
+
+TEST_CASE("Only copper that extends outside a land carries heat across its edge", "[dfa_solder]") {
+    auto board = pair_board(200);
+    auto& part = board.passives["C1"];
+    part.package = "0402";
+    auto& [a, b] = part.terminals;
+    a.land = "C1.1";
+    b.land = "C1.2";
+    a.planes.push_back(Shape::rect(0, 100, 200, 300));  // Ends on the inside.
+    a.spokes.push_back(Shape::rect(400, 100, 500, 300));  // Starts on the outside.
+    for (int winding = 0; winding < 2; ++winding) {
+        const auto r = find(audit_solder(board, process()), "thermal_contact", a.land);
+        CHECK(r.measurements.at("connected_um") == Approx(200));
+        CHECK(r.measurements.at("plane_um") == 0);
+        CHECK(r.measurements.at("spoke_um") == Approx(200));
+        auto& pts = board.lands.at(a.land).copper.pts;
+        std::reverse(pts.begin(), pts.end());
+    }
 }
 
 TEST_CASE("Wave shadow follows the declared face, direction and elevation", "[dfa_solder]") {
@@ -274,6 +293,10 @@ TEST_CASE("Solder audit rejects malformed shapes and references", "[dfa_solder]"
     SECTION("window hole") {
         pad.windows["A"] = pad.copper;
         pad.windows["A"].holes.push_back(Shape::circle({200, 200}, 40));
+    }
+    SECTION("overlapping windows") {
+        pad.windows["A"] = Shape::rect(0, 0, 200, 200);
+        pad.windows["B"] = Shape::rect(100, 100, 300, 300);
     }
     SECTION("duplicate windows") {
         pad.windows["A"] = pad.copper;

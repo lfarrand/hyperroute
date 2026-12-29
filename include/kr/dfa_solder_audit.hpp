@@ -19,7 +19,7 @@ enum class Wall { Straight, Other };
 
 template<class T>
 struct Sourced {
-    T value;
+    T value{};
     std::string source;
     std::string date;  // YYYY-MM-DD
 };
@@ -65,11 +65,11 @@ struct Passive {
 
 struct Body {
     Shape outline;
-    double height_um;
+    double height_um = 0;
 };
 
 struct Artwork {
-    Face face;
+    Face face = Face::Front;
     std::map<std::string, Land> lands;
     std::map<std::string, Shape> other_copper;  // Copper that must stay under mask.
     std::map<std::string, Passive> passives;    // By component, fitted parts only.
@@ -85,7 +85,7 @@ struct Row {
 };
 
 struct Report {
-    Face face;
+    Face face = Face::Front;
     Process process;
     std::vector<Row> rows;
 };

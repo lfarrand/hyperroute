@@ -15,6 +15,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -80,12 +81,16 @@ void edges(const Shape& polygon, auto visit) {
     for (std::size_t i = 0; i < pts.size(); ++i) visit(pts[i], pts[(i + 1) % pts.size()]);
 }
 
-double area(const Shape& s) {
-    if (s.kind != Shape::Kind::Polygon)
-        return std::numbers::pi * s.r * s.r + (s.kind == Shape::Kind::Capsule ? 2 * s.r * norm(s.b - s.a) : 0);
+double signed_area(const Shape& polygon) {
     double twice = 0;
-    edges(s, [&](Vec2 a, Vec2 b) { twice += cross(a - s.pts.front(), b - s.pts.front()); });
-    return std::abs(twice) / 2;
+    const auto origin = polygon.pts.front();
+    edges(polygon, [&](Vec2 a, Vec2 b) { twice += cross(a - origin, b - origin); });
+    return twice / 2;
+}
+
+double area(const Shape& s) {
+    if (s.kind == Shape::Kind::Polygon) return std::abs(signed_area(s));
+    return std::numbers::pi * s.r * s.r + (s.kind == Shape::Kind::Capsule ? 2 * s.r * norm(s.b - s.a) : 0);
 }
 
 bool finite(Vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); }
@@ -223,6 +228,13 @@ void paste(const Artwork& board, Report& report) {
         for (const auto& [name, window] : pad.windows) {
             if (name.empty() || !seen.insert(name).second) throw std::invalid_argument("Invalid window ID");
             validate_shape(window);
+            // Connected openings form one window. Never add overlapping areas
+            // or calculate a transfer ratio for each fragment of a single cut.
+            for (const auto& [previous, shape] : pad.windows) {
+                if (previous == name) break;
+                if (dist_shape_shape(shape, window) == 0)
+                    throw std::invalid_argument("Paste windows must be disjoint");
+            }
             auto& w = row(report, "stencil", name, id);
             const double open = area(window);
             total += open;
@@ -289,7 +301,10 @@ Sink contact(const Shape& land, const Terminal& terminal) {
     const auto groups = {&terminal.traces, &terminal.planes, &terminal.spokes};
     for (const auto* group : groups)
         for (const auto& s : *group) validate_shape(s, false, true);
+    const double winding = signed_area(land) > 0 ? 1 : -1;
     edges(land, [&](Vec2 a, Vec2 b) {
+        const Vec2 d = b - a;
+        const Vec2 outward = Vec2{d.y, -d.x} * (winding * kZeroGap / norm(d));
         std::vector<double> cuts{0, 1};
         for (const auto* group : groups) {
             for (const auto& s : *group) {
@@ -302,7 +317,10 @@ Sink contact(const Shape& land, const Terminal& terminal) {
             const double length = (cuts[i] - cuts[i - 1]) * norm(b - a);
             const Vec2 mid = a + (b - a) * ((cuts[i] + cuts[i - 1]) / 2);
             auto covered = [&](const auto& shapes) {
-                return std::any_of(shapes.begin(), shapes.end(), [&](const Shape& s) { return point_in_shape(mid, s); });
+                // At a coincident edge, copper must continue outside the land.
+                return std::any_of(shapes.begin(), shapes.end(), [&](const Shape& s) {
+                    return point_in_shape(mid, s) && point_in_shape(mid + outward, s);
+                });
             };
             const bool plane = covered(terminal.planes), spoke = covered(terminal.spokes);
             if (plane) sink.plane += length;
