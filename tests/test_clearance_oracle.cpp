@@ -241,7 +241,7 @@ TEST_CASE("Clearance reference rejects an inclusive geometry comparison", "[clea
     const auto vertex = simd::make_def_vertex_query(1, true, nullptr, 0, 0, true, r2, r2, 2 * r2, 2 * r2);
     const auto shifted = simd::make_def_vertex_query(1, true, nullptr, 0, 0, true, (r - 1) * (r - 1),
                                                      (r - 1) * (r - 1), 2 * (r - 1) * (r - 1), 2 * (r - 1) * (r - 1));
-    for (auto level : {simd::SimdLevel::Scalar, simd::SimdLevel::Avx2, simd::SimdLevel::Avx512}) {
+    for (auto level : {simd::SimdLevel::Scalar, simd::SimdLevel::Avx2, simd::SimdLevel::Avx512, simd::SimdLevel::Neon}) {
         const auto* ops = simd::exact_copper_ops_for(level);
         if (!ops) continue;
         CAPTURE(simd::simd_level_name(level));
@@ -322,7 +322,7 @@ TEST_CASE("Exact copper checks the effective threshold to one nm", "[clearance_o
     REQUIRE(simd::exact_copper_ops_for(simd::detected_simd_level()) != nullptr);
 
     std::vector<const simd::ExactCopperOps*> backends;
-    for (auto level : {simd::SimdLevel::Scalar, simd::SimdLevel::Avx2, simd::SimdLevel::Avx512}) {
+    for (auto level : {simd::SimdLevel::Scalar, simd::SimdLevel::Avx2, simd::SimdLevel::Avx512, simd::SimdLevel::Neon}) {
         if (const auto* ops = simd::exact_copper_ops_for(level)) backends.push_back(ops);
     }
     REQUIRE_FALSE(backends.empty());

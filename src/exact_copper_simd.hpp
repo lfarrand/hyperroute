@@ -35,10 +35,12 @@ enum class SimdLevel : uint8_t {
     Scalar = 0,
     Avx2 = 1,
     Avx512 = 2,
+    Neon = 3,
 };
 
 inline const char* simd_level_name(SimdLevel level) noexcept {
     switch (level) {
+        case SimdLevel::Neon: return "neon";
         case SimdLevel::Avx512: return "avx512";
         case SimdLevel::Avx2: return "avx2";
         default: return "scalar";
@@ -898,7 +900,7 @@ struct ExactCopperOps {
                             void* cb_ctx) = nullptr;
 };
 
-// Runtime CPUID + OS XGETBV detected ISA level (cached once per process).
+// Best enabled backend on this CPU (cached once per process).
 SimdLevel detected_simd_level() noexcept;
 
 // Active dispatch table (defaults to detected_simd_level()).

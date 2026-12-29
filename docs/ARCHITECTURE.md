@@ -3349,8 +3349,8 @@ On Arm64, `-DKR_EXACT_SIMD_NEON=ON` selects the experimental kernels in
 are available. NEON checks four vertices, segments, wide tracks or vias at a time. It keeps the
 scalar callback order. Queries outside the 32-bit limits use the scalar reference.
 
-The SIMD level still reads `scalar` on Arm64. An explicit scalar override selects the reference
-without NEON.
+On Arm64 the active level reads `neon` when enabled. An explicit scalar override selects the
+reference. The scalar scan rejects distant coordinates before squaring their differences.
 
 Each query scans only occupied buckets within its clearance radius. Integer bounds on the squared
 distance give the same result for unit steps on all backends. The router uses exact floating-point
