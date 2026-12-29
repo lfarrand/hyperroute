@@ -99,8 +99,8 @@ class AiRemediationLoop {
 public:
     // Only returned in-memory snapshots can change. There is no file writer.
     static remediation::Result run(remediation::Boards boards, remediation::Scope scope,
-                                   const remediation::Suite& suite, unsigned max_iterations,
-                                   const remediation::Model& model, const remediation::Approve& approve);
+                                   remediation::Suite suite, unsigned max_iterations,
+                                   const remediation::Model& model, remediation::Approve approve);
     // Recompute on a private copy. A ledger can never authorize publication.
     static bool replay(remediation::Boards boards, remediation::Scope scope,
                        const remediation::Suite& suite, std::string_view audit_json);

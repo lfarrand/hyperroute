@@ -116,6 +116,8 @@ TEST_CASE("Approved repairs are atomic, scoped, deterministic and replayable", "
         const auto model = [&](std::string_view prompt) {
             CHECK(prompt.find("<UNTRUSTED_BOARD_DATA>") != prompt.npos);
             CHECK(prompt.find("sensitive") == prompt.npos);
+            const auto request = parse(std::string(prompt));
+            CHECK(request.obj_val.at("scope").arr_val.size() == scope.size());
             return ++calls == 1 ? Proposal{0, 1, 2} : Proposal{3};
         };
         return Loop::run(boards, scope, verifiers(), 6, model, yes);
@@ -131,6 +133,8 @@ TEST_CASE("Approved repairs are atomic, scoped, deterministic and replayable", "
     const auto root = parse(result.audit_json);
     const auto& steps = root.obj_val.at("iterations").arr_val;
     REQUIRE(steps.size() == 2);
+    CHECK(steps[0].obj_val.at("delta").obj_val.at("critical").int_val == -3);
+    CHECK(steps[1].obj_val.at("delta").obj_val.at("warnings").int_val == -1);
     for (const auto& step : steps) {
         CHECK(step.obj_val.at("decision").str_val == "commit");
         for (const auto* phase : {"before", "after"})
@@ -251,6 +255,14 @@ TEST_CASE("Remediation stops safely without evidence, a model or approval", "[it
         suite.erase(Check::EMC);
         reason = "verification_incomplete";
     }
+    SECTION("The starting rule set has already been weakened") {
+        suite[Check::SI] = [](Id, const Boards&) {
+            Evidence result;
+            result.rules_relaxed = true;
+            return result;
+        };
+        reason = "rules_relaxed";
+    }
     SECTION("Incomplete evidence after staging") {
         suite[Check::SI] = [](Id, const Boards& b) -> std::optional<Evidence> {
             if (b.at(1).objects.at(4).populated) return std::nullopt;
@@ -260,6 +272,15 @@ TEST_CASE("Remediation stops safely without evidence, a model or approval", "[it
     }
     SECTION("No approval") {
         approval = {};
+        reason = "approval_required";
+    }
+    SECTION("Changing host callbacks during inference cannot replace the approval decision") {
+        approval = {};
+        model = [&](std::string_view) {
+            approval = yes;
+            suite.clear();
+            return Proposal{0, 1, 2};
+        };
         reason = "approval_required";
     }
     SECTION("Reviewer declines the verified transition") {
@@ -272,10 +293,11 @@ TEST_CASE("Remediation stops safely without evidence, a model or approval", "[it
         };
         reason = "approval_required";
     }
+    const auto original_suite = suite;
     const auto result = Loop::run(boards, fixes, suite, budget, model, approval);
     CHECK(result.boards == boards);
     CHECK(parse(result.audit_json).obj_val.at("stop").str_val == reason);
-    CHECK(Loop::replay(boards, fixes, suite, result.audit_json));
+    CHECK(Loop::replay(boards, fixes, original_suite, result.audit_json));
 }
 
 TEST_CASE("A neutral edit rolls back to the last approved snapshot", "[item699]") {
