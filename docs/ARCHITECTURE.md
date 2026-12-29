@@ -243,6 +243,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `passive_entry_audit` | Item 266 uses `include/kr/passive_entry_audit.hpp` and `src/passive_entry_audit.cpp`. The audit reads the local fabrication outline, tracks and saved zone fills. It compares the two pad entries of each small passive part. `BoardAuditOptions::passive_entry` sets the two limits. The findings are advisory. |
 | `part_heights` | `include/kr/part_heights.hpp` and `src/part_heights.cpp` read the height plan and select a height for each part in board order. The fixture reader uses `src/height_plan.hpp` to read the same height plan and calls `resolve_part_heights()` (item 264). With `KR_STEP_HEIGHTS`, `src/step_height.cpp` reads the upper Z of a STEP box. The audit and the placer use the same area test in `src/placement_rules.cpp` (item 345). |
 | `dft_coverage` | `include/kr/dft_coverage.hpp` and `src/dft_coverage.cpp` read the local assembly test plan and match evidence to fitted references, nets, faults and the assembly revision (item 610). `src/bsdl.cpp` reads the IEEE 1149.1 subset for control and observation at distinct pins. `src/test_fixture.hpp` shares the fixture reader with `test_access_audit`. Each fixture checks the probe cone, grid and no-probe areas before pitch selection. `--dft-coverage` adds the results to the JSON and HTML reports in `src/audit_report.cpp`. The audit has no effect on routing or the board verdict. |
+| `fmeda_safety` | `include/kr/fmeda_safety.hpp` and `src/fmeda_safety.cpp` link the safety BOM to in-service diagnostic evidence. See [Functional safety screening](#functional-safety-screening-item-672) and the divider trials in `tests/test_fmeda_safety.cpp`. |
 | `test_access_audit` | `include/kr/test_access_audit.hpp` and `src/test_access_audit.cpp` report physical probe access per net for a named fixture. The audit checks mask openings, part heights, body clearance, probe side and pitch (item 264). `--test-access` selects an optional fixture. The standalone and unified reports use the same JSON writer in `src/audit_report.cpp`. Access does not affect the board verdict. |
 | `test_point_inserter` | `include/kr/test_point_inserter.hpp` and `src/test_point_inserter.cpp` add optional test pads and short tracks within a fixed budget. Each trial must preserve probe access, copper clearance and paths for open connections (item 265). |
 | `assembler_gap_audit` | Read-only package clearance audit (item 333, `include/kr/assembler_gap_audit.hpp`, `src/assembler_gap_audit.cpp`). The optional `--assembler-profile jlcpcb-smd` uses oriented fabrication and land bounds. The assembly placement audit reports same-side gaps in integer nanometres, unknown packages and conflicts with the fixed-part supply pin assignments of item 328. Custom profiles may set different side and end limits. |
@@ -1519,6 +1520,57 @@ and active reciprocal-threshold TIS already include installation losses. The sep
 estimate uses active conducted sensitivity and desense. A directional downlink uses peer
 EIRP and receive gain along the path, with free-space loss at 1 m and a specified path exponent.
 The lab cases accompany the part verification bench plan. They do not advance its operator ledger.
+
+## Functional safety screening (item 672)
+
+`FmedaSafetyAnalyzer::analyze` takes the fitted safety BOM by reference, the current
+variant and SHA-256 digests of the netlist and BOM, and the revision used to prepare
+the evidence. The caller supplies both snapshots. The analyzer compares them and
+checks the bytes of any supplied transient deck against the netlist digest.
+It returns a worksheet, summaries by safety goal and matching JSON and CSV.
+Both exports carry `screening_and_engineering_analysis_only`.
+
+Supply an explicit FIT rate (failures per billion hours), a source and a citation
+for each part. IEC TR 62380, SN 29500 and supplier rates are inputs. The analyzer
+has no reliability tables. For a temperature profile it weights
+`exp(Ea/k × (1/Tref − 1/T))` by time fraction with temperatures in kelvin.
+Mission fractions and mode fractions must each sum to one within 0.000001.
+A missing rate, distribution, goal effect, required coverage or revision leaves
+the affected goal `UNASSESSED`. The report retains individual findings and omits
+that goal's totals.
+
+For an injected resistor fault, `PreparedSpice` runs the nominal transient and
+independent trials from that same deck. An open uses 1 TΩ, a short uses 1 µΩ and
+drift uses the supplied resistance. A window monitor records the first sample
+outside its band. An alarm on the healthy trace or a run shorter than the
+diagnostic interval invalidates the observation. Other mechanisms can supply
+measured latency. A late or missed alarm earns zero coverage. Assembly tests
+supply no in-service credit.
+
+For each goal, safe, single-point, perceived and unmonitored latent modes retain
+their declared rates. A residual path splits into residual and detected rates
+using `DC_spf`. A monitored multiple-point path splits into latent and detected
+rates using `DC_mpf`. SPFM excludes single-point and residual rates from the
+safety-related total. LFM removes the latent share of what remains.
+
+Declare disjoint pairs of redundant references for the goal. The layout check
+requires explicit rail, package, connector and placement data. A shared resource
+or distance at or below the proximity radius requires a positive beta factor.
+A latent fault without a partner rate prevents aggregation. For each pair the
+common rate is beta times the smaller multiple-point rate. Subtract that rate
+from both channels, retaining each channel's latent fraction. With independent
+multiple-point rates A and B and their latent portions La and Lb, the dual
+contribution in FIT is `(La × B + Lb × A) × lifetime_h / (2 × 10^9)`.
+This first-order constant-rate model averages both fault orders over the mission.
+PMHF adds each pair's common and dual contributions to single-point and residual FIT.
+
+ASIL B, C and D require SPFM of at least 90%, 97% and 99%, LFM of at least 60%,
+80% and 90%, and PMHF strictly below 100, 100 and 10 FIT respectively.
+The IEC 61508 screen uses safe plus automatically detected rates for SFF and
+Route 1H limits by subsystem type and hardware fault tolerance. It conservatively
+checks undetected plus common FIT against the high-demand upper limits of
+10,000, 1,000, 100 and 10 FIT for SIL 1 through 4. A system PFH calculation,
+independence review and certification remain separate engineering work.
 
 ## Via grids, RF fences and planar copper (item 611)
 
