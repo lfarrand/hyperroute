@@ -200,6 +200,31 @@ TEST_CASE("Plot, drilling centres, rotated holder and tiles use one millimetre f
     CHECK(length(rotated.pegs.front().at, d.pegs.front().at) == 0);
 }
 
+TEST_CASE("Adjacent short bundle callouts leave room for their text", "[nailboard]") {
+    auto j = branch();
+    const auto d = Generator::generate(j);
+    struct Label { double x, y, width; };
+    std::vector<Label> labels;
+    for (const auto& run : d.runs) {
+        const auto start = d.svg.find(">" + run.id + " ");
+        REQUIRE(start != std::string::npos);
+        const auto end = d.svg.find("</text>", start);
+        const auto at = d.svg.rfind("<text x=\"", start);
+        REQUIRE(at != std::string::npos);
+        const double x = std::stod(d.svg.substr(at + 9));
+        const double y = std::stod(d.svg.substr(d.svg.find("y=\"", at) + 3));
+        const double width = 1.5 * static_cast<double>(end - start - 1);
+        for (const auto& other : labels) {
+            const bool separated = std::abs(y - other.y) > 3 || x >= other.x + other.width ||
+                                   other.x >= x + width;
+            CHECK(separated);
+        }
+        labels.push_back({x, y, width});
+    }
+    j.bundles.front().covering = std::string(500, 'x');
+    CHECK_THROWS_AS(Generator::generate(j), std::invalid_argument);
+}
+
 TEST_CASE("Nailboard output is canonical across permutations", "[nailboard]") {
     auto j = branch();
     const auto before = Generator::generate(j);
