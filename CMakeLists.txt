@@ -98,6 +98,7 @@ add_library(kr_core STATIC
   src/ai_answer_verifier.cpp
   src/ai_remediation_loop.cpp
   src/library_mech_audit.cpp
+  src/part_library_workflow.cpp
   src/idx_exchange.cpp
   src/idx_review.cpp
   src/plug_cable_transit.cpp
@@ -1258,6 +1259,7 @@ if(KR_BUILD_TESTS)
                  APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_parts_db_binding.cpp)
+  target_sources(kr_tests PRIVATE tests/test_part_library_workflow.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
