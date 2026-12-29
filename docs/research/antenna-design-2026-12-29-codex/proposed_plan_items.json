@@ -1,0 +1,426 @@
+[
+  {
+    "slug": "antenna-intent",
+    "title": "Bind antenna requirements and evidence to each installed configuration",
+    "domain": "Design intent",
+    "priority": "P0",
+    "antenna_scope": "both",
+    "why_it_matters": "Changing a return plane, antenna population or host can invalidate a result without changing the radio net name.",
+    "scope": "Define a versioned antenna record with exact band windows, reference and return, polarization, matching sites, host variant, allowed volume, document revision, model validity and evidence per observable. Link verified schematic pins to generated copper or purchased and off-board parts. Add reviewed prompt compilation, preview, edit and undo.",
+    "tests": [
+      "Round-trip a printed radiator and a coax-fed assembly through schematic, layout, refill and reload. Repeat without a prompt.",
+      "Change only the cable, then only the operating band. Try an ambiguous part and an unspecified return."
+    ],
+    "done_when": "Both paths yield identical normalized records for identical inputs. The two edits invalidate every affected result. Undo restores the original record and unrelated boards are unchanged.",
+    "kill_criterion": "Refuse unknown pin roles, invented antenna data, stale evidence or a prompt that suppresses RF review.",
+    "depends_on": [
+      400,
+      481,
+      537,
+      558,
+      602,
+      642,
+      643,
+      644,
+      645,
+      646,
+      647
+    ]
+  },
+  {
+    "slug": "antenna-placement",
+    "title": "Place radiators against required ground, exclusions and three-dimensional clearances",
+    "domain": "Placement",
+    "priority": "P0",
+    "antenna_scope": "both",
+    "why_it_matters": "A legal courtyard can conceal an internal pour, a broken counterpoise or metal inside the antenna volume.",
+    "scope": "Enumerate legal edge, corner, side and orientation choices using part-specific polygons on every copper layer and occupied or forbidden volumes. Model ground connectivity and extent, permitted feed and short contacts, tuning access and explicit exceptions. Reserve the selected space through placement, routing and refill.",
+    "tests": [
+      "Mirror and rotate a ground-backed part and an all-layer exclusion part. Insert an inner pour, disconnected island and shield lid.",
+      "Move a connector into a protected volume and try a board with no feasible edge."
+    ],
+    "done_when": "The legal site set equals exhaustive enumeration on small fixtures. All seeded violations identify their object after a second refill. Accepted copies have zero new violations or opens.",
+    "kill_criterion": "Reject a blanket copper-removal rule, an unauthorized exception or a site that loses its return after routing.",
+    "depends_on": [
+      46,
+      332,
+      345,
+      365,
+      443,
+      448,
+      509,
+      537,
+      611
+    ]
+  },
+  {
+    "slug": "printed-radiators",
+    "title": "Generate editable inverted F, monopole, dipole and slot radiators",
+    "domain": "Printed geometry",
+    "priority": "P0",
+    "antenna_scope": "pcb",
+    "why_it_matters": "Feed-line primitives cannot represent the radiating current path, an intentional short or a negative slot in the return plane.",
+    "scope": "Generate straight and meandered inverted F, monopole, balanced dipole and slot candidates from documented parameters. Preserve feed and short offsets, explicit authorized net ties, slot voids, finite ground and tuning tabs. Expose elevated top plates only with a height and contact model.",
+    "tests": [
+      "Reconstruct independent 868/915 MHz trim variants and a 2.4 GHz reference. Change thickness and regenerate.",
+      "Remove a short, bridge a slot with refill, mirror a balanced pair and round an undersized feature."
+    ],
+    "done_when": "Reloaded copper, voids and terminals match fixtures to one board grid unit. Connectivity and refill checks pass on every accepted example and all invalid mutations are rejected.",
+    "kill_criterion": "Stop if a radiating short needs a global rule waiver, an intentional void closes, or a seed is advertised as tuned.",
+    "depends_on": [
+      65,
+      186,
+      365,
+      448,
+      537,
+      558,
+      597,
+      611
+    ]
+  },
+  {
+    "slug": "discrete-antenna-assembly",
+    "title": "Resolve purchased and off-board antennas into installed electrical and mechanical models",
+    "domain": "Assembly",
+    "priority": "P0",
+    "antenna_scope": "discrete",
+    "why_it_matters": "A land pattern omits the radiator, contact compression, adhesive, chassis and cable that determine installed response.",
+    "scope": "Bind exact part variants to a host drawing, feed and mechanical pins, orientation and return path. Support ceramic chips, stamped plates, spring contacts, whips, helices, adhesive flex and plated three-dimensional housing paths. Distinguish explicit solids, measured host-specific ports, embedded patterns and unknown interiors.",
+    "tests": [
+      "Compare an anchored floating pad with a real short. Vary spring travel and peel position on a curved carrier.",
+      "Replace a whip cable, reverse a helix and import a one-port-only packaged antenna."
+    ],
+    "done_when": "Reference assemblies reproduce contact positions and allowed travel within drawing tolerances. Every changed host invalidates prior radiation evidence. A port-only device remains usable for matching on its measured host.",
+    "kill_criterion": "Block incompatible mating parts, an unbounded contact or a host-independent gain claim from a footprint or one-port model.",
+    "depends_on": [
+      401,
+      443,
+      456,
+      457,
+      481,
+      537,
+      602,
+      612
+    ]
+  },
+  {
+    "slug": "radiating-scene",
+    "title": "Export complete radiating assemblies and physically resolved feed planes",
+    "domain": "Electromagnetic geometry",
+    "priority": "P0",
+    "antenna_scope": "both",
+    "why_it_matters": "A clipped feed coupon can remove most of the radiating return. An exported custom pad or point terminal can also be unsupported by a solver.",
+    "scope": "Add a whole-assembly companion to the cutout with exact outline, voids, custom pad polygons, finite media, off-board objects, contacts, bonds and material bands. Resolve gap, balanced, edge and coaxial modal excitations with signed axes and calibrated planes. Check each backend before meshing.",
+    "tests": [
+      "Pass a generated polygon pad and point-on-fill return through export, conversion and mesh contact checks. Compare occupied sections and topology.",
+      "Clip a counterpoise, fill a slot, leave the coax shell open and choose an unsupported mode."
+    ],
+    "done_when": "A printed and an external radiator each reach a live solve with verified conductor connectivity, plane and handedness. Unsupported requests identify the object and stop before a solve.",
+    "kill_criterion": "Reject dropped solids, silent replacement by a bounding box, a severed return or an automatic change of port kind.",
+    "depends_on": [
+      538,
+      540,
+      558,
+      559,
+      560,
+      561,
+      565,
+      611
+    ]
+  },
+  {
+    "slug": "polarized-radiation",
+    "title": "Qualify complex polarized far fields from complete antenna solves",
+    "domain": "Radiation",
+    "priority": "P0",
+    "antenna_scope": "both",
+    "why_it_matters": "Scalar intensity loses the relative phase required for circular polarization, coherent arrays and field correlation.",
+    "scope": "Retain complex spherical components per driven port, common phase origin, time convention, units, source normalization, other loads and full angular grid. Extend local time-domain and frequency-domain jobs to record closed-surface fields or native far fields. Reconcile gain, axial ratio, handedness, flux, material loss and port power with the existing radiation check.",
+    "tests": [
+      "Compare a dipole, shield and lossy patch across independent methods. Move the integration surface and refine the sphere.",
+      "Use two quadrature signs, a linear field, a null, a cut-only pattern and an absorber intersection."
+    ],
+    "done_when": "Recover 2.15 dBi dipole directivity within 0.3 dB and less than 3% power change on a valid surface move. Quadrature signs exchange circular channels at zero dB axial ratio. Archive calibrated comparison limits for each supported model class.",
+    "kill_criterion": "Withhold gain for unresolved accepted power, over 5% balance error, missing losses or calibration. Suppress circular results at nulls and full-sphere metrics from cuts.",
+    "depends_on": [
+      539,
+      540,
+      541,
+      542,
+      543,
+      545,
+      559,
+      560,
+      561,
+      568
+    ]
+  },
+  {
+    "slug": "antenna-plane-transfer",
+    "title": "Remove measured launch fixtures and reconcile antenna model planes",
+    "domain": "RF measurement",
+    "priority": "P0",
+    "antenna_scope": "both",
+    "why_it_matters": "An excellent match can disappear once the test cable, fixture or duplicated mounting lands are removed.",
+    "scope": "Link raw one- and two-port sweeps to calibration, repeats, physical port order and host state. Move the reference through characterized fixtures with conditioning and uncertainty checks. Track ownership of connector, lands, return vias, feed and cable exactly once.",
+    "tests": [
+      "Embed a known complex load behind an asymmetric two-port, recover it and re-embed it. Repeat with swapped ports and shifted phase.",
+      "Use an isolation notch, overlapping land models, a missing frequency interval and a cable-sensitive repeat."
+    ],
+    "done_when": "Noiseless controls recover complex reflection within 1e-6 over the valid band. Held-out coupon repeats agree within the recorded uncertainty or are explicitly rejected.",
+    "kill_criterion": "Withhold ill-conditioned bins, extrapolated models, duplicate parasitics and any transfer without a known physical plane.",
+    "depends_on": [
+      479,
+      515,
+      541,
+      542,
+      563,
+      568
+    ]
+  },
+  {
+    "slug": "real-part-matching",
+    "title": "Synthesize buildable multiband antenna matches from measured networks",
+    "domain": "RF matching",
+    "priority": "P0",
+    "antenna_scope": "both",
+    "why_it_matters": "Tolerance derivatives and generic value tuning do not choose a realizable network across antenna states.",
+    "scope": "Enumerate both L orientations, pi, T and allowed switched branches against actual sites. Quantize to fitted parts, jumpers and unpopulated sites. Use valid complex component models with finite Q, self-resonance, temperature and tolerance bounds. Rank worst-band reflection, delivered power and loss with a per-step Smith trace. Stage synchronized schematic, population and layout edits.",
+    "tests": [
+      "At 1 GHz match 25 minus j25 ohms to 50 ohms. Cross-check a finite-Q population and a 10 dB matched pad followed by an open.",
+      "Compare a small two-band catalog with exhaustive search. Include a missing model, out-of-band part, wrong shunt return and correlated corners."
+    ],
+    "done_when": "The ideal control has reflection below 1e-6. The finite-Q power split agrees within 0.001 W at 1 W incident. Every retained population fits the sites and repeats its score in an independent circuit calculation.",
+    "kill_criterion": "Reject a dissipative false win, an unmodeled population or a per-band part change without a physical switch. Allow an empty feasible set.",
+    "depends_on": [
+      400,
+      478,
+      479,
+      513,
+      541,
+      542,
+      544,
+      545,
+      563,
+      602
+    ]
+  },
+  {
+    "slug": "coax-launch",
+    "title": "Synthesize connector-specific coax launches and verify their return currents",
+    "domain": "RF transitions",
+    "priority": "P1",
+    "antenna_scope": "discrete",
+    "why_it_matters": "Connector pin, dielectric setback and shell bonds make a coax launch different from a differential via pair.",
+    "scope": "Constrain the exact mating interface, board thickness, solder and mask restrictions. Search permitted grounded coplanar tapers, antipads and shell return vias between the coax mode and a board line. Keep common-mode current and mechanical access visible.",
+    "tests": [
+      "Exercise edge and vertical connectors plus a miniature snap-on receptacle. Vary registration and remove a ground tab.",
+      "Compare two lengths of a back-to-back coupon after removing the intervening line."
+    ],
+    "done_when": "Accepted launches obey drawing and process tolerances with zero new violations. Independently recovered complex reflection and transmission agree within a predeclared coupon uncertainty across the requested band.",
+    "kill_criterion": "Reject incompatible drawings, ambiguous return paths, mode conversion above the project limit or a claimed impedance from nominal line width alone.",
+    "depends_on": [
+      401,
+      456,
+      515,
+      541,
+      558,
+      567,
+      611,
+      650
+    ]
+  },
+  {
+    "slug": "coupled-loop-tuning",
+    "title": "Synthesize and tune reader and tag loops against magnetic coupling",
+    "domain": "Near field",
+    "priority": "P1",
+    "antenna_scope": "both",
+    "why_it_matters": "A 13.56 MHz link depends on the loaded resonators, alignment and counterpart. A 50 ohm far-field target misses the design objective.",
+    "scope": "Generate planar turns and crossovers or ingest a measured external coil. Combine winding resistance, self-capacitance, mutual inductance, reader or tag load and ferrite or metal states. Sweep position, angle and loading for resonance, loaded Q and transfer bandwidth.",
+    "tests": [
+      "Check 1.52 microhenry at 13.56 MHz and a pair of known coupled circuits. Reverse winding, vary separation and approach self-resonance.",
+      "Compare bare, metal-backed and ferrite-backed captures with an independent coil and modulation fixture."
+    ],
+    "done_when": "Recover 90.63 pF total ideal capacitance within 0.02 pF. Predict fixture resonance and loaded bandwidth within declared measurement and model bounds for each supported state.",
+    "kill_criterion": "Stop quasi-static use outside its domain, with uncharacterized magnetic loss or appreciable distributed effects. Never infer read range from isolated Q.",
+    "depends_on": [
+      307,
+      404,
+      478,
+      541,
+      558,
+      562,
+      565
+    ]
+  },
+  {
+    "slug": "installed-detuning",
+    "title": "Measure changes in match and radiation across installed host and body states",
+    "domain": "Installed performance",
+    "priority": "P1",
+    "antenna_scope": "both",
+    "why_it_matters": "Free-space tuning can fail after assembly or when the user grips the product.",
+    "scope": "Generate paired states with explicit lossy plastic, seams and bonds, battery, display, cables and hand or head phantoms. Register poses and material ranges. Separate changes in mismatch, absorption and pattern from discretization and repositioning effects.",
+    "tests": [
+      "Compare bare and closed cases, alternate cable paths, two grip spacings and an identical control.",
+      "Repeat a calibrated frequency sweep and a chamber pattern with a registered phantom. Omit tissue loss in a negative test."
+    ],
+    "done_when": "Identical states give zero difference on a common grid. Installed changes retain uncertainty by source, and rankings are withheld where intervals overlap or a dominant input is absent.",
+    "kill_criterion": "Reject guessed body properties, reused free-space fields for a new host or a ranking smaller than the numerical and measurement spread.",
+    "depends_on": [
+      443,
+      456,
+      541,
+      543,
+      558,
+      565,
+      568,
+      650
+    ]
+  },
+  {
+    "slug": "antenna-band-optimization",
+    "title": "Optimize coupled radiator paths and matching across separate bands and wide pulses",
+    "domain": "Radiator optimization",
+    "priority": "P1",
+    "antenna_scope": "pcb",
+    "why_it_matters": "A single resonance or a few samples can hide a narrow failure in a multiband or ultra-wideband design.",
+    "scope": "Search bounded branch lengths, coupled gaps, slot flares, feeds and permitted populations on a fixed host. Keep separate band masks, efficiency floors and directional constraints. For wide pulses use a defined transmit and receive pair, reference propagation delay, unwrapped transfer phase and pulse fidelity.",
+    "tests": [
+      "Fit two then three wireless bands and disjoint cellular windows. Insert a narrow failure between initial bins.",
+      "Exercise a tapered slot and balanced bow-tie pair with known added line delay, a transmission null and a failed solve."
+    ],
+    "done_when": "Re-evaluate selected geometries on finer frequency and spatial grids with an independent holdout state. Recover known excess delay within one sample and flag all seeded holes. Record every solve against a fixed budget.",
+    "kill_criterion": "No interpolation across missing support, phase nulls or unconverged bins. Never claim intermediate coverage or hide an infeasible band.",
+    "depends_on": [
+      478,
+      541,
+      543,
+      544,
+      558,
+      559,
+      565,
+      611,
+      650
+    ]
+  },
+  {
+    "slug": "multi-antenna-coexistence",
+    "title": "Evaluate loaded antenna diversity, front-end states and receiver blocking",
+    "domain": "Multiple antennas",
+    "priority": "P1",
+    "antenna_scope": "both",
+    "why_it_matters": "Isolation alone cannot predict diversity in a lossy product or receiver desensitization.",
+    "scope": "Combine embedded complex patterns and multiport data with actual loads, switches, diplexers, baluns, filter states, can bonds and bias conditions. Evaluate isolation, field correlation, mean effective gain and receiver blocker margins under declared angular and polarization distributions.",
+    "tests": [
+      "Use identical, orthogonal and zero patterns, then change angular weighting and add matched loss.",
+      "Change an off-port load, open a shield bond and replay a 20 dBm transmitter through 30 dB isolation and 35 dB rejection."
+    ],
+    "done_when": "Unit and zero correlation controls agree within 1e-6. The blocker example gives minus 45 dBm and a 5 dB deficit to a minus 50 dBm ceiling. Record receiver tests separately.",
+    "kill_criterion": "Withhold correlation without coherent fields and a channel model. Do not infer throughput, nonlinear rejection or sensitivity from passive scattering alone.",
+    "depends_on": [
+      479,
+      541,
+      542,
+      543,
+      558,
+      563,
+      566
+    ]
+  },
+  {
+    "slug": "patch-array-scan",
+    "title": "Synthesize inset patches and qualify finite phased arrays under scan",
+    "domain": "Arrays",
+    "priority": "P2",
+    "antenna_scope": "pcb",
+    "why_it_matters": "An isolated patch or ideal array factor omits coupling, launch loss, scan mismatch and process variation.",
+    "scope": "Generate inset patches, dual feeds and finite arrays at 24, 60 and 77 GHz. Sweep pitch, feed position, substrate, registration, radome, quantized drive weights and failure states. Calculate active reflection and scan patterns from phase-referenced embedded solutions.",
+    "tests": [
+      "Check a single patch against a closed-form seed and an independently solved reference. Compare broadside, opposite scan angles and grating-lobe onset.",
+      "Compare a two-element coherent sum with a simultaneous solve. Disable an element and perturb feed phase."
+    ],
+    "done_when": "On a frozen small array the main beam agrees within one refined angular bin and peak realized gain within 0.5 dB of the calibrated simultaneous solution. Publish process sensitivity separately per band.",
+    "kill_criterion": "Withhold scan claims for an unverified phase reference, omitted coupling, invalid material band or unresolved lobes. Never divide by a zero incident wave.",
+    "depends_on": [
+      540,
+      542,
+      543,
+      558,
+      559,
+      565,
+      611,
+      650
+    ]
+  },
+  {
+    "slug": "wire-antenna-reference",
+    "title": "Cross-check discrete whips and helices with a segmented-wire solver",
+    "domain": "Wire antennas",
+    "priority": "P2",
+    "antenna_scope": "discrete",
+    "why_it_matters": "A wire model offers an independent reference for slender radiators without treating a complex dielectric host as free space.",
+    "scope": "Export documented segments, radii, junctions, feed gaps, loading, ground choices and frequencies to an optional local method-of-moments process. Import complex currents, impedance and polarized patterns with explicit normalization and convergence metadata.",
+    "tests": [
+      "Use a free-space half-wave dipole and quarter-wave monopole over ideal infinite ground. Refine a helix twice.",
+      "Break a junction, change wire radius beyond model limits and request a plastic-loaded chip antenna."
+    ],
+    "done_when": "Ideal directivities approach 2.15 and 5.15 dBi within 0.3 dB respectively. The helix passes fixed current, impedance and pattern refinement limits against a second method.",
+    "kill_criterion": "Reject invalid segmentation or unsupported dielectric and finite-host substitutions. Drop the adapter if it cannot reproduce the controls.",
+    "depends_on": [
+      286,
+      541,
+      543,
+      559,
+      568
+    ]
+  },
+  {
+    "slug": "transmitter-antenna-evidence",
+    "title": "Screen installed transmitter power, module restrictions and over-the-air test evidence",
+    "domain": "Radio pre-compliance",
+    "priority": "P2",
+    "antenna_scope": "both",
+    "why_it_matters": "A module approval and a clean board-level emissions screen leave host, antenna type and transmit mode conditions unresolved.",
+    "scope": "Bind market, equipment class, grant, allowed antenna types, directional gain ceilings and operating states to dated evidence. Combine calibrated source spectra and installed patterns per frequency. Generate lab cases for spurious emissions, total radiated power and receiver sensitivity with measured over-the-air imports.",
+    "tests": [
+      "Change type at lower gain and exceed a grant ceiling. Remove the harmonic spectrum and provide only two pattern cuts.",
+      "Integrate a uniform linear EIRP sphere, vary cable loss once and supply no active receiver data."
+    ],
+    "done_when": "The sphere integral recovers the reference power within 0.1%. Missing inputs produce named evidence gaps and every grant mutation triggers review. Receiver claims require the applicable active test.",
+    "kill_criterion": "Never issue an authorization verdict, fabricate harmonics from a linear solve, count mismatch twice or use a universal gain ceiling.",
+    "depends_on": [
+      406,
+      479,
+      543,
+      566,
+      568,
+      667
+    ]
+  },
+  {
+    "slug": "exposure-screen",
+    "title": "Bound absorbed power and local exposure in registered phantom models",
+    "domain": "Exposure",
+    "priority": "P2",
+    "antenna_scope": "both",
+    "why_it_matters": "An installed pattern gives no local electric field inside a nearby body.",
+    "scope": "Require traceable tissue geometry, density, dispersive loss, validated internal fields, power scaling, duty cycle and a procedure-specific averaging method. Separate local absorption, mass averages and high-frequency power-density routes with independent validation records.",
+    "tests": [
+      "Check a uniform lossy volume with RMS and peak phasors, then refine a heterogeneous phantom with a boundary hotspot.",
+      "Omit density, cross a procedure frequency limit and change the drive power by a factor of two."
+    ],
+    "done_when": "Both conventions reproduce the analytic local result within 0.1%. Absorption scales with power. A validated reference fixture bounds spatial averaging error before any averaged value is shown.",
+    "kill_criterion": "Suppress unsupported exposure metrics or unvalidated peak searches. No safety or regulatory verdict may follow from this screen.",
+    "depends_on": [
+      541,
+      543,
+      558,
+      559,
+      565,
+      566,
+      568
+    ]
+  }
+]
