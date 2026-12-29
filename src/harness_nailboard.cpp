@@ -212,6 +212,7 @@ struct Stroke {
 
 double distance(P p, const Stroke& s) {
     const P d = s.b - s.a;
+    if (dot(d, d) == 0) return norm(p - s.a);
     const double t = std::clamp(dot(p - s.a, d) / dot(d, d), 0., 1.);
     return norm(p - (s.a + d * t));
 }
@@ -484,6 +485,32 @@ class Plot {
                number(std::fmod(degrees + 540, 360)) + "\n";
     }
 
+    // Reserve a line of fixed-pitch text, including a small margin. Move a crowded
+    // callout in 5 mm steps and lead it back to the same dimension or fixture.
+    std::vector<Stroke> exclusions;
+    double drawing_bottom = 0;
+
+    void callout(P anchor, P preferred, const std::string& note) {
+        const double width = 1.65 * static_cast<double>(note.size());
+        check(width + 10 <= job.width_mm, "callout too wide for sheet");
+        for (int ring = 0; ring <= 30; ++ring) {
+            for (int side : {1, -1}) {
+                const auto y = preferred.y + side * ring * 5;
+                if (y < 6 || y > drawing_bottom - 4) continue;
+                const auto x = std::clamp(preferred.x - width / 2, 5., job.width_mm - width - 5);
+                const Stroke box{{x, y}, {x + width, y}, 2.1, {}, {}};
+                if (std::any_of(exclusions.begin(), exclusions.end(),
+                                [&](const Stroke& s) { return !separates(box, s); })) continue;
+                exclusions.push_back(box);
+                if (ring || norm(preferred - anchor) > 5)
+                    line(anchor, {std::clamp(anchor.x, x, x + width), y + (anchor.y < y ? -2 : 2)}, "DIM");
+                text({x, y + 0.8}, note);
+                return;
+            }
+        }
+        throw std::invalid_argument("nailboard: no room for callout " + note);
+    }
+
     void dimension(const NailboardRun& run, const Model& model) {
         const auto& edge = model.edges.at(run.id);
         const P a = run.points[0], b = run.points[1];
@@ -500,10 +527,8 @@ class Plot {
         if (run.fold_radius_mm) note += " TRUE LENGTH  R" + number(run.fold_radius_mm);
         if (!edge.covering.empty()) note += " " + edge.covering;
         if (edge.cut_at_to) note += " CUT " + model.cuts.at(run.id);
-        auto at = (a + b) * 0.5 + offset + n * 3;
-        at.x = std::clamp(at.x - 0.8 * static_cast<double>(note.size()), 2.,
-                          std::max(2., job.width_mm - 1.6 * static_cast<double>(note.size()) - 2));
-        text(at, note);
+        const P anchor = (a + b) * 0.5 + offset;
+        callout(anchor, anchor + n * 3, note);
     }
 
     void tiles(NailboardDrawing& drawing) const {
@@ -547,6 +572,13 @@ public:
             }
         }
         body += "</g>\n<g fill=\"none\" stroke=\"#142a40\" stroke-width=\"0.25\">\n";
+        drawing_bottom = job.height_mm - footer - 5;
+        for (const auto& run : drawing.runs) {
+            const auto band = envelope(run);
+            exclusions.insert(exclusions.end(), band.begin(), band.end());
+        }
+        for (const auto& p : drawing.pegs)
+            exclusions.push_back({p.at, p.at, std::max(0.7, p.holder_radius_mm), {}, {}});
         for (const auto& run : drawing.runs) dimension(run, model);
         for (const auto& p : drawing.pegs) {
             circle(p.at, 0.7, "CIRCLES");
@@ -554,7 +586,7 @@ public:
                 circle(p.at, p.holder_radius_mm, "HOLDERS");
                 if (p.kind == "connector")
                     line(p.at, p.at + direction(p.orientation_deg) * p.holder_radius_mm, "HOLDERS");
-                text(p.at + P{1, -2}, p.id);
+                callout(p.at, p.at - P{0, p.holder_radius_mm + 3}, p.id);
             }
         }
         double y = job.height_mm - footer - 5;
