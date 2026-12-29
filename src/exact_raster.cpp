@@ -75,6 +75,14 @@ Mask mask(Audit& audit, Grid g, const Shape& s, Test test, double clearance) {
     if (!(g.pitch > 0) || !(clearance >= 0) || (test == Test::Ring && s.kind != Shape::Kind::Polygon))
         throw std::invalid_argument("invalid raster geometry");
     if (test == Test::Clearance && clearance == 0) return out;
+    if (test == Test::Ring && !s.holes.empty()) {
+        out = mask(audit, g, Shape::polygon(s.pts), test);
+        for (const auto& hole : s.holes) {
+            const auto cut = mask(audit, g, hole, test);
+            for (std::size_t i = 0; i < out.size(); ++i) out[i] &= !cut[i];
+        }
+        return out;
+    }
     Params p{};
     Table<Point> points;
     const bool packed = pack(g, s, test, clearance, p, points);
@@ -96,6 +104,11 @@ Mask mask(Audit& audit, Grid g, const Shape& s, Test test, double clearance) {
             }
         }
     return out;
+}
+
+bool checked(bool candidate, bool reference) {
+    if (candidate != reference) throw std::logic_error("integer raster disagrees with CPU cell");
+    return candidate;
 }
 
 Islands islands(Audit& audit, int nx, int ny, std::span<const std::uint8_t> surviving) {
@@ -123,28 +136,7 @@ Islands islands(Audit& audit, int nx, int ny, std::span<const std::uint8_t> surv
         }
     } else {
         audit.cpu_cells += n;
-        std::vector<int> queue;
-        for (int i = 0; i < static_cast<int>(n); ++i) {
-            if (!surviving[i] || r.ids[i] >= 0) continue;
-            const int id = static_cast<int>(r.sizes.size());
-            queue.clear();
-            auto visit = [&](int k) {
-                if (surviving[k] && r.ids[k] < 0) {
-                    r.ids[k] = id;
-                    queue.push_back(k);
-                }
-            };
-            visit(i);
-            for (std::size_t j = 0; j < queue.size(); ++j) {
-                const int k = queue[j];
-                if (k % nx) visit(k - 1);
-                if (k % nx + 1 < nx) visit(k + 1);
-                if (k >= nx) visit(k - nx);
-                if (k < static_cast<int>(n) - nx) visit(k + nx);
-            }
-            r.sizes.push_back(static_cast<int>(queue.size()));
-            r.count += r.sizes.back();
-        }
+        return cpu_islands(nx, ny, surviving);
     }
     if (r.count) r.main = static_cast<int>(std::max_element(r.sizes.begin(), r.sizes.end()) - r.sizes.begin());
     return r;

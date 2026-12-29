@@ -46,10 +46,13 @@ struct Grid {
 // except that the plane planner includes all four edges of a rectangle.
 enum class Test : unsigned { Clearance, Ring, Closed };
 Mask mask(Audit&, Grid, const Shape&, Test, double clearance = 0);
+// Stop the experiment before a divergent cell can change a route.
+bool checked(bool candidate, bool reference);
 struct Islands {
     std::vector<int> ids, sizes;
     int main = -1, count = 0;
 };
+Islands cpu_islands(int nx, int ny, std::span<const std::uint8_t> surviving);
 Islands islands(Audit&, int nx, int ny, std::span<const std::uint8_t> surviving);
 // Zero at seeds. UINT64_MAX everywhere if there are no seeds.
 Table<std::uint64_t> edt(Audit&, int nx, int ny, std::span<const std::uint8_t> seeds);

@@ -2,6 +2,7 @@ add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
   test_exact_geometry.cpp
+  test_exact_raster.cpp
   test_free_angle_window.cpp
   test_conflict_path_preview.cpp
   test_complete_draft_preview.cpp
