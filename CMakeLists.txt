@@ -100,6 +100,7 @@ add_library(kr_core STATIC
   src/ai_provenance_ledger.cpp
   src/ai_autofix_studio_bridge.cpp
   src/ai_tool_reasoning_loop.cpp
+  src/ai_copilot_controller.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1311,6 +1312,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_editor_extension_api.cpp TARGET_DIRECTORY kr_tests
       APPEND PROPERTY COMPILE_DEFINITIONS "KR_EXTENSION_FIXTURE=\"$<TARGET_FILE:kr_extension_fixture>\"")
   endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_copilot_controller.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
