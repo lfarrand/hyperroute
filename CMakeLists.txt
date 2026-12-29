@@ -184,6 +184,7 @@ add_library(kr_core STATIC
   src/dfa_solder_audit.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
+  src/msl_reflow_audit.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp
   src/bsdl.cpp
@@ -1155,6 +1156,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_fab_padstack.cpp)
   target_sources(kr_tests PRIVATE tests/test_schematic_harnesses.cpp)
   target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
+  target_sources(kr_tests PRIVATE tests/test_msl_reflow_audit.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
