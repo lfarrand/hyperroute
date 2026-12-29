@@ -44,17 +44,12 @@ struct Item {
 // Bucket grid that, unlike SpatialIndex, takes insertions and removals.
 class DynamicIndex {
 public:
-    // The table is bounded as SpatialIndex's is: before it was, one existing track 25 m from the
-    // board asked for 3.7 GB here (found by the fuzz harness).
-    DynamicIndex(const Box& area, double bucket) : area_(area), bucket_(bucket) {
-        bucket_ = bucket_grid(area, bucket, nx_, ny_);  // in the body: nx_ and ny_ are set after bucket_
-        cells_.resize(static_cast<std::size_t>(nx_) * ny_);
-    }
+    DynamicIndex(const Box& area, double bucket) : buckets_(area, bucket) {}
     int add(const Item& it) {
         int id = static_cast<int>(items_.size());
         items_.push_back(it);
         seen_.push_back(0);
-        visit_cells(it.shape.bbox(), [&](std::vector<int>& cell) { cell.push_back(id); });
+        buckets_.add(it.shape.bbox(), id);
         return id;
     }
     void remove(int id) { items_[id].alive = false; }
@@ -65,7 +60,7 @@ public:
             std::fill(seen_.begin(), seen_.end(), 0u);
             stamp_ = 1;
         }
-        visit_cells(q, [&](std::vector<int>& cell) {
+        buckets_.query(q, [&](const std::vector<int>& cell) {
             for (int id : cell) {
                 if (seen_[id] == stamp_ || !items_[id].alive) continue;
                 seen_[id] = stamp_;
@@ -79,7 +74,7 @@ public:
             std::fill(seen_.begin(), seen_.end(), 0u);
             stamp_ = 1;
         }
-        visit_cells(q, [&](std::vector<int>& cell) {
+        buckets_.query(q, [&](const std::vector<int>& cell) {
             for (int id : cell) {
                 if (seen_[id] == stamp_ || !items_[id].alive) continue;
                 seen_[id] = stamp_;
@@ -89,18 +84,7 @@ public:
     }
 
 private:
-    template <class F>
-    void visit_cells(const Box& b, F&& f) {
-        int x0 = cx(b.x0), x1 = cx(b.x1), y0 = cy(b.y0), y1 = cy(b.y1);
-        for (int y = y0; y <= y1; ++y)
-            for (int x = x0; x <= x1; ++x) f(cells_[static_cast<std::size_t>(y) * nx_ + x]);
-    }
-    int cx(double x) const { return std::clamp(floor_to_cell((x - area_.x0) / bucket_), 0, nx_ - 1); }
-    int cy(double y) const { return std::clamp(floor_to_cell((y - area_.y0) / bucket_), 0, ny_ - 1); }
-    Box area_;
-    double bucket_;
-    int nx_ = 1, ny_ = 1;
-    std::vector<std::vector<int>> cells_;
+    detail::DynamicBuckets buckets_;
     std::vector<Item> items_;
     std::vector<uint32_t> seen_;
     uint32_t stamp_ = 0;
@@ -152,16 +136,10 @@ void merge_degree2_wires(NetRoute& nr) {
                 if ((ki0 == kj0 && ki1 == kj1) || (ki0 == kj1 && ki1 == kj0)) continue;
                 PtKey shared{};
                 bool found = false;
-                if (ki1 == kj0) {
+                if (ki1 == kj0 || ki1 == kj1) {
                     shared = ki1;
                     found = true;
-                } else if (ki1 == kj1) {
-                    shared = ki1;
-                    found = true;
-                } else if (ki0 == kj0) {
-                    shared = ki0;
-                    found = true;
-                } else if (ki0 == kj1) {
+                } else if (ki0 == kj0 || ki0 == kj1) {
                     shared = ki0;
                     found = true;
                 }
@@ -1275,16 +1253,12 @@ struct TautItem {
 
 class TautDynamicIndex {
 public:
-    TautDynamicIndex(const Box& area, double bucket) : area_(area), bucket_(bucket) {
-        bucket_ = detail::bucket_grid(area, bucket, nx_, ny_);
-        cells_.resize(static_cast<std::size_t>(nx_) * static_cast<std::size_t>(ny_));
-    }
-
+    TautDynamicIndex(const Box& area, double bucket) : buckets_(area, bucket) {}
     int add(const TautItem& it) {
         const int id = static_cast<int>(items_.size());
         items_.push_back(it);
         seen_.push_back(0);
-        visit_cells(it.shape.bbox(), [&](std::vector<int>& cell) { cell.push_back(id); });
+        buckets_.add(it.shape.bbox(), id);
         return id;
     }
 
@@ -1300,7 +1274,7 @@ public:
             std::fill(seen_.begin(), seen_.end(), 0u);
             stamp_ = 1;
         }
-        visit_cells(q, [&](const std::vector<int>& cell) {
+        buckets_.query(q, [&](const std::vector<int>& cell) {
             for (int id : cell) {
                 const std::size_t uid = static_cast<std::size_t>(id);
                 if (seen_[uid] == stamp_ || !items_[uid].alive) continue;
@@ -1311,23 +1285,7 @@ public:
     }
 
 private:
-    template <class F>
-    void visit_cells(const Box& b, F&& f) {
-        const int x0 = cx(b.x0), x1 = cx(b.x1), y0 = cy(b.y0), y1 = cy(b.y1);
-        for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) {
-                f(cells_[static_cast<std::size_t>(y) * static_cast<std::size_t>(nx_) + static_cast<std::size_t>(x)]);
-            }
-        }
-    }
-
-    int cx(double x) const { return std::clamp(detail::floor_to_cell((x - area_.x0) / bucket_), 0, nx_ - 1); }
-    int cy(double y) const { return std::clamp(detail::floor_to_cell((y - area_.y0) / bucket_), 0, ny_ - 1); }
-
-    Box area_;
-    double bucket_;
-    int nx_ = 1, ny_ = 1;
-    std::vector<std::vector<int>> cells_;
+    detail::DynamicBuckets buckets_;
     std::vector<TautItem> items_;
     std::vector<uint32_t> seen_;
     uint32_t stamp_ = 0;
@@ -1474,19 +1432,11 @@ bool taut_merge_degree2_wires(NetRoute& nr, const ProtectedIntent& intent, int n
                 TautPtKey shared{};
                 Vec2 shared_pt{};
                 bool found = false;
-                if (ki1 == kj0) {
+                if (ki1 == kj0 || ki1 == kj1) {
                     shared = ki1;
                     shared_pt = wi.pts.back();
                     found = true;
-                } else if (ki1 == kj1) {
-                    shared = ki1;
-                    shared_pt = wi.pts.back();
-                    found = true;
-                } else if (ki0 == kj0) {
-                    shared = ki0;
-                    shared_pt = wi.pts.front();
-                    found = true;
-                } else if (ki0 == kj1) {
+                } else if (ki0 == kj0 || ki0 == kj1) {
                     shared = ki0;
                     shared_pt = wi.pts.front();
                     found = true;
@@ -2662,17 +2612,13 @@ struct FilletItem {
 
 class FilletDynamicIndex {
 public:
-    FilletDynamicIndex(const Box& area, double bucket) : area_(area), bucket_(bucket) {
-        bucket_ = detail::bucket_grid(area, bucket, nx_, ny_);
-        cells_.resize(static_cast<std::size_t>(nx_) * static_cast<std::size_t>(ny_));
-    }
-
+    FilletDynamicIndex(const Box& area, double bucket) : buckets_(area, bucket) {}
     int add(FilletItem it) {
         const int id = static_cast<int>(items_.size());
         const Box bb = it.bbox;
         items_.push_back(std::move(it));
         seen_.push_back(0);
-        visit_cells(bb, [&](std::vector<int>& cell) { cell.push_back(id); });
+        buckets_.add(bb, id);
         return id;
     }
 
@@ -2688,7 +2634,7 @@ public:
             std::fill(seen_.begin(), seen_.end(), 0u);
             stamp_ = 1;
         }
-        visit_cells(q, [&](const std::vector<int>& cell) {
+        buckets_.query(q, [&](const std::vector<int>& cell) {
             for (int id : cell) {
                 const std::size_t uid = static_cast<std::size_t>(id);
                 if (seen_[uid] == stamp_ || !items_[uid].alive) continue;
@@ -2699,23 +2645,7 @@ public:
     }
 
 private:
-    template <class F>
-    void visit_cells(const Box& b, F&& f) {
-        const int x0 = cx(b.x0), x1 = cx(b.x1), y0 = cy(b.y0), y1 = cy(b.y1);
-        for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) {
-                f(cells_[static_cast<std::size_t>(y) * static_cast<std::size_t>(nx_) + static_cast<std::size_t>(x)]);
-            }
-        }
-    }
-
-    int cx(double x) const { return std::clamp(detail::floor_to_cell((x - area_.x0) / bucket_), 0, nx_ - 1); }
-    int cy(double y) const { return std::clamp(detail::floor_to_cell((y - area_.y0) / bucket_), 0, ny_ - 1); }
-
-    Box area_;
-    double bucket_;
-    int nx_ = 1, ny_ = 1;
-    std::vector<std::vector<int>> cells_;
+    detail::DynamicBuckets buckets_;
     std::vector<FilletItem> items_;
     std::vector<uint32_t> seen_;
     uint32_t stamp_ = 0;

@@ -12,6 +12,7 @@
 
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/estimate.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
@@ -98,38 +99,53 @@ TEST_CASE("class tests: twelve widths allocate answers only along the routes", "
         s.nets.push_back({"N" + id, {"L" + id + "-1", "R" + id + "-1"}});
         widths.push_back({RuleFloor::Target::Net, "N" + id, 500.0 + 25 * i, 0});
     }
+    // Give all 16 workers a net. Three pairs of nets share their width tables.
+    for (int i = 0; i < 3; ++i) {
+        const std::string id = std::to_string(i);
+        const double y = 3000 + 4000 * i;
+        s.comps.push_back({"SMD1", "X" + id, 18000, y});
+        s.comps.push_back({"SMD1", "Y" + id, 25000, y});
+        s.nets.push_back({"M" + id, {"X" + id + "-1", "Y" + id + "-1"}});
+        widths.push_back({RuleFloor::Target::Net, "M" + id, 500.0 + 25 * i, 0});
+    }
     Board board = read_dsn(make_dsn(s));
     REQUIRE(apply_rule_floors(board, widths).empty());
     RouterOptions o = opts();
     o.grid_um = 100;
-    o.threads = 1;
-    o.large_pages = true;  // include the directory and value allocations in the report
-    const auto one = route_board(board, o);
-    REQUIRE(one.connections_routed == 13);
-    check_sound(board, one);
-    long long bytes = 0, edges = 0, disks = 0;
-    for (const auto& a : one.large_pages.arrays) {
-        if (a.name == "class_edge") edges = a.blocks;
-        if (a.name == "class_disk") disks = a.blocks;
-        if (a.name == "class_edge" || a.name == "class_disk" ||
-            a.name == "class_edge_values" || a.name == "class_disk_values")
-            bytes += a.bytes;
+    o.large_pages = true;  // Report the directory and the blocks, even on ordinary pages.
+    std::string expected;
+    const auto estimate = estimate_route_resources(board, o);
+    for (int threads : {1, 4, 16}) {
+        o.threads = threads;
+        const auto routed = route_board(board, o);
+        REQUIRE(routed.connections_routed == 16);
+        CHECK(routed.workers == threads);
+        check_sound(board, routed);
+        long long slots = 0, bytes = 0, edges = 0, disks = 0;
+        for (const auto& a : routed.large_pages.arrays) {
+            if (a.name == "class_slot") slots = a.bytes;
+            if (a.name == "class_edge") edges = a.blocks;
+            if (a.name == "class_disk") disks = a.blocks;
+            if (a.name == "class_edge" || a.name == "class_disk" ||
+                a.name == "class_edge_values" || a.name == "class_disk_values")
+                bytes += a.bytes;
+        }
+        CAPTURE(threads, slots, bytes, edges, disks, routed.expansions);
+        CHECK(edges == 12);
+        CHECK(disks > 1);
+        REQUIRE(routed.work.class_edge_misses > 0);
+        REQUIRE(routed.work.class_disk_misses > 0);
+        // Include the shared index. A single dense disk would need over 5 MiB.
+        CHECK(estimate.cols == routed.grid_nx);
+        CHECK(estimate.rows == routed.grid_ny);
+        CHECK(slots == ((estimate.cells + 31) / 32) * 8);
+        CHECK(bytes > 0);
+        CHECK(slots + bytes < 1024 * 1024);
+        // Each straight connection took 63 expansions before the index changed.
+        CHECK(routed.expansions == 16 * 63);
+        if (threads == 1) expected = session(board, routed);
+        CHECK(session(board, routed) == expected);
     }
-    CAPTURE(bytes, edges, disks, one.expansions);
-    CHECK(edges == 12);
-    CHECK(disks > 1);
-    REQUIRE(one.work.class_edge_misses > 0);
-    REQUIRE(one.work.class_disk_misses > 0);
-    // Even a single dense disk would need 1205 * 605 * 2 * 4 bytes.
-    CHECK(bytes > 0);
-    CHECK(bytes < 2 * 1024 * 1024);
-    o.large_pages = false;
-    o.threads = 4;
-    const auto four = route_board(board, o);
-    REQUIRE(four.connections_routed == 13);
-    check_sound(board, four);
-    CHECK(four.expansions == one.expansions);
-    CHECK(session(board, four) == session(board, one));
 }
 
 TEST_CASE("SpatialIndex: coarser buckets preserve the first hit and break ties by item", "[spatial][item532]") {
@@ -163,16 +179,22 @@ TEST_CASE("SpatialIndex: a remote track on a three-pad board has a small bucket 
     std::vector<Box> boxes;
     for (const auto& item : detail::build_static_items(far, o)) boxes.push_back(item.shape.bbox());
     detail::SpatialIndex index;
+    // A prior build must not keep the larger board's boxes and item lists alive.
+    index.build(std::vector<Box>(4096, Box{0, 0, 1, 1}), 2000);
     index.build(boxes, 2000);
-    CAPTURE(index.bucket_count(), boxes.size());
+    CAPTURE(index.bucket_count(), boxes.size(), index.storage_bytes());
     CHECK(index.bucket_count() <= 16 * boxes.size());
     int hits = 0;
     index.query({25002500, 25001900, 25002600, 25002100}, [&](int) { ++hits; });
     CHECK(hits == 1);
+    CHECK(index.storage_bytes() < 2048);
     o.threads = 1;
     const auto reference = route_board(plain, o);
     REQUIRE(reference.connections_routed == 1);
-    for (int threads : {1, 4}) {
+    CHECK(reference.expansions == 113);
+    std::string expected;
+    for (int threads : {1, 4, 16}) {
+        CAPTURE(threads);
         o.threads = threads;
         const auto routed = route_board(far, o);
         REQUIRE(routed.connections_routed == 1);
@@ -181,7 +203,29 @@ TEST_CASE("SpatialIndex: a remote track on a three-pad board has a small bucket 
         CHECK(routed.expansions == reference.expansions);
         CHECK(routed.nets[c].wires.empty());
         CHECK(session(plain, routed) == session(plain, reference));
+        // Compare the complete output too, including the retained track.
+        if (threads == 1) expected = session(far, routed);
+        CHECK(session(far, routed) == expected);
     }
+}
+
+TEST_CASE("Pull-tight visits sparse buckets in row order across a page boundary", "[smooth][spatial][item532]") {
+    detail::DynamicBuckets buckets({0, 0, 25003000, 25003000}, 2000);
+    const auto empty = buckets.storage_bytes();
+    std::vector<int> ids;
+    auto collect = [&](const auto& cell) { ids.insert(ids.end(), cell.begin(), cell.end()); };
+    buckets.query({0, 0, 25003000, 25003000}, collect);
+    CHECK(ids.empty());
+    CHECK(buckets.storage_bytes() == empty);
+    // The original pitch doubles three times to keep this grid below four million cells.
+    constexpr int pitch = 16000;
+    buckets.add({256 * pitch, 0, 256 * pitch, 0}, 2);
+    buckets.add({255 * pitch, 0, 256 * pitch, 0}, 1);
+    buckets.add({255 * pitch, pitch, 255 * pitch, pitch}, 3);
+    buckets.query({255 * pitch, 0, 256 * pitch, pitch}, collect);
+    CHECK(ids == std::vector<int>{1, 2, 1, 3});
+    CAPTURE(empty, buckets.storage_bytes());
+    CHECK(buckets.storage_bytes() < 160 * 1024);
 }
 
 TEST_CASE("class tests: every remembered answer is the fresh one, on boards with wide and high-clearance classes",

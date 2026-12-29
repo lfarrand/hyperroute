@@ -717,7 +717,20 @@ private:
         int disk_id = -1;  // index into GridRouter::clearance_disks_
         ClassTable val;
     };
-    detail::PageVec<int32_t> class_slot_{paged<int32_t>("class_slot")};  // per node, -1 = none
+    // One shared index for all widths. Bits in node order identify near cells.
+    // The number of set bits before a cell gives its slot in every edge table.
+    static constexpr std::size_t kClassWordBits = 32;
+    struct ClassSlots {
+        int32_t first = 0;
+        uint32_t near_mask = 0;
+    };
+    static std::size_t class_words(std::size_t cells) { return (cells + kClassWordBits - 1) / kClassWordBits; }
+    detail::PageVec<ClassSlots> class_slot_{paged<ClassSlots>("class_slot")};
+    int32_t class_slot(std::size_t node) const {
+        const auto& word = class_slot_[node / kClassWordBits];
+        const uint32_t bit = uint32_t{1} << (node % kClassWordBits);
+        return (word.near_mask & bit) ? word.first + std::popcount(word.near_mask & (bit - 1)) : -1;
+    }
     // A zone per class (plan item 10). kStaticNearWide marks the cells within the widest class's
     // reach of an obstacle, where a padded disk is too coarse and the exact check decides. A
     // net of a narrower class needs it only within its own reach: per node, the least of

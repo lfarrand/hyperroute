@@ -800,11 +800,11 @@ bool GridRouter::class_edge_ok(Ctx& cx, int net, int n, int d, bool narrow) cons
     std::atomic<int32_t>* v = nullptr;
     if (k >= 0) {
         ExactClass& ec = exact_classes_[static_cast<std::size_t>(k)];
-        const int32_t sn = class_slot_[n];
+        const int32_t sn = class_slot(n);
         if (sn >= 0) {
             v = &ec.val[static_cast<std::size_t>(sn) * 8 + d];
         } else {
-            const int32_t sb = class_slot_[nb];
+            const int32_t sb = class_slot(nb);
             if (sb >= 0) v = &ec.val[static_cast<std::size_t>(sb) * 8 + ((d + 4) & 7)];
         }
         if (v && !opt_.self_check) {
@@ -3205,19 +3205,18 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     const std::atomic<int32_t>* const edge_tab[2] = {
         p.exact_class >= 0 ? exact_classes_[static_cast<std::size_t>(p.exact_class)].val.data() : nullptr,
         p.neck_exact_class >= 0 ? exact_classes_[static_cast<std::size_t>(p.neck_exact_class)].val.data() : nullptr};
-    const int32_t* const slot_arr = class_slot_.data();
     const float* const gap_arr = near_gap_.empty() ? nullptr : near_gap_.data();
     const double near_thr = p.near_thr;
     const bool free_skip = free_skip_;
     auto edge_kept = [&](int n, int nb, int d, bool narrow) -> bool {
         const std::atomic<int32_t>* const tab = edge_tab[narrow ? 1 : 0];
         if (tab && !self_check) {
-            const int32_t sn = slot_arr[n];
+            const int32_t sn = class_slot(n);
             const std::atomic<int32_t>* v = nullptr;
             if (sn >= 0) {
                 v = &tab[static_cast<std::size_t>(sn) * 8 + d];
             } else {
-                const int32_t sb = slot_arr[nb];
+                const int32_t sb = class_slot(nb);
                 if (sb >= 0) v = &tab[static_cast<std::size_t>(sb) * 8 + ((d + 4) & 7)];
             }
             if (v) {

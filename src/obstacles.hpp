@@ -275,6 +275,47 @@ inline int floor_to_cell(double v) {
 inline int ceil_to_cell(double v) { return -floor_to_cell(-v); }
 double bucket_grid(const Box& area, double bucket, int& nx, int& ny);
 
+// Pull-tight can insert and remove segments. Keep the original cell boundaries
+// and visit order, but allocate a page of lists only when a segment uses it.
+class DynamicBuckets {
+public:
+    DynamicBuckets(const Box& area, double bucket);
+    void add(const Box& box, int id);
+    std::size_t storage_bytes() const;
+
+    template <class F>
+    void query(const Box& box, F&& f) const {
+        visit(box, [&](std::size_t page, int first, int last) {
+            const auto& cells = pages_[page];
+            if (!cells) return;
+            for (int i = first; i <= last; ++i) f(cells[i]);
+        });
+    }
+
+private:
+    using Cell = std::vector<int>;
+    static constexpr int kPage = 256;
+    std::vector<std::unique_ptr<Cell[]>> pages_;
+    Box area_;
+    int nx_ = 1, ny_ = 1;
+    double pitch_;
+
+    template <class F>
+    void visit(const Box& box, F&& f) const {
+        const auto cx = [&](double x) { return std::clamp(floor_to_cell((x - area_.x0) / pitch_), 0, nx_ - 1); };
+        const auto cy = [&](double y) { return std::clamp(floor_to_cell((y - area_.y0) / pitch_), 0, ny_ - 1); };
+        const int x0 = cx(box.x0), x1 = cx(box.x1), y0 = cy(box.y0), y1 = cy(box.y1);
+        for (int y = y0; y <= y1; ++y) {
+            const int last = y * nx_ + x1;
+            for (int i = y * nx_ + x0; i <= last;) {
+                const int end = std::min(last, i - i % kPage + kPage - 1);
+                f(static_cast<std::size_t>(i / kPage), i % kPage, end % kPage);
+                i = end + 1;
+            }
+        }
+    }
+};
+
 // Per-caller de-duplication state for SpatialIndex::query, so several threads can query
 // the same index concurrently (each with its own scratch).
 struct QueryScratch {
@@ -288,6 +329,11 @@ public:
     void build(const std::vector<Box>& boxes, double bucket);
     std::size_t size() const { return boxes_.size(); }
     std::size_t bucket_count() const { return cell_off_.empty() ? 0 : cell_off_.size() - 1; }
+    std::size_t storage_bytes() const {
+        return boxes_.capacity() * sizeof(Box) + cell_off_.capacity() * sizeof(uint32_t) +
+               cell_items_.capacity() * sizeof(int) + own_.seen.capacity() * sizeof(uint32_t) +
+               own_.ordered.capacity() * sizeof(own_.ordered[0]);
+    }
     const Box& box(int i) const { return boxes_[static_cast<std::size_t>(i)]; }
 
     // Calls f(i) once for every item whose box may intersect `q`. Thread-safe as long as

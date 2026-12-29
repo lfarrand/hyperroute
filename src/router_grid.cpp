@@ -3575,7 +3575,7 @@ void GridRouter::build_class_tests() {
     // after build_terminals, which is what finds the nets that neck down.
     exact_classes_.clear();
     disk_classes_.clear();
-    class_slot_ = detail::PageVec<int32_t>(paged<int32_t>("class_slot"));
+    class_slot_ = detail::PageVec<ClassSlots>(paged<ClassSlots>("class_slot"));
     auto exact_class = [&](double w, double c) {
         for (std::size_t k = 0; k < exact_classes_.size(); ++k)
             if (exact_classes_[k].w == w && exact_classes_[k].c == c) return static_cast<int>(k);
@@ -3611,10 +3611,17 @@ void GridRouter::build_class_tests() {
     // m^2 + (r - m/2)^2 < r^2 requires r > 5m/4. See the proof in docs/ARCHITECTURE.md.
     free_skip_ = min_static_r_ >= 1.25 * m_ + 1e-3;
     if (!exact_classes_.empty()) {
-        class_slot_.assign(static_cell_.size(), -1);
+        class_slot_.resize(class_words(static_cell_.size()));
         int32_t n = 0;
-        for (std::size_t i = 0; i < static_cell_.size(); ++i)
-            if (static_cell_[i] & (kStaticNear | kStaticNearWide)) class_slot_[i] = n++;
+        std::size_t start = 0;
+        for (auto& word : class_slot_) {
+            word.first = n;
+            const auto count = std::min(kClassWordBits, static_cell_.size() - start);
+            for (std::size_t bit = 0; bit < count; ++bit)
+                if (static_cell_[start + bit] & (kStaticNear | kStaticNearWide)) word.near_mask |= uint32_t{1} << bit;
+            n += std::popcount(word.near_mask);
+            start += count;
+        }
         for (auto& ec : exact_classes_)
             ec.val.init(static_cast<std::size_t>(n) * 8, pages_, "class_edge", "class_edge_values");
     }
