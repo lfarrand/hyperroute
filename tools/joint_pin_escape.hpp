@@ -18,6 +18,8 @@
 #include "kr/board_input.hpp"
 #include "kr/conflict_sat.hpp"
 #include "kr/exact_geometry.hpp"
+#include "kr/place_route_loop.hpp"
+#include "kr/placement_io.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/version.hpp"
 #include "pin_permutation.hpp"
