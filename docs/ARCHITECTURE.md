@@ -712,6 +712,45 @@ A violation or a confirmed circuit fault prevents power-up.
 Each operator record in `passed` must give the current `ledger_sha256`, the next consecutive `step` from 1 and `passed: true`.
 The tool cannot verify physical actions or control instruments.
 
+## Via grids, RF fences and planar copper (item 611)
+
+`include/kr/rf_copper.hpp` gives the board editor three optional operations.
+The default router calls none of them.
+Supply the saved board, project and custom rules in `ZoneRefillInput`.
+Use filled planes with a physical path to a pad of the specified net.
+The functions return a copy. A refusal leaves the input intact.
+
+`src/rf_copper.cpp` and `src/rf_copper.hpp` check the outline, holes, keepouts and copper.
+`stitch_grid` starts at the minimum X and Y of the polygon plus the inset and pad radius.
+Alternate rows of a staggered grid start half a pitch farther along X.
+`fence_tracks` uses the selected endpoint and the ordered UUIDs of the signal tracks and arcs.
+It measures pitch along each offset path, including the outer radius of a bend.
+The left side of a track in the positive X direction has smaller Y coordinates.
+The report gives each uncovered interval by side and distance from the start.
+Pitch alone gives no isolation rating.
+
+The KiCad 10.0.9 preview checks the refill and the saved copy.
+It rejects DRC violations and open connections. It keeps the original signal records.
+Each new via must contact two filled layers of the net within its drill span.
+The contact graph excludes the new vias from the proof of a path to a pad.
+
+`src/rf_primitive.cpp` builds an RF footprint with one custom surface pad per conductor.
+The hidden `kr_rf_primitive` property keeps the parameters on a KiCad save.
+Use `read_rf_primitive` to get the parameters. Call `preview_rf` with the same reference to replace the part.
+The input axis points into the part. The branch points along its positive normal in KiCad coordinates.
+For a junction or open stub, the branch length starts at the trunk centre.
+The miter uses the Douville and James diagonal cut.
+The Klopfenstein profile uses 64 intervals and the two specified end impedances from the strip widths.
+Quarter-wave lengths use the effective permittivity of the specified strip above the adjacent reference layer.
+The coupled pair uses the single-strip length as an estimate.
+For the Wilkinson divider, fit the specified isolation resistor across the output ports.
+The generator supplies copper and a resistor value. It makes no claim about electrical performance.
+
+The preview checks the pad polygons, branch contacts, port faces and return plane after reload.
+Copy each `RfPort::em` into `Em3dCutout::ports` for item 558.
+The two terminals use the same X and Y coordinates on separate copper layers.
+Set `KR_TEST_ZONE_REFILL=1` to run the live tests in `tests/test_rf_copper.cpp`.
+
 ## Local 3D EM cutouts (item 558)
 
 `include/kr/em3d_contract.hpp` and `src/em3d_contract.cpp` define version 1 of `kr.em3d.cutout`.
@@ -737,7 +776,9 @@ The outline and the cutouts keep the original ring order and arc points.
 The exporter does not replace a missing fill with the zone outline.
 
 Version 1 accepts circular, oval, rectangular and rounded rectangular pads.
-It rejects custom pads, chamfers, pad stacks with different shapes on different layers, and vias with backdrills or removed annular rings.
+It also accepts custom surface pads with a circular anchor and solid polygons with zero stroke width.
+The `polygons` array gives their vertices in board coordinates.
+It rejects other custom pads, chamfers, pad stacks with different shapes on different layers, and vias with backdrills or removed annular rings.
 It also rejects copper zones in footprints and arcs in fill polygons.
 The exporter ignores zones and graphics on non-copper layers.
 It rejects board and footprint graphics on copper layers with `em.graphic_unsupported`.
@@ -746,7 +787,9 @@ These checks apply to the entire board because the overlay needs the excluded co
 The stackup gives the copper layers and dielectric plies in order from top to bottom.
 Each ply includes its height, relative permittivity (`dk`) and loss tangent (`df`).
 The request supplies the barrel wall thickness for vias and plated holes.
-Each port identifies a signal pad and a return pad by reference, number, layer and net.
+Each port identifies a signal and a return by layer and net.
+Use a pad reference and number for a pad terminal.
+The C++ API also accepts an exact point (`at` in the JSON) on a surface pad or a filled plane.
 The exporter rejects incomplete stackups with `em.stackup_missing` and missing returns with `em.port_return_missing`.
 
 `board_sha256` covers all original board bytes.

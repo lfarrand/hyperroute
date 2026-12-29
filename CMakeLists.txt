@@ -237,6 +237,8 @@ add_library(kr_core STATIC
   src/gpu_mis.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
+  src/rf_copper.cpp
+  src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
   src/return_via_repair.cpp

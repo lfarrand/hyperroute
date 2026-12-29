@@ -181,6 +181,7 @@ add_executable(kr_tests
   test_variant_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_rf_copper.cpp
   test_bga_power_reserve.cpp
   test_pour_island_bridge.cpp
   test_return_via_repair.cpp
@@ -345,6 +346,7 @@ if(KR_BUILD_GUI)
 endif()
 if(MSVC)
   target_compile_options(kr_tests PRIVATE /bigobj)
+  set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
   if(KR_WERROR)
     target_compile_options(kr_tests PRIVATE /WX)
   endif()
