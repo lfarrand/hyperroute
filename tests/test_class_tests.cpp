@@ -148,6 +148,35 @@ TEST_CASE("class tests: twelve widths allocate answers only along the routes", "
     }
 }
 
+TEST_CASE("Class edges use the near endpoint when the table fits in one block", "[router][classes][item532]") {
+    BoardSpec s;
+    s.w = 10000;
+    s.h = 6000;
+    s.layers = 1;
+    s.comps = {{"SMD1", "A", 1000, 1000}, {"SMD1", "B", 9000, 1000},
+               {"SMD1", "C", 1000, 3000}, {"SMD1", "D", 9000, 3000}};
+    s.nets = {{"REF", {"A-1", "B-1"}}, {"PWR", {"C-1", "D-1"}}};
+    s.classes = "    (class power PWR (rule (width 500) (clearance 200)))\n";
+    const Board board = read_dsn(make_dsn(s));
+    auto o = opts();
+    o.grid_um = 1000;
+    o.large_pages = true;
+    const auto cached = route_board(board, o);
+    REQUIRE(cached.connections_routed == 2);
+    check_sound(board, cached);
+    long long bytes = 0;
+    for (const auto& a : cached.large_pages.arrays)
+        if (a.name == "class_edge_values") bytes = a.bytes;
+    REQUIRE(bytes > 0);
+    REQUIRE(bytes < 4096);
+    o.self_check = true;
+    const auto checked = route_board(board, o);
+    CHECK(checked.work.self_check.class_compared > 0);
+    CHECK(checked.work.self_check.failures() == 0);
+    CHECK(cached.expansions == checked.expansions);
+    CHECK(session(board, cached) == session(board, checked));
+}
+
 TEST_CASE("SpatialIndex: coarser buckets preserve the first hit and break ties by item", "[spatial][item532]") {
     detail::SpatialIndex index;
     index.build({{40, 2, 60, 5}, {1, 1, 50, 4}, {1000, 1000, 1001, 1001}}, 1);
