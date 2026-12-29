@@ -1036,9 +1036,10 @@ and loss tangent, and ordered band edges in Hz. The coupon divides the dielectri
 equally between foils. Dimensions are integer nanometers. The feed is at the origin,
 the return is to its left and the radiator extends towards negative Y.
 
-The initial lengths use a quasi-static microstrip filling factor with a finite copper
-width correction. A coating of thickness t covers an estimated t/(t + w/2) of the
-air-side fringe for effective width w. Opening the mask removes this contribution.
+The initial lengths use the delay model for bare microstrip, including copper
+thickness. The single-ended input tapers from an estimated 50 Ω width to the matching
+lands. A coating of thickness t covers an estimated t/(t + w/2) of the
+air-side fringe for trace width w. Opening the mask removes this contribution.
 A quarter wave at each band centre seeds the arms. The UWB disc, bowtie and exponential
 slot use the low edge. The PIFA uses a printed plate over back copper. An elevated
 plate, contacts, the enclosure and a balun are outside this model. The optional trim
