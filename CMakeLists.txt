@@ -315,6 +315,7 @@ add_library(kr_core STATIC
   src/ai_portfolio_selector.cpp
   src/gpu_mis.cpp
   src/ai_device_select.cpp
+  src/local_ai_model_manager.cpp
   src/ai_npu.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
@@ -1313,6 +1314,7 @@ if(KR_BUILD_TESTS)
       APPEND PROPERTY COMPILE_DEFINITIONS "KR_EXTENSION_FIXTURE=\"$<TARGET_FILE:kr_extension_fixture>\"")
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_copilot_controller.cpp)
+  target_sources(kr_tests PRIVATE tests/test_local_ai_model_manager.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
