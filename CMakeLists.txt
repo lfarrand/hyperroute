@@ -332,6 +332,7 @@ add_library(kr_core STATIC
   src/ai_device_select.cpp
   src/local_ai_model_manager.cpp
   src/ai_native_runtime.cpp
+  src/ai_kv_quant_planner.cpp
   src/ai_npu.cpp
   src/ai_moe_offload_planner.cpp
   src/gpu_capability.cpp
@@ -1427,6 +1428,10 @@ if(KR_BUILD_TESTS)
     set_source_files_properties(tests/test_ai_moe_offload_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_routing_guidance.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_kv_quant_planner.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ai_kv_quant_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
