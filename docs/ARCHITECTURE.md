@@ -7116,7 +7116,8 @@ opened. The four supported profiles are deliberately narrow.
   Library and view references are resolved before joining instance ports. Arrays,
   multiple views, child designs and unresolved references stop the import.
 
-The input limit is 4 MiB, with at most 512 components and 2048 physical pins. Geometry
+The input limit is 4 MiB (1 MiB for EDIF), with at most 512 components and 2048 physical
+pins. A placed symbol must fit in a column of 300 pins on one sheet. Geometry
 uses integer source coordinates. Segment endpoints, pins, labels and junctions make
 connections, while bare crossings stay separate. The writer redraws the design on a
 2.54 mm grid with labelled wire stubs. The standalone library uses the embedded symbol
@@ -7126,4 +7127,5 @@ their source. Unsupported electrical records fail before returning a result.
 `PinNetIsomorphismChecker` re-reads the emitted sheet through the schematic netlist
 extractor. It checks the full set of reference and pin-number pairs, isolated pins,
 and a bijection between source and output nets, allowing renames. Library-only
-documents have no placed pins.
+documents have no placed pins. The importer also checks the pin numbers in the standalone
+library against the source definitions.

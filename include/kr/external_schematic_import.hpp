@@ -6,7 +6,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace kr {
 
@@ -15,7 +14,7 @@ using ExternalPin = std::pair<std::string, std::string>; // reference, physical 
 using PinNetGraph = std::map<ExternalPin, std::string>;
 
 class PinNetIsomorphismChecker {
-public:
+  public:
     static bool equivalent(const PinNetGraph& source, const PinNetGraph& target);
     // Read a flat sheet using the schematic netlist extractor, including isolated pins.
     static PinNetGraph extract(std::string_view schematic);
@@ -32,12 +31,11 @@ struct ExternalSchematicImport {
 };
 
 class ExternalSchematicImporter {
-public:
+  public:
     // Content detection. The optional file name selects library mode for .schlib/.esym.
     // No files are opened. Malformed or ambiguous electrical records throw invalid_argument
     // before any result is returned. Library-only documents have no placed pins.
-    static ExternalSchematicImport import_memory(std::string_view bytes,
-                                                  std::string_view file_name = {});
+    static ExternalSchematicImport import_memory(std::string_view bytes, std::string_view file_name = {});
 };
 
 } // namespace kr
