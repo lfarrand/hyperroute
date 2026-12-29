@@ -167,7 +167,13 @@ struct Child {
 
         // No network capabilities. Attach the job at creation, with no unowned interval.
         SECURITY_CAPABILITIES sandbox{};
-        require(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(L"HyperRoute.OfflineAI", &sandbox.AppContainerSid)));
+        HRESULT profile_hr = CreateAppContainerProfile(
+            L"HyperRoute.OfflineAI", L"HyperRoute.OfflineAI", L"HyperRoute.OfflineAI",
+            nullptr, 0, &sandbox.AppContainerSid);
+        if (profile_hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+            profile_hr = DeriveAppContainerSidFromAppContainerName(L"HyperRoute.OfflineAI", &sandbox.AppContainerSid);
+        }
+        require(SUCCEEDED(profile_hr));
         std::unique_ptr<void, decltype(&FreeSid)> sid(sandbox.AppContainerSid, FreeSid);
         SIZE_T size = 0;
         InitializeProcThreadAttributeList(nullptr, 3, 0, &size);
@@ -189,11 +195,18 @@ struct Child {
         start.StartupInfo.hStdOutput = output.value;
         start.lpAttributeList = list;
         PROCESS_INFORMATION pi{};
-        wchar_t environment[2]{};
+        // Windows AppContainer process creation rewrites LOCALAPPDATA and requires
+        // SystemRoot in a custom environment block; keep all host variables out.
+        std::wstring sysroot(MAX_PATH, L'\0');
+        const UINT syslen = GetWindowsDirectoryW(sysroot.data(), static_cast<UINT>(sysroot.size()));
+        require(syslen > 0 && syslen < sysroot.size());
+        sysroot.resize(syslen);
+        std::wstring environment = L"LOCALAPPDATA=" + sysroot + L'\0' + L"SystemRoot=" + sysroot + L'\0';
+        environment.push_back(L'\0');
         wchar_t command[] = L"hyperroute-ai";
         require(CreateProcessW(path.c_str(), command, nullptr, nullptr, TRUE,
                                CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
-                               environment, path.parent_path().c_str(), &start.StartupInfo, &pi));
+                               environment.data(), path.parent_path().c_str(), &start.StartupInfo, &pi));
         CloseHandle(pi.hThread);
         process.value = pi.hProcess;
         pid = pi.dwProcessId;

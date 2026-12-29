@@ -70,6 +70,7 @@ struct Workspace {
 // A fresh AppContainer SID has no network capabilities. Give it access only
 // to this run's files. The installed executable must be readable by apps.
 struct Container {
+    std::wstring name;
     PSID sid{};
     LPWSTR text{};
     PSECURITY_DESCRIPTOR security{};
@@ -79,6 +80,7 @@ struct Container {
         if (security) LocalFree(security);
         if (text) LocalFree(text);
         if (sid) FreeSid(sid);
+        if (!name.empty()) DeleteAppContainerProfile(name.c_str());
     }
 };
 
@@ -98,8 +100,15 @@ bool launch(const fs::path& dir, bool ng) {
     InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
     std::vector<unsigned char> storage(bytes);
     Container app;
-    check(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(dir.filename().c_str(), &app.sid)) &&
-          ConvertSidToStringSidW(app.sid, &app.text), error);
+    const auto profile = dir.filename().wstring();
+    HRESULT hr = CreateAppContainerProfile(profile.c_str(), profile.c_str(), profile.c_str(),
+                                           nullptr, 0, &app.sid);
+    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+        hr = DeriveAppContainerSidFromAppContainerName(profile.c_str(), &app.sid);
+    } else if (SUCCEEDED(hr)) {
+        app.name = profile;
+    }
+    check(SUCCEEDED(hr) && ConvertSidToStringSidW(app.sid, &app.text), error);
     const auto acl = std::wstring(L"D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;") + app.text + L")S:(ML;OICI;NW;;;LW)";
     auto directory = dir.wstring();
     PACL access{}, label{};
