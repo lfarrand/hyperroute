@@ -13,6 +13,7 @@ namespace kr {
 struct KiCadPcb;
 struct KiCadSExpr;
 struct SchematicNetlist;
+struct AntennaInstallation;
 
 enum class AntennaKind { Unknown, Pcb, ChipSmt, CoaxLaunch, StampedPifa, Fpc, Lds, ExternalWire };
 enum class AntennaPolarization { Unknown, Linear, RHCP, LHCP };
@@ -69,6 +70,10 @@ struct AntennaIntent {
     std::vector<AntennaHost> hosts;
 };
 
+// Hash saved KiCad bytes, omitting only the antenna properties on footprints.
+// Call again on the saved board after a refill or edit.
+std::string antenna_board_sha256(std::string_view board);
+
 // Closed schema. Invalid, incomplete or ambiguous inputs throw std::invalid_argument.
 // Order of hosts and bands is immaterial. Order of matching sites is significant.
 std::string format_antenna_intent_json(const AntennaIntent& intent);
@@ -112,6 +117,7 @@ struct AntennaEvidence {
 
 class AntennaEvidenceLedger {
 public:
+    static constexpr int schema_version = 1;
     // Records are append-only. The artifact is hashed here, never taken from a prompt.
     void append(const AntennaIntent& intent, std::string band_id, std::string host_id,
                 AntennaEvidenceKind kind, const AntennaObservation& observed, std::string_view artifact);
@@ -123,6 +129,9 @@ public:
     static AntennaEvidenceLedger from_json(std::string_view json);
 
 private:
+    friend AntennaInstallation read_antenna_property(const KiCadSExpr& owner);
+    static AntennaEvidenceLedger restore(int version, std::vector<AntennaEvidence> records,
+                                         const std::string& head);
     std::vector<AntennaEvidence> records_;
 };
 
