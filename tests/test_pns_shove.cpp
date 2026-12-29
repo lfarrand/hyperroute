@@ -8,8 +8,8 @@
 #include <limits>
 #include <sstream>
 
-#include "kicad_drc.hpp"
 #include "kr/pns_shove.hpp"
+#include "kicad_drc.hpp"
 #include "route_checks.hpp"
 #include "strict_json.hpp"
 #include "test_environment.hpp"

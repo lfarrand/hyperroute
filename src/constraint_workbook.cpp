@@ -459,7 +459,7 @@ std::string ConstraintWorkbook::table(bool matrix, char delimiter, std::string l
             auto c = canonical({row, matrix ? "clearance" : col, matrix ? col : "", layer, region});
             out += delimiter;
             if (auto it = live_->sheet.find(c); it != live_->sheet.end()) out += quoted_field(it->second, delimiter);
-            else if (auto it = live_->values.find(c); it != live_->values.end()) out += literal(it->second, c);
+            else if (auto vit = live_->values.find(c); vit != live_->values.end()) out += literal(vit->second, c);
         }
     }
     return out + "\n";

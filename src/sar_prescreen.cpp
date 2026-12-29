@@ -232,7 +232,7 @@ std::optional<SarPeak> peak(const SarFieldGrid& g, const Volume& local, double s
     SarPoint shift{};
     auto scan = [&](auto&& self, int axis) -> void {
         const double w = widths[axis];
-        for (int reverse = 0; reverse <= (w != std::floor(w)); ++reverse) {
+        for (int reverse = 0; reverse <= (w != std::floor(w) ? 1 : 0); ++reverse) {
             shift[axis] = reverse ? std::ceil(w) - w : 0.;
             average_axis(axis ? work[axis-1] : local, work[axis], stride[axis],
                          g.cells[axis], w, reverse != 0);
