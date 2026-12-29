@@ -1908,6 +1908,44 @@ under the object that extends outside the maximum envelope. A shared void is che
 each selected object separately. Do not sum these areas across objects.
 Results use square micrometres rounded to the nearest square nanometre.
 
+## Prompt board placement (item 644)
+
+Run `python3 tools/prompt_board_build.py --spec spec.json --netlist netlist.json --out-dir out`.
+The standard-library builder accepts a `kr_board_spec_v1` and the schematic generator's
+`kr_netlist_v1`. Each net lists its `endpoints` by `ref` and `pin`. A logical pin can
+have several lands, as on a regulator tab or a switch. When the netlist includes
+pad coordinates the builder checks the whole numbered pattern against the catalog
+after aligning the origins. Unsupported packages, conflicting connections and a
+refused specification stop the build before it writes a board.
+
+`place_components` reserves each hole's drill and a square enclosing its keepout.
+It divides each requested edge among the connectors and turns their mating faces
+outwards. A component's `edge_preference` can override its block's edge.
+Power and signal neighbours guide capacitor and resistor placement. The search
+tries the nearest legal position on a grid formed by courtyard sides, the board
+limits and the block anchor, then retries from a corner if the first packing fails.
+The final check measures all courtyard pairs and includes the rounded corners.
+Coordinates are in millimetres from the upper left. KiCad angles are in degrees.
+`PlacementError.details` identifies a fixed-hole conflict or gives tested larger
+dimensions for a failed packing. These are recommendations for this search.
+The search cannot prove that a smaller packing is impossible.
+
+`build_kicad_pcb` writes the project and unrouted board under `project_name`,
+preserving existing schematic settings. It embeds board-local footprints with
+a centred origin, a pin-one marker and a reserved legend. Long values go on
+F.Fab. The original library names remain in `placement_report.json`, with
+bounds, rotations, edge assignments and courtyard utilization. The same geometry
+drives both faces of `preview.svg`. UUIDs derive from the project and object keys.
+A declared GND gets a refillable plane on B.Cu or In1.Cu unless `board.gnd_pour`
+is false. The plane uses thermal relief except for a lone through contact whose
+spokes would end on an isolated island. Check the stackup, mechanical fit and
+electrical ratings against the intended parts before fabrication.
+
+`tests/python/test_prompt_board_build.py` checks the geometry, refusal paths,
+repeatability, full footprint catalog and both layer counts. In the live CI job
+it runs KiCad DRC with refill and routes an indicator board through HyperRoute's
+native board reader, then checks again for violations and opens.
+
 ## Native board readback checks
 
 `fuzz/fuzz_kicad_pcb.cpp` checks native boards in two modes.
