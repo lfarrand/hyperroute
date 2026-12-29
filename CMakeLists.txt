@@ -212,6 +212,7 @@ add_library(kr_core STATIC
   src/workbench_palette_drawer.cpp
   src/fab_profile_audit.cpp
   src/dual_limit_drc.cpp
+  src/factory_process_dfm.cpp
   src/fab_weight_mask_rules.cpp
   src/fab_margin_route.cpp
   src/fab_profile_conditions.cpp
@@ -1187,6 +1188,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_remediation_loop.cpp)
   if(MSVC)
     set_property(SOURCE tests/test_ai_remediation_loop.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_factory_process_dfm.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
