@@ -3127,6 +3127,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     unsigned gpu_poll = 0;
 #endif
     const float vc_f = static_cast<float>(cur_via_cost(cx));
+    // A trial can only raise the landing cost. The ordinary heuristic and
+    // cost-first checks therefore remain lower bounds for every layer.
+    const float* prices = opt_.trial_via_prices ? detail::trial_via_row(*opt_.trial_via_prices, net) : nullptr;
+    const auto landing_cost = [&](int layer) { return prices ? vc_f * prices[layer] : vc_f; };
     const uint32_t via_u = detail::cost_units(vc_f);
     const int via_steps = p.via >= 0 ? detail::ceil_to_cell(p.via_spacing / g_) + 2 : 0;
     bool via_cache_valid = true;
@@ -4086,7 +4090,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     for (int ti : cands) {
                         const PartialTransition& tr = p.partial_transitions[static_cast<std::size_t>(ti)];
                         const float from_g = Contract ? 0.0f : gn;  // the contract adds its integer cost below
-                        const float min_ng = from_g + (vc_f * tr.cost_mult) * node_cost(cx, nb, tocc);
+                        const float price = landing_cost(l2) * tr.cost_mult;
+                        const float min_ng = from_g + price * node_cost(cx, nb, tocc);
                         if (min_ng >= best_ng) continue;
                         ++cx.via_checks;
                         bool hops_ok = true;
@@ -4109,7 +4114,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                             if (hard && vocc > 0) break;
                         }
                         if (hard && vocc > 0) continue;
-                        const float ng = from_g + (vc_f * tr.cost_mult) * node_cost(cx, nb, std::max(vocc, tocc));
+                        const float ng = from_g + price * node_cost(cx, nb, std::max(vocc, tocc));
                         if (ng < best_ng) {
                             best_ng = ng;
                             best_tr = ti;
@@ -4244,7 +4249,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                                 offer(nb, l2, x, y, nr_ptr, detail::add_cost(gn_u, detail::cost_units(vc_f * cells)), n, pd, kDirVia, 0);
                                 continue;
                             }
-                            const float ng = gn + vc_f * node_cost(cx, nb, std::max(occ, tocc));
+                            const float ng = gn + landing_cost(l2) * node_cost(cx, nb, std::max(occ, tocc));
                             const bool unseen = Paged ? (nr_ptr == nullptr || nr_ptr->seen != cx.search_gen)
                                                       : (nr_ptr->seen != cx.search_gen);
                             if (unseen) {

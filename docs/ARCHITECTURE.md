@@ -55,6 +55,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
 | `ai_route_trace` | Item 626. `include/kr/ai_route_trace.hpp` and `src/ai_route_trace.cpp` save the negotiation choices for a profiled conflict replay. See "Route decisions". |
+| `ai_route_proposals` | Item 629. `include/kr/ai_route_proposals.hpp` and `src/ai_route_proposals.cpp` run separate CPU trials for net order and via price. Only the offline caller can request them. |
 | `conflict_replay` | Item 553. `include/kr/conflict_replay.hpp` and `src/conflict_replay.cpp` record conflicts for offline review. See "Conflict locations". |
 | `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `clear_path_recovery` | `src/clear_path_recovery.hpp` and `src/clear_path_recovery.cpp` supply two optional passes after pull-tight. Each pass checks clearance and pad connections before it changes the route. |
@@ -2552,6 +2553,27 @@ hole gets a `path hole` record for the exact rule (plan item 384).
   and coordinate rounding. Without it, one track on the `video` demo landed 0.8 µm short.
 
 ## Router
+
+**Offline routing trials** (item 629). `run_route_proposals` runs the control with the original options and full budget.
+The caller must enable trials and supply the revision digest and independent checks.
+The fixed rule puts nets with more pads first and sets the via multiplier to four.
+An optional imitation model must match a separate approved digest and the same revision.
+Bind that revision to the project, board, rules, options and declared groups.
+The caller supplies each bus and pair in order. Keep each group together at its highest priority.
+Reject overlapping groups and competing order controls. Break equal priorities by board net index.
+
+For each source, try order alone, prices alone and both. Each run starts from the same board.
+The pass limit counts expansions. The fine search multiplies the via cost at the destination layer by a factor from 1 to 4.
+This preserves the lower bounds, span factors and exclusions. The standalone item 549 experiment stays separate.
+The model cannot change a search in progress.
+
+Check clearance and physical pad groups on the CPU. The item 625 checker must confirm the grants,
+locks, intended change and applicable checks for the same revision and session.
+Use KiCad 10.0.9 on a scratch copy. Refill, reload and compare violation identities and locations with the input.
+A missing result excludes the trial. Reject any lost join or increase in vias.
+Prefer more verified joins, then fewer vias. The earlier run wins a tie.
+With training permission on both results, copy the winning actions into a new model for that revision.
+The caller must approve its digest separately before replay.
 
 **Bus lane orders** (items 131 and 293). With `--bus-lane-orders`, each alternative has one expansion limit across all active buses.
 A bus needs at least two nets with two or more pads on the board.

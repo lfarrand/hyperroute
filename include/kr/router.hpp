@@ -36,6 +36,8 @@ namespace kr {
 
 namespace detail {
 class SurfaceRouting;
+class TrialViaPrices;
+const float* trial_via_row(const TrialViaPrices& prices, int net);
 }
 
 struct BgaCandidateBatch;
@@ -588,6 +590,9 @@ struct RouterOptions {
 
     // Item 249. The direct, serial route owns the checked board and the counters.
     detail::SurfaceRouting* surface_routing = nullptr;
+
+    // Item 629. Only the offline trial owns a frozen price table.
+    const detail::TrialViaPrices* trial_via_prices = nullptr;
 };
 
 struct RoutedWire {
