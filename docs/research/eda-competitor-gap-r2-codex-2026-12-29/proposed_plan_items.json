@@ -1,0 +1,1179 @@
+[
+  {
+    "slug": "constraint-workbook",
+    "title": "Edit rule matrices with a preview of every affected net",
+    "domain": "Constraints",
+    "competitors_having_it": [
+      "Altium Designer",
+      "Cadence Allegro X",
+      "Siemens Xpedition"
+    ],
+    "why_gap_matters": "One pasted value can silently loosen isolation across a whole class.",
+    "scope": "Edit symmetric class pairs and per-layer overrides in a local worksheet. Compile a staged change, display exceptions and affected nets, then commit as one undoable edit.",
+    "tests": [
+      "Paste mixed mil and mm values over a protected cell.",
+      "Introduce a cycle and override one pair in a region."
+    ],
+    "done_when": "All changed cells agree with fresh point queries and the affected-net diff matches a full rebuild. Undo restores the original rules.",
+    "kill_criterion": "Reject the entire batch on ambiguity, asymmetric entries or a weaker protected floor.",
+    "depends_on": [
+      398,
+      429,
+      598,
+      599
+    ],
+    "priority": "P1",
+    "rank": 1,
+    "existing_boundary": "398 shows changes, 429 assigns classes and 598/599 resolve rules and formulas.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-designer/sch-pcb/constraint-manager",
+      "https://www.cadence.com/en_US/home/resources/datasheets/allegro-x-design-platform-ds.html",
+      "https://blogs.sw.siemens.com/electronic-systems-design/2023/04/12/pcb-design-best-practices-constraint-driven-design/"
+    ]
+  },
+  {
+    "slug": "live-process-rules",
+    "title": "Show fabrication-rule violations during unsaved layout edits",
+    "domain": "Verification",
+    "competitors_having_it": [
+      "Altium Designer"
+    ],
+    "why_gap_matters": "Moving text or changing a mask opening can spoil a printable layer while every copper clearance stays legal.",
+    "scope": "Stream revision-bound mask web and legend-to-opening findings as unsaved footprints, labels and mask settings change. Invalidate markers even when copper is untouched.",
+    "tests": [
+      "Move a legend across an exposed pad without saving.",
+      "Increase mask expansion while an older check is pending, then undo."
+    ],
+    "done_when": "After each settled edit the marker set equals a full check of that draft. No superseded result becomes current.",
+    "kill_criterion": "Fall back to pending and full recomputation if any dependency escapes invalidation. Never show clean on stale data.",
+    "depends_on": [
+      437,
+      446,
+      450,
+      597,
+      608
+    ],
+    "priority": "P1",
+    "rank": 2,
+    "existing_boundary": "437 updates on save, 446/450/608 check process geometry and 597 incrementally rechecks track and via clearance.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-designer/pcb/drc",
+      "https://www.altium.com/documentation/altium-designer/tutorial/verifying-board-design",
+      "https://www.altium.com/documentation/altium-designer/pcb/design-rule-types/manufacturing"
+    ]
+  },
+  {
+    "slug": "ddr-timing-windows",
+    "title": "Verify read and write timing windows for each memory byte lane",
+    "domain": "Signal integrity",
+    "competitors_having_it": [
+      "Siemens HyperLynx DDR",
+      "Cadence Sigrity"
+    ],
+    "why_gap_matters": "Matched lengths can still miss setup or hold at the sampled threshold.",
+    "scope": "Combine extracted data and strobe waveforms with explicit controller and memory timing tables, direction, ranks, corners and legal training taps. Report the common window and limiting bit per direction.",
+    "tests": [
+      "Use a two-rank fixture with a known one-tap overlap.",
+      "Reverse drivers, close the hold window on one bit and omit one corner."
+    ],
+    "done_when": "For declared DDR4 and DDR5 fixtures the tap set matches enumeration and margins agree with hand crossings within 1 ps.",
+    "kill_criterion": "Withhold a verdict for omitted thresholds, unmodelled training or incomplete timing tables.",
+    "depends_on": [
+      141,
+      366,
+      408,
+      571
+    ],
+    "priority": "P1",
+    "rank": 3,
+    "existing_boundary": "141/366 constrain paths, 408 includes package delay and 571 matches a strobe offset.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/pcb/hyperlynx/signal-integrity/ddrx-interface-design-hyperlynx-ddr/",
+      "https://static.sw.cdn.siemens.com/siemens-disw-assets/public/82434/en-US/Siemens-SW-DDRx-Design-and-Verification-FS-82434-C1.pdf",
+      "https://www.siemens.com/en-us/products/pcb/hyperlynx/release-highlights-2-14/",
+      "https://resources.pcb.cadence.com/sigrity-si-pi-simulation-training/understanding-simulation-analysis-parameters-for-ddr4-bus-systems-in-systemsi",
+      "https://www5.cadence.com/sigrity_ddr_signal_integrity_ebook.html"
+    ]
+  },
+  {
+    "slug": "decoupling-selection",
+    "title": "Choose the least-cost capacitor population that meets rail limits",
+    "domain": "Power integrity",
+    "competitors_having_it": [
+      "Cadence Sigrity OptimizePI",
+      "Siemens HyperLynx PI"
+    ],
+    "why_gap_matters": "Substitution or depopulation can create a narrow resonance even when total capacitance rises.",
+    "scope": "Search approved parts and empty choices at fixed sites using mounted models, cost and stock. Re-evaluate finalists against impedance across ports, load steps and ripple limits.",
+    "tests": [
+      "Enumerate four sites with three choices each.",
+      "Remove the cheapest part and inject an antiresonance between initial samples."
+    ],
+    "done_when": "Match exhaustive minimum feasible cost on the small case. Report rejected peaks, margins and residual search bounds on larger cases.",
+    "kill_criterion": "No recommendation from relative-only data, unresolved peaks, missing bias curves or a failed independent recheck.",
+    "depends_on": [
+      328,
+      343,
+      407,
+      555,
+      556
+    ],
+    "priority": "P1",
+    "rank": 4,
+    "existing_boundary": "328 places parts, 343 is relative, 407 checks droop, 555/556 model impedance and heating.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/pcb/hyperlynx/power-integrity/hyperlynx-pi-power-distribution-network-optimization/",
+      "https://www.cadence.com/en_US/home/resources/datasheets/sigrity-optimizepi-ds.html"
+    ]
+  },
+  {
+    "slug": "serial-eye-margin",
+    "title": "Measure channel eye openings and error-rate margins after equalization",
+    "domain": "Signal integrity",
+    "competitors_having_it": [
+      "Siemens HyperLynx SI",
+      "Cadence Sigrity SystemSI"
+    ],
+    "why_gap_matters": "An isolated edge does not expose pattern-dependent closure or jitter sensitivity.",
+    "scope": "Convolve a qualified channel with a declared symbol stream, transmitter taps and receiver filter. Fold by recovered phase, report eye mask hits and separate measured errors from modelled BER.",
+    "tests": [
+      "Check a through line and a known delayed echo.",
+      "Inject deterministic jitter and change the sampling phase by half a unit interval."
+    ],
+    "done_when": "Eye height and width match an independent reference within 2% on open eyes. The closed case fails and finite sample bounds accompany zero errors.",
+    "kill_criterion": "Withhold protocol claims without a versioned mask, receiver definition and validated timing reference.",
+    "depends_on": [
+      476,
+      480,
+      515,
+      563
+    ],
+    "priority": "P1",
+    "rank": 5,
+    "existing_boundary": "476 plots receiver noise, 480 uses buffers, 515/563 supply channel responses.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/pcb/hyperlynx/signal-integrity/",
+      "https://resources.sw.siemens.com/en-US/white-paper-ber-and-com-way-of-channel-compliance-evaluation-what-are-the-sources-of/",
+      "https://www.cadence.com/en_US/home/resources/datasheets/sigrity-systemsi-signal-integrity-solutions-ds.html"
+    ]
+  },
+  {
+    "slug": "requirement-coverage",
+    "title": "Trace design requirements through variants to verified results",
+    "domain": "Change control",
+    "competitors_having_it": [
+      "Altium 365 Requirements Portal"
+    ],
+    "why_gap_matters": "A release can contain passing checks for an earlier version of a requirement.",
+    "scope": "Import local requirement IDs, revisions, numeric limits and applicability. Bind each to objects, tests and evidence digests. Generate an uncovered or stale list for each build.",
+    "tests": [
+      "Tighten one limit without changing copper.",
+      "Split a requirement, remove an object and exclude a variant."
+    ],
+    "done_when": "Every applicable revision has current evidence or an explicit unresolved reason. Only affected links expire.",
+    "kill_criterion": "Block a complete claim on an orphan, ambiguous unit or evidence bound to a different revision.",
+    "depends_on": [
+      100,
+      412,
+      481,
+      566
+    ],
+    "priority": "P1",
+    "rank": 6,
+    "existing_boundary": "100 checks assertions, 412 anchors reviews, 481 links data sheets and 566 collects physics evidence.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-designer/requirements",
+      "https://www.altium.com/documentation/altium-365/requirements-systems-portal/traceability-requirements"
+    ]
+  },
+  {
+    "slug": "bank-pin-exchange",
+    "title": "Reconcile programmable IO banks with the board pin assignment",
+    "domain": "System design",
+    "competitors_having_it": [
+      "Siemens Xpedition FPGA I/O Optimizer"
+    ],
+    "why_gap_matters": "A legal board swap can violate an IO bank supply, clock role or differential pairing.",
+    "scope": "Read designer-supplied pin, bank, voltage and clock constraints. Compare a proposed assignment with the schematic and emit a reversible logical-port delta for review. Ship no device database.",
+    "tests": [
+      "Swap same-bank signals and round-trip the mapping.",
+      "Reject a fixed clock, a split pair and incompatible standards on a shared bank."
+    ],
+    "done_when": "The legal case reimports with identical logical connectivity. Every injected violation names its pin and bank.",
+    "kill_criterion": "Stop on an unknown device revision, missing bank rule or ambiguous source. Never infer swap permission.",
+    "depends_on": [
+      256,
+      258,
+      261,
+      410
+    ],
+    "priority": "P1",
+    "rank": 7,
+    "existing_boundary": "256/258/261 constrain swaps and 410 compares interfaces. The plan excludes collecting proprietary pin databases.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/pcb/model-based-systems-engineering/fpga-pcb-codesign/",
+      "https://resources.sw.siemens.com/en-US/fact-sheet-xpedition-fpga-i-o-optimization/"
+    ]
+  },
+  {
+    "slug": "part-impact",
+    "title": "Find every released assembly affected by a part change",
+    "domain": "Supply chain",
+    "competitors_having_it": [
+      "Altium 365 BOM Portal"
+    ],
+    "why_gap_matters": "An end-of-life part can remain in an older fitted variant or a second product after a new design is fixed.",
+    "scope": "Index frozen BOM snapshots by manufacturer, exact order code, revision and fitted variant. Apply dated lifecycle or change notices and produce affected builds with evidence and owners.",
+    "tests": [
+      "Use two projects with an alternate, DNP and a package suffix.",
+      "Replay a notice, then supersede it with a corrected affected range."
+    ],
+    "done_when": "Exact affected sets match the fixture after each event. Duplicate imports create no duplicate tasks.",
+    "kill_criterion": "Leave ambiguous names or unknown date applicability unresolved. Never substitute automatically.",
+    "depends_on": [
+      431,
+      433,
+      615
+    ],
+    "priority": "P1",
+    "rank": 8,
+    "existing_boundary": "431/433 show current stock and alternatives, 615 assigns one order.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-365/parts-use",
+      "https://www.altium.com/capabilities/upgrade-to-bom-portal"
+    ]
+  },
+  {
+    "slug": "release-reconciliation",
+    "title": "Reconcile engineering changes with the released product BOM",
+    "domain": "Enterprise",
+    "competitors_having_it": [
+      "Altium 365 PLM integration"
+    ],
+    "why_gap_matters": "An approved engineering change can be lost when production and engineering revise the same BOM.",
+    "scope": "Compare local product-system exports, the approved baseline and candidate BOM. Emit a change order with part revision, quantity, approval state and acknowledgements. No live writes.",
+    "tests": [
+      "Stage a concurrent quantity change and a renamed line.",
+      "Import a partial acknowledgement twice and then revoke approval."
+    ],
+    "done_when": "Independent changes merge once, conflicting lines remain open and a clean round trip makes an empty delta.",
+    "kill_criterion": "Stop on ambiguous identity, stale approvals or missing acknowledgements for mandatory lines.",
+    "depends_on": [
+      422,
+      483,
+      605,
+      616
+    ],
+    "priority": "P1",
+    "rank": 9,
+    "existing_boundary": "422/483 synchronize design edits and 605/616 compare release files and placement revisions.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-365/plm-integration",
+      "https://www.altium.com/documentation/enterprise-server/plm-integration?version=5.5"
+    ]
+  },
+  {
+    "slug": "process-yield",
+    "title": "Estimate parametric yield with correlated component tolerances",
+    "domain": "Simulation",
+    "competitors_having_it": [
+      "Cadence PSpice Advanced Analysis",
+      "Altium Designer",
+      "Siemens HyperLynx AMS"
+    ],
+    "why_gap_matters": "Worst-case bounds cannot say how often a production distribution misses a limit.",
+    "scope": "Generate reproducible lot and device samples from explicit distributions and correlations. Replay each sample through the circuit solver and report yield intervals, failed metrics and censored runs.",
+    "tests": [
+      "Compare a linear divider surrogate with a known normal probability.",
+      "Use perfectly tracking resistors and force one convergence failure."
+    ],
+    "done_when": "A fixed sample ledger replays identically. Reference probability lies inside a predeclared 99% interval and failures remain visible in the denominator.",
+    "kill_criterion": "Do not infer probabilities from min/max alone or silently discard nonconvergent samples.",
+    "depends_on": [
+      478,
+      507,
+      513
+    ],
+    "priority": "P1",
+    "rank": 10,
+    "existing_boundary": "478 sweeps parameters, 507 bounds five invariants and 513 measures waveforms.",
+    "evidence": [
+      "https://resources.pcb.cadence.com/pspiceuserguide/13-monte-carlo-and-sensitivity-worst-case-analyses",
+      "https://www.cadence.com/en_US/home/resources/datasheets/pspice-advanced-circuit-simulation-ds.html",
+      "https://www.altium.com/documentation/altium-designer/mixed-signal-circuit-simulation-overview",
+      "https://eda.sw.siemens.com/en-US/pcb/hyperlynx/analog-mixed-signal"
+    ]
+  },
+  {
+    "slug": "interface-contracts",
+    "title": "Define reusable typed signal bundles across sheet boundaries",
+    "domain": "Schematic",
+    "competitors_having_it": [
+      "Altium Designer"
+    ],
+    "why_gap_matters": "A repeated block can compile after one member is omitted or two channel indices are reversed.",
+    "scope": "Define named nested bundles, member roles and legal instance remaps. Expand to ordinary named nets with a reviewable member map.",
+    "tests": [
+      "Expand two independent channels sharing a clock.",
+      "Remove a return, reverse an index and create a type cycle."
+    ],
+    "done_when": "Expanded endpoint sets match a hand netlist and diagnostics identify the exact instance and member.",
+    "kill_criterion": "Refuse ambiguous bindings or recursive types before writing sheets.",
+    "depends_on": [
+      349,
+      400,
+      604
+    ],
+    "priority": "P2",
+    "rank": 11,
+    "existing_boundary": "349 displays buses, 400 writes bus entries and 604 propagates block changes.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-designer/schematic/buses-signal-harnesses"
+    ]
+  },
+  {
+    "slug": "material-evidence",
+    "title": "Audit material declarations for each fitted assembly",
+    "domain": "Compliance",
+    "competitors_having_it": [
+      "Altium 365 BOM Portal"
+    ],
+    "why_gap_matters": "A lifecycle label cannot establish which restricted-substance declaration applies to an ordered package.",
+    "scope": "Join dated manufacturer declarations to exact parts, exemptions, jurisdiction and revision. Keep RoHS, REACH and sourcing documents separate with explicit unknown states.",
+    "tests": [
+      "Expire an exemption and substitute a similarly named package.",
+      "Add a declaration for an unfitted alternate only."
+    ],
+    "done_when": "The fixture reproduces reviewed evidence states and every positive match links its document and applicability date.",
+    "kill_criterion": "Never assert legal compliance or infer conflict-mineral provenance from a substance declaration.",
+    "depends_on": [
+      432,
+      615
+    ],
+    "priority": "P2",
+    "rank": 12,
+    "existing_boundary": "432 compares attributes and 615 allocates approved stock.",
+    "evidence": [
+      "https://resources.altium.com/p/pcb-design-excellence-through-bom-management"
+    ]
+  },
+  {
+    "slug": "system-change-set",
+    "title": "Propagate reviewed connector changes through a multi-board system",
+    "domain": "System design",
+    "competitors_having_it": [
+      "Altium Designer",
+      "Siemens Xpedition multi-board"
+    ],
+    "why_gap_matters": "A corrected connector at one end can leave downstream board and harness revisions inconsistent.",
+    "scope": "Compute a dependency graph from child designs, mates and wires. Preview a permitted revision across consumers, recheck the assembly and commit or reject the complete set.",
+    "tests": [
+      "Rename one signal through a mirrored connector and two board instances.",
+      "Introduce concurrent edits at the far end and cancel midway."
+    ],
+    "done_when": "Every changed endpoint matches a hand map. Cancellation and conflicts leave all child revisions intact.",
+    "kill_criterion": "Block ambiguous pins, implicit swaps or any unapproved change to the mating contract.",
+    "depends_on": [
+      457,
+      483,
+      614
+    ],
+    "priority": "P2",
+    "rank": 13,
+    "existing_boundary": "457/614 validate cables and mated assemblies, 483 merges design files.",
+    "evidence": [
+      "https://resources.altium.com/p/multi-board-design-basics-university-day",
+      "https://www.siemens.com/en-us/products/pcb/model-based-systems-engineering/multiboard-design"
+    ]
+  },
+  {
+    "slug": "factory-findings",
+    "title": "Track supplier DFM findings through correction and resubmission",
+    "domain": "Manufacturing",
+    "competitors_having_it": [
+      "Siemens PCBflow with Valor NPI"
+    ],
+    "why_gap_matters": "A factory exception on a rotated panel may be fixed on the wrong board instance.",
+    "scope": "Import a local issue export with release digest, origin, units, layer, process and supplier ID. Transform panel coordinates, assign dispositions and correlate the next inspection.",
+    "tests": [
+      "Use repeated references on rotated copies and a bottom-side issue.",
+      "Replay a stale report and reopen a recurring issue."
+    ],
+    "done_when": "Each seeded finding selects the correct source feature. Only evidence from a matching resubmission closes it.",
+    "kill_criterion": "Never infer acceptance from an absent row or an unknown transform.",
+    "depends_on": [
+      412,
+      414,
+      616
+    ],
+    "priority": "P2",
+    "rank": 14,
+    "existing_boundary": "412 binds reviews, 414 reads process limits and 616 compares placement files.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/pcb/pcbflow/",
+      "https://news.siemens.com/en-us/pcbflow-cloud-based-solution-accelerating-design-to-manufacturing-handoff-pcbs/"
+    ]
+  },
+  {
+    "slug": "panel-utilization",
+    "title": "Search legal panel layouts for order yield and material use",
+    "domain": "Manufacturing",
+    "competitors_having_it": [
+      "Siemens Process Preparation X Assembly Panel Design"
+    ],
+    "why_gap_matters": "A valid mixed panel may waste laminate or produce the wrong sales mix.",
+    "scope": "Search bounded rotations and replication counts for an order under rail, tool, stack, cut and grain constraints. Report usable copies, surplus and scrap for each legal layout.",
+    "tests": [
+      "Enumerate small rectangular stock with a 2-to-1 mix.",
+      "Add a grain restriction and an obstructing fiducial."
+    ],
+    "done_when": "Find the enumerated best feasible small layouts and revalidate every proposal with the panel checker. Bound larger searches explicitly.",
+    "kill_criterion": "Reject proposals with invalid cuts or placement transforms. Do not claim optimality beyond the enumerated space.",
+    "depends_on": [
+      487,
+      619
+    ],
+    "priority": "P2",
+    "rank": 15,
+    "existing_boundary": "487/619 construct specified arrays and verify their transforms.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/tecnomatix/offerings/process-preparation-x-assembly-panel-design/",
+      "https://www.siemens.com/en-us/products/pcb/xpedition/blueprint-pcb"
+    ]
+  },
+  {
+    "slug": "assembly-layers",
+    "title": "Export and independently verify component placement layers",
+    "domain": "Fabrication",
+    "competitors_having_it": [
+      "KiCad 10",
+      "LibrePCB"
+    ],
+    "why_gap_matters": "A supplier using Gerber X3 placement data can receive a correct copper image with an incorrect bottom orientation.",
+    "scope": "Write separate top and bottom X3 component layers from fitted instances. Read back identities, centers, pin one and side relative to drill origin.",
+    "tests": [
+      "Use rotated asymmetric packages on both faces, including DNP.",
+      "Change one rotation and strip a component attribute."
+    ],
+    "done_when": "Two independent readers recover the exact fitted set and placement within one output grid unit, including panel transforms.",
+    "kill_criterion": "Withhold a complete package when an instance is lost or its rotation convention cannot be proven.",
+    "depends_on": [
+      167,
+      488,
+      619
+    ],
+    "priority": "P2",
+    "rank": 16,
+    "existing_boundary": "167 reads artwork attributes and 488/619 export variant placements and panel coordinates.",
+    "evidence": [
+      "https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html",
+      "https://librepcb.org/docs/user-manual/project-editor/output-jobs",
+      "https://librepcb.org/features/output-jobs/"
+    ]
+  },
+  {
+    "slug": "active-model-channel",
+    "title": "Run approved algorithmic transmitter and receiver models in isolation",
+    "domain": "Signal integrity",
+    "competitors_having_it": [
+      "Cadence Sigrity SystemSI",
+      "Siemens HyperLynx SI"
+    ],
+    "why_gap_matters": "An equalized serial receiver can respond differently from a static buffer or fixed filter.",
+    "scope": "Add a separate opt-in local worker for reviewed IBIS-AMI parameter trees, initialization and sampled response data. Record the model digest, mode, bit interval and reset state.",
+    "tests": [
+      "Exercise original identity and one-tap models at two sample rates.",
+      "Refuse an unsupported parameter and a worker that returns fewer samples."
+    ],
+    "done_when": "An independent harness reproduces the synthetic waveform and clock data within declared precision. The default reader remains data-only.",
+    "kill_criterion": "Stop on unknown provenance, missing isolation, nonrepeatable output or a host architecture mismatch.",
+    "depends_on": [
+      480,
+      563
+    ],
+    "priority": "P2",
+    "rank": 17,
+    "existing_boundary": "480 handles table buffers and rejects external code. 563 provides passive networks.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/pcb/hyperlynx/signal-integrity/",
+      "https://www.cadence.com/en_US/home/resources/datasheets/sigrity-systemsi-signal-integrity-solutions-ds.html"
+    ]
+  },
+  {
+    "slug": "mixed-event-bridge",
+    "title": "Co-simulate event-driven digital logic with analog nets",
+    "domain": "Simulation",
+    "competitors_having_it": [
+      "Cadence PSpice",
+      "KiCad 10 with XSPICE"
+    ],
+    "why_gap_matters": "A reset ramp crossing a digital threshold can change the next analog load during the same simulation.",
+    "scope": "Add a bounded event queue with explicit thresholds, hysteresis, propagation delays, unknown logic and driven output impedances. Exchange breakpoints with the transient solver.",
+    "tests": [
+      "Drive an RC node into a delayed inverter and switched load.",
+      "Apply simultaneous edges and a zero-delay feedback loop."
+    ],
+    "done_when": "Crossings agree within one declared solver step and simultaneous events replay identically. Oscillation is reported.",
+    "kill_criterion": "Stop the run on unresolved event order, unbounded delta cycles or an unspecified logic supply.",
+    "depends_on": [
+      404,
+      635
+    ],
+    "priority": "P2",
+    "rank": 18,
+    "existing_boundary": "404 solves circuits and 635 compares completed transient operations.",
+    "evidence": [
+      "https://resources.pcb.cadence.com/pspiceuserguide/15-mixed-analog-digital-simulation",
+      "https://docs.kicad.org/10.0/en/eeschema/eeschema.html"
+    ]
+  },
+  {
+    "slug": "enclosure-flow",
+    "title": "Couple routed-board losses to enclosure airflow and temperature",
+    "domain": "Thermal",
+    "competitors_having_it": [
+      "Cadence Celsius",
+      "Siemens Simcenter Flotherm"
+    ],
+    "why_gap_matters": "A fan rating does not reveal a stagnant pocket behind a tall component.",
+    "scope": "Export board losses, solids, vents, fluid properties and fan curves to a local conjugate heat-transfer solver. Map surface fluxes back and iterate to a stated residual.",
+    "tests": [
+      "Verify a heated duct with a known energy balance.",
+      "Block a vent and compare mapped temperatures with an independent mesh."
+    ],
+    "done_when": "Heat imbalance stays under 2% and the hottest mapped device agrees within 3 K on the reference fixture after refinement.",
+    "kill_criterion": "No result if fluid boundaries, loss mapping or convergence are unverified. Do not substitute a fixed convection coefficient.",
+    "depends_on": [
+      154,
+      169,
+      179,
+      304
+    ],
+    "priority": "P2",
+    "rank": 19,
+    "existing_boundary": "154/169/179/304 use prescribed air, contacts and board feedback.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/simcenter/fluids-thermal-simulation/flotherm/",
+      "https://community.cadence.com/cadence_technology_forums/system-analysis/f/celsius-thermal-solver/50910/combining-the-celsius-layered-structure-fea-and-3d-cfd-workflows-to-perform-pcb-thermal-analysis",
+      "https://blogs.sw.siemens.com/simcenter/increasing-design-efficiencies-of-electronics-with-digital-threads"
+    ]
+  },
+  {
+    "slug": "flex-edit",
+    "title": "Edit bend geometry with a live folded assembly preview",
+    "domain": "Layout",
+    "competitors_having_it": [
+      "Altium Designer"
+    ],
+    "why_gap_matters": "A designer cannot place a bend interactively by reading a final collision report.",
+    "scope": "Drag a hinge on a flat view, edit radius and order, and preview each folded pose using the same collision rules. Preserve unrelated regions and one undo transaction.",
+    "tests": [
+      "Move the second of two hinges until a plug collides.",
+      "Undo, reload and reverse the fold order."
+    ],
+    "done_when": "Preview and batch checks agree on every pose and saved hinges round-trip exactly.",
+    "kill_criterion": "Withhold the preview for missing region membership, unsupported deformation or uncertain transforms.",
+    "depends_on": [
+      514,
+      612
+    ],
+    "priority": "P2",
+    "rank": 20,
+    "existing_boundary": "514 defines regions and 612 checks ordered folds.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-designer/pcb/rigid-flex-design/advanced/defining-bending-lines"
+    ]
+  },
+  {
+    "slug": "weave-routing",
+    "title": "Preview a glass-weave avoidance pattern on a differential pair",
+    "domain": "Routing",
+    "competitors_having_it": [
+      "Cadence Allegro PCB Editor, historical 16.6"
+    ],
+    "why_gap_matters": "Two equal-length legs may travel over different fractions of glass and resin.",
+    "scope": "Generate paired zigzags from a declared fabric axis, angle and corridor. Report projected run lengths, impedance assumptions and skew bounds separately from measured results.",
+    "tests": [
+      "Rotate the declared axis with the board.",
+      "Block a bend site and reverse pair polarity."
+    ],
+    "done_when": "Relative angles are invariant under the rotation and every accepted preview preserves gap, connectivity, skew limits and clearance.",
+    "kill_criterion": "Disable automatic application without a qualified stack. Never claim reduced skew from geometry alone.",
+    "depends_on": [
+      58,
+      60,
+      312,
+      507
+    ],
+    "priority": "P2",
+    "rank": 21,
+    "existing_boundary": "58/60/312 model skew and 507 bounds delay without controlled weave-relative route geometry.",
+    "evidence": [
+      "https://community.cadence.com/cadence_blogs_8/b/pcb/posts/what-39-s-good-about-allegro-pcb-editor-fiber-weave-effect-zig-zag-routing-new-capabilities-in-16-6-2015"
+    ]
+  },
+  {
+    "slug": "device-stress-history",
+    "title": "Compare simulated device stress with time-dependent operating limits",
+    "domain": "Reliability",
+    "competitors_having_it": [
+      "Cadence PSpice Smoke"
+    ],
+    "why_gap_matters": "A brief pulse and sustained dissipation need different limits.",
+    "scope": "Map simulated terminal currents and voltages to declared derating curves, rolling energy windows and temperature limits across the fitted BOM. Report limiting intervals.",
+    "tests": [
+      "Use equal-peak pulses of unequal width.",
+      "Omit a thermal curve and reverse one current reference."
+    ],
+    "done_when": "Known rectangular pulses give the analytic integral within 1% and the first offending interval is located to a sample.",
+    "kill_criterion": "Do not extrapolate beyond documented duration or temperature ranges.",
+    "depends_on": [
+      342,
+      564
+    ],
+    "priority": "P3",
+    "rank": 22,
+    "existing_boundary": "342 checks passive ratings and 564 sweeps switch stress.",
+    "evidence": [
+      "https://www.cadence.com/en_US/home/resources/datasheets/pspice-advanced-circuit-simulation-ds.html",
+      "https://resources.academic.cadence.com/pcb-design-and-analysis-resources/derating-analysis-for-reliability-of-components-pspice"
+    ]
+  },
+  {
+    "slug": "mechanical-modes",
+    "title": "Map vibration modes and support-sensitive stress onto components",
+    "domain": "Reliability",
+    "competitors_having_it": [
+      "Siemens Xpedition DfR Virtual HALT"
+    ],
+    "why_gap_matters": "Moving a support can change resonances without changing a single clearance.",
+    "scope": "Build a local mechanical mesh handoff with mounting conditions, orthotropic material data and component masses. Return natural frequencies and strain near pads.",
+    "tests": [
+      "Compare a supported strip against beam theory.",
+      "Move a fixing and refine the mesh near a heavy part."
+    ],
+    "done_when": "First two frequencies match reference values within 5% and peak locations converge to the same component.",
+    "kill_criterion": "No lifetime or drop claim. Stop on missing supports, material data or mesh convergence.",
+    "depends_on": [
+      334,
+      443
+    ],
+    "priority": "P3",
+    "rank": 23,
+    "existing_boundary": "334 flags local stress risks and 443 checks static enclosure geometry.",
+    "evidence": [
+      "https://static.sw.cdn.siemens.com/siemens-disw-assets/public/1lxw4IihONRD7zvYV7IRZ5/en-US/Siemens%20SW%20Xpedition%20Design%20for%20Reliability%20(DfR)%20Virtual%20HALT%20FS%2082502%20C1.pdf",
+      "https://resources.sw.siemens.com/da-DK/fact-sheet-xpedition-design-for-reliability-dfr-virtual-halt"
+    ]
+  },
+  {
+    "slug": "thermal-deformation",
+    "title": "Transfer temperature fields to a constrained board deformation model",
+    "domain": "Reliability",
+    "competitors_having_it": [
+      "Cadence Celsius",
+      "Siemens Simcenter via NX"
+    ],
+    "why_gap_matters": "A valid cold clearance can disappear after differential expansion.",
+    "scope": "Map a measured or converged thermal field onto a layered elasticity model with declared expansion coefficients and supports. Report displacement uncertainty against envelope clearances.",
+    "tests": [
+      "Check free expansion and a bonded two-layer strip against analytical references.",
+      "Remove one coefficient and test a reversed gradient."
+    ],
+    "done_when": "Match reference curvature within 5% and preserve thermal field orientation. Require a measured coupon before product predictions.",
+    "kill_criterion": "Keep this a fixture study if material calibration or physical correlation is absent.",
+    "depends_on": [
+      150,
+      179,
+      269
+    ],
+    "priority": "P3",
+    "rank": 24,
+    "existing_boundary": "150/179 solve heat and 269 reports layer symmetry. The plan excludes uncalibrated warp scores.",
+    "evidence": [
+      "https://www.cadence.com/en_US/home/tools/system-analysis/thermal-solutions/celsius-thermal-solver.html?CMP=PR_CelsiusPLP_17_19.html",
+      "https://blogs.sw.siemens.com/simcenter/increasing-design-efficiencies-of-electronics-with-digital-threads",
+      "https://www.cadence.com/en_US/home/resources/white-papers/thermal-warpage-simulation-of-a-temperature-wp.html"
+    ]
+  },
+  {
+    "slug": "emissions-fixture",
+    "title": "Model a cable and measurement network for EMC pre-compliance",
+    "domain": "EMC",
+    "competitors_having_it": [
+      "Siemens system EMC simulation, separate from the PCB editor"
+    ],
+    "why_gap_matters": "A geometry warning cannot predict the voltage at a receiver port.",
+    "scope": "Attach an explicit cable, return path, line impedance stabilization network and detector to a switching source. Compare terminal spectra and specified field observations.",
+    "tests": [
+      "Solve a matched network and a short dipole independently.",
+      "Change cable termination and remove the reference conductor."
+    ],
+    "done_when": "Port levels agree within 1 dB and reference fields within 3 dB over the declared validation band.",
+    "kill_criterion": "No compliance verdict. Withhold levels outside fixture validity or without source and detector calibration.",
+    "depends_on": [
+      406,
+      543,
+      564
+    ],
+    "priority": "P3",
+    "rank": 25,
+    "existing_boundary": "406 recommends a LISN sweep, 543 balances radiated power and 564 supplies switching cases.",
+    "evidence": [
+      "https://static.sw.cdn.siemens.com/siemens-disw-assets/public/2DjXkNSk7W34y5CgJhj28T/en-US/Siemens-SW-Addressing-EMC_EMI-and-thermal-issues-in-electric-vehicles-White%20Paper.pdf",
+      "https://static.sw.cdn.siemens.com/siemens-disw-assets/public/5687Jao2vMye4VxtmaUdsY/en-US/siemens-simcenter-3d-for-electromagnetics-simulation-sg-77923-d22.pdf"
+    ]
+  },
+  {
+    "slug": "stencil-tooling",
+    "title": "Generate a compensated stencil from selected process rules",
+    "domain": "Manufacturing",
+    "competitors_having_it": [
+      "Siemens Valor Process Preparation"
+    ],
+    "why_gap_matters": "Finding poor paste release leaves the production stencil unchanged.",
+    "scope": "Create a separate stencil layer with reviewed reductions, window panes, web constraints and per-pad exceptions. Compare deposited area with the source and check the exported geometry.",
+    "tests": [
+      "Partition a thermal pad with a blocked via.",
+      "Mirror the board and introduce an impossible web."
+    ],
+    "done_when": "Every opening maps to its pad and satisfies the specified local web and coverage limits after reimport.",
+    "kill_criterion": "Do not write production tooling if compensation is infeasible or process evidence is missing.",
+    "depends_on": [
+      446,
+      608
+    ],
+    "priority": "P3",
+    "rank": 26,
+    "existing_boundary": "446/608 audit existing apertures and transfer ratios.",
+    "evidence": [
+      "https://resources.sw.siemens.com/en-US/case-study-srxglobal/",
+      "https://resources.sw.siemens.com/en-US/video-reducing-stencil-design-soldering-errors/"
+    ]
+  },
+  {
+    "slug": "line-setup",
+    "title": "Allocate feeders and generate a checked placement sequence",
+    "domain": "Assembly",
+    "competitors_having_it": [
+      "Siemens Valor Process Preparation"
+    ],
+    "why_gap_matters": "A valid placement file can still need unavailable slots, nozzles or feeder changes.",
+    "scope": "Model one declared machine profile, feeder widths, nozzle compatibility and head reach. Export a neutral station assignment and sequenced dry run.",
+    "tests": [
+      "Compare a small two-head case with exhaustive assignment.",
+      "Block a slot, remove a nozzle and rotate a panel."
+    ],
+    "done_when": "Every fitted part is assigned exactly once with legal resources or a named infeasibility. Replay reproduces the placement list.",
+    "kill_criterion": "No machine-specific output without a qualified postprocessor and independent replay.",
+    "depends_on": [
+      200,
+      596,
+      619
+    ],
+    "priority": "P3",
+    "rank": 27,
+    "existing_boundary": "200/596 audit pickups and 619 applies orientation and feeder cost snapshots.",
+    "evidence": [
+      "https://resources.sw.siemens.com/en-US/fact-sheet-valor-process-preparation-complete-engineering-solution-for-pcb-assembly-test/",
+      "https://www.siemens.com/en-us/products/tecnomatix/offerings/process-preparation-x-advanced/"
+    ]
+  },
+  {
+    "slug": "probe-program",
+    "title": "Generate a reviewable electrical test sequence from accessible nodes",
+    "domain": "Test engineering",
+    "competitors_having_it": [
+      "Siemens Valor Process Preparation"
+    ],
+    "why_gap_matters": "Access counts do not tell a test engineer how to use limited channels in sequence.",
+    "scope": "Schedule explicit continuity and isolation pairs onto declared resources. Export contact coordinates, limits and an offline replay for one fixture profile.",
+    "tests": [
+      "Inject an open and a bridge in a passive coupon.",
+      "Remove one probe and require a fixture change."
+    ],
+    "done_when": "Simulation detects both faults and reports unscheduled pairs. No two simultaneous contacts share an exclusive resource.",
+    "kill_criterion": "No live tester drive or measured coverage claim from a dry run. Stop on unknown energized nodes.",
+    "depends_on": [
+      264,
+      265,
+      610
+    ],
+    "priority": "P3",
+    "rank": 28,
+    "existing_boundary": "264/265 place test points and 610 measures potential fault coverage.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/tecnomatix/offerings/process-preparation-x-advanced/",
+      "https://static.sw.cdn.siemens.com/siemens-disw-assets/public/7FNmuBWKCP7ZjuUlVej42d/en-US/Test-Engineering-with-Valor-Process-Preparation-White-Paper.pdf"
+    ]
+  },
+  {
+    "slug": "formboard",
+    "title": "Flatten a harness into a dimensioned full-scale assembly drawing",
+    "domain": "Harness",
+    "competitors_having_it": [
+      "Siemens Capital Formboard Designer"
+    ],
+    "why_gap_matters": "A shop needs branch stations and bend locations at true scale.",
+    "scope": "Flatten the bundle graph at fixed lengths with connector orientation, bend radii, splice locations and fixture points. Tile pages with registration marks and a scale check.",
+    "tests": [
+      "Flatten a Y branch with an offset splice.",
+      "Rotate a connector and force an overlap in a narrow work area."
+    ],
+    "done_when": "Reconstructed centerline lengths match inputs within 0.5 mm per metre and fixture positions survive tiled output.",
+    "kill_criterion": "Withhold a production drawing when geometry cannot fit, units are ambiguous or scaling is unknown.",
+    "depends_on": [
+      458,
+      617
+    ],
+    "priority": "P3",
+    "rank": 29,
+    "existing_boundary": "458 produces wiring steps and 617 calculates cuts from known dimensions.",
+    "evidence": [
+      "https://www.siemens.com/en-us/products/capital/offerings/formboard-designer/",
+      "https://www.plm.automation.siemens.com/media/global/en/CE-38173-Siemens-SW-Capital-Formboard-Manager-wp_tcm27-70516.pdf"
+    ]
+  },
+  {
+    "slug": "bundle-routing",
+    "title": "Route protected harness bundles and place splices inside an enclosure",
+    "domain": "Harness",
+    "competitors_having_it": [
+      "Siemens NX and Capital"
+    ],
+    "why_gap_matters": "A valid wire list may not fit clips, branches or protective sleeves.",
+    "scope": "Route a shared centerline graph through declared clips and keepouts. Derive diameter from a supplied packing table, locate allowed splices and export branch lengths.",
+    "tests": [
+      "Fit two branches through one clip and then add a sleeve.",
+      "Move a splice into a bend exclusion zone."
+    ],
+    "done_when": "A hand-measured fixture reproduces lengths within 1 mm and detects all diameter and splice conflicts.",
+    "kill_criterion": "Refuse unknown packing factors, inaccessible branches and unverified bend radii.",
+    "depends_on": [
+      456,
+      617
+    ],
+    "priority": "P3",
+    "rank": 30,
+    "existing_boundary": "456 checks a cable transit and 617 consumes supplied dimensions.",
+    "evidence": [
+      "https://plm.sw.siemens.com/en-US/nx/cad-online/ecad-software/wire-harness-design?sa=X",
+      "https://blogs.sw.siemens.com/ee-systems/2023/07/26/create-fully-detailed-validated-and-manufacturing-ready-harness-designs-with-capital-harness-designer"
+    ]
+  },
+  {
+    "slug": "shield-termination",
+    "title": "Represent cable shields and verify drain-wire terminations",
+    "domain": "Harness",
+    "competitors_having_it": [
+      "Altium Designer Harness Design"
+    ],
+    "why_gap_matters": "Ordinary net continuity does not describe where a shield starts or how it bonds to a shell.",
+    "scope": "Add shield membership, coverage intervals, bond type, drain endpoint and permitted chassis connections to a local harness model. Produce shield tables and inspection steps.",
+    "tests": [
+      "Test one-end and two-end bonds on identical signal nets.",
+      "Remove the drain, add an unintended bond and swap connector shells."
+    ],
+    "done_when": "Physical termination tables match the fixture and all seeded bond errors are identified independently of signal continuity.",
+    "kill_criterion": "Never infer shielding performance from connectivity or accept an unspecified bond policy.",
+    "depends_on": [
+      457,
+      617
+    ],
+    "priority": "P3",
+    "rank": 31,
+    "existing_boundary": "457 checks conductors and 617 counts terminals and wire lengths.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-designer/harness-design?version=24",
+      "https://www.altium.com/documentation/altium-designer/harness-design/wiring-diagram"
+    ]
+  },
+  {
+    "slug": "mechanical-bridge",
+    "title": "Review paired changes inside a mechanical editor",
+    "domain": "MCAD",
+    "competitors_having_it": [
+      "Altium MCAD CoDesigner",
+      "Siemens Xpedition with NX",
+      "KiCad with external StepUp"
+    ],
+    "why_gap_matters": "A file exchange does not maintain live object identity in the open mechanical assembly.",
+    "scope": "Implement one local host adapter for outlines, mounting holes and locked part poses. Show both revisions, accept selected changes and recheck the original assembly datum.",
+    "tests": [
+      "Move one hole in each application and rotate the origin.",
+      "Delete a linked instance and undo an accepted delta."
+    ],
+    "done_when": "A two-way fixture preserves IDs and units and a second sync is empty. Concurrent moves become conflicts.",
+    "kill_criterion": "Stop if the host cannot preserve identity or an accepted change alters unrelated geometry.",
+    "depends_on": [
+      443,
+      613
+    ],
+    "priority": "P3",
+    "rank": 32,
+    "existing_boundary": "443 imports mechanical geometry and 613 exchanges file proposals.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-codesigner/installing-configuring?version=5.5",
+      "https://www.siemens.com/en-us/products/designcenter/cad-software/workflows/electronics-cad",
+      "https://www.kicad.org/external-tools/stepup"
+    ]
+  },
+  {
+    "slug": "shell-authoring",
+    "title": "Generate a simple enclosure from the board outline",
+    "domain": "MCAD",
+    "competitors_having_it": [
+      "EasyEDA Pro"
+    ],
+    "why_gap_matters": "A prototype needs a printable enclosure before a STEP case exists.",
+    "scope": "Extrude split shells with explicit walls, bosses, board clearance and connector cutouts. Bind features to mounting holes and verify the reopened solid.",
+    "tests": [
+      "Use an asymmetric board and recessed connector.",
+      "Move a mounting hole and force a boss to intersect a plug."
+    ],
+    "done_when": "Both halves are closed solids. The update preserves unaffected features and the plug travel check finds the collision.",
+    "kill_criterion": "Refuse open outlines, self-intersections or missing connector envelopes.",
+    "depends_on": [
+      402,
+      443,
+      456
+    ],
+    "priority": "P3",
+    "rank": 33,
+    "existing_boundary": "402 builds component models, 443/456 inspect existing cases.",
+    "evidence": [
+      "https://prodocs.easyeda.com/en/pcb/place-3d-shell-outline/index.html",
+      "https://prodocs.easyeda.com/en/format/pcb/3d/"
+    ]
+  },
+  {
+    "slug": "legacy-board-import",
+    "title": "Read a legacy ASCII layout with explicit conversion limits",
+    "domain": "Interchange",
+    "competitors_having_it": [
+      "KiCad 10"
+    ],
+    "why_gap_matters": "A legacy design cannot enter the same verification flow without external conversion.",
+    "scope": "Implement a clean-room reader for a documented subset of legacy ASCII board exchange. Map units, layers, pads, tracks, vias, nets, pours and keepouts with unsupported records located.",
+    "tests": [
+      "Compare an original fixture with an independently imported board.",
+      "Mix mil and metric samples, flip a part and add an unknown conductive record."
+    ],
+    "done_when": "Pad nets, geometry and layer mappings agree within one source unit. Unsupported copper blocks routing.",
+    "kill_criterion": "Stop if the format or test data cannot be used lawfully or physical information would be lost silently.",
+    "depends_on": [
+      164,
+      165,
+      166,
+      168,
+      492,
+      493,
+      618
+    ],
+    "priority": "P3",
+    "rank": 34,
+    "existing_boundary": "164/168 define input checks, 165/166/492/493/618 target other formats. Target the PADS Layout ASCII format.",
+    "evidence": [
+      "https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html",
+      "https://docs.kicad.org/10.0/en/introduction/introduction.html"
+    ]
+  },
+  {
+    "slug": "test-netlist-export",
+    "title": "Write and validate an independent bare-board test netlist",
+    "domain": "Fabrication",
+    "competitors_having_it": [
+      "Altium Designer",
+      "EasyEDA Pro",
+      "LibrePCB"
+    ],
+    "why_gap_matters": "An independent IPC-D-356A deliverable is useful for imported designs without a source editor.",
+    "scope": "Write a declared subset of IPC-D-356A from the physical input contract. Reconcile plated access, side, coordinates and net aliases with the independent copper graph.",
+    "tests": [
+      "Use long colliding names, slots and isolated pads.",
+      "Change units, mirror the origin and remove one accessible test site."
+    ],
+    "done_when": "An independent parser reconstructs each supported test record and detects every injected mismatch.",
+    "kill_criterion": "Do not claim full standard coverage or use the writer as its own reference. Reject lossy aliases.",
+    "depends_on": [
+      107,
+      147,
+      506
+    ],
+    "priority": "P3",
+    "rank": 35,
+    "existing_boundary": "107/147 consume a reference export and 506 certifies connectivity.",
+    "evidence": [
+      "https://prodocs.easyeda.com/cn/pcb/export-ipcd356a",
+      "https://www.altium.com/documentation/altium-designer/preparing-fabrication-data",
+      "https://librepcb.org/docs/user-manual/project-editor/output-jobs",
+      "https://librepcb.org/features/output-jobs/"
+    ]
+  },
+  {
+    "slug": "editor-actions",
+    "title": "Let approved local extensions propose undoable editor changes",
+    "domain": "Automation",
+    "competitors_having_it": [
+      "KiCad IPC API",
+      "EasyEDA Pro desktop CLI"
+    ],
+    "why_gap_matters": "A team cannot register its own checked action against the current selection and uncommitted document.",
+    "scope": "Define a versioned local action manifest and typed change proposal. Run an approved helper outside the editor and require preview, validation and a single undo.",
+    "tests": [
+      "Propose a selection-based annotation and reject an undeclared write.",
+      "Crash the helper or edit the object during execution."
+    ],
+    "done_when": "The valid action replays and undoes exactly. Stale proposals and crashes leave the document unchanged.",
+    "kill_criterion": "Disable helpers when isolation or permissions cannot be enforced. No implicit execution from project files.",
+    "depends_on": [
+      7,
+      409,
+      415,
+      645
+    ],
+    "priority": "P3",
+    "rank": 36,
+    "existing_boundary": "7 integrates an external editor, 409 is read-only, 415 owns undo and 645 edits generated projects.",
+    "evidence": [
+      "https://dev-docs.kicad.org/en/apis-and-binding/ipc-api/for-addon-developers/index.html",
+      "https://prodocs.lceda.cn/cn/api/guide/cli.html"
+    ]
+  },
+  {
+    "slug": "catalog-binding",
+    "title": "Refresh library fields from a versioned parts database",
+    "domain": "Libraries",
+    "competitors_having_it": [
+      "KiCad database libraries",
+      "Altium Designer"
+    ],
+    "why_gap_matters": "A new manufacturer rating can remain stale in hundreds of placed symbols.",
+    "scope": "Define read-only local catalog views, typed field mappings, primary keys and null policy. Preview updates against a pinned snapshot while preserving local overrides.",
+    "tests": [
+      "Use two packages with the same base number.",
+      "Change a numeric unit, delete a row and duplicate a key."
+    ],
+    "done_when": "A second refresh makes no changes. Exact keys update only mapped fields and ambiguous matches block application.",
+    "kill_criterion": "Refuse unversioned results, hidden network access or changes to pin identities.",
+    "depends_on": [
+      485,
+      602
+    ],
+    "priority": "P3",
+    "rank": 37,
+    "existing_boundary": "485 imports archives and 602 checks device identity and pin tables.",
+    "evidence": [
+      "https://docs.kicad.org/9.0/en/eeschema/eeschema.html",
+      "https://www.altium.com/documentation/altium-designer/schematic/updating-components-database-file-based-libraries"
+    ]
+  },
+  {
+    "slug": "part-request",
+    "title": "Track a new component request through library acceptance",
+    "domain": "Libraries",
+    "competitors_having_it": [
+      "Altium 365 part requests"
+    ],
+    "why_gap_matters": "Two designers can create incompatible records for the same unapproved part.",
+    "scope": "Track requester, candidate part, required assets, reviewer and revision. Merge duplicate requests and bind approval to reviewed symbol, footprint and pin digests.",
+    "tests": [
+      "Submit the same order code twice with different pin counts.",
+      "Change the approved package and replay an obsolete decision."
+    ],
+    "done_when": "No request becomes usable without all checks and an explicit current decision. Every rejection retains its reason.",
+    "kill_criterion": "Do not infer approval from a successful import or reuse a decision on changed assets.",
+    "depends_on": [
+      432,
+      485,
+      602
+    ],
+    "priority": "P3",
+    "rank": 38,
+    "existing_boundary": "432 compares evidence, 485 imports archives and 602 verifies a library update.",
+    "evidence": [
+      "https://www.altium.com/documentation/altium-365/workflow-part-requests"
+    ]
+  },
+  {
+    "slug": "command-suggestions",
+    "title": "Suggest likely next commands from local editing history",
+    "domain": "AI",
+    "competitors_having_it": [
+      "Siemens Xpedition Layout"
+    ],
+    "why_gap_matters": "Repeated editing sequences still require manual command discovery.",
+    "scope": "Rank permitted next actions by local context and opt-in command history. Display suggestions only and compare with a frequency baseline on held-out projects.",
+    "tests": [
+      "Replay two disjoint projects with the same shortcut map.",
+      "Disable a command, delete history and test a new profile."
+    ],
+    "done_when": "Top-three recall improves by at least five percentage points on held-out sessions with zero disabled suggestions or automatic actions.",
+    "kill_criterion": "Discard the predictor if the gain misses the bar or any project content leaves the machine.",
+    "depends_on": [
+      440,
+      519,
+      623,
+      633
+    ],
+    "priority": "P3",
+    "rank": 39,
+    "existing_boundary": "440/519 expose commands and 623/633 cover design advice and preferences.",
+    "evidence": [
+      "https://resources.sw.siemens.com/en-US/technology-overview-process-prediction-explained-in-xpedition-layout"
+    ]
+  },
+  {
+    "slug": "failure-effects",
+    "title": "Relate component faults to safety functions and diagnostic coverage",
+    "domain": "Reliability",
+    "competitors_having_it": [
+      "Siemens Xpedition and HyperLynx AMS with Modelwise Paitron"
+    ],
+    "why_gap_matters": "Detecting an assembly fault does not establish that a field failure is detected in service.",
+    "scope": "Map declared safety functions to component failure modes and diagnostic signals. Inject opens, shorts and value drift in simulation copies and record detection within specified intervals.",
+    "tests": [
+      "Open a divider leg with and without a diagnostic monitor.",
+      "Move detection beyond the allowed interval and omit a failure rate."
+    ],
+    "done_when": "The hand-labelled fault matrix matches exactly. Quantitative summaries include only supported rates and disclose unknown modes.",
+    "kill_criterion": "No standards certification or inferred reliability figures. Stop aggregation if coverage or input provenance is incomplete.",
+    "depends_on": [
+      566,
+      610
+    ],
+    "priority": "P3",
+    "rank": 40,
+    "existing_boundary": "566 checks part physics and 610 scores production test coverage.",
+    "evidence": [
+      "https://resources.sw.siemens.com/en-US/white-paper-integration-of-xpedition-hyperlynx-ams-and-modelwise-paitron-for-automated/"
+    ]
+  },
+  {
+    "slug": "package-connectivity",
+    "title": "Verify die-to-package-to-board terminal mappings",
+    "domain": "System design",
+    "competitors_having_it": [
+      "Siemens Xpedition Substrate Integrator"
+    ],
+    "why_gap_matters": "A correct board ball map can still terminate on the wrong die port after a package revision.",
+    "scope": "Compose explicit licensed or original die, redistribution and ball maps into a board endpoint graph. Check polarity, shared supplies, no-connects and revision changes. Exclude substrate layout and fabrication rules.",
+    "tests": [
+      "Map two dies sharing a supply and one mirrored array.",
+      "Exchange a differential pair and remove an internal connection."
+    ],
+    "done_when": "Every expected endpoint is traceable across domains and seeded opens and reversals report the exact boundary.",
+    "kill_criterion": "Stop if the internal mapping is unavailable or coordinate conventions are ambiguous. Never infer hidden package connectivity.",
+    "depends_on": [
+      602,
+      614
+    ],
+    "priority": "P3",
+    "rank": 41,
+    "existing_boundary": "602 maps symbols to board packages and 614 checks board mates. Neither follows internal bump redistribution.",
+    "evidence": [
+      "https://static.sw.cdn.siemens.com/siemens-disw-assets/public/SphNCyPn2HyutN4mspP4Z/en-US/Siemens-SW-Xpedition-Substrate-Integrator-FS-82829-C2-.pdf",
+      "https://blogs.sw.siemens.com/semiconductor-packaging/2024/06/06/new-innovative-way-to-functionally-verify-heterogeneous-2d-3d-package-connectivity/"
+    ]
+  }
+]
