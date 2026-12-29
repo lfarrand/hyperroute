@@ -4612,6 +4612,18 @@ Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers u
 
 `tools/design_query_mcp.py` provides six deterministic, read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) through the CLI. It opens no network sockets. It reuses `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, and `tools/review_record.py` as read-only dependencies without modifying board or project files. Live schematic netlists run `kicad-cli sch export netlist` against a private temporary copy of the schematic sheets, project file, and local symbol tables so KiCad cannot write `.kicad_prl` or lock files into the user's project folder. Every response echoes exact SHA-256 digests for all active input files, escapes untrusted board text, enforces strict project-folder path boundaries, and marks truncated or unavailable responses explicitly. `tests/python/test_design_query_mcp.py` checks synthetic single-sheet and hierarchical projects, stale zone fill detection, multi-polygon outlines, pagination cursors, zero socket use, and live KiCad 10.0.9 runs on `pic_programmer` and `StickHub`.
 
+## Offline model packs
+
+`tools/ai_model_pack.py` builds separate Tier 2 ONNX and Tier 3 LoRA archives.
+The caller reviews the public input directory and supplies independently trusted pack and
+base digests. A checksum alone cannot authenticate a publisher or certify public data.
+Use a separate private store per user, model and tier with one writer. Staging leaves
+the active generation unchanged. An offline worker supplied by the operator reads JSON
+inputs on stdin, loads the files in its working directory and returns JSON outputs.
+Activation and rollback replay those vectors before replacing the active pointer.
+A private delta stays outside the archive, keyed by both the base and the shared digest.
+The host checks consent, compatibility and update approval before using either layer.
+
 ## Private circuit examples (item 586)
 
 `tools/circuit_memory.py` provides a Python API. The caller supplies a private directory outside the project.
