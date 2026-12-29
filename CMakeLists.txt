@@ -316,6 +316,7 @@ add_library(kr_core STATIC
   src/studio_render.cpp
   src/gui_png.cpp
   src/scene_asset_cache.cpp
+  src/project_resources.cpp
   src/step_mesh_solder.cpp
   src/doctor.cpp
   src/cli.cpp

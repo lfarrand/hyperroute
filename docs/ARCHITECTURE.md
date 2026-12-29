@@ -282,6 +282,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `scene_2d` | `include/kr/scene_2d.hpp` and `src/scene_2d.cpp` define the [HR2D format](SCENE_2D.md), the writer and the desktop reader. The live page includes the browser reader from `src/scene_2d_js.cpp`. Both readers check the packet before display. Each view applies opacity once per layer. Only the native model supplies data for edits and clearance checks. |
 | `scene_worker` | Item 417 (`include/kr/scene_worker.hpp`, `src/scene_worker.cpp`). Builds 3D board geometry and executes offscreen draws on a dedicated worker thread with a separate graphics context. Uses a bounded superseding queue, explicit GPU completion fences, and tracked texture slot states (`Free`, `Rendering`, `ReadyForUi`, `InUseByUi`, `Retiring`). Discards stale frames and picks by board revision, emits unified 2D/3D inspector selection identities, and stops the worker before device release. |
 | `studio_render` | Item 442 (`include/kr/studio_render.hpp`, `src/studio_render.cpp`). Give the studio thread the geometry from a frame lease. Release the lease so the interactive view can use the texture again. A new request cancels the old job. The CPU path tracer uses the copper heights and shapes from the scene worker. It uses the part bounds for bodies and treats references that start with SH or RF as metal shields. All eight cameras use the same board coordinates as the 1 mm grid. Read immutable frames and the sample count with `progress()`. If the GPU stops, the CPU starts at zero samples. If OIDN is unavailable, the local filter preserves edges. Call `write_studio_still` off the interface thread to save the final image with the shared PNG writer (`src/gui_png.cpp`) and a JSON record. |
+| `project_resources` | Item 603. `include/kr/project_resources.hpp` and `src/project_resources.cpp` check the files and embedded data that a project needs after an offline transfer. See "Offline project transfer". |
 | `scene_asset_cache` | Item 453 (`include/kr/scene_asset_cache.hpp`, `src/scene_asset_cache.cpp`). A worker supplies the component or sheet instance ID, all relative file paths, the transform, the board datum and thickness, and the exporter version. The cache checks each path in the approved directory. It uses SHA-256 for each file and a separate value for a failed read. It keeps the geometry and object links together. Copper stays outside the cache. Workers share one export per key and revision. A new revision cancels pending work. A file change removes all dependent entries when the worker checks the file or calls `refresh()`. The cache removes complete entries in first-request order to keep the keys and data within the byte limit. The limit excludes temporary input files in memory, active jobs and copies that callers keep. |
 | `coedit_coordinator` | `include/kr/coedit_coordinator.hpp` and `src/coedit_coordinator.cpp` coordinate UUID and region leases, keep undo groups per actor and recover pending and confirmed batches from a checkout-local journal. |
 | `step_mesh_solder` | Item 517 (`include/kr/step_mesh_solder.hpp`, `src/step_mesh_solder.cpp`). Builds instanced display meshes with face-local normals and camera focus refinement. Keeps optional illustrative solder for matched two-pad SMD resistors and capacitors separate from source geometry. |
@@ -2576,6 +2577,33 @@ files without KiCad.
   outside the block. One directory rename publishes the verified project and
   its inverse. `tests/test_design_block.cpp` and `tests/python/test_design_block.py`
   cover the native checks, repeated channels and the hierarchical demo.
+
+## Offline project transfer (item 603)
+
+Give `audit_project_resources` a local project directory, the board name and the inputs of
+each selected output. Set `root_sheet` if the root sheet and board have different names.
+The audit follows child sheets, project library tables, symbol aliases, footprints, models,
+worksheet settings, fonts and simulation files. It includes the project settings and rule
+deck when present. A path starts in its document's directory. The project variable
+`${KIPRJMOD}` starts at the project root. A named font needs a binding for that document
+in `fonts`. The audit does not search installed libraries, fonts or environment variables.
+
+Each row identifies the owner, resource kind, original reference, source, SHA-256 digest
+and permission to redistribute. The source of an embedded asset includes the document,
+the member name and the object if it stores its own data. The digest covers the bytes
+after Base64 decoding, before decompression. A footprint can refer to data stored in its
+board. Its checksum declaration must agree with the board. No other document can supply
+a missing member. The audit reads literal simulation include paths without running a model.
+It refuses external paths, links, ambiguous names and cycles. It reads at most 4096 files,
+128 MiB per file and 256 MiB in total.
+
+Approve each source and its digest in `redistribution`, including embedded assets.
+`transfer_project_resources` writes only the checked bytes to a new directory under a
+trusted local parent. It writes nothing if a resource or permission is missing. Check
+`may_redistribute()` on the result. To check an existing copy, give
+`verify_project_transfer` the original request and audit. It reads the copy independently
+and reports missing, external, unresolved and changed references separately. A new
+reference also fails the comparison. Neither check needs the original files.
 
 ## Imported component models (item 455)
 

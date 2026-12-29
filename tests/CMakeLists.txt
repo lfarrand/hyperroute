@@ -335,6 +335,7 @@ add_executable(kr_tests
   test_board_search.cpp
   test_studio_render.cpp
   test_scene_asset_cache.cpp
+  test_project_resources.cpp
   test_step_mesh_solder.cpp
   test_gui_theme_custom.cpp
   test_gui_xray_view.cpp
