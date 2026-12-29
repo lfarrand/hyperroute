@@ -206,6 +206,7 @@ add_library(kr_core STATIC
   src/bsdl.cpp
   src/dft_coverage.cpp
   src/fmeda_safety.cpp
+  src/test_program_gen.cpp
   src/test_point_inserter.cpp
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
@@ -1225,6 +1226,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_panel_packing_opt.cpp)
   target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp)
   target_sources(kr_tests PRIVATE tests/test_legacy_ascii_pcb_import.cpp)
+  target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
