@@ -1,0 +1,783 @@
+{
+  "platform": "macos-arm64",
+  "commit": "e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+  "tree": "6cada6667d5cf1364b48715625531374da493a6c",
+  "tag": "v0.1.0",
+  "environment": {
+    "SOURCE_DATE_EPOCH": "1798552349",
+    "ZERO_AR_DATE": "1"
+  },
+  "host": {
+    "cpu": "Apple M1 Max",
+    "os": "27.3.1",
+    "build": "26C91",
+    "arch": "arm64"
+  },
+  "toolchain": {
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "linker": "@(#)PROGRAM:ld PROJECT:ld-1230.1",
+    "sdk": "26.2",
+    "cmake": "cmake version 4.5.2",
+    "ninja": "1.13.2",
+    "glfw": "3.5.1 static, macOS deployment target 26.2",
+    "glfw_source_sha256": "5234f4f29473e9a06bc7847d8371858dd135d38466eeeaa652fdc9f8f9ff0c20",
+    "glfw_library_sha256": "b5d2d791269828937ebd6732fd5356f85f69541b723f65da038f0220e2890813",
+    "catch2": "v3.7.1",
+    "packaging_python": "3.12.14",
+    "zlib_runtime": "1.2.12",
+    "cmake_python": "3.12.14"
+  },
+  "attempts": {
+    "a": {
+      "source": "/tmp/hr-repro-a/src",
+      "build": "/tmp/hr-repro-a/build-a",
+      "timestamps_utc": {
+        "checkout": "2026-12-29T14:03:04Z",
+        "configure": "2026-12-29T14:03:14Z",
+        "start": "2026-12-29T14:03:17Z",
+        "end": "2026-12-29T14:12:27Z",
+        "package_start": "2026-12-29T14:08:03Z",
+        "package_end": "2026-12-29T14:08:18Z"
+      },
+      "warnings": 0,
+      "build_exit": 0,
+      "package_and_check_exit": 0,
+      "package_and_check_output": [
+        "hyperroute 0.1.0",
+        "commit: e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+        "ok: hyperroute-v0.1.0-macos-arm64.zip sha256=86df35f73caf25d2cca956c0ef254fa6e7d5b1b4ae1589d4c66bcca843ab3d48 bytes=14060384",
+        "ok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip sha256=984299f610b571fcb8e3bbece2c3aebe885d8403893ff1a99e2013f89b28e78b bytes=28363231",
+        "ok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip",
+        "ok: hyperroute-v0.1.0-macos-arm64.zip",
+        "...........",
+        "----------------------------------------------------------------------",
+        "Ran 11 tests in 5.240s",
+        "",
+        "OK",
+        "macos-arm64 router: unsigned",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip/plugins/bin/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip/hyperroute/bin/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip/hyperroute_ipc/bin/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "hyperroute-v0.1.0-macos-arm64.zip/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757"
+      ],
+      "installed_gui": [
+        "-- Install configuration: \"Release\"",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app/Contents",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/MacOS",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/Resources",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/Resources/HyperRoute.icns",
+        "-- Installing: /tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/Info.plist",
+        "stage/hyperroute-gui.app/Contents/Info.plist: OK",
+        "hyperroute-gui 0.1.0"
+      ],
+      "zip_check_run_exit": 0,
+      "pcm_check_exit": 0,
+      "attestation_verify_exit": 0,
+      "golden": [
+        "Filters: [golden]",
+        "Randomness seeded to: 2043918351",
+        "===============================================================================",
+        "All tests passed (32 assertions in 2 test cases)"
+      ],
+      "live_reproducible_release": [
+        "...............",
+        "----------------------------------------------------------------------",
+        "Ran 15 tests in 14.758s",
+        "",
+        "OK"
+      ],
+      "ctest_non_python": [
+        {
+          "test_sources": "e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+          "tmpdir": "system default",
+          "summary": "99% tests passed, 1 tests failed out of 3865",
+          "passed": 3844,
+          "skipped": 20,
+          "failed": 1,
+          "skipped_test_numbers": [
+            350,
+            368,
+            494,
+            495,
+            620,
+            674,
+            1214,
+            2293,
+            2330,
+            2363,
+            2367,
+            2541,
+            3566,
+            3567,
+            3568,
+            3569,
+            3570,
+            3571,
+            3573,
+            3572
+          ],
+          "failures": [
+            "Cannot create the test directory.",
+            "3834 - A failed export permits a new request (Failed)"
+          ]
+        },
+        {
+          "test_sources": "e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+          "tmpdir": "/tmp/hr-repro-a/test-tmp",
+          "summary": "100% tests passed out of 3865",
+          "passed": 3845,
+          "skipped": 20,
+          "failed": 0,
+          "skipped_test_numbers": [
+            350,
+            368,
+            620,
+            494,
+            495,
+            674,
+            1214,
+            2293,
+            2367,
+            2363,
+            2541,
+            3566,
+            3567,
+            3568,
+            3569,
+            3570,
+            3571,
+            3572,
+            3573,
+            2330
+          ],
+          "failures": []
+        },
+        {
+          "test_sources": "2e0cbfe646237004781ce14d50864a462b51936d",
+          "tmpdir": "system default",
+          "summary": "100% tests passed out of 3866",
+          "passed": 3846,
+          "skipped": 20,
+          "failed": 0,
+          "skipped_test_numbers": [
+            350,
+            368,
+            674,
+            1214,
+            620,
+            494,
+            2293,
+            2541,
+            495,
+            2367,
+            3566,
+            2363,
+            3567,
+            3568,
+            3569,
+            3570,
+            3572,
+            3571,
+            3573,
+            2330
+          ],
+          "failures": []
+        }
+      ],
+      "after_fixture_fix": {
+        "targeted": [
+          "Filters: [scene_asset_cache],[gui_model]",
+          "Randomness seeded to: 3581539606",
+          "===============================================================================",
+          "All tests passed (3839 assertions in 39 test cases)",
+          ""
+        ],
+        "golden": [
+          "Filters: [golden]",
+          "Randomness seeded to: 16991950",
+          "===============================================================================",
+          "All tests passed (32 assertions in 2 test cases)",
+          ""
+        ]
+      },
+      "scene_asset_cache": [
+        "Filters: [scene_asset_cache]",
+        "Randomness seeded to: 1511703737",
+        "===============================================================================",
+        "All tests passed (143 assertions in 10 test cases)",
+        ""
+      ]
+    },
+    "b": {
+      "source": "/tmp/hr-repro-b-longer-path/source-tree",
+      "build": "/tmp/hr-repro-b-longer-path/build-b-independent",
+      "timestamps_utc": {
+        "checkout": "2026-12-29T14:03:11Z",
+        "configure": "2026-12-29T14:03:22Z",
+        "start": "2026-12-29T14:03:25Z",
+        "end": "2026-12-29T14:12:35Z",
+        "package_start": "2026-12-29T14:08:18Z",
+        "package_end": "2026-12-29T14:08:33Z"
+      },
+      "warnings": 0,
+      "build_exit": 0,
+      "package_and_check_exit": 0,
+      "package_and_check_output": [
+        "hyperroute 0.1.0",
+        "commit: e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+        "ok: hyperroute-v0.1.0-macos-arm64.zip sha256=86df35f73caf25d2cca956c0ef254fa6e7d5b1b4ae1589d4c66bcca843ab3d48 bytes=14060384",
+        "ok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip sha256=984299f610b571fcb8e3bbece2c3aebe885d8403893ff1a99e2013f89b28e78b bytes=28363231",
+        "ok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip",
+        "ok: hyperroute-v0.1.0-macos-arm64.zip",
+        "...........",
+        "----------------------------------------------------------------------",
+        "Ran 11 tests in 5.303s",
+        "",
+        "OK",
+        "macos-arm64 router: unsigned",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip/plugins/bin/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip/hyperroute/bin/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip/hyperroute_ipc/bin/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "hyperroute-v0.1.0-macos-arm64.zip/hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757"
+      ],
+      "installed_gui": [
+        "-- Install configuration: \"Release\"",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/MacOS",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/Resources",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/Resources/HyperRoute.icns",
+        "-- Installing: /tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/Info.plist",
+        "stage/hyperroute-gui.app/Contents/Info.plist: OK",
+        "hyperroute-gui 0.1.0"
+      ],
+      "zip_check_run_exit": 0,
+      "pcm_check_exit": 0,
+      "attestation_verify_exit": 0,
+      "golden": [
+        "Filters: [golden]",
+        "Randomness seeded to: 902106234",
+        "===============================================================================",
+        "All tests passed (32 assertions in 2 test cases)"
+      ],
+      "live_reproducible_release": [
+        "...............",
+        "----------------------------------------------------------------------",
+        "Ran 15 tests in 14.790s",
+        "",
+        "OK"
+      ],
+      "ctest_non_python": [
+        {
+          "test_sources": "e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+          "tmpdir": "system default",
+          "summary": "99% tests passed, 1 tests failed out of 3865",
+          "passed": 3844,
+          "skipped": 20,
+          "failed": 1,
+          "skipped_test_numbers": [
+            350,
+            368,
+            494,
+            495,
+            620,
+            674,
+            1214,
+            2293,
+            2330,
+            2363,
+            2367,
+            2541,
+            3566,
+            3567,
+            3568,
+            3569,
+            3571,
+            3570,
+            3572,
+            3573
+          ],
+          "failures": [
+            "3659 - The PCB view fits a blank board and clears a prior selection on reload (Failed)"
+          ]
+        },
+        {
+          "test_sources": "2e0cbfe646237004781ce14d50864a462b51936d",
+          "tmpdir": "system default",
+          "summary": "100% tests passed out of 3866",
+          "passed": 3846,
+          "skipped": 20,
+          "failed": 0,
+          "skipped_test_numbers": [
+            350,
+            368,
+            620,
+            494,
+            674,
+            1214,
+            2293,
+            495,
+            2363,
+            2367,
+            3566,
+            3567,
+            2541,
+            3568,
+            3569,
+            3570,
+            3571,
+            3572,
+            3573,
+            2330
+          ],
+          "failures": []
+        }
+      ],
+      "after_fixture_fix": {
+        "targeted": [
+          "Filters: [scene_asset_cache],[gui_model]",
+          "Randomness seeded to: 1914375927",
+          "===============================================================================",
+          "All tests passed (3839 assertions in 39 test cases)",
+          ""
+        ],
+        "golden": [
+          "Filters: [golden]",
+          "Randomness seeded to: 1688293089",
+          "===============================================================================",
+          "All tests passed (32 assertions in 2 test cases)",
+          ""
+        ]
+      },
+      "scene_asset_cache": [
+        "Filters: [scene_asset_cache]",
+        "Randomness seeded to: 3446024713",
+        "===============================================================================",
+        "All tests passed (143 assertions in 10 test cases)",
+        ""
+      ]
+    }
+  },
+  "mach_o_both": {
+    "hyperroute": {
+      "LC_UUID": [
+        "cmd LC_UUID cmdsize 24 uuid C4F4A30B-6CA7-3F40-8A85-682FF0E388FF"
+      ],
+      "LC_BUILD_VERSION": [
+        "cmd LC_BUILD_VERSION cmdsize 32 platform 1 minos 26.2 sdk 26.2 ntools 1 tool 3 version 1230.1"
+      ],
+      "LC_CODE_SIGNATURE": [
+        "cmd LC_CODE_SIGNATURE cmdsize 16 dataoff 30250592 datasize 236472"
+      ],
+      "LC_RPATH": [],
+      "signature": [
+        "Identifier=hyperroute",
+        "CodeDirectory v=20400 size=236451 flags=0x20002(adhoc,linker-signed) hashes=7386+0 location=embedded",
+        "CandidateCDHashFull sha256=97f274aeab1c52e39c06cd4c5a4fe797145b9d2ec973aee57ee1c3912f3d30c0",
+        "CDHash=97f274aeab1c52e39c06cd4c5a4fe797145b9d2e",
+        "Signature=adhoc"
+      ],
+      "standalone_codesign_verify_strict_exit": 0,
+      "contains_temp_path": false,
+      "has_dwarf_segment": false
+    },
+    "hyperroute-gui": {
+      "LC_UUID": [
+        "cmd LC_UUID cmdsize 24 uuid 7772BBD2-50FA-3745-88B5-CE815DE24025"
+      ],
+      "LC_BUILD_VERSION": [
+        "cmd LC_BUILD_VERSION cmdsize 32 platform 1 minos 26.2 sdk 26.2 ntools 1 tool 3 version 1230.1"
+      ],
+      "LC_CODE_SIGNATURE": [
+        "cmd LC_CODE_SIGNATURE cmdsize 16 dataoff 29259264 datasize 228736"
+      ],
+      "LC_RPATH": [],
+      "signature": [
+        "Identifier=hyperroute-gui",
+        "CodeDirectory v=20400 size=228711 flags=0x20002(adhoc,linker-signed) hashes=7144+0 location=embedded",
+        "CandidateCDHashFull sha256=359a1929317272d4e13acc0f2e102237bd23bf507efa9407cbcf47905133e74e",
+        "CDHash=359a1929317272d4e13acc0f2e102237bd23bf50",
+        "Signature=adhoc"
+      ],
+      "standalone_codesign_verify_strict_exit": 0,
+      "contains_temp_path": false,
+      "has_dwarf_segment": false
+    },
+    "kr_drc_refill_repair": {
+      "LC_UUID": [
+        "cmd LC_UUID cmdsize 24 uuid FE4A7392-52A1-3313-8ACF-0731554A8F4D"
+      ],
+      "LC_BUILD_VERSION": [
+        "cmd LC_BUILD_VERSION cmdsize 32 platform 1 minos 26.2 sdk 26.2 ntools 1 tool 3 version 1230.1"
+      ],
+      "LC_CODE_SIGNATURE": [
+        "cmd LC_CODE_SIGNATURE cmdsize 16 dataoff 27087280 datasize 211784"
+      ],
+      "LC_RPATH": [],
+      "signature": [
+        "Identifier=kr_drc_refill_repair",
+        "CodeDirectory v=20400 size=211757 flags=0x20002(adhoc,linker-signed) hashes=6614+0 location=embedded",
+        "CandidateCDHashFull sha256=3a6b2c0f9386db5cdaea3b49aed2e5aaab285c0dd4f2e180c94d2572363c4af6",
+        "CDHash=3a6b2c0f9386db5cdaea3b49aed2e5aaab285c0d",
+        "Signature=adhoc"
+      ],
+      "standalone_codesign_verify_strict_exit": 0,
+      "contains_temp_path": false,
+      "has_dwarf_segment": false
+    }
+  },
+  "check_reproducible": {
+    "ok": true,
+    "items": [
+      {
+        "equal": true,
+        "name": "hyperroute",
+        "path_a": "/tmp/hr-repro-a/build-a/hyperroute",
+        "path_b": "/tmp/hr-repro-b-longer-path/build-b-independent/hyperroute",
+        "sha256_a": "3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "sha256_b": "3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757",
+        "size_a": 30487064,
+        "size_b": 30487064,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-gui",
+        "path_a": "/tmp/hr-repro-a/build-a/hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "path_b": "/tmp/hr-repro-b-longer-path/build-b-independent/hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "sha256_a": "781c5ee96fbade7edc4b6e42d7efc104cc83faed838ba2a36e76e57e2f3c69ea",
+        "sha256_b": "781c5ee96fbade7edc4b6e42d7efc104cc83faed838ba2a36e76e57e2f3c69ea",
+        "size_a": 29488000,
+        "size_b": 29488000,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "kr_drc_refill_repair",
+        "path_a": "/tmp/hr-repro-a/build-a/kr_drc_refill_repair",
+        "path_b": "/tmp/hr-repro-b-longer-path/build-b-independent/kr_drc_refill_repair",
+        "sha256_a": "aeccec3f34d9bc4fac911a2378b9ffd157794e8c93f28134e95a692b9aa12fe3",
+        "sha256_b": "aeccec3f34d9bc4fac911a2378b9ffd157794e8c93f28134e95a692b9aa12fe3",
+        "size_a": 27299064,
+        "size_b": 27299064,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "libkr_core.a",
+        "path_a": "/tmp/hr-repro-a/build-a/libkr_core.a",
+        "path_b": "/tmp/hr-repro-b-longer-path/build-b-independent/libkr_core.a",
+        "sha256_a": "147a25567697ccaa4a92c890285b82c5ac633b8a47355f348a845d7ebaccf73d",
+        "sha256_b": "147a25567697ccaa4a92c890285b82c5ac633b8a47355f348a845d7ebaccf73d",
+        "size_a": 68945712,
+        "size_b": 68945712,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "libkr_imgui.a",
+        "path_a": "/tmp/hr-repro-a/build-a/libkr_imgui.a",
+        "path_b": "/tmp/hr-repro-b-longer-path/build-b-independent/libkr_imgui.a",
+        "sha256_a": "fe9892c39b3b59c907b0b21799be7392b502b4007c173bfe97adf87a7407ba70",
+        "sha256_b": "fe9892c39b3b59c907b0b21799be7392b502b4007c173bfe97adf87a7407ba70",
+        "size_a": 1047160,
+        "size_b": 1047160,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-gui.app/Contents/Info.plist",
+        "path_a": "/tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/Info.plist",
+        "path_b": "/tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/Info.plist",
+        "sha256_a": "8ac12a993078de51a294c8bc75fb864ff06c54243f33d06eb5f122197dd36913",
+        "sha256_b": "8ac12a993078de51a294c8bc75fb864ff06c54243f33d06eb5f122197dd36913",
+        "size_a": 1022,
+        "size_b": 1022,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "path_a": "/tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "path_b": "/tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
+        "sha256_a": "781c5ee96fbade7edc4b6e42d7efc104cc83faed838ba2a36e76e57e2f3c69ea",
+        "sha256_b": "781c5ee96fbade7edc4b6e42d7efc104cc83faed838ba2a36e76e57e2f3c69ea",
+        "size_a": 29488000,
+        "size_b": 29488000,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-gui.app/Contents/Resources/HyperRoute.icns",
+        "path_a": "/tmp/hr-repro-a/stage/hyperroute-gui.app/Contents/Resources/HyperRoute.icns",
+        "path_b": "/tmp/hr-repro-b-longer-path/stage/hyperroute-gui.app/Contents/Resources/HyperRoute.icns",
+        "sha256_a": "160461191e89c5de3558d33a6e429cdcc1601e45c880dd0520d7a979b3abf8b8",
+        "sha256_b": "160461191e89c5de3558d33a6e429cdcc1601e45c880dd0520d7a979b3abf8b8",
+        "size_a": 137582,
+        "size_b": 137582,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json",
+        "sha256_a": "4bcc7bd0dac237034b6df5cb7976671304a92029766c81b48dacaf425715d73c",
+        "sha256_b": "4bcc7bd0dac237034b6df5cb7976671304a92029766c81b48dacaf425715d73c",
+        "size_a": 1098,
+        "size_b": 1098,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json",
+        "sha256_a": "d1064510678552c306f1e5c16638ec00acab4389db4f561be31e64cfe17adf91",
+        "sha256_b": "d1064510678552c306f1e5c16638ec00acab4389db4f561be31e64cfe17adf91",
+        "size_a": 1051,
+        "size_b": 1051,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json",
+        "sha256_a": "eb2680acf754f932877a52a11a9c54587f8238f4968a33477c98b679b624cc96",
+        "sha256_b": "eb2680acf754f932877a52a11a9c54587f8238f4968a33477c98b679b624cc96",
+        "size_a": 10614,
+        "size_b": 10614,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip",
+        "sha256_a": "182e0b0fca3d423b4e8a75ee95cf135527fe2f4a144a3dc13cfe6ff63893b11f",
+        "sha256_b": "182e0b0fca3d423b4e8a75ee95cf135527fe2f4a144a3dc13cfe6ff63893b11f",
+        "size_a": 14320239,
+        "size_b": 14320239,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json",
+        "sha256_a": "246e0a43ad7b12628a6b7770a45e5bc4bcab37edd4f11d94ab3d0e0fb6deb3b0",
+        "sha256_b": "246e0a43ad7b12628a6b7770a45e5bc4bcab37edd4f11d94ab3d0e0fb6deb3b0",
+        "size_a": 1054,
+        "size_b": 1054,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json",
+        "sha256_a": "e2c52b25512a060721ed115799c03e64d3052f147562bfd60dc5b7bc0baa8e86",
+        "sha256_b": "e2c52b25512a060721ed115799c03e64d3052f147562bfd60dc5b7bc0baa8e86",
+        "size_a": 11588,
+        "size_b": 11588,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip",
+        "sha256_a": "984299f610b571fcb8e3bbece2c3aebe885d8403893ff1a99e2013f89b28e78b",
+        "sha256_b": "984299f610b571fcb8e3bbece2c3aebe885d8403893ff1a99e2013f89b28e78b",
+        "size_a": 28363231,
+        "size_b": 28363231,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-v0.1.0-macos-arm64.provenance.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-v0.1.0-macos-arm64.provenance.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-v0.1.0-macos-arm64.provenance.json",
+        "sha256_a": "ad644724acfdcd9c2e70adc25fecfc87ecb42d5b4823f19186f904285aa610ef",
+        "sha256_b": "ad644724acfdcd9c2e70adc25fecfc87ecb42d5b4823f19186f904285aa610ef",
+        "size_a": 1041,
+        "size_b": 1041,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-v0.1.0-macos-arm64.sbom.json",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-v0.1.0-macos-arm64.sbom.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-v0.1.0-macos-arm64.sbom.json",
+        "sha256_a": "9908e33f480d3341eb78cf315cfa588afabb10da36a9e4bdb8574c6c9882d5a0",
+        "sha256_b": "9908e33f480d3341eb78cf315cfa588afabb10da36a9e4bdb8574c6c9882d5a0",
+        "size_a": 1869,
+        "size_b": 1869,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "hyperroute-v0.1.0-macos-arm64.zip",
+        "path_a": "/tmp/hr-repro-a/dist/hyperroute-v0.1.0-macos-arm64.zip",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/hyperroute-v0.1.0-macos-arm64.zip",
+        "sha256_a": "86df35f73caf25d2cca956c0ef254fa6e7d5b1b4ae1589d4c66bcca843ab3d48",
+        "sha256_b": "86df35f73caf25d2cca956c0ef254fa6e7d5b1b4ae1589d4c66bcca843ab3d48",
+        "size_a": 14060384,
+        "size_b": 14060384,
+        "status": "match"
+      },
+      {
+        "equal": true,
+        "name": "macos-arm64.manifest.json",
+        "path_a": "/tmp/hr-repro-a/dist/macos-arm64.manifest.json",
+        "path_b": "/tmp/hr-repro-b-longer-path/dist/macos-arm64.manifest.json",
+        "sha256_a": "a949bf70d8c87e683a7ec8f6704578c0471d09b7bfc75a7b00035f1d299f5cf7",
+        "sha256_b": "a949bf70d8c87e683a7ec8f6704578c0471d09b7bfc75a7b00035f1d299f5cf7",
+        "size_a": 527,
+        "size_b": 527,
+        "status": "match"
+      }
+    ]
+  },
+  "additional_checks": {
+    "briefs": {
+      "exit": 0,
+      "output": [
+        "...............................................",
+        "----------------------------------------------------------------------",
+        "Ran 47 tests in 0.742s",
+        "",
+        "OK"
+      ]
+    },
+    "ci": {
+      "exit": 0,
+      "output": [
+        ".............",
+        "----------------------------------------------------------------------",
+        "Ran 13 tests in 0.387s",
+        "",
+        "OK"
+      ]
+    },
+    "gui": {
+      "exit": 0,
+      "output": [
+        ".....",
+        "----------------------------------------------------------------------",
+        "Ran 5 tests in 3.986s",
+        "",
+        "OK"
+      ]
+    },
+    "options": {
+      "exit": 0,
+      "output": [
+        "315 options, all in the usage text and README.md"
+      ]
+    },
+    "version": {
+      "exit": 0,
+      "output": [
+        "0.1.0"
+      ]
+    },
+    "local_paths": {
+      "exit": 0,
+      "output": []
+    },
+    "release_manifest": {
+      "exit": 0,
+      "output": [
+        "...s..................................",
+        "----------------------------------------------------------------------",
+        "Ran 38 tests in 2.045s",
+        "",
+        "OK (skipped=1)"
+      ]
+    }
+  },
+  "before_fix": {
+    "commit": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+    "SOURCE_DATE_EPOCH": "1798538792",
+    "build_exit": 1,
+    "gui_errors_per_build": 4,
+    "reason": "Apple OpenGL deprecations promoted to errors",
+    "cli_and_archives": {
+      "hyperroute": {
+        "sha256_a": "61a312045a3c15dbed2b0dba960b78ac59327bf3105430fe0270f8e91d3f1410",
+        "sha256_b": "61a312045a3c15dbed2b0dba960b78ac59327bf3105430fe0270f8e91d3f1410",
+        "size_a": 30487064,
+        "size_b": 30487064,
+        "status": "match"
+      },
+      "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip": {
+        "sha256_a": "625ac847d1592d87beda0e241149bfbfaede53069dfa9f5e503d00e403f032b9",
+        "sha256_b": "625ac847d1592d87beda0e241149bfbfaede53069dfa9f5e503d00e403f032b9",
+        "size_a": 14320232,
+        "size_b": 14320232,
+        "status": "match"
+      },
+      "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip": {
+        "sha256_a": "8a2536e797fd255edb92cc8d391b3bf980746c353194d269bd6b1e3d580f5791",
+        "sha256_b": "8a2536e797fd255edb92cc8d391b3bf980746c353194d269bd6b1e3d580f5791",
+        "size_a": 28363217,
+        "size_b": 28363217,
+        "status": "match"
+      },
+      "hyperroute-v0.1.0-macos-arm64.zip": {
+        "sha256_a": "3961e76e3ef049e3e8caabf6e39e3e9f702f35fce62d67ab9566b97569481017",
+        "sha256_b": "3961e76e3ef049e3e8caabf6e39e3e9f702f35fce62d67ab9566b97569481017",
+        "size_a": 14060377,
+        "size_b": 14060377,
+        "status": "match"
+      }
+    }
+  },
+  "homebrew_glfw_run": {
+    "commit": "e6d74da55402b1a2655c0951fb0c7c6290cd2105",
+    "glfw": "3.5.1 dynamic, deployment target 27.0",
+    "linker_warnings_per_build": 3,
+    "configure_and_build_exit": 0,
+    "attempts": {
+      "a": {
+        "start": "2026-12-29T13:52:43Z",
+        "end": "2026-12-29T14:01:58Z",
+        "package_start": "2026-12-29T13:58:11Z",
+        "package_end": "2026-12-29T13:58:26Z"
+      },
+      "b": {
+        "start": "2026-12-29T13:52:50Z",
+        "end": "2026-12-29T14:02:05Z",
+        "package_start": "2026-12-29T13:58:26Z",
+        "package_end": "2026-12-29T13:58:41Z"
+      }
+    },
+    "check_reproducible_output": [
+      "MATCH: hyperroute sha256=3f9c3b32c6f2687548c3fccd3470141f5be51a17baa616d3372eadce923f7757 (30487064 bytes)",
+      "MATCH: hyperroute-gui sha256=d6cdb71c87cc3bf88eda71f012c6ee93451c093a0395cbf6a9e8b0e2d6eec204 (29256016 bytes)",
+      "MATCH: kr_drc_refill_repair sha256=aeccec3f34d9bc4fac911a2378b9ffd157794e8c93f28134e95a692b9aa12fe3 (27299064 bytes)",
+      "MATCH: libkr_core.a sha256=147a25567697ccaa4a92c890285b82c5ac633b8a47355f348a845d7ebaccf73d (68945712 bytes)",
+      "MATCH: libkr_imgui.a sha256=fe9892c39b3b59c907b0b21799be7392b502b4007c173bfe97adf87a7407ba70 (1047160 bytes)",
+      "MATCH: hyperroute-gui.app/Contents/Info.plist sha256=8ac12a993078de51a294c8bc75fb864ff06c54243f33d06eb5f122197dd36913 (1022 bytes)",
+      "MATCH: hyperroute-gui.app/Contents/MacOS/hyperroute-gui sha256=69935982235e2dec06e69a4445200147e4c369faeb5b712077f6954de3bd05a9 (29256016 bytes)",
+      "MATCH: hyperroute-gui.app/Contents/Resources/HyperRoute.icns sha256=160461191e89c5de3558d33a6e429cdcc1601e45c880dd0520d7a979b3abf8b8 (137582 bytes)",
+      "MATCH: hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json sha256=4bcc7bd0dac237034b6df5cb7976671304a92029766c81b48dacaf425715d73c (1098 bytes)",
+      "MATCH: hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json sha256=d1064510678552c306f1e5c16638ec00acab4389db4f561be31e64cfe17adf91 (1051 bytes)",
+      "MATCH: hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json sha256=eb2680acf754f932877a52a11a9c54587f8238f4968a33477c98b679b624cc96 (10614 bytes)",
+      "MATCH: hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip sha256=182e0b0fca3d423b4e8a75ee95cf135527fe2f4a144a3dc13cfe6ff63893b11f (14320239 bytes)",
+      "MATCH: hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json sha256=246e0a43ad7b12628a6b7770a45e5bc4bcab37edd4f11d94ab3d0e0fb6deb3b0 (1054 bytes)",
+      "MATCH: hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json sha256=e2c52b25512a060721ed115799c03e64d3052f147562bfd60dc5b7bc0baa8e86 (11588 bytes)",
+      "MATCH: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip sha256=984299f610b571fcb8e3bbece2c3aebe885d8403893ff1a99e2013f89b28e78b (28363231 bytes)",
+      "MATCH: hyperroute-v0.1.0-macos-arm64.provenance.json sha256=ad644724acfdcd9c2e70adc25fecfc87ecb42d5b4823f19186f904285aa610ef (1041 bytes)",
+      "MATCH: hyperroute-v0.1.0-macos-arm64.sbom.json sha256=9908e33f480d3341eb78cf315cfa588afabb10da36a9e4bdb8574c6c9882d5a0 (1869 bytes)",
+      "MATCH: hyperroute-v0.1.0-macos-arm64.zip sha256=86df35f73caf25d2cca956c0ef254fa6e7d5b1b4ae1589d4c66bcca843ab3d48 (14060384 bytes)",
+      "MATCH: macos-arm64.manifest.json sha256=a949bf70d8c87e683a7ec8f6704578c0471d09b7bfc75a7b00035f1d299f5cf7 (527 bytes)"
+    ]
+  },
+  "ctest_command": "ctest --test-dir \"$build\" --output-on-failure --parallel 8 -E python"
+}
