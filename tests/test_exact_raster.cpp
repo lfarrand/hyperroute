@@ -2,7 +2,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -10,6 +9,7 @@
 #include "exact_raster.hpp"
 #include "fixtures.hpp"
 #include "route_checks.hpp"
+#include "test_environment.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -22,11 +22,11 @@ using namespace kr::raster;
 void report(const char* name, const Audit& audit, std::size_t expected) {
     const auto gpu = audit.stamps + audit.zones + audit.labels + audit.distances;
     CHECK(gpu + audit.cpu_cells == expected);
-    if (std::getenv("KR_REQUIRE_METAL_RASTER")) {
+    if (krtest::environment("KR_REQUIRE_METAL_RASTER")) {
         REQUIRE(gpu == expected);
         std::cout << name << " Metal cells " << gpu << '\n';
     }
-    if (std::getenv("KR_REQUIRE_CPU_RASTER")) REQUIRE(gpu == 0);
+    if (krtest::environment("KR_REQUIRE_CPU_RASTER")) REQUIRE(gpu == 0);
 }
 
 void compare_mask(Audit& live, Grid g, const Shape& s, Test test, double margin) {
@@ -183,7 +183,15 @@ TEST_CASE("integer raster: unsupported geometry stays on CPU and invalid grids f
     CHECK_THROWS_AS(islands(a, INT32_MAX, 2, {}), std::invalid_argument);
     CHECK_THROWS_AS(islands(a, 1, 1, {}), std::invalid_argument);
     CHECK_THROWS_AS(edt(a, 2, 1, {}), std::invalid_argument);
+    CHECK_THROWS_AS(cpu_islands(2, 1, {}), std::invalid_argument);
     CHECK_THROWS_AS(checked(true, false), std::logic_error);
+    CHECK_THROWS_AS(canonical(std::vector<int>{1, 1}), std::logic_error);
+    CHECK_THROWS_AS(canonical(std::vector<int>{-1, 0}), std::logic_error);
+    const auto components = canonical(std::vector<int>{0, 0, 1, -1, 4});
+    CHECK_THROWS_AS(components.check({0, 0, 1, -1, 0}, {3, 1}, 0, 4), std::logic_error);
+    CHECK_THROWS_AS(components.check(components.ids, {1, 3}, 0, 4), std::logic_error);
+    CHECK_THROWS_AS(components.check(components.ids, components.sizes, 1, 4), std::logic_error);
+    CHECK_THROWS_AS(components.check(components.ids, components.sizes, 0, 5), std::logic_error);
     CHECK_THROWS_AS(Pages<int>().allocate(SIZE_MAX), std::bad_array_new_length);
 }
 
@@ -195,6 +203,10 @@ TEST_CASE("integer raster: route and verify a plane with board cutouts", "[exact
     auto b = read_dsn(krtest::make_dsn(s));
     b.cutouts.push_back(Shape::circle({10000, 4000}, 500));
     b.cutouts.push_back(Shape::rect(8000, 4000, 8500, 4500));
+    Keepout wire;
+    wire.kind = Keepout::Kind::Wire;
+    wire.shape = Shape::capsule({12000, 1500}, {13000, 2500}, 125);
+    b.keepouts.push_back(wire);
     RouterOptions opt;
     opt.grid_um = 125;
     opt.threads = 1;
@@ -212,7 +224,16 @@ TEST_CASE("integer raster: route and verify a plane with board cutouts", "[exact
     REQUIRE(verify_routes(b, r, opt).empty());
     REQUIRE(r.connections_routed == r.connections);
     REQUIRE(krtest::copper_connected(b, r, 1));
-    if (std::getenv("KR_REQUIRE_METAL_RASTER")) {
+    REQUIRE_FALSE(r.power_planes.zones.empty());
+    // Also exercise the planner's non-rectangular outline on its own centred grid.
+    auto plan = r.power_planes;
+    auto copy = r;
+    plan.zones.front().outline_dsn = {{500, 500}, {19500, 500}, {19500, 9500},
+                                      {11000, 9500}, {11000, 8000}, {500, 9500}};
+    const auto before = audit.zones.load();
+    verify_and_stitch_power_planes(b, opt, opt, copy, plan);
+    if (krtest::environment("KR_REQUIRE_METAL_RASTER")) {
+        REQUIRE(audit.zones > before);
         REQUIRE(audit.stamps > 0);
         REQUIRE(audit.zones > 0);
         REQUIRE(audit.labels > 0);

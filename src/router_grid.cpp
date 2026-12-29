@@ -1923,7 +1923,7 @@ struct CopperStamp {
 
     CopperStamp(raster::Audit* audit, int left, int top, int right, int bottom,
                 Vec2 first, double pitch, const Shape& shape, double clearance)
-        : x0(left), y0(top), width(right - left + 1) {
+        : x0(left), y0(top), width(right < left ? 0 : right - left + 1) {
         if (audit && width > 0 && bottom >= top && clearance > 0)
             cells = raster::mask(*audit, {width, bottom - top + 1, first, pitch},
                                  shape, raster::Test::Clearance, clearance);
@@ -3629,7 +3629,8 @@ void GridRouter::stamp_no_via(const Shape& s, double r, ViaClass* mask_class, in
     const CopperStamp stamp(opt_.raster_audit, x0, y0, x1, y1, center(x0, y0), g_, s, r);
     for (int y = y0; y <= y1; ++y)
         for (int x = x0; x <= x1; ++x) {
-            if (!stamp.blocked(x, y, !(dist_point_shape(center(x, y), s) >= r))) continue;
+            const bool clear = dist_point_shape(center(x, y), s) >= r;
+            if (!stamp.blocked(x, y, !clear)) continue;
             const std::size_t cell = static_cast<std::size_t>(y) * nx_ + x;
             if (!mask_class) {
                 no_via_[cell] = 1;

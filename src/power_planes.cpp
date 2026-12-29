@@ -2142,6 +2142,9 @@ void simplify_polyline(std::vector<Vec2>& pts) {
 }  // namespace
 
 raster::Islands raster::cpu_islands(int nx, int ny, std::span<const std::uint8_t> surviving) {
+    if (nx <= 0 || ny <= 0 || nx > std::numeric_limits<int>::max() / ny ||
+        surviving.size() != static_cast<std::size_t>(nx) * ny)
+        throw std::invalid_argument("invalid flood fill dimensions");
     ZoneRaster zr;
     zr.pg.nx = nx;
     zr.pg.ny = ny;
@@ -2628,9 +2631,7 @@ PowerPlaneVerifyStats verify_and_stitch_power_planes(const Board& board, const R
         flood_fill_zone_raster(zr);
         if (auto* audit = raw_opt.raster_audit) {
             auto labels = raster::islands(*audit, pg.nx, pg.ny, zr.surviving);
-            if (labels.ids != zr.comp_id || labels.sizes != zr.island_cells ||
-                labels.main != zr.main_island || labels.count != zr.surviving_count)
-                throw std::logic_error("integer raster disagrees with CPU islands");
+            labels.check(zr.comp_id, zr.island_cells, zr.main_island, zr.surviving_count);
             zr.comp_id = std::move(labels.ids);
         }
     };

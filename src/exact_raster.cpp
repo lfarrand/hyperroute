@@ -27,8 +27,7 @@ std::size_t cells(int nx, int ny) {
 // Scale before subtraction so a large common offset cannot hide a fraction.
 bool pack(Grid g, const Shape& s, Test test, double clearance, Params& p, Table<Point>& points) {
     const bool polygon = s.kind == Shape::Kind::Polygon;
-    if (!s.holes.empty() || (polygon && (s.pts.size() < 3 || s.pts.size() > UINT32_MAX)) ||
-        (!polygon && test == Test::Ring)) return false;
+    if (!s.holes.empty() || (polygon && (s.pts.size() < 3 || s.pts.size() > UINT32_MAX))) return false;
     const auto n = polygon ? static_cast<unsigned>(s.pts.size()) : 2u;
     points.resize(n);
     for (double unit = 1; unit <= 65536; unit *= 2) {
@@ -71,18 +70,20 @@ bool hit(const Params& p, const Table<Point>& points, exact::Point q, Test test)
 }  // namespace
 
 Mask mask(Audit& audit, Grid g, const Shape& s, Test test, double clearance) {
-    Mask out(cells(g.nx, g.ny));
-    if (!(g.pitch > 0) || !(clearance >= 0) || (test == Test::Ring && s.kind != Shape::Kind::Polygon))
+    const auto n = cells(g.nx, g.ny);
+    if (!(g.pitch > 0) || !std::isfinite(g.pitch) || !(clearance >= 0) || !std::isfinite(clearance) ||
+        (test == Test::Ring && s.kind != Shape::Kind::Polygon))
         throw std::invalid_argument("invalid raster geometry");
-    if (test == Test::Clearance && clearance == 0) return out;
+    if (test == Test::Clearance && clearance == 0) return Mask(n);
     if (test == Test::Ring && !s.holes.empty()) {
-        out = mask(audit, g, Shape::polygon(s.pts), test);
+        auto out = mask(audit, g, Shape::polygon(s.pts), test);
         for (const auto& hole : s.holes) {
             const auto cut = mask(audit, g, hole, test);
             for (std::size_t i = 0; i < out.size(); ++i) out[i] &= !cut[i];
         }
         return out;
     }
+    Mask out(n);
     Params p{};
     Table<Point> points;
     const bool packed = pack(g, s, test, clearance, p, points);
@@ -111,51 +112,63 @@ bool checked(bool candidate, bool reference) {
     return candidate;
 }
 
-Islands islands(Audit& audit, int nx, int ny, std::span<const std::uint8_t> surviving) {
-    const auto n = cells(nx, ny);
-    if (surviving.size() != n) throw std::invalid_argument("wrong island mask size");
-    Table<int> parent(n);
-    for (std::size_t i = 0; i < n; ++i) parent[i] = surviving[i] ? static_cast<int>(i) : -1;
+void Islands::check(const std::vector<int>& expected_ids, const std::vector<int>& expected_sizes,
+                    int expected_main, int expected_count) const {
+    if (ids != expected_ids || sizes != expected_sizes || main != expected_main || count != expected_count)
+        throw std::logic_error("integer raster disagrees with CPU islands");
+}
+
+// Every link decreases. In row order a non-root's parent has already been
+// assigned its compact ID, even without a path compression pass.
+Islands canonical(std::span<const int> parent) {
     Islands r;
-    r.ids.assign(n, -1);
-    if (audit.request_metal && metal_union(static_cast<unsigned>(nx), parent)) {
-        audit.labels += n;
-        // Every link decreases. In row order a non-root's parent has already
-        // been assigned its compact ID, even without a path compression pass.
-        for (std::size_t i = 0; i < n; ++i) {
-            const int a = parent[i];
-            if (a < 0) continue;
-            if (a == static_cast<int>(i)) {
-                r.ids[i] = static_cast<int>(r.sizes.size());
-                r.sizes.push_back(0);
-            } else {
-                r.ids[i] = r.ids[static_cast<std::size_t>(a)];
-            }
-            ++r.sizes[static_cast<std::size_t>(r.ids[i])];
-            ++r.count;
+    r.ids.assign(parent.size(), -1);
+    for (std::size_t i = 0; i < parent.size(); ++i) {
+        const int a = parent[i];
+        if (a == -1) continue;
+        const auto j = static_cast<std::size_t>(a);
+        if (j == i) {
+            r.ids[i] = static_cast<int>(r.sizes.size());
+            r.sizes.push_back(0);
+        } else {
+            if (j > i || r.ids[j] < 0) throw std::logic_error("invalid island parent");
+            r.ids[i] = r.ids[j];
         }
-    } else {
-        audit.cpu_cells += n;
-        return cpu_islands(nx, ny, surviving);
+        ++r.sizes[static_cast<std::size_t>(r.ids[i])];
+        ++r.count;
     }
     if (r.count) r.main = static_cast<int>(std::max_element(r.sizes.begin(), r.sizes.end()) - r.sizes.begin());
     return r;
+}
+
+Islands islands(Audit& audit, int nx, int ny, std::span<const std::uint8_t> surviving) {
+    const auto n = cells(nx, ny);
+    if (surviving.size() != n) throw std::invalid_argument("wrong island mask size");
+    if (audit.request_metal) {
+        Table<int> parent(n);
+        for (std::size_t i = 0; i < n; ++i) parent[i] = surviving[i] ? static_cast<int>(i) : -1;
+        if (metal_union(static_cast<unsigned>(nx), parent)) {
+            audit.labels += n;
+            return canonical(parent);
+        }
+    }
+    audit.cpu_cells += n;
+    return cpu_islands(nx, ny, surviving);
 }
 
 Table<std::uint64_t> edt(Audit& audit, int nx, int ny, std::span<const std::uint8_t> seeds) {
     const auto n = cells(nx, ny);
     if (seeds.size() != n) throw std::invalid_argument("wrong distance mask size");
     Table<std::uint64_t> out(n);
-    std::vector<int> sites;
-    for (std::size_t i = 0; i < n; ++i) {
-        out[i] = seeds[i] ? 0 : UINT64_MAX;
-        if (seeds[i]) sites.push_back(static_cast<int>(i));
-    }
+    for (std::size_t i = 0; i < n; ++i) out[i] = seeds[i] ? 0 : UINT64_MAX;
     if (audit.request_metal && metal_edt(static_cast<unsigned>(nx), static_cast<unsigned>(ny), out)) {
         audit.distances += n;
         return out;
     }
     audit.cpu_cells += n;
+    std::vector<int> sites;
+    for (std::size_t i = 0; i < n; ++i)
+        if (seeds[i]) sites.push_back(static_cast<int>(i));
     for (int i = 0; i < static_cast<int>(n); ++i) {
         std::uint64_t best = UINT64_MAX;
         for (int j : sites) {

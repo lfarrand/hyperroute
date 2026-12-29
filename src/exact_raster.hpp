@@ -51,7 +51,10 @@ bool checked(bool candidate, bool reference);
 struct Islands {
     std::vector<int> ids, sizes;
     int main = -1, count = 0;
+    void check(const std::vector<int>& expected_ids, const std::vector<int>& expected_sizes,
+               int expected_main, int expected_count) const;
 };
+Islands canonical(std::span<const int> parent);
 Islands cpu_islands(int nx, int ny, std::span<const std::uint8_t> surviving);
 Islands islands(Audit&, int nx, int ny, std::span<const std::uint8_t> surviving);
 // Zero at seeds. UINT64_MAX everywhere if there are no seeds.
