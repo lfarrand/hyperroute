@@ -407,6 +407,17 @@ target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/ge
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
 
+option(KR_ENABLE_METAL "Build the opt-in exact raster experiment on Apple GPUs (item 212)" OFF)
+target_sources(kr_core PRIVATE src/exact_raster.cpp)
+if(APPLE AND KR_ENABLE_METAL)
+  enable_language(OBJCXX)
+  set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+  target_sources(kr_core PRIVATE experiments/native_gpu/raster_metal.mm)
+  set_source_files_properties(experiments/native_gpu/raster_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_source_files_properties(src/exact_raster.cpp PROPERTIES COMPILE_DEFINITIONS KR_ENABLE_METAL=1)
+  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+endif()
+
 option(KR_STEP_HEIGHTS "Read part heights from STEP files with Open CASCADE" OFF)
 if(KR_STEP_HEIGHTS)
   find_package(OpenCASCADE REQUIRED)
