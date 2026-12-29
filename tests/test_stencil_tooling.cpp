@@ -323,5 +323,41 @@ TEST_CASE("Anchor overprint must satisfy both clearance and local coverage", "[s
     fails(pcb,p,"overprint near");
     pcb.vias.emplace_back().drill_um = 200;
     fails(pcb,p,"via clearance");
+    pcb.vias[0].drill_um = 0;
+    fails(pcb,p,"Unknown via drill");
+    pcb.vias.clear();
+    pcb.footprints[0].pads[1].pad_shape = "custom";
+    fails(pcb,p,"Unsupported neighbouring copper");
+}
+
+TEST_CASE("The stricter of two local webs applies in either plot order", "[stencil]") {
+    const auto pcb = board(R"(
+        (pad 1 smd rect (at 0 0) (size 0.5 0.5) (layers F.Cu F.Paste))
+        (pad 2 smd rect (at 0.7 0) (size 0.5 0.5) (layers F.Cu F.Paste)))");
+    for (std::size_t i : {0, 1}) {
+        auto p = process();
+        auto& rule = p.exceptions[{0,i,top}];
+        rule.min_web_um = 200;
+        CHECK(run(pcb,p).ready());
+        rule.min_web_um = 201;
+        fails(pcb,p,"web to");
+        rule.min_web_um = -1;
+        fails(pcb,p,"Invalid local web");
+    }
+}
+
+TEST_CASE("Unprinted neighbours and overprinted edges also clear foil transitions", "[stencil]") {
+    const auto pcb = board(R"(
+        (pad 1 smd rect (at 0 0) (size 1 1) (layers F.Cu F.Paste))
+        (pad 2 smd rect (at 7 0) (size 1 1) (layers F.Cu)))");
+    auto p = process();
+    p.pockets = {{top,{-5000,-5000,3501,5000},127}};
+    fails(pcb,p,"Step-edge");
+    p.pockets[0].bounds_um.x1 = 3500;
+    CHECK(run(pcb,p).ready());
+    auto& r = p.exceptions[{0,0,top}];
+    r = {P::Anchor,"Anchor"};
+    r.max_coverage = 2;
+    fails(pcb,p,"Step-edge");
 }
 } // namespace

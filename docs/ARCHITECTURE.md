@@ -4130,7 +4130,8 @@ For straight walls the area ratio is open area divided by perimeter times foil t
 Aspect uses the minimum caliper width. The default area floor is 0.66, or 0.60 for a
 nano-coated foil. The powder check allows five particles across, using 45, 38 and 25 µm
 for types 3, 4 and 5. These process assumptions need review by the stencil supplier.
-Step edges must clear the source and plotted openings by at least 3 mm.
+Step edges must clear lands, source openings and plotted openings by at least 3 mm.
+Either neighbour can tighten the process web. The pane web applies within one pad.
 
 The two X2 plots use circle flashes and closed regions on a 1 nm grid. Rounded paths
 use chords with at most 0.02 µm sagitta before rounding. The Gerber reader checks each
