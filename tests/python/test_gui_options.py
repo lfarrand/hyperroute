@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +54,52 @@ class GuiOptionCatalogSync(unittest.TestCase):
         self.assertEqual(missing, [], f"CLI options missing from GUI catalog: {missing}")
         self.assertEqual(extra, [], f"GUI options not parsed by src/cli.cpp: {extra}")
         self.assertEqual(gui_flags, cli_flags)
+
+
+class GuiLaunch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        router = os.environ.get("KR_ROUTER")
+        name = "hyperroute-gui.exe" if os.name == "nt" else "hyperroute-gui"
+        default = Path(router).with_name(name) if router else Path(ROOT, "build", name)
+        cls.gui = Path(os.environ.get("KR_GUI", default)).resolve()
+        if not cls.gui.is_file():
+            raise unittest.SkipTest("Set KR_GUI to the desktop executable")
+
+    def launch(self, *args):
+        return subprocess.run([self.gui, *args], capture_output=True, timeout=60)
+
+    def test_bad_arguments_give_one_diagnostic(self):
+        for args in [("--width", "abc"), ("--width", "799"), ("--height", "-1"),
+                     ("--exit-after-frames", "0"), ("--exit-after-frames", "2x"),
+                     ("--zoom", "99"), ("--zoom",), ("--theme",), ("--xray-net", "")]:
+            with self.subTest(args=args):
+                result = self.launch(*args, "--version")
+                self.assertEqual(result.returncode, 64, result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1)
+                self.assertIn(args[0].encode(), result.stderr)
+
+    @unittest.skipIf(sys.platform.startswith("linux") and not
+                     (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")), "Capture needs a display")
+    def test_capture_requires_a_loadable_board_and_a_known_net(self):
+        board = Path(ROOT, "tests/fixtures/cross_format/dsn/hr_crossfmt_4l.dsn")
+        with tempfile.TemporaryDirectory() as d:
+            broken = Path(d, "broken.kicad_pcb")
+            broken.write_text("(kicad_pcb", encoding="utf-8")
+            shot = Path(d, "capture.png")
+            for mode in ("quickstart", "layers", "xray"):
+                with self.subTest(mode=mode):
+                    result = self.launch("--demo-board", broken, "--screenshot-" + mode, shot)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(b"unterminated", result.stderr)
+                    self.assertFalse(shot.exists())
+            result = self.launch("--demo-board", board, "--screenshot-xray", shot, "--xray-net", "absent")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(b"absent", result.stderr)
+            self.assertFalse(shot.exists())
+            result = self.launch("--screenshot-layers", shot, "--zoom", "250%")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(shot.read_bytes().startswith(gi.PNG_SIGNATURE))
 
 
 class GuiAppIconSync(unittest.TestCase):
