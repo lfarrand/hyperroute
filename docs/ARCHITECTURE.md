@@ -8010,6 +8010,89 @@ an interrupted change from the committed log. Never load a file from the pointer
 Run `python3 tools/ai_model_qualify.py DIRECTORY rollback` to restore the previous version.
 Append a generation number to select a specific valid approval. Use `history` to review decisions.
 
+## Local AI release readiness dossier (item 776)
+
+Run the offline verifier twice, keeping the trusted policy and Lee's key separate
+from the publisher's inputs. The first run creates the candidate for review.
+
+```sh
+python3 tools/ai_release_dossier.py evidence --policy trusted.json --out review
+python3 tools/ai_release_dossier.py evidence --policy trusted.json --signoff owner.json --out decision
+```
+
+The library entry point is `build_dossier(directory, policy, signoff=None)`.
+Exit 0 means `GO_CANDIDATE`. Always check `release_approved` separately.
+Exit 1 means `HOLD` for a simulated, incomplete or unprivileged run that needs repeating.
+Exit 2 means `FAIL` or a write error. Discard the output on a write error.
+The tool reads local files only. It never runs a worker, extracts an archive, promotes
+a generation or distributes anything. Use a local filesystem with a stable snapshot.
+The tests in `tests/python/test_ai_release_dossier.py` construct a complete synthetic
+example with test-only keys. They establish no hardware or model result.
+
+### Evidence contract
+
+Use UTF-8 JSON objects with integer `schema_version` 1. The maximum JSON size is
+16 MiB. Use lowercase hex for hashes, Ed25519 public keys and signatures.
+The canonical encoding is Python's `json.dumps(obj, sort_keys=True, separators=(",", ":"),
+allow_nan=False).encode()`. Sign the canonical object omitting only `signature`.
+Include `key_id`, the SHA-256 of the raw public key. Hash artifacts over their exact bytes.
+
+* The independent policy has `publisher_key`, `owner_key`, `revoked_ids`, `licenses`
+  (an allowlist), `excluded_owners`, `ledger_sha256` and `targets`. Set the approved
+  budgets before testing. Each backend has one target with `tier`, `max_vram_mib`,
+  `max_ttft_ms` and `min_tokens_per_second`. Assign Lite, Fast, Pro and MoE once each.
+  The Windows RX 9070 XT Vulkan cap is 16384 MiB and the Linux RX 7900 XTX ROCm cap
+  is 24576 MiB. Supply the Apple Silicon Metal memory budget. CPU-only uses zero VRAM.
+* The publisher signs `release.json` with `sha256`, `sources` and `components`.
+  Its `sha256` map covers exactly the 22 files below, including all runtime archives.
+  The source ledger maps source hashes to `owner`, `status` (approved),
+  `training_approved` (true), `license` and `notice`. Use canonical lowercase owner IDs.
+  For each tier and backend, `components` maps every shipped component ID (including
+  the pack ID) to `license` and the full `notice`. Pin the canonical hash of
+  `{"sources": ..., "components": ...}` after independently reviewing completeness.
+  A publisher cannot remove an entry without changing the reviewed digest.
+* For each of `Lite`, `Fast`, `Pro`, `MoE` and `GNN`, supply `TIER.hrpack` and
+  `TIER.634.json`. The signed HRPK0001 manifest and chunk hashes cover one model,
+  GGUF for language tiers or ONNX for Tier 2. Verify each chunk while hashing the
+  entire pack and the model span separately. A pack approval flag grants no release approval.
+* Export the item 634 journal's `paired` and `evidence` with `tier`, `pack_sha256`,
+  `qualified`, `known_fact_regressions`, `displayed_unsupported_claims`,
+  `missing_evidence`, `refusals`, `correct`, `cases`, `sealed_owners` and
+  `development_owners`. Include all training, validation and previously exposed owners
+  in development. Group sealed deltas by independent owner before export. Each control
+  has `deltas`, `gain` and exact `p` as [1, 2 raised to the number of wins].
+  Check base, retrieval and current, plus CPU and heuristic for routing GNN.
+  Reject any loss, owner overlap or probability above 1/20. A journal event alone
+  lacks the independent safety counts and partition record.
+* For each of `vulkan`, `rocm`, `metal` and `cpu`, supply `BACKEND.archive` (the
+  original runtime bytes), `BACKEND.766.json` (the native six-gate QA report) and
+  `BACKEND.770.json`. Require the requested backend, native sandbox enforcement and
+  a verified network namespace on Linux. Match the setup model hash to the signed
+  payload. Check `pack_sha256` when present in QA. The benchmark binds the exact QA
+  bytes to the pack, including for runners that report only the payload hash.
+* The benchmark export has `backend`, `tier`, `verdict`, `synthetic`, `simulated`,
+  `pack_sha256`, `runtime_sha256`, `qa_sha256`, the item 634 `evidence` hash and
+  `measurements`. Each row has `kv`, `n_cpu_moe`, `cases`, `correct`, `regressions`,
+  `peak_vram_mib`, `ttft_ms` and `tokens_per_second`. Include FP16, Q8_0 and Q4_0
+  with zero offloaded layers. For MoE repeat all three with positive `--n-cpu-moe`.
+  Require identical scores, no per-case regressions and compliance with the tier
+  limits for every row. The QA latency limit applies to cached first tokens.
+
+The inventory and exports are the dossier's interchange format. The publisher must
+verify the collection process, sealed partitions and device identities before signing.
+File authentication alone cannot establish that a physical measurement took place.
+
+### Owner decision
+
+Read `dossier.md` or the standalone `dossier.html` alongside `dossier.json`.
+Recompute `dossier_sha256` over the canonical JSON excluding that field.
+After checking the candidate and the review checklist, Lee signs a separate object
+with `schema_version` 1, `owner` set to `Lee Farrand`, `release_approved` true,
+the unsigned candidate's `dossier_sha256` and the owner's `key_id`. Add the
+`signature` and supply the record with `--signoff`. The verifier repeats all checks,
+requires the same candidate digest and verifies the independent owner signature.
+The approved dossier includes the sign-off and has a new digest.
+
 ## Build local preference data (item 633)
 
 `tools/ai_dpo_synthetic.py` has a Python API. Use one live item 625 ledger per project.
