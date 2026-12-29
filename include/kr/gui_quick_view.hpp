@@ -12,6 +12,10 @@
 
 namespace kr {
 
+struct KiCadPcb;
+// Read-only geometry for the three preview modes. Routing still uses the original file.
+KiCadPcb gui_preview_board(std::string_view text, std::string_view filename = {});
+
 struct GuiVec2 {
     float x = 0.0f;
     float y = 0.0f;

@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "kr/gui_quick_view.hpp"
+#include "kr/gui_layer_grid.hpp"
+#include "kr/gui_xray_view.hpp"
 
 namespace fs = std::filesystem;
 
@@ -537,4 +539,41 @@ TEST_CASE("Quick View 3D fit constrains both viewport axes and near-plane clips 
         kr::gui_build_3d_scene_items(scene, filter, cam, 0.0f, 0.0f, 640.0f, 480.0f).size();
     CHECK(bare_count < full_count);
     CHECK(bare_count > 0);
+}
+
+TEST_CASE("All preview modes load the same DSN and route to a session", "[gui_quick]") {
+    const auto path = (fs::path(__FILE__).parent_path() / "fixtures/cross_format/dsn/hr_crossfmt_4l.dsn").string();
+    kr::GuiQuickBoardScene scene;
+    kr::GuiLayerFilter filter;
+    kr::GuiQuickBoardSync sync;
+    kr::GuiOptionState state;
+    std::string error;
+    REQUIRE(kr::gui_quick_open_board(path, state, scene, filter, sync));
+    CHECK(scene.layer_count == 4);
+    CHECK(scene.pad_count == 9);
+    CHECK(scene.track_count == 3);
+    CHECK(scene.via_count == 2);
+    CHECK(scene.width_mm() == Catch::Approx(24));
+    REQUIRE(kr::gui_quick_sync_from_options(state, scene, filter, sync));
+    kr::GuiLayerGridScene grid;
+    REQUIRE(kr::gui_layer_grid_sync_from_quick_scene(scene, grid, error));
+    CHECK(grid.layers.size() == 4);
+    kr::XrayView xray;
+    REQUIRE(xray.before.load_file(path, error));
+    CHECK(xray.spotlight("SIG_LOCKED"));
+    CHECK_FALSE(xray.spotlight("absent"));
+    for (int i : {1, 2}) {
+        const auto color = kr::gui_copper_layer_color(scene.copper_layers[i], i);
+        const auto layer = kr::gui_layer_grid_color(scene.copper_layers[i], i);
+        CHECK(color.r == layer.r);
+        CHECK(color.g == layer.g);
+        CHECK(color.b == layer.b);
+    }
+    std::vector<std::string> args;
+    REQUIRE(kr::gui_quick_build_route_args(state, scene, sync, args, error));
+    CHECK(args == std::vector<std::string>{"--input", path, "--output", state.value("output").str_val, "--progress"});
+    CHECK(state.value("output").str_val.ends_with(".ses"));
+    CHECK_FALSE(kr::gui_quick_build_webgl_args(state, scene, sync, args, error));
+    CHECK_FALSE(kr::gui_load_quick_board_text("(pcb broken", "broken.dsn", scene, error));
+    CHECK(error.find("DSN") != std::string::npos);
 }

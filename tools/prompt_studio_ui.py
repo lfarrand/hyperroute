@@ -17,14 +17,17 @@ import webbrowser
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from kicad_plugin.hyperroute_ipc.prompt_studio import PromptStudioController
+if __name__ == "__main__" and (Path(__file__).resolve().parents[1] / "prompt_studio.py").is_file():
+    from prompt_studio import PromptStudioController
+else:
+    from kicad_plugin.hyperroute_ipc.prompt_studio import PromptStudioController
 from tools import visual_report as vr
 
 
 STAGES = ("Spec", "Verified Parts", "Schematic & SPICE", "Placement", "Auto-Route", "DRC Proof")
 
 
-STAGE_NUMBER = {"spec": 1, "parts": 2, "verified_parts": 2, "schematic": 3, "spice": 3,
+STAGE_NUMBER = {"setup": 0, "spec": 1, "parts": 2, "verified_parts": 2, "schematic": 3, "spice": 3,
                 "board": 4, "placement": 4, "route": 5, "routing": 5,
                 "drc": 6, "verify": 6, "verification": 6}
 
@@ -50,9 +53,13 @@ def _silk(board, view):
                 x, y = view.pt(*vr._transform_pt(float(at[1]), float(at[2]), *pose))
                 angle = float(at[3]) if len(at) > 3 else 0
                 size = vr._child(vr._child(vr._child(item, "effects") or [], "font") or [], "size")
+                # KiCad centres the glyphs and specifies their height and width separately.
                 height = view.sz(float(size[1]) if size else 1)
+                length = view.sz(float(size[2]) if size else .75) * len(label)
                 yield (f'<text transform="translate({x:g} {y:g}) rotate({-angle:g})" '
-                       f'font-size="{height:g}" fill="#f4ffef" stroke="none">{html.escape(label)}</text>')
+                       f'font-size="{height:g}" textLength="{length:g}" lengthAdjust="spacingAndGlyphs" '
+                       f'dominant-baseline="central" fill="#f4ffef" stroke="#133637" '
+                       f'paint-order="stroke" stroke-width="{height * .23:g}">{html.escape(label)}</text>')
             else:
                 # Use the same tessellation as the outline without changing the parsed board.
                 drawing = [["layer", "Edge.Cuts"] if field is layer else field for field in item]
@@ -105,7 +112,7 @@ class StudioServer(ThreadingHTTPServer):
             number = stage if isinstance(stage, int) else STAGE_NUMBER.get(stage)
             with self.lock:
                 job = self.jobs[job_id]
-                if number in range(1, 7):
+                if number in range(7):
                     job["stage"] = number
                 job.update(percent=pct, message=message)
 
@@ -182,9 +189,12 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _local(self):
-        origin = self.server.origin
-        return (self.headers.get_all("Host") == [origin.removeprefix("http://")]
-                and self.headers.get_all("Origin", [origin]) == [origin])
+        hosts = self.headers.get_all("Host", [])
+        allowed = {f"{name}:{self.server.server_port}" for name in ("127.0.0.1", "localhost", "[::1]")}
+        if len(hosts) != 1 or hosts[0].lower() not in allowed:
+            return False
+        origin = "http://" + hosts[0].lower()
+        return self.headers.get_all("Origin", [origin]) == [origin]
 
     def do_GET(self):
         server = self.server
@@ -311,7 +321,11 @@ nav button{border-color:transparent;padding:8px 10px}
 .controls small{margin-left:auto}
 section{overflow:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
-td,th{padding:10px;text-align:left;border-bottom:1px solid var(--edge);vertical-align:top;overflow-wrap:anywhere}
+td,th{padding:10px;text-align:left;border-bottom:1px solid var(--edge);vertical-align:top;line-height:1.45}
+#bom th,#bom td:not(:nth-child(3)),#spec td:first-child{white-space:nowrap}
+#bom td:nth-child(3){min-width:12em;overflow-wrap:anywhere}
+#files td,#spec td:last-child{overflow-wrap:anywhere}
+td div+div{margin-top:4px}
 pre{background:var(--bg);padding:15px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 #error{overflow-wrap:anywhere}
 @media(max-width:920px){main{grid-template-columns:100%}ol#steps{grid-template-columns:repeat(3,1fr)}
@@ -338,7 +352,7 @@ HyperRoute <small>Local studio · Offline</small><button id="stop">Stop studio</
 <form id="refine">
 <label for="edit">Follow-Up Refinement</label>
 <input id="edit" list="ideas" required maxlength="2000" placeholder="Make board 5 mm narrower">
-<datalist id="ideas"><option>Make board 5 mm narrower</option><option>Move USB-C to left edge</option><option>Switch to 4 layers</option></datalist>
+<datalist id="ideas"></datalist>
 <div class="row"><button id="apply" disabled>Refine</button>
 <button type="button" id="undo" disabled>Undo Previous Revision</button></div>
 </form>
@@ -394,8 +408,17 @@ tabs.forEach((tab,i) => {
   };
 });
 selectTab(tabs[0]);
+$("prompt").oninput = () => {
+  if (!current.id) return;
+  const changed = $("prompt").value.trim() !== current.prompt;
+  if (changed) {
+    $("banner").className = "review";
+    $("banner").textContent = "Description changed. Preview and refinements still refer to the previous board. Generate to update.";
+  } else progress(current);
+  busy(false);
+};
 for (const button of $("chips").children) {
-  button.onclick = () => { $("prompt").value = button.dataset.prompt; $("prompt").focus(); };
+  button.onclick = () => { $("prompt").value = button.dataset.prompt; $("prompt").oninput(); $("prompt").focus(); };
 }
 const view = $("viewport");
 let svg, zoom, dx, dy, drag;
@@ -422,7 +445,17 @@ view.onkeydown = e => {
 };
 function add(parent, tag, value) {
   const node = document.createElement(tag);
-  node.textContent = typeof value === "object" ? JSON.stringify(value) : value;
+  if (Array.isArray(value)) {
+    if (!value.length) node.textContent = "None";
+    for (const entry of value) add(node, "div", entry);
+  } else if (value && typeof value === "object") {
+    if (!Object.keys(value).length) node.textContent = "None";
+    for (const [key, detail] of Object.entries(value)) {
+      const row = add(node, "div", "");
+      add(row, "strong", key.replaceAll("_", " ") + ": ");
+      add(row, "span", detail);
+    }
+  } else node.textContent = value ?? "—";
   parent.append(node);
   return node;
 }
@@ -448,7 +481,7 @@ async function api(path, data) {
 let current = {};
 function busy(state) {
   for (const el of document.querySelectorAll("aside button,textarea,input,#open,#folder,#stop")) el.disabled=state;
-  $("apply").disabled = $("edit").disabled = state || !current.board;
+  $("apply").disabled = $("edit").disabled = state || !current.board || $("prompt").value.trim() !== current.prompt;
   $("undo").disabled = state || !current.can_undo;
   $("open").disabled = $("folder").disabled = state || !current.project;
 }
@@ -456,13 +489,13 @@ function progress(job) {
   const steps = [...$("steps").children];
   steps.forEach((step,i) => {
     step.classList.toggle("reached", i < job.stage);
-    step.setAttribute("aria-current", i+1===job.stage ? "step" : "false");
+    step.setAttribute("aria-current", job.status==="running" && i+1===job.stage ? "step" : "false");
   });
   const banner = $("banner");
   banner.className = job.status;
   banner.replaceChildren();
   const labels = {verified:"VERIFIED · 0 DRC · 100% Routed",review:"REVIEW REQUIRED",
-    refused:"REFUSED · Safety Gate", error:"Generation failed",running:"Working · "+steps[job.stage-1].textContent};
+    refused:"REFUSED · Safety Gate", error:"Generation failed",running:"Working · "+(steps[job.stage-1]?.textContent || "Setup")};
   add(banner, "strong", labels[job.status]);
   if (job.status==="running" && job.message) add(banner, "div", job.percent+"% · "+job.message);
   for (const warning of job.warnings || []) add(banner, "div", warning);
@@ -484,14 +517,21 @@ async function inspect(job) {
   $("changes").replaceChildren();
   job.edits.forEach(edit => add($("changes"),"li",edit));
   const r = job.details;
+  $("ideas").replaceChildren();
+  const board = r.spec?.board;
+  if (board?.width_mm > 5) add($("ideas"), "option", "Make board 5 mm narrower");
+  const usb = r.spec?.blocks?.find(block => block.kind === "usb_c_power");
+  if (usb) add($("ideas"), "option", "Move USB-C to " + (usb.edge === "left" ? "right" : "left") + " edge");
+  if (board) add($("ideas"), "option", board.layers === 4 ? "Switch to 2 layers" : "Switch to 4 layers");
   for (const id of ["spec","bom","files"]) $(id).replaceChildren();
   table($("spec"), ["Type","Detail"], [
-    ...Object.entries(r.spec || {}).filter(([k]) => !["assumptions","clarifying_questions"].includes(k)),
+    ...Object.entries(r.spec || {}).filter(([k]) => !["assumptions","clarifying_questions"].includes(k)).map(([k,v]) => [k.replaceAll("_"," "),v]),
     ...entries("Assumption", r.assumptions),
     ...entries("Question", r.questions)
   ]);
   table($("bom"), ["Part","Value","Footprint","Pinout","Catalog"], (r.bom || []).map(p =>
-    [p.ref,p.value,p.footprint,p.pinout,p.verified===true ? "Verified" : "Unverified"]));
+    [p.ref,p.value,p.footprint,Array.isArray(p.pinout) ? p.pinout.map(pin =>
+      typeof pin === "string" ? pin : pin.number+" · "+pin.name+" → "+(p.connections?.[pin.number] ?? "NC")) : p.pinout,p.verified===true ? "Verified" : "Unverified"]));
   table($("files"), ["Generated file","SHA-256"], job.files.map(f => [f.path,f.sha256]));
   $("report").textContent = JSON.stringify(job.result,null,2);
   if (svg) svg.remove();
@@ -523,6 +563,7 @@ async function run(action, body={}) {
       job=await api("job/"+job.id);
       progress(job);
     }
+    if (job.status==="error" && action==="edit") $("error").textContent=job.warnings.join(" ");
     if (job.folder) await inspect(job);
     else if (current.id) add($("banner"), "div", "Showing the previous revision.");
   } catch (error) {

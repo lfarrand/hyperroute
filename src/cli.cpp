@@ -809,7 +809,8 @@ Options:
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
-Exit codes: 0 all routed (or audit clean), 2 outputs written but some connections unrouted,
+Exit codes: 0 all routed (or audit clean), 2 prompt refused for safety,
+  or outputs written but some connections unrouted,
             a pin the DSN names was not found, or audit incomplete, 3 outputs written but
             audit/DRC check failed, 1 input or run-time error, 64 bad command line.
 With --require-complete, only exit code 0 permits new route files.
@@ -3826,6 +3827,11 @@ static int run_prompt(const std::vector<std::string>& args, std::ostream& out, s
     std::map<std::string, std::string> values;
     for (std::size_t i = 0; i < args.size(); i += 2) {
         const auto& a = args[i];
+        if (a == "--prompt" && (i + 1 == args.size() || args[i + 1].starts_with("--") ||
+                                args[i + 1].find_first_not_of(" \t\r\n") == std::string::npos)) {
+            err << "error: --prompt needs a non-empty board description\n";
+            return kExitUsage;
+        }
         if (!(a == "--prompt" || a == "--prompt-out" || a == "--prompt-edit") ||
             i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--") ||
             !values.emplace(a, args[i + 1]).second) {
@@ -4679,7 +4685,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             continue;
         }
         if (a == "--input" || a == "--output" || a == "--report") {
-            if (i + 1 >= args.size() || args[i + 1] == "--preflight") {
+            if (i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--") || args[i + 1] == "-h") {
                 err << "error: " << a << " needs a path\n";
                 return kExitUsage;
             }
@@ -4688,7 +4695,6 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             auto& path = a == "--input" ? input : a == "--output" ? output : report;
             const auto& value = args[++i];
             if (!path.empty()) native_path_error = "specify " + a + " only once";
-            else if (value.empty() || value.starts_with("--") || value == "-h") native_path_error = a + " needs a path";
             path = value;
             continue;
         }
@@ -5007,7 +5013,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             continue;
         }
         if (a == "--pcb-in") {
-            if (i + 1 >= args.size()) {
+            if (i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--") || args[i + 1] == "-h") {
                 err << "error: --pcb-in needs a .kicad_pcb path\n";
                 return kExitUsage;
             }
@@ -5015,7 +5022,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             continue;
         }
         if (a == "--pcb-out") {
-            if (i + 1 >= args.size()) {
+            if (i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--") || args[i + 1] == "-h") {
                 err << "error: --pcb-out needs a .kicad_pcb path\n";
                 return kExitUsage;
             }
@@ -5042,7 +5050,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             continue;
         }
         if (a == "--audit-json") {
-            if (i + 1 >= args.size() || args[i + 1].empty()) {
+            if (i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--") || args[i + 1] == "-h") {
                 err << "error: --audit-json needs a path\n";
                 return kExitUsage;
             }
@@ -5051,7 +5060,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             continue;
         }
         if (a == "--report-html") {
-            if (i + 1 >= args.size() || args[i + 1].empty()) {
+            if (i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--") || args[i + 1] == "-h") {
                 err << "error: --report-html needs a path\n";
                 return kExitUsage;
             }
@@ -9466,7 +9476,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
     if (!native_pcb_only && (input.empty() || (!estimate_only && output.empty()))) {
-        err << "error: --input and --output are required. See --help.\n";
+        err << "error: --input and --output are required. See --help.\nTry hyperroute --input board.dsn --output board.ses or hyperroute --doctor.\n";
         return kExitUsage;
     }
     const std::string& primary_input = native_pcb_only ? pcb_in : input;

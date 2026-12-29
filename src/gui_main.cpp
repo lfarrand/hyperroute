@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <algorithm>
+#include <charconv>
+#include <climits>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -117,12 +119,21 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto need_val = [&](std::string& dst) -> bool {
-            if (i + 1 >= argc) {
+            if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--") || !*argv[i + 1]) {
                 std::cerr << "error: " << a << " needs a value\n";
                 return false;
             }
             dst = argv[++i];
             return true;
+        };
+        auto integer = [&](int& value, int lo, int hi) {
+            std::string v;
+            if (!need_val(v)) return false;
+            const auto end = v.data() + v.size();
+            const auto parsed = std::from_chars(v.data(), end, value);
+            if (parsed.ec == std::errc{} && parsed.ptr == end && value >= lo && value <= hi) return true;
+            std::cerr << "error: " << a << " needs an integer from " << lo << " to " << hi << "\n";
+            return false;
         };
         if (a == "-h" || a == "--help") {
             out.print_help = true;
@@ -134,14 +145,16 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
         }
         if (a == "--theme") {
             std::string v;
-            if (!need_val(v) || !kr::gui_parse_theme_mode(v, out.theme_override)) {
+            if (!need_val(v)) return false;
+            if (!kr::gui_parse_theme_mode(v, out.theme_override)) {
                 std::cerr << "error: --theme must be dark, light, or system\n";
                 return false;
             }
             out.has_theme_override = true;
         } else if (a == "--zoom") {
             std::string v;
-            if (!need_val(v) || !kr::gui_parse_zoom(v, out.zoom_override)) {
+            if (!need_val(v)) return false;
+            if (!kr::gui_parse_zoom(v, out.zoom_override)) {
                 std::cerr << "error: --zoom must be between 0.75 and 2.50 (or 75% to 250%)\n";
                 return false;
             }
@@ -149,17 +162,11 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
         } else if (a == "--router") {
             if (!need_val(out.router_binary)) return false;
         } else if (a == "--width") {
-            std::string v;
-            if (!need_val(v)) return false;
-            out.width = std::clamp(std::atoi(v.c_str()), 800, 3840);
+            if (!integer(out.width, 800, 3840)) return false;
         } else if (a == "--height") {
-            std::string v;
-            if (!need_val(v)) return false;
-            out.height = std::clamp(std::atoi(v.c_str()), 600, 2160);
+            if (!integer(out.height, 600, 2160)) return false;
         } else if (a == "--exit-after-frames") {
-            std::string v;
-            if (!need_val(v)) return false;
-            out.exit_after_frames = std::max(1, std::atoi(v.c_str()));
+            if (!integer(out.exit_after_frames, 1, INT_MAX)) return false;
         } else if (a == "--screenshot-dark") {
             if (!need_val(out.screenshot_dark)) return false;
         } else if (a == "--screenshot-light") {
@@ -312,9 +319,11 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         else app.set_theme_mode(kr::GuiThemeMode::Dark);
         if (!args.demo_board.empty()) {
             const bool loaded = app.open_quick_board(args.demo_board);
-            if (task.stage == CaptureTask::Stage::Xray && (!loaded || !app.show_xray(args.xray_net))) {
-                std::cerr << "error: cannot capture X-Ray for " << args.demo_board
-                          << " with net '" << args.xray_net << "'. " << app.xray().error << "\n";
+            if (!loaded || (task.stage == CaptureTask::Stage::Xray && !app.show_xray(args.xray_net)) ||
+                (task.stage == CaptureTask::Stage::Layers && !app.layer_error().empty())) {
+                const auto& reason = !loaded ? app.board_error() :
+                    task.stage == CaptureTask::Stage::Layers ? app.layer_error() : app.xray().error;
+                std::cerr << "error: cannot capture " << args.demo_board << ": " << reason << "\n";
                 task.failed = true;
             }
         }
@@ -377,6 +386,15 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         } else {
             st.set_string("doctor", "text");
             app.set_category(kr::GuiCategory::QuickStart);
+        }
+        if (!args.demo_board.empty()) {
+            kr::GuiQuickBoardScene scene;
+            std::string error;
+            if (!kr::gui_load_quick_board_file(args.demo_board, scene, error)) {
+                std::cerr << "error: cannot capture " << args.demo_board << ": " << error << "\n";
+                task.failed = true;
+                return;
+            }
         }
         app.trigger_run();
         task.run_started = true;

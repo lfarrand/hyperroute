@@ -42,11 +42,11 @@ _EDGES = ("left", "right", "top", "bottom", "interior")
 _KINDS = {
     "usb_c_power": r"usb[ -]?(?:type[ -]?)?c",
     "barrel_jack": r"(?:dc[ -]?)?barrel(?:[ -](?:jack|connector))?",
-    "screw_terminal": r"screw[ -]terminals?",
+    "screw_terminal": r"(?:screw|output)[ -]terminals?|(?<=v )terminal",
     "buck_regulator": r"buck|step[ -]?down",
     "ldo_regulator": r"ldo|low[ -]dropout|linear regulator",
     "rc_filter": r"rc[ -]filter|(?:low|high)[ -]?pass(?:[ -]rc)?(?:[ -]filter)?",
-    "opamp_stage": r"op[ -]?amp|operational amplifier",
+    "opamp_stage": r"op[ -]?amp|operational amplifier|voltage follower",
     "led_indicator": r"(?:status[ -])?leds?",
     "mcu_breakout": r"esp32(?:-[a-z0-9]+)?|rp2040|stm32[a-z0-9]*|mcu|microcontroller",
     "i2c_qwiic": r"qwiic|i2c",
@@ -275,6 +275,7 @@ def _relative_dimensions(spec, text):
         sign = -1 if m[3] in ("narrower", "shorter") else 1
         old = board[field]
         board[field] = round(old + sign * _mm(m[1], m[2]), 9)
+        _require(board[field] > 0, f"Board {field[:-3]} must stay positive. Start from {old:g} mm and reduce it by less.")
         if any(a["field"] == "board." + field for a in spec["assumptions"]):
             _assume(spec, "board." + field, board[field], f"Relative edit used the provisional {old} mm dimension.")
 
@@ -333,7 +334,9 @@ def _parameters(kind, text):
             params["response"] = response[1] + "_pass"
     elif kind == "opamp_stage":
         gain = re.search(rf"\bgain\s*(?:of|=|:)?\s*({_NUMBER})", text)
-        if gain:
+        if re.search(r"\b(?:unity[ -]gain|voltage follower)\b", text):
+            params["gain"] = 1.0
+        elif gain:
             params["gain"] = float(gain[1])
     elif kind == "header_gpio":
         pins = re.search(r"\b(\d+)[ -]?pins?\b", text)
@@ -373,6 +376,10 @@ def _blocks(spec, text, initial):
         for key, value in _parameters(kind, text).items():
             block["params"][key] = value
             _forget(spec, f"blocks.{block['id']}.params.{key}")
+
+    if initial and re.search(r"\b(?:two|dual|2) (?:status )?leds?\b", text):
+        led = next(b for b in spec["blocks"] if b["kind"] == "led_indicator")
+        spec["blocks"].append(dict(deepcopy(led), id="led_indicator_2"))
 
 
 def _add_rail(spec, name, voltage, current):

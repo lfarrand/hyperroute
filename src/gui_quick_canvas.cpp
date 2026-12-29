@@ -180,7 +180,8 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
             const GuiVec2 p0 = qstate.cam2d.world_to_screen(part.min_x, part.min_y, cv_x, cv_y, cv_w, cv_h);
             const GuiVec2 p1 = qstate.cam2d.world_to_screen(part.max_x, part.max_y, cv_x, cv_y, cv_w, cv_h);
             const ImU32 fill = part.on_back ? IM_COL32(74, 128, 214, 28) : IM_COL32(226, 232, 240, 26);
-            const ImU32 stroke = part.on_back ? IM_COL32(110, 165, 242, 165) : IM_COL32(215, 224, 235, 175);
+            const ImU32 stroke = tokens.id == GuiThemeId::Light ? IM_COL32(48, 65, 87, 205) :
+                                 part.on_back ? IM_COL32(110, 165, 242, 165) : IM_COL32(215, 224, 235, 175);
             dl->AddRectFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), fill, 2.0f);
             dl->AddRect(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), stroke, 2.0f, 0, 1.0f);
         }
@@ -446,7 +447,9 @@ void gui_render_quick_start_body(
     const float avail_w = ImGui::GetContentRegionAvail().x;
     const float avail_h = ImGui::GetContentRegionAvail().y;
 
-    if (!qstate.scene.loaded) {
+    if (!qstate.scene.loaded && qstate.split_mode == GuiQuickSplitMode::Layers && !qstate.sync.load_failed) {
+        gui_render_layer_grid_pane(qstate.layer_grid, tokens, fonts, s, avail_w, avail_h, {});
+    } else if (!qstate.scene.loaded) {
         // Centered, calm empty welcome card
         const float card_w = std::min(avail_w, std::round(580.0f * s));
         const float est_h = std::round(320.0f * s);
@@ -472,7 +475,7 @@ void gui_render_quick_start_body(
         if (fonts.title) ImGui::PopFont();
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(120.0f, card_w - icon_sz - std::round(76.0f * s)));
         ImGui::TextColored(q_imvec4(tokens.text_secondary),
-                           "Select a .hr or .kicad_pcb file to inspect it in 2D, 3D, and per-layer copper views and start routing.");
+                           "Select a .hr, .kicad_pcb or .dsn file to inspect it in 2D, 3D, and per-layer copper views and start routing.");
         ImGui::PopTextWrapPos();
         ImGui::EndGroup();
 
@@ -496,7 +499,7 @@ void gui_render_quick_start_body(
 
         // Primary CTA button
         {
-            const char* cta = "Open Board (.hr, .kicad_pcb)...";
+            const char* cta = "Open Board (.hr, .kicad_pcb, .dsn)...";
             ImGui::PushStyleColor(ImGuiCol_Button, q_imvec4(tokens.accent_primary));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, q_imvec4(tokens.accent_primary_hover));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, q_imvec4(tokens.accent_primary_active));
@@ -601,11 +604,12 @@ void gui_render_quick_start_body(
         ImGui::PushStyleColor(ImGuiCol_ChildBg, q_imvec4(tokens.card_bg));
         ImGui::PushStyleColor(ImGuiCol_Border, q_imvec4(tokens.border_default));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(14.0f * s), std::round(10.0f * s)));
-        ImGui::BeginChild("##QuickBoardBar", ImVec2(avail_w, 0.0f),
-                          ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY,
-                          ImGuiWindowFlags_NoScrollbar);
+        const bool compact = avail_w < 780 * s || avail_h < 365 * s;
+        const float bar_h = compact ? 2 * ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y + 20 * s : 0;
+        ImGui::BeginChild("##QuickBoardBar", ImVec2(avail_w, bar_h),
+                          compact ? ImGuiChildFlags_Border : ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY);
 
-        const float bar_right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - std::round(14.0f * s);
+        const float bar_right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
         auto flow_item = [&](float w, float gap) {
             if (ImGui::GetItemRectMax().x + gap + w <= bar_right) {
                 ImGui::SameLine(0.0f, gap);
@@ -701,6 +705,7 @@ void gui_render_quick_start_body(
             ImGui::PopStyleColor(5);
         }
 
+        ImGui::BeginDisabled(scene.file_path.ends_with(".dsn"));
         const char* webgl_lbl = run_snap.live_viewer_url.empty() ? "Open WebGL 3D" : "Open Live URL";
         const float w_webgl = q_btn_w(webgl_lbl);
         flow_item(w_webgl, gap_sm);
@@ -708,6 +713,7 @@ void gui_render_quick_start_body(
             cb.on_open_webgl_3d();
         }
 
+        ImGui::EndDisabled();
         const float w_cust = q_btn_w("Customize Options...");
         flow_item(w_cust, gap_sm);
         if (ImGui::Button("Customize Options...", ImVec2(w_cust, 0.0f)) && cb.on_switch_all_options) {
@@ -797,7 +803,7 @@ void gui_render_quick_start_body(
             ? (std::max(std::round(42.0f * s), ImGui::GetFrameHeight() + std::round(18.0f * s)))
             : 0.0f;
         const float strip_gap = show_run_strip ? std::round(10.0f * s) : 0.0f;
-        const float min_canvas_h = std::round(220.0f * std::min(s, 1.5f));
+        const float min_canvas_h = compact ? 270.0f : std::round(220.0f * std::min(s, 1.5f));
         const float canvas_h = std::max(min_canvas_h,
                                         ImGui::GetContentRegionAvail().y - strip_h - strip_gap);
 
@@ -807,7 +813,7 @@ void gui_render_quick_start_body(
             qstate.xray.draw(avail_w, canvas_h);
         } else if (qstate.split_mode == GuiQuickSplitMode::Split2D3D) {
             const float split_gap = std::round(10.0f * s);
-            const bool stack_vertical = (avail_w < std::round(420.0f * s));
+            const bool stack_vertical = avail_w < 360 * s;
             if (stack_vertical) {
                 const float pane_h = std::max(min_canvas_h, std::floor((canvas_h - split_gap) * 0.5f));
                 render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
@@ -849,6 +855,9 @@ void gui_render_quick_start_body(
             } else if (run_snap.status == GuiRunStatus::Cancelled) {
                 std::snprintf(st_txt, sizeof(st_txt), "Stopped (%.1fs)", run_snap.elapsed_s);
                 st_col = tokens.status_warn_fg;
+            } else if (run_snap.status == GuiRunStatus::SpawnFailed) {
+                std::snprintf(st_txt, sizeof(st_txt), "Launch error");
+                st_col = tokens.status_error_fg;
             } else {
                 std::snprintf(st_txt, sizeof(st_txt), "Exited with code %d (%.2fs)", run_snap.exit_code, run_snap.elapsed_s);
                 st_col = tokens.status_error_fg;
@@ -857,14 +866,18 @@ void gui_render_quick_start_body(
             if (fonts.bold) ImGui::PushFont(fonts.bold);
             ImGui::TextColored(q_imvec4(st_col), "%s", st_txt);
             if (fonts.bold) ImGui::PopFont();
-            if (!run_snap.lines.empty()) {
+            const float w_log = q_btn_w("View Full Log");
+            const float log_x = ImGui::GetWindowPos().x + avail_w - w_log - std::round(14.0f * s);
+            if (!run_snap.lines.empty() && ImGui::GetItemRectMax().x + 2 * gap_md < log_x) {
                 ImGui::SameLine(0.0f, gap_md);
                 if (fonts.mono) ImGui::PushFont(fonts.mono);
+                const ImVec2 start = ImGui::GetCursorScreenPos();
+                ImGui::PushClipRect(start, {log_x - gap_md, start.y + strip_h}, true);
                 ImGui::TextColored(q_imvec4(tokens.text_secondary), "%s", run_snap.lines.back().c_str());
+                ImGui::PopClipRect();
                 if (fonts.mono) ImGui::PopFont();
             }
-            const float w_log = q_btn_w("View Full Log");
-            ImGui::SameLine(std::max(ImGui::GetCursorPosX() + gap_md, avail_w - w_log - std::round(14.0f * s)));
+            ImGui::SameLine(log_x - ImGui::GetWindowPos().x);
             if (ImGui::Button("View Full Log", ImVec2(w_log, 0.0f)) && cb.on_switch_all_options) {
                 cb.on_switch_all_options();
             }

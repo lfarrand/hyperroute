@@ -1641,6 +1641,20 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         issues.push_back({GuiIssueSeverity::Warning, std::move(id), std::move(msg)});
     };
 
+    if (state.value("ai_npus").bool_val) {
+        if (state.modified_count() != 1) add_err("ai_npus", "Use --ai-npus alone");
+        return issues;
+    }
+    const auto& prompt = state.value("prompt").str_val;
+    const bool project = !state.value("prompt_out").str_val.empty();
+    const bool edit = !state.value("prompt_edit").str_val.empty();
+    if (!prompt.empty() || project || edit) {
+        if (prompt.find_first_not_of(" \t\r\n") == std::string::npos)
+            add_err("prompt", "--prompt needs a non-empty board description");
+        else if (state.modified_count() != 1u + project + edit)
+            add_err("prompt", "Use --prompt only with --prompt-out or --prompt-edit");
+        return issues;
+    }
     if (!state.value("job_file").str_val.empty()) {
         if (gui_build_cli_args(state).size() != 2) add_err("job_file", "Use --job-file alone");
         return issues;
