@@ -193,7 +193,7 @@ Usage:
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --spice test.cir [--spice-schematic root.kicad_sch] [--spice-pex board.spice]
-             [--spice-engine native|ngspice] [--report out.json] [--report-html out.html]
+             [--spice-engine native|ngspice|xyce] [--report out.json] [--report-html out.html]
   hyperroute --pcb-in board.kicad_pcb --fdtd-extract spec.json --output out.s2p
   hyperroute --pcb-in board.kicad_pcb --em-cutout request.json [--report cutout.json]
              [--report-html cutout.html]
@@ -760,7 +760,8 @@ Options:
   --sim-triage FILE      Select a simulation method and estimate serial sweep costs. With --pcb-in,
                          FILE is the JSON request. Otherwise FILE is the board and stdin supplies JSON.
   --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
-  --spice-engine NAME    Select native (default) or ngspice. Only ngspice supports .sp, .pz and .disto.
+  --spice-engine NAME    Select native (default), ngspice or xyce. Use xyce for .op, .dc, .ac and .tran.
+                         Only ngspice supports .sp, .pz and .disto.
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --spice-ibis FILE      Read local input and output buffers for native .tran with PEX.

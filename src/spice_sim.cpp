@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/spice_sim.hpp"
+#include "kr/external_spice_adapter.hpp"
 #include "ibis.hpp"
 #include "sparse_lu.hpp"
 #include "sparse_lu_accelerate.hpp"
@@ -372,6 +373,7 @@ Circuit compile(const DeckArena& deck, const SpiceOptions& options, Words* port_
                 SpicePreparation* counts = nullptr) {
     if (counts) ++counts->preparations;
     Circuit c;
+    if (options.engine == "xyce") detail::check_xyce_syntax(options.pex);
     std::set<std::string> ports, used;
     if (!options.pex.empty()) {
         const auto lines = spice_arena_loader(options.pex);
@@ -432,6 +434,7 @@ Circuit compile(const DeckArena& deck, const SpiceOptions& options, Words* port_
             if (ref.starts_with('j')) continue;
             require(!ref.empty() && part.pins.size() == (ref.starts_with('e') || ref.starts_with('g') ? 4u : 2u),
                     "Missing SPICE pin model for " + ref);
+            if (options.engine == "xyce") detail::check_xyce_syntax(part.value);
             const auto values = spice_arena_loader(part.value);
             require(values.size() == 1, "Missing SPICE value for " + ref);
             w.insert(w.end(), values[0].begin(), values[0].end());
@@ -446,7 +449,7 @@ Circuit compile(const DeckArena& deck, const SpiceOptions& options, Words* port_
         const auto w = deck[row];
         require(!ended, "Unexpected card after .end");
         if (w[0] == ".end") {
-            require(w.size() == 1, "Invalid SPICE .end");
+            require(w.size() == 1, options.engine == "xyce" ? "Unexpected arguments after .end" : "Invalid SPICE .end");
             ended = true;
         } else if (w[0] == ".port") {
             require(w.size() == 5 && c.ports.size() < 2 && w[1] == std::to_string(c.ports.size()+1),
@@ -742,7 +745,7 @@ struct Stats {
     std::string status;
     std::size_t factors = 0;
     std::size_t accepted = 0;
-    std::string tuning;
+    std::string tuning, external, convergence;
     double worst = 0;
     SpiceSparseStats sparse;
 };
@@ -1070,17 +1073,17 @@ void native(const Circuit& c, SpiceResult& result, Stats& stats, StampPlan* plan
 }
 
 // Emit only numeric node and device IDs. User text cannot add control commands.
-std::string ng_deck(const Circuit& c) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::setprecision(17) << "* HyperRoute\n.option "
-        << (c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu")
-        << " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
-        << ".control\nversion\n.endc\n";
-    auto node = [](std::size_t i) { return i ? "n" + std::to_string(i) : std::string("0"); };
-    auto id = [&](const Element& e) {
-        return std::string(1, e.kind) + std::to_string(e.branch ? e.branch : c.devices.at(e.name));
-    };
+std::string external_node(std::size_t i) {
+    return i ? "n" + std::to_string(i) : std::string("0");
+}
+
+std::string external_id(const Circuit& c, const Element& e) {
+    return std::string(1, e.kind) + std::to_string(e.branch ? e.branch : c.devices.at(e.name));
+}
+
+void element_cards(std::ostream& out, const Circuit& c) {
+    const auto node = external_node;
+    const auto id = [&](const Element& e) { return external_id(c, e); };
     std::map<std::size_t, double> coils;
     std::map<std::string, std::size_t> models;
     for (const auto& [name, params] : c.diodes) {
@@ -1116,6 +1119,18 @@ std::string ng_deck(const Circuit& c) {
         else out << e.value;
         out << '\n';
     }
+}
+
+std::string ng_deck(const Circuit& c) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(17) << "* HyperRoute\n.option "
+        << (c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu")
+        << " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
+        << ".control\nversion\n.endc\n";
+    const auto node = external_node;
+    const auto id = [&](const Element& e) { return external_id(c, e); };
+    element_cards(out, c);
     if (c.mode == "sp") {
         for (std::size_t i = 0; i < c.ports.size(); ++i) {
             const auto& p = c.ports[i];
@@ -1317,13 +1332,13 @@ void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const s
             "Incomplete ngspice sweep\n" + log);
 }
 
-void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
+void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats, bool isolated = false) {
     Workspace temp;
     std::ofstream input(temp.dir/"deck");
     input << ng_deck(c);
     input.close();
     require(input.good(), "Cannot write the ngspice deck");
-    const bool ok = launch(temp.dir);
+    const bool ok = isolated ? detail::run_isolated_ngspice(temp.dir) : launch(temp.dir);
     const auto log = read_file((temp.dir/"log").string());
     const auto version = log.find("ngspice-");
     const auto diagnostic = lower(log);
@@ -1489,20 +1504,62 @@ std::vector<double> standard_values(const std::string& series, double low, doubl
     return values;
 }
 
-SpiceResult solve_samples(const Circuit& circuit, const SpiceOptions& options, Stats& stats, StampPlan* plan = nullptr) {
+TransientRecord make_record(const Circuit& c, const DeckArena& deck, const SpiceOptions& options,
+                            const Stats& stats, const SpiceResult& raw, const Words& port_header,
+                            const std::map<std::string, std::string>& changes = {});
+
+SpiceResult solve_samples(const Circuit& circuit, const SpiceOptions& options, Stats& stats,
+                          StampPlan* plan = nullptr, bool isolated = false) {
     SpiceResult result;
     result.axis = grid(circuit);
     for (const auto& node : circuit.probes) result.probes.push_back({node, {}, {}});
     if (options.engine == "native") {
         reserve_samples(result, result.axis.size());
         native(circuit, result, stats, plan);
-    } else ngspice(circuit, result, stats);
+    } else if (options.engine == "xyce") {
+        reserve_samples(result, result.axis.size());
+        detail::ExternalSpiceDeck input;
+        input.mode = circuit.mode;
+        input.sweep = circuit.sweep;
+        input.start = circuit.start;
+        input.stop = circuit.stop;
+        input.step = circuit.step;
+        if (input.mode == "dc")
+            input.source = external_id(circuit, circuit.parts.at(circuit.devices.at(circuit.source)));
+        for (const auto& name : circuit.probes) input.nodes.push_back(circuit.nodes.at(name));
+        for (const auto& e : circuit.parts) require(!e.white, "xyce does not support WHITE noise");
+        std::ostringstream cards;
+        cards.imbue(std::locale::classic());
+        cards << std::setprecision(17);
+        element_cards(cards, circuit);
+        input.elements = cards.str();
+        const auto report = detail::run_xyce(input, result);
+        stats.version = report.version;
+        stats.solver = "xyce";
+        stats.external = report.metadata;
+        stats.convergence = report.convergence;
+    } else if (isolated) run_ngspice(circuit, result, stats, true);
+    else ngspice(circuit, result, stats);
     stats.accepted = result.axis.size();
     return result;
 }
 
-SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats, StampPlan* plan = nullptr) {
+SpiceResult solve_circuit(const Circuit& circuit, const SpiceOptions& options, Stats& stats,
+                          StampPlan* plan = nullptr, const DeckArena* deck = nullptr,
+                          const Words* port_header = nullptr) {
     auto result = solve_samples(circuit, options, stats, plan);
+    if (options.engine == "xyce") {
+        stats.external += detail::xyce_comparisons([&](const std::string& engine) {
+            SpiceOptions ref = options;
+            ref.engine = engine;
+            Stats other;
+            const auto raw = solve_samples(circuit, ref, other, nullptr, true);
+            return circuit.mode == "tran" ?
+                detail::transient_deltas(make_record(circuit, *deck, ref, other, raw, *port_header),
+                                         make_record(circuit, *deck, options, stats, result, *port_header)) :
+                detail::sweep_deltas(raw, result);
+        });
+    }
     if (!circuit.optional_analysis())
         for (auto& probe : result.probes) measure(circuit, result.axis, probe);
     decimate(result, options.max_points, circuit.mode == "ac" || circuit.optional_analysis());
@@ -1602,15 +1659,18 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     metadata.imbue(std::locale::classic());
     metadata << std::setprecision(12) << "\"engine\":\"" << options.engine << "\",\"version\":\""
              << stats.version << "\",\"solver\":\"" << stats.solver << "\",\"analysis\":\"" << c.mode
-             << "\",\"options\":{\"reltol\":1e-6,\"abstol\":1e-12,\"vntol\":1e-9,\"temperature_c\":27,"
-             << "\"method\":\"" << (native_engine ? "backward-euler" : "gear-1")
-             << "\"},\"input_sha256\":{\"deck\":\"" << input_sha256(deck) << '"';
+             << "\",\"options\":{\"reltol\":1e-6,\"abstol\":1e-12,";
+    if (options.engine != "xyce") metadata << "\"vntol\":1e-9,";
+    metadata << "\"temperature_c\":27";
+    if (options.engine != "xyce" || c.mode == "tran")
+        metadata << ",\"method\":\"" << (native_engine ? "backward-euler" : "gear-1") << '"';
+    metadata << "},\"input_sha256\":{\"deck\":\"" << input_sha256(deck) << '"';
     if (options.schematic) metadata << ",\"schematic\":\"" << options.schematic->root_sha256 << '"';
     if (!options.pex.empty()) metadata << ",\"pex\":\"" << input_sha256(options.pex) << '"';
     metadata << ",\"sheets\":[";
     for (std::size_t i = 0; i < options.sheet_hashes.size(); ++i)
         metadata << (i ? "," : "") << std::quoted(options.sheet_hashes[i]);
-    metadata << "]}" << stats.tuning;
+    metadata << "]}" << stats.tuning << stats.external;
     if (c.optional_analysis()) {
         metadata << std::setprecision(17) << ",\"frequency_unit\":\"" << (c.mode == "pz" ? "rad/s" : "Hz") << '"';
         if (c.mode == "disto") {
@@ -1635,6 +1695,7 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     metadata << ",\"convergence\":{\"accepted_points\":" << stats.accepted << ",\"reported_points\":"
              << result.axis.size() << ",\"failures\":"
              << (stats.status == "unavailable" ? "null" : stats.status == "failed" ? "1" : "0");
+    metadata << stats.convergence;
     if (native_engine) metadata << ",\"factorizations\":" << stats.factors << ",\"max_scaled_residual\":" << stats.worst;
     if (stats.sparse.analyses)
         metadata << ",\"nonzeros\":" << stats.sparse.nonzeros << ",\"fill\":" << stats.sparse.fill
@@ -1689,9 +1750,6 @@ void reports(const Circuit& c, const SpiceOptions& options, std::string_view dec
     result.json = json.str();
     result.html = html.str() + (result.passed ? "<strong>PASS</strong>\n" : "<strong>FAIL</strong>\n");
 }
-TransientRecord make_record(const Circuit& c, const DeckArena& deck, const SpiceOptions& options,
-                            const Stats& stats, const SpiceResult& raw, const Words& port_header,
-                            const std::map<std::string, std::string>& changes = {});
 }  // namespace
 
 void detail::run_spice_trial(CircuitTrial& trial, std::string_view deck, const SpiceOptions& options,
@@ -1952,7 +2010,9 @@ SpicePulse simulate_spice_pulse(std::string_view deck, double v_min, double v_ma
 
 namespace {
 void check_spice_options(const SpiceOptions& options) {
-    require(options.engine == "native" || options.engine == "ngspice", "Expected native or ngspice");
+    require(options.engine == "native" || options.engine == "ngspice" || options.engine == "xyce",
+            "Expected native, ngspice or xyce");
+    require(options.engine != "xyce" || options.tune.empty(), "xyce does not support tuning");
     const auto hash = [](const std::string& s) {
         require(s.size() == 64 && s.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos,
                 "Invalid schematic SHA-256");
@@ -1965,9 +2025,13 @@ void check_spice_options(const SpiceOptions& options) {
 
 SpiceResult simulate_spice(std::string_view deck, const SpiceOptions& options) {
     check_spice_options(options);
-    auto circuit = compile(spice_arena_loader(deck), options);
+    if (options.engine == "xyce") detail::check_xyce_syntax(deck);
+    const auto arena = spice_arena_loader(deck);
+    Words header;
+    auto circuit = compile(arena, options, &header);
     Stats stats;
-    auto result = options.tune.empty() ? solve_circuit(circuit, options, stats) : tune(circuit, options, stats);
+    auto result = options.tune.empty() ? solve_circuit(circuit, options, stats, nullptr, &arena, &header)
+                                       : tune(circuit, options, stats);
     reports(circuit, options, deck, stats, result);
     return result;
 }
@@ -2043,6 +2107,7 @@ TransientRecord make_record(const Circuit& c, const DeckArena& deck, const Spice
 
 TransientRecord simulate_transient_record(std::string_view deck, const SpiceOptions& options) {
     check_spice_options(options);
+    if (options.engine == "xyce") detail::check_xyce_syntax(deck);
     const auto arena = spice_arena_loader(deck);
     Words header;
     const auto c = compile(arena, options, &header);

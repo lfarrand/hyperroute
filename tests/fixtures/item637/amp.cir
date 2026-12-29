@@ -1,0 +1,8 @@
+Vin in 0 .1 ac 1
+Rin in neg 1k
+Rf out neg 10k
+E1 out 0 0 neg 100k
+.probe out
+.op
+.assert dc_voltage out -1.001 -.999
+.end

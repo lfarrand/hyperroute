@@ -259,6 +259,7 @@ add_library(kr_core STATIC
   src/em3d_macromodel.cpp
   src/switching_stress.cpp
   src/spice_sim.cpp
+  src/external_spice_adapter.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
   src/sparse_sweep_diag.cpp
@@ -439,7 +440,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated

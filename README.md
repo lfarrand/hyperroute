@@ -1158,7 +1158,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--spice-tune SPEC` | off | Search `ref,series,min,max,metric,node,target` with E12, E24 or E96. |
 | `--sim-triage FILE` | off | Select a simulation method and estimate serial sweep costs. With `--pcb-in BOARD`, FILE is the JSON request. Otherwise FILE is the board and standard input supplies the request. Append `text` (default), `json` or `html`. See `--sim-triage --help` for the fields. |
 | `--lint-spice-model FILE` | off | Check a local model alone. Record the source and SHA-256 in `FILE.source.json`. |
-| `--spice-engine NAME` | `native` | Select the native CPU solver or `ngspice` on PATH. |
+| `--spice-engine NAME` | `native` | Select the native CPU solver, `ngspice` or `xyce`. The external solvers use PATH. Install Xyce for `.op`, `.dc`, `.ac` and `.tran` comparisons. |
 | `--spice-schematic FILE` | | Read components and nets from a root KiCad schematic for `--spice`. |
 | `--spice-pex FILE` | | Connect the ports from `--extract-pex` to schematic pins or deck nodes for `--spice`. |
 | `--spice-ibis FILE` | | Use a local IBIS file with `--spice-pex` and native `.tran`. Specify the port, component, pin, model and corner on each `.ibis` card. |

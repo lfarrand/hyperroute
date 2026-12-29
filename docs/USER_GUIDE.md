@@ -7341,6 +7341,31 @@ For noise it uses SPARSE because ngspice 42 rejects KLU for this analysis.
 
 Set `KR_TEST_NGSPICE=1` to include the external comparison in the `[spice_sim]` tests.
 
+### Optional Xyce reference
+
+Install a trusted serial `Xyce` executable on PATH. Use
+`hyperroute --spice filter.cir --spice-engine xyce --report filter.json`.
+This option accepts one `.op`, `.dc`, `.ac` or `.tran` analysis with the linear models,
+schematic and PEX connections, probes and limits above. Use one line for each pulse.
+The adapter rejects WHITE noise, IBIS, tuning, other analyses and user control commands.
+If Xyce is missing or fails, the command returns 4. The default engine remains `native`.
+
+The adapter writes a new deck with numeric identifiers in a private directory.
+It uses the serial CLI only. It needs no external simulator library at build time.
+The child processes run with a Linux system call filter (x86-64 or arm64, Linux 5.9 or later),
+the macOS sandbox or a Windows AppContainer without network capabilities.
+On Windows, install the executable and its dependencies where packaged apps can read them.
+
+The report gives the executable version, arguments, input and generated deck hashes,
+accepted points, rejected steps and convergence failures. Check `comparisons` for
+native and ngspice results. An absent ngspice executable gives `unavailable`.
+A failed reference gives `failed`. For matching static and frequency grids, the
+report gives the RMS and peak voltage differences at each probe. Different grids
+give `different_grid`. Transient comparisons use all accepted samples, with limits
+of 1 mV RMS and 5 mV peak. They require the exact start and stop times.
+The comparison verdicts are separate from the probe assertions.
+Set `KR_TEST_XYCE=1` to run the four reference circuits with the installed solver.
+
 ### Waveform measurements and model checks
 
 Use `--spice-max-points N` to bound the axis in both reports. The default is 200000.

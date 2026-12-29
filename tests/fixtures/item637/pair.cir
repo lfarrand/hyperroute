@@ -1,0 +1,10 @@
+V1 drive 0 pulse(0 1 100p 1n 1n 2n 5n)
+Ra drive a 49.95
+Rb b 0 50
+Rc c 0 49.95
+Rd d 0 50
+.tran .5p 1.5e-9
+.probe b d
+.assert final_voltage b .499 .501
+.assert crosstalk_peak d .001 .05
+.end

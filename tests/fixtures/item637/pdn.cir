@@ -1,0 +1,7 @@
+Vreg src 0 1
+Rpath src rail .05
+Iload rail 0 0
+.dc Iload 2 0 -1
+.probe rail
+.assert dc_voltage rail .999 1.001
+.end

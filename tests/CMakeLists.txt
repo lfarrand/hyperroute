@@ -285,6 +285,7 @@ add_executable(kr_tests
   test_em3d_macromodel.cpp
   test_switching_stress.cpp
   test_spice_sim.cpp
+  test_external_spice_adapter.cpp
   test_transient_equivalence.cpp
   test_spice_gpu.cpp
   test_sparse_lu.cpp
@@ -322,6 +323,17 @@ add_executable(kr_tests
   test_gui_theme_custom.cpp
   test_gui_xray_view.cpp
 )
+add_executable(kr_mock_xyce mock_xyce.cpp)
+set_target_properties(kr_mock_xyce PROPERTIES OUTPUT_NAME Xyce
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mock-xyce")
+set_property(SOURCE test_external_spice_adapter.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_MOCK_XYCE_DIR=\"$<TARGET_FILE_DIR:kr_mock_xyce>\"")
+if(WIN32)
+  # The capability-free AppContainer must be able to read the test binary.
+  add_custom_command(TARGET kr_mock_xyce POST_BUILD
+    COMMAND icacls "$<TARGET_FILE:kr_mock_xyce>" /grant "*S-1-15-2-1:RX" VERBATIM)
+endif()
+add_dependencies(kr_tests kr_mock_xyce)
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
 target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
