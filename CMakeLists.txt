@@ -313,6 +313,7 @@ add_library(kr_core STATIC
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
   src/wire_antenna_mom.cpp
+  src/em3d_radiation.cpp
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp
   src/em3d_verify.cpp
@@ -1197,6 +1198,12 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_component_derating.cpp)
   target_sources(kr_tests PRIVATE tests/test_where_used_eol.cpp)
+  target_sources(kr_tests PRIVATE tests/test_em3d_radiation.cpp)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME python_em3d_radiation COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_em3d_radiation.py")
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
