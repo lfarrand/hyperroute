@@ -4,8 +4,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <locale>
 #include <sstream>
@@ -18,6 +20,7 @@
 #include "kr/estimate.hpp"
 #include "kr/router.hpp"
 #include "route_checks.hpp"
+#include "strict_json.hpp"
 
 namespace {
 
@@ -51,6 +54,9 @@ TEST_CASE("Estimate uses the routing grid and does not change the input", "[esti
         REQUIRE(e.grid_um == route.grid_um);
         REQUIRE(e.layers == 2);
         REQUIRE(e.cells == 2LL * e.cols * e.rows);
+        // No coarse corridor on this grid. The flat context holds one
+        // 16-byte node per layer cell and one 8-byte site per column and row.
+        REQUIRE(e.storage.scratch_bytes == 16ULL * e.cells + 8ULL * e.cols * e.rows);
         REQUIRE(e.seconds.low > 0);
         REQUIRE(e.seconds.low < e.seconds.point);
         REQUIRE(e.seconds.point < e.seconds.high);
@@ -61,7 +67,7 @@ TEST_CASE("Estimate uses the routing grid and does not change the input", "[esti
     }
 }
 
-TEST_CASE("Estimate recognizes the StudyPC defaults and checks both fitted models", "[estimate]") {
+TEST_CASE("Estimate recognizes the StudyPC defaults and checks the time fit", "[estimate]") {
     auto board = sample();
     board.boundaries = {{{0, 0}, {40000, 0}, {40000, 40000}, {0, 40000}}};
     kr::RouterOptions options;
@@ -70,6 +76,9 @@ TEST_CASE("Estimate recognizes the StudyPC defaults and checks both fitted model
     REQUIRE_FALSE(e.low_confidence);
     options.threads = 16;
     REQUIRE(kr::estimate_json(kr::estimate_route_resources(board, options)) == kr::estimate_json(e));
+    options.time_limit_s = 15;
+    REQUIRE(kr::estimate_route_resources(board, options).out_of_domain);
+    options.time_limit_s = 0;
     options.escape_planner = false;
     REQUIRE(kr::estimate_route_resources(board, options).out_of_domain);
     options.escape_planner = true;
@@ -85,8 +94,100 @@ TEST_CASE("Estimate recognizes the StudyPC defaults and checks both fitted model
     REQUIRE(zero.cells == 80802);
     REQUIRE(zero.connections == 0);
     const auto json = kr::estimate_json(zero);
-    REQUIRE(json.find(R"("peak_mib":{"low":18.269967,"point":35.383958,"high":76.192159})") != std::string::npos);
+    REQUIRE(zero.peak_mib.low > 16.0);
+    REQUIRE(zero.peak_mib.point > zero.peak_mib.low);
     REQUIRE(json.find(R"("seconds":{"low":0.006469,"point":0.026791,"high":0.277016})") != std::string::npos);
+}
+
+TEST_CASE("Estimate accounts for idle workers and tiled scratch", "[estimate]") {
+    auto board = sample();
+    board.boundaries = {{{0, 0}, {100000, 0}, {100000, 100000}, {0, 100000}}};
+    kr::RouterOptions options;
+    options.grid_um = 100;
+    options.threads = 16;
+    const auto flat = kr::estimate_route_resources(board, options);
+    REQUIRE(flat.storage.workers == 1);
+    REQUIRE_THROWS_AS(flat.storage.peak_mib(0, 2, 100), std::invalid_argument);
+    REQUIRE_THROWS_AS(flat.storage.peak_mib(flat.cells, 2, 100, -1), std::invalid_argument);
+    REQUIRE(flat.storage.nets == 1);
+    REQUIRE(flat.storage.pads == board.pads.size());
+    REQUIRE_FALSE(flat.storage.paged);
+    REQUIRE(flat.storage.grid_bytes >= 17ULL * flat.cells);
+    REQUIRE(flat.storage.scratch_bytes >= 16ULL * flat.cells + 8ULL * flat.cols * flat.rows);
+    REQUIRE(flat.storage.heuristic_bytes > 0);
+    options.max_scratch_mb = 1;
+    const auto paged = kr::estimate_route_resources(board, options);
+    REQUIRE(paged.storage.paged);
+    REQUIRE(paged.storage.grid_bytes == flat.storage.grid_bytes);
+    REQUIRE(paged.peak_mib.low < paged.peak_mib.point);
+    REQUIRE(paged.peak_mib.point < paged.peak_mib.high);
+    options.time_limit_s = 1;
+    const auto limited = kr::estimate_route_resources(board, options);
+    REQUIRE(limited.peak_mib.point < paged.peak_mib.point);
+    REQUIRE(limited.peak_mib.low == paged.peak_mib.low);
+    REQUIRE(limited.seconds.point == paged.seconds.point);
+    options.max_scratch_mb = std::numeric_limits<double>::infinity();
+    REQUIRE_THROWS_AS(kr::estimate_route_resources(board, options), std::invalid_argument);
+}
+
+TEST_CASE("Estimate follows the routing pool size and structural byte counts", "[estimate]") {
+    krtest::BoardSpec spec;
+    for (int i = 0; i < 6; ++i) {
+        const auto suffix = std::to_string(i);
+        const auto y = 2000.0 + 1000.0 * i;
+        spec.comps.push_back({"TP1", "A" + suffix, 3000, y});
+        spec.comps.push_back({"TP1", "B" + suffix, 15000, y});
+        spec.nets.push_back({"track" + suffix, {"A" + suffix + "-1", "B" + suffix + "-1"}});
+    }
+    const auto board = kr::read_dsn(krtest::make_dsn(spec));
+    kr::RouterOptions options;
+    options.grid_um = 50;
+    options.threads = 1;
+    const auto one = kr::estimate_route_resources(board, options);
+    options.threads = 4;
+    const auto four = kr::estimate_route_resources(board, options);
+    const auto route = kr::route_board(board, options);
+    REQUIRE(four.storage.workers == route.workers);
+    REQUIRE(four.storage.workers == 4);
+    REQUIRE(four.storage.nets == 6);
+    REQUIRE(four.peak_mib.point > one.peak_mib.point);
+    REQUIRE(four.storage.grid_bytes == one.storage.grid_bytes);
+    REQUIRE(four.storage.scratch_bytes == 4 * one.storage.scratch_bytes);
+    REQUIRE(four.storage.paged == (route.scratch_tiles.scratch_mode == "paged"));
+    REQUIRE(kr::verify_routes(board, route, options).empty());
+    for (int i = 0; i < 6; ++i) REQUIRE(krtest::copper_connected(board, route, i));
+}
+
+TEST_CASE("Estimate covers process RSS on both public suites, large boards and tiled video", "[estimate]") {
+    std::ifstream input(KR_SOURCE_DIR "/bench/sweeps/2026-12-28_item292-memory-estimate-check/results.json");
+    REQUIRE(input.good());
+    const std::string text{std::istreambuf_iterator<char>(input), {}};
+    kr::detail::JsonValue data;
+    std::string error;
+    REQUIRE(kr::detail::StrictJsonParser(text).parse(data, error));
+    const auto& boards = data.obj_val.at("boards").arr_val;
+    REQUIRE(boards.size() == 38);
+    for (const auto& board : boards) {
+        const auto& row = board.obj_val;
+        INFO(row.at("board").str_val);
+        const auto& plan = row.at("storage").obj_val;
+        const kr::EstimateStorage storage{
+            static_cast<int>(plan.at("workers").int_val), static_cast<int>(plan.at("nets").int_val),
+            static_cast<std::size_t>(plan.at("pads").int_val), plan.at("paged").bool_val,
+            static_cast<std::uint64_t>(plan.at("grid_bytes").int_val),
+            static_cast<std::uint64_t>(plan.at("scratch_bytes").int_val),
+            static_cast<std::uint64_t>(plan.at("heuristic_bytes").int_val)};
+        const auto layers = static_cast<int>(row.at("layers").int_val);
+        const auto cells = row.at("cols").int_val * row.at("rows").int_val * layers;
+        const auto estimate = storage.peak_mib(cells, layers, row.at("grid_um").num_val,
+                                               row.at("time_limit_s").num_val);
+        const double peak = row.at("peak_bytes").num_val / 1048576.0;
+        REQUIRE(peak > 0);
+        REQUIRE(row.at("page_mode").str_val == "ordinary");
+        REQUIRE(std::abs(estimate.point - row.at("estimate_mib").num_val) < 0.0001);
+        CHECK(estimate.point >= peak);
+        CHECK(estimate.point <= 1.25 * peak);
+    }
 }
 
 TEST_CASE("Estimate stops before large grid allocation", "[estimate]") {

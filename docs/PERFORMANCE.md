@@ -69,24 +69,31 @@ pitch, pad alignment and the cell limit. It stops before the cell arrays, stamps
 The connection count is the router's count of on-board tree edges or fan-outs. KiCad counts
 fewer on five boards. No routing time, expansion count or other result is an input.
 
-[The 29-board calibration](../bench/sweeps/2026-12-28_item123-estimate/README.md) uses
+[The time calibration](../bench/sweeps/2026-12-28_item123-estimate/README.md) uses
 `pc/0038` and `krt-boards/0032` at `7684f17`. Both ran on StudyPC under WSL2 with
-ordinary pages, 16 requested threads and the PC in use. These are sample ranges for planning.
-Their seconds cannot establish a speed change. The targets are process wall seconds and
-the largest recorded phase peak working set in MiB. This second quantity can miss a later
-peak. Item 292 still needs the full process peaks, large boards and scaled video tests.
+ordinary pages, 16 requested threads and the PC in use. The log fit uses a constant,
+log(1 + connections/16) and log(1 + cells/100000). The second lowest and second highest
+log residuals set the limits, rounded outwards to 0.001. The interval includes 27/29
+recorded wall times. The misses are `multichannel_mixer-unrouted` and `fb_t2q_fresh`.
+The original phase memory fit stays in that record for comparison.
 
-Run `python3 tools/fit_estimate.py` to refit both targets. For each, fit log(target) by
-least squares against a constant, log(1 + connections/16) and log(1 + cells/100000).
-Exponentiate the fitted value for the point estimate. Add the second lowest and second
-highest log residuals before exponentiating for the limits, rounding each residual outwards
-to 0.001. The table gives both sets of coefficients. The check is on the fitting sample.
-It includes 27/29 wall times and 27/29 recorded memory peaks. The time misses are
-`multichannel_mixer-unrouted` and `fb_t2q_fresh`. The peak misses are `flat_hierarchy`
-and `haasoscope_pro_max_test`. Do not use the limits to admit or reject a job.
+[The process peak check](../bench/sweeps/2026-12-28_item292-memory-estimate-check/README.md)
+uses 38 ordinary-page runs on StudyPC. The six large boards use the published 15-second
+limit. All three tiled video runs and all 29 public runs have no time limit. The estimates
+span 101.83% to 121.96% of the measured process peaks on this sample. The point
+uses grid, index and worker array sizes, the router's scratch planner and a fit for
+lazy allocation and retained search queues. The lower figure shows the grid, index and
+two search identity tables. The upper figure adds the cost of eight direction values
+per cell and one flood generation array per worker to the point. These are planning
+figures. Do not use them to admit or reject a job. Allocation and worker use can vary.
 
-The observed ranges are 80,802 to 16,274,180 cells, 2 to 10 layers and 0 to 1,458
-connections. A value outside those limits, a fixed pitch, extra replicas, large pages,
+Run `python3 tools/fit_estimate.py` to reproduce the original fit and check the recorded
+points against peak RSS. The `[estimate]` test also evaluates the compiled memory model
+on the stored pre-route inputs. The comparisons use unrounded process bytes. No result
+here measures a change in speed.
+
+The time fit covers 80,802 to 16,274,180 cells, 2 to 10 layers and 0 to 1,458
+connections. A value outside those limits, a fixed pitch, a time limit, extra replicas, large pages,
 disabling escape planning, a changed scratch budget or an explicit thread count other than 16
 sets the out-of-domain flag. The default thread setting uses the StudyPC reference.
 A board without connections also has low confidence.

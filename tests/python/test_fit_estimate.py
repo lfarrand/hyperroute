@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Check the Item 123 fit against the benchmark archive and the compiled constants."""
+"""Check the Item 123 time fit and Item 292 memory model against their records."""
 import json
 from pathlib import Path
 import re
@@ -32,10 +32,34 @@ class EstimateFit(unittest.TestCase):
     def test_cpp_matches_fit(self):
         source = (ROOT / "src/estimate.cpp").read_text(encoding="utf-8")
         rows = fit.observations()
-        for name, key in (("time_fit", "seconds"), ("memory_fit", "peak_mib")):
-            match = re.search(name + r"\{([^}]+)\}", source)
-            self.assertIsNotNone(match)
-            self.assertEqual(list(fit.fit(rows, key).values()), list(map(float, match[1].split(","))))
+        match = re.search(r"time_fit\{([^}]+)\}", source)
+        self.assertIsNotNone(match)
+        self.assertEqual(list(fit.fit(rows, "seconds").values()), list(map(float, match[1].split(","))))
+
+    def test_process_peak_gate(self):
+        rows = json.loads((fit.MEMORY_SWEEP / "results.json").read_text(encoding="utf-8"))["boards"]
+        self.assertEqual(len(fit.check_peaks(rows)), 38)
+        stale = dict(rows[0], storage=dict(rows[0]["storage"], grid_bytes=0))
+        with self.assertRaisesRegex(ValueError, "storage probe"):
+            fit.check_peaks([stale, *rows[1:]])
+        with self.assertRaisesRegex(ValueError, "38 boards"):
+            fit.check_peaks(rows[:-1] + rows[:1])
+        for change in ({"time_limit_s": 15}, {"stopped_early": True}):
+            with self.assertRaisesRegex(ValueError, "time limit"):
+                fit.check_peaks([dict(rows[0], **change), *rows[1:]])
+        peak = rows[0]["peak_bytes"]
+        for ratio in (1, 1.25):
+            self.assertEqual(fit.peak_ratio(dict(rows[0], estimate_mib=peak * ratio / 2**20)), ratio)
+        for field, value, message in (
+            ("estimate_mib", (peak - 1) / 2**20, "below peak"),
+            ("estimate_mib", (peak * 1.25 + 1) / 2**20, "125%"),
+            ("estimate_mib", float("nan"), "invalid"),
+            ("peak_bytes", 0, "invalid"),
+            ("page_mode", "large", "invalid"),
+            ("peak_bytes", rows[0]["capacities"]["peak_working_set_bytes"] - 1, "below phase"),
+        ):
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, message):
+                fit.peak_ratio(dict(rows[0], **{field: value}))
 
     def test_reject_slow_or_missing_probe(self):
         rows = fit.observations()
