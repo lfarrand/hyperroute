@@ -99,6 +99,7 @@ add_library(kr_core STATIC
   src/ai_remediation_loop.cpp
   src/ai_provenance_ledger.cpp
   src/ai_autofix_studio_bridge.cpp
+  src/ai_tool_reasoning_loop.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
   src/idx_exchange.cpp
@@ -1287,6 +1288,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_provenance_ledger.cpp)
   target_sources(kr_tests PRIVATE tests/test_assembly_view_3d.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_autofix_studio_bridge.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_tool_reasoning_loop.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
