@@ -80,8 +80,8 @@ public:
     // ambient. Interface includes any overburden on a buried coin. Zero is
     // allowed for an explicitly ideal junction or interface.
     struct Boundary {
-        double power_w, ambient_c, junction_k_w, interface_k_w, sink_k_w;
-        double source_area_mm2;
+        double power_w = 0, ambient_c = 0, junction_k_w = 0, interface_k_w = 0, sink_k_w = 0;
+        double source_area_mm2 = 0;
     };
     struct ViaArray {
         int count = 0;
@@ -139,6 +139,10 @@ public:
         std::string json() const;
         std::string fabrication_notes() const;
     };
+
+    // Finite two-port EM coupon in the grid frame. The trace spans two
+    // projected pitches with its input at the given phase. Lossless substrate.
+    static std::string hatch_cutout(const ThermalDcStackup& stackup, const Hatch& hatch);
 
     // Throws invalid_argument for malformed dimensions, stack or references.
     // Manufacturability violations and absent boundaries are reported by feature.

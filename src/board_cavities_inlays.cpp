@@ -4,6 +4,7 @@
 
 #include "aperture_check.hpp"
 #include "kr/board_audit.hpp"
+#include "kr/em3d_contract.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -58,8 +59,9 @@ void footprint(Result& r, Box b) {
     r.values.insert({{"x0_um", b.x0}, {"x1_um", b.x1}, {"y0_um", b.y0}, {"y1_um", b.y1}});
 }
 
-void minimum(Result& r, const char* rule, double actual, double limit, int layer = -1) {
-    if (actual < limit) r.violations.push_back({rule, layer, {}, actual, limit});
+void minimum(Result& r, const char* rule, double actual, double limit, int layer = -1,
+             double tolerance = 0) {
+    if (actual + tolerance < limit) r.violations.push_back({rule, layer, {}, actual, limit});
 }
 
 struct Layer {
@@ -117,8 +119,10 @@ Stack build_stack(const ThermalDcBoard& board) {
 // Testing the core plus radius also handles a stadium or circular pocket.
 Shape core(Box b, double radius_um) {
     area(b);
-    const Box c = b.inflated(-radius_um);
-    require(!c.empty(), "radius exceeds footprint");
+    Box c = b.inflated(-radius_um);
+    require(c.x0 <= c.x1 + kZeroGap && c.y0 <= c.y1 + kZeroGap, "radius exceeds footprint");
+    if (std::abs(c.x0 - c.x1) <= kZeroGap) c.x0 = c.x1 = (b.x0 + b.x1) / 2;
+    if (std::abs(c.y0 - c.y1) <= kZeroGap) c.y0 = c.y1 = (b.y0 + b.y1) / 2;
     if (c.x0 == c.x1 || c.y0 == c.y1)
         return Shape::capsule({c.x0, c.y0}, {c.x1, c.y1}, 0);
     return Shape::rect(c.x0, c.y0, c.x1, c.y1);
@@ -173,9 +177,10 @@ void cavity(Engine::Report& report, const Stack& stack, const Engine::Cavity& c)
         if (std::abs(s.depth_mm - depth) > z_eps)
             r.violations.push_back({"floor_depth_mm", s.floor_layer, {}, s.depth_mm, depth});
         minimum(r, "tool_radius_mm", s.corner_radius_mm, c.min_router_bit_radius_mm);
-        minimum(r, "floor_dielectric_mm", remaining + z_eps, c.min_floor_dielectric_mm, s.floor_layer);
+        minimum(r, "floor_dielectric_mm", remaining, c.min_floor_dielectric_mm, s.floor_layer, z_eps);
         const double headroom = s.depth_mm - s.body_height_mm;
-        if (s.body_height_mm > 0) minimum(r, "body_clearance_mm", headroom, c.min_z_clearance_mm);
+        if (s.body_height_mm > 0)
+            minimum(r, "body_clearance_mm", headroom, c.min_z_clearance_mm, s.floor_layer, z_eps);
         clearance(r, stack, top ? previous : thickness - s.depth_mm, top ? s.depth_mm : thickness - previous,
                   s.opening_um, s.corner_radius_mm, c.pullback_mm, false);
         r.values = {{"floor_layer", s.floor_layer}, {"depth_mm", s.depth_mm}, {"floor_dielectric_mm", remaining},
@@ -255,11 +260,26 @@ Result component(const Stack& stack, const Engine::Component& c) {
     minimum(r, "pocket_area_mm2", c.pocket_area_mm2, c.body_area_mm2);
     minimum(r, "pocket_height_mm", c.pocket_height_mm, c.body_height_mm);
     minimum(r, "resin_mm3", c.available_resin_mm3, resin);
-    minimum(r, "landing_margin_mm", landing, 0);
+    minimum(r, "landing_margin_mm", landing, 0, c.site.layer, z_eps);
     minimum(r, "top_cover_mm", c.top_cover_mm, c.min_cover_mm);
     minimum(r, "bottom_cover_mm", c.bottom_cover_mm, c.min_cover_mm);
     r.callout += ", pocket " + number(c.pocket_height_mm) + " mm, fill " + number(resin) + " mm^3 resin";
     return r;
+}
+
+struct Cell {
+    double c, s, length, u, v;
+};
+
+Cell grid_geometry(const Engine::Hatch& h) {
+    const double p = h.pitch_mm, w = h.line_width_mm;
+    require(positive(p) && positive(w) && w <= p && positive(h.height_mm) &&
+            positive(h.trace_width_mm) && positive(h.trace_thickness_mm) && positive(h.er) &&
+            std::isfinite(h.angle_deg) && std::isfinite(h.phase_u_mm) && std::isfinite(h.phase_v_mm), h.id);
+    const double theta = std::remainder(h.angle_deg, 360.0) * pi / 180;
+    const double c = std::cos(theta), s = std::sin(theta);
+    const double length = p / std::max(std::abs(c), std::abs(s));
+    return {c, s, length, std::remainder(h.phase_u_mm, p), std::remainder(h.phase_v_mm, p)};
 }
 
 // RMS geometric return length. Sample the periodic distance to the nearest
@@ -269,17 +289,11 @@ Result component(const Stack& stack, const Engine::Component& c) {
 // opening of side a gives a^4/24. This is a quasi-static screening model.
 Result hatch(const Stack& stack, const Engine::Hatch& h) {
     const auto& layer = layer_at(stack, h.reference_layer);
+    const auto [c, s, length, u, v] = grid_geometry(h);
     const double p = h.pitch_mm, w = h.line_width_mm;
-    require(positive(p) && positive(w) && w <= p && positive(h.height_mm) &&
-            positive(h.trace_width_mm) && positive(h.trace_thickness_mm) && positive(h.er) &&
-            std::isfinite(h.angle_deg) && std::isfinite(h.phase_u_mm) && std::isfinite(h.phase_v_mm), h.id);
-    const double theta = std::remainder(h.angle_deg, 360.0) * pi / 180;
-    const double c = std::cos(theta), s = std::sin(theta);
-    const double length = p / std::max(std::abs(c), std::abs(s));
     const double aperture = p - w;
     const double phase_weight = std::exp(-2 * pi * h.height_mm / p);
     const double mean_square = aperture * aperture / 24 * (aperture / p) * (aperture / p);
-    const double u = std::remainder(h.phase_u_mm, p), v = std::remainder(h.phase_v_mm, p);
     constexpr int along = 128, across = 32;
     double sum = 0, peak = 0, low = p;
     for (int i = 0; i < along; ++i) {
@@ -298,7 +312,7 @@ Result hatch(const Stack& stack, const Engine::Hatch& h) {
         low = std::min(low, std::sqrt(local));
     }
     const double d2 = phase_weight * sum / along + (1 - phase_weight) * mean_square;
-    const double effective = std::sqrt(h.height_mm * h.height_mm + d2);
+    const double effective = d2 == 0 ? h.height_mm : std::sqrt(h.height_mm * h.height_mm + d2);
     auto solve = [&](double height) {
         ImpedanceLayerGeometry g;
         g.topology = ImpedanceTopology::Microstrip;
@@ -334,8 +348,8 @@ Result hatch(const Stack& stack, const Engine::Hatch& h) {
 double spread(double& radius, double section_area, double depth, double k) {
     const double cap = std::sqrt(section_area / pi);
     radius = std::min(radius, cap);
-    const double end = std::min(cap, radius + depth);
-    const double length = end - radius;
+    const double length = std::min(cap - radius, depth);
+    const double end = radius + length;
     const double resistance = 1000 / k * (length / (pi * radius * end) + (depth - length) / section_area);
     radius = end;
     return resistance;
@@ -346,7 +360,7 @@ bool boundary(Result& r, const std::optional<Engine::Boundary>& b, double area_m
         r.violations.push_back({"missing_boundary", -1, {}, 0, 1});
         return false;
     }
-    require(positive(b->power_w) && std::isfinite(b->ambient_c) && b->ambient_c >= -273.15 &&
+    require(positive(b->power_w) && std::isfinite(b->ambient_c) && b->ambient_c > -273.15 &&
             nonnegative(b->junction_k_w) && nonnegative(b->interface_k_w) && positive(b->sink_k_w) &&
             positive(b->source_area_mm2) && b->source_area_mm2 <= area_mm2, r.id);
     r.values.insert({{"power_w", b->power_w}, {"ambient_c", b->ambient_c}, {"junction_k_w", b->junction_k_w},
@@ -385,7 +399,7 @@ Result coin(Engine::Report& report, const Stack& stack, const Engine::Coin& c) {
     require(nonnegative(c.top_mm) && positive(depth) && c.bottom_mm <= thickness + z_eps &&
             nonnegative(c.clearance_mm) && (!buried || (c.top_mm > 0 && c.bottom_mm < thickness - z_eps)), c.id);
     const double diameter = (c.stem_um.x1 - c.stem_um.x0) / 1000;
-    require(!c.round || diameter == (c.stem_um.y1 - c.stem_um.y0) / 1000, c.id);
+    require(!c.round || std::abs(diameter - (c.stem_um.y1 - c.stem_um.y0) / 1000) <= z_eps, c.id);
     const double stem = area(c.stem_um) * (c.round ? pi / 4 : 1);
     const double head = flanged ? area(c.flange_um) : stem;
     const double t = c.flange_thickness_mm;
@@ -411,6 +425,9 @@ Result coin(Engine::Report& report, const Stack& stack, const Engine::Coin& c) {
                 (c.round ? " diameter " + number(diameter) : " rectangular " + number(diameter) + " x " +
                  number((c.stem_um.y1 - c.stem_um.y0) / 1000)) + " mm, Z " + number(c.top_mm) + " to " +
                 number(c.bottom_mm) + " mm, inner pullback " + number(c.clearance_mm) + " mm";
+    if (flanged)
+        r.callout += ", flange " + number((c.flange_um.x1 - c.flange_um.x0) / 1000) + " x " +
+                     number((c.flange_um.y1 - c.flange_um.y0) / 1000) + " x " + number(t) + " mm";
     if (boundary(r, c.boundary, head)) {
         const auto& b = *c.boundary;
         double radius = std::sqrt(b.source_area_mm2 / pi);
@@ -443,6 +460,55 @@ Result ims(Engine::Report& report, const Engine::Ims& m) {
 }
 
 }  // namespace
+
+std::string BoardCavityInlayEngine::hatch_cutout(const ThermalDcStackup& stackup, const Hatch& h) {
+    const auto [c, s, length, u, v] = grid_geometry(h);
+    const double p = h.pitch_mm, w = h.line_width_mm;
+    require(h.reference_layer >= 0 && h.reference_layer < stackup.num_layers() &&
+            h.trace_width_mm <= 2 * p && w >= 1e-6 && h.trace_width_mm >= 1e-6, "coupon dimensions");
+    const double foil = stackup.layer_thickness_um[h.reference_layer] / 1000;
+    require(positive(foil) && foil >= 1e-6 && h.er >= 1, "coupon stackup");
+    auto pcb = stream();
+    pcb << std::fixed << std::setprecision(6)
+        << R"((kicad_pcb (version 20260206) (layers (0 "F.Cu" signal) (2 "B.Cu" power))
+        (setup (stackup (layer "F.Cu" (type "copper") (thickness )" << h.trace_thickness_mm
+        << R"()) (layer "dielectric 1" (type "core") (material "coupon") (thickness )" << h.height_mm
+        << ") (epsilon_r " << h.er << R"() (loss_tangent 0))
+        (layer "B.Cu" (type "copper") (thickness )" << foil << "))))";
+    // Rotate the trace instead of the lattice. Convert +v up to file Y down.
+    const Vec2 a{u, -v}, b{u + 2 * length * c, -v + 2 * length * s};
+    pcb << "(segment (start " << a.x << ' ' << a.y << ") (end " << b.x << ' ' << b.y
+        << ") (width " << h.trace_width_mm << R"() (layer "F.Cu") (net "SIG")))";
+    const double edge = 4 * p;
+    for (int i = -4; i <= 4; ++i) {
+        const double x = i * p;
+        pcb << "(segment (start " << x << ' ' << -edge << ") (end " << x << ' ' << edge
+            << ") (width " << w << R"() (layer "B.Cu") (net "REF")))"
+            << "(segment (start " << -edge << ' ' << x << ") (end " << edge << ' ' << x
+            << ") (width " << w << R"() (layer "B.Cu") (net "REF")))";
+    }
+    Em3dCutout request;
+    const double extent = (edge + w) * 1000;
+    request.box_um = Box{-extent, -extent, extent, extent};
+    request.boundary_padding_um = 3000 * h.height_mm;
+    auto port = [&](const std::string& ref, Vec2 signal) {
+        // Land the return terminal on the nearest grid line. Each circular
+        // port pad lies entirely in its conductor and adds no new copper.
+        const double dx = std::remainder(signal.x, p), dy = std::remainder(signal.y, p);
+        const Vec2 ret = std::abs(dx) <= std::abs(dy) + z_eps ? Vec2{signal.x - dx, signal.y}
+                                                             : Vec2{signal.x, signal.y - dy};
+        pcb << R"((footprint "terminal" (layer "F.Cu") (at 0 0) (property "Reference" ")" << ref
+            << R"(") (pad "1" smd circle (at )" << signal.x << ' ' << signal.y << ") (size "
+            << h.trace_width_mm << ' ' << h.trace_width_mm << R"() (layers "F.Cu") (net "SIG"))
+            (pad "2" smd circle (at )" << ret.x << ' ' << ret.y << ") (size " << w << ' ' << w
+            << R"() (layers "B.Cu") (net "REF"))))";
+        request.ports.push_back({ref, {{ref, "1"}, "F.Cu", "SIG"}, {{ref, "2"}, "B.Cu", "REF"}});
+    };
+    port("J1", a);
+    port("J2", b);
+    pcb << ')';
+    return export_em3d_cutout(pcb.str(), request);
+}
 
 BoardCavityInlayEngine::Report BoardCavityInlayEngine::audit(const ThermalDcBoard& board, const Design& design) {
     const Stack stack = build_stack(board);
@@ -480,6 +546,8 @@ BoardCavityInlayEngine::Report BoardCavityInlayEngine::audit(const ThermalDcBoar
         identify(m.id);
         report.results.push_back(ims(report, m));
     }
+    for (const auto& r : report.results)
+        for (const auto& value : r.values) require(std::isfinite(value.second), r.id + " result out of range");
     return report;
 }
 

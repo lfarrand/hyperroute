@@ -75,6 +75,9 @@ TEST_CASE("Bottom-entry pocket checks round corners, Z fit and tooling", "[item6
     step.corner_radius_mm = 3.5;
     b.tracks.push_back({"GND", 3, {1050, 1050}, {1400, 1400}, 150, "corner"});
     CHECK(Engine::audit(b, d).ok());
+    c.min_z_clearance_mm = 0.2;
+    step.body_height_mm = 0.335;
+    CHECK(Engine::audit(b, d).ok());
     c.min_router_bit_radius_mm = 4;
     step.body_height_mm = 0.6;
     b.tracks.push_back({"GND", 3, {4500, 4500}, {4600, 4500}, 10, "base"});
@@ -122,6 +125,8 @@ TEST_CASE("Embedded die requires pocket, resin, both covers and registered micro
     REQUIRE(good.ok());
     CHECK(good.results[0].values.at("resin_required_mm3") == Approx(2));
     auto& part = d.components[0];
+    part.registration_mm = 0.1;  // Exactly tangent after registration.
+    CHECK(Engine::audit(board(), d).ok());
     part.registration_mm = 0.11;
     part.available_resin_mm3 = 1.99;
     part.top_cover_mm = part.bottom_cover_mm = 0.09;
@@ -227,6 +232,7 @@ TEST_CASE("A 12 W device has an explicit coin and via-array heat balance", "[ite
     CHECK(solved.contacts_report->contacts.at(0).interface_r_k_per_w == Approx(spreading + 0.1));
 
     c.round = true;
+    c.stem_um = {10.1, 10.2, 4010.1, 4010.2};
     c.boundary->source_area_mm2 = 4 * std::numbers::pi;
     const auto disk = Engine::audit(b, d).results.front();
     CHECK(disk.values.at("spreading_k_w") == Approx(1640 / (398 * 4 * std::numbers::pi)));
@@ -329,8 +335,40 @@ TEST_CASE("Construction report is strict deterministic JSON with layer callouts"
     d.coins.front().id = "Q1";
     d.coins.front().boundary->power_w = std::numeric_limits<double>::quiet_NaN();
     CHECK_THROWS_AS(Engine::audit(b, d), std::invalid_argument);
+    d.coins.front().boundary->power_w = std::numeric_limits<double>::max();
+    CHECK_THROWS_AS(Engine::audit(b, d), std::invalid_argument);
     b.stackup.dielectric_um.clear();
     CHECK_THROWS_AS(Engine::audit(b, d), std::invalid_argument);
+}
+
+TEST_CASE("Two-port EM coupon preserves the stack, phase and repeated reference", "[item668]") {
+    auto h = grid();
+    h.phase_u_mm = 0.1;
+    h.phase_v_mm = 0.05;
+    const auto stack = board().stackup;
+    const auto json = Engine::hatch_cutout(stack, h);
+    CHECK(json == Engine::hatch_cutout(stack, h));
+    detail::JsonValue root;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(json).parse(root, error));
+    const auto& fields = root.obj_val;
+    CHECK(fields.at("schema").str_val == "kr.em3d.cutout");
+    CHECK(fields.at("stackup").arr_val.at(1).obj_val.at("height_nm").int_val == 100000);
+    CHECK(fields.at("stackup").arr_val.at(2).obj_val.at("thickness_nm").int_val == 35000);
+    CHECK(fields.at("request").obj_val.at("ports").arr_val.size() == 2);
+    CHECK(fields.at("excluded").arr_val.empty());
+    const auto& shapes = fields.at("geometry").arr_val;
+    REQUIRE(shapes.size() == 23);
+    const auto& sig = shapes.front().obj_val;
+    CHECK(sig.at("start").arr_val.at(0).int_val == 100000);
+    CHECK(sig.at("start").arr_val.at(1).int_val == -50000);
+    CHECK(sig.at("end").arr_val.at(0).int_val == 1100000);
+    CHECK(sig.at("end").arr_val.at(1).int_val == 950000);
+    CHECK(shapes[1].obj_val.at("width_nm").int_val == 100000);
+    h.line_width_mm = h.pitch_mm;
+    CHECK(json != Engine::hatch_cutout(stack, h));
+    h.reference_layer = -1;
+    CHECK_THROWS_AS(Engine::hatch_cutout(stack, h), std::invalid_argument);
 }
 
 }  // namespace
