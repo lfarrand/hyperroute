@@ -44,7 +44,7 @@ void compare_mask(Audit& live, Grid g, const Shape& s, Test test, double margin)
                 const double d = dist_point_shape(q, s);
                 inside = test == Test::Closed ? d <= margin : d < margin;
             }
-            if (reference[static_cast<std::size_t>(y)*g.nx + x] != inside) {
+            if ((reference[static_cast<std::size_t>(y)*g.nx + x] != 0) != inside) {
                 CAPTURE(x, y, margin);
                 FAIL("exact CPU predicate differs from router");
             }

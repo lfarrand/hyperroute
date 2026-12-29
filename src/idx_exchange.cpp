@@ -193,7 +193,8 @@ std::string idx_xml(const IdxMessage& m) {
     validate(m);
     const bool baseline = m.type == IdxType::Baseline;
     const auto ns = "http://www.prostep.org/ecad-mcad/edmd/" + m.version + "/";
-    std::string out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    std::string out = "<?xml version=\""
+        "1.0\" encoding=\"UTF-8\"?>\n"
         "<f:EDMDDataSet xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:f=\"" + ns +
         "foundation\" xmlns:p=\"" + ns + "pdm\" xmlns:v=\"" + ns + "property\" xmlns:a=\"" + ns +
         "administration\" xmlns:c=\"" + ns + "computational\">\n"

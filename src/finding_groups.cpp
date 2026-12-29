@@ -301,6 +301,8 @@ constexpr FindingGroupRow kGroups[] = {
     {"input.fills", G::Unreliable, "zone-conflict"},
     {"input.geometry", G::Unreliable, "no-route"},
     {"input.invalid", G::Unreliable, "no-route"},
+    {"invalid_manifest", G::Unreliable, "rule-not-supported"},
+    {"missing_data", G::Unreliable, "rule-not-supported"},
     {"input.locks", G::Unreliable, "rule-not-supported"},
     {"input.materials", G::Unreliable, "rule-not-supported"},
     {"input.nets", G::Unreliable, "changed-nets-after-import"},
