@@ -226,6 +226,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130) and bare-board obstacle attributions (plan item 229). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. For each bare-board proof, `explain_bare_board_obstacles()` in `src/router_repair.cpp` finds an inclusion-minimal set of static objects or rules whose removal opens a bare-board path and classifies each object as `same_part_pad`, `other_part_pad`, `keepout`, `hole`, `board_edge`, `via_rule` or `layer_limit`. |
 | `unrouted_explain_pool` | `src/unrouted_explain_pool.cpp` runs pad searches with private worker marks and merges the results in net order. `include/kr/unrouted_explain_pool.hpp` describes batches of equal search windows. |
 | `region_infer` | Deterministic functional-region & net classification, hierarchical/hypergraph clustering, and placement weight/constraint synthesis (`include/kr/region_infer.hpp`, `src/region_infer.cpp`; plan item 47, PR 1 of 2): self-contained netlist/hierarchy model plus read-only `KiCadPcb` adapter, rail-aligned net-role classification (`power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable`, `digital_signal`), 4-tier cascade (floorplan hints → KiCad `(group ...)` → multi-sheet hierarchy → deterministic Louvain modularity clustering with decoupling-cap and pull-resistor attachment), smooth evidence-based `RegionKind` inference (`power`, `digital`, `analog_rf`, `mixed`, `other` with Decision 36 `other_parts` accounting), `PlacementRuleSet` synthesis (`keep_away`, signal-flow `adjacency`, cohesion/thermal/escape/switching-loop weights), and locale-independent JSON reporting. Item 335 keeps the type of each pair when a floorplan distance takes priority. After placement, `place_route_loop` records the four settings and the minimum gap between courtyard boxes in `PlacerSpacingReport`. |
+| `ai_device_select` | Item 622. `include/kr/ai_device_select.hpp` and `src/ai_device_select.cpp` check local AI devices against the CPU before use. See the startup procedure below. |
 | `gpu_capability` | The workloads that a GPU can do, the result class of each (A to D), the variants, and the rule that selects one (`include/kr/gpu_capability.hpp`, `src/gpu_capability.cpp`; plan item 210). `include/kr/gpu_device.hpp` has the capability flags that cross the module boundary. This code needs no GPU SDK. The route report writes its `gpu` object in each build. |
 | `gpu_mis` | Item 83. `include/kr/gpu_mis.hpp` and `src/gpu_mis.cpp` define the conflict graph, fixed-point scores, and maximal independent set (MIS). With `--gpu-mis`, `src/router_negotiate.cpp` compares new and previous routes in wide batches. The optional HIP backend (`src/gpu_mis_hip.hpp`, `src/gpu_mis_hip.hip`) selects a discrete `gfx1201` adapter by capability. It checks the time after each dispatch. The CPU rejects incorrect scores and proposals that change its priority order. The exact clearance check still applies to the final routes. |
 | `gpu_bga_escape` | The CPU generates synthetic carriers, escape candidates (`CERT`) and layer assignments (`GAP-LA`) in `include/kr/gpu_bga_escape.hpp` and `src/gpu_bga_escape.cpp` (item 84). The optional `KR_GPU2_SCREEN` target uses `experiments/gpu_bga/screen.cpp`, `scores.hpp` and `scores.hip` on the RX 9070 XT. The CPU checks each fixed-point score before it applies live costs, resolves ties and checks copper. `connections.hpp` groups the balls by exit side and signal layer on the large synthetic carrier. It connects adjacent arrays and routes the outside tracks. `check.py` checks the paired boards and the connected carrier with KiCad 10.0.9. With `--gpu-escape-macros`, `src/router_escape.cpp` uses the certified exits and assigned layers as preferences for the first search pass. The macros cannot add copper. `include/kr/bga_cost.hpp` supplies saturated integer arithmetic for both processors. `KR_GPU_ESCAPE_MACROS` enables HIP. The router selects a discrete `gfx1201` device by compute units, memory and PCI address. It uses CPU scores if the device or a dispatch fails. Each dispatch has at most 65,536 rows. The host checks the two-second limit after synchronization. |
@@ -4165,6 +4166,32 @@ It selects the fastest variant that passed. An unknown flag does not satisfy a n
 The time measurement can select a different variant in a different run. The result stays the same,
 because each permitted variant first gave the same bits as the CPU in the class test.
 The class test uses samples, so it cannot prove each input. `HR_GPU_VERIFY=1` compares each price that the router uses.
+
+### Local AI device selection (item 622)
+
+Use one `kr::ai::DeviceSelector` per project and workload. Call `ai_device_select()` at startup,
+before the router starts its budgets. Supply the approved CPU and the local runtime callbacks.
+The host must check the project grant, the manifest and the public calibration input first.
+Give each device and provider pair a stable ID. Use separate IDs for Metal and Core ML.
+A GPU capability flag alone gives no permission to run a model.
+
+The selector reads each approved profile. It checks the CPU output first. Each runtime must
+complete all operations before it returns and identify the device for each operation.
+The selector checks the shapes, finite values, score limits and named tensor limits on every call.
+IDs, masks, verified claims, refusals and the order of actions must match the CPU exactly.
+The CPU ranks the IDs by score. It uses the stable ID to break ties. This keeps the CPU order
+when score intervals overlap. Use `Reply::ranked_ids` for the final order.
+
+The first call loads the model and warms each device. The selector excludes that call from
+the latency samples. It reverses the order on alternate rounds and runs at least three rounds.
+The report gives the cold load, latency range and median, input units per second at the median,
+median transfer time and peak memory. The fastest median within the memory limit wins.
+If the CPU range overlaps that range, use the CPU. Break other ties by stable ID.
+
+The in-memory cache holds one choice. A change to the workload, artifacts, device list,
+driver, runtime or available memory starts a new comparison. A live reply still needs a CPU
+check. Discard a failed reply and use the verified CPU result. If the CPU fails, show evidence
+only. No calibration step calls the router or consumes an expansion.
 
 ## Small cases for defect reports (item 281)
 

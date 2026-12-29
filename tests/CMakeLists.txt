@@ -255,6 +255,7 @@ add_executable(kr_tests
   test_escape_lanes.cpp
   test_escape_site_density.cpp
   test_gpu_mis.cpp
+  test_ai_device_select.cpp
   test_gpu_capability.cpp
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp
@@ -359,6 +360,8 @@ if(KR_BUILD_GUI)
   endif()
 endif()
 if(MSVC)
+  set_source_files_properties(test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
+  target_link_libraries(kr_tests PRIVATE dxgi)
   target_compile_options(kr_tests PRIVATE /bigobj)
   set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
   if(KR_WERROR)

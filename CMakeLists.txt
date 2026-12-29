@@ -235,6 +235,7 @@ add_library(kr_core STATIC
   src/via_price_hull.cpp
   src/variant_portfolio.cpp
   src/gpu_mis.cpp
+  src/ai_device_select.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
   src/rf_copper.cpp
