@@ -1152,6 +1152,16 @@ TEST_CASE("A balanced pair on an island does not share the DC reference", "[dc-c
                       ContainsSubstring("J2-1 has no copper path to reference J1-1"));
 }
 
+// Hash the IEEE 754 bits in grid order. Byte order does not affect the result.
+static std::uint64_t field_hash(const std::vector<double>& field) {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const double value : field) {
+        hash ^= std::bit_cast<std::uint64_t>(value);
+        hash *= 0x100000001b3ULL;
+    }
+    return hash;
+}
+
 TEST_CASE("A 45-degree track has the correct normal section and resistance", "[thermal_dc][item96]") {
     for (const int sign : {-1, 1}) {
         auto b = make_uniform_strip_board(14000, 14000, 35, 100, 1, 10, 20);
@@ -1186,6 +1196,8 @@ TEST_CASE("A 45-degree track has the correct normal section and resistance", "[t
         const double r_per_m = 1.0 / (b.materials.copper_sigma_20c_s_m * 35e-6 * 1e-3);
         CAPTURE(sign, raw.equivalent_width_um, normal.equivalent_width_um, mg.effective_resistance_ohm,
                 dc.pcg_iters, mg.pcg_iters, mg.pcg_rel_residual);
+        CHECK(mg.delta_v_v == Approx(mg.effective_resistance_ohm).epsilon(1e-8));
+        CHECK(field_hash(mg.cell_voltage_v) == (sign < 0 ? 0x7f6247376d0e961bULL : 0xf93af2c2265a6e1bULL));
         CHECK(mg.effective_resistance_ohm > r_per_m * 0.0092 * std::sqrt(2.0));
         CHECK(mg.effective_resistance_ohm < r_per_m * 0.011 * std::sqrt(2.0));
         CHECK(mg.effective_resistance_ohm == Approx(dc.effective_resistance_ohm).epsilon(1e-8));
@@ -1214,7 +1226,9 @@ TEST_CASE("Multigrid retains a 501 by 503 thermal grid and conserves heat", "[th
             t.max_temp_c, t.q_out_w);
     REQUIRE(t.ok);
     REQUIRE(t.cell_temp_c.size() == nx * ny);
-    CHECK(t.multigrid_levels > 1);
+    CHECK(t.pcg_iters == 40);
+    CHECK(t.multigrid_levels == 8);
+    CHECK(field_hash(t.cell_temp_c) == 0xe6eba752cd80944fULL);
     CHECK(t.q_in_w == watts);
     CHECK(t.energy_balance_rel_err < 1e-8);
     CHECK(t.max_temp_c == t.temp_at(0, nx / 2, ny / 2));
@@ -1302,7 +1316,12 @@ TEST_CASE("Multigrid conserves current on a large copper sheet", "[thermal_dc][i
     CAPTURE(dc.error, dc.pcg_iters, dc.pcg_rel_residual, dc.multigrid_levels, dc.total_joule_w,
             dc.effective_resistance_ohm, exact);
     REQUIRE(dc.ok);
+    REQUIRE(dc.cell_voltage_v.size() == nx * ny);
     CHECK(dc.active_cells == nx * ny);
+    CHECK(dc.pcg_iters == 125);
+    CHECK(dc.multigrid_levels == 8);
+    CHECK(field_hash(dc.cell_voltage_v) == 0xe9b8909181ca2035ULL);
+    CHECK(dc.delta_v_v == Approx(exact).epsilon(1e-8));
     CHECK(dc.pcg_rel_residual < 1.01e-10);
     CHECK(dc.effective_resistance_ohm == Approx(exact).epsilon(1e-8));
     CHECK(dc.total_joule_w == Approx(exact).epsilon(1e-8));
@@ -2610,6 +2629,9 @@ TEST_CASE("A fine grid near a heater resolves the peak and the local probe", "[t
     const auto local = solve_thermal_steady(b, opt);
     REQUIRE(local.ok);
     CHECK(local.cell_temp_c.size() + coarse.cell_temp_c.size() < fine.cell_temp_c.size());
+    CHECK(field_hash(coarse.cell_temp_c) == 0xf071bfc69a9895adULL);
+    CHECK(field_hash(fine.cell_temp_c) == 0x07b71a037795f197ULL);
+    CHECK(field_hash(local.cell_temp_c) == 0x05a95f278fd342b1ULL);
     for (const auto* t : {&coarse, &fine, &local}) {
         const double peak = t->max_rise_c;
         const double probe = t->sample_temp_c(0, {1500, 1000});
@@ -2619,8 +2641,8 @@ TEST_CASE("A fine grid near a heater resolves the peak and the local probe", "[t
         CHECK(t->q_in_w == Approx(0.02));
         CHECK(t->energy_balance_rel_err < 1e-6);
         if (t == &coarse) continue;
-        CHECK(peak == Approx(exact(0)).margin(0.002));
-        CHECK(probe == Approx(exact(0.0015)).margin(0.002));
+        CHECK(std::abs(peak - exact(0)) < 0.002);
+        CHECK(std::abs(probe - exact(0.0015)) < 0.002);
         CHECK(std::abs(peak - exact(0)) < std::abs(coarse.max_rise_c - exact(0)));
         CHECK(std::abs(probe - exact(0.0015)) <
               std::abs(coarse.sample_temp_c(0, {1500, 1000}) - exact(0.0015)));
@@ -2717,16 +2739,6 @@ TEST_CASE("A heat source that only touches the board edge has no overlap", "[the
     CHECK(r.q_out_w == Approx(0.001));
     REQUIRE(r.parts.size() == 1);
     CHECK(r.parts.front().max_temp_c == r.thermal_result.temp_at(0, 5, 5));
-}
-
-// Hash the IEEE 754 bits in grid order. Byte order does not affect the result.
-static std::uint64_t field_hash(const std::vector<double>& field) {
-    std::uint64_t hash = 0xcbf29ce484222325ULL;
-    for (const double value : field) {
-        hash ^= std::bit_cast<std::uint64_t>(value);
-        hash *= 0x100000001b3ULL;
-    }
-    return hash;
 }
 
 TEST_CASE("Both multigrid methods resolve a copper to laminate transition", "[thermal_dc][item96][accuracy]") {
