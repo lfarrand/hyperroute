@@ -629,6 +629,7 @@ jobs:
           run_bg test_ai_dpo_synthetic 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_dpo_synthetic.py || rc=1'
           run_bg test_ai_model_pack 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_pack.py || rc=1'
           run_bg test_local_circuit_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_llm.py || rc=1'
+          run_bg test_prompt_spec 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_spec.py || rc=1'
           run_bg test_local_certification 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_certification.py || rc=1'
           run_bg test_local_circuit_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_eval.py || rc=1'
           run_bg test_ai_model_qualify 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_qualify.py || rc=1'

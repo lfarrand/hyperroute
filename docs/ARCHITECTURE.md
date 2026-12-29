@@ -4827,6 +4827,45 @@ retains all approval controls. No router or service calls this interface by
 default. See `tests/test_ai_answer_verifier.cpp` and
 `tests/python/test_ai_answer_evidence.py`.
 
+## Compile a board brief (item 642)
+
+`tools/prompt_spec.py` turns a short brief into a `kr_board_spec_v1` JSON document.
+It uses the Python standard library offline. It creates no layout, starts no model and
+makes no certification claim.
+
+```sh
+python3 tools/prompt_spec.py --list-templates
+python3 tools/prompt_spec.py --prompt "40x30 mm USB-C on left, 5V to 3.3V 500mA LDO" --edit "add status LED" --edit "change to 4 layers" --out spec.json
+```
+
+Without `--out`, the CLI prints sorted JSON to standard output. Studio can read
+`STARTER_TEMPLATES`, call `compile_prompt_to_spec(prompt)`, then pass the result and
+one instruction at a time to `apply_prompt_edit(spec, edit_prompt)`. Each edit returns a
+new document with the original prompt and ordered `edits_applied`. Invalid dimensions
+or impossible mounting pads raise `ValueError` and leave the input intact.
+
+`BOARD_SPEC_SCHEMA` describes the required fields and the parameters for each block kind.
+`validate_board_spec(spec)` also checks the rounded outline, pad overlap, unique block
+IDs and rail names, the ground reference and the safety assessment. It returns the
+input or raises `ValueError`. The parser recognises one block per kind. It takes the first
+voltage as VIN and subsequent voltages as outputs. A single current applies to the last
+rail. Zero current means the rating is unknown. The `assumptions` list records provisional
+choices, including the full pattern for inferred corner holes. Review these values and
+`clarifying_questions` before using a spec.
+
+The safety check reads the original prompt, all edits and the rail values. A refusal
+keeps only GND and clears all blocks. A review flag requires engineering review.
+The check recognises a bounded vocabulary and cannot establish that a circuit is safe.
+
+An optional host-supplied offline `llm_adapter` can be a callable taking the prompt or an
+object whose `predict` method takes a private copy of the spec. Return a JSON object or
+its JSON text. A proposal can set `project_name`, supply provisional scalar `board`
+fields, or give complete `blocks` entries for existing IDs to suggest missing parameters
+and provisional placements. Explicit choices, rails, hole patterns and safety are
+protected. The compiler validates the entire change before accepting it. A failed or
+invalid reply leaves the deterministic result in place with a warning. A refusal skips
+the adapter. See `tests/python/test_prompt_spec.py`.
+
 ## Offline advice for a circuit selection (item 587)
 
 The optional item 441 adapter (`include/kr/circuit_advisor_bridge.hpp`,
