@@ -360,6 +360,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `gui_hud_presets` | Item 723. `include/kr/gui_hud_presets.hpp` and `src/gui_hud_presets.cpp` share the inspector state, pixel bounds, accessible chrome and offline HTML snapshot. Bind the board pill and View menu to the same toggle. Forward unmodified canvas keys with the current input focus. One overlay at a time owns the fixed parameter slot. Choosing a preset clears the overlay and retains parameter values. Only the view state goes into JSON. The host supplies current OS preferences and requests opaque chrome over circuit geometry. See `tests/test_gui_hud_presets.cpp`. |
 | `gui_theme` | Headless desktop GUI theme token system, UI zoom helpers (`gui_clamp_zoom`, `gui_step_zoom`, `gui_zoom_percent`, `gui_parse_zoom`), and local user preference storage (`include/kr/gui_theme.hpp`, `src/gui_theme.cpp`). Supplies WCAG AA contrast-verified Dark and Light theme palettes, OS system theme detection, and atomic user-config JSON persistence outside the repository. Always compiled in `kr_core`. |
 | `gui_theme_custom` | Headless custom theme engine, WCAG 2.1 AA contrast verifier, and board copper palettes (`include/kr/gui_theme_custom.hpp`, `src/gui_theme_custom.cpp`). Provides eight built-in presets, system appearance selection, bounded adjustment sliders, font fallback, three independent board copper palettes, preview sessions with save-as-new and undo, and versioned JSON import and export. Always compiled in `kr_core` and verified by `tests/test_gui_theme_custom.cpp`. |
+| `gui_thermal_overlay` | The headless `ThermalIrOverlayEngine` (`include/kr/gui_thermal_overlay.hpp`, `src/gui_thermal_overlay.cpp`, `tests/test_gui_thermal_overlay.cpp`, item 725) takes named layer grids or a coupled `ThermalDcReport`. It keeps all layers tied at each maximum in stack order. A board-space pin survives case, ambient, unit and solo changes. Only the canvas mirrors on a bottom view. The engine emits RGBA, an SVG preview and JSON for scenario pills, the inspector and revision deltas. |
 | `gui_xray_view` | The Quick Start X-Ray model (`include/kr/gui_xray_view.hpp`, `src/gui_xray_view.cpp`, `tests/test_gui_xray_view.cpp`) builds copper shapes and triangular fills, picks nets and orders the two views. The ImGui canvas (`src/gui_xray_canvas.hpp`, `src/gui_xray_canvas.cpp`) shares the camera and net selection across both boards. |
 | `gui_runner` | `src/gui_runner.cpp` starts each command in a Windows Job Object or a POSIX process group. The worker drains output and stops the group on cancellation or exit. For a job, it checks the result against the request and process exit code before it removes its private directory. The log holds up to 4,000 lines, 16 KiB per line and 1 MiB in total, including the unfinished line. `tests/test_gui_runner.cpp` runs the built CLI and checks Quick Route, cancellation and log limits. |
 | `gui_quick_view` | Headless Quick Start board scene loader, 2D pan/zoom camera, and 3D orbit/pan/zoom painter-ordered projection engine (`include/kr/gui_quick_view.hpp`, `src/gui_quick_view.cpp`, `tests/test_gui_quick_view.cpp`). Parses native `.kicad_pcb` outlines, stackup thickness, copper layers, tracks, arcs, pads, vias, and component bounds for immediate 2D and 3D inspection without a browser. Always compiled in `kr_core`. |
@@ -3146,6 +3147,20 @@ network, digest binding and an analytic imported-film solution. An independent
 one-dimensional laminar duct mesh refines from 128 to 1,024 cells. At full
 and quarter outlet area the 1.5 W fixture peaks differ from the refined mesh
 by less than 3 K. The comparison applies only to this fixture.
+
+## Thermal and IR overlays (item 725)
+
+The caller supplies the live board digest, copper fill state and ordered layer names separately from each solve.
+Call `update_board` after an edit. A stale fill or changed digest clears the display. Failed solves, missing
+layers and ambiguous case names at the same ambient temperature make the selection unavailable.
+The solver adapter applies the board mask to every layer and takes the largest active net drop in each cell,
+relative to that net's maximum voltage. Inactive cells stay empty. A rail without a budget is unassessed.
+
+The raster has one pixel per cell. Board picks use millimetres from the grid's lower bounds, inclusive at
+the start and exclusive at the end. A pixel pick uses the cell centre. The first maximum in board row order
+anchors the reticle. A fixed range clips colours only. Temperature and voltage have separate ranges.
+Revision comparisons subtract baseline from candidate for the same named case and ambient, using the
+full thermal stack and matching rails by name. Missing power or unmatched rails prevent comparison.
 
 ## Thermal model and reference cases (item 150)
 

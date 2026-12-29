@@ -429,6 +429,8 @@ add_library(kr_core STATIC
   src/gui_options.cpp
   src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
+  src/gui_thermal_overlay.cpp
+  include/kr/gui_thermal_overlay.hpp
   src/gui_xray_view.cpp
   include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
@@ -1247,6 +1249,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
   target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gui_thermal_overlay.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
