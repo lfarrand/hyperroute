@@ -300,6 +300,7 @@ add_library(kr_core STATIC
   src/em3d_macromodel.cpp
   src/switching_stress.cpp
   src/spice_sim.cpp
+  src/monte_carlo_yield.cpp
   src/external_spice_adapter.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
@@ -1140,6 +1141,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_hdi_lamination.cpp)
   target_sources(kr_tests PRIVATE tests/test_decap_optimizer.cpp)
+  target_sources(kr_tests PRIVATE tests/test_monte_carlo_yield.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
