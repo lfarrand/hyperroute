@@ -906,6 +906,17 @@ struct PhaseProfile {
     // Attempts -> number of distinct (net, source pad) pairs in this phase. No value: this phase
     // does not count attempts. An empty map: it counts them, and it made none.
     std::optional<std::map<std::size_t, std::size_t>> connection_attempts;
+
+    // profile_nets: one row per negotiation pool dispatch, in dispatch order. Each
+    // slot is one net in the original wave order, independent of worker assignment.
+    // The maximum expansions divided by the sum gives the longest net's share.
+    // Serial retries after the barrier are separate from that parallel work.
+    struct WaveNet {
+        int net = -1;  // board index, or -1 if a time limit prevented the start
+        long long searches = 0, expansions = 0;  // includes coarse expansions
+        long long solo_searches = 0, solo_expansions = 0;
+    };
+    std::vector<std::vector<WaveNet>> waves;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).
