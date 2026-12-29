@@ -166,6 +166,7 @@ add_library(kr_core STATIC
   src/finding_order.cpp
   src/finding_page.cpp
   src/assembly_variant.cpp
+  src/compliance_audit.cpp
   src/variant_cost.cpp
   src/assembly_stock.cpp
   src/pick_and_place_audit.cpp
@@ -1108,6 +1109,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_source_files_properties(tests/test_ipc_d356a.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_compliance_audit.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

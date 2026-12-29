@@ -210,6 +210,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `parallel_runs` | Read-only parallel-run and backward-coupling audit (`include/kr/parallel_runs.hpp`, `src/parallel_runs.cpp`; plan item 338). It measures total parallel length per net pair by layer, gap and height above the reference plane for same-layer tracks, arcs, diagonals and adjacent-layer overlaps, noting when a reference plane sits between adjacent layers. It estimates saturated backward coupling (`Kb = 0.25 * (kC + kL)`) with a 2D quasi-TEM electrostatic Method of Moments model when a stackup and reference plane exist, evaluates up to four `(gap, length)` limits per net class (`--max-parallel`) and plan rules (`parallel_runs`), and exempts differential pairs and length groups by default. |
 | `regulator_feedback` | Item 461 adds a separate check in `include/kr/regulator_feedback.hpp` and `src/regulator_feedback.cpp`. The check joins the selected assembly to the board by footprint index. It traces the fitted pins and uses the resistance parser from `current_infer`. The check uses explicit data sheet limits. The nominal rail estimate and the router do not participate. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
+| `compliance_audit` | Item 685. `include/kr/compliance_audit.hpp` and `src/compliance_audit.cpp` screen dated declarations for fitted parts and compare alternate ratings. See `tests/test_compliance_audit.cpp` for XML and JSON examples. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
 | `assembly_stock` | `include/kr/assembly_stock.hpp` and `src/assembly_stock.cpp` allocate local stock for one order (item 615). See [Assembly stock](#assembly-stock). |
 | `assembly_checklist` | `tools/assembly_checklist.py` checks the board hash against the assembly audit (item 489). It joins fitted parts to the geometry from `tools/visual_report.py` by UUID and instance path. The exporter embeds both sides in `tools/assembly_checklist.html`. Each browser record and JSON backup identifies the design, variant and physical copy. Each mark identifies the part, its position, side, angle and pads. |
@@ -450,6 +451,55 @@ never takes an editor handle. A verified badge requires a verified report, match
 verified parts, a passing SPICE result, complete routing, zero DRC violations and zero opens.
 Warnings stay visible. `tests/python/test_prompt_studio_ui.py` exercises the controller and
 HTTP API with a local runner and a stand-in for the desktop opener.
+
+## Fitted assembly compliance and alternate parts (item 685)
+
+Construct `ComplianceAuditor` with the review date and jurisdiction. Call `ingest`
+once per local document, then `audit` on each `AssemblyVariantReport`. The join
+uses manufacturer, MPN, package, assembly revision and jurisdiction exactly.
+DNP removes a part from the screen. BOM and position export exclusions do not.
+Reports retain the variant, reference, object ID, review date and matched
+evidence. A failed check takes precedence over unknown evidence in the rollup.
+An empty fitted list stays unassessed.
+
+The input is a normalized subset. Supply a JSON object or an XML `Declaration`
+with the same scalar attributes and one empty `Substance` child per JSON
+`substances` row. Use `standard`, `kind`, `manufacturer`, `mpn`, `package`,
+`revision`, `jurisdiction`, `issuer`, `signed`, `issued`, `retrieved` and `expires`.
+Dates use inclusive YYYY-MM-DD calendar days. The caller verifies the signature
+before setting `signed`. The auditor records SHA-256 over the exact input bytes.
+Malformed documents throw before insertion. Missing, unsigned, future, expired
+and ambiguous evidence stays unassessed. Repeated identical bytes count once.
+
+* `IPC-1752A` and `IPC-1754` each carry one `rohs` or `reach` declaration.
+  Both need an explicit `complete` attestation and rows with `scope`, `cas`
+  and mass `ppm` (at most 15 mantissa digits). For RoHS 2011/65/EU and (EU) 2015/863, report all ten
+  totals per homogeneous material, including zeros. Use group keys 18540-29-9
+  for Cr(VI), 59536-65-1 for PBB and 32534-81-9 for PBDE. Cadmium has a
+  100 ppm limit and the other nine have 1000 ppm limits. A lead row may give
+  `exemption`, `application`, `valid_from` and `valid_until`. Use `6(c)` for
+  `copper_alloy` up to 4% lead, `7(a)` for `high_melting_solder` from 85% lead
+  and `7(c)-I` for eligible `glass_or_ceramic`. The supplier provides the
+  applicable exemption period and application classification.
+* For REACH, give SVHC concentrations per article. Above 1000 ppm (0.1% w/w)
+  triggers disclosure review. An explicitly complete empty list declares no
+  SVHCs. The caller supplies the applicable candidate list classification.
+* `IPC-1755` with kind `3tg` gives `tin`, `tantalum`, `tungsten` and `gold`
+  separately. Only `conflict_free` and `not_present` pass. An `adverse`
+  response fails the screen.
+* `snapshot` with kind `lifecycle` gives `lifecycle` and boolean `single_source`.
+  Risk rises from active and multi-source to single source, NRND, LTB and EOL.
+  Only `Active` with multiple sources passes.
+
+`AlternateEquivalenceChecker::check` looks up the candidate's own evidence.
+It checks package, footprint, nominal value and the complete pin map, minimum
+guaranteed voltage, current and power after derating, both temperature bounds
+and maximum tolerance. Supply ESR and dielectric for capacitors. ESR may
+decrease and dielectric must match exactly. For parts where neither applies,
+leave both requirements empty and set `omit_capacitor_checks` on the requirements.
+Each parameter and evidence category has a separate result.
+The output supports engineering review and makes no legal certification or
+change to the assembly.
 
 ## Assembly stock
 
