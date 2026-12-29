@@ -11,6 +11,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 using namespace kr;
 
@@ -83,7 +84,7 @@ PlacementAdviceModel header_model() {
     return m;
 }
 
-const PlacementAlternative& find_row(const PlacementAdvice& result, const std::string& id) {
+const PlacementAlternative& find_row(const PlacementAdvice& result, std::string_view id) {
     const auto it = std::find_if(result.ranked.begin(), result.ranked.end(),
                                  [&](const auto& row) { return row.id == id; });
     REQUIRE(it != result.ranked.end());

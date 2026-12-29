@@ -479,10 +479,12 @@ TEST_CASE("Item 409 checks offline answers against the actual saved board", "[ai
     connection.ref = "U1";
     f.turn.selected.name = "MISSING";
     unknown(f.show(items));
-    REQUIRE(fs::last_write_time(path) == stamp);
+    const bool board_time_unchanged = (fs::last_write_time(path) == stamp);
+    REQUIRE(board_time_unchanged);
     std::ifstream in(path, std::ios::binary);
     CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == pcb);
-    CHECK(fs::last_write_time(project_file) == project_stamp);
+    const bool project_time_unchanged = (fs::last_write_time(project_file) == project_stamp);
+    CHECK(project_time_unchanged);
     CHECK(std::distance(fs::directory_iterator(project.dir), fs::directory_iterator{}) == 2);
     expected = 0;
     f.turn.selected.name = "VIN";

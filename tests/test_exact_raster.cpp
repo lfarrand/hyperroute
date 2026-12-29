@@ -151,9 +151,15 @@ TEST_CASE("integer raster: squared EDT matches brute force including infinity an
     for (int kind = 0; kind < 5; ++kind) {
         const int nx = kind == 4 ? 65538 : kind == 3 ? 1 : 37;
         const int ny = kind == 4 ? 1 : 23;
-        std::vector<std::uint8_t> seeds(nx*ny);
-        for (int i = 0; i < nx*ny; ++i)
-            seeds[i] = kind == 1 || (kind == 2 && i%47 == 0) || (kind >= 3 && i == 0);
+        const std::size_t n = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+        std::vector<std::uint8_t> seeds(n, 0);
+        if (kind == 1) {
+            std::fill(seeds.begin(), seeds.end(), std::uint8_t{1});
+        } else if (kind == 2) {
+            for (std::size_t i = 0; i < seeds.size(); i += 47) seeds[i] = 1;
+        } else if (kind >= 3 && !seeds.empty()) {
+            seeds[0] = 1;
+        }
         Audit cpu;
         cpu.request_metal = false;
         const auto ref = edt(cpu, nx, ny, seeds);

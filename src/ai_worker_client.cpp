@@ -272,7 +272,17 @@ struct Child {
 #endif
         require(posix_spawnattr_setflags(&attr, flags) == 0);
         require(posix_spawnattr_setpgroup(&attr, 0) == 0);
+#if defined(__APPLE__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 260000
+        require(posix_spawn_file_actions_addchdir(&actions, "/") == 0);
+#elif defined(__APPLE__)
+        if (__builtin_available(macOS 10.15, *)) {
+            require(posix_spawn_file_actions_addchdir_np(&actions, "/") == 0);
+        } else {
+            throw std::runtime_error("Cannot set the worker working directory.");
+        }
+#else
         require(posix_spawn_file_actions_addchdir_np(&actions, "/") == 0);
+#endif
 #ifdef __linux__
         require(posix_spawn_file_actions_adddup2(&actions, image.value, 3) == 0);
 #endif

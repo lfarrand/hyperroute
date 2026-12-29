@@ -31,20 +31,20 @@ Value parse(std::string_view input, const std::string& name) {
     return value;
 }
 
-const Object& object(const Value& value, const std::string& name,
+const Object& object(const Value& value, std::string_view name,
                      std::initializer_list<std::string_view> fields = {}) {
-    if (value.kind != Kind::Object) throw std::invalid_argument("Expected an object for " + name);
+    if (value.kind != Kind::Object) throw std::invalid_argument("Expected an object for " + std::string(name));
     if (fields.size()) {
         for (const auto& [key, item] : value.obj_val)
             if (std::find(fields.begin(), fields.end(), key) == fields.end())
-                throw std::invalid_argument("Unknown field " + key + " in " + name);
+                throw std::invalid_argument("Unknown field " + key + " in " + std::string(name));
     }
     return value.obj_val;
 }
 
-const Value& get(const Object& obj, const std::string& key, const std::string& where) {
-    const auto it = obj.find(key);
-    if (it == obj.end()) throw std::invalid_argument("Missing " + key + " in " + where);
+const Value& get(const Object& obj, std::string_view key, std::string_view where) {
+    const auto it = obj.find(std::string(key));
+    if (it == obj.end()) throw std::invalid_argument("Missing " + std::string(key) + " in " + std::string(where));
     return it->second;
 }
 
