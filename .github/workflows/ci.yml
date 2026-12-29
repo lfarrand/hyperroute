@@ -654,6 +654,8 @@ jobs:
           run_bg test_brand_assets 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_brand_assets.py || rc=1'
           run_bg test_hrpack_registry 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hrpack_registry.py || rc=1'
           run_bg test_plugin_ai_copilot 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_ai_copilot.py || rc=1'
+          run_bg test_ai_e2e_hardware_qa 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_e2e_hardware_qa.py || rc=1'
+          run_bg test_ai_moe_kv_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_moe_kv_bench.py || rc=1'
           run_bg test_pcm_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pcm_release.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
