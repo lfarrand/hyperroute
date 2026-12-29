@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace kr {
 namespace {
@@ -597,23 +599,25 @@ struct Node {
         return result ? *result : empty;
     }
 
-    void write(string& s) const {
+    void write(string& s, bool semantic = false, const Node* omit = nullptr) const {
         s += "<" + name;
         for (const auto& [key, v] : attrs)
-            s += " " + key + "=\"" + escape(v) + "\"";
+            if (!semantic || key != "LAST-CHANGE") s += " " + key + "=\"" + escape(v) + "\"";
         if (children.empty() && text.empty())
             s += "/>";
         else {
             s += ">" + escape(text);
             for (const auto& c : children)
-                c.write(s);
+                if (&c != omit) c.write(s, semantic, omit);
             s += "</" + name + ">";
         }
     }
 
-    string digest() const {
+    string digest(const Node* omit = nullptr) const {
         string s;
-        write(s);
+        // Export time changes when a specification is regenerated. Revision is
+        // checked separately, including LAST-CHANGE when no revision was supplied.
+        write(s, true, omit);
         return input_sha256(s);
     }
 };
@@ -647,8 +651,8 @@ class Reader {
 
     void comments() {
         while (take("<!--")) {
-            require(until("-->").find("--") == string_view::npos, "invalid comment");
-            skip_space();
+            const auto body = until("-->");
+            require(body.find("--") == string_view::npos && !body.ends_with('-'), "invalid comment");
         }
     }
 
@@ -682,7 +686,11 @@ class Reader {
             rest.remove_prefix(1);
             auto raw = until(delimiter);
             require(raw.find('<') == raw.npos, "invalid attribute");
-            auto value = decode(raw);
+            string normalized(raw);
+            for (char& c : normalized)
+                if (c == '\t' || c == '\r' || c == '\n') c = ' ';
+            auto value = decode(normalized);
+            require(depth == 1 || key != "xmlns", "nested default namespace");
             if (key == "IDENTIFIER")
                 require(value.size() <= 256 && ids.insert(value).second, "invalid or duplicate identifier");
             require(node.attrs.emplace(key, value).second, "duplicate XML attribute");
@@ -704,7 +712,7 @@ class Reader {
                 node.children.push_back(element(depth + 1));
             else {
                 auto n = rest.find('<');
-                require(n != rest.npos, "missing closing tag");
+                require(n != rest.npos && rest.substr(0, n).find("]]>") == rest.npos, "invalid XML text");
                 node.text += decode(rest.substr(0, n));
                 rest.remove_prefix(n);
             }
@@ -715,7 +723,6 @@ class Reader {
     explicit Reader(string_view xml) : rest(xml) {}
 
     Node read() {
-        require(rest.size() <= 4 * 1024 * 1024, "ReqIF exceeds 4 MiB");
         validate_text(rest, true);
         take("\xef\xbb\xbf");
         if (take("<?xml ")) {
@@ -723,10 +730,16 @@ class Reader {
             require(decl.starts_with("version=") && decl.find('<') == decl.npos, "invalid XML declaration");
         }
         skip_space();
-        comments();
+        while (rest.starts_with("<!--")) {
+            comments();
+            skip_space();
+        }
         auto root = element(1);
         skip_space();
-        comments();
+        while (rest.starts_with("<!--")) {
+            comments();
+            skip_space();
+        }
         require(rest.empty() && root.name == "REQ-IF" &&
                     root.attr("xmlns") == "http://www.omg.org/spec/ReqIF/20110401/reqif.xsd",
                 "expected ReqIF");
@@ -762,12 +775,23 @@ void check_hierarchy(const Node& node, const Index& index) {
         check_hierarchy(c, index);
 }
 
-Object read_object(const Node& node, const Index& index, const std::map<string, string>& type_hashes) {
+struct Types {
+    std::map<string, string> hashes;
+    std::map<string, const Node*> owners;
+
+    explicit Types(const Node& content) {
+        for (const auto& type : content.child("SPEC-TYPES").children) {
+            hashes.emplace(type.id(), type.digest());
+            for (const auto& def : type.child("SPEC-ATTRIBUTES", true).children)
+                owners.emplace(def.id(), &type);
+        }
+    }
+};
+
+Object read_object(const Node& node, const Index& index, const Types& types) {
     const auto& type = resolve(index, node.child("TYPE").child("SPEC-OBJECT-TYPE-REF"), "SPEC-OBJECT-TYPE");
-    Object obj{type.attr("LONG-NAME"),
-               node.attr("LONG-NAME"),
-               input_sha256(node.digest() + type_hashes.at(type.id())),
-               {}};
+    Object obj{type.attr("LONG-NAME"), node.attr("LONG-NAME"), {}, {}};
+    const Node* applicability = nullptr;
     require(obj.name.size() <= 512 && obj.kind.size() <= 128, "long ReqIF name");
     for (const auto& value : node.child("VALUES", true).children) {
         require(value.name == "ATTRIBUTE-VALUE-STRING" || value.name == "ATTRIBUTE-VALUE-REAL" ||
@@ -776,12 +800,18 @@ Object read_object(const Node& node, const Index& index, const std::map<string, 
                 "unsupported ReqIF attribute type");
         const auto kind = "ATTRIBUTE-DEFINITION-" + value.name.substr(16);
         const auto& definition = resolve(index, value.child("DEFINITION").child(kind + "-REF"), kind);
+        const auto owner = types.owners.find(definition.id());
+        require(owner != types.owners.end() && owner->second == &type, "attribute belongs to another type");
         auto key = definition.attr("LONG-NAME");
         if (key.empty()) key = definition.id();
+        // Evidence already binds its variant. Dropping assembly B must not
+        // invalidate assembly A's unchanged requirement and check.
+        if (key == "Variants" && obj.kind != "Design" && obj.kind != "Check") applicability = &value;
         require(key.size() <= 128 && value.attrs.contains("THE-VALUE") &&
                     obj.values.emplace(key, value.attr("THE-VALUE")).second,
                 "ambiguous ReqIF attribute");
     }
+    obj.digest = input_sha256(node.digest(applicability) + types.hashes.at(type.id()));
     return obj;
 }
 } // namespace
@@ -790,7 +820,21 @@ Object read_object(const Node& node, const Index& index, const std::map<string, 
 // current when requirements are split or inserted elsewhere in the specification.
 ReqIfTraceabilityEngine ReqIfTraceabilityEngine::create(std::vector<ReqIfRequirement> requirements,
                                                         string_view creation_time) {
-    require(present(creation_time), "missing creation time");
+    require(creation_time.size() == 20 && creation_time[4] == '-' && creation_time[7] == '-' &&
+                creation_time[10] == 'T' && creation_time[13] == ':' && creation_time[16] == ':' &&
+                creation_time[19] == 'Z',
+            "expected UTC YYYY-MM-DDThh:mm:ssZ");
+    const auto number = [&](int pos, int size = 2) {
+        unsigned n = 0;
+        const auto end = creation_time.data() + pos + size;
+        auto [ptr, ec] = std::from_chars(creation_time.data() + pos, end, n);
+        require(ec == std::errc{} && ptr == end, "invalid date digits");
+        return n;
+    };
+    const std::chrono::year_month_day date{std::chrono::year(static_cast<int>(number(0, 4))),
+                                           std::chrono::month(number(5)), std::chrono::day(number(8))};
+    require(date.ok() && number(0, 4) > 0 && number(11) < 24 && number(14) < 60 && number(17) < 60,
+            "invalid UTC date");
     const string changed = " LAST-CHANGE=\"" + escape(creation_time) + "\"";
     const auto tag = [&](const string& kind, const string& id, const string& name = "") {
         return "<" + kind + " IDENTIFIER=\"" + escape(id) + "\"" + changed +
@@ -870,6 +914,20 @@ ReqIfTraceabilityEngine ReqIfTraceabilityEngine::create(std::vector<ReqIfRequire
 }
 
 ReqIfTraceabilityEngine ReqIfTraceabilityEngine::parse(string_view xml) {
+    // XML 1.0 end-of-line normalization precedes attribute normalization.
+    require(xml.size() <= 4 * 1024 * 1024, "ReqIF exceeds 4 MiB");
+    string normalized;
+    if (xml.find('\r') != xml.npos) {
+        for (std::size_t i = 0; i < xml.size(); ++i) {
+            if (xml[i] != '\r')
+                normalized += xml[i];
+            else {
+                normalized += '\n';
+                if (i + 1 < xml.size() && xml[i + 1] == '\n') ++i;
+            }
+        }
+        xml = normalized;
+    }
     auto root = Reader(xml).read();
     const auto& header = root.child("THE-HEADER").child("REQ-IF-HEADER");
     header.id();
@@ -878,9 +936,7 @@ ReqIfTraceabilityEngine ReqIfTraceabilityEngine::parse(string_view xml) {
     Index index;
     index_nodes(root, index);
     check_hierarchy(content.child("SPECIFICATIONS", true), index);
-    std::map<string, string> type_hashes;
-    for (const auto& type : content.child("SPEC-TYPES").children)
-        type_hashes[type.id()] = type.digest();
+    const Types types(content);
     ReqIfTraceabilityEngine engine;
     std::map<string, Object> objects;
     std::map<string, std::set<string>> bindings;
@@ -888,7 +944,7 @@ ReqIfTraceabilityEngine ReqIfTraceabilityEngine::parse(string_view xml) {
         require(node.name == "SPEC-OBJECT", "expected SPEC-OBJECT");
         const auto id = node.id();
         auto& obj = objects[id];
-        obj = read_object(node, index, type_hashes);
+        obj = read_object(node, index, types);
         if (obj.kind == "Design" || obj.kind == "Check") {
             require(present(obj.name), "unnamed target or check");
             continue;
@@ -932,12 +988,13 @@ ReqIfTraceabilityEngine ReqIfTraceabilityEngine::parse(string_view xml) {
             const auto& obj = it->second;
             if (obj.kind == "Design") req.targets.insert(obj.name);
             if (obj.kind == "Check") req.checks.insert(obj.name);
-            bindings[source].insert(link.digest() + type_hashes.at(type.id()) + obj.digest);
+            bindings[source].insert(link.digest() + types.hashes.at(type.id()) + obj.digest);
         }
     }
     for (auto& [id, req] : engine.requirements_)
         req.sha256 = input_sha256(array_json(bindings.at(id), quote));
     root.write(engine.xml_);
+    require(engine.xml_.size() <= 4 * 1024 * 1024, "canonical ReqIF exceeds 4 MiB");
     return engine;
 }
 
@@ -989,8 +1046,9 @@ ReqIfCoverage ReqIfTraceabilityEngine::coverage(const std::map<string, ReqIfBuil
     std::set<Key> invalid;
     for (const auto& e : evidence) {
         const auto req = requirements_.find(e.requirement);
-        const bool linked = req != requirements_.end() && applies(req->second, e.variant) &&
-                            req->second.checks.contains(e.check);
+        if (!builds.contains(e.variant) || (req != requirements_.end() && !applies(req->second, e.variant)))
+            continue;
+        const bool linked = req != requirements_.end() && req->second.checks.contains(e.check);
         const Key key{e.variant, e.requirement, e.check};
         if (e.verdict == ReqIfVerdict::Waived && (!linked || !valid_waiver(e, trust, now))) {
             result.orphan_waivers.insert(e.report_id);
@@ -1001,6 +1059,7 @@ ReqIfCoverage ReqIfTraceabilityEngine::coverage(const std::map<string, ReqIfBuil
     }
     for (const auto& [variant, build] : builds) {
         require(present(variant), "missing build variant");
+        result.variants.insert(variant);
         for (const auto& [id, req] : requirements_) {
             if (!applies(req, variant)) continue;
             ReqIfCoverage::Row row{variant, id, {}, {}, req.targets, {}};
@@ -1026,7 +1085,7 @@ ReqIfCoverage ReqIfTraceabilityEngine::coverage(const std::map<string, ReqIfBuil
                     continue;
                 }
                 const auto& e = *found->second;
-                row.reports.emplace(check, e.report_id);
+                row.reports.emplace(check, e);
                 auto report = build.report_sha256.find(e.report_id);
                 if (!is_hex(e.board_sha256) || !is_hex(e.schematic_sha256) || !is_hex(e.report_sha256) ||
                     !present(e.report_id) || e.timestamp <= 0 || e.timestamp > now ||
@@ -1068,6 +1127,8 @@ bool ReqIfCoverage::complete() const {
 
 string ReqIfCoverage::json() const {
     std::map<string, std::map<string, std::size_t>> counts;
+    for (const auto& v : variants)
+        counts.try_emplace(v);
     for (const auto& r : rows)
         ++counts[r.variant][r.status];
     const auto summary = array_json(counts, [](const auto& pair) {
@@ -1079,23 +1140,32 @@ string ReqIfCoverage::json() const {
         }
         return s + "}";
     });
+    const auto report_json = [](const auto& pair) {
+        const auto& [check, e] = pair;
+        const string verdict = e.verdict == ReqIfVerdict::Pass     ? "pass"
+                               : e.verdict == ReqIfVerdict::Fail   ? "fail"
+                               : e.verdict == ReqIfVerdict::Waived ? "waived"
+                                                                   : "unknown";
+        string record =
+            "{\"check\":" + quote(check) + ",\"report_id\":" + quote(e.report_id) +
+            ",\"report_sha256\":" + quote(e.report_sha256) + ",\"board_sha256\":" + quote(e.board_sha256) +
+            ",\"schematic_sha256\":" + quote(e.schematic_sha256) + ",\"revision\":" + quote(e.revision) +
+            ",\"requirement_sha256\":" + quote(e.requirement_sha256) +
+            ",\"timestamp\":" + to_string(e.timestamp) + ",\"verdict\":" + quote(verdict);
+        if (e.verdict == ReqIfVerdict::Waived)
+            record += ",\"rationale\":" + quote(e.rationale) + ",\"signer\":" + quote(e.signer) +
+                      ",\"signature\":" + quote(e.signature) + ",\"expiry\":" + to_string(e.expiry);
+        return record + "}";
+    };
+    const auto details = array_json(rows, [&](const Row& r) {
+        return "{\"variant\":" + quote(r.variant) + ",\"requirement\":" + quote(r.requirement) +
+               ",\"status\":" + quote(r.status) + ",\"issues\":" + array_json(r.issues, quote) +
+               ",\"targets\":" + array_json(r.targets, quote) +
+               ",\"reports\":" + array_json(r.reports, report_json) + "}";
+    });
     return string("{\"complete\":") + (complete() ? "true" : "false") + ",\"summary\":" + summary +
            ",\"orphan_requirements\":" + array_json(orphan_requirements, quote) +
-           ",\"orphan_waivers\":" + array_json(orphan_waivers, quote) + ",\"rows\":" +
-           array_json(rows,
-                      [](const Row& r) {
-                          return "{\"variant\":" + quote(r.variant) +
-                                 ",\"requirement\":" + quote(r.requirement) +
-                                 ",\"status\":" + quote(r.status) +
-                                 ",\"issues\":" + array_json(r.issues, quote) +
-                                 ",\"targets\":" + array_json(r.targets, quote) + ",\"reports\":" +
-                                 array_json(r.reports,
-                                            [](const auto& p) {
-                                                return "[" + quote(p.first) + "," + quote(p.second) + "]";
-                                            }) +
-                                 "}";
-                      }) +
-           "}";
+           ",\"orphan_waivers\":" + array_json(orphan_waivers, quote) + ",\"rows\":" + details + "}";
 }
 
 } // namespace kr

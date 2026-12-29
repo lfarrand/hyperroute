@@ -95,11 +95,11 @@ struct ReqIfCoverage {
         std::string variant, requirement, status;
         std::vector<std::string> issues;
         std::set<std::string> targets;
-        std::map<std::string, std::string> reports; // check -> report ID
+        std::map<std::string, ReqIfEvidence> reports; // keyed by check
     };
 
     std::vector<Row> rows;
-    std::set<std::string> orphan_requirements, orphan_waivers;
+    std::set<std::string> variants, orphan_requirements, orphan_waivers;
     bool complete() const;
     std::string json() const;
 };

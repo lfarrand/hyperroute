@@ -60,6 +60,7 @@ TEST_CASE("ECO quorum binds role, identity, variant, file digests and generation
     const auto sign = [&](EcoRole role, const string& who, const EcoSeed& seed) {
         return eco_sign(seed, ledger.payload(role, who));
     };
+    CHECK_THROWS(ledger.payload(static_cast<EcoRole>(99), "lead"));
     const auto first = sign(ElectricalLead, "lead", lead);
     CHECK_FALSE(ledger.approve(ElectricalLead, "lead", sign(ElectricalLead, "lead", qa)));
     CHECK_FALSE(ledger.approve(ElectricalLead, "qa", first));
@@ -136,6 +137,15 @@ TEST_CASE("ReqIF scalar exchange preserves identifiers, entities, structure and 
     const auto doc = Engine::create({thermal, power}, date);
     const auto xml = doc.xml();
     CHECK(xml == Engine::create({power, thermal}, date).xml());
+    CHECK(Engine::parse(replace_one(xml, "<TITLE>Requirements", "<TITLE>Req<!-- break -->uirements") +
+                        "<!-- end -->")
+              .xml() == xml);
+    CHECK(Engine::parse(replace_one(xml, "<VALUES>", "\r\n<VALUES>")).xml() == xml);
+    CHECK(
+        Engine::parse(replace_one(xml, "Power", "A\rB")).requirements().at(power.id).text.starts_with("A B"));
+    CHECK_THROWS(Engine::create({power}, "2026-02-30T00:00:00Z"));
+    CHECK_THROWS(Engine::create({power}, "2026-02-10T00:00:0xZ"));
+    CHECK_THROWS(Engine::create({power}, "today"));
     CHECK(xml == Engine::parse("<?xml version='1.0'?>\n<!-- archived -->" + xml).xml());
     CHECK(doc.requirements().at(power.id).text == power.text);
     CHECK(doc.requirements().at(power.id).targets == power.targets);
@@ -153,7 +163,7 @@ TEST_CASE("ReqIF scalar exchange preserves identifiers, entities, structure and 
     const auto imported = Engine::parse(changed);
     CHECK(imported.xml().find("_3a9d6fab-fce8-4f6a-b27a-d97421af813e") != string::npos);
     CHECK(imported.requirements().at(power.id).targets == power.targets);
-    CHECK(imported.requirements().at(power.id).text.starts_with("Powerμ🚀'\t\n\r"));
+    CHECK(imported.requirements().at(power.id).text.starts_with("Power\xce\xbc\xf0\x9f\x9a\x80'\t\n\r"));
     CHECK(Engine::parse(imported.xml()).xml() == imported.xml());
 }
 
@@ -172,6 +182,11 @@ TEST_CASE("ReqIF rejects DTDs, bad encodings, malformed links and resource exces
     CHECK_THROWS(Engine::parse(
         replace_one(xml, "<OBJECT><SPEC-OBJECT-REF>REQ-PWR-001", "<OBJECT><SPEC-OBJECT-REF>missing")));
     CHECK_THROWS(Engine::parse(xml + "<x/>"));
+    CHECK_THROWS(Engine::parse(replace_one(xml, "<VALUES>", "<VALUES xmlns='other'>")));
+    CHECK_THROWS(
+        Engine::parse(replace_one(xml, "<SPEC-ATTRIBUTES>",
+                                  "<SPEC-ATTRIBUTES></SPEC-ATTRIBUTES></SPEC-OBJECT-TYPE><SPEC-OBJECT-TYPE "
+                                  "IDENTIFIER='_other'><SPEC-ATTRIBUTES>")));
     CHECK_THROWS(Engine::parse(xml.substr(0, 100)));
     CHECK_THROWS(Engine::parse(string(4194305, ' ')));
     string deep;
@@ -211,6 +226,10 @@ TEST_CASE("Coverage requires all current checks and reports per applicable varia
     auto matrix = job.matrix();
     REQUIRE(matrix.rows.size() == 5);
     REQUIRE(matrix.complete());
+    CHECK(matrix.json().find(job.records.front().report_sha256) != string::npos);
+    CHECK(job.doc.coverage(job.builds, {}, 110).rows.front().status == "unverified");
+    job.doc = Engine::create({emc, power, thermal}, "2026-12-30T00:00:00Z");
+    CHECK(job.matrix().complete());
     CHECK(matrix.json().find("\"verified\":3") != string::npos);
     CHECK(matrix.json().find("\"verified\":2") != string::npos);
     std::reverse(job.records.begin(), job.records.end());
@@ -257,6 +276,10 @@ TEST_CASE("Coverage requires all current checks and reports per applicable varia
         job.records.push_back(e);
         expected = "unverified";
     }
+    SECTION("unknown verdict") {
+        e.verdict = static_cast<ReqIfVerdict>(99);
+        expected = "unverified";
+    }
     SECTION("future timestamp") {
         e.timestamp = 111;
         expected = "unverified";
@@ -272,8 +295,14 @@ TEST_CASE("Coverage requires all current checks and reports per applicable varia
 
 TEST_CASE("Splitting a requirement, ambiguous units and dangling objects block completion", "[eco687]") {
     Release job;
+    auto selected = power;
+    selected.variants = {"A"};
+    job.doc = Engine::create({emc, thermal, selected}, date);
+    CHECK(job.matrix().complete());
+    CHECK(job.matrix().rows.size() == 4);
     auto split = power;
     split.id = "REQ-PWR-002";
+    split.text.clear();
     split.targets.clear();
     split.checks.clear();
     split.variants = {"B"};
@@ -281,6 +310,7 @@ TEST_CASE("Splitting a requirement, ambiguous units and dangling objects block c
     auto m = job.matrix();
     REQUIRE(m.rows.size() == 6);
     CHECK(m.orphan_requirements.contains(split.id));
+    CHECK(m.json().find("missing_text_or_revision") != string::npos);
     CHECK_FALSE(m.complete());
     CHECK(m.rows[1].status == "verified");
     auto bad = power;
@@ -305,6 +335,7 @@ TEST_CASE("Waivers require signed rationale, expiry and a trusted compliance off
     e.signature = eco_sign(qa, e.waiver_payload());
     REQUIRE(job.matrix().complete());
     CHECK(job.matrix().rows.front().status == "waived_signed");
+    CHECK(job.matrix().json().find(e.signature) != string::npos);
     CHECK_FALSE(job.doc.coverage(job.builds, job.records, 120, trust).complete());
     SECTION("edited rationale") {
         e.rationale += ".";

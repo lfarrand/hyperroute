@@ -669,7 +669,7 @@ on a revert. Reordering change items alone leaves approvals current. `audit_json
 revisions from one. The caller protects the trust list, private keys and stored history.
 
 `ReqIfTraceabilityEngine::create` writes a scalar OMG ReqIF 1.2 exchange. The schema uses the
-20110401 namespace and fixes `REQ-IF-VERSION` to `1.0`. Supply the creation time in UTC.
+20110401 namespace and fixes `REQ-IF-VERSION` to `1.0`. Supply the creation time as `YYYY-MM-DDThh:mm:ssZ`.
 `parse` retains the identifiers, hierarchy and relation direction for re-export through `xml()`.
 It accepts UTF-8, the default namespace and scalar string, integer, real, date and boolean values.
 It limits input to 4 MiB, 50,000 elements, 48 levels and 64 attributes per element. DTDs,
@@ -683,7 +683,8 @@ are the exact build keys, for example `Net:VCC`, `RefDes:U1`, `Layer:F.Cu`, `Var
 
 For each applicable check supply one evidence record from the verifier. The caller computes
 the board, schematic and available report SHA-256 values from the current files. Coverage checks
-these against the record, the requirement revision and its digest at verification time.
+these against the record, the requirement revision and its digest at verification time. Regenerating an exchange at a
+later date or excluding another variant leaves the current variant's evidence intact.
 Neither XML nor an absent report can establish a pass. A waiver needs a compliance officer's
 signature over `waiver_payload()`, a rationale and a future expiry. Times are UTC Unix seconds.
 `coverage` returns individual reasons and `json()` counts each status per variant. A current
