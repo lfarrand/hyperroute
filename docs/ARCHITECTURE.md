@@ -141,6 +141,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `bus_guidance` | Deterministic endpoint-clustered bus corridors, user-layer guide polylines, and allow-listed Hungarian pin/target swapping (`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`; plan item 70 PR 1): co-located signal-bus clustering with middle-out routing order, parallel offset corridor lanes, neighbour-attraction cost scoring, pre-route stub layer-swap crossing elimination, KiCad `User.*` (`gr_line`/`gr_poly`/`gr_arc`/`gr_text`) guide parsing with soft/hard corridor scoring, exact integer Kuhn–Munkres pin/channel/diff-pair-polarity swapping with strict allow-list enforcement, deterministic `schema_version: 1` ECO JSON reporting, and lossless `.kicad_pcb` pad-net byte-span rewriting. Plan item 131 adds `BusLaneOrder` and `compute_bus_lane_order()` for opt-in `--bus-lane-orders` candidate evaluation in `router.cpp` and `router_negotiate.cpp`. |
 | `bus_router` | High-level bus corridor, `User.*` guide polyline, BGA/QFN escape parity, and allow-listed pre-route pin-swap + ECO routing orchestrator (`include/kr/bus_router.hpp`, `src/bus_router.cpp`; plan item 70 PR 2): wires endpoint-clustered bus corridors, middle-out pass-1 scheduling, neighbour attraction, and Soft/Hard `User.*` guide waypoints into `GlobalRouter` and `GridRouter::negotiate()`, adds opt-in QFN under-pad/paired-channel escapes (`plan_qfn_underpad_escapes`) and BGA multi-ring ordering (`compute_bga_multi_ring_order`), atomically syncs allow-listed pin swaps onto both `Board` and `.kicad_pcb`, exports lossless routed `.kicad_pcb` copper, and reports guide adherence, bus crossing, and baseline via-savings telemetry. |
 | `pin_assignment` | `include/kr/pin_assignment.hpp` and `src/pin_assignment.cpp` share a verified route trial with the exhaustive study in `tools/pin_permutation.hpp`. The opt-in `--swap-bus-pins` search (item 258) starts from an integer Hungarian matching and tries two-pin exchanges in contract order. The copper check in `cross_format.cpp` labels pad components so a gain cannot hide a lost connection on a partial net. |
+| `fpga_pin_exchange` | `include/kr/fpga_pin_exchange.hpp` and `src/fpga_pin_exchange.cpp` check bank rules, match programmable I/O pins and exchange reversible assignments between constraints, schematic and PCB maps (item 684). `tests/test_fpga_pin_exchange.cpp` covers the exchange and refusal cases. |
 | `swap_contract` | `include/kr/swap_contract.hpp` and `src/swap_contract.cpp` read the contract of permitted pin, channel and pair swaps and verify a permutation (items 256 and 259). The verifier checks that each pad gives and receives one net, that each move stays in one group, that shared pins (`shared_pins`) stay fixed (`swap.shared_pin_moved`), and that each channel or pair moves as one equal unit (`swap.channel_split`, `swap.channel_unequal`) and keeps its roles. `optimize_channel_swaps()` selects minimum-length swaps among equal unrouted channels, and `apply_verified_swap_to_pcb()` writes lossless `.kicad_pcb` pad-net edits checked by `verify_board_against_input()`. The record contains the moves, the inverse and the net changes in the form that `parse_eco_swap_json()` reads. `--swap-channels` runs this flow on a native board without changing default routing. `tools/pin_permutation.cpp` (item 257) measures whether permitted pin permutations close open connections under a fixed expansion cap without changing default routes. |
 | `swap_change_record` | `include/kr/swap_change_record.hpp` and `src/swap_change_record.cpp` write each accepted swap as a KiCad 10.0.9 forward and inverse change record, format and parse Specctra `(was_is (pins ...))` blocks, apply or revert pad net changes losslessly on `.kicad_pcb` files, and compare a KiCad schematic netlist (`.net`) against a board to report each pin or net difference (item 260). |
 | `swap_schematic_apply` | `include/kr/swap_schematic_apply.hpp` and `src/swap_schematic_apply.cpp` verify item 260 records against the contract and source files, edit individual schematic labels, check parity and the exact inverse, and publish the checked project in one directory rename (item 501). |
@@ -2936,6 +2937,44 @@ inputs, 116 native readbacks and 87 successful KiCad checks. Pass `--heldout`
 to include the 17 held-out boards (46 inputs, 184 native readbacks, 138 KiCad
 checks, plus zone and stackup verification; see `fuzz/native-board-2026-12-20.txt`).
 Each group of three KiCad checks counts only after all three pass.
+
+## Programmable I/O pin exchange
+
+`FpgaPinExchange` takes one designer-supplied package, the expected package revision
+and a table of logical signals. The CSV header is
+`ball,bank,vcco_mv,standards,x_um,y_um,capabilities,mate,byte_lane,quad,revision`.
+JSON uses an array of objects with the same fields. Voltage and coordinates are
+integers. The other fields are identifiers, with a vertical bar between entries
+in a list of standards or capabilities. Each pin repeats its bank rules and the
+package revision. Conflicting rows stop the import. The caller supplies the
+expected revision independently. There is no device database.
+
+Each signal declares its original ball, I/O standard, destination in board
+micrometres and any clock, DQS, byte lane or differential role. Only occupied
+pads in the same explicit `swap_group` may exchange signals. An empty group
+fixes a signal. VREF, configuration, power, transceiver and locked pads stay
+fixed. A byte lane belongs to one bank. Both legs must allow polarity reversal.
+The Hungarian solver matches single pins and intact pairs by Manhattan distance.
+A deterministic pass tries exchanges of crossing connections. The score counts
+proper crossings first and total Manhattan distance second. The original wins
+a tie. This is a ratsnest estimate, with no claim of a global crossing minimum.
+
+The input is a static assignment per line. XDC accepts `PACKAGE_PIN`,
+`IOSTANDARD` and `DIFF_TERM`, QSF accepts pin locations and `IO_STANDARD`,
+and PCF accepts `set_io`. A port can include one numeric bus index.
+`emit` writes canonical assignments and refuses to drop electrical properties
+that a format cannot represent. `rewrite` replaces only the ball tokens in
+the original text. It preserves comments, line endings and unrelated settings.
+The reader does not execute scripts or expand wildcard selectors.
+
+`audit` compares the constraint locations with the schematic port-to-ball map
+and the PCB ball-to-net map. The maps cover the same package and use the logical
+port names as net names. Start with three agreeing views, then propose a
+schematic map, an edited constraint file or a PCB map. The patch lists each
+changed port and its old and new balls. SHA-256 binds both states to the package,
+signal rules, original constraint bytes and both maps. `apply` verifies the
+source, checks the permutation and verifies the result before returning a new
+snapshot. The inverse restores all three views. The caller owns file publication.
 
 ## Native copper arcs and differential pairs
 
