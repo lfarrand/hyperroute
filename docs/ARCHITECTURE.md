@@ -225,6 +225,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `eco_reqif_governance` | Item 687. `include/kr/eco_reqif_governance.hpp` and `src/eco_reqif_governance.cpp` check signed change approvals and ReqIF coverage for each assembly. `tests/test_eco_reqif_governance.cpp` exercises both offline. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
 | `compliance_audit` | Item 685. `include/kr/compliance_audit.hpp` and `src/compliance_audit.cpp` screen dated declarations for fitted parts and compare alternate ratings. See `tests/test_compliance_audit.cpp` for XML and JSON examples. |
+| `plm_bom_reconcile` | Item 688. `include/kr/plm_bom_reconcile.hpp` and `src/plm_bom_reconcile.cpp` compare the approved BOM, released export and engineering candidate offline. A persistent line ID survives part renames. The JSON change order records all three input hashes, production conflicts and reviewer decisions. The CSV lists only changes against the released BOM and unresolved holds. Neither output writes to a product system. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
 | `assembly_stock` | `include/kr/assembly_stock.hpp` and `src/assembly_stock.cpp` allocate local stock for one order (item 615). See [Assembly stock](#assembly-stock). |
 | `assembly_checklist` | `tools/assembly_checklist.py` checks the board hash against the assembly audit (item 489). It joins fitted parts to the geometry from `tools/visual_report.py` by UUID and instance path. The exporter embeds both sides in `tools/assembly_checklist.html`. Each browser record and JSON backup identifies the design, variant and physical copy. Each mark identifies the part, its position, side, angle and pads. |
@@ -755,6 +756,42 @@ index into `purchases`. Each purchase gives the stock date as [year, month, day]
 The allocator applies the minimum order and rounds up to full packs once for all
 units assigned to an offer. The purchase cannot exceed the stock. A shortage
 report retains the maximum number of units that the order can fit.
+
+## Offline BOM change orders (item 688)
+
+Pass three `PlmBomSnapshot` values to `PlmBomReconciler` in order of approved
+baseline, released export and candidate. The baseline's `bom_revision` is the
+expected export revision. A part's `revision` can change within that export.
+The candidate can carry a new BOM revision. Each snapshot covers one assembly.
+Match by a stable `line_id` across all three, even when the IPN changes.
+
+The JSON object contains `bom_revision` and a `lines` array. Use the fields below
+for each line. CSV uses the same columns in this order with `bom_revision` first.
+The two lists are JSON arrays inside CSV cells. An empty BOM has one CSV row
+with only the revision filled in.
+
+```json
+{"line_id":"42","ipn":"P12","revision":"B","value":"1k","manufacturer":"M","mpn":"R10",
+ "aml":["M/R11"],"refdes":["R1","R2"],"quantity":2,"variant":"standard","dnp":false,
+ "unit_cost_micros":125000,"lead_time_days":7,"lifecycle":"active"}
+```
+
+An explicit empty `aml` means only the primary MPN is approved. Quantity counts
+all listed references, including DNP placements. Each reference occurs once per
+variant. Cost uses millionths of one common currency. The order reports the
+change in total fitted cost and longest fitted lead time against the released
+export. Both deltas are null while the order is on hold.
+
+Call `handoff()` for the manifest and CSV. If production changed a line and
+the candidate differs from that change, pass its `line_id` and `conflict_sha256`
+to `acknowledge()` with a reviewer ID, a positive sequence number and a choice
+of `KEEP_PLM` or `USE_ENGINEERING`. Repeat an identical decision safely. Use a
+higher sequence to change it or to `REVOKE` it. Pass a partial JSON
+`conflict_acknowledgements` array to `import_acknowledgements()` to apply a
+batch. An invalid entry rejects the entire batch. Each digest covers the three
+input hashes and the line ID. A new review must use the latest decisions for
+those inputs. Only the manifest's `ready_for_plm_import` releases the whole
+order, including the final check for duplicate references across chosen lines.
 
 ## Ordered rigid-flex folds (item 612)
 

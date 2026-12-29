@@ -182,6 +182,7 @@ add_library(kr_core STATIC
   src/assembly_variant.cpp
   src/compliance_audit.cpp
   src/eco_reqif_governance.cpp
+  src/plm_bom_reconcile.cpp
   src/variant_cost.cpp
   src/assembly_stock.cpp
   src/pick_and_place_audit.cpp
@@ -1177,6 +1178,11 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_live_process_rules.cpp)
   target_sources(kr_tests PRIVATE tests/test_board_cavities_inlays.cpp)
   target_sources(kr_tests PRIVATE tests/test_board_reliability_mech.cpp)
+  target_sources(kr_tests PRIVATE tests/test_plm_bom_reconcile.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_plm_bom_reconcile.cpp TARGET_DIRECTORY kr_tests
+                 APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
