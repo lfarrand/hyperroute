@@ -131,6 +131,10 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
 void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_clearance_um,
                                  double min_clearance_um = 0.0);
 
+// A component hole has its own outer-layer limit. Do not raise the clearance
+// of its land, a mechanical hole, an inner layer or the routing net's vias.
+void add_fab_pth_clearances(Board& board, const KiCadPcb& pcb, double gap_um, const RouterOptions& opt);
+
 // Routed nets reaching each claimable mask aperture beyond its first claimant, as violations
 // naming only the extra net (net_b = -1), so the verifier's rollback removes it. The claimant
 // kept is the net with the most routed connections (ties: the lower net index); an existing

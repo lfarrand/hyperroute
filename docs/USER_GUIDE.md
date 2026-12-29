@@ -2857,6 +2857,20 @@ Version `2026-12-26.1` is the HyperRoute profile revision. It is separate from t
 limit name, with the page, read date, conditions and confirmation status. The HTML report lists the same sources.
 The profile name and version also appear in the board summary and the routing plan report.
 
+For a read-only audit, use `--pcb-in board.kicad_pcb --copper-weight auto`.
+The audit reads the copper thickness on each layer and the mask color on each face.
+For a missing thickness, replace `auto` with the weight in ounces. A value in the stackup takes priority.
+A missing or unsupported weight gives `unknown`. The audit does not interpolate between rows.
+The report lists the limits and warnings under `fab_weight_mask`. A warning does not change the verdict.
+
+For example, a 1 oz two-layer board needs a component ring of at least 0.18 mm.
+A ring of 0.17 mm fails. A ring of 0.20 mm gives a warning. A ring of 0.25 mm meets the recommendation.
+At 2 oz the minimum is 0.254 mm. The minimum track width and spacing are both 0.16 mm.
+
+For a direct route with `--pcb-in`, use `--fab-recommended` to try the preferred outer component hole
+clearance and via ring first. Only the open connections get a second attempt at the minimum.
+The router keeps the first copper fixed and checks the combined result. It does not resize the component pads.
+
 Use `--fab-profile jlcpcb_2l_2oz` for two layers with 2 oz copper. The [capability page](https://jlcpcb.com/capabilities/pcb-capabilities),
 read on 25 December 2026, gives 0.16 mm for both track and spacing and 0.254 mm for the component hole ring.
 We use the layer-specific metric figures. The page also says 6.5 mil (0.1651 mm) and gives 0.15 mm on **multilayer** 2 oz boards.
@@ -5757,7 +5771,7 @@ The circuit does not need a change. The finding is about appearance, assembly, p
 | Codes of this group | Reason |
 | --- | --- |
 | `pin.open_output` | An output without a load does no damage. It can show a signal that the designer forgot. |
-| `max_drill`, `fab-rules.max-drill`, `fab-rules.min-inside-radius`, `below_recommended_pth_annular_ring`, `small_via_surcharge`, `filled_capped_via_required`, `via_protection_not_confirmed`, `via_protection_not_offered`, `via_protection_not_carried` | The supplier can ask for more money, more time or a different process, or the margin is below the recommended value. |
+| `max_drill`, `fab-rules.max-drill`, `fab-rules.min-inside-radius`, `below_recommended_pth_annular_ring`, `below_recommended_pth_to_copper_outer`, `below_recommended_via_annular_ring`, `below_recommended_track_width`, `below_recommended_copper_spacing`, `below_recommended_mask_bridge`, `small_via_surcharge`, `filled_capped_via_required`, `via_protection_not_confirmed`, `via_protection_not_offered`, `via_protection_not_carried` | The supplier can ask for more money, more time or a different process, or the margin is below the recommended value. |
 | `same_net_etch_sliver`, `acute_acid_trap`, `redundant_loop`, `soft_sliver_joint`, `awkward_pad_entry`, `long_off_grid_segment` | The copper is on one net and its connection is complete. The shape is not clean. |
 | `silkscreen_hazard` | The text or a line on the board is not easy to read, or the supplier cuts it. |
 | `hole-covered`, `tool.fixed`, `tool.before`, `tool.cycle`, `tool.unassessed` | The parts need a special order of assembly. |
@@ -6070,6 +6084,11 @@ or `status` field is an explanation and has no row.
 | [`referee.zone_semantic_drift`](troubleshooting/zone-conflict.md) | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
 | [`below_min_pth_annular_ring`](troubleshooting/more-drc-errors.md) | A component plated through-hole annular ring is below the fabrication profile limit. | Smallest copper width around the hole against the profile minimum. In a board file, the check includes the shape, the rotation and the offset of the hole. | Enlarge the pad diameter or reduce the finished drill diameter. |
 | [`below_recommended_pth_annular_ring`](troubleshooting/more-drc-errors.md) | A component plated through-hole annular ring is below the recommended margin for the selected copper weight and process. | Smallest copper width around the hole against the recommended process margin. | Enlarge the pad diameter if you want the recommended margin. |
+| [`below_recommended_pth_to_copper_outer`](troubleshooting/more-drc-errors.md) | The gap from a component hole to outer copper is below the recommendation. | Gap from the hole wall to copper of another net. | Move the other copper away from the hole. |
+| [`below_recommended_via_annular_ring`](troubleshooting/more-drc-errors.md) | The via ring is below the recommendation. | Half the difference between the via diameter and the drill diameter. | Use a larger via pad if the board rules permit it. |
+| [`below_recommended_track_width`](troubleshooting/more-drc-errors.md) | The track is narrower than the recommendation. | Track or arc width. | Increase the width where space permits. |
+| [`below_recommended_copper_spacing`](troubleshooting/more-drc-errors.md) | The copper gap is below the recommendation. | Distance between copper on different nets. | Increase the gap where space permits. |
+| [`below_recommended_mask_bridge`](troubleshooting/more-drc-errors.md) | The mask strip is narrower than the recommendation. | Gap between the edges of the mask openings. | Check the mask expansion and pad spacing. |
 | [`below_min_surface_pad_width`](troubleshooting/more-drc-errors.md) | A surface pad width is below the dated fabrication profile limit. | Minimum width of the surface pad on both axes after rotation against the profile minimum. | Enlarge the pad width or select a process with a smaller minimum. |
 | [`below_min_track_width`](troubleshooting/more-drc-errors.md) | A track segment or a track arc is narrower than the fabrication profile limit. | Width of each segment and arc in the board file against the profile minimum. The check does not measure copper in zones, teardrops or pad necks. | Make the track wider, or select a profile that permits the width. |
 | [`below_min_via_annular_ring`](troubleshooting/more-drc-errors.md) | The copper ring of a via is below the fabrication profile limit. | Half of the difference between the via diameter and the drill diameter, against the profile minimum. | Enlarge the via or decrease its drill diameter. |

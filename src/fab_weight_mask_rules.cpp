@@ -55,9 +55,27 @@ std::optional<double> foil(std::string_view profile, std::string_view layer, dou
 
 FabMargin FabThreshold::evaluate(double measured_um) const {
     if (!minimum_um || !std::isfinite(measured_um)) return FabMargin::Unknown;
-    if (measured_um < *minimum_um) return FabMargin::Fail;
-    if (recommended_um && measured_um < *recommended_um) return FabMargin::Warning;
+    // Match the tolerance of the native copper and hole measurements.
+    constexpr double eps_um = 1e-4;
+    if (measured_um < *minimum_um - eps_um) return FabMargin::Fail;
+    if (measured_um < preferred_um() - eps_um) return FabMargin::Warning;
     return FabMargin::Pass;
+}
+
+double FabThreshold::preferred_um() const {
+    if (!minimum_um) return 0;
+    return std::max(*minimum_um, recommended_um.value_or(0));
+}
+
+FabHoleMargins fab_hole_margins(const FabCapabilityProfile& profile) {
+    FabHoleMargins margins;
+    // The dated capability page specifies 0.35 mm from a component hole to
+    // outer copper and a preferred via diameter 0.15 mm above the drill.
+    if (!profile.is_user_supplied() && profile.limit_confirmed("pth_to_copper_outer")) {
+        margins.pth_outer = {profile.pth_to_copper_outer_um, 350};
+        margins.via_ring = {profile.min_via_annular_ring_um, 75};
+    }
+    return margins;
 }
 
 FabLayerRules fab_layer_rules(std::string_view profile, std::string_view layer,
@@ -129,6 +147,7 @@ FabLayerRules* FabWeightMaskAudit::find(std::string_view layer) {
 FabWeightMaskAudit select_fab_weight_mask_rules(const KiCadPcb& pcb, std::string_view profile,
                                                 const FabWeightMaskOptions& options) {
     FabWeightMaskAudit out;
+    if (const auto p = lookup_fab_capability_profile(profile)) out.holes = fab_hole_margins(*p);
     const auto* setup = pcb.root.find("setup");
     const auto* stack = setup ? setup->find("stackup") : nullptr;
     auto layers = pcb.copper_layer_names();
@@ -168,7 +187,10 @@ FabProfileAuditReport audit_weighted_fab_profile(const KiCadPcb& pcb, FabCapabil
         std::all_of(audit.layers.begin(), audit.layers.end(), [&](const auto& row) {
             return row.width.minimum_um == front->width.minimum_um &&
                    row.spacing.minimum_um == front->spacing.minimum_um &&
-                   (!outer(row.layer) || row.pth_ring.minimum_um == front->pth_ring.minimum_um);
+                   row.width.recommended_um == front->width.recommended_um &&
+                   row.spacing.recommended_um == front->spacing.recommended_um &&
+                   (!outer(row.layer) || (row.pth_ring.minimum_um == front->pth_ring.minimum_um &&
+                                         row.pth_ring.recommended_um == front->pth_ring.recommended_um));
         });
     if (known) {
         if (front->copper_weight_oz == 2) {
@@ -187,45 +209,70 @@ FabProfileAuditReport audit_weighted_fab_profile(const KiCadPcb& pcb, FabCapabil
         }
         profile.min_track_width_um = *front->width.minimum_um;
         profile.min_copper_spacing_um = *front->spacing.minimum_um;
-        // Ask the existing exact pad geometry pass for all rings below the
-        // recommendation. Restore the hard limit before returning the report.
-        profile.min_pth_annular_ring_um = front->pth_ring.recommended_um.value_or(
-            front->pth_ring.minimum_um.value_or(0));
+        profile.min_pth_annular_ring_um = front->pth_ring.minimum_um.value_or(0);
     } else {
         profile.min_track_width_um = profile.min_copper_spacing_um = profile.min_pth_annular_ring_um = 0;
     }
-    // Layer conditions above replace the legacy nominal-thickness assumption.
+    // Measure once at the larger distances. Restore the hard limits in the
+    // report before classifying the measurements. Never raise a verdict for
+    // a recommendation or compare an unconfirmed limit as a published one.
     profile.outer_copper_oz = 0;
-    auto report = audit_board_fab_profile(pcb, profile);
+    auto preferred = profile;
+    if (known) {
+        preferred.min_track_width_um = front->width.preferred_um();
+        preferred.min_copper_spacing_um = front->spacing.preferred_um();
+        preferred.min_pth_annular_ring_um = front->pth_ring.preferred_um();
+    }
+    const auto& holes = audit.holes;
+    if (holes.pth_outer.minimum_um) preferred.pth_to_copper_outer_um = holes.pth_outer.preferred_um();
+    if (holes.via_ring.minimum_um) preferred.min_via_annular_ring_um = holes.via_ring.preferred_um();
+    auto report = audit_board_fab_profile(pcb, preferred);
+    report.profile = std::move(profile);
     report.copper_assumed = std::any_of(audit.layers.begin(), audit.layers.end(),
                                          [](const auto& row) { return row.supplied || !row.copper_weight_oz; });
     if (!known) {
         report.unverified_board_limits.emplace_back("copper_weight");
     } else {
         report.profile.outer_copper_oz = static_cast<int>(*front->copper_weight_oz);
-        const auto& ring = front->pth_ring;
-        report.profile.min_pth_annular_ring_um = ring.minimum_um.value_or(0);
-        if (!ring.minimum_um && report.pth_holes_checked)
+        if (!front->pth_ring.minimum_um && report.pth_holes_checked)
             report.unverified_board_limits.emplace_back("min_pth_annular_ring");
-        std::erase_if(report.hard_limit_findings, [&](FabLimitFinding& f) {
-            if (f.code != "below_min_pth_annular_ring") return false;
-            if (ring.evaluate(f.measured_um) == FabMargin::Warning) {
-                f.category = "warning";
-                f.code = "below_recommended_pth_annular_ring";
-                f.message = "The component hole ring is below the recommended value";
-                audit.warnings.push_back(f);
-                return true;
-            }
-            f.limit_um = *ring.minimum_um;
-            return false;
-        });
     }
     for (const auto& row : audit.layers) {
         if (row.mask_required && !row.mask_bridge.minimum_um)
             report.unverified_board_limits.push_back("mask_bridge." + row.layer);
     }
-    report.hard_limit_findings.insert(report.hard_limit_findings.end(),
-                                      audit.mask_failures.begin(), audit.mask_failures.end());
+    constexpr auto kPthCopperCode = "below_recommended_pth_to_copper_outer";
+    constexpr auto kViaRingCode = "below_recommended_via_annular_ring";
+    constexpr auto kWidthCode = "below_recommended_track_width";
+    constexpr auto kSpacingCode = "below_recommended_copper_spacing";
+    constexpr auto kMaskCode = "below_recommended_mask_bridge";
+    constexpr auto kPthRingCode = "below_recommended_pth_annular_ring";
+    auto advisory = [&](FabLimitFinding& f, const FabThreshold& threshold, const char* code) {
+        if (threshold.evaluate(f.measured_um) != FabMargin::Warning) {
+            if (threshold.minimum_um) f.limit_um = *threshold.minimum_um;
+            return false;
+        }
+        f.category = "warning";
+        f.code = code;
+        f.message = "The measured value is below the recommended value";
+        audit.warnings.push_back(f);
+        return true;
+    };
+    std::erase_if(report.hard_limit_findings, [&](FabLimitFinding& f) {
+        if (f.code == "pth_to_copper_outer") return advisory(f, holes.pth_outer, kPthCopperCode);
+        if (f.code == "below_min_via_annular_ring") return advisory(f, holes.via_ring, kViaRingCode);
+        if (!known) return false;
+        if (f.code == "below_min_pth_annular_ring") return advisory(f, front->pth_ring, kPthRingCode);
+        if (f.code == "below_min_track_width") return advisory(f, front->width, kWidthCode);
+        if (f.code == "copper_spacing_violation" || f.code == "copper_touching")
+            return advisory(f, front->spacing, kSpacingCode);
+        return false;
+    });
+    for (auto f : audit.mask_findings) {
+        const auto* row = audit.find(f.layer == "F.Mask" ? "F.Cu" : "B.Cu");
+        if (row && !advisory(f, row->mask_bridge, kMaskCode))
+            report.hard_limit_findings.push_back(std::move(f));
+    }
     return report;
 }
 
@@ -256,12 +303,23 @@ std::string format_fab_weight_mask_json(const FabWeightMaskAudit& audit,
         number(r.pth_ring.recommended_um);
         out << ",\"mask_bridge_um\":";
         number(r.mask_bridge.minimum_um);
+        out << ",\"recommended_width_um\":";
+        number(r.width.recommended_um);
+        out << ",\"recommended_spacing_um\":";
+        number(r.spacing.recommended_um);
+        out << ",\"recommended_mask_bridge_um\":";
+        number(r.mask_bridge.recommended_um);
         out << '}';
     }
-    out << "],\"warnings\":[";
+    out << "],\"recommended_pth_to_copper_outer_um\":";
+    number(audit.holes.pth_outer.recommended_um);
+    out << ",\"recommended_via_ring_um\":";
+    number(audit.holes.via_ring.recommended_um);
+    out << ",\"warnings\":[";
     for (const auto& f : audit.warnings) {
         if (&f != &audit.warnings.front()) out << ',';
         out << "{\"code\":" << quote(f.code) << ",\"subject\":" << quote(f.subject)
+            << ",\"layer\":" << quote(f.layer) << ",\"other\":" << quote(f.other)
             << ",\"measured_um\":" << f.measured_um << ",\"recommended_um\":" << f.limit_um << '}';
     }
     out << "]}";

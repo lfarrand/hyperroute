@@ -727,6 +727,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 8. Fabrication & Release
     // -----------------------------------------------------------------------
+    add(SpecBuilder("fab_recommended", "--fab-recommended", "Recommended Margins", C::FabAssembly, "Fabrication Limits", T::BoolFlag)
+            .desc("Try preferred hole margins first on a direct board route. Retry only open connections at the minimum."));
     add(SpecBuilder("copper_weight", "--copper-weight", "Copper Weight", C::FabAssembly, "Fabrication Limits", T::String)
             .hint("auto").desc("For a board audit, enter auto for the stackup or ounces for missing copper thickness."));
     add(SpecBuilder("fab_price_class", "--fab-price-class", "Fabrication Price Class", C::FabAssembly, "Fabrication Limits", T::EnumChoice)

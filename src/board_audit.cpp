@@ -4721,7 +4721,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                                              const std::vector<GeneratedMaskOpening>& openings,
                                              const std::vector<FaceCopperItem>& face_copper) {
             auto* row = fab ? fab->find(cu_layer) : nullptr;
-            const double bridge = row ? row->mask_bridge.minimum_um.value_or(0) : 0;
+            const double bridge = row ? row->mask_bridge.preferred_um() : 0;
             for (std::size_t a = 0; a < openings.size(); ++a) {
                 const auto& oa = openings[a];
                 for (std::size_t b = a + 1; b < openings.size(); ++b) {
@@ -4736,7 +4736,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                     const double dam_um = dist_shape_shape(oa.shape, ob.shape) - oa.margin_um - ob.margin_um;
                     if (bridge > 0 && dam_um < bridge - kEpsUm) {
                         const auto pos = (oa.pos_um + ob.pos_um) * 0.5;
-                        fab->mask_failures.push_back({"below_min_mask_bridge", "hard_limit", mask_layer,
+                        fab->mask_findings.push_back({"below_min_mask_bridge", "hard_limit", mask_layer,
                             pos.x, pos.y, dam_um, bridge, "", oa.label, ob.label,
                             "The mask strip between the openings is below the supplier minimum"});
                     }

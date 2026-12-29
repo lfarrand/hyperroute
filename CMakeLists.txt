@@ -183,6 +183,7 @@ add_library(kr_core STATIC
   src/workbench_palette_drawer.cpp
   src/fab_profile_audit.cpp
   src/fab_weight_mask_rules.cpp
+  src/fab_margin_route.cpp
   src/fab_profile_conditions.cpp
   src/fab_board_limits.cpp
   src/finding_witness.cpp

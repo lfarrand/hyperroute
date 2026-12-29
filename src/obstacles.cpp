@@ -370,6 +370,32 @@ int resolve_board_net_index(const Board& board, const std::string& net_name) {
 
 }  // namespace
 
+void add_fab_pth_clearances(Board& board, const KiCadPcb& pcb, double gap_um, const RouterOptions& opt) {
+    if (gap_um <= opt.hole_clearance_um) return;
+    double floor = board.default_clearance;
+    for (const auto& net : board.nets) floor = std::min(floor, net.clearance);
+    floor = std::max(floor, opt.min_clearance_um);
+    const int front = resolve_board_copper_layer(board, pcb, "F.Cu");
+    const int back = resolve_board_copper_layer(board, pcb, "B.Cu");
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (pad.pad_type != "thru_hole") continue;
+            const auto hole = pad.hole_shape_world();
+            if (!hole) continue;
+            // Skip redundant obstacles when the land already enforces the gap.
+            if (pad.pad_shape == "circle" && pad.on_layer("F.Cu") && pad.on_layer("B.Cu") &&
+                0.5 * std::min(pad.size_um.x, pad.size_um.y) + floor >=
+                    gap_um + hole->r + norm(hole->b - hole->a) * 0.5 + norm(pad.drill_offset_um)) continue;
+            PadClearance margin;
+            margin.net = resolve_board_net_index(board, pad.net_name);
+            margin.floor = gap_um;
+            for (int face : {front, back})
+                if (face >= 0) margin.copper.push_back({face, kicad_shape_to_dsn(*hole)});
+            board.pad_clearances.push_back(std::move(margin));
+        }
+    }
+}
+
 void apply_native_pad_clearances(Board& board, const KiCadPcb& pcb, double hole_clearance_um,
                                  double min_clearance_um) {
     const int nl = static_cast<int>(board.layers.size());

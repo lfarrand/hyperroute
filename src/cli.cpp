@@ -389,6 +389,8 @@ Options:
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --fab-recommended      route with the preferred via ring and outer component hole clearance.
+                         Retry only open connections at the minimum (direct route with --pcb-in).
   --copper-weight OZ     board audit only: read foil and mask from the stackup (auto), or give
                          positive ounces for missing foil. Unknown rows make the audit incomplete.
   --fab-price-class NAME with --pcb-in alone, list published class limits and crossings as JSON
@@ -4054,6 +4056,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     bool fab_profile_set = false;
     std::optional<FabWeightMaskOptions> fab_weight_mask;
+    bool fab_recommended = false;
     std::string fab_limits_file;
     std::optional<double> transition_limit_um;
     std::optional<double> return_cap_frequency_hz;
@@ -5207,6 +5210,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitUsage;
             }
             max_drill_mm = v;
+            continue;
+        }
+        if (a == "--fab-recommended") {
+            fab_recommended = true;
             continue;
         }
         if (a == "--copper-weight") {
@@ -6447,6 +6454,18 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitError;
             }
         }
+    }
+    if (fab_recommended && (pcb_in.empty() || (pcb_out.empty() && output.empty()) || autoroute ||
+        !plan_file.empty() || !save_plan_file.empty() || !fab_limits_file.empty() || fab_tier_set ||
+        !conflict_replay_file.empty() || !replay_wave_file.empty() || !record_wave_file.empty() ||
+        opt.live || opt.stage_hashes || add_teardrops || repair_hygiene ||
+        opt.allow_partial_vias || opt.arc_fillets || opt.tangent_paths || opt.checkpoint || opt.auto_planes ||
+        !opt.plane_specs.empty() || opt.power_width_fallback || variant_portfolio || place_set || estimate_only ||
+        !opt.widen_kept.empty() || route_surface ||
+        (input.empty() && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())))) {
+        err << "error: --fab-recommended needs a direct --pcb-in route with a built-in profile, "
+               "through vias and straight tracks. Use it without plans, other retries or checkpoints.\n";
+        return kExitUsage;
     }
     if (fab_weight_mask && (pcb_in.empty() || !pcb_out.empty() || !input.empty() || !output.empty() || !fab_limits_file.empty() ||
                             !inspect_gerber_path.empty() || autoroute || place_set || add_teardrops || repair_hygiene)) {
@@ -10346,6 +10365,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return fail("output.write", conflict_replay_file, "Cannot write the conflict record.");
             if (!report.empty()) status.completed.push_back(conflict_replay_file);
             err << "conflict replay storage: " << replay.storage_bytes() << " bytes\n";
+        } else if (fab_recommended) {
+            const auto profile = fab_profile.value_or(default_fab_capability_profile(static_cast<int>(board.layers.size())));
+            res = route_with_fab_margins(board, *pcb_in_doc, route_opt, profile);
         } else {
             res = route_board(board, route_opt);
         }
