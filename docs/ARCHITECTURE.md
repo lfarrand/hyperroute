@@ -205,6 +205,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `legalize_runs` | Item 510. `include/kr/legalize_runs.hpp` and `src/legalize_runs.cpp` supply the deterministic covered-run interval pruner (`CoveredRunSet`), the outward contact-site generator (`build_contact_site_grid`, `generate_outward_contact_sites`), the pruned placement legalizer (`find_best_legal_pose_pruned`, `legalize_board_pruned`), and the per-start zero-undo multi-part trial-move staging engine (`PlacementSharedState`, `TrialMoveStaging`). Each blocked run skips covered coordinates on a row in O(log k) or O(1) time without a change to the selected pose. A rejected trial move discards its local staging buffer and writes zero changes to shared pose, spatial-grid, or net state. |
 | `placement_crossing_cost` | The refiner can add a cost for each bus crossing and each degree of pin-group error (`include/kr/placement_crossing_cost.hpp`, `src/placement_crossing_cost.cpp`, item 350). It keeps the initial bus members and checks the segments in integer nanometers. Both weights default to zero. |
 | `schematic_lint` | Item 512 (`include/kr/schematic_lint.hpp`, `src/schematic_lint.cpp`, `tests/test_schematic_lint.cpp`) resolves each block in grid steps. The writer makes one sheet in memory. The viewer resolves symbol units, pins and graphics. The text audit supplies glyph bounds. The linter checks the sheet limits, wire segments and pin groups. It compares the pin groups with the expected nets before it permits a write. |
+| `fab_padstack` | Item 658. `include/kr/fab_padstack.hpp` and `src/fab_padstack.cpp` audit a footprint in micrometres before emitting KiCad 10 geometry, drawing notes, a secondary-drill CSV and a JSON manifest in millimetres. The manifest records per-layer copper, thermal and NFP intent, tolerances, aperture polygons and CAM losses. Supply it alongside the IPC-2581 and Gerber X2 attribute fragments. See `tests/test_fab_padstack.cpp`. |
 | `fab_drawings` | Item 607. The [drawing exporter](FAB_DRAWINGS.md) (`include/kr/fab_drawings.hpp`, `src/fab_drawings.cpp`, `tools/fab_drawings.cpp`) binds dimensions, tables and notes to the saved board and variant. The SVG and PDF writers use the glyph strokes from the text collision audit. |
 | `text_collision_audit` | Item 450 (`include/kr/text_collision_audit.hpp`, `src/text_collision_audit.cpp`, `tests/test_text_collision_audit.cpp`) uses the resolved schematic scene or the native board tree. It compares KiCad glyph strokes in millimetres and draws the two objects in each SVG. It keeps sheet instances and fabrication faces separate. |
 | `semantic_silkscreen` | Item 197 (`include/kr/semantic_silkscreen.hpp`, `src/semantic_silkscreen.cpp`) checks marks on `F.SilkS` and `B.SilkS` after rotation and text reflection. It checks pin-1 marks separately from polarity marks. The audit uses pad names and schematic pin functions for polarity. It also checks connector nets. Both reports include the evidence and the reason for each decision. |
@@ -464,6 +465,33 @@ envelope at the original and closest spacing when a band is supplied. Acceptance
 requires matched lengths and a strict decrease in sampled worst absolute skew.
 No route is applied. A qualified stack, complete board rules and final board DRC
 remain necessary before using a preview.
+
+## Fabrication-aware padstacks (item 658)
+
+`FabPadstackLibrary` uses front-to-back copper depths and local coordinates
+with Y increasing downwards. A mirrored export reflects X and swaps the faces
+and layer order, including the backdrill stop. Names use ASCII letters, digits,
+dots, underscores and hyphens. Each plated hole supplies a land on every copper
+layer. Recesses use mechanical holes without copper lands. The auditor checks
+both cuts against the same remaining wall and checks the copper exclusion on
+all layers against the supplied lands and wrap strips. It cannot see other
+board objects. The footprint keepouts block tracks, vias and pours. Check
+external pads separately because the mechanical hole must be allowed inside
+its own keepout.
+
+Supply a simple outline for half-holes and plated spans. Each span follows one
+straight outline segment. Wrap strips describe continuous copper intervals on
+each face. For intentional edge contact, append the exported
+`edge_clearance_rule` to the board rules after review. It allows one nanometre
+of overlap between `KR_EdgePlating` group members and `Edge.Cuts`. Ordinary
+board clearance still applies elsewhere.
+
+`FabPadstackEmitter::emit` rejects audit errors. Save `manifest_json` as
+`<name>.json` and deliver `secondary_drills_csv` with the fabrication job.
+Review `cam_losses` before release. The footprint uses the finished diameter.
+The manifest preserves the tool diameter, barrel and tolerance contract,
+selective internal land removal, thermal counts and angles, and machining
+details that the board editor or CAM attributes may omit.
 
 ## Describe Your Board (item 646)
 

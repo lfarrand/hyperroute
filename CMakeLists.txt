@@ -161,6 +161,7 @@ add_library(kr_core STATIC
   src/semantic_silkscreen.cpp
   src/text_collision_audit.cpp
   src/fab_drawings.cpp
+  src/fab_padstack.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
   src/antipad_sliver_audit.cpp
@@ -1149,6 +1150,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_fiber_weave.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_antenna_coopt.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fab_padstack.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
