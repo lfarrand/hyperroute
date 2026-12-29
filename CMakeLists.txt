@@ -262,6 +262,7 @@ add_library(kr_core STATIC
   src/power_planes.cpp
   src/rf_copper.cpp
   src/coax_launch_synth.cpp
+  src/pcb_antenna_synth.cpp
   src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
@@ -1070,6 +1071,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
   target_sources(kr_tests PRIVATE tests/test_antenna_intent.cpp)
   target_sources(kr_tests PRIVATE tests/test_coax_launch_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_pcb_antenna_synth.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
