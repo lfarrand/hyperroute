@@ -268,6 +268,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fdtd_multiport_tdr` | `include/kr/fdtd_multiport_tdr.hpp` and `src/fdtd_multiport_tdr.cpp` (item 542) extract terminated port matrices, check coupling, export Touchstone and locate reflections. |
 | `fdtd_radiation` | `include/kr/fdtd_radiation.hpp` and `src/fdtd_radiation.cpp` (item 543) compare the far field with the power through a closed surface in air. |
 | `fdtd_matching` | `include/kr/fdtd_matching.hpp` and `src/fdtd_matching.cpp` (item 544) rank matching parts with paired solves and check the parallel RC reflection bound. |
+| `rf_matching_synth` | `include/kr/rf_matching_synth.hpp` and `src/rf_matching_synth.cpp` transfer VNA measurements to the antenna plane and select a lumped network (item 712). `tests/test_rf_matching_synth.cpp` checks the recovered loads, power balance, stocked parts, tolerances and patch. |
 | `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
 | `zone_void_audit` | `include/kr/zone_void_audit.hpp` and `src/zone_void_audit.cpp` (item 601) measure missing and excess void area for each signal object on a verified reference layer. |
@@ -2619,6 +2620,64 @@ measure attenuation from the round trip. It halves the mesh spacing
 on all three axes. The test limit is 5% for attenuation. The small gap
 test limits the complex reflection error to 0.01. These tests do not
 establish the accuracy of a board model.
+
+## RF matching and reference planes (item 712)
+
+Pass local Touchstone 1.x bytes to `VnaDeembedder::read` with one physical
+plane for an antenna or two ordered planes for a fixture or component.
+Use an explicit S option line with a real positive reference, RI, MA or DB,
+and one complete record per line. The two-port order is 11, 21, 12, 22.
+Keep the original sweep with its calibration record. Derived sweeps clear
+the raw bytes. The reader checks increasing frequencies and passivity for
+arbitrary port excitations. A phase advance flags possible negative group
+delay for review. Sparse samples and phase wrapping limit this check.
+It cannot establish causality.
+
+Use `extend` only to remove a known one-way delay on a matched lossless line.
+For a characterized fixture, `embed` and `remove` use its full scattering
+matrix. Reverse the ports explicitly if the physical orientation changes.
+For a reciprocal 2× thru made of identical cascaded sections, `half_thru`
+takes the ABCD matrix square root. Its overall sign cancels in reflection.
+An ambiguous split near minus identity fails. Distinct launches need separate
+characterization. For one-port calibration, `osl` solves the three-term error
+model with ideal open, short and matched load standards. The transfers
+require identical grids and reference resistances. Reject weak tracking
+or an unstable inverse and compare a held-out repeat with `agrees` using
+the measured uncertainty in complex reflection.
+
+Give `RfMatchingSynthesizer` the de-embedded impedances or simulated loads
+in ohms. Each frequency and host state uses the same parts, ordered from
+antenna to source. Supply actual sites and the return net to constrain the
+ladder. Without sites the search generates provisional references.
+An explicit small stock list takes precedence and is searched exhaustively.
+Otherwise both L orientations and Pi and T networks start from analytical
+reactance solutions at up to nine sample positions. A bounded pattern search
+refines the values against all samples. E24 and E96 try the nearest values
+and both neighbors jointly before and after refinement. This search can
+miss a global optimum. No feasible candidate yields an empty optional.
+
+Specify Q and self-resonant frequency for each generated part family.
+Infinite values enable ideal controls. A measured stock part uses its
+complete two-port at exact sample frequencies in place of the RLC model.
+For a shunt, port two terminates in the site's return inductance.
+The pad capacitance belongs at the source-facing node and must be zero
+when the model includes the lands. Operating frequency must stay below
+70% of self-resonance. Tolerance trials perturb measured parts with a
+series reactance delta. They hold measured loss and other parasitics fixed.
+Equal named tolerance groups share a draw across all sites and frequencies.
+The report separates uniform seeded trial yield from endpoint failures.
+Worst reflection and loss include nominal, corners and trials.
+
+Each `SmithChartTrace` gives the bare point and every subsequent impedance
+and power-wave reflection relative to the source. The ladder propagates
+voltage and current back from a unit load current. Dividing real load power
+by available source power gives transducer gain. The loss in dB includes
+mismatch. The score adds worst reflected power to worst undelivered power.
+The worst gain must meet the requested floor and equal or exceed the bare
+load's worst gain. These quantities say nothing about radiation efficiency.
+`patch_json()` stages schematic values, board connections and fitted BOM
+entries together by reference. The caller reviews and applies the patch.
+The library writes no project files.
 
 ## Board input checks (item 164)
 

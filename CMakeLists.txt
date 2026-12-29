@@ -69,6 +69,7 @@ add_library(kr_core STATIC
   src/fdtd_multiport_tdr.cpp
   src/fdtd_radiation.cpp
   src/fdtd_matching.cpp
+  src/rf_matching_synth.cpp
   src/fdtd_checkpoint.cpp
   src/fdtd_multiport_tdr.cpp
   src/fdtd_discontinuity_extract.cpp
@@ -1095,6 +1096,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
