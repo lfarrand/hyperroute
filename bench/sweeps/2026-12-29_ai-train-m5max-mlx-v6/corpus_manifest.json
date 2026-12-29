@@ -612,6 +612,45 @@
         "traversal": 144
       }
     },
+    "pro_pads": {
+      "owners": 45,
+      "rows": 1536,
+      "sha256": "2ff0debf308985caac8fff13c721be13eb242a7f25b3be4eafab092997659c34",
+      "tasks": {
+        "call_ngspice": 192,
+        "capacitance": 48,
+        "missing_pin": 48,
+        "missing_value": 48,
+        "net": 240,
+        "next_calc_circuit_formula": 192,
+        "next_ngspice": 192,
+        "pin": 240,
+        "query": 48,
+        "resistance": 48,
+        "traversal": 240
+      }
+    },
+    "pro_refinement": {
+      "owners": 44,
+      "resampled_from": [
+        "sft",
+        "augment"
+      ],
+      "rows": 1024,
+      "sha256": "8f883c7dff3440e87c5643429547df128ee0a082a408d898b4e754622d9aee3b",
+      "tasks": {
+        "call_ngspice": 128,
+        "capacitance": 32,
+        "missing_pin": 32,
+        "missing_value": 32,
+        "net": 128,
+        "next_calc_circuit_formula": 128,
+        "next_ngspice": 128,
+        "query": 32,
+        "resistance": 128,
+        "traversal": 256
+      }
+    },
     "sft": {
       "owners": 49,
       "rows": 2696,
@@ -635,6 +674,18 @@
         "rf": 27,
         "traversal": 226,
         "voltage": 83
+      }
+    },
+    "unit_refinement": {
+      "owners": 45,
+      "rows": 512,
+      "sha256": "22aab78fd9283344bb64aa2937e50a2db024296b2afb9e72c7e166ed67e24d31",
+      "tasks": {
+        "call_ngspice": 64,
+        "net": 64,
+        "next_calc_circuit_formula": 64,
+        "resistance": 192,
+        "traversal": 128
       }
     },
     "validation": {
@@ -681,6 +732,26 @@
     "sealed": 11,
     "train": 49,
     "validation": 6
+  },
+  "pro_q6_calibration_comparison": {
+    "alternative": {
+      "display": 190,
+      "n": 192,
+      "raw": 190
+    },
+    "alternative_calibration": "1c2e00b4ff14f115e11bd44d089cfd08c6d14104ec765b2c13a41fbd360c105f",
+    "alternative_entries": 253,
+    "alternative_export": "5a0a9c077e589de77625ad323ea9d234c686be1353042a447b90fb63c99fce80",
+    "alternative_matrix": "dea5a8c9d576b4fc1fde7534547e1384b4fb167452becd334ab28cb7e5e32d8b",
+    "eligible": true,
+    "first_sft_rows": 768,
+    "original": {
+      "display": 190,
+      "n": 192,
+      "raw": 190
+    },
+    "selected_chunks": 32,
+    "split": "train"
   },
   "protocol": "ba0793d858c9ec567f7614e8fe93196cefc21739f9e6a1cd3236522eb632767c",
   "release_approved": false,
