@@ -13,7 +13,7 @@
 namespace {
 using namespace kr;
 
-Board array_board(double pitch = 800) {
+Board array_board(double pitch = 800, int extra_nets = 0) {
     Board b;
     b.name = "array";
     b.layers = {{"F.Cu"}, {"In1.Cu", true}, {"In2.Cu"}, {"B.Cu"}};
@@ -48,6 +48,15 @@ Board array_board(double pitch = 800) {
                 pad(ni, end, "J" + pin, "1");
             }
         }
+    }
+    // The four ground pads share one net. Add independent links outside the
+    // array when we need more workers than its thirteen nets can use.
+    for (int i = 0; i < extra_nets; ++i) {
+        const auto pin = std::to_string(i + 1);
+        const int ni = net("AUX" + pin);
+        const double x = 2000.0 + 1000.0 * i;
+        pad(ni, {x, 800}, "J20", pin);
+        pad(ni, {x, 1600}, "J21", pin);
     }
     return b;
 }
@@ -130,6 +139,26 @@ TEST_CASE("0.8 mm BGA reserves four plane contacts before the twelve signal esca
         CHECK(session(b, parallel) == session(b, r));
         CHECK(parallel.connections_routed == r.connections_routed);
         CHECK(parallel.expansions == r.expansions);
+    }
+}
+
+TEST_CASE("BGA power keeps the same session with sixteen active workers", "[bga_power_reserve]") {
+    const Board b = array_board(800, 3);
+    auto opt = options();
+    opt.skip_nets = {"GND"};
+    const auto serial = route_board(b, opt);
+    REQUIRE(serial.workers == 1);
+    REQUIRE(serial.connections_routed == 19);
+    for (int threads : {4, 16}) {
+        CAPTURE(threads);
+        opt.threads = threads;
+        const auto parallel = route_board(b, opt);
+        REQUIRE(parallel.workers == threads);
+        REQUIRE(reserved(parallel, 4));
+        check_ground(b, parallel, opt);
+        CHECK(parallel.escape_lanes.pads_escaped == 12);
+        CHECK(session(b, parallel) == session(b, serial));
+        CHECK(parallel.expansions == serial.expansions);
     }
 }
 
