@@ -81,6 +81,7 @@ add_library(kr_core STATIC
   src/sync_sch_pcb_workflow.cpp
   src/select_similar.cpp
   src/circuit_advisor_bridge.cpp
+  src/ai_answer_verifier.cpp
   src/library_mech_audit.cpp
   src/idx_exchange.cpp
   src/idx_review.cpp

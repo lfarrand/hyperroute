@@ -41,6 +41,7 @@ add_executable(kr_tests
   test_sync_sch_pcb_workflow.cpp
   test_select_similar.cpp
   test_circuit_advisor_bridge.cpp
+  test_ai_answer_verifier.cpp
   test_library_mech_audit.cpp
   test_idx_exchange.cpp
   test_plug_cable_transit.cpp
@@ -478,7 +479,7 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-  set_property(SOURCE test_circuit_advisor_bridge.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  set_property(SOURCE test_circuit_advisor_bridge.cpp test_ai_answer_verifier.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_ADVISOR_PYTHON=\"${Python3_EXECUTABLE}\"")
   set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_RUNNER_PYTHON=\"${Python3_EXECUTABLE}\"")
@@ -874,6 +875,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_footprint_gen PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 409: read-only local MCP server, bounded design queries and claim verification.
   add_test(NAME python_design_query_mcp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_design_query_mcp.py)
+  add_test(NAME python_ai_answer_evidence COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_answer_evidence.py)
   add_test(NAME python_blender_assembly_export COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_blender_assembly_export.py)
   add_test(NAME python_fab_compare_converted COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_compare_converted.py)
   set_tests_properties(python_fab_compare_converted PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

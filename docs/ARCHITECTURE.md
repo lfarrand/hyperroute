@@ -4431,6 +4431,50 @@ check. On the exclusive PC, use `--benchmark` instead. It discards one warm-up, 
 Each sample includes query embedding and evidence checks. The JSON gives all samples, the nearest-rank
 95th percentile and the result against the 10 ms warm target.
 
+## Local answers about a selection (item 623)
+
+`CircuitAdvisorBridge::answer` uses the item 441 inspector. The assistant is
+off by default. See `include/kr/circuit_advisor_bridge.hpp`,
+`include/kr/ai_answer_verifier.hpp` and `src/ai_answer_verifier.cpp`.
+The host supplies a new turn ID for each local question. On each read, return
+the current selection, item 409 manifest, PCB and rule digests, read grant
+digest and up to 64 approved rows. Return no turn if permission ends. Include
+changes to the approved sources in the turn. The decoder sees only the turn
+ID and typed rows. Keep board notes, service profiles and file paths out of it.
+
+Mask each candidate token with the supplied predicate before sampling. The
+bridge checks the token again. A reply is compact JSON in field order, for
+example `{"turn":"…","items":[{"requires":0},{"claim":1},{"check":2}]}` or
+`{"turn":"…","refuse":true}`. Replace the ellipsis with the 64 lower-case hex
+digits of the current ID. The indices refer to this turn only. The independent
+parser in `src/ai_answer_decode.hpp` accepts up to 16 distinct rows and
+1,024 bytes. There is no free text, schema extension or edit operation.
+
+Run the supplied `tools/design_query_mcp.py verify_claims --strict` arguments
+with local Python without a shell. Return at most 64 KiB of output from exit
+0 or 2. Check the selection and each reference, value, pad, pin and full net
+name against the same manifest and PCB. Use the SHA-256 of the project file
+as the rule digest when present. The manifest also covers custom rules.
+For a net class width or clearance, supply up to 1 MiB of current
+`.kicad_pro` bytes. Check their SHA-256 against both sources. Use the project class priority order.
+A missing dimension gives an unknown result. For a loss estimate,
+`compute_resistive_loss` uses class width and the stated current, copper
+thickness and temperatures.
+Compare the result in microwatts per metre, rounded to the nearest integer.
+
+`tools/ai_answer_evidence.py` reads current host records. Item 481 checks both
+the page and the circuit condition. Item 434 checks a proposed pin class
+against the local catalogue and permitted pin rows. Both bind the document
+and the UTF-8 text of the cited page by SHA-256. Item 472 resolves the open
+groups of one exact net. These checks cannot approve an edit or start a route.
+
+Call `AnswerReview::display` with a fresh host reader each time. It separates
+verified facts and prerequisites from proposed checks. A failure withholds
+the whole answer and gives a reason. Call `reject` to discard it. The editor
+retains all approval controls. No router or service calls this interface by
+default. See `tests/test_ai_answer_verifier.cpp` and
+`tests/python/test_ai_answer_evidence.py`.
+
 ## Offline advice for a circuit selection (item 587)
 
 The optional item 441 adapter (`include/kr/circuit_advisor_bridge.hpp`,
