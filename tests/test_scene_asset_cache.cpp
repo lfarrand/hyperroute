@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/scene_asset_cache.hpp"
 #include "kr/scene_2d.hpp"
+#include "test_environment.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -20,11 +21,8 @@ namespace fs = std::filesystem;
 using Status = SceneAssetStatus;
 
 struct Project {
-    fs::path dir = fs::temp_directory_path() /
-                   ("kr-assets-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    Project() {
-        if (!fs::create_directory(dir)) throw std::runtime_error("Cannot create the test directory.");
-    }
+    fs::path dir = krtest::create_test_directory(fs::temp_directory_path() /
+        ("kr-assets-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())));
     ~Project() {
         std::error_code ec;
         fs::remove_all(dir, ec);
@@ -36,6 +34,16 @@ struct Project {
         out.close();
     }
 };
+
+TEST_CASE("Parallel fixtures with the same directory name keep separate files", "[scene_asset_cache]") {
+    Project project;
+    const auto base = project.dir / "same-tick";
+    const auto first = krtest::create_test_directory(base);
+    const auto second = krtest::create_test_directory(base);
+    CHECK(fs::is_directory(first));
+    CHECK(fs::is_directory(second));
+    CHECK_FALSE(fs::equivalent(first, second));
+}
 
 SceneAssetRequest model(std::string id = "U1") {
     SceneAssetRequest r;
