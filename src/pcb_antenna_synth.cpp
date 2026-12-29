@@ -3,6 +3,7 @@
 #include "kr/pcb_antenna_synth.hpp"
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/length_match.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -78,16 +79,33 @@ std::string metadata(const PcbAntennaSpec& p) {
     return s.str();
 }
 
-// Quasi-static microstrip filling factor, using the finite-thickness width
-// correction. Approximate the fraction of the air-side fringe in the coating
-// by t/(t+w/2). This is a length seed even where the ground is cut away.
-double effective_dk(const PcbAntennaSpec& p) {
-    const double h = static_cast<double>(p.board_nm - p.layers * p.copper_nm);
-    const double t = static_cast<double>(p.copper_nm);
-    const double width = p.trace_nm + t / std::numbers::pi * std::log1p(4 * std::numbers::e * h / t);
-    const double fill = 0.5 + 0.5 / std::sqrt(1 + 12 * h / width);
-    const double coating = p.open_mask ? 0 : p.mask_nm / (p.mask_nm + width / 2);
-    return fill * p.dk + (1 - fill) * (1 + coating * (p.mask_dk - 1));
+// Reuse the delay model for bare microstrip. Estimate how much of its
+// air-side fringe is occupied by the mask. The same stack without a
+// continuous return beneath a radiator gives only a starting length.
+double effective_dk(const PcbAntennaSpec& p, Nm width) {
+    const double h = (p.board_nm - p.layers * p.copper_nm) / 1000.0;
+    const double bare = microstrip_effective_er(width / 1000.0, h, p.copper_nm / 1000.0, p.dk);
+    const double air = (p.dk - bare) / (p.dk - 1);
+    const double coating = p.open_mask ? 0 : p.mask_nm / (p.mask_nm + width / 2.0);
+    return bare + air * coating * (p.mask_dk - 1);
+}
+
+// Invert the quasi-static line model on the integer grid. This applies
+// only to the uniform single-ended input over the finite back plane.
+Nm input_width(const PcbAntennaSpec& p) {
+    auto impedance = [&](Nm width) {
+        const double u = static_cast<double>(width) / (p.board_nm - p.layers * p.copper_nm);
+        const double f = 6 + (2 * std::numbers::pi - 6) * std::exp(-std::pow(30.666 / u, 0.7528));
+        return 60 / std::sqrt(effective_dk(p, width)) * std::log(f / u + std::sqrt(1 + 4 / (u * u)));
+    };
+    Nm lo = 200000, hi = p.ground_width_nm / 2;
+    require(impedance(lo) >= 50 && impedance(hi) <= 50, "antenna.input_width");
+    while (lo < hi) {
+        const Nm mid = (lo + hi) / 2;
+        if (impedance(mid) > 50) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
 }
 
 struct Point { Nm x, y; };
@@ -151,8 +169,8 @@ void radiator(Layout& out, const PcbAntennaSpec& p, const std::vector<AntennaScr
     const Nm rise = std::min(4 * mm, q / 4);
     require(rise >= w, "antenna.rise");
     const auto k = p.kind;
-    Pad feed{"1", "ANT", {0, 0}, {w, w}};
-    Pad ret{"2", balanced(k) ? "ANT_N" : "GND", {-d, 0}, {w, w}};
+    Pad feed{"1", "ANT", {0, 0}, {2 * a, 2 * a}};
+    Pad ret{"2", balanced(k) ? "ANT_N" : "GND", {-d, 0}, {2 * a, 2 * a}};
     const Nm up = k == Kind::Bowtie ? q : k == Kind::Vivaldi ? 0 : rise;
     feed.copper.push_back(rect(-a, -up - a, b, mm));
     ret.copper.push_back(rect(-d - a, -a, -d + b, 6 * mm));
@@ -182,7 +200,7 @@ void radiator(Layout& out, const PcbAntennaSpec& p, const std::vector<AntennaScr
             const Nm span = bands[i].quarter_wave_nm + (shorted(k) ? y : 0);
             require(span > pitch && y + b < 0, "antenna.branch_spacing");
             if (shorted(k)) feed.copper.push_back(rect(-a, y - a, span + b, y + b));
-            else out.pads.push_back({"P" + std::to_string(i), "", {pitch + a, y}, {w, w},
+            else out.pads.push_back({"P" + std::to_string(i), "", {pitch + a, y}, {2 * a, 2 * a},
                                      {rect(pitch, y - a, pitch + span, y + b)}});
         }
         break;
@@ -237,7 +255,7 @@ void radiator(Layout& out, const PcbAntennaSpec& p, const std::vector<AntennaScr
 
 // The component lands alone have paste apertures. The feed, common node,
 // input and return use separate copper-only links beneath the lands.
-void matching(Layout& layout, const PcbAntennaSpec& p) {
+void matching(Layout& layout, const PcbAntennaSpec& p, Nm input) {
     auto& pads = layout.pads;
     const bool tiny = p.match == Match::Pi0201 || p.match == Match::T0201;
     const bool pi = p.match == Match::Pi0201 || p.match == Match::Pi0402;
@@ -270,6 +288,10 @@ void matching(Layout& layout, const PcbAntennaSpec& p) {
     }
     pads.push_back({"R", "RF", {0, 6 * mm}, {land, land}, {rect(-r, last + pitch, r, 6 * mm)}});
     if (balanced(p.kind)) return;
+
+    const Nm l = -input / 2, right = l + input;
+    pads.back().copper.push_back({{-r, 6 * mm}, {r, 6 * mm}, {right, 8 * mm},
+                                  {right, 9 * mm}, {l, 9 * mm}, {l, 8 * mm}});
 
     // Plated holes are legal in a footprint. The first pair bonds the
     // short/return to the finite bottom counterpoise immediately at the feed.
@@ -379,8 +401,8 @@ std::string footprint(const Layout& layout, const PcbAntennaSpec& p, bool placed
         if (pad.hole) s << " (drill 0.3)";
         s << " (layers \"" << (pad.hole ? "*.Cu" : pad.back ? "B.Cu" : "F.Cu") << "\"";
         if (land) s << " \"F.Paste\" \"F.Mask\"";
-        else if (p.open_mask && !pad.hole && !pad.back &&
-                 (pad.number == "1" || pad.number == "2" || pad.net.empty())) s << " \"F.Mask\"";
+        else if ((p.open_mask || !p.mask_nm) && !pad.hole && !pad.back &&
+                 (pad.number == "1" || pad.number == "2" || pad.number == "R" || pad.net.empty())) s << " \"F.Mask\"";
         s << ")";
         if (placed && !pad.net.empty()) s << " (net \"" << pad.net << "\")";
         s << " (uuid \"" << deterministic_zone_uuid("kr_antenna_primitive", "AE1", ++index) << "\")";
@@ -487,14 +509,15 @@ std::vector<std::string> features(const KiCadSExpr& root) {
 PcbAntenna PcbAntennaSynthesizer::synthesize(const PcbAntennaSpec& p) {
     validate(p);
     PcbAntenna out;
-    out.effective_dk = effective_dk(p);
+    out.effective_dk = effective_dk(p, p.trace_nm);
+    if (!balanced(p.kind)) out.input_width_nm = input_width(p);
     for (auto b : p.bands) {
         const double f = wideband(p.kind) ? static_cast<double>(b.low_hz) : (b.low_hz + b.high_hz) * 0.5;
         out.screens.push_back({std::llround(light_nm_s / (4 * f * std::sqrt(out.effective_dk))), 0, 0, 0, false});
     }
     Layout layout;
     radiator(layout, p, out.screens);
-    matching(layout, p);
+    matching(layout, p, out.input_width_nm);
     check(layout, p);
     const Nm left = -p.ground_width_nm / 2;
     const Point lo{std::min(left, layout.left) - mm, layout.top - mm};

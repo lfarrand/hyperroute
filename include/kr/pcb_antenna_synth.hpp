@@ -55,6 +55,7 @@ struct PcbAntenna {
     static constexpr std::string_view verification =
         "initial_analytical_geometry_requires_full_wave_verification";
     double effective_dk = 0;
+    std::int64_t input_width_nm = 0;  // 50-ohm line seed, zero for balanced ports.
     std::vector<AntennaScreen> screens;
     std::vector<std::string> warnings;
     std::string kicad_mod;  // Library footprint, origin at the feed.

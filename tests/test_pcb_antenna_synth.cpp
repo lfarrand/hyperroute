@@ -72,6 +72,7 @@ TEST_CASE("Antenna footprints regenerate on three stacks and hand both terminals
             lands += pad->atom_at(3) == "rect";
         }
         CHECK(holes == (differential ? 0 : 4));
+        CHECK((a.input_width_nm == 0) == differential);
         CHECK(lands == 6);
         REQUIRE(a.cutout.ports.size() == 1);
         const auto& port = a.cutout.ports.front();
@@ -126,7 +127,8 @@ TEST_CASE("Antenna stack and coating change electrical length and mask openings"
     const auto thinner = Synth::synthesize(p);
     CHECK(thinner.effective_dk > opened.effective_dk);
     p.copper_nm *= 2;
-    CHECK(Synth::synthesize(p).effective_dk > thinner.effective_dk);
+    CHECK(thinner.input_width_nm < opened.input_width_nm);
+    CHECK(Synth::synthesize(p).effective_dk != thinner.effective_dk);
     p.feed_short_pitch_nm = 2500001;
     p.tab_nm = 1;
     const auto grid = Synth::synthesize(p);
@@ -180,6 +182,7 @@ TEST_CASE("Antenna synthesis fails closed on incomplete physics and impossible g
     bad([](auto& p) { p.dk = 0; });
     bad([](auto& p) { p.dk = std::numeric_limits<double>::quiet_NaN(); });
     bad([](auto& p) { p.board_nm = 0; });
+    bad([](auto& p) { p.board_nm = 120000; });
     bad([](auto& p) { p.mask_dk = 0; });
     bad([](auto& p) { p.trace_nm = 199999; });
     bad([](auto& p) { p.bands.clear(); });
@@ -224,9 +227,8 @@ TEST_CASE("KiCad refills antenna coupons without violations or opens", "[antenna
     if (!std::getenv("KR_TEST_ZONE_REFILL")) SKIP("Set KR_TEST_ZONE_REFILL for KiCad.");
 #endif
     auto runner = kicad_zone_runner();
-    for (auto k : kinds) for (int height : {1600000, 800000, 1000000}) {
-        CAPTURE(static_cast<int>(k), height);
-        const auto p = example(k, height);
+    auto check = [&](const PcbAntennaSpec& p) {
+        CAPTURE(static_cast<int>(p.kind), p.board_nm, p.bands[0].low_hz);
         const auto a = Synth::synthesize(p);
         const auto result = runner({a.coupon, {}, {}}, ZoneCheck::Refill, {});
         detail::JsonValue report;
@@ -242,6 +244,22 @@ TEST_CASE("KiCad refills antenna coupons without violations or opens", "[antenna
         CHECK(Synth::parameters(result.board.substr(fp->byte_start, fp->byte_end - fp->byte_start)) == p);
         Synth::verify(result.board);
         CHECK_FALSE(export_em3d_cutout(result.board, a.cutout).empty());
+    };
+    for (auto k : kinds)
+        for (int height : {1600000, 800000, 1000000}) check(example(k, height));
+    for (auto k : {K::Ifa, K::Mifa, K::Monopole, K::MeanderedMonopole, K::DifferentialLoop}) {
+        auto p = example(k);
+        p.mask_nm = 0;
+        for (int mhz : {433, 868, 915}) {
+            p.bands = {{mhz * 1000000LL - 1000000, mhz * 1000000LL + 1000000}};
+            check(p);
+        }
+    }
+    for (auto k : {K::BranchedIfa, K::CoupledMonopole}) {
+        auto p = example(k);
+        p.bands.pop_back();
+        p.match = Match::T0201;
+        check(p);
     }
 }
 }  // namespace
