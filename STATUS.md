@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 594.
+- Items in the plan: 619.
 
 - Done: 512.
 
-- Not done: 82.
+- Not done: 107.
 
 - In progress: 63.
 
-- Open: 18.
+- Open: 43.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**29 December 2026. Backplane deep refresh and cross-EDA competitor gap analysis (Phases BV and BW, items 595 to 619).** Three independent Parallel CLI `ultra` research reviews ([Backplane refresh](docs/research/backplane-2026-12-29/NOTES.md), [Neon cross-EDA review](docs/research/eda-competitor-gaps-neon-2026-12-29/NOTES.md), and [Codex cross-EDA review](docs/research/eda-competitor-gaps-codex-2026-12-29/NOTES.md)) produced 38 provisional proposals audited and deduplicated against items 1 to 594 and Merge Train 26 (`8997b0ba2`) into **25 clean-room open items** across **Phase BV** (Wave 20, items **595 to 597**: Gerber drill-tool plating/span certification fix for a reproduced `726009933` defect, physical nozzle contact area check, and incremental-vs-complete local copper clearance verification) and **Phase BW** (Wave 21, items **598 to 619**: explainable constraint precedence and change-sensitive waivers, unit-checked formula limits, editable tuning patterns across reload, copper void checks, five-layer library identity and update-set checks, offline project resource transfer verification, linked schematic-and-layout block reuse, declarative release jobsets, IPC-2581C/ODB++ export and audit, associative fabrication/assembly drawings, mask-registration/stencil/tombstoning/wave-shadow DFM/DFA, NFP suppression and controlled-depth backdrill schedules, combined BSDL/ICT/flying-probe/fault DFT coverage, parametric via grids/RF fences/planar RF structures, ordered 3D rigid-flex fold clearance, ProSTEP iViP IDX mechanical proposals, board-to-board multi-board assemblies, cross-variant finite stock allocation, supplier placement revision review, harness wire cut lists, offline EasyEDA Pro import, and heterogeneous rotated panels with audited CPL orientation transforms and offline feeder cost snapshots). Existing item statuses (`1` to `594`) stay unchanged until Merge Train 26 closeout.
 
 **28 December 2026 (Merge Train 25).** Merge Train 25 lands 12 completed items (236, 303, 339, 370, 373, 377, 531, 553, 562, 563, 564, 568), bringing the 594-item plan to **512 done** (including native `.kicad_pcb` routing without DSN on all 29/29 boards at `6,766/7,523` vs `6,729/7,523` DSN with `--pcb-in`/`--pcb-out` CLI dispatch, PyPEEC `5.8.0` live 3D extraction, passive EM-to-SPICE macromodels, switching-stress sweeps, and 3-tier EM validation fixtures), and advances 7 items in `in progress` (207, 295 Phases 1 and 2 under Lee's 2026-12-28 private-pipe supervised worker roadmap, 300, 560, 561, 588, 589).
 
@@ -2294,6 +2296,60 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 589 -->
     - **589** Check Core ML for local circuit advice on Apple silicon (in progress; follows 296, 587).
     <!-- 590 -->
+
+20. **Wave 20.** Backplane deep-refresh fabrication and editor clearance checks.
+    <!-- 595 -->
+    - **595** Check the plating and layer span of each drill tool before certification (follows 506, 508).
+    <!-- 596 -->
+    - **596** Check the pickup point in the assembly file against the package.
+    <!-- 597 -->
+    - **597** Check local copper edits against a complete clearance report (follows 437, 470).
+
+21. **Wave 21.** Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels.
+    <!-- 598 -->
+    - **598** Explain effective constraint precedence and manage change-sensitive rule waivers (follows 592).
+    <!-- 599 -->
+    - **599** Evaluate design limits from formulas with units (follows 408).
+    <!-- 600 -->
+    - **600** Keep each length adjustment editable after a board reload (follows 497, 575).
+    <!-- 601 -->
+    - **601** Check copper voids against layer and object limits.
+    <!-- 602 -->
+    - **602** Separate component, package, device and part identities and verify library update sets (follows 443, 449, 485).
+    <!-- 603 -->
+    - **603** Verify all project resources after an offline transfer (follows 449, 453).
+    <!-- 604 -->
+    - **604** Synchronize linked schematic and layout design blocks across repeated channels (follows 422, 483, 512, 602).
+    <!-- 605 -->
+    - **605** Execute and verify declarative offline release jobsets with reproducibility manifests (follows 488, 508, 598, 603).
+    <!-- 606 -->
+    - **606** Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages (follows 506, 605).
+    <!-- 607 -->
+    - **607** Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables (follows 450, 488, 508, 605).
+    <!-- 608 -->
+    - **608** Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows (follows 331, 446, 531).
+    <!-- 609 -->
+    - **609** Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules (follows 574).
+    <!-- 610 -->
+    - **610** Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage (follows 264, 265, 345, 397, 566).
+    <!-- 611 -->
+    - **611** Generate parametric via-stitching grids, track-following RF via fences and planar RF structures (follows 367, 537, 558).
+    <!-- 612 -->
+    - **612** Check 3D clearances through ordered rigid-flex fold sequences (follows 443, 456, 514, 517).
+    <!-- 613 -->
+    - **613** Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX (follows 321, 443, 483).
+    <!-- 614 -->
+    - **614** Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances (follows 443, 455, 456).
+    <!-- 615 -->
+    - **615** Assign approved assembly parts and allocate finite stock across a complete order (follows 432, 433, 463).
+    <!-- 616 -->
+    - **616** Compare the supplier placement revision with the approved assembly (follows 488).
+    <!-- 617 -->
+    - **617** Calculate wire cut lengths and terminal quantities for a harness (follows 456, 458).
+    <!-- 618 -->
+    - **618** Read EasyEDA Pro archives and incremental project records offline through the common input contract (follows 493).
+    <!-- 619 -->
+    - **619** Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (follows 463, 487, 488).
 
 <!-- plan_graph: end order -->
 
