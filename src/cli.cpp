@@ -181,6 +181,7 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-out out.json [--floorplan fp.json] [--floorplan-svg out.svg]
              [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
+  hyperroute --pcb-in board.kicad_pcb --test-access fixture.json [--audit-json audit.json] [--report-html audit.html]
   hyperroute --pcb-in board.kicad_pcb --check-heights heights.json
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only] [--place-heights heights.json]
              [--place-weights MODE] [--place-decoupling on|off] [--place-seed N]
@@ -291,6 +292,7 @@ Options:
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
   --position-csv FILE    check a KiCad position CSV against the selected assembly
   --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
+  --test-access FILE     report physical probe access per net with a JSON fixture ({} selects the default)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --regulator-feedback FILE  check fitted sense links, dividers and voltage limits
   --assembly-list        list the base assembly on the input board
@@ -1179,6 +1181,10 @@ void print_audit_summary(std::ostream& out,
         const auto& pos = *ures.board_audit.pick_and_place;
         out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
     }
+    if (const auto& access = ures.board_audit.test_access)
+        out << ", test_access=" << detail::single_line(access->profile.name) << " (" << access->metric
+            << "), nets_with_access=" << access->nets_with_access()
+            << ", nets_without_access=" << access->no_access.size();
     if (ures.board_audit.tool_access)
         out << ", tool_access=" << ures.board_audit.tool_access->status;
     if (ures.board_audit.regulator_feedback)
@@ -3758,6 +3764,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string surface_conflict;
     std::string copper_overlap_path;
     std::string xsignals_path;
+    std::string test_access_file;
+    std::optional<TestAccessOptions> test_access;
+    bool test_access_conflict = false;
     std::string tool_access_path;
     std::string feedback_path;
     AssemblyVariantOptions assembly;
@@ -3885,6 +3894,17 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool trial_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--test-access") {
+            if (!test_access_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: Give one fixture file for --test-access.\n";
+                return kExitUsage;
+            }
+            test_access_file = args[i];
+            list_file_inputs.emplace_back(test_access_file);
+            continue;
+        }
+        if (a != "--pcb-in" && a != "--audit-board" && a != "--audit-json" && a != "--report-html")
+            test_access_conflict = true;
         if (a == "--seed-routing-plan") {
             if (seed_plan) seed_conflict = true;
             seed_plan = true;
@@ -6091,6 +6111,24 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
          opt.live || opt.stage_hashes || opt.time_limit_s > 0)) {
         err << "error: --conflict-replay needs one DSN route without a time limit, retries, live view or stage hashes.\n";
         return kExitUsage;
+    }
+    if (!test_access_file.empty()) {
+        if (pcb_in.empty() || test_access_conflict) {
+            err << "error: Use --test-access with --pcb-in and optional --audit-board, --audit-json or --report-html.\n";
+            return kExitUsage;
+        }
+        try {
+            test_access = parse_test_access_options(read_file(test_access_file));
+            if (!audit_board_flag) {
+                const auto report = audit_test_access(read_kicad_pcb_file(pcb_in), test_access->profile,
+                                                      test_access->do_not_probe, test_access->heights);
+                out << format_test_access_json(report) << '\n';
+                return kExitOk;
+            }
+        } catch (const std::exception& e) {
+            err << "error: --test-access: " << e.what() << "\n";
+            return kExitError;
+        }
     }
     if (!height_file.empty()) {
         if (pcb_in.empty() || (height_check ? args.size() != 4 :
@@ -8931,6 +8969,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
         UnifiedAuditResult ures;
         try {
+            uopt.board_audit.test_access = std::move(test_access);
             if (assembly_list) {
                 assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
                 if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);

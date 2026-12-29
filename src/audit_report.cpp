@@ -2196,6 +2196,62 @@ std::string format_regulator_feedback_json(const FeedbackReport& report) {
     return o.str();
 }
 
+namespace {
+
+const char* probe_kind(ProbeKind kind) {
+    if (kind == ProbeKind::TestPad) return "test_pad";
+    return kind == ProbeKind::Via ? "via" : "through_hole_pin";
+}
+
+void write_probes(std::ostringstream& o, const std::vector<ProbeTarget>& targets) {
+    o << '[';
+    for (const auto& t : targets) {
+        if (&t != &targets.front()) o << ',';
+        o << "{\"kind\":" << json_escape(probe_kind(t.kind)) << ",\"id\":" << json_escape(t.id)
+          << ",\"side\":" << json_escape(t.side) << ",\"x_um\":" << t.position_um.x
+          << ",\"y_um\":" << t.position_um.y << ",\"diameter_um\":" << t.diameter_um << '}';
+    }
+    o << ']';
+}
+
+}  // namespace
+
+std::string format_test_access_json(const TestAccessReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto& p = report.profile;
+    o << std::boolalpha << std::setprecision(17)
+      << "{\"metric\":" << json_escape(report.metric) << ",\"profile\":{\"name\":" << json_escape(p.name)
+      << ",\"source\":" << json_escape(p.source) << ",\"date\":" << json_escape(p.date)
+      << ",\"side\":" << json_escape(p.side) << ",\"min_diameter_um\":" << p.min_diameter_um
+      << ",\"min_pitch_um\":" << p.min_pitch_um << ",\"body_clearance_um\":[";
+    for (const auto& [height, gap] : p.body_clearance_um)
+        o << (height == 0 ? "" : ",") << '[' << height << ',' << gap << ']';
+    o << "]},\"nets\":{";
+    std::size_t net_count = 0, selected = 0, excluded = 0;
+    for (const auto& [name, row] : report.nets) {
+        if (net_count++) o << ',';
+        selected += row.targets.size();
+        excluded += row.do_not_probe;
+        o << json_escape(name) << ":{\"do_not_probe\":" << row.do_not_probe << ",\"targets\":";
+        write_probes(o, row.targets);
+        o << ",\"pitch_conflicts\":";
+        write_probes(o, row.pitch_conflicts);
+        o << ",\"unknown_mask\":";
+        write_probes(o, row.unknown_mask);
+        o << '}';
+    }
+    o << "},\"net_count\":" << net_count << ",\"nets_with_access\":" << report.nets_with_access()
+      << ",\"excluded_nets\":" << excluded << ",\"target_count\":" << selected << ",\"no_access\":";
+    write_string_array_json(o, report.no_access);
+    o << ",\"unknown_height\":";
+    write_string_array_json(o, report.unknown_height);
+    o << ",\"missing_body_outline\":";
+    write_string_array_json(o, report.missing_body_outline);
+    o << '}';
+    return o.str();
+}
+
 std::string format_tool_access_json(const ToolAccessReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -2355,6 +2411,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"pour_connections\": " << pour_connections_json(res.pour_connections) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
+    if (res.board_audit.test_access)
+        o << "  \"test_access\": " << format_test_access_json(*res.board_audit.test_access) << ",\n";
     if (!res.board_audit.connector_mating.findings.empty()) {
         o << "  \"connector_mating\": " << format_connector_mating_json(res.board_audit.connector_mating) << ",\n";
     }
@@ -3774,6 +3832,44 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << html_num(f.available_opening_um / 1000.0, 3) << " / "
               << html_num(f.required_opening_um / 1000.0, 3) << "</td><td>"
               << html_escape(f.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
+
+    if (const auto& access = res.board_audit.test_access) {
+        const auto& p = access->profile;
+        o << "<h2>Test access</h2>\n<div class=\"panel\">\n<p>" << html_escape(p.name)
+          << " &middot; " << access->metric << " &middot; " << html_escape(p.side)
+          << " &middot; Minimum diameter " << p.min_diameter_um << " um, pitch " << p.min_pitch_um
+          << " um</p>\n<p>" << html_escape(p.source) << " (" << html_escape(p.date) << ")</p>\n";
+        for (const auto& [height, gap] : p.body_clearance_um) {
+            o << "<p>Body clearance " << gap << " um";
+            if (height == 0) o << " (base rule)";
+            else o << " above " << height << " mm";
+            o << ".</p>\n";
+        }
+        const auto parts = [&](const char* label, const auto& refs) {
+            if (refs.empty()) return;
+            o << "<p>" << label;
+            for (const auto& ref : refs) o << " " << html_escape(ref);
+            o << "</p>\n";
+        };
+        parts("Unknown height. Use the largest clearance for", access->unknown_height);
+        parts("Missing body outline. No gap check for", access->missing_body_outline);
+        o << "<p>Nets with access " << access->nets_with_access() << " &middot; Nets without access "
+          << access->no_access.size() << "</p>\n"
+          << "<table><thead><tr><th>Net</th><th>Selected targets (X, Y and diameter in um)</th>"
+          << "<th>Pitch conflicts</th><th>Unknown mask</th></tr></thead><tbody>\n";
+        for (const auto& [name, row] : access->nets) {
+            o << "<tr><td>" << html_escape(name) << "</td><td>";
+            if (row.targets.empty()) o << (row.do_not_probe ? "Do not probe" : "No access");
+            for (const auto& t : row.targets)
+                o << probe_kind(t.kind) << " " << html_escape(t.id) << " " << html_escape(t.side)
+                  << " (" << t.position_um.x << ", " << t.position_um.y << ", " << t.diameter_um << ")<br>";
+            o << "</td><td>" << row.pitch_conflicts.size() << "</td><td>";
+            for (const auto& t : row.unknown_mask)
+                o << html_escape(t.id) << " " << html_escape(t.side) << "<br>";
+            o << "</td></tr>\n";
         }
         o << "</tbody></table>\n</div>\n";
     }

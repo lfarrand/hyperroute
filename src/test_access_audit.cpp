@@ -9,6 +9,7 @@
 #include <tuple>
 #include <utility>
 
+#include "height_plan.hpp"
 #include "kr/placement_io.hpp"
 
 namespace kr {
@@ -30,6 +31,33 @@ void validate(const TestFixtureProfile& p) {
     for (const auto& [height, gap] : p.body_clearance_um)
         if (!std::isfinite(height) || height < 0 || !std::isfinite(gap) || gap < 0)
             throw std::invalid_argument("Use finite, nonnegative heights and clearances.");
+}
+
+TestFixtureProfile read_profile(const detail::JsonValue& value) {
+    using Kind = detail::JsonValue::Kind;
+    const auto& fields = value.obj_val;
+    const auto field = [&](const char* name, Kind kind) -> const detail::JsonValue& {
+        const auto it = fields.find(name);
+        if (it == fields.end() || it->second.kind != kind)
+            throw std::invalid_argument(std::string("Check the fixture field ") + name);
+        return it->second;
+    };
+    TestFixtureProfile p;
+    p.name = field("name", Kind::String).str_val;
+    p.source = field("source", Kind::String).str_val;
+    p.date = field("date", Kind::String).str_val;
+    p.side = field("side", Kind::String).str_val;
+    p.min_diameter_um = field("min_diameter_um", Kind::Number).num_val;
+    p.min_pitch_um = field("min_pitch_um", Kind::Number).num_val;
+    for (const auto& rule : field("body_clearance_um", Kind::Array).arr_val) {
+        const auto& pair = rule.arr_val;
+        if (pair.size() != 2 || pair[0].kind != Kind::Number || pair[1].kind != Kind::Number ||
+            !p.body_clearance_um.emplace(pair[0].num_val, pair[1].num_val).second)
+            throw std::invalid_argument("Give one [height_mm, clearance_um] pair for each height.");
+    }
+    if (fields.size() != 7) throw std::invalid_argument("Unknown fixture field.");
+    validate(p);
+    return p;
 }
 
 bool test_pad(const KiCadFootprint& fp, const KiCadSExpr* node) {
@@ -58,7 +86,8 @@ std::vector<Obstacle> obstacles(const KiCadPcb& pcb, const PlacementBoard& board
         const auto& fp = pcb.footprints.at(i);
         if (fp.dnp) continue;
         // A bare test pad can have a courtyard of its own. It has no part body.
-        if (fp.pads.size() == 1 && fp.pads.front().pad_type == "smd" &&
+        if (fp.pads.size() == 1 &&
+            (fp.pads.front().pad_type == "smd" || fp.pads.front().pad_type == "connect") &&
             test_pad(fp, pcb.root.items.at(part.top_level_index).find("pad"))) continue;
         const auto& height = heights.parts.at(i).mm;
         if (!height) report.unknown_height.push_back(part.reference);
@@ -130,7 +159,9 @@ void collect(const KiCadPcb& pcb, const std::vector<Obstacle>& bodies, Candidate
         if (report.profile.side != "Both" && report.profile.side != side) continue;
         for (const auto& fp : pcb.footprints) {
             const auto& node = pcb.root.items.at(fp.top_level_index);
-            const auto pads = node.find_all("pad");
+            auto pads = node.find_all("pad");
+            // Match the board reader, which skips incomplete pad records.
+            std::erase_if(pads, [](const auto* pad) { return pad->size() < 4; });
             const double inherited = margin_um(&node, "solder_mask_margin", global);
             for (std::size_t i = 0; i < fp.pads.size(); ++i) {
                 const auto& pad = fp.pads[i];
@@ -142,8 +173,10 @@ void collect(const KiCadPcb& pcb, const std::vector<Obstacle>& bodies, Candidate
                 const auto* layers = raw ? raw->find("layers") : nullptr;
                 if (layers && !mask_open(*layers, front)) continue;
                 const auto* remove = raw ? raw->find("remove_unused_layers") : nullptr;
+                const auto* keep = raw ? raw->find("keep_end_layers") : nullptr;
+                const bool keep_ends = pin && keep && keep->size() >= 2 && keep->atom_at(1) == "yes";
                 const bool unknown = !layers || raw->find("padstack") ||
-                    (remove && (remove->size() < 2 || remove->atom_at(1) != "no")) ||
+                    (remove && !keep_ends && (remove->size() < 2 || remove->atom_at(1) != "no")) ||
                     (pad.pad_shape != "rect" && pad.pad_shape != "circle" &&
                      pad.pad_shape != "oval" && pad.pad_shape != "roundrect");
                 const Vec2 center = pad.position_um + rotate(pad.drill_offset_um, -pad.rotation_deg);
@@ -206,6 +239,34 @@ void select_targets(Candidates& choices, TestAccessReport& report) {
 }
 
 }  // namespace
+
+TestAccessOptions parse_test_access_options(std::string_view text) {
+    using Kind = detail::JsonValue::Kind;
+    detail::JsonValue root;
+    std::string error;
+    if (!detail::StrictJsonParser(text).parse(root, error)) throw std::invalid_argument(error);
+    if (root.kind != Kind::Object) throw std::invalid_argument("Give a JSON object for test access.");
+    TestAccessOptions options;
+    for (const auto& [key, value] : root.obj_val) {
+        if (key == "profile") {
+            options.profile = read_profile(value);
+        } else if (key == "heights") {
+            options.heights = detail::read_height_plan(value);
+        } else if (key == "do_not_probe" && value.kind == Kind::Array) {
+            for (const auto& name : value.arr_val) {
+                if (name.str_val.empty()) throw std::invalid_argument("Give a nonempty net name.");
+                options.do_not_probe.insert(name.str_val);
+            }
+        } else {
+            throw std::invalid_argument("Check the test access field and type: " + key);
+        }
+    }
+    return options;
+}
+
+std::size_t TestAccessReport::nets_with_access() const {
+    return std::count_if(nets.begin(), nets.end(), [](const auto& row) { return !row.second.targets.empty(); });
+}
 
 TestAccessReport audit_test_access(const KiCadPcb& pcb, const TestFixtureProfile& profile,
                                    const std::set<std::string>& do_not_probe, const HeightPlan& heights) {

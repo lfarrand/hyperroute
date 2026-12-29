@@ -10,7 +10,7 @@
 
 #include "kr/placement_io.hpp"
 #include "kr/placer.hpp"
-#include "strict_json.hpp"
+#include "height_plan.hpp"
 
 namespace kr {
 
@@ -132,6 +132,10 @@ HeightPlan parse_height_plan(std::string_view text) {
     Json root;
     std::string error;
     if (!detail::StrictJsonParser(text).parse(root, error)) throw std::invalid_argument(error);
+    return detail::read_height_plan(root);
+}
+
+HeightPlan detail::read_height_plan(const JsonValue& root) {
     if (root.kind != Kind::Object) throw std::invalid_argument("Use a JSON object for the height plan.");
     HeightPlan plan;
     for (const auto& [name, value] : root.obj_val) {

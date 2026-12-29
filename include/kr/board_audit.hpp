@@ -29,6 +29,7 @@
 #include "kr/connector_edges.hpp"
 #include "kr/open_pin_audit.hpp"
 #include "kr/panel.hpp"
+#include "kr/test_access_audit.hpp"
 #include "kr/tool_access_audit.hpp"
 #include "kr/regulator_feedback.hpp"
 #include "kr/assembly_variant.hpp"
@@ -755,6 +756,7 @@ struct BoardAuditOptions {
     EmcAuditOptions emc{};
     bool post_route = false;  // Preserve the router's verdict policy for its optional report.
     std::optional<FabWeightMaskOptions> fab_weight_mask;
+    std::optional<TestAccessOptions> test_access;
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -817,6 +819,7 @@ struct BoardAuditReport {
     ViaStubReport via_stubs{};
     EmcAuditReport emc{};
     std::optional<FabWeightMaskAudit> fab_weight_mask;
+    std::optional<TestAccessReport> test_access;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

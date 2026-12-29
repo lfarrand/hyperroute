@@ -223,6 +223,62 @@ Add these values to get the electrical length L. The nominal frequency in GHz is
 `299792.458 / (4 × L)`. A missing dielectric constant gives a null frequency for that end.
 This model excludes pad capacitance and drill tip geometry.
 
+## Check physical test access for each net
+
+Save `{}` in `fixture.json` to select **HyperRoute ICT 100 mil**.
+Run the first command for a JSON report on standard output.
+Run the second command to include `test_access` in the board audit.
+
+```bash
+build/hyperroute --pcb-in board.kicad_pcb --test-access fixture.json
+build/hyperroute --pcb-in board.kicad_pcb --test-access fixture.json --audit-json audit.json --report-html audit.html
+```
+
+The default fixture uses both sides. It requires a target diameter of at least 890 µm
+and a pitch of at least 2540 µm. The assumed gap from the probe centre to a part body
+is 500 µm. It increases to 2540 µm for parts higher than 5.08 mm.
+Check these gaps with your fixture supplier.
+
+To use other limits, supply all seven fields of `profile`. Each pair in `body_clearance_um`
+gives a height in mm and a gap in µm. Start at zero. A higher threshold applies only
+when the part exceeds that height. Use `F.Cu`, `B.Cu` or `Both` for `side`.
+
+```json
+{
+  "profile": {
+    "name": "Fine front fixture",
+    "source": "Example limits",
+    "date": "2026-12-29",
+    "side": "F.Cu",
+    "min_diameter_um": 890,
+    "min_pitch_um": 1270,
+    "body_clearance_um": [[0, 500], [5.08, 2540]]
+  },
+  "do_not_probe": ["V_HIGH", "CLK"],
+  "heights": {"parts_mm": {"ABC123": 6.1}}
+}
+```
+
+All three top-level fields are optional. Use exact net names in `do_not_probe`.
+Excluded nets consume no pitch and do not appear in `no_access`.
+The optional `heights` object uses the height plan of `--check-heights`.
+The audit reads the height field, part data and model in that order. Only the part
+heights apply here. The check skips bodies marked DNP. For `unknown_height`, it uses the
+largest gap. It uses the fabrication outline or the courtyard on the probe side.
+For `missing_body_outline`, check the gap yourself.
+
+Read `nets` for the selected test pads, plated through-hole pins and exposed vias.
+The coordinates are in µm in the KiCad board frame. Y increases downwards.
+The smaller of the mask opening and the copper land limits the diameter.
+For a drilled land the diameter is the outer diameter. Check tip fit separately.
+The audit lists unverified faces in `unknown_mask` and excludes them from the count.
+It tries nets with fewer choices first, then adds spare targets. The pitch applies
+across nets and both sides. See `pitch_conflicts` for rejected alternatives.
+Another selection can give access to more nets.
+
+The result measures physical access only. It gives no fault coverage and does not
+change the board or its verdict.
+
 ## Find an input pin without a connection
 
 An open input can float and change the function of the circuit. The board audit finds such a pin:
