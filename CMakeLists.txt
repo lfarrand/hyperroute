@@ -58,6 +58,7 @@ add_library(kr_core STATIC
   src/pour_cost.cpp
   src/via_spans.cpp
   src/via_stubs.cpp
+  src/via_transition_synth.cpp
   src/backdrill.cpp
   src/via_span_congestion.cpp
   src/via_protection.cpp
@@ -1126,6 +1127,10 @@ if(KR_BUILD_TESTS)
                          ENVIRONMENT "KR_WIRE_ANTENNA=$<TARGET_FILE:kr_wire_antenna>")
   endif()
   target_sources(kr_tests PRIVATE tests/test_antenna_detuning.cpp)
+  target_sources(kr_tests PRIVATE tests/test_via_transition_synth.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_via_transition_synth.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

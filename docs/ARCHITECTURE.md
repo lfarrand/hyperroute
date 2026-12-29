@@ -41,6 +41,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active or the operator selects `--c10-pad-recovery`. |
 | `via_stubs` | Read-only native via audit (`include/kr/via_stubs.hpp`, `src/via_stubs.cpp`, item 340). It uses the copper centres and each dielectric ply in `KiCadStackup`. It reads contacts on the original span to detect a back drill that cuts a contact. The board and unified reports use the same result. |
+| `via_transition_synth` | `ViaTransitionSynthesizer` (`include/kr/via_transition_synth.hpp`, `src/via_transition_synth.cpp`, item 661) screens differential launches and exports a six-layer verification fixture. See [Differential via transitions](#differential-via-transitions). |
 | `backdrill`, `backdrill_main` | The separate `kr_backdrill` command controls unused inner rings and prepares and checks drill files (item 609). See [Inner rings and controlled-depth drills](#inner-rings-and-controlled-depth-drills). |
 | `via_span_congestion` | Item 549. `include/kr/via_span_congestion.hpp` and `src/via_span_congestion.cpp` compare destination history, mean barrel history and an extra occupancy cost over the copper span. Only the standalone experiment uses these prices. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
@@ -1533,6 +1534,32 @@ The exporter rejects incomplete stackups with `em.stackup_missing` and missing r
 `board_sha256` covers all original board bytes.
 `request_sha256` covers the exact JSON bytes of the `request` object, from its first brace through its last brace.
 The tests in `tests/test_em3d_contract.cpp` compare two exports of each synthetic board.
+
+### Differential via transitions
+
+`ViaTransitionSynthesizer::evaluate` checks a signal pair, shared stadium opening and
+two, four or six ground vias. `optimize` searches the supplied opening and return radii
+and all three symmetric rings. It excludes illegal holes, rings, pad clearances and cuts.
+The drill point depth is measured from the bottom surface. A proposed depth preserves the
+exit contact at the thinnest stack and clears the fifth harmonic at the thickest, allowing
+for tool point height and depth error. The caller must explicitly request the cut.
+
+The analytical model uses an odd-mode two-wire line with a ground image correction,
+pad capacitance and an open shunt stub. It samples Nyquist, the third and fifth harmonics
+and any in-band fundamental stub resonance. The JSON reports linear mixed-mode amplitudes,
+the local impedance step and the worst values over nominal and corner samples. The score
+adds the largest absolute step reflection, maximum SCD21 and a quarter of the sum of
+maximum SDD11 and one minus minimum SDD21. Lower wins. Equal scores at twelve decimal
+places prefer fewer returns, then smaller opening and return radii.
+
+The stack has six copper layers, uniform material and a common scale factor for all five
+dielectrics. The sweep varies this factor, registration along the pair axis and drill depth.
+Changing a single ply, material, copper thickness, plating or exit layer requires a new
+evaluation. The four ports are input P/N then output P/N. The fixture supplies the board
+bytes and request to `export_em3d_cutout`. Version 1 carries intact barrels. For backdrilled
+designs the fixture supplies the bottom cut separately for both signal barrels.
+The analytical screen leaves compliance indeterminate. Full-wave extraction of the actual
+geometry, passivity and causality checks, and board DRC are separate steps.
 
 ## Simulation triage and sweep budget (item 565)
 
