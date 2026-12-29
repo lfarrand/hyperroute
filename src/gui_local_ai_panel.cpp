@@ -1,0 +1,1267 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/gui_local_ai_panel.hpp"
+
+#include "gui_dialogs.hpp"
+#include "gui_runner.hpp"
+#include "imgui.h"
+#include "misc/cpp/imgui_stdlib.h"
+#include "kr/ai_ambient_coach.hpp"
+#include "kr/ai_autofix_studio_bridge.hpp"
+#include "kr/ai_house_style_learner.hpp"
+#include "kr/ai_project_memory.hpp"
+#include "kr/ai_provenance_ledger.hpp"
+#include "kr/ai_tool_reasoning_loop.hpp"
+#include "kr/board_audit.hpp"
+#include "kr/gui_hud_presets.hpp"
+#include "kr/gui_telemetry_tokens.hpp"
+#include "kr/input_sha256.hpp"
+#include "kr/live_view.hpp"
+#include "kr/verification_scorecard.hpp"
+#include "strict_json.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <utility>
+#include <cmath>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <thread>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <commctrl.h>
+#include <shellapi.h>
+#else
+#include <GLFW/glfw3.h>
+#endif
+
+namespace kr {
+namespace fs = std::filesystem;
+namespace cp = ai_copilot;
+namespace af = ai_autofix_studio;
+namespace packs = local_ai_manager;
+namespace proof = ai_provenance;
+namespace {
+using std::string;
+using std::to_string;
+
+string read_local(const fs::path& file, std::uintmax_t limit) {
+    if (!fs::is_regular_file(fs::symlink_status(file)))
+        throw std::runtime_error("Expected a regular local file.");
+    const auto size = fs::file_size(file);
+    if (size > limit)
+        throw std::runtime_error("Expected a bounded, regular local file.");
+    string bytes(static_cast<std::size_t>(size), '\0');
+    std::ifstream in(file, std::ios::binary);
+    if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())) || in.peek() != EOF)
+        throw std::runtime_error("Cannot read the complete file.");
+    return bytes;
+}
+
+detail::JsonValue parse(const string& json) {
+    detail::JsonValue value;
+    string error;
+    if (!detail::StrictJsonParser(json).parse(value, error)) throw std::runtime_error(error);
+    return value;
+}
+
+string join(const auto& names) {
+    string out;
+    for (const auto& name : names) {
+        if (!out.empty()) out += " · ";
+        out += name;
+    }
+    return out;
+}
+
+cp::Point mm(Vec2 p) { return {p.x / 1000, p.y / 1000}; }
+ImVec2 xy(Vec2 p) { return {static_cast<float>(p.x), static_cast<float>(p.y)}; }
+
+struct Review {
+    std::vector<af::Finding> rows;
+    std::vector<ai_coach::Finding> hints;
+    std::vector<HygieneKind> kinds;
+};
+
+Review audit(const KiCadPcb& board, const string& hash) {
+    Review out;
+    std::map<string, int> occurrence;
+    for (const auto& f : audit_board_hygiene(board).findings) {
+        const string rule = hygiene_kind_name(f.kind);
+        const auto p = mm(f.pos_um);
+        const auto identity = rule + "|" + f.layer + "|" + f.net_name + "|" + f.reference + "|" +
+                              to_string(p.x_mm) + "|" + to_string(p.y_mm);
+        const auto key = input_sha256(identity + "|" + to_string(++occurrence[identity]));
+        ai_coach::Finding hint;
+        hint.target = {hash, f.net_name, f.reference, f.layer, key, {p.x_mm, p.y_mm, p.x_mm, p.y_mm}};
+        hint.rule = rule;
+        std::replace(hint.rule.begin(), hint.rule.end(), '_', ' ');
+        hint.domain = "DFM";
+        hint.consequence = f.reason;
+        if (f.kind == HygieneKind::OrphanStub)
+            hint.consequence = "The open end on " + f.layer + " can reflect fast signal edges";
+        if (f.kind == HygieneKind::DanglingVia)
+            hint.consequence = "The via does not connect two copper layers";
+        if (!hint.consequence.empty() && hint.consequence.back() == '.') hint.consequence.pop_back();
+        if (f.severity == "error") hint.severity = ai_coach::Severity::error;
+        if (f.kind == HygieneKind::DanglingVia && f.measured_value && f.threshold_value)
+            hint.measurement = ai_coach::Measurement{*f.measured_value, *f.threshold_value, "layers"};
+        out.rows.push_back({key, af::Discipline::DFM, f.severity == "error" ? af::Severity::Error :
+                            af::Severity::Warning, f.reference, f.net_name, static_cast<int>(std::round(f.pos_um.x)),
+                            static_cast<int>(std::round(f.pos_um.y)), f.reason});
+        out.hints.push_back(std::move(hint));
+        out.kinds.push_back(f.kind);
+    }
+    return out;
+}
+
+// The document owns the only live history. The bridge retains a private design
+// and may exchange it only at the exact revision captured by the preview.
+struct Repair {
+    GuiDocument& doc;
+    GuiCommand command;
+    string base, candidate, summary;
+    std::uint64_t committed = 0;
+    std::unique_ptr<af::AutoFix> fix;
+
+    Repair(GuiDocument& d, const KiCadPcb& board, const string& hash, const Review& review, std::size_t i)
+        : doc(d), base(hash) {
+        const auto kind = review.kinds.at(i);
+        if (kind != HygieneKind::OrphanStub && kind != HygieneKind::DanglingVia)
+            throw std::runtime_error("Manual review required. There is no verified repair for this rule.");
+        const auto result = apply_safe_hygiene_repairs(board, {kind == HygieneKind::OrphanStub,
+                                                              kind == HygieneKind::DanglingVia});
+        if (result.refused || !result.connectivity_preserved || result.edits.empty())
+            throw std::runtime_error(result.refusal_reason.empty() ? "No safe connectivity-preserving repair." :
+                                     result.refusal_reason);
+        command.base_revision = doc.revision();
+        command.edits = result.edits;
+        candidate = input_sha256(result.repaired_pcb_text);
+        af::Request request;
+        request.board_sha256 = base;
+        request.target = review.rows.at(i);
+        request.active = {af::Discipline::DFM};
+        request.max_attempts = 1;
+        std::ostringstream details;
+        details << "Board-wide cleanup of unlocked copper";
+        const auto describe = [&](std::size_t index, const string& name, const string& net, Vec2 point) {
+            request.scope.insert("record-" + to_string(index));
+            details << "\nRemove " << name << " #" << index << " on " << net << " at "
+                    << point.x / 1000 << ", " << point.y / 1000 << " mm";
+        };
+        for (auto index : result.removed_segment_indices) {
+            const auto& seg = board.segments.at(index);
+            describe(seg.top_level_index, "stub", seg.net_name, seg.start_um);
+        }
+        for (auto index : result.removed_via_indices) {
+            const auto& via = board.vias.at(index);
+            describe(via.top_level_index, "via", via.net_name, via.position_um);
+        }
+        summary = details.str();
+        af::Callbacks cb;
+        cb.propose = [this](const af::Request& r, const af::Attempt*) {
+            return af::Patch{base, summary, r.scope};
+        };
+        cb.apply = [this](const af::Patch&) {
+            const auto source = read_kicad_pcb(doc.snapshot().design->board);
+            af::Preview p{base, input_sha256(source.write_with_edits(command.edits)), {}};
+            for (auto index : command.edits.remove_top_level_indices) p.touched.insert("record-" + to_string(index));
+            return p;
+        };
+        cb.verify = [this](const string& sha, af::Discipline) {
+            auto source = read_kicad_pcb(doc.snapshot().design->board);
+            if (sha == candidate) source = read_kicad_pcb(source.write_with_edits(command.edits));
+            if (input_sha256(source.raw_text) != sha) return af::Verification{};
+            return af::Verification{sha, audit(source, sha).rows, true};
+        };
+        cb.rollback = [this](const string&) { command.edits = {}; return base; };
+        cb.exchange = [this](const string& expected, const string& replacement) {
+            if (doc.preview() || input_sha256(doc.snapshot().design->board) != expected) return false;
+            if (expected == candidate && replacement == base && committed == doc.revision() && doc.can_undo()) {
+                doc.undo();
+                return true;
+            }
+            if (expected != base || replacement != candidate || doc.revision() != command.base_revision) return false;
+            doc.stage(command);
+            if (!doc.preview() || input_sha256(doc.preview()->board) != candidate) {
+                doc.cancel();
+                return false;
+            }
+            try { doc.accept(); }
+            catch (...) { doc.cancel(); throw; }
+            committed = doc.revision();
+            return true;
+        };
+        fix = std::make_unique<af::AutoFix>(std::move(request), std::move(cb));
+        if (fix->audit().status != af::Status::ReadyForHumanApproval)
+            throw std::runtime_error("Preview refused. " + af::diff_summary(fix->audit()));
+    }
+};
+
+struct Reply {
+    string text;
+    proof::Classification provenance;
+};
+
+struct Mailbox {
+    std::mutex lock;
+    std::deque<Reply> pending;
+    bool done = false;
+    string step, error;
+    cp::KvState prefix;
+};
+
+cp::Selection selection(const GuiPcb& view, const std::optional<BoardSearchHit>& hit) {
+    cp::Selection s;
+    s.view = "Local board";
+    const auto& b = view.board();
+    if (view.active() < view.layers().size()) s.layer = view.layers()[view.active()];
+    if (hit) {
+        const auto& t = hit->target;
+        if (t.kind == BoardObjectKind::Net && t.primary_index < b.nets.size())
+            s.nets.insert(b.nets[t.primary_index].name);
+        if ((t.kind == BoardObjectKind::Part || t.kind == BoardObjectKind::Pin) && t.primary_index < b.footprints.size()) {
+            const auto& fp = b.footprints[t.primary_index];
+            s.refs.insert(fp.reference);
+            if (t.kind == BoardObjectKind::Pin && t.secondary_index < fp.pads.size())
+                s.nets.insert(fp.pads[t.secondary_index].net_name);
+        }
+    } else if (auto obj = view.selected()) {
+        const auto i = obj->index;
+        switch (obj->kind) {
+        case GuiPcbKind::Pad: s.nets.insert(b.footprints[i].pads[obj->pad].net_name); [[fallthrough]];
+        case GuiPcbKind::Part: s.refs.insert(b.footprints[i].reference); break;
+        case GuiPcbKind::Segment: s.nets.insert(b.segments[i].net_name); break;
+        case GuiPcbKind::Arc: s.nets.insert(b.arcs[i].net_name); break;
+        case GuiPcbKind::Via: s.nets.insert(b.vias[i].net_name); break;
+        case GuiPcbKind::Zone: s.nets.insert(b.zones[i].net_name); break;
+        case GuiPcbKind::Edge: break;
+        }
+    }
+    s.refs.erase("");
+    s.nets.erase("");
+    return s;
+}
+
+#ifdef _WIN32
+LRESULT CALLBACK drop_files(HWND window, UINT msg, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
+    if (msg == WM_NCDESTROY) RemoveWindowSubclass(window, drop_files, id);
+    if (msg != WM_DROPFILES) return DefSubclassProc(window, msg, w, l);
+    auto files = reinterpret_cast<HDROP>(w);
+    std::wstring name(DragQueryFileW(files, 0, nullptr, 0) + 1, L'\0');
+    name.resize(DragQueryFileW(files, 0, name.data(), static_cast<UINT>(name.size())));
+    DragFinish(files);
+    reinterpret_cast<GuiLocalAiPanel*>(data)->drop(name);
+    return 0;
+}
+#else
+void drop_files(GLFWwindow* window, int count, const char** paths) {
+    if (count > 0) static_cast<GuiLocalAiPanel*>(glfwGetWindowUserPointer(window))->drop(gui_path(paths[0]));
+}
+#endif
+
+// Opaque chrome above copper. The same accessible ink outlines every control.
+struct Chrome {
+    int count = 0;
+    explicit Chrome(GuiThemeId theme) {
+        GuiAppearancePrefs prefs;
+        if (theme == GuiThemeId::Light) prefs.builtin_preset = GuiThemePresetId::Light;
+        gui_telemetry::Accessibility access;
+        access.reduce_transparency = true;
+#ifdef _WIN32
+        HIGHCONTRASTW hc{};
+        hc.cbSize = sizeof(hc);
+        if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(hc), &hc, 0))
+            access.high_contrast = (hc.dwFlags & HCF_HIGHCONTRASTON) != 0;
+#endif
+        auto t = gui_telemetry::resolve_tokens(prefs, theme, access);
+        auto set = [&](ImGuiCol key, GuiColor c) {
+            ImGui::PushStyleColor(key, ImVec4(c.r, c.g, c.b, 1));
+            ++count;
+        };
+        for (auto key : {ImGuiCol_WindowBg, ImGuiCol_PopupBg, ImGuiCol_TitleBg, ImGuiCol_TitleBgActive,
+                         ImGuiCol_FrameBg, ImGuiCol_Button}) set(key, t.hud_solid);
+        for (auto key : {ImGuiCol_Text, ImGuiCol_TextDisabled, ImGuiCol_CheckMark}) set(key, t.text);
+        set(ImGuiCol_Border, t.border);
+        set(ImGuiCol_NavCursor, t.parameter);
+        set(ImGuiCol_PlotHistogram, t.measured);
+        const auto hover = gui_telemetry::contrast_ratio(t.text, t.unassessed.surface) >= 4.5 ?
+                           t.unassessed.surface : t.hud_solid;
+        for (auto key : {ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive, ImGuiCol_FrameBgHovered,
+                         ImGuiCol_FrameBgActive, ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive}) set(key, hover);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8);
+        ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1);
+    }
+    ~Chrome() { ImGui::PopStyleVar(3); ImGui::PopStyleColor(count); }
+};
+} // namespace
+
+struct GuiLocalAiPanel::State {
+    GuiLocalAiHost host;
+    bool drawer = false, setup = false, attached = false, focus_board = false, lasso = false;
+    bool active = false, focus_question = false, prefix_hit = false;
+    fs::path registry, workspace, dropped, pending_pdf;
+    std::unique_ptr<packs::Manager> manager;
+    packs::Hardware hardware;
+    std::optional<packs::SelfTestReport> probes;
+    std::vector<packs::Manifest> catalog;
+    std::vector<detail::JsonValue> installed;
+    string pack_message, pack_id, pack_version, message, question, asked, step, explanation;
+    cp::Board board;
+    cp::Selection selected;
+    std::unique_ptr<cp::Controller> controller;
+    cp::TurnId turn = 0;
+    std::shared_ptr<Mailbox> mail;
+    std::jthread worker;
+    std::vector<Reply> replies;
+    std::uint64_t revision = 0;
+    string gates;
+    Review review;
+    std::map<string, std::pair<string, double>> tracks;
+    KiCadStackup stackup;
+    ai_coach::Coach coach;
+    ai_coach::Snapshot visible;
+    std::vector<ai_coach::Prediction> predictions;
+    std::optional<GuiCamera> last_view;
+    std::unique_ptr<Repair> repair;
+    std::unique_ptr<ai_house_style::Learner> learner;
+    ai_memory::BoardSnapshot parts;
+    ai_memory::Result coverage;
+    std::unique_ptr<ai_memory::ProjectMemoryStore> memory;
+    GuiProcessRunner extractor;
+    string pdf_ref, pdf_hash;
+    std::uint64_t pdf_revision = 0;
+    std::optional<Vec2> anchor;
+    string visual;
+    void refresh_packs();
+    void show_setup();
+    void start();
+    void poll();
+    void attach(const fs::path& file);
+    void finish_pdf();
+    void dismiss(const string& key);
+    void critique(const GuiPcb&, Box);
+    void stop() {
+        if (controller && controller->cancel_turn(turn)) step = "Stopped";
+        mail.reset();
+    }
+    ~State() { stop(); }
+};
+
+GuiLocalAiPanel::GuiLocalAiPanel(GuiLocalAiHost host) : state_(std::make_unique<State>()) {
+    state_->host = std::move(host);
+}
+GuiLocalAiPanel::~GuiLocalAiPanel() = default;
+void GuiLocalAiPanel::initialize(const fs::path& preferences) {
+    state_->registry = preferences.parent_path() / "local-ai";
+}
+bool GuiLocalAiPanel::open() const { return state_->drawer; }
+void GuiLocalAiPanel::toggle() {
+    state_->drawer = !state_->drawer;
+    state_->setup = false;
+    state_->focus_question = state_->drawer;
+    if (!state_->drawer) state_->stop();
+}
+bool GuiLocalAiPanel::wants_board() const {
+    return state_->focus_board || state_->lasso;
+}
+string GuiLocalAiPanel::status() const { return state_->message; }
+std::size_t GuiLocalAiPanel::findings() const { return state_->review.rows.size(); }
+const cp::Controller* GuiLocalAiPanel::transcript() const { return state_->controller.get(); }
+
+void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb) {
+    auto& s = *state_;
+    if (doc.path().empty() || (s.revision == doc.revision() && s.workspace == doc.path().parent_path())) return;
+    s.stop();
+    s.controller.reset();
+    s.prefix_hit = false;
+    s.board.reset();
+    s.replies.clear();
+    s.step.clear();
+    s.explanation.clear();
+    s.visual.clear();
+    s.visible = {};
+    s.last_view.reset();
+    s.predictions.clear();
+    s.memory.reset();
+    s.review = {};
+    s.parts = {};
+    s.coverage = {};
+    s.anchor.reset();
+    s.lasso = false;
+    s.revision = doc.revision();
+    if (s.repair && s.repair->committed != s.revision) {
+        s.repair.reset();
+        s.message = "Board changed. Previous preview discarded.";
+    }
+    const auto design = doc.snapshot().design;
+    const auto& b = pcb.board();
+    if (design->board != b.raw_text) throw std::runtime_error("Canvas revision unavailable.");
+    auto board = std::make_shared<cp::BoardSnapshot>();
+    board->board_sha256 = input_sha256(design->board);
+    board->rules = input_sha256(design->project.value_or("")) + input_sha256(design->rules.value_or(""));
+    board->stackup = join(b.copper_layer_names());
+    board->summary = to_string(b.footprints.size()) + " components · " + to_string(b.segments.size()) +
+                     (b.segments.size() == 1 ? " track" : " tracks");
+    s.parts.board_sha256 = board->board_sha256;
+    for (const auto& fp : b.footprints) {
+        const auto& ref = fp.reference;
+        if (ref.empty()) continue;
+        auto& component = board->components[ref];
+        component = {fp.value, fp.library_id, {}, mm(fp.position_um)};
+        for (const auto& pad : fp.pads) {
+            if (pad.net_name.empty()) continue;
+            component.nets.insert(pad.net_name);
+            board->nets.try_emplace(pad.net_name, mm(pad.position_um));
+        }
+        s.parts.parts[ref] = {fp.mpn.empty() ? fp.value : fp.mpn, {}, fp.library_id,
+                              input_sha256(join(component.nets)), !fp.dnp, ref.starts_with("U"), true};
+    }
+    s.stackup = b.stackup;
+    s.tracks.clear();
+    for (const auto& seg : b.segments) {
+        if (seg.net_name.empty()) continue;
+        s.tracks.try_emplace(seg.net_name, seg.layer, seg.width_um);
+        board->nets.try_emplace(seg.net_name, mm(seg.start_um));
+    }
+    for (const auto& via : b.vias)
+        if (!via.net_name.empty()) board->nets.try_emplace(via.net_name, mm(via.position_um));
+    s.review = audit(b, board->board_sha256);
+    for (const auto& f : s.review.rows) {
+        auto& finding = board->findings[f.finding_id];
+        finding.summary = f.message;
+        if (!f.refdes.empty()) finding.refs.insert(f.refdes);
+        if (!f.net.empty()) finding.nets.insert(f.net);
+        finding.focus = cp::Point{f.x_um / 1000., f.y_um / 1000.};
+    }
+    VerificationSnapshot live;
+    live.active = {gui_path_text(doc.path().filename()), "board", board->board_sha256};
+    s.gates = VerificationScorecardAggregator::aggregate(live).live_snapshot.count();
+    s.board = board;
+    s.controller = std::make_unique<cp::Controller>(board);
+    if (s.workspace != doc.path().parent_path()) {
+        s.workspace = doc.path().parent_path();
+        s.learner = std::make_unique<ai_house_style::Learner>(s.workspace);
+        s.coach = ai_coach::Coach{};
+    }
+    if (s.active && s.host.predictions) s.predictions = s.host.predictions(board);
+    auto memory = std::make_unique<ai_memory::ProjectMemoryStore>(s.workspace);
+    if (fs::exists(s.workspace / ".hyperroute-memory.json")) memory->reload();
+    ai_memory::Query all;
+    all.max_tokens = 0;
+    s.coverage = memory->query(s.parts, all);
+    ai_memory::Query dismissed;
+    dismissed.keywords = "DismissedCoachHint";
+    dismissed.max_tokens = 65536;
+    for (const auto& h : memory->query(s.parts, dismissed).hits)
+        if (h.category == ai_memory::Category::ConstraintNote && h.id.starts_with("coach:") &&
+            h.recorded_sha256 == board->board_sha256)
+            s.coach.dismiss_hint(h.id.substr(6));
+    s.memory = std::move(memory);
+}
+
+void GuiLocalAiPanel::State::dismiss(const string& key) {
+    coach.dismiss_hint(key);
+    last_view.reset();
+    if (!memory) return;
+    auto next = *memory;
+    ai_memory::Note note;
+    note.id = "coach:" + key;
+    note.text = "DismissedCoachHint";
+    next.put(note, parts);
+    next.save();
+    *memory = std::move(next);
+}
+
+bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t row) {
+    auto& s = *state_;
+    if (!s.board || doc.preview() || doc.revision() != s.revision || row >= findings() ||
+        input_sha256(pcb.board().raw_text) != s.board->board_sha256) {
+        s.message = "Stale or unavailable board. Refresh before preview.";
+        return false;
+    }
+    s.repair.reset();
+    try {
+        s.repair = std::make_unique<Repair>(doc, pcb.board(), s.board->board_sha256, s.review, row);
+        s.message = "Connectivity preserved · DFM hygiene rechecked";
+        return true;
+    } catch (const std::exception& e) { s.message = e.what(); return false; }
+}
+
+bool GuiLocalAiPanel::apply(GuiDocument& doc) {
+    auto& s = *state_;
+    if (!s.repair || &doc != &s.repair->doc || !s.repair->fix->approve_and_commit(
+            input_sha256(doc.snapshot().design->board))) {
+        s.message = "Stale or unverified patch refused.";
+        return false;
+    }
+    s.message = "Applied as one unsaved board edit.";
+    if (s.learner && s.learner->learning_opt_in()) {
+        using namespace ai_house_style;
+        if (!s.learner->record_feedback({FixStrategyKind::CleanReroute, Discipline::Routing, Decision::Accepted}) ||
+            !s.learner->save()) s.message += " Could not save local feedback.";
+    }
+    return true;
+}
+
+bool GuiLocalAiPanel::undo(GuiDocument& doc) {
+    auto& s = *state_;
+    if (!s.repair || &doc != &s.repair->doc || !s.repair->fix->undo()) {
+        s.message = "Undo refused. The board has changed.";
+        return false;
+    }
+    s.repair.reset();
+    s.message = "Restored the previous board.";
+    return true;
+}
+
+void GuiLocalAiPanel::State::start() {
+    if (!board || question.empty() || mail) return;
+    using namespace ai_reasoning;
+    const auto hash = board->board_sha256;
+    auto focus = selected;
+    std::istringstream words(question);
+    for (string word; words >> word;) {
+        if (word.ends_with('?') || word.ends_with(',')) word.pop_back();
+        if (board->components.contains(word)) focus.refs.insert(word);
+        if (board->nets.contains(word)) focus.nets.insert(word);
+    }
+    ai_memory::Result evidence;
+    if (memory) {
+        ai_memory::Query q;
+        q.refs = focus.refs;
+        q.nets = focus.nets;
+        evidence = memory->query(parts, q);
+        for (const auto& h : evidence.hits) {
+            if (!h.citation || h.stale || !evidence.bindings.contains(h.id)) continue;
+            const auto& ref = evidence.bindings.at(h.id).front();
+            const auto& mpn = parts.parts.at(ref).mpn;
+            focus.datasheets.try_emplace(cp::Page{mpn, static_cast<unsigned>(h.citation->page)}, h.snippet);
+        }
+    }
+    replies.clear();
+    asked = question;
+    const auto stream = active ? host.stream : decltype(host.stream){};
+    auto queue = std::make_shared<Mailbox>();
+    turn = controller->begin_turn(focus, question, [&](cp::InferenceRequest request) {
+        prefix_hit = stream && request.cached_kv != nullptr;
+        worker = std::jthread([request, queue, stream, snapshot = board, focus, hash, evidence, root = workspace,
+                               board_parts = parts.parts, dimensions = tracks, layers = stackup] {
+            const auto publish = [&](string text, proof::Classification badge) {
+                if (*request.cancelled) return;
+                std::lock_guard guard(queue->lock);
+                queue->pending.push_back({std::move(text), badge});
+            };
+            auto progress = [&](string label) {
+                std::lock_guard guard(queue->lock);
+                queue->step = std::move(label);
+            };
+            try {
+                if (stream) {
+                    progress("Local inference...");
+                    queue->prefix = stream(request, [&](string text) {
+                        publish(std::move(text), {proof::Tier::UnverifiedEstimate});
+                    });
+                } else {
+                    progress("Reading board facts...");
+                    const Question query{request.question, {}, {}};
+                    const auto facts = [&](const string& kind, const string& id, FactKind type,
+                                           const string& name, double count, const string& tag) {
+                        ToolFixture source;
+                        source.board.push_back({type, id, {{{name, {count, "count"}}}, {}}});
+                        const auto result = dispatch({"query_board_facts", {{"id", id}, {"kind", kind}}}, query, source);
+                        if (result.error != ToolError::None) throw std::runtime_error(result.detail);
+                        const auto n = result.facts.numbers.at(name);
+                        const proof::SolverReading reading{kind + "/" + id, "query_board_facts", n.unit, n.value};
+                        const proof::SolverWitness witness{name, hash, reading, 0};
+                        const auto label = proof::classify_claim({name, hash, proof::Tier::VerifiedBySolver, reading, {}},
+                                                                 {hash, {&witness, 1}, {}, {}});
+                        publish(tag + "  " + to_string(static_cast<std::size_t>(n.value)) + " " + name, label);
+                    };
+                    if (focus.refs.empty() && focus.nets.empty()) {
+                        facts("rule", "board", FactKind::Rule, "components", static_cast<double>(snapshot->components.size()), "Board");
+                        facts("rule", "board", FactKind::Rule, "nets", static_cast<double>(snapshot->nets.size()), "Board");
+                        publish("Select a part or enter a reference or net for details. Free-form answers need an active pack.",
+                                {proof::Tier::Unknown});
+                    }
+                    for (const auto& ref : focus.refs) {
+                        if (*request.cancelled || !snapshot->components.contains(ref)) break;
+                        const auto& part = snapshot->components.at(ref);
+                        string label = "[ref:" + ref + "] " + part.value;
+                        int links = 0;
+                        for (const auto& net : part.nets) {
+                            if (++links > 12) { label += " ..."; break; }
+                            label += "  [net:" + net + "]";
+                        }
+                        facts("component", ref, FactKind::Component, "connected nets", static_cast<double>(part.nets.size()), label);
+                    }
+                    for (const auto& net : focus.nets) {
+                        if (*request.cancelled) break;
+                        const auto n = std::ranges::count_if(snapshot->components, [&](const auto& c) {
+                            return c.second.nets.contains(net);
+                        });
+                        facts("net", net, FactKind::Net, "components", static_cast<double>(n), "[net:" + net + "]");
+                        if (!dimensions.contains(net)) continue;
+                        progress("Checking stackup Z0...");
+                        const auto& [layer, width] = dimensions.at(net);
+                        ImpedanceLayerGeometry g;
+                        std::vector<string> missing;
+                        string why;
+                        if (!extract_layer_impedance_geometry(layers, layer, g, missing, why) ||
+                            (g.topology != ImpedanceTopology::Microstrip && g.topology != ImpedanceTopology::SymmetricStripline)) {
+                            publish("Z0 unavailable · " + (why.empty() ? "Unsupported layer geometry" : why), {proof::Tier::Unknown});
+                            continue;
+                        }
+                        Question z{query.text, {{"width_um", {width, "um"}}, {"height_um", {g.dielectric_h1_um, "um"}},
+                                  {"thickness_um", {g.copper_thickness_um, "um"}}, {"er", {g.dielectric_er1, "1"}}}, {}};
+                        const string topology = g.topology == ImpedanceTopology::Microstrip ? "microstrip" : "stripline";
+                        ToolCall call{"calc_stackup_impedance", {{"topology", topology}}};
+                        for (const auto& [name, q] : z.inputs) call.args[name] = q.value;
+                        const auto result = dispatch(call, z, {});
+                        if (result.error != ToolError::None) {
+                            publish("Z0 unavailable · " + result.detail, {proof::Tier::Unknown});
+                            continue;
+                        }
+                        const auto& value = result.facts.numbers.at("z0");
+                        const proof::SolverReading reading{net, call.tool_name, value.unit, value.value};
+                        const proof::SolverWitness witness{"z0", hash, reading, 0};
+                        publish("[net:" + net + "] first segment on " + layer + " · Z0 " + to_string(value.value) + " Ohm",
+                            proof::classify_claim({"z0", hash, proof::Tier::VerifiedBySolver, reading, {}},
+                                                  {hash, {&witness, 1}, {}, {}}));
+                    }
+                    for (const auto& h : evidence.hits) {
+                        if (*request.cancelled || !h.citation || h.stale || !evidence.bindings.contains(h.id)) continue;
+                        const auto& mpn = board_parts.at(evidence.bindings.at(h.id).front()).mpn;
+                        const cp::Page key{mpn, static_cast<unsigned>(h.citation->page)};
+                        if (!request.context.packed_pages.contains(key) || focus.datasheets.at(key) != h.snippet) continue;
+                        const auto bytes = read_local(root / (h.citation->source_sha256 + ".pdf"), 128ULL << 20);
+                        proof::Citation source{h.citation->source_sha256, mpn, h.citation->section, h.citation->page};
+                        const proof::DatasheetWitness page{h.snippet, hash, source, bytes};
+                        auto badge = proof::classify_claim({h.snippet, hash, proof::Tier::CitedDatasheet, {}, source},
+                                                           {hash, {}, {&page, 1}, {&mpn, 1}});
+                        if (badge.tier == proof::Tier::CitedDatasheet)
+                            publish("[datasheet:" + mpn + "#p" + to_string(key.second) + "] " +
+                                    h.snippet.substr(0, h.snippet.find(" refs=")), badge);
+                    }
+                }
+            } catch (const std::exception& e) {
+                std::lock_guard guard(queue->lock);
+                queue->error = e.what();
+            }
+            std::lock_guard guard(queue->lock);
+            queue->done = true;
+        });
+        return true;
+    });
+    if (!turn) { message = "Request refused by the local controller."; return; }
+    mail = std::move(queue);
+    question.clear();
+    message.clear();
+}
+
+void GuiLocalAiPanel::State::poll() {
+    auto queue = mail;
+    if (!queue) return;
+    std::lock_guard guard(queue->lock);
+    step = queue->step;
+    if (!queue->pending.empty()) {
+        auto& row = queue->pending.front();
+        if (controller->push_stream_chunk(turn, row.text)) {
+            if (active && host.stream && !replies.empty()) replies.back().text += row.text;
+            else replies.push_back(std::move(row));
+        }
+        queue->pending.pop_front();
+    } else if (queue->done) {
+        if (queue->error.empty() && controller->finish_turn(turn, {}, queue->prefix)) step = "Complete";
+        else { stop(); message = queue->error; }
+        mail.reset();
+    }
+}
+
+bool GuiLocalAiPanel::follow(std::size_t index, const GuiDocument& doc, GuiPcb& pcb, std::optional<BoardSearchHit>& hit) {
+    auto& s = *state_;
+    if (!s.controller || doc.preview() || doc.revision() != s.revision || index >= s.controller->citations().size() ||
+        input_sha256(pcb.board().raw_text) != s.board->board_sha256) return false;
+    const auto& cite = s.controller->citations()[index];
+    if (cite.status != cp::CitationStatus::Resolved) return false;
+    const auto& b = pcb.board();
+    auto ref = cite.id;
+    if (cite.target == cp::Target::DatasheetPage) {
+        ref.clear();
+        for (const auto& [id, refs] : s.coverage.bindings)
+            for (const auto& name : refs)
+                if (s.parts.parts.at(name).mpn == cite.id && (ref.empty() || s.selected.refs.contains(name))) ref = name;
+        if (ref.empty()) return false;
+    }
+    BoardSearchHit next;
+    auto& target = next.target;
+    next.revision_id = target.revision_id = s.revision;
+    if (cite.target == cp::Target::RefDes || cite.target == cp::Target::DatasheetPage) {
+        const auto fp = std::ranges::find(b.footprints, ref, &KiCadFootprint::reference);
+        if (fp == b.footprints.end()) return false;
+        target.primary_index = static_cast<std::size_t>(fp - b.footprints.begin());
+        target.position_um = fp->position_um;
+        next.kind = target.kind = BoardObjectKind::Part;
+        next.detail = cite.page ? cite.id + " · page " + to_string(cite.page) : fp->value;
+    } else if (cite.target == cp::Target::Net && cite.focus) {
+        auto net = std::ranges::find(b.nets, cite.id, &KiCadNet::name);
+        if (net == b.nets.end()) return false;
+        target.primary_index = static_cast<std::size_t>(net - b.nets.begin());
+        target.position_um = {cite.focus->x_mm * 1000, cite.focus->y_mm * 1000};
+        next.kind = target.kind = BoardObjectKind::Net;
+    } else return false;
+    next.label = ref;
+    target.has_position = true;
+    next.object_key = target.object_key = string(board_object_kind_name(next.kind)) + "/" + ref;
+    pcb.pan((pcb.camera().center - target.position_um) * pcb.camera().scale);
+    hit = std::move(next);
+    s.focus_board = true;
+    return true;
+}
+
+void GuiLocalAiPanel::drop(fs::path path) {
+    auto& s = *state_;
+    s.dropped = std::move(path);
+    s.drawer = true;
+    s.setup = false;
+}
+
+void GuiLocalAiPanel::State::attach(const fs::path& file) {
+    if (!memory || selected.refs.size() != 1 || !parts.parts.contains(*selected.refs.begin()))
+        throw std::runtime_error("Select one fitted IC on the local board, then attach its PDF.");
+    if (pdf_revision) throw std::runtime_error("A datasheet is already being indexed.");
+    auto ext = gui_path_text(file.extension());
+    std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (ext != ".pdf" || gui_path_text(file).starts_with("\\\\") || file.generic_string().starts_with("//"))
+        throw std::runtime_error("Choose a local PDF.");
+    pdf_ref = *selected.refs.begin();
+    const auto& part = parts.parts.at(pdf_ref);
+    if (!part.ic || !part.fitted || part.mpn.empty() || part.package.empty())
+        throw std::runtime_error("Select a fitted IC with an MPN or part value and footprint.");
+#ifdef KR_PDF_PYTHON
+    const auto bytes = read_local(file, 128ULL << 20);
+    if (!bytes.starts_with("%PDF-")) throw std::runtime_error("Invalid PDF header.");
+    pdf_hash = input_sha256(bytes);
+    pending_pdf = file;
+    // Isolate imports from the project directory and ignore PYTHON* settings.
+    // Pass the filename as argv, never as source or shell text.
+    const string script = R"(import sys, json, hashlib, io, pathlib
+from pypdf import PdfReader
+data = pathlib.Path(sys.argv[1]).read_bytes()
+if hashlib.sha256(data).hexdigest() != sys.argv[2]: raise ValueError('PDF changed')
+doc = PdfReader(io.BytesIO(data))
+if not 0 < len(doc.pages) <= 512: raise ValueError('Expected 1 to 512 pages')
+print(len(doc.pages))
+for i, page in enumerate(doc.pages, 1):
+    text = ' '.join((page.extract_text() or '').split())
+    if text: print(json.dumps([i, text[:700]], ensure_ascii=True))
+)";
+    if (!extractor.start(KR_PDF_PYTHON, {"-E", "-P", "-c", script, gui_path_text(file), pdf_hash}))
+        throw std::runtime_error(extractor.snapshot().status_detail);
+    pdf_revision = revision;
+    message = "Indexing " + gui_path_text(file.filename()) + "...";
+#else
+    throw std::runtime_error("This build has no local Python PDF reader.");
+#endif
+}
+
+void GuiLocalAiPanel::State::finish_pdf() {
+    if (!pdf_revision || extractor.is_running()) return;
+    const auto expected = std::exchange(pdf_revision, 0);
+    if (!memory || expected != revision) throw std::runtime_error("Board changed. PDF discarded.");
+    auto result = extractor.snapshot();
+    if (result.status != GuiRunStatus::Finished || result.exit_code || result.lines.empty())
+        throw std::runtime_error("Local PDF reader: " + result.status_detail);
+    const auto& part = parts.parts.at(pdf_ref);
+    ai_memory::DatasheetSpec sheet;
+    sheet.filename = pdf_hash + ".pdf";
+    sheet.pdf_sha256 = pdf_hash;
+    sheet.mpn = part.mpn;
+    sheet.package = part.package;
+    sheet.manufacturer = "Unspecified";
+    sheet.page_count = std::stoi(result.lines.front());
+    bool matched = false;
+    for (std::size_t i = 1; i < result.lines.size(); ++i) {
+        const auto row = parse(result.lines[i]);
+        const auto& text = row.arr_val.at(1).str_val;
+        matched |= text.find(part.mpn) != string::npos;
+        sheet.notes.push_back({text, static_cast<int>(row.arr_val.at(0).int_val), "Page text"});
+    }
+    if (!matched) throw std::runtime_error("PDF text does not identify " + part.mpn + ". No binding made.");
+    auto next = ai_memory::ProjectMemoryStore(workspace);
+    if (fs::exists(workspace / ".hyperroute-memory.json")) next.reload();
+    if (!fs::exists(workspace / sheet.filename)) fs::copy_file(pending_pdf, workspace / sheet.filename);
+    const auto id = "pdf-" + pdf_hash;
+    auto omitted = next.ingest(id, std::move(sheet));
+    auto check = next.query(parts, {});
+    if (!check.bindings.contains(id) || std::ranges::find(check.bindings.at(id), pdf_ref) == check.bindings.at(id).end())
+        throw std::runtime_error("Ambiguous or unverified datasheet. Project memory unchanged.");
+    next.save();
+    *memory = std::move(next);
+    coverage = std::move(check);
+    stop();
+    controller = std::make_unique<cp::Controller>(board);
+    prefix_hit = false;
+    replies.clear();
+    message = "Indexed " + gui_path_text(pending_pdf.filename()) + " -> bound to " + pdf_ref;
+    if (!omitted.empty()) message += " · Unsafe excerpts omitted";
+}
+
+void GuiLocalAiPanel::State::refresh_packs() {
+    hardware = packs::probe_host(registry.parent_path());
+    manager = std::make_unique<packs::Manager>(registry, hardware, host.verify, host.infer);
+    installed = parse(manager->to_json()).obj_val.at("installed").arr_val;
+    catalog.clear();
+    if (fs::is_directory(registry / "catalog"))
+        for (const auto& entry : fs::directory_iterator(registry / "catalog"))
+            if (entry.path().extension() == ".hrpack")
+                catalog.push_back(packs::parse_manifest(read_local(entry.path(), 1 << 20), host.verify));
+}
+
+void GuiLocalAiPanel::State::show_setup() {
+    if (!manager) refresh_packs();
+    const auto rec = packs::recommend(hardware);
+    constexpr const char* tiers[] = {"Disabled", "Micro-ONNX", "Fast 4B", "Pro 8B", "Pro 14B"};
+    constexpr const char* backends[] = {"CPU", "CUDA", "ROCm", "Metal", "Vulkan", "DirectML"};
+    ImGui::SeparatorText("This computer");
+    ImGui::Text("Recommended    %s   /   %s", tiers[static_cast<unsigned>(rec.tier)],
+                backends[static_cast<unsigned>(rec.backend)]);
+    ImGui::TextWrapped("%s", rec.rationale.c_str());
+    ImGui::Text("Available    %llu GiB RAM   /   %llu GiB disk",
+                static_cast<unsigned long long>(hardware.ram_gb), static_cast<unsigned long long>(hardware.free_disk_gb));
+    if (hardware.vram_gb) ImGui::Text("%llu GiB VRAM", static_cast<unsigned long long>(hardware.vram_gb));
+    else ImGui::TextWrapped("VRAM unavailable to the local runtime");
+    ImGui::ProgressBar(1 - static_cast<float>(rec.reserve_percent) / 100, {-1, 6}, "");
+    ImGui::Text("Headroom policy    %u%% reserved", rec.reserve_percent);
+    ImGui::SeparatorText("Model packs");
+    const auto activate = [&](const packs::Result& result, const string& id, const string& version) {
+        pack_message = result.reason;
+        probes = manager->latest_test();
+        if (!result.ok) {
+            if (id == pack_id && version == pack_version) active = false;
+            return;
+        }
+        pack_id = id;
+        pack_version = version;
+        active = false;
+        ai_runtime::WorkerConfig config;
+        const auto pack = packs::parse_manifest(read_local(registry / "installed" / id / version / "manifest.json",
+                                                           1 << 20), host.verify);
+        config.schema = ai_runtime::SchemaKind::CopilotResponseWithCitations;
+        if (pack.tier == packs::Tier::Tier1_OnnxMicro) config.engine = ai_runtime::Engine::OnnxRuntime;
+        active = host.supervisor && ai_runtime::launch_worker(config, *host.supervisor).status == ai_runtime::RuntimeStatus::Ready;
+        if (!active) pack_message = "Pack installed. Worker isolation could not be verified.";
+        installed = parse(manager->to_json()).obj_val.at("installed").arr_val;
+        if (board) {
+            stop();
+            controller = std::make_unique<cp::Controller>(board);
+            prefix_hit = false;
+            replies.clear();
+            predictions.clear();
+            last_view.reset();
+            if (active && host.predictions) predictions = host.predictions(board);
+        }
+    };
+    if (installed.empty()) ImGui::TextWrapped("No installed packs. Import a signed manifest beside its local files.");
+    for (auto row : installed) {
+        const auto& fields = row.obj_val;
+        const auto id = fields.at("pack_id").str_val;
+        const auto ver = fields.at("version").str_val;
+        ImGui::TextWrapped("%s  %s  ·  %s", id.c_str(), ver.c_str(), fields.at("status").str_val.c_str());
+        if (!fields.contains("license_spdx")) continue;
+        ImGui::Text("SPDX %s · Ed25519 verified", fields.at("license_spdx").str_val.c_str());
+        if (active && id == pack_id && ver == pack_version) ImGui::TextWrapped("Active · SHA-256 verified");
+        else if (ImGui::Button(("Activate##" + id + "/" + ver).c_str())) {
+            activate(manager->activate(id, ver), id, ver);
+            break;
+        }
+    }
+    if (catalog.empty()) ImGui::TextWrapped("Local catalog · No signed entries");
+    for (const auto& m : catalog)
+        ImGui::TextWrapped("%s · SPDX %s · release_approved %s · Ed25519 verified",
+                           m.pack_id.c_str(), m.license_spdx.c_str(), m.release_approved ? "yes" : "no");
+    if (!host.verify) ImGui::TextWrapped("No pinned signing key in this build. Pack activation is blocked.");
+    if (ImGui::Button("Import .hrpack...")) {
+        string path;
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Local model pack", "Pack (*.hrpack)", {}, path)) {
+            const auto file = gui_path(path);
+            if (path.starts_with("\\\\") || path.starts_with("//")) throw std::runtime_error("Choose a local pack.");
+            auto bytes = read_local(file, 1 << 20);
+            auto m = packs::parse_manifest(bytes, host.verify);
+            activate(manager->install(file.parent_path(), bytes), m.pack_id, m.version);
+        }
+    }
+    if (ImGui::Button("Run 2-Second Self-Test")) {
+        if (pack_id.empty()) {
+            pack_message = "Activate a signed pack to test its runtime.";
+            probes = packs::self_test({}, {});
+        }
+        else activate(manager->activate(pack_id, pack_version), pack_id, pack_version);
+    }
+    if (probes) {
+        constexpr const char* labels[] = {"Health", "Grounding", "Refusal"};
+        constexpr const char* verdicts[] = {"PASS", "DEGRADED", "FAIL"};
+        for (const auto& p : probes->probes)
+            ImGui::TextWrapped("%s · %s · %u ms  %s", labels[static_cast<unsigned>(p.probe)],
+                               verdicts[static_cast<unsigned>(p.outcome)], p.elapsed_ms, p.reason.c_str());
+    }
+    if (!pack_message.empty()) ImGui::TextWrapped("%s", pack_message.c_str());
+    ImGui::SeparatorText("House style");
+    if (!learner) ImGui::TextWrapped("Open a local board to manage learning for its workspace.");
+    else {
+        bool learning = learner->learning_opt_in();
+        if (ImGui::Checkbox("Learn from my choices in this workspace", &learning)) {
+            learner->set_learning_opt_in(learning);
+            if (learning && fs::exists(workspace / ".hyperroute-house-style.json") && !learner->load()) {
+                learner->set_learning_opt_in(false);
+                pack_message = "Cannot read local preferences. Learning remains off.";
+            }
+        }
+        if (ImGui::Button("Reset local learning"))
+            pack_message = learner->reset_all() ? "Local learning reset." : "Could not reset local learning.";
+    }
+    ImGui::Separator();
+    if (ImGui::Button("Open copilot")) { setup = false; drawer = true; focus_question = true; }
+}
+
+float GuiLocalAiPanel::header_width() const {
+    const char* pill = state_->active ? "100% LOCAL · ZERO NETWORK" : "Local AI: Setup";
+    return ImGui::CalcTextSize(pill).x + ImGui::CalcTextSize("Copilot").x + ImGui::CalcTextSize("View").x +
+           6 * ImGui::GetStyle().FramePadding.x + 24;
+}
+void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
+    auto& s = *state_;
+    Chrome chrome(theme);
+    ImGui::SetCursorPos({x, y});
+    auto setup = [&] { s.setup = !s.setup; s.drawer = false; s.stop(); };
+    if (!compact) {
+        if (ImGui::Button(s.active ? "100% LOCAL · ZERO NETWORK" : "Local AI: Setup")) setup();
+        ImGui::SameLine(0, 6);
+        if (ImGui::Button("Copilot")) toggle();
+        ImGui::SameLine(0, 6);
+    }
+    if (ImGui::Button("View")) ImGui::OpenPopup("Local AI view");
+    if (ImGui::BeginPopup("Local AI view")) {
+        if (ImGui::MenuItem("Local AI setup", nullptr, s.setup)) setup();
+        if (ImGui::MenuItem("Copilot", "Ctrl/Cmd+K", s.drawer)) toggle();
+        ImGui::EndPopup();
+    }
+}
+
+// Rasterize only visible copper in the requested board-space rectangle. Never
+// include desktop pixels, unrelated windows, tooltips or the answer itself.
+void GuiLocalAiPanel::State::critique(const GuiPcb& pcb, Box roi) {
+    using namespace ai_vlm;
+    const double scale = std::min({pcb.camera().scale, 768 / (roi.x1 - roi.x0), 768 / (roi.y1 - roi.y0)});
+    const auto width = static_cast<unsigned>(std::ceil((roi.x1 - roi.x0) * scale));
+    const auto height = static_cast<unsigned>(std::ceil((roi.y1 - roi.y0) * scale));
+    if (!width || !height || width > 769 || height > 769) throw std::runtime_error("Select a larger region.");
+    std::vector<std::uint8_t> pixels(width * height * 4, 255);
+    Board truth;
+    LiveSnapshot routes;
+    std::vector<LivePartInfo> parts_in_view;
+    std::map<string, int> nets;
+    auto net = [&](const string& name) {
+        if (name.empty()) return -1;
+        if (!nets.contains(name)) {
+            nets[name] = static_cast<int>(truth.nets.size());
+            truth.nets.emplace_back().name = name;
+        }
+        return nets.at(name);
+    };
+    const auto& b = pcb.board();
+    std::uint64_t mask = 0;
+    for (std::size_t i = 0; i < pcb.layers().size() && i < 64; ++i)
+        if (pcb.visible(i)) mask |= std::uint64_t{1} << i;
+    for (auto id : pcb.draw_order()) {
+        const auto& item = pcb.object(id);
+        const auto& shape = item.shape;
+        const auto bounds = shape.bbox();
+        if (bounds.x1 < roi.x0 || bounds.y1 < roi.y0 || bounds.x0 > roi.x1 || bounds.y0 > roi.y1) continue;
+        if (item.kind == GuiPcbKind::Part) {
+            const auto& fp = b.footprints[item.index];
+            auto& part = parts_in_view.emplace_back();
+            part.ref = fp.reference;
+            part.value = fp.value;
+            part.x = fp.position_um.x;
+            part.y = fp.position_um.y;
+            continue;
+        }
+        if (item.layers.empty()) continue;
+        const auto layer = static_cast<int>(item.layers.front());
+        if (item.kind == GuiPcbKind::Pad) {
+            const auto& fp = b.footprints[item.index];
+            const auto& p = fp.pads[item.pad];
+            Pad pad{fp.reference, p.pad_number, net(p.net_name), shape.a, {}};
+            for (auto l : item.layers) pad.copper.push_back({static_cast<int>(l), shape});
+            truth.pads.push_back(std::move(pad));
+        } else if (item.kind == GuiPcbKind::Segment || item.kind == GuiPcbKind::Arc) {
+            const auto& name = item.kind == GuiPcbKind::Segment ? b.segments[item.index].net_name :
+                                                                  b.arcs[item.index].net_name;
+            truth.fixed_wires.push_back({net(name), layer, shape.r * 2, {shape.a, shape.b}});
+        } else if (item.kind == GuiPcbKind::Via) {
+            const auto& via = b.vias[item.index];
+            routes.vias_list.push_back({net(via.net_name), shape.a.x, shape.a.y, shape.r * 2, layer,
+                                        static_cast<int>(item.layers.back())});
+        } else continue;
+        const auto start = [](double a) { return static_cast<unsigned>(std::max(0., std::floor(a))); };
+        for (auto y = start((bounds.y0 - roi.y0) * scale); y < height && y <= (bounds.y1 - roi.y0) * scale; ++y)
+            for (auto x = start((bounds.x0 - roi.x0) * scale); x < width && x <= (bounds.x1 - roi.x0) * scale; ++x)
+                if (dist_point_shape({roi.x0 + (x + .5) / scale, roi.y0 + (y + .5) / scale}, shape) <= .5 / scale) {
+                    const auto offset = (y * width + x) * 4;
+                    pixels[offset] = layer ? 35 : 190;
+                    pixels[offset + 1] = 60;
+                    pixels[offset + 2] = layer ? 180 : 35;
+                }
+    }
+    const auto& hash = board->board_sha256;
+    const Viewport view{width, height, pixels, ViewKind::Copper2D, hash, mask, {roi.x0 / 1000, roi.y0 / 1000, scale * 1000}};
+    const Box box{roi.x0 / 1000, roi.y0 / 1000, roi.x1 / 1000, roi.y1 / 1000};
+    const GroundTruth ground{hash, truth, parts_in_view, &routes};
+    const Critique checked(view, box, ground, question.empty() ? "Review visible copper" : question,
+        [&](const Tile& tile, const Manifest& manifest, std::string_view prompt) {
+            visual = "ROI " + to_string(box.x0) + ", " + to_string(box.y0) + " to " + to_string(box.x1) + ", " +
+                     to_string(box.y1) + " mm · " + to_string(manifest.entities.size()) + " visible shapes";
+            if (active && host.critique) return host.critique(tile, manifest, prompt);
+            visual += "\nUNKNOWN · No verified local vision model.";
+            return std::vector<VisualFinding>{};
+        });
+    for (const auto& f : checked.findings(hash)) {
+        constexpr const char* labels[] = {"VERIFIED BY SOLVER", "UNVERIFIED ESTIMATE", "REJECTED HALLUCINATION"};
+        visual += "\n" + string(labels[static_cast<unsigned>(f.provenance)]) + " · " + f.reason;
+    }
+}
+
+bool GuiLocalAiPanel::canvas(GuiPcb& pcb, Vec2 origin) {
+    auto& s = *state_;
+    if (!s.lasso || !s.board) return false;
+    const auto mouse = ImGui::GetIO().MousePos;
+    const auto size = pcb.camera().size;
+    const Vec2 point = pcb.camera().world({std::clamp(mouse.x - origin.x, 0., size.x),
+                                           std::clamp(mouse.y - origin.y, 0., size.y)});
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (ImGui::IsItemClicked()) s.anchor = point;
+    if (s.anchor && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        Box box;
+        box.add(*s.anchor);
+        box.add(point);
+        s.anchor.reset();
+        s.lasso = false;
+        s.drawer = true;
+        try { s.critique(pcb, box); }
+        catch (const std::exception& e) { s.visual = e.what(); }
+    }
+    return true;
+}
+
+void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
+    auto& s = *state_;
+    const auto& cam = pcb.camera();
+    auto* draw = ImGui::GetWindowDrawList();
+    if (s.anchor) draw->AddRect(xy(origin + cam.screen(*s.anchor)), ImGui::GetIO().MousePos,
+                                ImGui::GetColorU32(ImGuiCol_Text), 0, 0, 2);
+    if (!s.board || s.revision == 0) return;
+    if (!s.last_view || s.last_view->scale != cam.scale || s.last_view->size.x != cam.size.x ||
+        s.last_view->size.y != cam.size.y || s.last_view->center.x != cam.center.x || s.last_view->center.y != cam.center.y) {
+        auto a = mm(cam.world({0, 0})), b = mm(cam.world(cam.size));
+        s.visible = s.coach.refresh({s.board->board_sha256, {}, {a.x_mm, a.y_mm, b.x_mm, b.y_mm}},
+                                    s.predictions, s.review.hints);
+        s.last_view = cam;
+    }
+    int n = 0;
+    for (const auto& h : s.visible.hints) {
+        const auto& r = h.target.region_mm;
+        auto pos = xy(origin + cam.screen({r.left * 1000, r.top * 1000}));
+        const auto label = to_string(++n);
+        draw->AddCircleFilled(pos, ImGui::GetFontSize() * .7f, ImGui::GetColorU32(ImGuiCol_Text));
+        auto size = ImGui::CalcTextSize(label.c_str());
+        draw->AddText({pos.x - size.x / 2, pos.y - size.y / 2}, ImGui::GetColorU32(ImGuiCol_WindowBg), label.c_str());
+    }
+}
+
+void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardSearchHit>& hit,
+                             GuiThemeId theme, float header_height, bool board_visible) {
+    auto& s = *state_;
+    const auto* vp = ImGui::GetMainViewport();
+    if (!s.attached && vp->PlatformHandle) {
+#ifdef _WIN32
+        auto hwnd = static_cast<HWND>(vp->PlatformHandleRaw);
+        s.attached = SetWindowSubclass(hwnd, drop_files, 754, reinterpret_cast<DWORD_PTR>(this)) != FALSE;
+        if (s.attached) DragAcceptFiles(hwnd, TRUE);
+        else s.message = "Native PDF drop registration failed.";
+#else
+        auto* window = static_cast<GLFWwindow*>(vp->PlatformHandle);
+        glfwSetWindowUserPointer(window, this);
+        glfwSetDropCallback(window, drop_files);
+        s.attached = true;
+#endif
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (s.mail) s.stop();
+        else if (s.lasso) { s.lasso = false; s.anchor.reset(); s.drawer = true; }
+        else if (s.setup) s.setup = false;
+        else s.drawer = false;
+    }
+    s.focus_board = false;
+    try {
+        if (board_visible || s.drawer || s.setup || s.pdf_revision) sync(doc, pcb);
+        s.poll();
+        s.selected = selection(pcb, hit);
+        if (!s.dropped.empty()) s.attach(std::exchange(s.dropped, {}));
+        s.finish_pdf();
+    } catch (const std::exception& e) { s.message = e.what(); }
+    if (!s.drawer && !s.setup) return;
+    Chrome chrome(theme);
+    OsAppearance appearance;
+    appearance.theme = theme;
+    const auto layout = GuiHudPresetController{}.layout({static_cast<int>(vp->WorkSize.x),
+                                                        static_cast<int>(vp->WorkSize.y)}, appearance, true);
+    const float em = std::max(layout ? static_cast<float>(layout->tokens.font_px) : 12.f, ImGui::GetFontSize());
+    const float margin = em * .75f;
+    const float width = std::max(1.f, std::min(vp->WorkSize.x - 2 * margin, (s.setup ? 35 : 30) * em));
+    const float height = std::max(1.f, std::min(vp->WorkSize.y - header_height - 2 * margin,
+                                                (s.setup ? 40 : 52) * em));
+    const float x = s.setup ? (vp->WorkSize.x - width) / 2 : vp->WorkSize.x - width - margin;
+    ImGui::SetNextWindowPos({vp->WorkPos.x + x, vp->WorkPos.y + header_height + margin});
+    ImGui::SetNextWindowSize({width, height});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em, em});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {em * .5f, em * .55f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1);
+    bool* show = s.setup ? &s.setup : &s.drawer;
+    ImGui::Begin(s.setup ? "Local AI setup & pack manager" : "Local copilot", show,
+                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::SetWindowFontScale(1);
+    if (ImGui::GetFontSize() < 12) ImGui::SetWindowFontScale(12 / ImGui::GetFontSize());
+    if (!*show) s.stop();
+    if (s.setup) {
+        try { s.show_setup(); }
+        catch (const std::exception& e) { s.pack_message = e.what(); ImGui::TextWrapped("%s", e.what()); }
+    } else {
+        const auto names = join(s.selected.refs) + (s.selected.nets.empty() ? "" : "  " + join(s.selected.nets));
+        ImGui::TextWrapped("Selected: %s", names.empty() ? "No selection" : names.c_str());
+        ImGui::TextWrapped("%s  ·  %s", s.active ? "Local model" : "Board tools only",
+                           s.prefix_hit ? "KV Prefix Hit" : "Fresh Context");
+        if (!s.board) {
+            ImGui::SeparatorText("Start with a board");
+            ImGui::TextWrapped("Open a local board to inspect a component, trace a net or review pre-flight findings.");
+        } else {
+            ImGui::TextWrapped("%s  ·  %s", gui_path_text(doc.path().filename()).c_str(), s.board->summary.c_str());
+            ImGui::TextWrapped("Verification gates  %s", s.gates.c_str());
+        }
+        if (!board_visible || !s.board) {
+            if (ImGui::Button("Show local board")) s.focus_board = true;
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("Pack manager")) { s.stop(); s.drawer = false; s.setup = true; }
+        ImGui::SeparatorText("Ask about the board");
+        if (std::exchange(s.focus_question, false)) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1);
+        const bool submit = ImGui::InputTextWithHint("##Question", "Enter a reference, net or question...", &s.question,
+                                                      ImGuiInputTextFlags_EnterReturnsTrue);
+        if (s.mail) {
+            if (ImGui::Button("Stop  Esc")) s.stop();
+        } else if (ImGui::Button("Ask") || submit) {
+            if (!s.board) s.message = "Open a board first.";
+            else if (s.question.empty()) s.message = "Enter a question first.";
+            else try { s.start(); } catch (const std::exception& e) { s.message = e.what(); }
+        }
+        if (!s.step.empty()) { ImGui::SameLine(); ImGui::TextWrapped("%s", s.step.c_str()); }
+        if (!s.message.empty()) ImGui::TextWrapped("%s", s.message.c_str());
+        if (!s.replies.empty()) {
+            ImGui::TextWrapped("%s", s.asked.c_str());
+            for (const auto& reply : s.replies) {
+                ImGui::TextUnformatted(reply.provenance.badge().label.data());
+                ImGui::TextWrapped("%s", reply.text.c_str());
+            }
+            std::set<string> links;
+            const auto& citations = s.controller->citations();
+            for (std::size_t index = 0; index < citations.size(); ++index) {
+                const auto& cite = citations[index];
+                if (cite.status != cp::CitationStatus::Resolved || doc.preview()) continue;
+                const auto label = s.controller->buffer().substr(cite.offset, cite.length);
+                if (!links.insert(label).second) continue;
+                if (links.size() > 1 && ImGui::GetItemRectMax().x + ImGui::CalcTextSize(label.c_str()).x + 3 * em <
+                             ImGui::GetWindowPos().x + width) ImGui::SameLine();
+                ImGui::PushID(static_cast<int>(index));
+                if (ImGui::Button(label.c_str()) && !follow(index, doc, pcb, hit))
+                    s.message = "This citation is unavailable on the current board.";
+                ImGui::PopID();
+            }
+        }
+        ImGui::SeparatorText("Pre-flight coach");
+        if (s.visible.hints.empty()) ImGui::TextWrapped("No hints in the current viewport.");
+        int n = 0;
+        for (const auto& hint : s.visible.hints) {
+            const auto& key = hint.target.geometry_fingerprint;
+            const auto it = std::ranges::find(s.review.rows, key, &af::Finding::finding_id);
+            if (hint.provenance == ai_coach::Provenance::TIER2_CONFLICT_PREDICTION) {
+                ImGui::PushID(hint.hint_key.c_str());
+                ImGui::TextWrapped("%d   TIER 2 HINT · %s · %s %s", ++n, hint.label.c_str(),
+                                   hint.target.ref.c_str(), hint.target.net_name.c_str());
+                if (ImGui::Button("Dismiss")) {
+                    try { s.dismiss(hint.hint_key); }
+                    catch (const std::exception& e) { s.message = e.what(); }
+                }
+                ImGui::PopID();
+                continue;
+            }
+            if (it == s.review.rows.end()) continue;
+            const auto i = static_cast<std::size_t>(it - s.review.rows.begin());
+            ImGui::PushID(key.c_str());
+            ImGui::TextWrapped("%d   %s  ·  %s", ++n,
+                hint.provenance == ai_coach::Provenance::VERIFIED_RULE_FINDING ? "VERIFIED RULE" : "TIER 2 HINT",
+                it->message.c_str());
+            if (ImGui::Button("? Explain"))
+                s.explanation = ai_coach::explain(s.board->board_sha256, s.review.hints[i]).explanation;
+            if (width > 25 * em) ImGui::SameLine();
+            if (ImGui::Button("Fix with Local AI")) {
+                s.focus_board = true;
+                preview(doc, pcb, i);
+            }
+            if (width > 25 * em) ImGui::SameLine();
+            if (ImGui::Button("Dismiss")) {
+                try { s.dismiss(hint.hint_key); }
+                catch (const std::exception& e) { s.message = e.what(); }
+            }
+            ImGui::PopID();
+        }
+        if (!s.explanation.empty()) ImGui::TextWrapped("%s", s.explanation.c_str());
+        if (s.repair) {
+            ImGui::SeparatorText("Preview");
+            ImGui::TextWrapped("%s", s.repair->summary.c_str());
+            if (!s.repair->committed) {
+                if (ImGui::Button("Apply")) apply(doc);
+                ImGui::SameLine();
+                if (ImGui::Button("Discard")) s.repair.reset();
+            } else if (ImGui::Button("Undo patch")) undo(doc);
+        }
+        ImGui::SeparatorText("Project memory");
+        ImGui::TextWrapped("Drop a PDF for a selected IC. A local copy and cited excerpts stay in the project.");
+        if (ImGui::Button("Attach Local Datasheet PDF...")) {
+            string file;
+            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Local datasheet", "PDF (*.pdf)", {}, file))
+                drop(gui_path(file));
+        }
+        if (s.memory) ImGui::TextWrapped("Missing datasheets: %s", s.coverage.missing_datasheets.empty() ?
+                                          "None" : join(s.coverage.missing_datasheets).c_str());
+        ImGui::SeparatorText("Visual review");
+        if (ImGui::Button("Visual Lasso Critique")) {
+            if (!s.board) s.message = "Open a local board first.";
+            else { s.lasso = true; s.drawer = false; s.stop(); }
+        }
+        ImGui::TextWrapped("Drag a rectangle on the 2D canvas. Esc cancels.");
+        if (!s.visual.empty()) ImGui::TextWrapped("%s", s.visual.c_str());
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(4);
+}
+
+} // namespace kr

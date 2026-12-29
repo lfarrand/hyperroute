@@ -919,6 +919,7 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_local_ai_panel.cpp
     src/gui_board_search.cpp
     src/gui_board_search.hpp
     src/gui_schematic_view.cpp
@@ -930,6 +931,11 @@ if(KR_BUILD_GUI)
     src/gui_dialogs.cpp
   )
   kr_link_core(hyperroute-gui kr_imgui)
+  find_package(Python3 3.11 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    set_property(SOURCE src/gui_local_ai_panel.cpp APPEND PROPERTY
+      COMPILE_DEFINITIONS KR_PDF_PYTHON="${Python3_EXECUTABLE}")
+  endif()
   target_include_directories(hyperroute-gui PRIVATE src)
   if(MSVC)
     target_compile_options(hyperroute-gui PRIVATE /W4 /permissive- /utf-8)
@@ -945,7 +951,7 @@ if(KR_BUILD_GUI)
   endif()
   if(WIN32)
     target_sources(hyperroute-gui PRIVATE src/gui_icon.rc)
-    target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
+    target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32 comctl32)
   elseif(APPLE)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     find_program(KR_ICONUTIL iconutil REQUIRED)
@@ -1193,6 +1199,19 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  if(TARGET kr_gui_tests)
+    target_sources(kr_gui_tests PRIVATE src/gui_local_ai_panel.cpp tests/test_gui_local_ai_panel.cpp)
+    if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.11)
+      set_property(SOURCE src/gui_local_ai_panel.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
+        COMPILE_DEFINITIONS KR_PDF_PYTHON="${Python3_EXECUTABLE}")
+    endif()
+    if(MSVC)
+      target_compile_options(kr_gui_tests PRIVATE /W4 /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+    endif()
+    if(WIN32)
+      target_link_libraries(kr_gui_tests PRIVATE comctl32)
+    endif()
+  endif()
   add_executable(test_hr_asset_format tests/test_hr_asset_format.cpp)
   target_link_libraries(test_hr_asset_format PRIVATE kr_hr_assets Catch2::Catch2WithMain)
   target_compile_definitions(test_hr_asset_format PRIVATE KR_ASSET_CLI="$<TARGET_FILE:hyperroute-asset>"

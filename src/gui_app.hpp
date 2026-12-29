@@ -13,6 +13,7 @@
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
+#include "kr/gui_local_ai_panel.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -116,6 +117,7 @@ private:
     std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;
+    GuiLocalAiPanel local_ai_;
     GuiBoardSearch board_search_;
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;
