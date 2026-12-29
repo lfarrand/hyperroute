@@ -3,6 +3,7 @@
 #include "kr/gerber_netlist_cert.hpp"
 
 #include "kr/exact_geometry.hpp"
+#include "gerber_drill.hpp"
 
 #include <algorithm>
 #include <array>
@@ -72,9 +73,14 @@ struct Box {
 struct Atom {
     std::vector<P> core;
     I r = 0;
-    int layer = 0;  // A through barrel has layer 0.
+    int layer = 0;  // A barrel has layer 0 and a closed interval of copper layers.
     std::string owner, pin;
     std::vector<Plane> planes;
+    int first = 0, last = 0;
+
+    bool spans(int index) const {
+        return layer ? layer == index : first <= index && index <= last;
+    }
 
     Box box() const {
         Box b{limit * 2, limit * 2, -limit * 2, -limit * 2};
@@ -166,7 +172,8 @@ void cut(std::vector<Atom>& copper, const std::vector<P>& polygon, int layer) {
 
 struct Bounds {
     std::vector<Atom> must, may;
-    std::vector<Box> holes;
+    struct Hole { Box box; int first, last; };
+    std::vector<Hole> holes;
     bool bracketed = false;
     void paint(Atom a, bool dark) {
         if (dark) {
@@ -272,7 +279,26 @@ struct Pin {
     P p;
     std::string ref, number, net;
 };
+struct DrillTool {
+    I radius;
+    Text plating;
+    int line, attribute;
+};
+struct DrillHit {
+    I tool;
+    int line;
+    P a, b;
+};
+struct DrillFile {
+    std::string file;
+    int manifest_line;
+    detail::DrillHeader header;
+    std::map<I, DrillTool> tools;
+    std::vector<DrillHit> hits;
+    bool manifest_span = false;
+};
 struct Design {
+    std::vector<DrillFile> drills;
     Bounds copper;
     std::vector<Pin> pins;
     std::map<std::string, std::pair<std::string, std::string>> ties;
@@ -311,6 +337,11 @@ void plot(Design& d, Text text) {
         text.remove_prefix(skip);
         auto s = take(text, '*');
         if (s.starts_with("G04 #@! ")) s.remove_prefix(Text("G04 #@! ").size());
+        if (s.starts_with("TF.FileFunction")) {
+            require(take(s, ',') == "TF.FileFunction" && take(s, ',') == "Copper" && s.starts_with('L') &&
+                    integer(take(s, ',').substr(1)) == layer, "Conflicting copper layer index");
+            continue;
+        }
         if (s.starts_with("G04 ") || s.starts_with("TA.") || s.starts_with("TO.N,") ||
             s == "TD.AperFunction" ||
             (s.starts_with("TF.") && !s.starts_with("TF.FilePolarity"))) continue;
@@ -396,54 +427,129 @@ void plot(Design& d, Text text) {
     require(false, "The plot has no end command");
 }
 
-void drills(Design& d, Text text, bool plated) {
-    std::map<I, I> tools;
+void drills(DrillFile& file, Text text) {
+    auto& header = file.header;
     I tool = 0;
+    int line = 0;
     bool metric = false, body = false;
-    require(text.starts_with("M48"));
-    while (!text.empty()) {
-        auto s = take(text, '\n');
-        if (s.ends_with('\r')) s.remove_suffix(1);
-        if (s.empty() || s == "M48" || s == "G90" || s == "G05") continue;
-        if (s.starts_with(';')) {
-            if (s.starts_with(";TYPE=")) require(s == (plated ? ";TYPE=PLATED" : ";TYPE=NON_PLATED"));
-            if (s.find("FileFunction,") != Text::npos)
-                require(s.find(plated ? ",Plated,1," : ",NonPlated,1,") != Text::npos &&
-                        s.find(",1," + std::to_string(d.layers) + ",") != Text::npos);
-            continue;
+    enum class Route { Idle, Positioned, Down, Moved };
+    Route route = Route::Idle;
+    P start{}, end{};
+    auto check_header = [&] {
+        if (header.error) {
+            line = header.error_line;
+            throw std::invalid_argument(header.error);
         }
-        if (s == "METRIC" || s == "METRIC,TZ" || s == "METRIC,LZ") { metric = true; continue; }
-        if (s == "%") { require(metric && !body); body = true; continue; }
-        if (s == "M30") {
-            require(body && text.find_first_not_of(" \t\r\n") == Text::npos);
-            return;
+    };
+    try {
+        while (!text.empty()) {
+            ++line;
+            auto s = take(text, '\n');
+            while (s.ends_with('\r') || s.ends_with(' ') || s.ends_with('\t')) s.remove_suffix(1);
+            while (s.starts_with(' ') || s.starts_with('\t')) s.remove_prefix(1);
+            if (line == 1) { require(s == "M48"); continue; }
+            if (s.empty()) continue;
+            if (s.starts_with(';')) {
+                s.remove_prefix(1);
+                while (s.starts_with(' ') || s.starts_with('\t')) s.remove_prefix(1);
+                std::string comment(s);
+                for (char& c : comment) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+                header.comment(comment, line, body);
+                continue;
+            }
+            if (route != Route::Idle) {
+                if (route == Route::Positioned) {
+                    require(s == "M15", "Incomplete routed slot");
+                    route = Route::Down;
+                } else if (route == Route::Down) {
+                    require(s.starts_with("G01"), "Incomplete routed slot");
+                    s.remove_prefix(3);
+                    end = position(s, {}, true);
+                    require(s.empty() && start != end, "Invalid routed slot");
+                    route = Route::Moved;
+                } else {
+                    require(s == "M16" || s == "M17", "Incomplete routed slot");
+                    file.hits.push_back({tool, line, start, end});
+                    route = Route::Idle;
+                }
+                continue;
+            }
+            if (s == "G90" || s == "G05" || (!body && s == "FMAT,2")) continue;
+            if (s == "METRIC" || s == "METRIC,TZ" || s == "METRIC,LZ") {
+                require(!body);
+                metric = true;
+                continue;
+            }
+            if (s == "%" || s == "M95") {
+                header.finish();
+                check_header();
+                require(metric && !body);
+                body = true;
+                tool = 0;
+                continue;
+            }
+            if (s == "M30") {
+                check_header();
+                require(body && text.find_first_not_of(" \t\r\n") == Text::npos);
+                return;
+            }
+            if (s.starts_with('T')) {
+                s.remove_prefix(1);
+                if (body) {
+                    tool = integer(s);
+                    require(tool == 0 || file.tools.contains(tool), "Undefined drill tool");
+                } else {
+                    tool = integer(take(s, 'C'));
+                    auto plating = header.define(line);
+                    check_header();
+                    require(tool > 0 && file.tools.size() < 2048 &&
+                            file.tools.emplace(tool, DrillTool{radius(s), plating, line, header.attribute_line}).second,
+                            "Invalid or duplicate drill tool");
+                }
+                continue;
+            }
+            require(body && file.tools.contains(tool) && file.hits.size() < 2048);
+            if (s.starts_with("G00")) {
+                s.remove_prefix(3);
+                start = position(s, {}, true);
+                require(s.empty());
+                route = Route::Positioned;
+                continue;
+            }
+            P a = position(s, {}, true), b = a;
+            if (s.starts_with("G85")) {
+                s.remove_prefix(3);
+                b = position(s, {}, true);
+                require(a != b, "Invalid slot");
+            }
+            require(s.empty());
+            file.hits.push_back({tool, line, a, b});
         }
-        if (s.starts_with('T')) {
-            s.remove_prefix(1);
-            I t = integer(take(s, 'C'));
-            if (!body) require(t > 0 && tools.emplace(t, radius(s)).second);
-            else { require(s.empty()); tool = t; }
-            continue;
-        }
-        require(body && tools.contains(tool));
-        P a = position(s, {}, true), b = a;
-        if (s.starts_with("G85")) {
-            s.remove_prefix(3);
-            b = position(s, {}, true);
-        }
-        require(s.empty());
-        Atom hole{{a, b}, tools.at(tool), 0, {}, {}, {}};
-        for (auto previous : d.copper.holes)
-            require(previous.overlap(hole.box()).empty(), "Overlapping drill bounds");
-        require(d.copper.holes.size() < 2048);
-        d.copper.holes.push_back(hole.box());
-        if (plated) d.copper.paint(hole, true);
-        else for (int i = 1; i <= d.layers; ++i) {
-            hole.layer = i;
-            d.copper.paint(hole, false);
+        require(false, "The drill file has no end command");
+    } catch (const std::invalid_argument& error) {
+        throw std::invalid_argument(file.file + " line " + std::to_string(line) + " tool T" +
+                                    std::to_string(tool) + ": " + error.what());
+    }
+}
+
+void apply_drills(Design& d) {
+    for (const auto& file : d.drills) {
+        auto& h = file.header;
+        for (const auto& hit : file.hits) {
+            auto& tool = file.tools.at(hit.tool);
+            Atom hole{{hit.a, hit.b}, tool.radius, 0, {}, {}, {}, h.first, h.last};
+            for (const auto& prev : d.copper.holes)
+                require(prev.last < h.first || h.last < prev.first || prev.box.overlap(hole.box()).empty(),
+                        "Overlapping drill bounds");
+            require(d.copper.holes.size() < 2048);
+            d.copper.holes.push_back({hole.box(), h.first, h.last});
+            if (tool.plating == "pth") d.copper.paint(hole, true);
+            else for (int i = h.first; i <= h.last; ++i) {
+                hole.layer = i;
+                d.copper.paint(hole, false);
+            }
         }
     }
-    require(false, "The drill file has no end command");
 }
 
 std::string load(const std::filesystem::path& file) {
@@ -461,10 +567,11 @@ Design parse(const std::string& manifest, Reader read) {
     Design d;
     std::istringstream input(manifest);
     std::string row;
-    bool drilled = false;
+    int row_number = 0;
     std::set<std::string> files;
     std::set<std::pair<std::string, std::string>> ids;
     while (std::getline(input, row)) {
+        ++row_number;
         std::istringstream line(row);
         line.imbue(std::locale::classic());
         std::string cmd, a, b, c, x, y, z;
@@ -484,17 +591,27 @@ Design parse(const std::string& manifest, Reader read) {
             require((line >> a) && name(a).find_first_of("/:") == std::string::npos &&
                     files.insert(a).second && files.size() <= 64);
             if (cmd == "layer") {
-                require(!drilled);
+                require(d.drills.empty());
                 plot(d, read(a));
             } else {
-                require(d.layers && (cmd == "pth" || cmd == "npth"));
-                drilled = true;
-                drills(d, read(a), cmd == "pth");
+                require(d.layers && (cmd == "pth" || cmd == "npth" || cmd == "mixed"));
+                DrillFile file{a, row_number, {d.layers}, {}, {}};
+                auto& h = file.header;
+                h.type = cmd == "mixed" ? "mixed" : cmd == "pth" ? "pth" : "npth";
+                if (line >> b) {
+                    file.manifest_span = true;
+                    line >> c;
+                    h.span(h.number(b), h.number(c), row_number);
+                }
+                drills(file, read(a));
+                if (!h.first) { h.first = 1; h.last = d.layers; }
+                d.drills.push_back(std::move(file));
             }
         }
         require(!(line >> a));
     }
     require(!d.pins.empty());
+    apply_drills(d);
     require(!d.copper.bracketed || d.ties.empty(), "A net tie needs exact cuts");
     for (const auto& [ref, pair] : d.ties)
         require(ids.contains({ref, pair.first}) && ids.contains({ref, pair.second}));
@@ -521,8 +638,34 @@ std::ostream& operator<<(std::ostream& out, P p) {
     return out << '[' << p.x << ',' << p.y << ']';
 }
 
+void drill_json(std::ostream& out, const DrillFile& file) {
+    auto& h = file.header;
+    out << "{\"file\":\"" << file.file << "\",\"manifest\":" << file.manifest_line
+        << ",\"type\":\"" << h.type << "\",\"span\":[" << h.first << ',' << h.last
+        << "],\"manifest_span\":" << (file.manifest_span ? "true" : "false")
+        << ",\"function_line\":" << h.function_line << ",\"type_line\":" << h.type_line
+        << ",\"span_line\":" << h.span_line << ",\"tools\":[";
+    bool first = true;
+    for (const auto& [id, t] : file.tools) {
+        if (!first) out << ',';
+        first = false;
+        out << "{\"tool\":" << id << ",\"line\":" << t.line << ",\"attribute\":" << t.attribute
+            << ",\"plating\":\"" << t.plating << "\",\"radius\":" << t.radius << '}';
+    }
+    out << "],\"hits\":[";
+    first = true;
+    for (const auto& hit : file.hits) {
+        if (!first) out << ',';
+        first = false;
+        out << "{\"tool\":" << hit.tool << ",\"line\":" << hit.line << ",\"core\":[" << hit.a << ',' << hit.b << "]}";
+    }
+    out << "]}";
+}
+
 void atom_json(std::ostream& out, const Atom& a) {
-    out << "{\"layer\":" << a.layer << ",\"owner\":\"" << a.owner << "\",\"pin\":\"" << a.pin
+    out << "{\"layer\":" << a.layer;
+    if (!a.layer) out << ",\"span\":[" << a.first << ',' << a.last << ']';
+    out << ",\"owner\":\"" << a.owner << "\",\"pin\":\"" << a.pin
         << "\",\"radius\":" << a.r << ",\"core\":[";
     bool first = true;
     for (P p : a.core) {
@@ -636,7 +779,7 @@ Proof prove(const Design& d, const std::vector<Atom>& atoms) {
     for (std::size_t i = 0; i < n; ++i) for (std::size_t j = i + 1; j < n; ++j) {
         auto& a = atoms[i];
         auto& b = atoms[j];
-        if (a.layer && b.layer && a.layer != b.layer) continue;
+        if (a.layer ? !b.spans(a.layer) : !a.spans(b.layer)) continue;
         if (a.box().overlap(b.box()).empty()) continue;  // The boxes give the separating axis.
         if (groups.root(i) == groups.root(j)) continue;
         auto p = contact(a, b);
@@ -646,7 +789,6 @@ Proof prove(const Design& d, const std::vector<Atom>& atoms) {
             pair(i, j, 'S', *axis);
             continue;
         }
-        require(a.layer || b.layer, "Two drill barrels intersect");
         if (bridge[i] != bridge[j]) {
             auto& link = bridge[i] ? a : b;
             auto& pad = bridge[i] ? b : a;
@@ -733,6 +875,13 @@ Result certify(const std::string& manifest, Reader read) {
         if (!first) out << ',';
         out << "[\"" << ref << "\",\"" << t.first << "\",\"" << t.second << "\"]";
         first = false;
+    }
+    out << "],\"drills\":[";
+    first = true;
+    for (const auto& file : d.drills) {
+        if (!first) out << ',';
+        first = false;
+        drill_json(out, file);
     }
     out << "],\"must\":" << must.json << ",\"may\":" << may.json << ",\"faults\":[";
     first = true;

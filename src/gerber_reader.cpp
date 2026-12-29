@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gerber_reader.hpp"
 #include "aperture_check.hpp"
+#include "gerber_drill.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -2059,22 +2060,27 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
                     for (std::size_t idx = 0; idx < spec.copper_layer_names.size(); ++idx)
                         if (spec.copper_layer_names[idx] == mf.name) mf.copper_index = static_cast<int>(idx);
                 }
-                if (auto pl = fo.find("plating"); pl != fo.end() && pl->second.kind == JsonValue::Kind::String) {
+                if (auto pl = fo.find("plating"); pl != fo.end()) {
                     const std::string ps = to_upper(pl->second.str_val);
                     if (ps == "PLATED" || ps == "PTH") mf.plating = GerberDrillPlating::Plated;
                     else if (ps == "NON_PLATED" || ps == "NONPLATED" || ps == "NPTH")
                         mf.plating = GerberDrillPlating::NonPlated;
+                    else if (ps == "MIXED" || ps == "MIXEDPLATING") mf.drill_function = "MIXED";
+                    else if (mf.role == GerberFileRole::Drill && ps != "UNKNOWN")
+                        throw std::invalid_argument("input.spans: unknown manifest drill plating");
                 }
-                if (auto sp = fo.find("span");
-                    sp != fo.end() && sp->second.kind == JsonValue::Kind::Array && sp->second.arr_val.size() == 2 &&
-                    sp->second.arr_val[0].kind == JsonValue::Kind::Number &&
-                    sp->second.arr_val[1].kind == JsonValue::Kind::Number) {
+                if (auto sp = fo.find("span"); sp != fo.end()) {
+                    if (sp->second.kind != JsonValue::Kind::Array || sp->second.arr_val.size() != 2 ||
+                        sp->second.arr_val[0].kind != JsonValue::Kind::Number ||
+                        sp->second.arr_val[1].kind != JsonValue::Kind::Number)
+                        throw std::invalid_argument("input.spans: invalid manifest drill span");
                     const int a = parse_bounded_int(sp->second.arr_val[0].num_val, -1, kMaxGerberCopperLayers - 1,
                                                     "input.spans: manifest drill span out of range");
                     const int b = parse_bounded_int(sp->second.arr_val[1].num_val, -1, kMaxGerberCopperLayers - 1,
                                                     "input.spans: manifest drill span out of range");
-                    mf.span_from = std::min(a, b);
-                    mf.span_to = std::max(a, b);
+                    if (a < 0 || b < a) throw std::invalid_argument("input.spans: invalid manifest drill span");
+                    mf.span_from = a;
+                    mf.span_to = b;
                 }
                 if (auto req = fo.find("required"); req != fo.end() && req->second.kind == JsonValue::Kind::Bool)
                     mf.required = req->second.bool_val;
@@ -2157,8 +2163,10 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
             if (auto p = fo.find("Path"); p != fo.end() && p->second.kind == JsonValue::Kind::String)
                 mf.path = p->second.str_val;
             if (mf.path.empty()) throw std::invalid_argument("input.geometry: FilesAttributes entry missing Path");
-            if (auto ff = fo.find("FileFunction"); ff != fo.end() && ff->second.kind == JsonValue::Kind::String)
+            if (auto ff = fo.find("FileFunction"); ff != fo.end() && ff->second.kind == JsonValue::Kind::String) {
                 apply_file_function(ff->second.str_val, mf.role, mf.copper_index, mf.plating, mf.span_from, mf.span_to);
+                if (mf.role == GerberFileRole::Drill) mf.drill_function = to_upper(ff->second.str_val);
+            }
             if (auto req = fo.find("Required"); req != fo.end() && req->second.kind == JsonValue::Kind::Bool)
                 mf.required = req->second.bool_val;
             if (auto orig = fo.find("OriginMm");
@@ -2812,8 +2820,16 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
 // 3. Parse XNC / Excellon drill file
 // ---------------------------------------------------------------------------
 
-GerberDrillData parse_excellon_drill(std::string_view text, std::string source_name, InputBudget& budget,
-                                     int num_copper_layers) {
+namespace {
+
+GerberDrillPlating drill_plating(std::string_view type) {
+    if (type == "pth") return GerberDrillPlating::Plated;
+    if (type == "npth") return GerberDrillPlating::NonPlated;
+    return GerberDrillPlating::Unknown;
+}
+
+GerberDrillData read_drill(std::string_view text, std::string source_name, InputBudget& budget,
+                           detail::DrillHeader header) {
     budget.member(text.size(), text.size());
     GerberDrillData out;
     out.path = std::move(source_name);
@@ -2848,6 +2864,8 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
     int next_cut_id = 0;
 
     std::map<int, double> tool_dia_um;
+    std::map<int, GerberDrillPlating> tool_plating;
+    int line_number = 0;
     int cur_tool = 0;
     Vec2 cur_pos{0.0, 0.0};
     std::map<std::string, std::string> obj_attrs;
@@ -2914,9 +2932,6 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
         h.diameter_um = dia;
         h.is_slot = is_slot && norm(b - a) > kZeroGap;
         h.cut_id = cut_id;
-        h.plating = out.plating;
-        h.span_from = out.span_from;
-        h.span_to = out.span_to;
         h.net_attr = net_a;
         h.component_attr = comp_a;
         h.pin_attr = pin_a;
@@ -2932,8 +2947,9 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
         push_hole_record(a, b, is_slot, cut_id, cur_tool, dia, net_a, comp_a, pin_a);
     };
 
-    auto finalize_active_cut = [&]() {
+    auto finalize_active_cut = [&](bool closed = false) {
         if (!routing_down) return;
+        if (!closed) header.reject(line_number, "Incomplete drill slot");
         routing_down = false;
         const int cut_id = next_cut_id++;
         GerberDrillCut cut;
@@ -2941,9 +2957,6 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
         cut.cut_index = cut_id;
         cut.tool_id = active_cut.tool_id;
         cut.diameter_um = active_cut.diameter_um;
-        cut.plating = out.plating;
-        cut.span_from = out.span_from;
-        cut.span_to = out.span_to;
         cut.start_um = active_cut.start_um;
         cut.end_um = active_cut.end_um;
         cut.move_count = active_cut.move_count;
@@ -2964,6 +2977,7 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
 
     std::size_t lstart = 0;
     while (lstart < text.size()) {
+        ++line_number;
         std::size_t lend = text.find('\n', lstart);
         if (lend == std::string_view::npos) lend = text.size();
         const std::string line = trim(text.substr(lstart, lend - lstart));
@@ -2972,6 +2986,8 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
 
         if (line[0] == ';') {
             const std::string content = trim(line.substr(1));
+            const std::string up = to_upper(content);
+            header.comment(up, line_number, !in_header && header.definition_line);
             // XNC attributes: ;#@! TF... / TA... / TO... / TD...
             if (content.size() >= 4 && content.substr(0, 3) == "#@!") {
                 const std::string attr = trim(content.substr(3));
@@ -2981,11 +2997,6 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                     const std::string key = comma == std::string::npos ? rest : rest.substr(0, comma);
                     const std::string val = comma == std::string::npos ? "" : rest.substr(comma + 1);
                     out.file_attributes[key] = val;
-                    if (key == ".FileFunction") {
-                        GerberFileRole role = GerberFileRole::Drill;
-                        int ci = -1;
-                        apply_file_function(val, role, ci, out.plating, out.span_from, out.span_to);
-                    }
                 } else if (attr.size() >= 3 && attr.substr(0, 2) == "TO") {
                     const std::string rest = trim(attr.substr(2));
                     const std::size_t comma = rest.find(',');
@@ -2999,7 +3010,6 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                 }
                 continue;
             }
-            const std::string up = to_upper(content);
             if (up.rfind("FILE_FORMAT=", 0) == 0) {
                 const std::string fmt = up.substr(12);
                 const std::size_t colon = fmt.find(':');
@@ -3013,21 +3023,6 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                         has_explicit_format = true;
                     }
                 }
-            } else if (up == "TYPE=PLATED") {
-                out.plating = GerberDrillPlating::Plated;
-            } else if (up == "TYPE=NON_PLATED" || up == "TYPE=NPTH") {
-                out.plating = GerberDrillPlating::NonPlated;
-            } else if (up.rfind("DRILL_SPAN=", 0) == 0) {
-                const std::string sp = up.substr(11);
-                const std::size_t dash = sp.find('-');
-                if (dash != std::string::npos) {
-                    int f = 0, t = 0;
-                    if (parse_int_strict(sp.substr(0, dash), f) && parse_int_strict(sp.substr(dash + 1), t) && f >= 1 &&
-                        t >= 1) {
-                        out.span_from = std::min(f, t) - 1;
-                        out.span_to = std::max(f, t) - 1;
-                    }
-                }
             }
             continue;
         }
@@ -3038,6 +3033,7 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
             continue;
         }
         if (up == "%" || up == "M95") {
+            header.finish();
             in_header = false;
             continue;
         }
@@ -3111,7 +3107,9 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                     throw std::invalid_argument("input.spans: invalid Excellon tool diameter in " + out.path +
                                                 " (" + up.substr(0, end) + "). Supply a positive drill diameter"
                                                 " at the exported precision.");
+                if (tool_dia_um.contains(tid)) header.reject(line_number, "Conflicting drill plating or tool");
                 tool_dia_um[tid] = dia;
+                tool_plating[tid] = drill_plating(header.define(line_number));
                 if (!in_header) {
                     finalize_active_cut();
                     in_routing_mode = false;
@@ -3157,7 +3155,7 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
             continue;
         }
         if (up == "M16" || up == "M17") {
-            finalize_active_cut();
+            finalize_active_cut(true);
             continue;
         }
         if (g_code_prefix(up, "G01")) {
@@ -3209,9 +3207,6 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                 cut.tool_id = cur_tool;
                 cut.diameter_um = dia;
                 cut.kind = GerberDrillCutKind::StraightG85;
-                cut.plating = out.plating;
-                cut.span_from = out.span_from;
-                cut.span_to = out.span_to;
                 cut.start_um = p0;
                 cut.end_um = p1;
                 cut.move_count = 1;
@@ -3220,7 +3215,7 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
                 if (auto itc = obj_attrs.find(".C"); itc != obj_attrs.end()) cut.component_attr = itc->second;
                 if (auto itp = obj_attrs.find(".P"); itp != obj_attrs.end()) cut.pin_attr = itp->second;
                 out.cuts.push_back(std::move(cut));
-            }
+            } else header.reject(line_number, "Incomplete drill slot");
             continue;
         }
 
@@ -3250,20 +3245,29 @@ GerberDrillData parse_excellon_drill(std::string_view text, std::string source_n
     finalize_active_cut();
 
     if (has_unit) out.precision_um = unit_um / pow10_int(dec_digits);
-    // Default through-board span when copper count is known and file gave no explicit span.
-    if (out.span_from < 0 && out.span_to < 0 && num_copper_layers >= 1) {
-        out.span_from = 0;
-        out.span_to = num_copper_layers - 1;
-        for (auto& h : out.holes) {
-            h.span_from = out.span_from;
-            h.span_to = out.span_to;
-        }
-        for (auto& c : out.cuts) {
-            c.span_from = out.span_from;
-            c.span_to = out.span_to;
-        }
+    // A conflict invalidates the entire file, including earlier hits. Keep its
+    // geometry available for inspection, but never build a barrel from it.
+    if (header.error)
+        out.warnings.push_back(std::string(header.error) + " at line " + std::to_string(header.error_line));
+    else out.plating = drill_plating(header.type);
+    if (header.first || header.layers > 0) {
+        out.span_from = header.first ? header.first - 1 : 0;
+        out.span_to = (header.first ? header.last : header.layers) - 1;
     }
+    auto resolve = [&](auto& h) {
+        h.plating = header.error ? GerberDrillPlating::Unknown : tool_plating.at(h.tool_id);
+        h.span_from = out.span_from;
+        h.span_to = out.span_to;
+    };
+    for (auto& h : out.holes) resolve(h);
+    for (auto& cut : out.cuts) resolve(cut);
     return out;
+}
+}  // namespace
+
+GerberDrillData parse_excellon_drill(std::string_view text, std::string source_name, InputBudget& budget,
+                                     int num_copper_layers) {
+    return read_drill(text, std::move(source_name), budget, {num_copper_layers});
 }
 
 // ---------------------------------------------------------------------------
@@ -3653,7 +3657,13 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
         }
 
         if (mf.role == GerberFileRole::Drill) {
-            auto dd = parse_excellon_drill(it_file->second, mf.path, budget, copper_count);
+            detail::DrillHeader header{copper_count};
+            if (mf.drill_function == "MIXED") header.type = "mixed";
+            else if (!mf.drill_function.empty()) header.function(mf.drill_function, 0);
+            else if (mf.plating != GerberDrillPlating::Unknown)
+                header.type = mf.plating == GerberDrillPlating::Plated ? "pth" : "npth";
+            if (mf.span_from >= 0) header.span(mf.span_from + 1, mf.span_to + 1, 0);
+            auto dd = read_drill(it_file->second, mf.path, budget, header);
             if (dd.unit.empty()) {
                 facts.states[F::Units] = S::Unknown;
                 add_issue(F::Units, S::Unknown, mf.path, "Drill file missing unit");
@@ -3670,50 +3680,18 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
                     add_issue(F::Spans, S::Unknown, mf.path, "Drill SameCoordinates mismatch");
                 }
             }
-            // Reconcile manifest vs XNC plating and span.
-            if (mf.plating != GerberDrillPlating::Unknown) {
-                if (dd.plating != GerberDrillPlating::Unknown && dd.plating != mf.plating) {
-                    facts.states[F::Spans] = S::Unknown;
-                    add_issue(F::Spans, S::Unknown, mf.path, "Conflicting drill plating between manifest and file");
-                    dd.plating = GerberDrillPlating::Unknown;
-                } else {
-                    dd.plating = mf.plating;
-                }
-            }
-            if (mf.span_from >= 0 && mf.span_to >= 0) {
-                const bool file_had_explicit_span = dd.file_attributes.find(".FileFunction") != dd.file_attributes.end();
-                if (file_had_explicit_span && (dd.span_from != mf.span_from || dd.span_to != mf.span_to)) {
-                    facts.states[F::Spans] = S::Unknown;
-                    add_issue(F::Spans, S::Unknown, mf.path, "Conflicting drill span between manifest and file");
-                } else {
-                    dd.span_from = mf.span_from;
-                    dd.span_to = mf.span_to;
-                }
-            }
-            if (dd.plating == GerberDrillPlating::Unknown) {
+            if (!dd.warnings.empty()) {
+                registration_ok = false;
                 facts.states[F::Spans] = S::Unknown;
-                add_issue(F::Spans, S::Unknown, mf.path, "Unknown drill plating (PTH vs NPTH)");
-            }
-            if (copper_count > 0 && (dd.span_from < 0 || dd.span_to >= copper_count || dd.span_from > dd.span_to)) {
-                facts.states[F::Spans] = S::Unknown;
-                add_issue(F::Spans, S::Unknown, mf.path, "Invalid drill layer span");
-            }
-            for (auto& h : dd.holes) {
-                h.plating = dd.plating;
-                h.span_from = dd.span_from;
-                h.span_to = dd.span_to;
-            }
-            for (auto& c : dd.cuts) {
-                c.plating = dd.plating;
-                c.span_from = dd.span_from;
-                c.span_to = dd.span_to;
+                add_issue(F::Spans, S::Unknown, mf.path, dd.warnings.front());
             }
             res.drills.push_back(std::move(dd));
         } else {
             auto ld = parse_gerber_layer(it_file->second, mf.path, budget, mf.role == GerberFileRole::Profile);
-            ld.role = mf.role;
             if (mf.role == GerberFileRole::Copper) {
-                if (ld.copper_index >= 0 && mf.copper_index >= 0 && ld.copper_index != mf.copper_index) {
+                if (ld.file_attributes.contains(".FileFunction") &&
+                    (ld.role != mf.role || ld.copper_index != mf.copper_index)) {
+                    registration_ok = false;
                     facts.states[F::Layers] = S::Unknown;
                     add_issue(F::Layers, S::Unknown, mf.path, "Conflicting copper layer index between manifest and %TF");
                 }
@@ -3723,6 +3701,7 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
             } else if (!mf.name.empty() && ld.name.empty()) {
                 ld.name = mf.name;
             }
+            ld.role = mf.role;
             if (ld.unit.empty() || !ld.has_format) {
                 facts.states[F::Units] = S::Unknown;
                 add_issue(F::Units, S::Unknown, mf.path, "Gerber file missing %MO unit or %FS format");
@@ -4573,6 +4552,9 @@ GerberPhysicalConnectivity build_gerber_physical_connectivity(const GerberReadRe
             if (m.find("SameCoordinates mismatch") != std::string_view::npos ||
                 m.find("Copper layer falls outside board profile") != std::string_view::npos ||
                 m.find("Missing required drill file") != std::string_view::npos ||
+                m.find("Conflicting copper layer index") != std::string_view::npos ||
+                m.find("Incomplete drill slot") != std::string_view::npos ||
+                m.find("Ambiguous drill file function") != std::string_view::npos ||
                 m.find("Conflicting drill plating") != std::string_view::npos ||
                 m.find("Conflicting drill span") != std::string_view::npos ||
                 m.find("Unknown drill plating") != std::string_view::npos ||

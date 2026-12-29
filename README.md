@@ -1278,7 +1278,15 @@ pin 2 3000000 2000000 U1 4 GND
 ```
 
 Put all files in the manifest folder. List all copper layers from top to bottom.
-Then list the drill files, if applicable. Each pin line gives the layer number
+Then list the drill files, if applicable. Use `pth` for plated holes, `npth`
+for unplated holes and `mixed` for a file that gives a plating attribute
+(`TA.AperFunction`) for each tool. For a blind or buried hole, give the first
+and last copper layer numbers after the file name, as in `pth vias.drl 1 2`,
+or specify them in the drill file. Without a span the drill passes through
+the board. The manifest, `TF.FileFunction`, `TYPE`, `DRILL_SPAN` and tool
+attributes must agree. A conflict gives `inconclusive`.
+
+Each pin line gives the layer number
 (start at 1), X and Y in integer nm, component, pin number and schematic net.
 Use one unique point on the pad copper for each pin. Keep the plot origin and
 axis directions. Supply the complete schematic pin list independently of the
@@ -1289,7 +1297,8 @@ attribute and no pin attribute can connect the two pads of that component.
 
 Use metric absolute plots with six decimal places, round draws, round,
 rectangular or oblong flashes, and convex regions. Use decimal metric drill
-coordinates and G85 for slots. For a negative plane, put
+coordinates. Use G85 or one straight G00/M15/G01/M16 route for a slot.
+For a negative plane, put
 `outline xmin ymin xmax ymax` in nm before the first layer. Use a rectangular
 board only for this operation. The coordinate limit is ±500000000 nm.
 Use whole nm for radii. The limits are 512 pins and 2048 atoms per bound.
@@ -1299,9 +1308,11 @@ its outer box from the minimum copper and an inner rectangle from the maximum
 copper. The two results must agree. Use exact cuts for net ties.
 
 Run `python tools/verify_gerber_netlist.py REPORT.json` to check the evidence.
-The checker uses the pins and atoms in the report. It does not read the source
-files. It returns 0 for a valid proof of success or failure, and 2 for an
-invalid or inconclusive report. In each bound, `C` gives a contact in nm,
+For a board with drill files, add `--manifest MANIFEST`. The checker reads
+the original drill files and checks the tool, plating, span and coordinates
+against the report. It checks each barrel in both copper bounds. It uses the
+plot atoms and pins from the report. It returns 0 for a valid proof of success
+or failure, and 2 for an invalid or inconclusive report. In each bound, `C` gives a contact in nm,
 `T` gives a possible local tie contact, and `S` gives a separating normal.
 For other groups, different layers or disjoint coordinate intervals give the
 separation. Faults give the two pin indices and their coordinates in nm.

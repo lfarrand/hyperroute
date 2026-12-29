@@ -153,3 +153,98 @@ TEST_CASE("Reject an uncertain contact and a cut through a tie", "[gerber-cert]"
     CHECK(check(track + "%LPC*%X500Y500D03*").verdict == V::Certified);
     CHECK(check(track + "%LPC*%X500Y-60D02*Y60D01*", split).verdict == V::Certified);
 }
+
+namespace {
+const std::string trace = "%FSLAX46Y46*%%MOMM*%%ADD10C,0.4*%D10*X0Y0D02*X4000000Y0D01*M02*";
+const std::string across = "pin 1 0 0 A 1 N\npin 2 4000000 0 B 1 N\n";
+const std::string plated = "; #@! TA.AperFunction,Plated,PTH,ComponentDrill\n";
+const std::string unplated = "; #@! TA.AperFunction,NonPlated,NPTH,ComponentDrill\n";
+const std::string hit = "T1C0.2\n%\nT1\nX2.0Y0.0\nM30\n";
+
+auto drill_case(const std::string& entry, const std::string& data, const std::string& net = across,
+                const std::string& extra = "") {
+    return kr::certify_gerber_netlist("layer F\nlayer B\n" + extra + entry + "\n" + net,
+        {{"F", trace}, {"B", trace}, {"C", trace}, {"D", trace}, {"holes.drl", "M48\nMETRIC\n" + data}});
+}
+}  // namespace
+
+TEST_CASE("595 Check the tool before a two-layer drill can connect the tracks", "[gerber-cert][item595]") {
+    for (std::string kind : {"pth", "npth"}) {
+        for (const auto& attr : {plated, unplated}) {
+            auto r = drill_case(kind + " holes.drl", attr + hit);
+            INFO(r.json);
+            if ((kind == "pth") != (attr == plated)) {
+                CHECK(r.verdict == V::Inconclusive);
+                CHECK(r.json.find("holes.drl line 3 tool T1") != std::string::npos);
+                CHECK(r.json.find("faults") == std::string::npos);
+            } else if (kind == "pth") {
+                CHECK(r.verdict == V::Certified);
+                CHECK(r.json.find("\"tool\":1,\"line\":4,\"attribute\":3") != std::string::npos);
+            } else {
+                CHECK(r.verdict == V::Failed);
+                CHECK(r.json.find("\"open\"") != std::string::npos);
+            }
+        }
+    }
+}
+
+TEST_CASE("595 Keep a mixed tool table across selections and attribute resets", "[gerber-cert][item595]") {
+    std::string table = ";#@! TF.FileFunction,MixedPlating,1,2\n" + plated + "T1C0.2\n;#@! TD.AperFunction\n";
+    std::string body = "T2C0.2\n;#@! TD\n%\nT1\nX1.0Y0.0\nT2\nX2.0Y1.0\nT1\nX3.0Y0.0\nM30\n";
+    auto mixed = drill_case("mixed holes.drl", table + unplated + body);
+    INFO(mixed.json);
+    CHECK(mixed.verdict == V::Certified);
+    CHECK(mixed.json.find("\"plating\":\"npth\"") != std::string::npos);
+    CHECK(drill_case("mixed holes.drl", table + body).verdict == V::Inconclusive);
+    CHECK(drill_case("mixed holes.drl", plated + "T1C0.2\n" + body).verdict == V::Inconclusive);
+    CHECK(drill_case("mixed holes.drl", table + unplated + ";#@! TD\n" + body).verdict == V::Inconclusive);
+    CHECK(drill_case("pth holes.drl", table + unplated + body).verdict == V::Inconclusive);
+    CHECK(drill_case("pth holes.drl", unplated + ";#@! TD.AperFunction\n" + hit).verdict == V::Certified);
+    CHECK(drill_case("mixed holes.drl", table + unplated + "T2C0.2\n%\nT2\nX2.0Y0.0\nM30\n").verdict == V::Failed);
+}
+
+TEST_CASE("595 Limit barrels and cuts to the declared copper layers", "[gerber-cert][item595]") {
+    const std::string extra = "layer C\nlayer D\n";
+    const std::string blind = ";DRILL_SPAN=1-2\n;#@! TF.FileFunction,Plated,1,2,Blind\n"
+                              ";#@! TA.AperFunction,Plated,Blind,ViaDrill\n";
+    const std::string outside = "pin 1 0 0 A 1 N\npin 3 4000000 0 B 1 N\n";
+    CHECK(drill_case("pth holes.drl", blind + hit, across, extra).verdict == V::Certified);
+    CHECK(drill_case("pth holes.drl 1 2", blind + hit, outside, extra).verdict == V::Failed);
+    CHECK(drill_case("pth holes.drl 1 4", blind + hit, across, extra).verdict == V::Inconclusive);
+    CHECK(drill_case("pth holes.drl 2 3", ";#@! TF.FileFunction,Plated,2,3,Buried\n" + hit,
+                     "pin 2 0 0 A 1 N\npin 3 4000000 0 B 1 N\n", extra).verdict == V::Certified);
+    const std::string slot = "T1C0.6\n%\nT1\nX2.0Y-1.0G85X2.0Y1.0\nM30\n";
+    CHECK(drill_case("npth holes.drl 1 2", slot, "pin 3 0 0 A 1 N\npin 3 4000000 0 B 1 N\n",
+                     extra).verdict == V::Certified);
+    CHECK(drill_case("npth holes.drl 1 2", slot, "pin 1 0 0 A 1 N\npin 1 4000000 0 B 1 N\n",
+                     extra).verdict == V::Failed);
+    for (std::string span : {"1", "1 5", "2 1", "0 2", "1 1", "unknown 2"})
+        CHECK(drill_case("pth holes.drl " + span, hit, across, extra).verdict == V::Inconclusive);
+}
+
+TEST_CASE("595 Reject ambiguous declarations and incomplete slots", "[gerber-cert][item595]") {
+    for (std::string comment : {";#@! TF.FileFunction,Plated,1,2,NPTH", ";TYPE=UNKNOWN",
+                                ";#@! TF.FileFunction,Plated,1,2,Blind", ";#@! TA.AperFunction,Unknown",
+                                ";#@! TF.FileFunction,Plated,1,2\n;#@! TF.FileFunction,Plated,1,2",
+                                ";TYPE =NPTH", ";DRILL_SPAN=1-3", ";DRILL_SPAN=1-?", ";#@! TF.FileFunction,Plated,1",
+                                ";#@! TA.AperFunction,Plated, NPTH ", ";#@! TA.AperFunction,Plated,2,3", ";#@! TA.AperFunction,Plated,Blind"}) {
+        INFO(comment);
+        CHECK(drill_case("pth holes.drl", comment + "\n" + hit).verdict == V::Inconclusive);
+    }
+    const std::string table = ";TYPE=PLATED\nT1C0.2\n%\nT1\n";
+    const std::string route = "G00X2.0Y0.0\nM15\nG01X2.5Y0.0\n";
+    CHECK(drill_case("pth holes.drl", table + route + "M16\nM30\n").verdict == V::Certified);
+    for (std::string op : {"X2.0Y0.0G85", "G00X2.0Y0.0", "G00X2.0Y0.0\nM15",
+                           "G00X2.0Y0.0\nM15\nG01X2.5Y0.0", "G00X2.0Y0.0\nM15\nT2"}) {
+        auto r = drill_case("pth holes.drl", table + op + "\nM30\n");
+        CHECK(r.verdict == V::Inconclusive);
+        CHECK(r.json.find("holes.drl line ") != std::string::npos);
+        CHECK(r.json.find("tool T1") != std::string::npos);
+    }
+    CHECK(drill_case("pth holes.drl", unplated + plated + hit).verdict == V::Inconclusive);
+    CHECK(drill_case("pth holes.drl", "T1C0.2\n" + unplated + "%\nT1\nX2.0Y0.0\nM30\n").verdict == V::Inconclusive);
+    CHECK(drill_case("pth holes.drl", "T1C0.2\n" + hit).verdict == V::Inconclusive);
+    CHECK(drill_case("pth holes.drl", table + "T2\nM30\n").verdict == V::Inconclusive);
+    CHECK(kr::certify_gerber_netlist("layer F\n" + pins, {{"F", "%TF.FileFunction,Copper,L2,Bot*%" + trace}})
+              .verdict == V::Inconclusive);
+}
