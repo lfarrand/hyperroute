@@ -262,6 +262,7 @@ add_executable(kr_tests
   test_route_connection.cpp
   test_input_referee.cpp
   test_zone_signature.cpp
+  test_zone_void_audit.cpp
   test_zone_fill_check.cpp
   test_zone_cutouts.cpp
   test_protected_areas.cpp

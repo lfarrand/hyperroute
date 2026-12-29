@@ -307,6 +307,7 @@ add_library(kr_core STATIC
   src/kicad_rule_support.cpp
   src/zone_fill_check.cpp
   src/zone_signature.cpp
+  src/zone_void_audit.cpp
   src/input_referee.cpp
   src/board_workflow_checks.cpp
   src/canvas_focus_notes.cpp

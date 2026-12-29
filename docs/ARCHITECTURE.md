@@ -239,6 +239,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fdtd_matching` | `include/kr/fdtd_matching.hpp` and `src/fdtd_matching.cpp` (item 544) rank matching parts with paired solves and check the parallel RC reflection bound. |
 | `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
 | `zone_fill_check` | `include/kr/zone_fill_check.hpp` and `src/zone_fill_check.cpp` (plan item 325) check saved KiCad zone fills before fill-dependent calculations (`--dc-cases`, `--audit-board` including `V_min` sign-off, `--inspect-diff-pair`, and `--inspect-channel`). The module uses exact 64-bit integer geometry (`kr::exact`) in half-nanometre units with Y-strip ray-casting and 2D edge-bucket indexing to detect saved fills that touch or overlap copper of another net (tracks, arcs, vias, exact pad shapes, and other fills) while respecting same-net copper, keepouts, net ties, and unused-layer pad removal, reports unfilled zone layers as warnings, and records the check result and its limitations in JSON. |
+| `zone_void_audit` | `include/kr/zone_void_audit.hpp` and `src/zone_void_audit.cpp` (item 601) measure missing and excess void area for each signal object on a verified reference layer. |
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp`, `include/kr/referee_codes.hpp` (the refusal codes) and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
 | `board_workflow_checks` | `include/kr/board_workflow_checks.hpp` and `src/board_workflow_checks.cpp` implement plan item 126 board workflow checks and thermal/DC via-plating additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
@@ -1367,6 +1368,46 @@ same rule (plan item 326). A cutout with fewer than three points has no effect.
 `tools/kicad_noswig.py` is the Python reader. `KiCadZone::area()` and `KiCadZone::contains()` use the
 outline minus the cutouts. `KiCadZone::outline_um` has the outline only: do not use it as the area.
 The two DSN exporters write a cutout as a `(window ...)`.
+
+## Copper void limits
+
+Call `audit_zone_voids(preview, specification)` with a `ZoneRefillPreview` and local JSON text.
+The audit reads only the verified board and the project and rule files for that revision.
+An edit cancels the verification. Each requested object then gives `unknown` until a refill passes
+and the caller accepts it. The audit does not change the pour.
+
+```json
+{
+  "schema_version": 1,
+  "regions": [{
+    "layer": "In1.Cu",
+    "zone_uuid": "00000000-0000-4000-8000-000000000001",
+    "default": {"name": "signal", "min_um": 200},
+    "objects": [
+      {"uuid": "00000000-0000-4000-8000-000000000002"},
+      {"uuid": "00000000-0000-4000-8000-000000000003",
+       "exception": {"name": "clock", "min_um": 300, "max_um": 500}}
+    ]
+  }]
+}
+```
+
+Use one entry per layer and zone. List each signal object once in that entry.
+The audit projects a straight track or a routed arc onto the reference layer.
+It measures the circular sweep and both end caps. If clearance depends on a rule area,
+an arc gives `unknown`. A via must span the layer and have a uniform land.
+A pad must have copper on it. The signal and zone must have different nets.
+An absent or ambiguous object, unsupported geometry or unresolved native rule gives `unknown`.
+Each result identifies the default and any exception. The exception replaces the complete default.
+Measure distances in micrometres from the signal edge. The larger of the zone clearance and the
+native rule engine clearance sets the minimum for both rules. A maximum below that minimum fails.
+
+The audit splits the zone at vertices and edge crossings. It excludes zone cutouts and counts
+overlapping fill polygons once. Copper inside the required envelope gives the missing void area.
+Only an explicit `max_um` enables the excess check. It measures the part of each connected void
+under the object that extends outside the maximum envelope. A shared void is checked against
+each selected object separately. Do not sum these areas across objects.
+Results use square micrometres rounded to the nearest square nanometre.
 
 ## Native board readback checks
 

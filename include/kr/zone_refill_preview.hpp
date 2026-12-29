@@ -82,6 +82,8 @@ public:
     const std::vector<std::string>& affected_zones() const { return affected_; }
     // Use saved_bytes only for display and file operations.
     const std::string& saved_bytes() const { return board_->raw_text; }
+    const std::string& project_bytes() const { return project_; }
+    const std::string& rule_bytes() const { return rules_; }
     const KiCadPcb* electrical_board() const { return stale_ ? nullptr : board_.get(); }
 
     ZoneRefillJob begin();
