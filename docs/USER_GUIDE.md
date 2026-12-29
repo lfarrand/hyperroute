@@ -5016,6 +5016,49 @@ The check reports larger precision or an absolute value of 10 million or more as
 For each decimal value, the limit is half a unit in the last printed place.
 For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
 
+## Compare a supplier placement revision
+
+Use `compare_supplier_placement` in `kr/supplier_placement.hpp` for an offline review.
+First check the approved export against the board. Supply the `AssemblyVariantReport` for the
+same board and variant. Put the original bytes of both lists in `SupplierPlacementOptions`.
+Use a fitted list for each file. Omit DNP parts and parts excluded from the position file.
+
+| Format | Input |
+|---|---|
+| `VariantCsv` | Use the variant export columns `variant,ref,value,mpn,footprint,x,y,angle,side`. Use `base` for the base assembly. An optional last column `dnp` takes `true` or `false`. |
+| `Json` | Use an array of objects with the same field names. Use numbers for `x`, `y` and `angle`, a Boolean for `dnp` and strings for other fields. You can omit `variant`, `mpn` and `dnp`. Use `front` or `back` as in the variant CSV. |
+| `KiCadCsv` | Use `Ref,Val,Package,PosX,PosY,Rot,Side` with `top` or `bottom`. |
+| `KiCadPos` | Use the ASCII position file with its unit line, column names and end marker. Use CSV if a field contains spaces. |
+
+Specify `Production` and the production file source. For a local `Transcription`, also give
+the name of the person who transcribed the production list. A preview cannot supply this evidence.
+The supplier digest covers the bytes you supply. Keep the original with any transcription.
+Only files that supply an MPN can confirm that field.
+
+Give each file a verified `PlacementFrame` with its source. Leave the frame absent if you cannot
+verify its origin, units, axes or angle conventions. The board axes point right and down.
+Supply the board coordinates of the file origin in nanometres. Set `y_up` for KiCad exports.
+Set `negate_bottom_x` for a reflected bottom X. Set the clockwise flags for each face separately.
+Angles in the files are in degrees. Use the documented supplier convention for each face.
+
+For each fitted assembly object ID, supply a `PlacementOrientation` and its source.
+In the board view of the mounted side, give the direction from the centre to pin 1 or the cathode
+at zero approved rotation. Measure counterclockwise from positive X in millionths of a degree.
+Give the correction to add to the supplier angle after frame conversion. Specify zero for no correction.
+Use `Symmetric180` only if the part permits a half turn. Never infer the correction from the difference.
+
+Read `format_supplier_placement_json` or `format_supplier_placement_csv`.
+The signed offsets equal the supplier position minus the approved position in board coordinates.
+The limits apply to each axis and the shortest angle. Set the angle limit below 90 degrees.
+A missing frame or missing direction evidence gives `unknown`. A confirmed error gives `fail`.
+A technical `pass` leaves sign-off pending until a reviewer approves the part.
+
+To record a decision, copy the review binding into a `PlacementApproval`. Give the exact signed
+offsets, reviewer and reason. Keep this record with the two files and run the check again.
+An approval can explain only the specified pickup offset. The check blocks a stale approval after
+a change to either file, the part, the variant, the transform or the limits. Keep the review records
+under your control. Digests detect changes but do not authenticate the reviewer.
+
 ## Check mask and paste openings
 
 Use one folder for the four KiCad 10.0.9 X2 plots. Keep the original board origin.

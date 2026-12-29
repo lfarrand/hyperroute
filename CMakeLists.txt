@@ -159,6 +159,7 @@ add_library(kr_core STATIC
   src/assembly_stock.cpp
   src/pick_and_place_audit.cpp
   src/nozzle_pickup_audit.cpp
+  src/supplier_placement.cpp
   src/passive_entry_audit.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp

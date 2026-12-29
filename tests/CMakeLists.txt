@@ -256,6 +256,7 @@ add_executable(kr_tests
   test_assembly_stock.cpp
   test_pick_and_place_audit.cpp
   test_nozzle_pickup_audit.cpp
+  test_supplier_placement.cpp
   test_passive_entry_audit.cpp
   test_assembler_gap_audit.cpp
   test_assembly_placement_audit.cpp
