@@ -126,6 +126,13 @@ std::map<std::string, Source> sources(const KiCadPcb& pcb, const GerberX3Options
         if (!src.part.in_position_file) continue;
         require((fp.layer == "F.Cu" || fp.layer == "B.Cu") && std::isfinite(fp.rotation_deg),
                 ref + " has unverified side or rotation");
+        if (fp.top_level_index && fp.top_level_index < pcb.root.size()) {
+            const auto* at = pcb.root.items[fp.top_level_index].find("at");
+            require(at && at->size() >= 3, ref + " missing placement");
+            // The general board reader defaults malformed optional angles to zero.
+            if (at->size() > 3 && at->atom_at(3) != "unlocked")
+                require(std::isfinite(at->number_at(3)), ref + " invalid angle");
+        }
         require(!part.package.empty(), ref + " missing footprint");
         const auto sep = part.package.find(':');
         if (sep != std::string::npos) src.library = part.package.substr(0, sep);
@@ -283,6 +290,8 @@ struct Reader {
     GerberX3Layer layer;
     GerberX3Component part;
     std::optional<GerberX3Pin> pin;
+    bool pending_pin = false;
+    std::size_t pin_bytes = 0;
     std::set<std::string> file_attrs, attrs, refs;
     std::map<int, std::string> apertures;
     std::string function, selected;
@@ -296,12 +305,13 @@ struct Reader {
     void clear() {
         if (!function.empty()) require(defined, "unused aperture function");
         if (!attrs.empty()) {
-            require(flashed && !pin && !drawing, part.reference + " incomplete component");
+            require(flashed && !pending_pin && !drawing, part.reference + " incomplete component");
             require(layer.components.size() < 100000, "component limit");
             layer.components.push_back(std::move(part));
             part = {};
         }
         function.clear();
+        pin.reset();
         defined = flashed = false;
         attrs.clear();
     }
@@ -311,10 +321,11 @@ struct Reader {
         require(function.empty() && !drawing && f.size() >= 2 && !f[1].empty(), "bad " + key);
         if (key == "TO.P") {
             // Mechanical mounting holes can carry a location without an electrical pin number.
-            require(flashed && !pin && (f.size() == 3 || f.size() == 4) && f[1] == part.reference &&
-                    (!f[2].empty() || (part.mount == "Other" && f.size() == 3)),
+            require(flashed && !pending_pin && (f.size() == 3 || f.size() == 4) && f[1] == part.reference &&
+                    (!f[2].empty() || ((part.mount == "Other" || part.mount == "TH") && f.size() == 3)),
                     part.reference + " invalid pin identity");
             pin.emplace().number = f[2];
+            pending_pin = true;
             if (f.size() == 4) pin->name = f[3];
             return;
         }
@@ -343,6 +354,11 @@ struct Reader {
 
     void extended(Text s) {
         if (s == "TD") return clear();
+        if (s == "TD.P") {
+            require(pin && !pending_pin, "unused pin attribute");
+            pin.reset();
+            return;
+        }
         if (s == "LPD") return;
         if (s.starts_with("FSLAX")) {
             require(!width && s.size() == 10 && s[7] == 'Y' && s.substr(5, 2) == s.substr(8) &&
@@ -449,8 +465,11 @@ struct Reader {
             require(flashed && s == "D03" && pin, part.reference + " missing pin attribute");
             pin->position_um = p;
             if (pin->number == "1" || (pin->number == "A1" && !part.pin1_um)) part.pin1_um = p;
-            part.pins.push_back(std::move(*pin));
-            pin.reset();
+            // Object attributes persist across flashes, including split lands.
+            pin_bytes += sizeof(GerberX3Pin) + pin->number.size() + pin->name.size();
+            require(pin_bytes <= 64 * 1024 * 1024, "expanded pin limit");
+            part.pins.push_back(*pin);
+            pending_pin = false;
         } else {
             require(flashed && !pin, "orphan outline");
             if (s == "D02") {
