@@ -31,7 +31,7 @@ enum class AntennaPolicy {
 enum class AntennaMount { Anywhere, Edge, CentreEdge, Corner };
 enum class AntennaPart { Printed, Ceramic, StampedPifa, Fpc, Lds, CoaxLaunch };
 
-struct AntennaVolume {
+struct PlacementAntennaVolume {
     std::string object;  // component, wall, battery, contact, cable or other solid
     AntennaRect xy;
     std::int64_t bottom = 0, top = 0;
@@ -79,7 +79,7 @@ struct AntennaConstraint {
 struct AntennaScene {
     AntennaRect board;
     std::int64_t thickness = 0;
-    std::vector<AntennaVolume> obstacles;  // world-space envelopes, excluding this part
+    std::vector<PlacementAntennaVolume> obstacles;  // world-space envelopes, excluding this part
 };
 
 struct AntennaViolation {

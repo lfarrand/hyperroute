@@ -38,8 +38,8 @@ Em3dCutout port() {
 
 const std::vector<double> grid{2410, 2420, 2430, 2440, 2450, 2460, 2470, 2480, 2490};
 const DetuningBand band{2440, 2460, 10};
-const AntennaScene bare{"reference", AntennaHost::FreeSpace, {}};
-const AntennaScene closed{"closed", AntennaHost::InEnclosure, {
+const DetuningScene bare{"reference", DetuningHost::FreeSpace, {}};
+const DetuningScene closed{"closed", DetuningHost::InEnclosure, {
     {"lid", HostPart::ABS, {0, 0, 1000000}, {6000000, 3000000, 2500000}, 2.8, .015, .1, .003}
 }};
 using Values = std::vector<double>;
@@ -48,7 +48,7 @@ const Values loaded_db{-4, -8, -12, -20, -12, -8, -4, -3, -2};
 
 // Synthetic registered one-port and far-field captures. Radiated power is
 // specified independently of mismatch, relative to the accepted power.
-DetuningCapture capture(const AntennaDetuningSweep& sweep, const AntennaScene& scene,
+DetuningCapture capture(const AntennaDetuningSweep& sweep, const DetuningScene& scene,
                         const Values& db = free_db, double efficiency = .8) {
     DetuningCapture c;
     c.scene = scene;
@@ -145,7 +145,7 @@ TEST_CASE("The host sidecar binds the unmodified cutout, paths and material rang
 TEST_CASE("A registered grip needs positive dispersive loss and its own fields", "[antenna_detuning]") {
     AntennaDetuningSweep sweep(pcb, port(), grid, band);
     auto host = closed;
-    host.host = AntennaHost::HandGrip;
+    host.host = DetuningHost::HandGrip;
     host.id = "near";
     REQUIRE_THROWS_AS(sweep.manifest(host), std::invalid_argument);
     host.volumes.push_back({"grip", HostPart::Tissue, {0, 0, 3000000}, {6000000, 3000000, 15000000}});
@@ -168,7 +168,7 @@ TEST_CASE("A registered grip needs positive dispersive loss and its own fields",
     CHECK(*report.states[2].shift->radiation_efficiency_drop_db == Approx(10 * std::log10(4)));
     CHECK(report.efficiency_order == std::vector<std::string>{"reference", "far", "near"});
     CHECK(sweep.analyze({ref, far, near}).efficiency_order == report.efficiency_order);
-    for (auto state : {AntennaHost::HeadNextToEar, AntennaHost::PocketWear}) {
+    for (auto state : {DetuningHost::HeadNextToEar, DetuningHost::PocketWear}) {
         host.host = state;
         CHECK(sweep.manifest(host).find("sigma_s_m") != std::string::npos);
     }
@@ -185,7 +185,7 @@ TEST_CASE("An opposite table shift can make the common tuning window empty", "[a
     AntennaDetuningSweep sweep(pcb, port(), grid, band);
     auto table = closed;
     table.id = "desk";
-    table.host = AntennaHost::OnTable;
+    table.host = DetuningHost::OnTable;
     REQUIRE_THROWS(sweep.manifest(table));
     table.volumes.push_back({"wood", HostPart::Table, {-100, -100, -5000000}, {9000000, 5000000, -2000000},
                              3.4, .04});

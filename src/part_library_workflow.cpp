@@ -230,7 +230,7 @@ PartSubmission PartLibraryWorkflow::submit(const PartRequest& r) {
         part.request = r;
         part.state = PartState::DUPLICATE_CHECKED;
     }
-    const auto matches = array(result.matches, [](const PartMatch& m) {
+    const auto matches = array(result.matches, [](const LibraryPartMatch& m) {
         return "{\"id\":" + quote(m.request_id) + ",\"same_order_code\":" + boolean(m.same_order_code) +
                ",\"similar_mpn\":" + boolean(m.similar_mpn) +
                ",\"equivalent_parameters\":" + boolean(m.equivalent_parameters) + "}";

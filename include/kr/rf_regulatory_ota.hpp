@@ -89,7 +89,7 @@ struct RfRegulatoryOtaInput {
     RfOta ota;
 };
 
-struct RfFinding {
+struct RfOtaFinding {
     std::string name, status;
     std::optional<double> value, limit, margin;  // Negative margin indicates risk.
 };
@@ -100,7 +100,7 @@ struct RfRegulatoryOtaReport {
     std::string profile, dated_evidence_id, operating_state, dated_grant_id, active_rx_test_id, service;
     // Triage for grantee review only. Never a decision by an issuing authority.
     std::string grant_review = "unassessed";
-    std::vector<RfFinding> findings;
+    std::vector<RfOtaFinding> findings;
     std::vector<std::string> lab_cases;
 
     std::string to_json() const;

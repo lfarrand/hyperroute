@@ -284,7 +284,7 @@ double package_factor(MechPackage package) {
     }
 }
 
-void vibration(MechPartResult& r, const MechPart& p, const MechBoard& b, const MechReport& report) {
+void vibration(MechPartResult& r, const MechPart& p, const MechBoard& b, const BoardMechReport& report) {
     const auto& m = report.modes;
     if (m.verdict == Verdict::UNASSESSED || !located(b, p)) return;
     const double x = *p.x_mm / m.span_x_mm;
@@ -368,8 +368,8 @@ void fatigue(MechPartResult& r, const MechPart& p, const MechWarpage& w, const M
 
 } // namespace
 
-MechReport BoardMechReliabilityScreener::screen(const MechBoard& b, const MechMission& mission) {
-    MechReport report;
+BoardMechReport BoardMechReliabilityScreener::screen(const MechBoard& b, const MechMission& mission) {
+    BoardMechReport report;
     if (supported(b)) report.warpage = laminate(b);
     if (report.warpage.verdict != Verdict::UNASSESSED)
         report.modes = modes(b, mission, report.warpage.relaxed_d_nm);

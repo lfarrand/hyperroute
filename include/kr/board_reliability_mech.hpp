@@ -109,7 +109,7 @@ struct MechPartResult : MechScreen {
     std::optional<double> n63, n1_percent; // absent at zero mismatch or if unassessed
 };
 
-struct MechReport : MechScreen {
+struct BoardMechReport : MechScreen {
     MechWarpage warpage;
     MechModes modes;
     std::vector<MechPartResult> parts; // input order, including unassessed parts
@@ -125,7 +125,7 @@ struct MechMesh {
 
 class BoardMechReliabilityScreener {
 public:
-    static MechReport screen(const MechBoard& board, const MechMission& mission);
+    static BoardMechReport screen(const MechBoard& board, const MechMission& mission);
     static std::optional<MechMesh> mesh(const MechBoard& board, unsigned divisions_per_bay);
 };
 

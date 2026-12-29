@@ -522,8 +522,12 @@ struct Bounds {
     V low, high;
     explicit Bounds(const std::vector<V>& points) : low(points.front()), high(low) {
         for (auto p : points) {
-            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
-            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+            if (p.x < low.x) low.x = p.x;
+            if (p.y < low.y) low.y = p.y;
+            if (p.z < low.z) low.z = p.z;
+            if (p.x > high.x) high.x = p.x;
+            if (p.y > high.y) high.y = p.y;
+            if (p.z > high.z) high.z = p.z;
         }
     }
     double distance(const Bounds& b) const {

@@ -17,16 +17,16 @@ enum class PcbAntennaKind {
 };
 enum class AntennaMatchLayout { Pi0402, Pi0201, T0402, T0201 };
 
-struct AntennaBand {
+struct PcbAntennaBand {
     std::int64_t low_hz, high_hz;
-    bool operator==(const AntennaBand&) const = default;
+    bool operator==(const PcbAntennaBand&) const = default;
 };
 
 // Homogeneous laminate, equal copper foils and equal dielectric plies.
 // All dimensions are integer nm. Zero mask thickness means bare copper.
 struct PcbAntennaSpec {
     PcbAntennaKind kind = PcbAntennaKind::Ifa;
-    std::vector<AntennaBand> bands{{2400000000, 2483500000}};
+    std::vector<PcbAntennaBand> bands{{2400000000, 2483500000}};
     int layers = 2;
     std::int64_t board_nm = 0, copper_nm = 35000;
     double dk = 0, loss_tangent = 0;

@@ -49,7 +49,7 @@ public:
 };
 
 enum class RfTopology { L, Pi, T };
-enum class RfKind { inductor, capacitor };
+enum class MatchPartKind { inductor, capacitor };
 enum class RfSeries { continuous, E24, E96 };
 
 struct RfModel {
@@ -65,7 +65,7 @@ struct RfModel {
 
 struct RfPart {
     std::string id;
-    RfKind kind;
+    MatchPartKind kind;
     double value;  // Henry or farad.
     RfModel model;
 };
@@ -79,7 +79,7 @@ struct RfSite {
     bool operator==(const RfSite&) const = default;
 };
 
-struct RfStage {
+struct MatchStage {
     RfSite site;
     RfPart part;
 };
@@ -92,7 +92,7 @@ struct SmithChartTrace {
     double transducer_gain, insertion_loss_db;  // Delivered fraction and -10 log10(G).
 };
 
-struct RfLimits {
+struct MatchLimits {
     double max_gamma = 1, min_gain = 0.5;
 };
 
@@ -105,13 +105,13 @@ struct RfMatchRequest {
     RfSeries series = RfSeries::E24;
     RfModel inductor, capacitor;
     std::vector<RfPart> stock;  // If supplied, search only these exact parts.
-    RfLimits limits;
+    MatchLimits limits;
     bool dc_block = false, shunt_inductor = false;
 };
 
 struct RfMatch {
     RfTopology topology;
-    std::vector<RfStage> stages;
+    std::vector<MatchStage> stages;
     std::vector<SmithChartTrace> traces;
     double worst_gamma, minimum_gain;
     std::string patch_json() const;
@@ -127,10 +127,10 @@ class RfMatchingSynthesizer {
 public:
     static double snap(double value, RfSeries series);
     static SmithChartTrace evaluate(const RfLoad& load, std::complex<double> source_ohm,
-                                    const std::vector<RfStage>& stages);
+                                    const std::vector<MatchStage>& stages);
     // A valid request with no feasible population returns nullopt.
     static std::optional<RfMatch> synthesize(const RfMatchRequest& request);
-    static RfSensitivity sensitivity(const RfMatchRequest& request, const std::vector<RfStage>& stages,
+    static RfSensitivity sensitivity(const RfMatchRequest& request, const std::vector<MatchStage>& stages,
                                      std::size_t trials, std::uint64_t seed);
 };
 

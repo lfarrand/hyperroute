@@ -19,8 +19,8 @@ using Synth = RfMatchingSynthesizer;
 using Vna = VnaDeembedder;
 using C = std::complex<double>;
 constexpr double tau = 2 * std::numbers::pi;
-constexpr auto L = RfKind::inductor;
-constexpr auto cap = RfKind::capacitor;
+constexpr auto L = MatchPartKind::inductor;
+constexpr auto cap = MatchPartKind::capacitor;
 
 RfModel ideal() {
     RfModel m;
@@ -166,7 +166,7 @@ TEST_CASE("RF analytical conjugate match and Smith trajectory include both L ori
     REQUIRE(std::abs(result->traces[0].impedance_ohm.back() - std::conj(r.source_ohm)) < 1e-10);
 }
 
-std::vector<RfStage> population() {
+std::vector<MatchStage> population() {
     auto coil = ideal(), c = ideal();
     coil.q = 50;
     c.q = 100;
@@ -320,7 +320,7 @@ TEST_CASE("RF two-band dispersive sweeps select a single optimum Pi or T populat
         for (const auto& a : r.stock)
             for (const auto& b : r.stock)
                 for (const auto& c : r.stock) {
-                    std::vector<RfStage> s{{r.sites[0], a}, {r.sites[1], b}, {r.sites[2], c}};
+                    std::vector<MatchStage> s{{r.sites[0], a}, {r.sites[1], b}, {r.sites[2], c}};
                     double worst = 0;
                     for (const auto& load : r.loads)
                         worst = std::max(worst, std::abs(Synth::evaluate(load, 50, s).gamma.back()));
