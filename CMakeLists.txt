@@ -444,6 +444,7 @@ add_library(kr_core STATIC
   include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
   src/gui_theme_custom.cpp
+  src/gui_telemetry_tokens.cpp
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
 file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
@@ -1279,6 +1280,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_harness_nailboard.cpp TARGET_DIRECTORY kr_tests
                  APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_gui_telemetry_tokens.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
