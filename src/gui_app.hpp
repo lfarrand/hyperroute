@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "gui_board_search.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_schematic_view.hpp"
@@ -54,6 +55,7 @@ public:
     // Programmatic helpers for automated self-test and screenshot capture.
     GuiOptionState& state() { return state_; }
     const GuiPcb& pcb() const { return pcb_; }
+    const auto& board_hit() const { return board_hit_; }
     GuiProcessRunner& runner() { return runner_; }
     GuiAppMode app_mode() const { return app_mode_; }
     void set_app_mode(GuiAppMode mode) { app_mode_ = mode; }
@@ -85,6 +87,9 @@ private:
     void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
     void render_sidebar(float width, float height);
     void render_document();
+    void render_board_search();
+    void focus_board_hit(const BoardSearchIndex& index);
+    bool matches_board_hit(const GuiPcbObject& obj) const;
     void render_pcb(float width, float height);
     void render_canvas(float width, float height);
     void render_layers(float width, float height);
@@ -103,6 +108,10 @@ private:
     GuiQuickViewState quick_view_;
     GuiOptionState state_;
     GuiDocument document_;
+    GuiBoardSearch board_search_;
+    std::string board_query_;
+    std::uint64_t board_results_generation_ = 0;
+    std::optional<BoardSearchHit> board_hit_;
     GuiSchematicView schematic_;
     GuiPcb pcb_;
     bool board_view_ = false;

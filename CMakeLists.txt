@@ -610,6 +610,8 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_board_search.cpp
+    src/gui_board_search.hpp
     src/gui_schematic_view.cpp
     src/gui_icon.cpp
     src/gui_layer_grid_canvas.cpp

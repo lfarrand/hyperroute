@@ -405,6 +405,7 @@ if(KR_BUILD_GUI)
     ../src/gui_quick_canvas.cpp
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
+    test_gui_board_search.cpp ../src/gui_board_search.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS)
