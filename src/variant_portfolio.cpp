@@ -181,7 +181,7 @@ VariantArmReport build_arm_report(int index, VariantArmKind kind, const Board& b
     rep.seconds = finite_or_zero(res.seconds);
     rep.stopped_early = res.stopped_early;
     const bool nets_match = res.nets.size() == board.nets.size();
-    rep.verified = execution_ok && !res.stopped_early && nets_match;
+    rep.verified = execution_ok && !res.stopped_early && nets_match && res.work.self_check.failures() == 0;
     return rep;
 }
 
@@ -605,8 +605,7 @@ VariantPortfolioRun select_route_variants(const Board& board, const RouterOption
         limit_phase = candidate.time_limit_phase;
         const int violations = static_cast<int>(verify_routes(board, candidate, arm_opt).size());
         const int lost = count_group_splits(board, initial_groups, pad_groups_for_result(board, candidate));
-        auto arm = build_arm_report(static_cast<int>(i), kind, board, candidate, violations, lost,
-                                    candidate.work.self_check.failures() == 0);
+        auto arm = build_arm_report(static_cast<int>(i), kind, board, candidate, violations, lost, true);
         if (arm_rejection(arm, reports.front()) == VariantRejection::None && variant_arm_better(arm, reports[best])) {
             best = i;
             incumbent = std::move(candidate);

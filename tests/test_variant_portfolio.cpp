@@ -108,7 +108,8 @@ Board make_synthetic_board(int layers, double width_um, double height_um, int pa
         pad.pin = std::to_string(i + 1);
         pad.net = i / 2;
         const double x = 1000.0 + static_cast<double>(i % cols) * pitch_um;
-        const double y = 1000.0 + static_cast<double>(i / cols) * pitch_um;
+        const int row = i / cols;
+        const double y = 1000.0 + static_cast<double>(row) * pitch_um;
         pad.pos = {x, y};
         pad.copper.push_back({0, Shape::circle(pad.pos, 150.0)});
         b.pads.push_back(std::move(pad));
@@ -563,6 +564,30 @@ TEST_CASE("A live stop or a job deadline prevents further attempts", "[variant_p
     CHECK(verify_routes(board, run.result, opt).empty());
     for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni)
         CHECK(copper_connected(board, run.result, ni));
+}
+
+TEST_CASE("A failed self-check disqualifies attempt zero even when clearance passes", "[variant_portfolio]") {
+    const Board board = read_dsn(make_dsn(simple_two_net_board()));
+    RouterOptions opt;
+    opt.threads = 1;
+    auto incumbent = route_board(board, opt);
+    REQUIRE(verify_routes(board, incumbent, opt).empty());
+    incumbent.work.self_check.occupancy = 1;
+
+    VariantPortfolioOptions variants;
+    variants.explicit_arms = {VariantArmKind::PassRollback};
+    const auto run = select_route_variants(board, opt, incumbent, variants);
+    REQUIRE(run.report.arms.size() == 2);
+    CHECK(run.report.arms[0].rejection == VariantRejection::Unverified);
+    CHECK(run.report.winner_index == 1);
+    CHECK(run.report.oracle_index == 1);
+    CHECK(run.result.work.self_check.failures() == 0);
+    CHECK(verify_routes(board, run.result, opt).empty());
+    CHECK(copper_connected(board, run.result, 0));
+    CHECK(copper_connected(board, run.result, 1));
+
+    variants.max_arms = 1;
+    CHECK_THROWS_AS(select_route_variants(board, opt, std::move(incumbent), variants), std::runtime_error);
 }
 
 TEST_CASE("A verified variant can complete a partial route", "[variant_portfolio]") {
