@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 640.
+- Items in the plan: 641.
 
-- Done: 519.
+- Done: 574.
 
-- Not done: 121.
+- Not done: 67.
 
-- In progress: 59.
+- In progress: 55.
 
-- Open: 61.
+- Open: 11.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**29 December 2026 (Merge Train 27).** Merge Train 27 integrates 65 reviewed items and evidence branches onto `origin/main` (`de12c4f`), completes **55 items** (**207**, **258**, **262** closed under kill criterion, **264**, **271**, **273**, **297**, **560**, **561**, **573**, **589**; all **3/3** Phase BV items **595 to 597**; all **22/22** Wave 21 Cross-EDA items **598 to 619**; all **15/15** original Phase BX Local AI items **620 to 634**; and **4/6** Phase BY SPICE items **635 to 638**), bringing the 641-item plan to **574 done**. It adds **Item 641** in Phase BX (Wave 22) for cross-OS AMD XDNA and Intel Core Ultra NPU discovery (`--ai-npus`, live `ub-5` AMD XDNA 1 detected) and ONNX provider qualification, advances **9 items** in `in progress` pending exclusive StudyPC timing, Lee's measurement-boundary confirmation, held-out corpus runs, or physical Windows NPU EP hardware (**135**, **208**, **212**, **217**, **333**, **510**, **546**, **639**, **641**), and adds the Phase BX training-corpus audit (`docs/research/ai-training-circuits-2026-12-29/`), reusable offline model-pack verifier (`tools/ai_model_pack.py`), and three synthetic GPU training and offline replay records on M5 Max MLX, `ub-5` RX 7900 XTX ROCm, and StudyPC RX 9070 XT DirectML (zero weights or datasets in Git; all synthetic candidates kept inactive).
 
 **29 December 2026. Phase BY (Wave 23, items 635 to 640).** Two independent Parallel CLI `ultra` reviews of `https://note.com/jun1okamura/n/n7e5442a74fbd` ([Neon review](docs/research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md), 5 provisional items; [Codex review](docs/research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md), 3 provisional items) were audited and deduplicated against items 1 to 634 into **6 clean-room open items** covering complete transient operation equivalence (**635**), deterministic size/fill-ratio sparse LU dispatch gates and complete-job backend cost checks (**636**), optional process-isolated external Sandia Xyce reference (**637**), path-bounded DC-accurate and bounded-degree TICER PEX RC reduction (**638**), arena-prepared native SPICE sweeps with zero-atomic gather-by-destination stamping (**639**), and a four-regime SPICE/PDN verification suite (**640**). Items 1 to 634 keep their statuses (`519` done).
 
@@ -2005,7 +2007,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 171 -->
     - **171** Replay preview, cancellation and undo sequences (in progress; follows 92).
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion (in progress).
     <!-- 525 -->
     <!-- 538 -->
     <!-- 218 -->
@@ -2023,7 +2024,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 177 -->
     - **177** Check inferred branch currents against independent loads (in progress).
     <!-- 208 -->
-    - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
+    - **208** Bound tests on the CPU for wave tables and exact distance tables (in progress; follows 206).
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import (in progress).
     <!-- 333 -->
@@ -2048,7 +2049,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (in progress; follows 207).
     <!-- 212 -->
-    - **212** Static build and zone raster with exact integers on the GPU (follows 206).
+    - **212** Static build and zone raster with exact integers on the GPU (in progress; follows 206).
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (in progress; follows 144).
     <!-- 257 -->
@@ -2057,7 +2058,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes (in progress).
     <!-- 297 -->
-    - **297** Add NEON kernels for the exact clearance checks (in progress; follows 296).
     <!-- 431 -->
     <!-- 469 -->
     <!-- 487 -->
@@ -2081,7 +2081,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 236 -->
     <!-- 237 -->
     <!-- 271 -->
-    - **271** Report the features that put a board in a higher price class (in progress; follows 263).
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
@@ -2099,7 +2098,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 521 -->
     <!-- 428 -->
     <!-- 264 -->
-    - **264** Report test access for each net (in progress; follows 263, 345, 527).
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208).
     <!-- 230 -->
@@ -2109,7 +2107,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 260 -->
     - **260** Write each accepted swap as a change record that KiCad can apply (in progress).
     <!-- 273 -->
-    - **273** Show the cause and the place of each open connection in the editor (follows 92, 274).
     <!-- 292 -->
     <!-- 303 -->
     <!-- 316 -->
@@ -2130,7 +2127,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 216 -->
     - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206).
     <!-- 258 -->
-    - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
     <!-- 291 -->
     - **291** Record corridor profiles in the wide-batch path (in progress).
     <!-- 294 -->
@@ -2151,7 +2147,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 551 -->
     <!-- 553 -->
     <!-- 262 -->
-    - **262** Try a joint selection of pins and escape paths on one small array (follows 258).
     <!-- 279 -->
     - **279** Preview a suggested path that has marked conflicts, and never apply it (in progress; follows 273).
     <!-- 370 -->
@@ -2252,13 +2247,11 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked; follows 311).
 
-16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification.
+16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification. No open items.
     <!-- 558 -->
     <!-- 559 -->
     <!-- 560 -->
-    - **560** Connect local 3D FEM field solving through AWS Palace (in progress; follows 558, 559).
     <!-- 561 -->
-    - **561** Connect local 3D FDTD field solving through openEMS (in progress; follows 558, 559).
     <!-- 562 -->
     <!-- 563 -->
     <!-- 564 -->
@@ -2267,10 +2260,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 567 -->
     <!-- 568 -->
 
-17. **Wave 17.** Sparse CPU factors for linear circuits.
+17. **Wave 17.** Sparse CPU factors for linear circuits. No open items.
     <!-- 572 -->
     <!-- 573 -->
-    - **573** Check Apple Accelerate against the portable circuit solver (in progress; follows 572).
 
 18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline. No open items.
     <!-- 574 -->
@@ -2297,106 +2289,63 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 588 -->
     - **588** Check local model updates on independent circuit projects (in progress; follows 586, 587).
     <!-- 589 -->
-    - **589** Check Core ML for local circuit advice on Apple silicon (in progress; follows 296, 587).
     <!-- 590 -->
 
-20. **Wave 20.** Backplane deep-refresh fabrication and editor clearance checks.
+20. **Wave 20.** Backplane deep-refresh fabrication and editor clearance checks. No open items.
     <!-- 595 -->
-    - **595** Check the plating and layer span of each drill tool before certification (follows 506, 508).
     <!-- 596 -->
-    - **596** Check the pickup point in the assembly file against the package.
     <!-- 597 -->
-    - **597** Check local copper edits against a complete clearance report (follows 437, 470).
 
-21. **Wave 21.** Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels.
+21. **Wave 21.** Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels. No open items.
     <!-- 598 -->
-    - **598** Explain effective constraint precedence and manage change-sensitive rule waivers (follows 592).
     <!-- 599 -->
-    - **599** Evaluate design limits from formulas with units (follows 408).
     <!-- 600 -->
-    - **600** Keep each length adjustment editable after a board reload (follows 497, 575).
     <!-- 601 -->
-    - **601** Check copper voids against layer and object limits.
     <!-- 602 -->
-    - **602** Separate component, package, device and part identities and verify library update sets (follows 443, 449, 485).
     <!-- 603 -->
-    - **603** Verify all project resources after an offline transfer (follows 449, 453).
     <!-- 604 -->
-    - **604** Synchronize linked schematic and layout design blocks across repeated channels (follows 422, 483, 512, 602).
     <!-- 605 -->
-    - **605** Execute and verify declarative offline release jobsets with reproducibility manifests (follows 488, 508, 598, 603).
     <!-- 606 -->
-    - **606** Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages (follows 506, 605).
     <!-- 607 -->
-    - **607** Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables (follows 450, 488, 508, 605).
     <!-- 608 -->
-    - **608** Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows (follows 331, 446, 531).
     <!-- 609 -->
-    - **609** Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules (follows 574).
     <!-- 610 -->
-    - **610** Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage (follows 264, 265, 345, 397, 566).
     <!-- 611 -->
-    - **611** Generate parametric via-stitching grids, track-following RF via fences and planar RF structures (follows 367, 537, 558).
     <!-- 612 -->
-    - **612** Check 3D clearances through ordered rigid-flex fold sequences (follows 443, 456, 514, 517).
     <!-- 613 -->
-    - **613** Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX (follows 321, 443, 483).
     <!-- 614 -->
-    - **614** Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances (follows 443, 455, 456).
     <!-- 615 -->
-    - **615** Assign approved assembly parts and allocate finite stock across a complete order (follows 432, 433, 463).
     <!-- 616 -->
-    - **616** Compare the supplier placement revision with the approved assembly (follows 488).
     <!-- 617 -->
-    - **617** Calculate wire cut lengths and terminal quantities for a harness (follows 456, 458).
     <!-- 618 -->
-    - **618** Read EasyEDA Pro archives and incremental project records offline through the common input contract (follows 493).
     <!-- 619 -->
-    - **619** Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (follows 463, 487, 488).
 
 22. **Wave 22.** Local AI, neural routing guidance and device selection.
     <!-- 620 -->
-    - **620** Supervise one offline AI worker per project (follows 295, 430, 587).
     <!-- 621 -->
-    - **621** Run approved language and graph models on local devices (follows 587, 589, 620).
     <!-- 622 -->
-    - **622** Select a local device after a CPU comparison (follows 296, 621).
     <!-- 623 -->
-    - **623** Check each answer in the interactive design assistant (follows 409, 434, 441, 472, 481, 622).
     <!-- 624 -->
-    - **624** Tier 1. Find approved examples by graph and vector similarity (follows 481, 586, 622, 623).
     <!-- 625 -->
-    - **625** Certify local examples and record separate permissions (follows 515, 566, 586, 588).
     <!-- 626 -->
-    - **626** Tier 2. Link route decisions to conflicts and wave counts (follows 206, 553, 625).
     <!-- 627 -->
-    - **627** Predict congestion and routability before routing (follows 552, 626).
     <!-- 628 -->
-    - **628** Propose initial placements and rank legal alternatives (follows 552, 627).
     <!-- 629 -->
-    - **629** Propose net orders and via costs for separate routing trials (follows 135, 549, 626).
     <!-- 630 -->
-    - **630** Select portfolio trials from verified family results (follows 135, 626).
     <!-- 631 -->
-    - **631** Rank conflict regions and repair candidates on copies (follows 548, 553, 626).
     <!-- 632 -->
-    - **632** Tier 3. Train local low-rank adapters during idle periods (follows 588, 622, 625).
     <!-- 633 -->
-    - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
     <!-- 634 -->
-    - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
+    <!-- 641 -->
+    - **641** Discover and qualify AMD XDNA and Intel Core Ultra NPUs on Windows and Linux (in progress; follows 621, 622).
 
 23. **Wave 23.** Local circuit event checks, sweep reuse, PEX reduction and multi-regime SPICE solvers.
     <!-- 635 -->
-    - **635** Check that two transient runs perform the same circuit operation (follows 513).
     <!-- 636 -->
-    - **636** Gate optional supernodal sparse LU by structure and check total job cost across backends (follows 572, 573, 590, 635).
     <!-- 637 -->
-    - **637** Add an optional process-isolated external Xyce SPICE reference engine (follows 479, 513, 635).
     <!-- 638 -->
-    - **638** Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX (follows 635).
     <!-- 639 -->
-    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (follows 478, 513, 572, 635).
+    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress; follows 478, 513, 572, 635).
     <!-- 640 -->
     - **640** Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes (follows 572, 573, 635, 636, 637, 638, 639).
 

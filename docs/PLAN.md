@@ -2047,12 +2047,12 @@ item's work can be done on a cloud machine.
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | done 2026-12-22 |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report | 5 | in progress |
-| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | in progress |
-| 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
+| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | done 2026-12-29 |
+| 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | in progress |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | done 2026-12-23 |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207, 210 | in progress |
-| 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
+| 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | in progress |
 | 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
 | 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | done 2026-12-23 |
 | 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | done 2026-12-23 |
@@ -2098,22 +2098,22 @@ item's work can be done on a cloud machine.
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | done 2026-12-26 |
 | 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | in progress |
-| 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | open |
+| 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | done 2026-12-29 |
 | 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | done 2026-12-25 |
 | 260 | Write each accepted swap as a change record that KiCad can apply | CI, VM, Lee | ses_writer, kicad_pcb, cross_format, tests | 198, 256 | in progress |
 | 261 | Swap complete differential pairs inside a declared group | CI, VM | routing_plan, diff_pair_router, tests | 256, 260 | in progress |
-| 262 | Try a joint selection of pins and escape paths on one small array | VM, PC | router_escape, conflict_sat, routing_plan | 228, 258 | open |
+| 262 | Try a joint selection of pins and escape paths on one small array | VM, PC | router_escape, conflict_sat, routing_plan | 228, 258 | done 2026-12-29 |
 | 263 | Give each process profile a version, its conditions and a source | CI | fab_profile_audit, tools/rule_corpus.py, tests | 142 | in progress |
-| 264 | Report test access for each net | CI | board_audit, audit_report, tests | 263, 345, 527 | in progress |
+| 264 | Report test access for each net | CI | board_audit, audit_report, tests | 263, 345, 527 | done 2026-12-29 |
 | 265 | Add test points for nets without access, inside a fixed limit | VM, PC | router, routing_plan, board_audit | 264 | done 2026-12-28 |
 | 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | done 2026-12-25 |
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | done 2026-12-22 |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | panel, placer, board_audit, tests |  | done 2026-12-25 |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | done 2026-12-25 |
 | 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
-| 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | in progress |
+| 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | done 2026-12-29 |
 | 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | done 2026-12-25 |
-| 273 | Show the cause and the place of each open connection in the editor | CI, PC | plugin, unrouted_explain, route_preview | 92, 274, 387 | open |
+| 273 | Show the cause and the place of each open connection in the editor | CI, PC | plugin, unrouted_explain, route_preview | 92, 274, 387 | done 2026-12-29 |
 | 274 | Check the stated causes against a reviewed sample | CI, Lee | unrouted_explain, bench sweeps | 229 | done 2026-12-28 |
 | 275 | Route selected nets in a stated order and list what did not change | VM, PC | plugin, cli, routing_plan | 92 | done 2026-12-28 |
 | 276 | Show the copper difference of one job and check that Undo restores the board | CI, PC | plugin, tools/session_copper.py, route_preview | 171 | done 2026-12-28 |
@@ -2137,7 +2137,7 @@ item's work can be done on a cloud machine.
 | 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | in progress |
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | done 2026-12-26 |
-| 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | in progress |
+| 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | done 2026-12-29 |
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
 | 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | in progress |
@@ -2400,8 +2400,8 @@ item's work can be done on a cloud machine.
 | 557 | Trace a net or sheet through local Git history | CI | tools/visual_report.py, tools/review_anchors.py, tests | 321, 412, 413, 454, 523 | done 2026-12-28 |
 | 558 | Define a versioned 3D EM cutout, stackup and port contract | CI | pex_extract, kicad_pcb, live_view, CLI, tests | 65, 164, 326, 403 | done 2026-12-28 |
 | 559 | Check mesh quality, passivity and refinement convergence on 3D EM runs | CI | tools, audit_report, tests | 558 | done 2026-12-28 |
-| 560 | Connect local 3D FEM field solving through AWS Palace | CI, PC | tools, CLI, live_view, tests | 286, 558, 559 | in progress |
-| 561 | Connect local 3D FDTD field solving through openEMS | CI, PC | tools, CLI, live_view, tests | 286, 558, 559 | in progress |
+| 560 | Connect local 3D FEM field solving through AWS Palace | CI, PC | tools, CLI, live_view, tests | 286, 558, 559 | done 2026-12-29 |
+| 561 | Connect local 3D FDTD field solving through openEMS | CI, PC | tools, CLI, live_view, tests | 286, 558, 559 | done 2026-12-29 |
 | 562 | Extract 3D quasi-static R/L and AC current density with PyPEEC | CI, PC | commutation_loop, tools, live_view, tests | 196, 286, 307, 558, 559 | done 2026-12-28 |
 | 563 | Convert multiport field responses into passive SPICE macromodels | CI | pex_extract, spice_sim, tools, tests | 403, 404, 558, 559 | done 2026-12-28 |
 | 564 | Run coupled switching-stress sweeps with assumption sensitivity bands | CI | commutation_loop, spice_sim, audit_report, tools, tests | 193, 196, 404, 478, 563 | done 2026-12-28 |
@@ -2413,7 +2413,7 @@ item's work can be done on a cloud machine.
 | 570 | Round both legs of a differential pair about one center | CI, PC | diff_pair_router, diff_pair_inspector, kicad_pcb, verify, tests | 57, 90, 243, 368, 569 | done 2026-12-28 |
 | 571 | Match data paths to a strobe with a signed offset | CI, PC | length_match, routing_plan, native_plan, tests | 60, 69, 312, 366, 569 | done 2026-12-28 |
 | 572 | Solve large linear circuits with sparse CPU factors | CI, PC | spice_sim, tests | 403, 404 | done 2026-12-28 |
-| 573 | Check Apple Accelerate against the portable circuit solver | CI, Mac | spice_sim, CMake, tests | 572 | in progress |
+| 573 | Check Apple Accelerate against the portable circuit solver | CI, Mac | spice_sim, CMake, tests | 572 | done 2026-12-29 |
 | 574 | Fix via-span verifier removal-mask, backdrill, stub and rule-floor defects | CI, PC | board, via_spans, verify, tests | 66 | done 2026-12-28 |
 | 575 | Harden length matching rules, arcs, auto-discovery, junctions and CLI reports | CI, PC | length_match, cli, tests | 69, 366 | done 2026-12-28 |
 | 576 | Harden existing-copper normalization, snap safety, pour drops and edge-pad sweeps | CI, PC | existing, obstacles, tests | 65 | done 2026-12-28 |
@@ -2429,58 +2429,59 @@ item's work can be done on a cloud machine.
 | 586 | Reuse approved circuit examples across local projects | CI | review records, design queries, tests | 286, 409, 412 | done 2026-12-28 |
 | 587 | Explain a circuit match with an offline local language model | CI, PC | local helper, selection view, tests | 286, 409, 441, 586 | in progress |
 | 588 | Check local model updates on independent circuit projects | CI, PC | local model, evaluation, tests | 134, 286, 586, 587 | in progress |
-| 589 | Check Core ML for local circuit advice on Apple silicon | CI, Mac | local helper, Core ML, tests | 286, 296, 587 | in progress |
+| 589 | Check Core ML for local circuit advice on Apple silicon | CI, Mac | local helper, Core ML, tests | 286, 296, 587 | done 2026-12-29 |
 | 590 | Measure changes in sparse circuit matrices across a sweep | CI, PC | spice_sim, tests | 404, 513, 572 | done 2026-12-28 |
 | 591 | Fix three remaining PR #220 routing-plan report and serialization defects | CI | routing_plan, tests | 578 | done 2026-12-28 |
 | 592 | Enforce or refuse complex-board `.kicad_dru` custom rules in DSN routing | CI, PC | dru_rules, kicad_roundtrip, router, tests | 585 | done 2026-12-28 |
 | 593 | Preserve concave custom-pad outlines and check terminal contact against actual copper | CI, PC | kicad_noswig, dsn_reader, existing, verify, tests | 585 | done 2026-12-28 |
 | 594 | Apply board edge clearance to non-plated slots during export and verification | CI, PC | kicad_noswig, kicad_roundtrip, obstacles, verify, tests | 585 | done 2026-12-28 |
-| 595 | Check the plating and layer span of each drill tool before certification | CI | gerber_netlist_cert, tests | 506, 508 | open |
-| 596 | Check the pickup point in the assembly file against the package | CI | pick_and_place_audit, tool_access_audit, tests | 200, 201 | open |
-| 597 | Check local copper edits against a complete clearance report | CI | existing, verify, save_review_markers, tests | 437, 470 | open |
-| 598 | Explain effective constraint precedence and manage change-sensitive rule waivers | CI | dru_rules, audit_report, review_anchors, cli, tests | 67, 187, 374, 412, 592 | open |
-| 599 | Evaluate design limits from formulas with units | CI | dru_rules, xsignal, tests | 374, 398, 408 | open |
-| 600 | Keep each length adjustment editable after a board reload | CI, PC | length_match, kicad_pcb, tests | 69, 415, 497, 575 | open |
-| 601 | Check copper voids against layer and object limits | CI | zone_signature, zone_fill_check, tests | 191, 198, 325, 448 | open |
-| 602 | Separate component, package, device and part identities and verify library update sets | CI | schematic_writer, part_archive_import, project_save_check, tests | 286, 400, 443, 449, 485 | open |
-| 603 | Verify all project resources after an offline transfer | CI | project_save_check, scene_export, tests | 286, 449, 453 | open |
-| 604 | Synchronize linked schematic and layout design blocks across repeated channels | CI, PC | schematic_writer, placement_reuse, kicad_pcb, tests | 101, 195, 400, 422, 483, 512, 602 | open |
-| 605 | Execute and verify declarative offline release jobsets with reproducibility manifests | CI, PC | release_manifest, variant_fab_export, cli, tests | 270, 286, 488, 508, 598, 603 | open |
-| 606 | Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages | CI, PC | ipc2581_writer, ipc2581_reader, fab_output_check, release_manifest, tests | 147, 167, 199, 200, 270, 506, 605 | open |
-| 607 | Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables | CI | variant_fab_export, review_anchors, cli, tests | 270, 450, 488, 508, 605 | open |
-| 608 | Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows | CI | aperture_check, fab_profile_audit, audit_report, tests | 190, 266, 331, 401, 414, 446, 531 | open |
-| 609 | Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules | CI | via_stubs, kicad_pcb, release_manifest, verify, tests | 66, 270, 340, 574 | open |
-| 610 | Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage | CI | test_access_audit, physics_verify_matrix, audit_report, tests | 199, 264, 265, 345, 397, 566 | open |
-| 611 | Generate parametric via-stitching grids, track-following RF via fences and planar RF structures | CI, PC | power_planes, kicad_pcb, em3d_contract, verify, tests | 65, 68, 140, 186, 243, 365, 367, 537, 558 | open |
-| 612 | Check 3D clearances through ordered rigid-flex fold sequences | CI | rigid_flex_audit, plug_cable_transit, library_mech_audit, tests | 443, 456, 514, 517 | open |
-| 613 | Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX | CI, PC | review_anchors, library_mech_audit, kicad_pcb, tests | 321, 412, 443, 483 | open |
-| 614 | Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances | CI | library_mech_audit, cable_check, scene_export, tests | 443, 455, 456, 457 | open |
-| 615 | Assign approved assembly parts and allocate finite stock across a complete order | CI | part_alternatives, variant_cost, tests | 199, 432, 433, 463 | open |
-| 616 | Compare the supplier placement revision with the approved assembly | CI | pick_and_place_audit, review_anchors, tests | 197, 200, 412, 488 | open |
-| 617 | Calculate wire cut lengths and terminal quantities for a harness | CI | cable_check, cable_assembly, tests | 456, 457, 458 | open |
-| 618 | Read EasyEDA Pro archives and incremental project records offline through the common input contract | CI | easyeda_pro_reader, board_input, cross_format, fuzz, tests | 164, 168, 286, 493 | open |
-| 619 | Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots | CI | panel_build, pick_and_place_audit, variant_cost, tests | 200, 463, 487, 488 | open |
-| 620 | Supervise one offline AI worker per project | CI, PC, Mac | worker, circuit advisor bridge, offline tests | 286, 295, 430, 587 | open |
-| 621 | Run approved language and graph models on local devices | CI, PC, Mac | local model, runtime adapters, device tests | 210, 587, 589, 620 | open |
-| 622 | Select a local device after a CPU comparison | CI, PC, Mac | GPU capability, local comparisons, reports | 210, 296, 621 | open |
-| 623 | Check each answer in the interactive design assistant | CI, PC | inspector, design queries, local advice | 409, 434, 441, 472, 481, 622 | open |
-| 624 | Tier 1. Find approved examples by graph and vector similarity | CI, PC | circuit memory, review records, document index | 157, 412, 481, 586, 622, 623 | open |
-| 625 | Certify local examples and record separate permissions | CI, PC | local evaluation, review records, verification | 45, 134, 286, 404, 406, 515, 566, 586, 588 | open |
-| 626 | Tier 2. Link route decisions to conflicts and wave counts | CI, PC | conflict replay, wave reports, local examples | 206, 209, 553, 625 | open |
-| 627 | Predict congestion and routability before routing | CI, PC | placement evaluation, neural models, local tests | 175, 552, 626 | open |
-| 628 | Propose initial placements and rank legal alternatives | CI, PC | placer, placement trials, local advice | 46, 61, 175, 552, 627 | open |
-| 629 | Propose net orders and via costs for separate routing trials | CI, PC | routing plan, via prices, route trials | 135, 549, 626 | open |
-| 630 | Select portfolio trials from verified family results | CI, PC | variant portfolio, local policy, reports | 134, 135, 626 | open |
-| 631 | Rank conflict regions and repair candidates on copies | CI, PC | router repair, refill checks, local scores | 53, 149, 548, 553, 626 | open |
-| 632 | Tier 3. Train local low-rank adapters during idle periods | CI, PC, Mac | local evaluation, adapter worker, device tests | 588, 622, 625 | open |
-| 633 | Learn from reviewed preferences and verified synthetic cases | CI, PC | local preferences, synthetic cases, evaluation | 623, 624, 625, 632 | open |
-| 634 | Qualify each update and restore the last approved model | CI, PC, Mac | evaluation ledger, reports, rollback tests | 588, 623, 624, 627, 628, 629, 630, 631, 633 | open |
-| 635 | Check that two transient runs perform the same circuit operation | CI | spice_sim, waveform checks, tests | 404, 513 | open |
-| 636 | Gate optional supernodal sparse LU by structure and check total job cost across backends | CI, PC, Mac | sparse_lu_accelerate, sparse_sweep_diag, spice_sim, tests | 404, 572, 573, 590, 635 | open |
-| 637 | Add an optional process-isolated external Xyce SPICE reference engine | CI, PC | spice_sim, cli, offline tests | 286, 404, 479, 513, 635 | open |
-| 638 | Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX | CI | pex_extract, spice_sim, tests | 403, 404, 635 | open |
-| 639 | Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps | CI, PC | spice_sim, schematic_sweeps, sparse_lu, tests | 404, 478, 513, 572, 635 | open |
+| 595 | Check the plating and layer span of each drill tool before certification | CI | gerber_netlist_cert, tests | 506, 508 | done 2026-12-29 |
+| 596 | Check the pickup point in the assembly file against the package | CI | pick_and_place_audit, tool_access_audit, tests | 200, 201 | done 2026-12-29 |
+| 597 | Check local copper edits against a complete clearance report | CI | existing, verify, save_review_markers, tests | 437, 470 | done 2026-12-29 |
+| 598 | Explain effective constraint precedence and manage change-sensitive rule waivers | CI | dru_rules, audit_report, review_anchors, cli, tests | 67, 187, 374, 412, 592 | done 2026-12-29 |
+| 599 | Evaluate design limits from formulas with units | CI | dru_rules, xsignal, tests | 374, 398, 408 | done 2026-12-29 |
+| 600 | Keep each length adjustment editable after a board reload | CI, PC | length_match, kicad_pcb, tests | 69, 415, 497, 575 | done 2026-12-29 |
+| 601 | Check copper voids against layer and object limits | CI | zone_signature, zone_fill_check, tests | 191, 198, 325, 448 | done 2026-12-29 |
+| 602 | Separate component, package, device and part identities and verify library update sets | CI | schematic_writer, part_archive_import, project_save_check, tests | 286, 400, 443, 449, 485 | done 2026-12-29 |
+| 603 | Verify all project resources after an offline transfer | CI | project_save_check, scene_export, tests | 286, 449, 453 | done 2026-12-29 |
+| 604 | Synchronize linked schematic and layout design blocks across repeated channels | CI, PC | schematic_writer, placement_reuse, kicad_pcb, tests | 101, 195, 400, 422, 483, 512, 602 | done 2026-12-29 |
+| 605 | Execute and verify declarative offline release jobsets with reproducibility manifests | CI, PC | release_manifest, variant_fab_export, cli, tests | 270, 286, 488, 508, 598, 603 | done 2026-12-29 |
+| 606 | Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages | CI, PC | ipc2581_writer, ipc2581_reader, fab_output_check, release_manifest, tests | 147, 167, 199, 200, 270, 506, 605 | done 2026-12-29 |
+| 607 | Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables | CI | variant_fab_export, review_anchors, cli, tests | 270, 450, 488, 508, 605 | done 2026-12-29 |
+| 608 | Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows | CI | aperture_check, fab_profile_audit, audit_report, tests | 190, 266, 331, 401, 414, 446, 531 | done 2026-12-29 |
+| 609 | Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules | CI | via_stubs, kicad_pcb, release_manifest, verify, tests | 66, 270, 340, 574 | done 2026-12-29 |
+| 610 | Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage | CI | test_access_audit, physics_verify_matrix, audit_report, tests | 199, 264, 265, 345, 397, 566 | done 2026-12-29 |
+| 611 | Generate parametric via-stitching grids, track-following RF via fences and planar RF structures | CI, PC | power_planes, kicad_pcb, em3d_contract, verify, tests | 65, 68, 140, 186, 243, 365, 367, 537, 558 | done 2026-12-29 |
+| 612 | Check 3D clearances through ordered rigid-flex fold sequences | CI | rigid_flex_audit, plug_cable_transit, library_mech_audit, tests | 443, 456, 514, 517 | done 2026-12-29 |
+| 613 | Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX | CI, PC | review_anchors, library_mech_audit, kicad_pcb, tests | 321, 412, 443, 483 | done 2026-12-29 |
+| 614 | Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances | CI | library_mech_audit, cable_check, scene_export, tests | 443, 455, 456, 457 | done 2026-12-29 |
+| 615 | Assign approved assembly parts and allocate finite stock across a complete order | CI | part_alternatives, variant_cost, tests | 199, 432, 433, 463 | done 2026-12-29 |
+| 616 | Compare the supplier placement revision with the approved assembly | CI | pick_and_place_audit, review_anchors, tests | 197, 200, 412, 488 | done 2026-12-29 |
+| 617 | Calculate wire cut lengths and terminal quantities for a harness | CI | cable_check, cable_assembly, tests | 456, 457, 458 | done 2026-12-29 |
+| 618 | Read EasyEDA Pro archives and incremental project records offline through the common input contract | CI | easyeda_pro_reader, board_input, cross_format, fuzz, tests | 164, 168, 286, 493 | done 2026-12-29 |
+| 619 | Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots | CI | panel_build, pick_and_place_audit, variant_cost, tests | 200, 463, 487, 488 | done 2026-12-29 |
+| 620 | Supervise one offline AI worker per project | CI, PC, Mac | worker, circuit advisor bridge, offline tests | 286, 295, 430, 587 | done 2026-12-29 |
+| 621 | Run approved language and graph models on local devices | CI, PC, Mac | local model, runtime adapters, device tests | 210, 587, 589, 620 | done 2026-12-29 |
+| 622 | Select a local device after a CPU comparison | CI, PC, Mac | GPU capability, local comparisons, reports | 210, 296, 621 | done 2026-12-29 |
+| 623 | Check each answer in the interactive design assistant | CI, PC | inspector, design queries, local advice | 409, 434, 441, 472, 481, 622 | done 2026-12-29 |
+| 624 | Tier 1. Find approved examples by graph and vector similarity | CI, PC | circuit memory, review records, document index | 157, 412, 481, 586, 622, 623 | done 2026-12-29 |
+| 625 | Certify local examples and record separate permissions | CI, PC | local evaluation, review records, verification | 45, 134, 286, 404, 406, 515, 566, 586, 588 | done 2026-12-29 |
+| 626 | Tier 2. Link route decisions to conflicts and wave counts | CI, PC | conflict replay, wave reports, local examples | 206, 209, 553, 625 | done 2026-12-29 |
+| 627 | Predict congestion and routability before routing | CI, PC | placement evaluation, neural models, local tests | 175, 552, 626 | done 2026-12-29 |
+| 628 | Propose initial placements and rank legal alternatives | CI, PC | placer, placement trials, local advice | 46, 61, 175, 552, 627 | done 2026-12-29 |
+| 629 | Propose net orders and via costs for separate routing trials | CI, PC | routing plan, via prices, route trials | 135, 549, 626 | done 2026-12-29 |
+| 630 | Select portfolio trials from verified family results | CI, PC | variant portfolio, local policy, reports | 134, 135, 626 | done 2026-12-29 |
+| 631 | Rank conflict regions and repair candidates on copies | CI, PC | router repair, refill checks, local scores | 53, 149, 548, 553, 626 | done 2026-12-29 |
+| 632 | Tier 3. Train local low-rank adapters during idle periods | CI, PC, Mac | local evaluation, adapter worker, device tests | 588, 622, 625 | done 2026-12-29 |
+| 633 | Learn from reviewed preferences and verified synthetic cases | CI, PC | local preferences, synthetic cases, evaluation | 623, 624, 625, 632 | done 2026-12-29 |
+| 634 | Qualify each update and restore the last approved model | CI, PC, Mac | evaluation ledger, reports, rollback tests | 588, 623, 624, 627, 628, 629, 630, 631, 633 | done 2026-12-29 |
+| 635 | Check that two transient runs perform the same circuit operation | CI | spice_sim, waveform checks, tests | 404, 513 | done 2026-12-29 |
+| 636 | Gate optional supernodal sparse LU by structure and check total job cost across backends | CI, PC, Mac | sparse_lu_accelerate, sparse_sweep_diag, spice_sim, tests | 404, 572, 573, 590, 635 | done 2026-12-29 |
+| 637 | Add an optional process-isolated external Xyce SPICE reference engine | CI, PC | spice_sim, cli, offline tests | 286, 404, 479, 513, 635 | done 2026-12-29 |
+| 638 | Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX | CI | pex_extract, spice_sim, tests | 403, 404, 635 | done 2026-12-29 |
+| 639 | Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps | CI, PC | spice_sim, schematic_sweeps, sparse_lu, tests | 404, 478, 513, 572, 635 | in progress |
 | 640 | Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes | CI, PC, Mac | spice_sim, sparse_lu, pex_extract, tests | 403, 404, 572, 573, 635, 636, 637, 638, 639 | open |
+| 641 | Discover and qualify AMD XDNA and Intel Core Ultra NPUs on Windows and Linux | CI, PC | ai_npu, ai_device_select, cli, tests | 210, 621, 622 | in progress |
 
 ### Order of work
 
@@ -2523,7 +2524,7 @@ stays in the item table.
 | 19 | Local circuit advice and sparse circuit diagnostics | 586, 587, 588, 589, 590 | Phase BU. Check reuse across projects before model updates. Keep solver diagnostics independent. |
 | 20 | Backplane deep-refresh fabrication and editor clearance checks | 595, 596, 597 | Phase BV. Fix the reproduced drill-tool Gerber certificate defect (595), verify physical nozzle contact (596), and check incremental clearance against a full CPU pass (597). |
 | 21 | Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels | 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619 | Phase BW. Deduplicated offline, deterministic capabilities across Altium, KiCad, EasyEDA, LibrePCB, Cadence and Siemens reviews. |
-| 22 | Local AI, neural routing guidance and device selection | 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634 | Phase BX. Keep advice optional. Require independent checks for each change. |
+| 22 | Local AI, neural routing guidance and device selection | 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 641 | Phase BX. Keep advice optional. Require independent checks for each change. |
 | 23 | Local circuit event checks, sweep reuse, PEX reduction and multi-regime SPICE solvers | 635, 636, 637, 638, 639, 640 | Phase BY. Deduplicated from two independent reviews of the jun1okamura SPICE acceleration note. Keep portable FP64 CPU results authoritative and dispatch structural and deterministic. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
@@ -2620,7 +2621,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 171 -->
     - **171** Replay preview, cancellation and undo sequences (in progress; follows 92).
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion (in progress).
     <!-- 525 -->
     <!-- 538 -->
     <!-- 218 -->
@@ -2638,7 +2638,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 177 -->
     - **177** Check inferred branch currents against independent loads (in progress).
     <!-- 208 -->
-    - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
+    - **208** Bound tests on the CPU for wave tables and exact distance tables (in progress; follows 206).
     <!-- 313 -->
     - **313** Return a routed session to Altium and Allegro through their Specctra import (in progress).
     <!-- 333 -->
@@ -2663,7 +2663,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (in progress; follows 207).
     <!-- 212 -->
-    - **212** Static build and zone raster with exact integers on the GPU (follows 206).
+    - **212** Static build and zone raster with exact integers on the GPU (in progress; follows 206).
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (in progress; follows 144).
     <!-- 257 -->
@@ -2672,7 +2672,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes (in progress).
     <!-- 297 -->
-    - **297** Add NEON kernels for the exact clearance checks (in progress; follows 296).
     <!-- 431 -->
     <!-- 469 -->
     <!-- 487 -->
@@ -2696,7 +2695,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 236 -->
     <!-- 237 -->
     <!-- 271 -->
-    - **271** Report the features that put a board in a higher price class (in progress; follows 263).
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
@@ -2714,7 +2712,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 521 -->
     <!-- 428 -->
     <!-- 264 -->
-    - **264** Report test access for each net (in progress; follows 263, 345, 527).
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208).
     <!-- 230 -->
@@ -2724,7 +2721,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 260 -->
     - **260** Write each accepted swap as a change record that KiCad can apply (in progress).
     <!-- 273 -->
-    - **273** Show the cause and the place of each open connection in the editor (follows 92, 274).
     <!-- 292 -->
     <!-- 303 -->
     <!-- 316 -->
@@ -2745,7 +2741,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 216 -->
     - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206).
     <!-- 258 -->
-    - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
     <!-- 291 -->
     - **291** Record corridor profiles in the wide-batch path (in progress).
     <!-- 294 -->
@@ -2766,7 +2761,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 551 -->
     <!-- 553 -->
     <!-- 262 -->
-    - **262** Try a joint selection of pins and escape paths on one small array (follows 258).
     <!-- 279 -->
     - **279** Preview a suggested path that has marked conflicts, and never apply it (in progress; follows 273).
     <!-- 370 -->
@@ -2867,13 +2861,11 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records (blocked; follows 311).
 
-16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification.
+16. **Wave 16.** 3D EM cutouts, external solvers and field-to-SPICE verification. No open items.
     <!-- 558 -->
     <!-- 559 -->
     <!-- 560 -->
-    - **560** Connect local 3D FEM field solving through AWS Palace (in progress; follows 558, 559).
     <!-- 561 -->
-    - **561** Connect local 3D FDTD field solving through openEMS (in progress; follows 558, 559).
     <!-- 562 -->
     <!-- 563 -->
     <!-- 564 -->
@@ -2882,10 +2874,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 567 -->
     <!-- 568 -->
 
-17. **Wave 17.** Sparse CPU factors for linear circuits.
+17. **Wave 17.** Sparse CPU factors for linear circuits. No open items.
     <!-- 572 -->
     <!-- 573 -->
-    - **573** Check Apple Accelerate against the portable circuit solver (in progress; follows 572).
 
 18. **Wave 18.** Review-thread fixes, GUI CI checks and complex corpus baseline. No open items.
     <!-- 574 -->
@@ -2912,106 +2903,63 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 588 -->
     - **588** Check local model updates on independent circuit projects (in progress; follows 586, 587).
     <!-- 589 -->
-    - **589** Check Core ML for local circuit advice on Apple silicon (in progress; follows 296, 587).
     <!-- 590 -->
 
-20. **Wave 20.** Backplane deep-refresh fabrication and editor clearance checks.
+20. **Wave 20.** Backplane deep-refresh fabrication and editor clearance checks. No open items.
     <!-- 595 -->
-    - **595** Check the plating and layer span of each drill tool before certification (follows 506, 508).
     <!-- 596 -->
-    - **596** Check the pickup point in the assembly file against the package.
     <!-- 597 -->
-    - **597** Check local copper edits against a complete clearance report (follows 437, 470).
 
-21. **Wave 21.** Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels.
+21. **Wave 21.** Cross-EDA competitor gap checks, reuse, release, DFM/DFT, RF, MCAD and production panels. No open items.
     <!-- 598 -->
-    - **598** Explain effective constraint precedence and manage change-sensitive rule waivers (follows 592).
     <!-- 599 -->
-    - **599** Evaluate design limits from formulas with units (follows 408).
     <!-- 600 -->
-    - **600** Keep each length adjustment editable after a board reload (follows 497, 575).
     <!-- 601 -->
-    - **601** Check copper voids against layer and object limits.
     <!-- 602 -->
-    - **602** Separate component, package, device and part identities and verify library update sets (follows 443, 449, 485).
     <!-- 603 -->
-    - **603** Verify all project resources after an offline transfer (follows 449, 453).
     <!-- 604 -->
-    - **604** Synchronize linked schematic and layout design blocks across repeated channels (follows 422, 483, 512, 602).
     <!-- 605 -->
-    - **605** Execute and verify declarative offline release jobsets with reproducibility manifests (follows 488, 508, 598, 603).
     <!-- 606 -->
-    - **606** Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages (follows 506, 605).
     <!-- 607 -->
-    - **607** Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables (follows 450, 488, 508, 605).
     <!-- 608 -->
-    - **608** Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows (follows 331, 446, 531).
     <!-- 609 -->
-    - **609** Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules (follows 574).
     <!-- 610 -->
-    - **610** Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage (follows 264, 265, 345, 397, 566).
     <!-- 611 -->
-    - **611** Generate parametric via-stitching grids, track-following RF via fences and planar RF structures (follows 367, 537, 558).
     <!-- 612 -->
-    - **612** Check 3D clearances through ordered rigid-flex fold sequences (follows 443, 456, 514, 517).
     <!-- 613 -->
-    - **613** Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX (follows 321, 443, 483).
     <!-- 614 -->
-    - **614** Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances (follows 443, 455, 456).
     <!-- 615 -->
-    - **615** Assign approved assembly parts and allocate finite stock across a complete order (follows 432, 433, 463).
     <!-- 616 -->
-    - **616** Compare the supplier placement revision with the approved assembly (follows 488).
     <!-- 617 -->
-    - **617** Calculate wire cut lengths and terminal quantities for a harness (follows 456, 458).
     <!-- 618 -->
-    - **618** Read EasyEDA Pro archives and incremental project records offline through the common input contract (follows 493).
     <!-- 619 -->
-    - **619** Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (follows 463, 487, 488).
 
 22. **Wave 22.** Local AI, neural routing guidance and device selection.
     <!-- 620 -->
-    - **620** Supervise one offline AI worker per project (follows 295, 430, 587).
     <!-- 621 -->
-    - **621** Run approved language and graph models on local devices (follows 587, 589, 620).
     <!-- 622 -->
-    - **622** Select a local device after a CPU comparison (follows 296, 621).
     <!-- 623 -->
-    - **623** Check each answer in the interactive design assistant (follows 409, 434, 441, 472, 481, 622).
     <!-- 624 -->
-    - **624** Tier 1. Find approved examples by graph and vector similarity (follows 481, 586, 622, 623).
     <!-- 625 -->
-    - **625** Certify local examples and record separate permissions (follows 515, 566, 586, 588).
     <!-- 626 -->
-    - **626** Tier 2. Link route decisions to conflicts and wave counts (follows 206, 553, 625).
     <!-- 627 -->
-    - **627** Predict congestion and routability before routing (follows 552, 626).
     <!-- 628 -->
-    - **628** Propose initial placements and rank legal alternatives (follows 552, 627).
     <!-- 629 -->
-    - **629** Propose net orders and via costs for separate routing trials (follows 135, 549, 626).
     <!-- 630 -->
-    - **630** Select portfolio trials from verified family results (follows 135, 626).
     <!-- 631 -->
-    - **631** Rank conflict regions and repair candidates on copies (follows 548, 553, 626).
     <!-- 632 -->
-    - **632** Tier 3. Train local low-rank adapters during idle periods (follows 588, 622, 625).
     <!-- 633 -->
-    - **633** Learn from reviewed preferences and verified synthetic cases (follows 623, 624, 625, 632).
     <!-- 634 -->
-    - **634** Qualify each update and restore the last approved model (follows 588, 623, 624, 627, 628, 629, 630, 631, 633).
+    <!-- 641 -->
+    - **641** Discover and qualify AMD XDNA and Intel Core Ultra NPUs on Windows and Linux (in progress; follows 621, 622).
 
 23. **Wave 23.** Local circuit event checks, sweep reuse, PEX reduction and multi-regime SPICE solvers.
     <!-- 635 -->
-    - **635** Check that two transient runs perform the same circuit operation (follows 513).
     <!-- 636 -->
-    - **636** Gate optional supernodal sparse LU by structure and check total job cost across backends (follows 572, 573, 590, 635).
     <!-- 637 -->
-    - **637** Add an optional process-isolated external Xyce SPICE reference engine (follows 479, 513, 635).
     <!-- 638 -->
-    - **638** Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX (follows 635).
     <!-- 639 -->
-    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (follows 478, 513, 572, 635).
+    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress; follows 478, 513, 572, 635).
     <!-- 640 -->
     - **640** Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes (follows 572, 573, 635, 636, 637, 638, 639).
 
@@ -3081,9 +3029,8 @@ flowchart LR
     %% 206
     i206["206 Count waves, searches and phase times on StudyPC for GPU work (in progress)"]
     %% 208
-    i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
+    i208["208 Bound tests on the CPU for wave tables and exact distance tables (in progress)"]
     %% 297
-    i297["297 Add NEON kernels for the exact clearance checks (in progress)"]
   end
   %% Lane: Native geometry
     %% 526
@@ -3099,15 +3046,11 @@ flowchart LR
     %% 333
     i333["333 Check the gap between package types against a named assembler profile (in progress)"]
     %% 264
-    i264["264 Report test access for each net (in progress)"]
     %% 397
     %% 265
     %% 596
-    i596["596 Check the pickup point in the assembly file against the package"]
     %% 610
-    i610["610 Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage"]
     %% 616
-    i616["616 Compare the supplier placement revision with the approved assembly"]
   end
   %% Lane: Design identity
     %% 421
@@ -3133,24 +3076,18 @@ flowchart LR
     %% 263
     i263["263 Give each process profile a version, its conditions and a source (in progress)"]
     %% 271
-    i271["271 Report the features that put a board in a higher price class (in progress)"]
     %% 331
     i331["331 Select the fabrication limits from copper weight, mask color and margin level (in progress)"]
     %% 531
     %% 608
-    i608["608 Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows"]
   end
   %% Lane: Rules
-  subgraph rules ["Lane: Rules"]
     %% 529
     %% 511
     %% 499
     %% 578
     %% 598
-    i598["598 Explain effective constraint precedence and manage change-sensitive rule waivers"]
     %% 599
-    i599["599 Evaluate design limits from formulas with units"]
-  end
   %% Lane: Records
   subgraph records ["Lane: Records"]
     %% 284
@@ -3200,17 +3137,13 @@ flowchart LR
     %% 452
   end
   %% Lane: Fabrication
-  subgraph fabrication ["Lane: Fabrication"]
     %% 508
     %% 525
     %% 486
     %% 494
     %% 506
     %% 595
-    i595["595 Check the plating and layer span of each drill tool before certification"]
     %% 606
-    i606["606 Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages"]
-  end
   %% Lane: Circuit analysis
   subgraph circuit_analysis ["Lane: Circuit analysis"]
     %% 513
@@ -3220,7 +3153,6 @@ flowchart LR
     %% 478
     %% 572
     %% 573
-    i573["573 Check Apple Accelerate against the portable circuit solver (in progress)"]
     %% 590
   end
   %% Lane: Capacitor loss
@@ -3288,7 +3220,6 @@ flowchart LR
     %% 311
     %% 583
   %% Lane: Board canvas
-  subgraph board_canvas ["Lane: Board canvas"]
     %% 423
     %% 469
     %% 470
@@ -3298,12 +3229,8 @@ flowchart LR
     %% 574
     %% 576
     %% 597
-    i597["597 Check local copper edits against a complete clearance report"]
     %% 609
-    i609["609 Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules"]
     %% 611
-    i611["611 Generate parametric via-stitching grids, track-following RF via fences and planar RF structures"]
-  end
   %% Lane: Electrical findings
     %% 530
     %% 537
@@ -3311,7 +3238,6 @@ flowchart LR
   %% Lane: Search
   subgraph search ["Lane: Search"]
     %% 207
-    i207["207 Search contract: one path for each search, independent of the order of expansion (in progress)"]
     %% 367
     %% 290
     i290["290 Measure and reduce the cost of custom rules for each search edge (in progress)"]
@@ -3328,7 +3254,6 @@ flowchart LR
     %% 542
     %% 515
   %% Lane: Timing and shape
-  subgraph timing_and_shape ["Lane: Timing and shape"]
     %% 497
     %% 496
     %% 534
@@ -3338,17 +3263,12 @@ flowchart LR
     %% 571
     %% 575
     %% 600
-    i600["600 Keep each length adjustment editable after a board reload"]
-  end
   %% Lane: Areas and fills
-  subgraph areas_and_fills ["Lane: Areas and fills"]
     %% 426
     %% 424
     %% 425
     %% 471
     %% 601
-    i601["601 Check copper voids against layer and object limits"]
-  end
   %% Lane: Editor previews
   subgraph editor_previews ["Lane: Editor previews"]
     %% 275
@@ -3356,7 +3276,6 @@ flowchart LR
     %% 295
     i295["295 Keep one engine process for an editor session (in progress)"]
     %% 273
-    i273["273 Show the cause and the place of each open connection in the editor"]
     %% 279
     i279["279 Preview a suggested path that has marked conflicts, and never apply it (in progress)"]
   end
@@ -3372,7 +3291,7 @@ flowchart LR
     %% 84
     i84["84 Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) (in progress)"]
     %% 212
-    i212["212 Static build and zone raster with exact integers on the GPU"]
+    i212["212 Static build and zone raster with exact integers on the GPU (in progress)"]
     %% 83
     i83["83 CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) (in progress)"]
     %% 213
@@ -3398,21 +3317,15 @@ flowchart LR
     %% 493
     %% 536
     %% 618
-    i618["618 Read EasyEDA Pro archives and incremental project records offline through the common input contract"]
   end
   %% Lane: Schematic
-  subgraph schematic ["Lane: Schematic"]
     %% 420
     %% 450
     %% 484
     %% 512
     %% 602
-    i602["602 Separate component, package, device and part identities and verify library update sets"]
     %% 603
-    i603["603 Verify all project resources after an offline transfer"]
     %% 604
-    i604["604 Synchronize linked schematic and layout design blocks across repeated channels"]
-  end
   %% Lane: Board differences
   subgraph board_differences ["Lane: Board differences"]
     %% 321
@@ -3442,9 +3355,7 @@ flowchart LR
     %% 260
     i260["260 Write each accepted swap as a change record that KiCad can apply (in progress)"]
     %% 258
-    i258["258 Select a bus pin assignment by matching and a bounded search"]
     %% 262
-    i262["262 Try a joint selection of pins and escape paths on one small array"]
     %% 261
     i261["261 Swap complete differential pairs inside a declared group (in progress)"]
     %% 501
@@ -3472,36 +3383,24 @@ flowchart LR
     %% 467
     %% 468
   %% Lane: Mechanical checks
-  subgraph mechanical_checks ["Lane: Mechanical checks"]
     %% 427
     %% 443
     %% 456
     %% 485
     %% 612
-    i612["612 Check 3D clearances through ordered rigid-flex fold sequences"]
     %% 613
-    i613["613 Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX"]
     %% 614
-    i614["614 Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances"]
     %% 617
-    i617["617 Calculate wire cut lengths and terminal quantities for a harness"]
-  end
   %% Lane: Activity
     %% 441
     %% 472
   %% Lane: Variants
-  subgraph variants ["Lane: Variants"]
     %% 463
     %% 488
     %% 605
-    i605["605 Execute and verify declarative offline release jobsets with reproducibility manifests"]
     %% 607
-    i607["607 Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables"]
     %% 615
-    i615["615 Assign approved assembly parts and allocate finite stock across a complete order"]
     %% 619
-    i619["619 Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots"]
-  end
   %% Lane: Field validation
     %% 541
     %% 543
@@ -3509,13 +3408,10 @@ flowchart LR
   %% Lane: Field display
     %% 545
   %% Lane: 3D EM external solvers
-  subgraph 3d_em_external_solvers ["Lane: 3D EM external solvers"]
     %% 558
     %% 559
     %% 560
-    i560["560 Connect local 3D FEM field solving through AWS Palace (in progress)"]
     %% 561
-    i561["561 Connect local 3D FDTD field solving through openEMS (in progress)"]
     %% 562
     %% 563
     %% 564
@@ -3523,7 +3419,6 @@ flowchart LR
     %% 566
     %% 567
     %% 568
-  end
   %% Lane: Local circuit advice
   subgraph local_circuit_advice ["Lane: Local circuit advice"]
     %% 586
@@ -3532,7 +3427,6 @@ flowchart LR
     %% 588
     i588["588 Check local model updates on independent circuit projects (in progress)"]
     %% 589
-    i589["589 Check Core ML for local circuit advice on Apple silicon (in progress)"]
   end
   %% Lane: Complex-board DRC follow-ups
     %% 591
@@ -3542,57 +3436,36 @@ flowchart LR
   %% Lane: Local AI worker
   subgraph local_ai_worker ["Lane: Local AI worker"]
     %% 620
-    i620["620 Supervise one offline AI worker per project"]
     %% 621
-    i621["621 Run approved language and graph models on local devices"]
     %% 622
-    i622["622 Select a local device after a CPU comparison"]
     %% 623
-    i623["623 Check each answer in the interactive design assistant"]
+    %% 641
+    i641["641 Discover and qualify AMD XDNA and Intel Core Ultra NPUs on Windows and Linux (in progress)"]
   end
   %% Lane: Local examples and updates
-  subgraph local_examples_and_updates ["Lane: Local examples and updates"]
     %% 624
-    i624["624 Tier 1. Find approved examples by graph and vector similarity"]
     %% 625
-    i625["625 Certify local examples and record separate permissions"]
     %% 632
-    i632["632 Tier 3. Train local low-rank adapters during idle periods"]
     %% 633
-    i633["633 Learn from reviewed preferences and verified synthetic cases"]
     %% 634
-    i634["634 Qualify each update and restore the last approved model"]
-  end
   %% Lane: Neural design advice
-  subgraph neural_design_advice ["Lane: Neural design advice"]
     %% 626
-    i626["626 Tier 2. Link route decisions to conflicts and wave counts"]
     %% 627
-    i627["627 Predict congestion and routability before routing"]
     %% 628
-    i628["628 Propose initial placements and rank legal alternatives"]
     %% 629
-    i629["629 Propose net orders and via costs for separate routing trials"]
     %% 630
-    i630["630 Select portfolio trials from verified family results"]
     %% 631
-    i631["631 Rank conflict regions and repair candidates on copies"]
-  end
   %% Lane: Circuit events and sweeps
   subgraph circuit_events_and_sweeps ["Lane: Circuit events and sweeps"]
     %% 635
-    i635["635 Check that two transient runs perform the same circuit operation"]
     %% 637
-    i637["637 Add an optional process-isolated external Xyce SPICE reference engine"]
     %% 638
-    i638["638 Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX"]
     %% 639
-    i639["639 Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps"]
+    i639["639 Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress)"]
   end
   %% Lane: SPICE solver acceleration
   subgraph spice_solver_acceleration ["Lane: SPICE solver acceleration"]
     %% 636
-    i636["636 Gate optional supernodal sparse LU by structure and check total job cost across backends"]
     %% 640
     i640["640 Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes"]
   end
@@ -3653,7 +3526,6 @@ flowchart LR
   %% 202 follows 206
   i206 --> i202
   %% 202 follows 207
-  i207 --> i202
   %% 202 follows 208
   i208 --> i202
   %% 202 follows 211
@@ -3669,7 +3541,6 @@ flowchart LR
   %% 208 follows 206
   i206 --> i208
   %% 211 follows 207
-  i207 --> i211
   %% 212 follows 206
   i206 --> i212
   %% 213 follows 208
@@ -3703,25 +3574,19 @@ flowchart LR
   %% 237 follows 17
   %% 237 follows 396
   %% 258 follows 257
-  i257 --> i258
   %% 261 follows 260
   i260 --> i261
   %% 262 follows 258
-  i258 --> i262
   %% 264 follows 263
-  i263 --> i264
   %% 264 follows 345
   %% 264 follows 527
   %% 265 follows 264
   %% 271 follows 263
-  i263 --> i271
   %% 273 follows 92
-  i92 --> i273
   %% 273 follows 274
   %% 275 follows 92
   %% 276 follows 171
   %% 279 follows 273
-  i273 --> i279
   %% 280 follows 135
   i135 --> i280
   %% 292 follows 123
@@ -3973,7 +3838,6 @@ flowchart LR
   i587 --> i588
   %% 589 follows 296
   %% 589 follows 587
-  i587 --> i589
   %% 590 follows 513
   %% 590 follows 572
   %% 591 follows 578
@@ -3997,28 +3861,21 @@ flowchart LR
   %% 604 follows 483
   %% 604 follows 512
   %% 604 follows 602
-  i602 --> i604
   %% 605 follows 488
   %% 605 follows 508
   %% 605 follows 598
-  i598 --> i605
   %% 605 follows 603
-  i603 --> i605
   %% 606 follows 506
   %% 606 follows 605
-  i605 --> i606
   %% 607 follows 450
   %% 607 follows 488
   %% 607 follows 508
   %% 607 follows 605
-  i605 --> i607
   %% 608 follows 331
-  i331 --> i608
   %% 608 follows 446
   %% 608 follows 531
   %% 609 follows 574
   %% 610 follows 264
-  i264 --> i610
   %% 610 follows 265
   %% 610 follows 345
   %% 610 follows 397
@@ -4031,7 +3888,6 @@ flowchart LR
   %% 612 follows 514
   %% 612 follows 517
   %% 613 follows 321
-  i321 --> i613
   %% 613 follows 443
   %% 613 follows 483
   %% 614 follows 443
@@ -4048,124 +3904,81 @@ flowchart LR
   %% 619 follows 487
   %% 619 follows 488
   %% 620 follows 295
-  i295 --> i620
   %% 620 follows 430
   %% 620 follows 587
-  i587 --> i620
   %% 621 follows 587
-  i587 --> i621
   %% 621 follows 589
-  i589 --> i621
   %% 621 follows 620
-  i620 --> i621
   %% 622 follows 296
   %% 622 follows 621
-  i621 --> i622
   %% 623 follows 409
   %% 623 follows 434
   %% 623 follows 441
   %% 623 follows 472
   %% 623 follows 481
   %% 623 follows 622
-  i622 --> i623
   %% 624 follows 481
   %% 624 follows 586
   %% 624 follows 622
-  i622 --> i624
   %% 624 follows 623
-  i623 --> i624
   %% 625 follows 515
   %% 625 follows 566
   %% 625 follows 586
   %% 625 follows 588
-  i588 --> i625
   %% 626 follows 206
-  i206 --> i626
   %% 626 follows 553
   %% 626 follows 625
-  i625 --> i626
   %% 627 follows 552
   %% 627 follows 626
-  i626 --> i627
   %% 628 follows 552
   %% 628 follows 627
-  i627 --> i628
   %% 629 follows 135
-  i135 --> i629
   %% 629 follows 549
   %% 629 follows 626
-  i626 --> i629
   %% 630 follows 135
-  i135 --> i630
   %% 630 follows 626
-  i626 --> i630
   %% 631 follows 548
   %% 631 follows 553
   %% 631 follows 626
-  i626 --> i631
   %% 632 follows 588
-  i588 --> i632
   %% 632 follows 622
-  i622 --> i632
   %% 632 follows 625
-  i625 --> i632
   %% 633 follows 623
-  i623 --> i633
   %% 633 follows 624
-  i624 --> i633
   %% 633 follows 625
-  i625 --> i633
   %% 633 follows 632
-  i632 --> i633
   %% 634 follows 588
-  i588 --> i634
   %% 634 follows 623
-  i623 --> i634
   %% 634 follows 624
-  i624 --> i634
   %% 634 follows 627
-  i627 --> i634
   %% 634 follows 628
-  i628 --> i634
   %% 634 follows 629
-  i629 --> i634
   %% 634 follows 630
-  i630 --> i634
   %% 634 follows 631
-  i631 --> i634
   %% 634 follows 633
-  i633 --> i634
   %% 635 follows 513
   %% 636 follows 572
   %% 636 follows 573
-  i573 --> i636
   %% 636 follows 590
   %% 636 follows 635
-  i635 --> i636
   %% 637 follows 479
   %% 637 follows 513
   %% 637 follows 635
-  i635 --> i637
   %% 638 follows 635
-  i635 --> i638
   %% 639 follows 478
   %% 639 follows 513
   %% 639 follows 572
   %% 639 follows 635
-  i635 --> i639
   %% 640 follows 572
   %% 640 follows 573
-  i573 --> i640
   %% 640 follows 635
-  i635 --> i640
   %% 640 follows 636
-  i636 --> i640
   %% 640 follows 637
-  i637 --> i640
   %% 640 follows 638
-  i638 --> i640
   %% 640 follows 639
   i639 --> i640
+  %% 641 follows 621
+  %% 641 follows 622
 ```
 
 <!-- plan_graph: end graph -->
@@ -4541,7 +4354,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | 3D EM external solvers | `docs/research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md`, `tools/` | **558**, **559**, **560**, **561**, **562**, **563**, **564**, **565**, **566**, **567**, **568** | Local 3D EM cutout extraction, optional Palace/openEMS/PyPEEC backends, passive field-to-SPICE coupling, sensitivity sweeps, pad ground-cut audits and uncertainty-aware verification ledgers. |
 | Local circuit advice | `tools/circuit_memory.py`, `tools/design_query_mcp.py`, `tools/review_anchors.py`, `tests/python/test_offline.py` | **586**, **587**, **588**, **589** | Keep approved examples, model advice and design checks separate. |
 | Complex-board DRC follow-ups | `src/routing_plan.cpp`, `src/dru_rules.cpp`, `tools/kicad_noswig.py`, `src/verify.cpp` | **591**, **592**, **593**, **594** | Close the remaining PR #220 plan issues and item 585 complex-board DRC causes. |
-| Local AI worker | `include/kr/circuit_advisor_bridge.hpp`, `src/circuit_advisor_bridge.cpp`, `tools/local_circuit_llm.py`, `tools/local_circuit_gpu.py`, `tools/local_circuit_coreml.py` | **620**, **621**, **622**, **623** | Supervise local models and check each answer. |
+| Local AI worker | `include/kr/circuit_advisor_bridge.hpp`, `src/circuit_advisor_bridge.cpp`, `include/kr/ai_npu.hpp`, `src/ai_npu.cpp`, `src/ai_device_select.cpp`, `tools/local_circuit_llm.py`, `tools/local_circuit_gpu.py`, `tools/local_circuit_coreml.py` | **620**, **621**, **622**, **623**, **641** | Supervise local models, discover local NPUs and check each answer. |
 | Local examples and updates | `tools/circuit_memory.py`, `tools/review_record.py`, `tools/local_circuit_eval.py` | **624**, **625**, **632**, **633**, **634** | Control permissions, evidence, model updates and rollback. |
 | Neural design advice | `include/kr/conflict_replay.hpp`, `tools/placement_eval.py`, `src/variant_portfolio.cpp`, `src/drc_refill_repair.cpp` | **626**, **627**, **628**, **629**, **630**, **631** | Compare frozen proposals on board copies. |
 | Circuit events and sweeps | `include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, `src/schematic_sweeps.cpp`, `src/pex_extract.cpp` | **635**, **637**, **638**, **639** | Check complete transient operations, add isolated Xyce reference, bound PEX RC reduction, and reuse arena-prepared sweeps. |
@@ -12481,6 +12294,8 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 fixed the incumbent self-check acceptance defect (`100%` coverage) and completed the full 29-board `--variant-portfolio` sweep (`+1` routed connection, `-53` vias, `0` new KiCad 10.0.9 DRC violations, `29/29` default parity). Remains `in progress` pending exclusive StudyPC timing and the one-shot 17-board held-out run under Item 134.
+
 **26 December 2026.** Item 134 gave an oracle gain of 50 clean connections. The minimum was 15.
 [PR #384](https://github.com/lfarrand/hyperroute/pull/384) adds `--variant-portfolio`. The default is off.
 Attempt 0 uses the full budget. The selector rejects incomplete verification, violations, lost pad connections and lower connection counts.
@@ -14715,7 +14530,9 @@ It names the three phases with the largest share on each board. It states the ca
 
 ### 207. Search contract: one path for each search, independent of the order of expansion
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Fixed saturated integer search costs that could create cyclic corridor parent chains in `src/router_search.cpp` and added canonical path, tie-breaking, connectivity, determinism, and golden-hash regression tests (`tests/test_search_contract.cpp`, `100%` changed-line coverage, `8/8` demos matched at `1/4/16` threads, `0` new KiCad 10.0.9 DRC violations across 24 round trips).
 
 **28 December 2026 (Merge Train 25).** `straight` search-contract work reduction (`src/search_contract.hpp`, `src/heuristic.hpp`, `src/router_search.cpp`, `src/router.cpp`, `bench/sweeps/2026-12-28_item207-search-contract-work/README.md`) cut forward expansions to `0.921x` `main` across the 29 benchmark boards and `0.770x` on `lpddr4-test-board` + `polarfire-som` with `1t == 4t == 16t`, `31/31` identical sessions, and zero new copper or clearance DRC violations. Stays `in progress` pending exclusive StudyPC A/B wall-clock timing against `main`.
 
@@ -14764,7 +14581,9 @@ Then only result classes B, C and D stay open. Items 214 and 215 and the GPU par
 
 ### 208. Bound tests on the CPU for wave tables and exact distance tables
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in `--wave-occupancy-bound` and `--static-distance-bound` CPU diagnostics (`src/router_bounds.cpp`, `100%` coverage) and a 7-input M1 Max screen (`bench/sweeps/2026-12-29_item208-wave-distance-bounds/`). Remains `in progress` pending exclusive StudyPC M2 large-board timing.
 
 **Why.** A bound test gives the largest possible gain before a kernel is written.
 The class occupancy cache missed 539 million times in one run of `polarfire-som`.
@@ -14902,7 +14721,9 @@ Include two unrouted nets that have the same blocker.
 
 ### 212. Static build and zone raster with exact integers on the GPU
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in exact integer GPU static build, zone raster, canonical island labels and squared EDT on Metal (`src/exact_raster.cpp`, `642,392` Metal cells with `0` differences vs CPU on M5 Max, `100%` C++ coverage). Remains `in progress` pending exclusive StudyPC/hardware phase timing.
 
 **Why.** The static build took 34.4 s of 169.3 s on the 12-layer cell board of item 5.
 It took 0.64 s and 0.48 s on the two census boards. The cause of the difference is not known.
@@ -15032,6 +14853,8 @@ Compare each solver result with the CPU result on the analytic strip cases.
 ### 217. Placement on a GPU with a result for each device
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in `--placer-gpu` Metal 8-start grid-density placement (`experiments/native_gpu/placer_metal.mm`, `bench/sweeps/2026-12-29_item217-m5max-metal-placer/`, `0` KiCad DRC errors, `0` courtyard overlaps on M5 Max). Remains `in progress` pending exclusive StudyPC/hardware placement-corpus timing.
 
 **Why.** Lee accepts a different board on a different device for GPU placement (decision 47).
 Published placers on a GPU report large gains. The figures are from the report and are not checked.
@@ -16147,7 +15970,9 @@ It also shows a case in which zero crossings gave 56% more track length. The cou
 
 ### 258. Select a bus pin assignment by matching and a bounded search
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added opt-in `--swap-bus-pins` min-cost matching and bounded 2-swap search (`100%` changed production coverage, `10/10` best loss-free assignments across 198 permutations, `8/10` unrestricted meeting the kill criterion, 32-pin bus `32 -> 0` opens, `1/4/8`-thread parity, `0` new KiCad 10.0.9 DRC violations).
 
 **Why.** A group of more than eight pins has too many permutations to route each one.
 The report recommends a matching for the first candidate and then a bounded search, with acceptance by the routed result.
@@ -16241,7 +16066,9 @@ The report keeps polarity locked unless the contract permits a reversal.
 
 ### 262. Try a joint selection of pins and escape paths on one small array
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Closed under kill criterion (`bench/sweeps/2026-12-29_item262-joint-pin-escape/README.md`, `kr_joint_pin_escape`, `100%` coverage): both two-stage (`48,000 um`, 14 decisions) and joint (`44,000 um`, 4,079 decisions) escaped `16/16` pins with `0` extra escapes.
 
 **Why.** The report cites a paper in which a joint selection of pins and escapes gave 54.5% less wire length than two separate stages.
 That result is for wire length on the authors' cases. It is not a forecast for our boards.
@@ -16316,7 +16143,9 @@ The report shows one supplier whose service stackup overrides the stackup in the
 
 ### 264. Report test access for each net
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Completed per-net physical test access audit (`--test-access`) across all `29/29` boards (`bench/sweeps/2026-12-29_item264-test-access-29boards/`, `3,524` nets, `1,239` accessible, `2,546` targets, `188` pitch conflicts rejected, byte-identical repeats, `100%` coverage).
 
 **Why.** No audit tells the designer which nets a test fixture can reach.
 The report states that fixture suppliers publish different pad sizes and distances, so the check needs a named test profile.
@@ -16487,7 +16316,9 @@ The report states that a format can drop intent, such as via protection, with no
 
 ### 271. Report the features that put a board in a higher price class
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added read-only `--fab-price-class` audit excluding covered trace gaps and recorded all `29/29` native board reports with Item 190 comparison (`bench/sweeps/2026-12-29_item271-price-class-29boards/`, `7/29` crossing limits, kill criterion does not hold vs Item 190, `100%` coverage).
 
 **Why.** Item 190 reports fabrication surcharges. The report gives an example: one supplier charges more below a 0.2 mm drill.
 The smallest drill can cost more than one more via.
@@ -16538,7 +16369,9 @@ The plugin has a preview (item 63) and one Undo step (item 7). This phase adds s
 
 ### 273. Show the cause and the place of each open connection in the editor
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Wired open-connection locator and scoped blocker view into the KiCad editor IPC plugin (`kicad_plugin/hyperroute_ipc/open_connection_locator.py`, `hr_core.py`, `hr_kicad.py`, `hr_ui.py`, `100%` Python coverage, live KiCad 10.0.9 verified with zero board mutation).
 
 **Why.** `--explain-unrouted` writes a report file. The engineer must find each place on the board by hand.
 The report cites users who ask how to find the cause of a failed route.
@@ -17080,7 +16913,9 @@ The sessions are byte-identical to the PC sessions.
 
 ### 297. Add NEON kernels for the exact clearance checks
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added opt-in ARM64 NEON exact clearance kernels and recorded 29-board Mac mini M4 Pro parity and profiling (`bench/sweeps/2026-12-29_item297-neon-clearance/`, `174/174` session parity, `0` new KiCad 10.0.9 DRC violations, `0.72%` sum-of-medians / `2.78%` active CPU -> kept opt-in).
 
 **Progress (2026-12-28).** Added optional ARM NEON exact-clearance kernels (`-DKR_EXACT_SIMD_NEON=ON`, `100%` NEON source coverage, ARM64 QEMU parity passed). Awaits native Apple Silicon M5 Max A/B timing.
 
@@ -18067,6 +17902,8 @@ If a rule leaves two or more boards without a legal placement, make it a cost an
 ### 333. Check the gap between package types against a named assembler profile
 
 **Status:** in progress
+
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added `--assembler-profile jlcpcb-smd` and recorded the full 29-board sweep (`bench/sweeps/2026-12-29_item333-package-gap-29boards/`, `37,374` assessed pairs, `57` below-limit, `15` decoupling conflicts, `99.14%` classifier accuracy passing the 5% kill criterion, `100%` coverage). Remains `in progress` with `confirmed=false` pending Lee's measurement-boundary confirmation.
 
 **Why.** One courtyard gap is too large for small chip parts and too small for a QFN or a BGA.
 JLCPCB gives 0.15 mm between two 0402 parts and 1.0 mm between a QFN and a chip part.
@@ -22307,6 +22144,8 @@ Dense two-sided boards need coupled face relations (such as back-side decoupling
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in `--placer-fast-legalize` pruned candidate runs and staged trial moves (`100%` coverage, `4,608` exhaustive comparisons, `150/300/600`-part parity across `1/4/8` threads). Remains `in progress` pending exclusive StudyPC M2 timing.
+
 **Why.** On boards with 150 to 600+ parts, testing every neighbor x-edge by y-edge candidate site during legalization and rolling back rejected multi-part swap moves dominates placement wall time.
 
 **Do.**
@@ -23086,6 +22925,8 @@ of moving its boundary before drawing conclusions about the region. Record unsup
 
 **Status:** in progress
 
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added ARM64 NEON and opt-in Metal binary64 FDTD field-update kernels verified on M5 Max (`bench/sweeps/2026-12-29_item546-m5max-neon-metal/`, `0` field error, `8.29e-16` max complex S11 error, `98.5%` coverage). Remains `in progress` pending exclusive hardware timing to enable for a measured workload.
+
 **Progress (2026-12-29, Merge Train 26).** Verified binary64 AVX2, Vulkan, and HIP field-update kernels in `include/kr/fdtd_accel.hpp` and `src/fdtd_accel.cpp` on AMD Radeon RX 9070 XT, RX 7900 XTX, and Radeon 780M (`1.104e-15` to `1.167e-15` max complex S11 error against scalar CPU, `98.9%` coverage, `160` measurements; [FDTD kernel record](../bench/sweeps/2026-12-28_item546-fdtd-kernels/README.md)). Exclusive StudyPC timing and Metal/CUDA/Intel hardware checks remain open.
 
 **Why.** Large three-dimensional grids can exhaust memory bandwidth. The cost depends on grid shape, boundary area and saved fields.
@@ -23442,7 +23283,9 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 
 ### 560. Connect local 3D FEM field solving through AWS Palace
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Completed live offline `Gmsh 4.14.0-git` + `AWS Palace v0.20.0` 3D FEM qualification (`bench/sweeps/2026-12-29_item560-palace-live/`, byte-identical repeats, Item 559 convergence/passivity/reciprocity passed, `98.99%` coverage).
 
 **28 December 2026 (Merge Train 25).** Implemented offline AWS Palace 3D FEM adapter and unit tests (`tools/em3d_palace.py`, `tests/python/test_em3d_palace.py`). Stays `in progress` pending live Gmsh and Palace execution.
 
@@ -23463,7 +23306,9 @@ Keep every optional external solver strictly behind a versioned file-based subpr
 
 ### 561. Connect local 3D FDTD field solving through openEMS
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Completed live offline `openEMS 0.37.0` + `CSXCAD 0.7.0` 3D FDTD qualification (`bench/sweeps/2026-12-29_item561-openems-live/`, byte-identical repeats, passivity/reciprocity/energy-decay verified, `100%` adapter statement coverage).
 
 **28 December 2026 (Merge Train 25).** Implemented offline openEMS 3D FDTD adapter and unit tests (`tools/em3d_openems.py`, `tests/python/test_em3d_openems.py`). Stays `in progress` pending live openEMS execution.
 
@@ -23752,7 +23597,9 @@ Repeated portable reports agree byte for byte across thread counts on Linux, Win
 
 ### 573. Check Apple Accelerate against the portable circuit solver
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Verified Apple Accelerate sparse LU against portable CPU solver on M5 Max (`bench/sweeps/2026-12-29_item573-accelerate-m5max/`, FP64 repeat checks and phase measurements recorded).
 
 **Progress (2026-12-28).** Added optional `KR_SPICE_ACCELERATE` comparison harness (`src/sparse_lu_accelerate.{hpp,cpp}`, `tests/test_sparse_lu_accelerate.cpp`, `97.00%` portable coverage) verified against macOS 15.5 and 26.0 SDK headers. Native Apple Silicon M5 Max A/B timing measurement remains open.
 
@@ -24089,7 +23936,9 @@ If any gate fails or the sample is insufficient, keep the prior model and record
 
 ### 589. Check Core ML for local circuit advice on Apple silicon
 
-**Status:** in progress
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Validated native Core ML local circuit advice on Apple M1 Max (`bench/sweeps/2026-12-29_item589-coreml-m1max/`, FP32 + FP16, all 4 compute-unit settings, `32/32` CPU-parity answers, availability probe fix, `0` network attempts).
 
 **28 December 2026 (Merge Train 25).** Implemented Apple Core ML helper (`tools/local_circuit_coreml.py`) plus Windows and Linux Vulkan and CUDA backends (`tools/local_circuit_gpu.py`); live Vulkan passed on Windows AMD RX `9070 XT`, WSL Mesa `llvmpipe`, and `ub-5` AMD RX `7900 XTX` and `780M`. Stays `in progress` pending native macOS 15/26 Core ML and NVIDIA CUDA hardware validation.
 
@@ -24230,7 +24079,9 @@ The [BackplaneWorks source review of 29 December 2026](research/backplane-2026-1
 
 ### 595. Check the plating and layer span of each drill tool before certification
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Fixed Gerber drill-tool plating and layer-span certificate defect (`inconclusive` on plating conflicts, independent verifier rejects altered tools and requires `--manifest` for drilled boards, `100%` C++ / `98.70%` Python coverage).
 
 **Depends on.** 506, 508.
 
@@ -24246,7 +24097,9 @@ The [BackplaneWorks source review of 29 December 2026](research/backplane-2026-1
 
 ### 596. Check the pickup point in the assembly file against the package
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added physical vacuum-nozzle pickup-point checks against package geometry, voids, tall features, tolerances and rotations (`100%` changed production coverage).
 
 **Depends on.** 200, 201.
 
@@ -24262,7 +24115,9 @@ The [BackplaneWorks source review of 29 December 2026](research/backplane-2026-1
 
 ### 597. Check local copper edits against a complete clearance report
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added incremental local copper edit clearance parity check against the complete clearance report (`include/kr/local_clearance.hpp`, `src/local_clearance.cpp`, `100%` coverage, live KiCad 10.0.9 verified).
 
 **Depends on.** 437, 470.
 
@@ -24282,7 +24137,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 598. Explain effective constraint precedence and manage change-sensitive rule waivers
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added explainable rule precedence (`--explain-rule`), reusable constraint sets and change-sensitive waivers (`99.25%` C++ / `100%` Python coverage, `29/29` identical hashes, `0` new KiCad 10.0.9 DRC violations).
 
 **Depends on.** 67, 187, 374, 412, 592.
 
@@ -24306,7 +24163,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 599. Evaluate design limits from formulas with units
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added deterministic design-limit formula evaluator with exact units (`include/kr/rule_formula.hpp`, `src/rule_formula.cpp`, `100%` coverage).
 
 **Depends on.** 374, 398, 408.
 
@@ -24328,7 +24187,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 600. Keep each length adjustment editable after a board reload
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Preserved editable length-tuning adjustments across KiCad 10.0.9 save, reload, subsequent edit and Undo (`0` DRC violations across 7 copies).
 
 **Depends on.** 69, 415, 497, 575.
 
@@ -24350,7 +24211,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 601. Check copper voids against layer and object limits
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added copper void checks against reference layer, zone and object limits (`include/kr/zone_void_audit.hpp`, `src/zone_void_audit.cpp`, `100%` coverage, live KiCad 10.0.9 verified).
 
 **Depends on.** 191, 198, 325, 448.
 
@@ -24372,7 +24235,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 602. Separate component, package, device and part identities and verify library update sets
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added five-layer library identity, pin tables (`kr_pin_table`) and atomic project snapshots (`100%` C++ / `98.5%` Python coverage, live KiCad 10.0.9 offline relocation/round-trip verified).
 
 **Depends on.** 286, 400, 443, 449, 485.
 
@@ -24396,7 +24261,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 603. Verify all project resources after an offline transfer
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline project resource transfer audit verifying local assets, permissions and digests (`99.38%` coverage, `0` network calls).
 
 **Depends on.** 286, 449, 453.
 
@@ -24418,7 +24285,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 604. Synchronize linked schematic and layout design blocks across repeated channels
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added linked schematic and layout design block synchronization (`kr_block_check`, `tools/design_block.py`, `100%` C++ & Python coverage, live KiCad 10.0.9 refill/DRC/parity verified).
 
 **Depends on.** 101, 195, 400, 422, 483, 512, 602.
 
@@ -24442,7 +24311,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 605. Execute and verify declarative offline release jobsets with reproducibility manifests
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added declarative offline release jobsets with reproducible manifests (`tools/release_jobset.py`, `100%` coverage, live KiCad 10.0.9 verified including Item 595 drill-manifest certification and verification).
 
 **Depends on.** 270, 286, 488, 508, 598, 603.
 
@@ -24466,7 +24337,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 606. Export and verify IPC-2581 Revision C and ODB++ intelligent manufacturing packages
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline IPC-2581 Revision C and ODB++ manufacturing package export and verifier (`tests/python/test_mfg_package.py`, live KiCad 10.0.9 and IPC-2581C schema verified).
 
 **Depends on.** 147, 167, 199, 200, 270, 506, 605.
 
@@ -24489,7 +24362,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 607. Generate and update associative fabrication and assembly drawings with drill, stackup and impedance tables
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added revision-bound associative fabrication and assembly drawings (`kr_fab_drawings`, `src/fab_drawings.cpp`, `100%` coverage, byte-identical SVG/PDF outputs, KiCad 10.0.9 drill parity).
 
 **Depends on.** 270, 450, 488, 508, 605.
 
@@ -24512,7 +24387,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 608. Audit solder-mask registration, stencil aperture transfer ratios, passive thermal asymmetry and wave-solder shadows
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline solder-mask registration, stencil aperture transfer ratio, passive thermal asymmetry and wave-solder shadow audit (`100%` coverage, 12 live KiCad 10.0.9 aperture tests).
 
 **Depends on.** 190, 266, 331, 401, 414, 446, 531.
 
@@ -24536,7 +24413,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 609. Suppress non-functional inner-layer pads and generate and verify controlled-depth backdrill schedules
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added non-functional inner-layer pad suppression and controlled-depth backdrill schedules (`kr_backdrill`, `src/backdrill.cpp`, live KiCad 10.0.9 refill `0` violations / `0` opens).
 
 **Depends on.** 66, 270, 340, 574.
 
@@ -24558,7 +24437,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 610. Model combined boundary-scan, ICT, flying-probe and assembly fault test coverage
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added combined IEEE 1149.1 BSDL subset reader, revision-bound fault ledger and 3D conical probe clearance (`--dft-coverage`, `100%` coverage).
 
 **Depends on.** 199, 264, 265, 345, 397, 566.
 
@@ -24581,7 +24462,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 611. Generate parametric via-stitching grids, track-following RF via fences and planar RF structures
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added parametric via-stitching grids, track-following RF via fences, 8 planar RF primitives and direct EM port export (`src/rf_copper.cpp`, `src/rf_primitive.cpp`, live KiCad 10.0.9 `10/10` fixtures `0` violations).
 
 **Depends on.** 65, 68, 140, 186, 243, 365, 367, 537, 558.
 
@@ -24604,7 +24487,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 612. Check 3D clearances through ordered rigid-flex fold sequences
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added ordered rigid-flex fold sequence static and swept 3D clearance audit with first-contact witnesses (`100%` coverage).
 
 **Depends on.** 443, 456, 514, 517.
 
@@ -24626,7 +24511,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 613. Exchange and review incremental mechanical design proposals via ProSTEP iViP IDX
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added ProSTEP iViP EDMD/IDX XML and JSON codecs, three-way conflict review and transactional KiCad 10.0.9 clearance verification (`docs/IDX.md`, EDMD 4.0 schema verified).
 
 **Depends on.** 321, 412, 443, 483.
 
@@ -24648,7 +24535,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 614. Verify board-to-board multi-board assemblies, connector mates and 3D stack clearances
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added multi-board connector mate, propagated net and 3D stack clearance verification (`kr_multiboard`, `src/multiboard.cpp`, `100%` coverage).
 
 **Depends on.** 443, 455, 456, 457.
 
@@ -24671,7 +24560,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 615. Assign approved assembly parts and allocate finite stock across a complete order
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added approved assembly part assignment and finite stock allocation across variants (`include/kr/assembly_stock.hpp`, `src/assembly_stock.cpp`, live KiCad 10.0.9 assembly export verified).
 
 **Depends on.** 199, 432, 433, 463.
 
@@ -24693,7 +24584,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 616. Compare the supplier placement revision with the approved assembly
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added supplier placement revision vs fitted assembly diff (`include/kr/supplier_placement.hpp`, `src/supplier_placement.cpp`).
 
 **Depends on.** 197, 200, 412, 488.
 
@@ -24715,7 +24608,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 617. Calculate wire cut lengths and terminal quantities for a harness
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added harness wire cut length and terminal quantity calculator (`kr_harness_cut_list`, `src/harness_cut_list.cpp`, `100%` coverage).
 
 **Depends on.** 456, 457, 458.
 
@@ -24737,7 +24632,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 618. Read EasyEDA Pro archives and incremental project records offline through the common input contract
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline EasyEDA Pro V2 archive and V3 incremental record reader plus libFuzzer harness (`fuzz/fuzz_easyeda_pro.cpp`, `98.8%` coverage, `20,000` ASan+UBSan fuzz runs).
 
 **Depends on.** 164, 168, 286, 493.
 
@@ -24760,7 +24657,9 @@ Deduplicated from [Neon cross-EDA review](research/eda-competitor-gaps-neon-2026
 
 ### 619. Support heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added heterogeneous rotated production panels, audited CPL orientation transforms and offline feeder cost snapshots (live KiCad 10.0.9 mixed-panel `0` DRC).
 
 **Depends on.** 200, 463, 487, 488.
 
@@ -24806,7 +24705,9 @@ The local language model explains evidence. Separate electronic design automatio
 
 ### 620. Supervise one offline AI worker per project
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added supervised per-project offline `hyperroute-ai` worker over private inherited pipes (`src/ai_worker_client.cpp`, `src/ai_worker_main.cpp`, `tools/ai_worker.py`, Windows AppContainer + POSIX sandbox, `97.14%` coverage, `0` network calls).
 
 **Depends on.** 286, 295, 430, 587.
 
@@ -24826,7 +24727,9 @@ Parent exit stops all children. No state crosses projects. Failure leaves the in
 
 ### 621. Run approved language and graph models on local devices
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline GGUF and ONNX Runtime hardware backend qualification (`tools/local_circuit_llm.py`, `96.1%` coverage, StudyPC RX 9070 XT DirectML/Vulkan/CPU parity verified and Windows ROCm gap recorded).
 
 **Depends on.** 210, 587, 589, 620.
 
@@ -24856,7 +24759,9 @@ A preference for the ANE cannot prove device use. Reject an unapproved conversio
 
 ### 622. Select a local device after a CPU comparison
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added automatic local AI device selector with CPU-parity checks, overlapping-interval fallback and digest-keyed cache (`src/ai_device_select.cpp`, live DXGI RX 9070 XT probe).
 
 **Depends on.** 210, 296, 621.
 
@@ -24890,7 +24795,9 @@ Apply the repository speed rules to any speed claim. Keep the Metal exception se
 
 ### 623. Check each answer in the interactive design assistant
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added read-only evidence-checked design assistant answer verifier (`src/ai_answer_verifier.cpp`, `tools/ai_answer_evidence.py`, `100%` C++ and Python coverage).
 
 **Depends on.** 409, 434, 441, 472, 481, 622.
 
@@ -24919,7 +24826,9 @@ The assistant cannot execute a command or edit the board.
 
 ### 624. Tier 1. Find approved examples by graph and vector similarity
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added Tier 1 hybrid graph and vector similarity retrieval over approved local examples (`8/8` verified hits@5 vs `5/8` best single method, `7` vs `5` after revocation).
 
 **Depends on.** 157, 412, 481, 586, 622, 623.
 
@@ -24946,7 +24855,9 @@ Include the query vector and evidence checks in the measurement.
 
 ### 625. Certify local examples and record separate permissions
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added physical example certification, separate project consent permissions and revocation (`tools/local_certification.py`, `kr_local_board_check`, `99%` coverage, live KiCad 10.0.9 verified).
 
 **Depends on.** 45, 134, 286, 404, 406, 515, 566, 586, 588.
 
@@ -24975,7 +24886,9 @@ Each decision has a reproducible reason. Revocation blocks all dependent example
 
 ### 626. Tier 2. Link route decisions to conflicts and wave counts
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added opt-in C++ route-decision trace recorder and offline dataset exporter (`src/ai_route_trace.cpp`, `tools/ai_route_trace.py`, `100%` C++ & Python coverage, `1/4/8t` parity).
 
 **Depends on.** 206, 209, 553, 625.
 
@@ -25000,7 +24913,9 @@ The export preserves the original session bytes and expansion counts.
 
 ### 627. Predict congestion and routability before routing
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline pre-route congestion and routability predictor (`src/ai_routability.cpp`, `100%` coverage, GBDT Brier `0.04017 -> 0.00118` on unseen blocked-channel layouts, plus `ub-5` RX 7900 XTX ONNX Brier `0.0834 -> 0.0458` / AUC `0.6668 -> 0.8522`).
 
 **Depends on.** 175, 552, 626.
 
@@ -25022,7 +24937,9 @@ Report every loss. Keep the control for sparse or uncertain cases. A prediction 
 
 ### 628. Propose initial placements and rank legal alternatives
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added CPU-verified AI placement seed proposer and legal-alternative ranker (`src/ai_placement_proposer.cpp`, `100%` coverage).
 
 **Depends on.** 46, 61, 175, 552, 627.
 
@@ -25044,7 +24961,9 @@ No accepted case loses a connection or violates a placement rule. The designer c
 
 ### 629. Propose net orders and via costs for separate routing trials
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added opt-in frozen net-order and via-cost routing trial proposer (`src/ai_route_proposals.cpp`, `98.97%` coverage, KiCad 10.0.9 trial `0` violations / `4/4` connected / `2` vias eliminated).
 
 **Depends on.** 135, 549, 626.
 
@@ -25066,7 +24985,9 @@ Require the item 625 checks. Reject any loss of prior connections. CPU replay re
 
 ### 630. Select portfolio trials from verified family results
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added deterministic offline family-based portfolio trial selector (`src/ai_portfolio_selector.cpp`, `100%` line and branch coverage).
 
 **Depends on.** 134, 135, 626.
 
@@ -25088,7 +25009,9 @@ If data are insufficient, use the original table. Item 135 retains its final cho
 
 ### 631. Rank conflict regions and repair candidates on copies
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added conflict-region and isolated-copy repair ranker (`src/ai_repair_ranker.cpp`, live KiCad 10.0.9 refill & reload cleared `1/1` fault vs `0/1` fixed queue at 1 expansion).
 
 **Depends on.** 53, 149, 548, 553, 626.
 
@@ -25110,7 +25033,9 @@ No repair changes protected copper. A failed trial leaves the original board int
 
 ### 632. Tier 3. Train local low-rank adapters during idle periods
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added offline idle-checked LoRA/QLoRA trainer (`tools/ai_lora_trainer.py`, `96%` coverage) with live synthetic adapter updates and resource/gap reports on StudyPC RX 9070 XT DirectML, M5 Max MLX BF16 (`96` updates), and `ub-5` RX 7900 XTX ROCm (`9.80 GB` peak VRAM).
 
 **Depends on.** 588, 622, 625.
 
@@ -25135,7 +25060,9 @@ No partial checkpoint becomes active. Keep all candidates inactive until item 63
 
 ### 633. Learn from reviewed preferences and verified synthetic cases
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added reviewed DPO preference pair builder and verified synthetic circuit generator (`tools/ai_dpo_synthetic.py`) with separate SFT vs DPO records on M5 Max and `ub-5`.
 
 **Depends on.** 623, 624, 625, 632.
 
@@ -25161,7 +25088,9 @@ Require a gain over the supervised control without loss of earlier skills. Rejec
 
 ### 634. Qualify each update and restore the last approved model
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added sealed-holdout qualification gate, atomic rollback (`tools/ai_model_qualify.py`) and reusable offline model pack verifier/store (`tools/ai_model_pack.py`, `99.44%` coverage, live tamper rejection and rollback verified; synthetic/regressed packs rejected cleanly).
 
 **Depends on.** 588, 623, 624, 627, 628, 629, 630, 631, 633.
 
@@ -25201,7 +25130,9 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 
 ### 635. Check that two transient runs perform the same circuit operation
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added complete transient run circuit-operation equivalence verifier (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, `tests/test_transient_equivalence.cpp`, live ngspice comparison verified).
 
 **Depends on.** 404, 513.
 
@@ -25225,7 +25156,9 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 
 ### 636. Gate optional supernodal sparse LU by structure and check total job cost across backends
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added structural supernodal sparse LU gate, per-phase counters and offline 4-policy complete-job comparison (`src/sparse_solver_dispatch.cpp`, `bench/sweeps/2026-12-29_item636-supernodal-gate/`).
 
 **Depends on.** 404, 572, 573, 590, 635.
 
@@ -25248,7 +25181,9 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 
 ### 637. Add an optional process-isolated external Xyce SPICE reference engine
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added process-isolated external Xyce SPICE reference adapter (`src/external_spice_adapter.cpp`, `--spice-engine xyce`, Windows AppContainer + POSIX sandbox, live `Xyce 7.10.0` + `ngspice 45.2` verified across all 4 analyses, `95.74%` coverage).
 
 **Depends on.** 286, 404, 479, 513, 635.
 
@@ -25272,7 +25207,9 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 
 ### 638. Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX
 
-**Status:** open
+**Status:** done 2026-12-29
+
+**Progress (2026-12-29, Merge Train 27).** Added cumulative DC path-resistance bound and degree-4 TICER RC reduction in PEX (`src/pex_extract.cpp`, byte-identical default output against Item 635).
 
 **Depends on.** 403, 404, 635.
 
@@ -25296,7 +25233,9 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 
 ### 639. Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-29, Merge Train 27).** Merge Train 27 added arena circuit loading, deterministic gather stamping and reusable zero-reparse native SPICE sweeps (`src/spice_sim.cpp`, `src/schematic_sweeps.cpp`, `96` Catch2 cases). Remains `in progress` pending exclusive StudyPC wall-time measurement on the `100,000`-element fixture.
 
 **Depends on.** 404, 478, 513, 572, 635.
 
@@ -25343,6 +25282,20 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 **Done when.** All four structural regimes run offline deterministically in CI (scaled) and full-scale locally with zero residual violations, verified gate routing for every regime, cross-engine parity records, and repeatable phase breakdowns.
 
 **Kill criterion.** Stop if any regime fails residual, item 635 equivalence, or cross-engine parity checks, if the ultra-sparse or tiny regime bypasses its fallback gate silently, or if any fixture requires network access or vendored third-party models.
+
+### 641. Discover and qualify AMD XDNA and Intel Core Ultra NPUs on Windows and Linux
+
+**Status:** in progress
+
+**Progress (2026-12-29, Merge Train 27).** Implemented cross-OS NPU discovery (`include/kr/ai_npu.hpp`, `src/ai_npu.cpp`, `--ai-npus` CLI & GUI catalog) and ONNX Runtime NPU provider qualification wired into `kr::ai::DeviceSelector` (`src/ai_device_select.cpp`, `tests/test_ai_npu.cpp`, `100%` Clang instrumented coverage across `300/300` lines, GCC 15 `-O3 -Werror` and MSVC `/W4 /WX` zero warnings). Live `ub-5` execution detected AMD XDNA 1 (`PCI 1022:1502`) via Linux `/dev/accel/accel*` sysfs, and StudyPC cleanly reports `{"schema_version":1,"npus":[]}`. Remains `in progress` pending physical Windows NPU hardware enumeration and live ONNX Runtime Vitis AI EP / OpenVINO `NPU` plugin qualification.
+
+**Depends on.** 210, 621, 622.
+
+**Scope.**
+- Enumerate local AMD XDNA and Intel Core Ultra NPUs offline on Linux (`/dev/accel/accel*` `amdxdna` / `intel_vpu` sysfs) and Windows (DXCore MCDM `DXCORE_ADAPTER_ATTRIBUTE_D3D12_GENERIC_ML` / `ComputeAccelerator` class devices without hard compile-time NPU SDK dependencies).
+- Integrate ONNX Runtime Vitis AI EP and OpenVINO `NPU` plugin qualification into `kr::ai::DeviceSelector` with quantized `INT8`/`BF16`/`INT4` CPU-parity bounds, strict proof against silent CPU fallback, and explicit `unavailable` reporting when hardware or runtime is absent.
+
+**Done when.** Offline NPU discovery and ONNX NPU provider qualification pass on both Linux and Windows with verified CPU-parity bounds, explicit refusal of silent CPU fallback, and recorded results on physical AMD XDNA and Intel Core Ultra NPU hardware (or explicit unavailability when absent).
 
 ## 5. Findings for later stages, and left out on purpose
 
