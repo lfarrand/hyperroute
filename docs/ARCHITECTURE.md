@@ -118,6 +118,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `antenna_intent` | `include/kr/antenna_intent.hpp` and `src/antenna_intent.cpp` define installed radiator requirements and an append-only evidence ledger (item 706). See [Installed antennas](#installed-antennas). |
 | `antenna_feed_audit` | `include/kr/antenna_feed_audit.hpp` and `src/antenna_feed_audit.cpp` check the layout and feed of an antenna (item 537). Call `audit_antenna_feed` with a local rule, a board edge, named ground nets and the pads in feed order. The rule uses the antenna pad as its origin. On the back, reflect X and reverse the layer order before rotation. Compare filled ground, forbidden copper and the mounting offset. Check straight outer traces above a continuous return with the board impedance model and an independent two-dimensional electrostatic calculation. The report gives both mesh results and their difference in ohms. It does not give antenna gain. |
 | `antenna_placement` | `include/kr/antenna_placement.hpp` and `src/antenna_placement.cpp` check part-specific antenna sites, copper and mechanical clearances at 1 nm resolution (item 707). `AntennaPlacementChecker` enumerates supplied origins on both faces at quarter turns. Its report lists violations and KiCad rule areas. `reserve` inserts the areas on a copy and checks the fills, DRC and opens before returning it. See [Antenna placement](#antenna-placement). |
+| `discrete_antenna_assembly` | `include/kr/discrete_antenna_assembly.hpp` and `src/discrete_antenna_assembly.cpp` resolve installed chip, stamped, adhesive flex, molded, whip and helical antennas (item 708). `DiscreteAntennaAssembler` checks the drawing and returns named 3D envelopes, a board cutout and host-specific evidence in version 1 JSON. |
 | `pex_extract` | Deterministic post-layout parasitic extractor (`include/kr/pex_extract.hpp`, `src/pex_extract.cpp`; plan item 403). Reads routed tracks, arcs, vias, pads, filled pours and stackup materials from `.kicad_pcb`, partitions long conductors into frequency-bounded elements (`<= lambda / 20` at `f_max`), solves multi-conductor microstrip and stripline `C` and `L` with a 2D quasi-TEM electrostatic Method of Moments solver, solves plated via antipad `C` with a direct 2D axisymmetric `(r, z)` Laplace finite-volume solver and finite-length Grover barrel `L`, applies DC and skin-effect resistance, supports optional passive RC reduction (item 638), and emits deterministic SPICE `.subckt` files (`RefDes.Pin` ports) and `schema_version = 1` JSON manifests. |
 | `spice_gpu` | Experimental Class D PEX transient analysis (item 405). `include/kr/spice_gpu.hpp` and `src/spice_gpu.cpp` prepare the sparse matrix and check each probe against CPU replay. `src/spice_gpu_internal.hpp` defines the solver interface. The optional backends in `experiments/native_gpu/` use `spice.cmake`, `spice_vulkan.cpp`, `spice.comp` and `spice_cudss.cpp`. |
 | `receiver_noise_inspect` | `include/kr/receiver_noise_inspect.hpp` and `src/receiver_noise_inspect.cpp` account for the copper on two traces, check the reference plane and use PEX and SPICE to calculate the noise at the quiet input (item 476). |
@@ -1107,6 +1108,34 @@ The coupon assumes 20 µm barrel plating. Version 1 of the cutout describes diel
 plies between copper layers. Supply the external mask and matching components to the
 solver separately. Set `KR_TEST_ZONE_REFILL=1` for the KiCad 10.0.9 refill, DRC and
 reload tests in `tests/test_pcb_antenna_synth.cpp`.
+
+## Discrete antenna installations (item 708)
+
+Call `DiscreteAntennaAssembler::assemble` with the exact variant, revisioned host drawing, board SHA-256,
+orientation and installed lands. Supply dimensions in integer nanometers, within 4 m of the origin on
+each axis. X and Y follow the board. Z increases above it. Compare land centers with the transformed
+drawing on each axis. Declare one feed and one return on distinct nets. A stamped plate uses a short
+as its return. Extra grounds and tuning pads have nets. Mechanical anchors float.
+
+Specify the chip reference ground along the installed axes. A smaller host raises a detuning warning.
+Spring contacts on stamped and plated carriers need gold or ENIG lands and enough working travel for
+both extremes of the gap tolerance. Supply the entire carrier shell and the inside wall bounds.
+For cable feeds, supply the two mating identifiers, measured minimum bend radius along the installed
+path and a reserved corridor from feed to radiator. Flex also records surface, adhesive, substrate and
+peel distance along the surface. The checks use supplied dimensions and axis-aligned bounds. Touching
+a foreign volume is allowed. Overlap is an error. The checks do not infer cable curvature or copper
+continuity from a drawing.
+
+An invalid installation has no scene. In the JSON scene, `signal_land` and `return_land` are zero-based
+indices into `installation.lands`. The cutout uses the XY extent of the body, keepout or corridor
+and the lands. Pass it to `export_em3d_cutout` with the same board bytes for the pad and layer checks.
+Supply barrel plating if required. The separate 3D boxes constrain placement. Only an explicit solid
+model can describe the interior. Bind independent one-port and pattern sources to the returned
+`installation_sha256`. Changing any installation field invalidates both. A measured port supports
+matching on its host and gives no gain. Missing data sheet or port evidence leaves the assessment
+`unassessed`. The assessment checks references and geometry only. It does not authenticate the
+measurements or predict performance. Read `kr.discrete_antenna` with `from_json` and assemble again
+to recompute the assessment. `tests/test_discrete_antenna_assembly.cpp` exercises the handoff.
 
 ## Local 3D EM cutouts (item 558)
 

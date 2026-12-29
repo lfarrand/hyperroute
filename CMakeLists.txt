@@ -107,6 +107,7 @@ add_library(kr_core STATIC
   src/antenna_feed_audit.cpp
   src/antenna_intent.cpp
   src/antenna_placement.cpp
+  src/discrete_antenna_assembly.cpp
   src/diff_channel_audit.cpp
   src/protection_audit.cpp
   src/ground_join_audit.cpp
@@ -1087,6 +1088,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_property(SOURCE tests/test_dual_limit_drc.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
+  target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
