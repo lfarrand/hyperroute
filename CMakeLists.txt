@@ -407,6 +407,7 @@ add_library(kr_core STATIC
   src/dense_hit_picker.cpp
   src/gui_document.cpp
   src/coedit_coordinator.cpp
+  src/collab_oplog.cpp
   src/native_shell.cpp
   src/native_menus.cpp
   src/native_dialogs.cpp
@@ -1243,6 +1244,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
   target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
