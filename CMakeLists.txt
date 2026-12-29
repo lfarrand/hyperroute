@@ -279,6 +279,7 @@ add_library(kr_core STATIC
   src/native_checkpoint.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
+  src/stackup_dispersion.cpp
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
@@ -1093,6 +1094,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
+  target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)
