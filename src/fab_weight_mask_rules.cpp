@@ -247,8 +247,11 @@ FabProfileAuditReport audit_weighted_fab_profile(const KiCadPcb& pcb, FabCapabil
     constexpr auto kSpacingCode = "below_recommended_copper_spacing";
     constexpr auto kMaskCode = "below_recommended_mask_bridge";
     constexpr auto kPthRingCode = "below_recommended_pth_annular_ring";
-    auto advisory = [&](FabLimitFinding& f, const FabThreshold& threshold, const char* code) {
-        if (threshold.evaluate(f.measured_um) != FabMargin::Warning) {
+    auto remove_from_failures = [&](FabLimitFinding& f, const FabThreshold& threshold, const char* code) {
+        const auto level = threshold.evaluate(f.measured_um);
+        // The mask geometry pass uses a tighter tolerance than the fabrication audit.
+        if (level == FabMargin::Pass) return true;
+        if (level != FabMargin::Warning) {
             if (threshold.minimum_um) f.limit_um = *threshold.minimum_um;
             return false;
         }
@@ -259,18 +262,18 @@ FabProfileAuditReport audit_weighted_fab_profile(const KiCadPcb& pcb, FabCapabil
         return true;
     };
     std::erase_if(report.hard_limit_findings, [&](FabLimitFinding& f) {
-        if (f.code == "pth_to_copper_outer") return advisory(f, holes.pth_outer, kPthCopperCode);
-        if (f.code == "below_min_via_annular_ring") return advisory(f, holes.via_ring, kViaRingCode);
+        if (f.code == "pth_to_copper_outer") return remove_from_failures(f, holes.pth_outer, kPthCopperCode);
+        if (f.code == "below_min_via_annular_ring") return remove_from_failures(f, holes.via_ring, kViaRingCode);
         if (!known) return false;
-        if (f.code == "below_min_pth_annular_ring") return advisory(f, front->pth_ring, kPthRingCode);
-        if (f.code == "below_min_track_width") return advisory(f, front->width, kWidthCode);
+        if (f.code == "below_min_pth_annular_ring") return remove_from_failures(f, front->pth_ring, kPthRingCode);
+        if (f.code == "below_min_track_width") return remove_from_failures(f, front->width, kWidthCode);
         if (f.code == "copper_spacing_violation" || f.code == "copper_touching")
-            return advisory(f, front->spacing, kSpacingCode);
+            return remove_from_failures(f, front->spacing, kSpacingCode);
         return false;
     });
     for (auto f : audit.mask_findings) {
         const auto* row = audit.find(f.layer == "F.Mask" ? "F.Cu" : "B.Cu");
-        if (row && !advisory(f, row->mask_bridge, kMaskCode))
+        if (row && !remove_from_failures(f, row->mask_bridge, kMaskCode))
             report.hard_limit_findings.push_back(std::move(f));
     }
     return report;

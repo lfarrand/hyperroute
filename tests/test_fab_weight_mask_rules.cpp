@@ -315,6 +315,12 @@ TEST_CASE("fab margins: optional width, spacing and mask recommendations are ind
         REQUIRE(selected.warnings.size() == 4);
         CHECK(selected.warnings.back().code == "below_recommended_mask_bridge");
     }
+    mask.measured_um = 120 - 0.00005;
+    CHECK(audit_weighted_fab_profile(pcb, profile, selected).hard_limits_passed());
+    CHECK(selected.warnings.size() == 3);
+    mask.measured_um = 99;
+    CHECK(has(audit_weighted_fab_profile(pcb, profile, selected), "below_min_mask_bridge", 100));
+    CHECK(selected.warnings.size() == 3);
 }
 
 TEST_CASE("fab margins: preserve the first tree while a smaller via ring connects its last pad", "[item331]") {

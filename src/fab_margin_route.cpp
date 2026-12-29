@@ -104,8 +104,9 @@ RouteResult route_with_fab_margins(const Board& board, const KiCadPcb& pcb, cons
     }
     if (merged.connections_routed == first.connections_routed || !verify_routes(minimum, merged, options).empty())
         return first;
-    merged.notes.push_back("Connected " + std::to_string(merged.connections_routed - first.connections_routed) +
-                           " more connections at the minimum hole margins");
+    const auto gain = merged.connections_routed - first.connections_routed;
+    merged.notes.push_back("The minimum hole margins added " + std::to_string(gain) +
+                           (gain == 1 ? " connection" : " connections"));
     merged.audit = detail::audit_copper(board, merged, options);
     return merged;
 }
