@@ -122,7 +122,7 @@ def redact_sources(path):
                         r"size (\S+)\s+offset (\d+)", commands)
     if section:
         start = int(section[2])
-        end = start + int(section[1], 16)
+        end = start + int(section[1], 0)
         data = bytearray(path.read_bytes())
         source = rb"(?:^|(?<=\x00))(/[^\x00\n]+/)[^/\x00\n]+\.(?:c|cc|cpp|m|mm|h|hpp)\x00"
         for match in re.finditer(source, data[start:end]):
@@ -148,17 +148,18 @@ def stage(path, original, info):
     run("codesign", "--force", "--sign", "-", "--timestamp=none", "--identifier", path.name, path)
 
 
-def audit(directory, names, llama):
+def audit(directory, names, llama, build_dirs=()):
     require(re.fullmatch("[a-f0-9]{40}", llama["commit"]) and
             re.fullmatch(r"[\w.+-]+", llama["version"]) and set(llama) == {"commit", "version"},
             "invalid SDK provenance")
     require(WORKER in names and all(any(n.startswith(f"lib{family}.") for n in names)
                                     for family in FAMILIES), "missing runtime component")
+    forbidden = LOCAL + tuple((str(p.resolve()) + "/").encode() for p in build_dirs)
     entries = {}
     for name in sorted(names):
         path = directory/name
         data = read(path)
-        require(not any(prefix in data for prefix in LOCAL), f"embedded local path in {name}")
+        require(not any(prefix in data for prefix in forbidden), f"embedded local path in {name}")
         run("codesign", "--verify", "--strict", path)
         info = inspect(path)
         expected_id = None if name == WORKER else f"{LOADER}/{name}"
@@ -169,6 +170,14 @@ def audit(directory, names, llama):
                 require(load == f"{LOADER}/{leaf}" and leaf in names and DYLIB.fullmatch(leaf),
                         f"non-local or missing dependency: {load}")
         entries[name] = dict(sha256=digest(data), **info)
+    pending = [WORKER]
+    reachable = set()
+    while pending:
+        name = pending.pop()
+        if name not in reachable:
+            reachable.add(name)
+            pending.extend(Path(load).name for load in entries[name]["loads"] if not system(load))
+    require(reachable == set(names), "unreferenced library in bundle")
     return dict(schema=1, platform="macos-arm64", llama_cpp=llama, files=entries)
 
 
@@ -179,7 +188,7 @@ def package(worker, sdk, source):
         root = Path(tmp)
         for name, (original, info) in files.items():
             stage(root/name, original, info)
-        manifest = audit(root, files, llama)
+        manifest = audit(root, files, llama, (worker.parent, sdk, source, root))
         return archive({MANIFEST: encode(manifest), **{name: read(root/name) for name in files}})
 
 
@@ -234,15 +243,14 @@ def probe(root, gguf):
     require(all(r["fixture"] is False and r["sandbox_enforced"] is True for r in (caps, test))
             and all(test[k] is True for k in ("runtime_ok", "grounded_json", "missing_input_refused"))
             and all(caps[k] is True for k in ("llamacpp", "mtmd", "onnxruntime"))
-            and {"metal", "cpu"} <= set(caps["devices"]), "worker self-test failed")
+            and isinstance(caps["devices"], list) and {"metal", "cpu"} <= set(caps["devices"]), "worker self-test failed")
     require(single["score"] == 3.125 and multi["score"] == 3 and multi["scores"] == [3, -4],
             "incorrect ONNX results")
     result = dict(capabilities=caps, self_test=test, onnx_score=dict(single=single, multi=multi))
     if gguf:
         output = "".join(tokens)
         require(events[4]["backend"] == "metal" and events[5]["cancelled"] is False
-                and output == '{"ok":true}',
-                "Metal inference failed")
+                and output == '{"ok":true}', "Metal inference failed")
         result["metal"] = dict(loaded=events[4], gguf_sha256=requests[4]["sha256"],
                                output=output, generated_tokens=events[5]["generated_tokens"])
     return result
@@ -284,12 +292,15 @@ def main(argv=None):
     parser.add_argument("--gguf", type=Path, help="also run Metal inference with this small trusted model")
     args = parser.parse_args(argv)
     if args.output:
-        if not args.worker or not args.sdk:
-            parser.error("build requires --worker and --sdk")
-        raw = package(args.worker.resolve(), args.sdk.resolve(), args.source or Path(str(args.sdk)+"-src"))
+        if not args.worker or not args.sdk or args.gguf or args.compare_archive or args.expected_sha256:
+            parser.error("build requires --worker and --sdk and accepts no verification options")
+        sdk = args.sdk.resolve()
+        raw = package(args.worker.resolve(), sdk, args.source or Path(str(sdk) + "-src"))
         args.output.write_bytes(raw)
         print(digest(raw))
     else:
+        if not args.expected_sha256 or args.worker or args.sdk or args.source:
+            parser.error("verification requires --expected-sha256 and accepts no build options")
         raw = read(args.verify_archive)
         if args.compare_archive:
             other = read(args.compare_archive)
