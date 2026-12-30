@@ -2760,6 +2760,12 @@ item's work can be done on a cloud machine.
 | 917 | Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report | CI | tscircuit_bridge, kicad_pcb, tests | 65, 164, 168, 659, 859 | open |
 | 918 | Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review | CI | gui_document, gui_app, visual_report, git_history_trace, tests | 286, 321, 413, 557, 869, 912, 914 | open |
 | 919 | Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity | CI, PC | fdtd_cpu, fdtd_port, fdtd_accel, field_mesh, tests | 538, 539, 540, 542, 543, 546 | open |
+| 920 | Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation | CI, PC | ai_native_worker_main, gui_ai_worker, tests | 620, 755, 812, 815, 819, 838 | open |
+| 921 | Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions | CI, PC | ai_native_worker_main, gui_ai_worker, tests | 620, 755, 767, 812, 813, 840 | open |
+| 922 | Unified calm Local AI presentation shell: Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips | CI | gui_local_ai_panel, gui_ai_engineering, gui_app, tests | 754, 780, 814, 816, 838, 842, 844 | open |
+| 923 | Multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic Local AI Time Machine transactions | CI | gui_local_ai_panel, gui_ai_engineering, gui_app, tests | 815, 824, 838, 842, 912, 918 | open |
+| 924 | Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification | CI | gui_local_ai_panel, gui_ai_engineering, tests | 812, 817, 829, 840, 842 | open |
+| 925 | Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling | CI, PC | local_ai_model_manager, ai_native_worker_main, gui_local_ai_panel, tests | 759, 810, 811, 818, 821, 843 | open |
 
 ### Order of work
 
@@ -2829,6 +2835,7 @@ stays in the item table.
 | 46 | Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON | 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916, 917 | Phase CX (items 904 to 917, 14 strictly deduplicated clean-room open items synthesized from two independent Parallel CLI audits of Kelvin `v0.3.2` beta `8ead465df7` — six releases past the 2026-12-26 `v0.2.6` Phase BH review — see [notes](research/kelvin-refresh-2026-12-30/NOTES.md)). Zero GPL-3.0 code or telemetry imported; Decision 42 stays on KiCad 10.0.9 and Item 286 stays strictly enforced. |
 | 47 | Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review | 918 | Phase CY (item 918, requested by Lee on 2026-12-30 after reviewing visual PCB/schematic change-over-time UX). 100% offline-first over local edit checkpoints and local Git history (zero cloud lock-in per Item 286), building cleanly on items 321, 557, 869, 912, and 914. |
 | 48 | Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion | 919 | Phase CZ (item 919, requested by Lee on 2026-12-30 to close the remaining PEC-only, non-magnetic, and single-pole Debye material approximations inside HyperRoute's native 3D Yee FDTD Maxwell solver). Strictly passive, causal, binary64-verified across CPU reference and accelerated kernels with zero change to existing PEC/vacuum defaults. |
+| 49 | First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands) | 920, 921, 922, 923, 924, 925 | Phase DA (items 920 to 925, approved by Lee on 2026-12-30 to polish Phases CO, CP, and CR into a calm, instantaneous, zero-sprawl Local AI experience once Merge Train 30 lands). Strictly offline by default (Item 286), CPU-verified on every board edit, and zero model-weight auto-release (`release_approved: false` until Lee's offline Ed25519 sign-off). |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3726,6 +3733,20 @@ Beside the waves: item 7 in a separate visible editor session.
 48. **Wave 48.** Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion.
     <!-- 919 -->
     - **919** Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity (follows 538, 539, 540, 542, 543, 546).
+
+49. **Wave 49.** First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands).
+    <!-- 920 -->
+    - **920** Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation (follows 620, 755, 812, 815, 819, 838).
+    <!-- 921 -->
+    - **921** Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions (follows 620, 755, 767, 812, 813, 840).
+    <!-- 922 -->
+    - **922** Unified calm Local AI presentation shell: Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips (follows 754, 780, 814, 816, 838, 842, 844).
+    <!-- 923 -->
+    - **923** Multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic Local AI Time Machine transactions (follows 815, 824, 838, 842, 912, 918).
+    <!-- 924 -->
+    - **924** Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification (follows 812, 817, 829, 840, 842).
+    <!-- 925 -->
+    - **925** Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling (follows 759, 810, 811, 818, 821, 843).
 
 <!-- plan_graph: end order -->
 
@@ -4762,6 +4783,24 @@ flowchart LR
   subgraph native_3d_fdtd_copper_sibc_roughness_magnetic_media_and_djordjevic_sarkar_dispersion ["Lane: Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion"]
     %% 919
     i919["919 Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr #gt; 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity"]
+  end
+  %% Lane: Local AI streaming, tokenization parity, and offline lifecycle polish
+  subgraph local_ai_streaming_tokenization_parity_and_offline_lifecycle_polish ["Lane: Local AI streaming, tokenization parity, and offline lifecycle polish"]
+    %% 920
+    i920["920 Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation"]
+    %% 921
+    i921["921 Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions"]
+    %% 925
+    i925["925 Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling"]
+  end
+  %% Lane: Unified Local AI GUI shell, multi-option agency, and actionable quick-fill
+  subgraph unified_local_ai_gui_shell_multi_option_agency_and_actionable_quick_fill ["Lane: Unified Local AI GUI shell, multi-option agency, and actionable quick-fill"]
+    %% 922
+    i922["922 Unified calm Local AI presentation shell: Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips"]
+    %% 923
+    i923["923 Multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic Local AI Time Machine transactions"]
+    %% 924
+    i924["924 Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -6608,6 +6647,70 @@ flowchart LR
   %% 919 follows 543
   %% 919 follows 546
   i546 --> i919
+  %% 920 follows 620
+  %% 920 follows 755
+  %% 920 follows 812
+  i812 --> i920
+  %% 920 follows 815
+  i815 --> i920
+  %% 920 follows 819
+  i819 --> i920
+  %% 920 follows 838
+  i838 --> i920
+  %% 921 follows 620
+  %% 921 follows 755
+  %% 921 follows 767
+  %% 921 follows 812
+  i812 --> i921
+  %% 921 follows 813
+  i813 --> i921
+  %% 921 follows 840
+  i840 --> i921
+  %% 922 follows 754
+  %% 922 follows 780
+  %% 922 follows 814
+  i814 --> i922
+  %% 922 follows 816
+  i816 --> i922
+  %% 922 follows 838
+  i838 --> i922
+  %% 922 follows 842
+  i842 --> i922
+  %% 922 follows 844
+  i844 --> i922
+  %% 923 follows 815
+  i815 --> i923
+  %% 923 follows 824
+  i824 --> i923
+  %% 923 follows 838
+  i838 --> i923
+  %% 923 follows 842
+  i842 --> i923
+  %% 923 follows 912
+  i912 --> i923
+  %% 923 follows 918
+  i918 --> i923
+  %% 924 follows 812
+  i812 --> i924
+  %% 924 follows 817
+  i817 --> i924
+  %% 924 follows 829
+  i829 --> i924
+  %% 924 follows 840
+  i840 --> i924
+  %% 924 follows 842
+  i842 --> i924
+  %% 925 follows 759
+  %% 925 follows 810
+  i810 --> i925
+  %% 925 follows 811
+  i811 --> i925
+  %% 925 follows 818
+  i818 --> i925
+  %% 925 follows 821
+  i821 --> i925
+  %% 925 follows 843
+  i843 --> i925
 ```
 
 <!-- plan_graph: end graph -->
@@ -7060,6 +7163,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Inspection lock, rotated 2D viewport, daily editing ergonomics, descriptive Undo/missing-library repair, build replay, milestone tutorials, local Git sidebar, and multi-EDA keymaps | `src/gui_document.cpp`, `src/gui_app.cpp`, `src/gui_options.cpp`, `src/gui_onboarding_wizard.cpp` | **907**, **908**, **910**, **912**, **913**, **914**, **915** | Project-wide View Only inspection lock + arbitrary-angle 2D viewport rotation, quick-place/natural value edit/malformed-input guard, descriptive Undo Show + grouped missing-library repair, automated build replay callouts, resumable milestone tutorials, local Project Files/Git sidebar, and switchable multi-EDA keymap presets. |
 | Interactive Visual Design Time Machine and synchronized Before/After PCB & Schematic review | `src/gui_document.cpp`, `src/gui_app.cpp`, `tools/visual_report.py`, `tools/git_history_trace.py` | **918** | Multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement/route summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review. |
 | Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion | `src/fdtd_cpu.cpp`, `src/fdtd_port.cpp`, `src/fdtd_accel.cpp`, `include/kr/fdtd_cpu.hpp`, `include/kr/field_mesh.hpp` | **919** | Causal dispersive copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 static and Debye/Lorentz dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with strict passivity, energy accounting, and binary64 CPU/GPU parity. |
+| Local AI streaming, tokenization parity, and offline lifecycle polish | `src/ai_native_worker_main.cpp`, `src/gui_ai_worker.cpp`, `src/local_ai_model_manager.cpp` | **920**, **921**, **925** | Token and live tool-step streaming with instant Esc interrupt and speculative hover Ghost Diffs, trusted/untrusted split chat-framing tokenization and deterministic context compaction, and plain-English .hrpack lifecycle/sideload/rollback, 3-second self-test/auto-repair, and battery/thermal-aware throttling. |
+| Unified Local AI GUI shell, multi-option agency, and actionable quick-fill | `src/gui_local_ai_panel.cpp`, `src/gui_ai_engineering.cpp`, `src/gui_app.cpp` | **922**, **923**, **924** | Quiet Canvas default with anchored inline popovers and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips, multi-option Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply Time Machine checklists, and 1-click actionable abstention quick-fill cards. |
 
 ### Scope and dependency record
 
@@ -32615,6 +32720,116 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** HyperRoute's native 3D full-wave FDTD solver accurately simulates finite-conductivity rough copper (SIBC), static and dispersive $\mu_r > 1$ magnetic materials, and broadband causal Djordjevic-Sarkar dielectrics with strict passivity, analytical validation, power-budget accounting, and `binary64` CPU/GPU parity while leaving legacy defaults byte-identical.
 
 **Kill criterion.** Stop if any SIBC roughness pole, magnetic dispersion pole, or Djordjevic-Sarkar dielectric pole violates passivity (`sigma_max > 1.001` or late-time energy growth), produces superluminal non-causal pulse precursors, or shifts any existing PEC/vacuum FDTD baseline.
+
+### Phase DA (Wave 49, items 920 to 925): First-Class Local AI Polish & Unified UX Wave 3 (Queued After Merge Train 30)
+
+### 920. Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI Polish Wave 3 — Phase DA #1; queued after Merge Train 30 lands).
+
+**Depends on.** 620, 755, 812, 815, 819, 838.
+
+**Why.** Even with fast Slot-0 KV warm-up (`819`), blocking request-response turns make multi-step DRC, `ngspice`, and FDTD reasoning feel slow and opaque; engineers want immediate streaming text, visible tool-execution milestones, instant cancellation, and zero-wait Ghost Diffs on hovered faults.
+
+**Scope.** Upgrade `ai_native_worker_main.cpp` and `gui_ai_worker.cpp` with: (a) incremental newline-delimited JSON token and structured tool-step progress events (`reading_datasheet`, `checking_drc`, `running_spice`, `computing_ghost_diff`); (b) instant `Esc` / Stop mid-generation cancellation that cleanly stops decoding while preserving already-completed deterministic tool outputs and citations in the turn card; and (c) bounded background speculative Ghost Diff pre-computation on the active hovered/selected Watch Mode or DRC hazard (strictly read-only on a board copy, cancelled immediately on cursor move or board edit, and subject to GPU/VRAM admission limits).
+
+**Tests.** End-to-end streaming worker protocol tests, mid-turn cancel tests verifying zero zombie tokens and preserved verified tool results, speculative hover-cache invalidation on board mutation (proving zero stale Ghost Diffs can ever apply), and zero-network sandbox verification.
+
+**Done when.** Multi-step AI turns stream live tokens and tool-progress pills, `Esc` stops generation cleanly without losing verified tool evidence, and clicking Fix on a hovered hazard opens an already-computed CPU-verified Ghost Diff instantly.
+
+**Kill criterion.** Stop if cancellation leaves the worker wedged, speculative pre-computation mutates live board state, or a stale pre-computed Ghost Diff applies after a subsequent edit.
+
+### 921. Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI Polish Wave 3 — Phase DA #2; queued after Merge Train 30 lands).
+
+**Depends on.** 620, 755, 767, 812, 813, 840.
+
+**Why.** `Item 813` Round 4 proved that tokenizing the entire prompt with `parse_special=false` splits trusted chat delimiters (`<|im_start|>`, `<|im_end|>`) into literal subwords and degrades live worker accuracy relative to training/eval scoring, while enabling `parse_special=true` globally would expose prompt-injection vulnerabilities from untrusted board text or datasheets. Long 20+ turn co-design sessions also degrade when naive tail-truncation drops active constraints or selected-net context.
+
+**Scope.** Implement inside `hyperroute-ai-worker` and the session manager: (a) **Split Trusted/Untrusted Tokenization** emitting real special control tokens ONLY for HyperRoute's own trusted system/role/tool-framing boundaries while strictly enforcing `parse_special=false` on every untrusted user string, board net/component label, and datasheet excerpt (preserving `0` prompt-injection hijacks AND `100%` training-to-live-worker token parity!); and (b) **Deterministic Board-Fact Context Compaction** summarizing aged chat turns into compact structured board-fact capsules whenever KV occupancy crosses threshold while pinning active selection, open DRC/ERC faults, and `.hrintent.json` contracts.
+
+**Tests.** Exact token-ID parity tests comparing training chat templates against split worker tokenization, adversarial prompt-injection tests embedding fake `<|im_end|>`/`<|im_start|>system` strings inside silkscreen/net names and datasheet text proving `0` control-token escapes, deterministic multi-turn compaction replay tests within fixed KV budgets, and zero network calls.
+
+**Done when.** Live worker tokenization matches training/eval framing token-for-token with zero untrusted special-token injection, and 25-turn co-design sessions stay within KV bounds without forgetting active constraints or selection context.
+
+**Kill criterion.** Stop if any untrusted board/datasheet/user string produces a special control token or if compacted sessions silently drop an active `.hrintent.json` constraint.
+
+### 922. Unified calm Local AI presentation shell: Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI Polish Wave 3 — Phase DA #3; queued after Merge Train 30 lands).
+
+**Depends on.** 754, 780, 814, 816, 838, 842, 844.
+
+**Why.** Having ten separate AI docks and windows (Chat, Watch Mode, Ambient Coach, Command Bar, Schematic Copilot, Prompt-to-PCB, Review Room, Voice, Trust Card, `.hrvault`) creates visual clutter; a truly first-class hardware tool keeps the canvas calm by default and unifies every AI capability behind one coherent progressive-disclosure shell.
+
+**Scope.** Consolidate GUI AI presentation into three disciplined interaction surfaces: (a) **Quiet Canvas Default** hiding floating AI chrome except subtle inline hazard badges and on-demand `Ctrl+K`; (b) **Anchored Inline Canvas Popovers** opening directly beside any clicked net, component, schematic pin, or DRC marker with concise verified explanation + 1-click Ghost Diff + Undo; and (c) **Single Unified Co-Engineer Drawer** housing Chat, Watch Mode, Review Room, Datasheets, and `.hrvault` tabs with **clickable board-entity chips** (`[U4]`, `[USB_DP/DM]`, `[L2->C14]`, `[p.14 §8.2]`) that simultaneously highlight and frame the target across Schematic, 2D PCB, 3D view, and indexed Datasheet viewer.
+
+**Tests.** Headless GUI layout/state tests verifying Quiet Canvas zero-clutter default, anchored popover coordinate placement & dismissal, unified drawer tab switching without losing draft state, synchronized 4-view cross-probing chip dispatch (`Schematic` + `2D PCB` + `3D` + `Datasheet page`), and zero-network execution.
+
+**Done when.** Engineers work on an uncluttered canvas by default, resolve localized issues via anchored inline popovers, and navigate seamlessly between Schematic, 2D, 3D, and Datasheet citations from one unified Co-Engineer drawer.
+
+**Kill criterion.** Stop if Quiet Canvas default spawns intrusive modal popups/docks unrequested or any cross-probing chip navigates to a wrong component/net/page.
+
+### 923. Multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic Local AI Time Machine transactions
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, First-Class Local AI Polish Wave 3 — Phase DA #4; queued after Merge Train 30 lands).
+
+**Depends on.** 815, 824, 838, 842, 912, 918.
+
+**Why.** Engineers reject opaque single-choice AI edits; flipping visually between 2–3 CPU-verified trade-off options and tweaking a multi-step plan before committing gives engineers full control and confidence.
+
+**Scope.** Build on `815`, `824`, `912`, and `918`: (a) **Multi-Option Visual Candidate Carousel** letting users cycle (`Left`/`Right` or `1`/`2`/`3`) through 2–3 CPU-verified Ghost Diff candidates right on the canvas (e.g., Tightest EMI loop / Fewest vias / Easiest assembly), each stamped with exact deterministic deltas (`DRC: 0`, loop area, via delta, thermal ΔT); and (b) **Interactive Plan-to-Tweak-to-Apply Checklist** presenting multi-step AI proposals as editable atomic steps where users can uncheck steps or tweak scalar targets (width, clearance, via count) inline, re-verify deterministically on a copy, and commit the accepted subset as a single reversible **Time Machine (`918`) `Local AI`** transaction with byte-identical single Undo.
+
+**Tests.** Deterministic 3-candidate carousel ranking & delta-badge parity tests, checklist step-toggle + parameter-tweak re-verification tests (proving unchecked steps are untouched and invalid tweaks fail closed before commit), atomic commit tagged `Local AI` in Time Machine (`918`), and byte-identical single-step Undo.
+
+**Done when.** Users compare multiple CPU-verified Ghost Diff options visually on the canvas, customize multi-step AI action checklists inline before apply, and undo or inspect every committed batch cleanly in the Visual Design Time Machine.
+
+**Kill criterion.** Stop if an unverified or DRC-failing candidate can be applied, an unchecked checklist step mutates the board, or Undo fails to restore byte-identical state.
+
+### 924. Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, First-Class Local AI Polish Wave 3 — Phase DA #5; queued after Merge Train 30 lands).
+
+**Depends on.** 812, 817, 829, 840, 842.
+
+**Why.** Calibrated abstention (`"Cannot verify: C12 ESR and peak load current missing"`) prevents hallucination, but stopping at a plain text refusal forces the user to hunt through dialogs manually; turning every missing-data abstention into a 1-click quick-fill card turns honesty into workflow velocity.
+
+**Scope.** Emit structured typed `missing_inputs[]` descriptors (`field_id`, `target_entity`, `unit`, `valid_range`, `accepts_datasheet_pdf`, `persist_target`) alongside every calibrated abstention, and render an inline **Quick-Fill Card** allowing the user to type the missing value (with strict unit/range validation) or drop a local datasheet PDF, persist the confirmed fact with provenance into `.hrintent.json` (`840`) / `.hrvault` (`829`), and immediately re-run the blocked deterministic DRC/SPICE/thermal/AI check without re-prompting.
+
+**Tests.** Missing-parameter abstention schema tests (missing ESR, missing load current, missing stackup Er), invalid/malformed unit rejection tests, persistence roundtrip into `.hrintent.json`/`.hrvault`, automatic re-verification transition from `abstained` to `verified`, and zero network calls.
+
+**Done when.** Every missing-data abstention offers an inline validated quick-fill / datasheet-drop card that persists the user-confirmed fact locally and immediately resolves the check deterministically.
+
+**Kill criterion.** Stop if a quick-fill card accepts unvalidated/out-of-range physical values silently or fabricates defaults instead of abstaining when left blank.
+
+### 925. Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, First-Class Local AI Polish Wave 3 — Phase DA #6; queued after Merge Train 30 lands).
+
+**Depends on.** 759, 810, 811, 818, 821, 843.
+
+**Why.** Local model management fails mainstream users when it exposes raw quantization jargon, breaks silently on air-gapped machines, or drains laptop batteries with background training/inference; first-class polish makes setup, verification, upgrades, and thermal behavior effortless and transparent.
+
+**Scope.** Upgrade `local_ai_model_manager` and the unified AI drawer with: (a) **Plain-English Offline Pack Lifecycle Manager** mapping verified packs to clear hardware-matched tiers (*Instant 2 GB / Daily 4 GB / Deep 8 GB / Workstation MoE*) with visible **Ed25519 + SHA-256 verification badges**, **local folder / USB / LAN-share sideloading** (`0` internet dependency), and **1-click atomic pack rollback**; (b) **3-Second "Check My AI Setup" Self-Test & Auto-Repair** running a real sandboxed probe covering GPU/NPU detection, Windows AppContainer `RX` ACLs (`821`), GNN + LLM + `mtmd` smoke execution, and deterministic 1-click repair actions; and (c) **Battery & Thermal Politeness Governor** automatically pausing idle LoRA adaptation (`818`) and stepping background Watch Mode down to ultra-light CPU/GNN rules on battery or high thermal/VRAM pressure, resuming smoothly on AC power.
+
+**Tests.** Signed/tampered `.hrpack` sideload & atomic rollback tests (proving tampered signatures are rejected), live sandboxed self-test & simulated ACL-fault repair workflow tests, simulated AC/battery/thermal-pressure state transition tests proving idle LoRA pauses cleanly without corrupting checkpoints, and strict zero-network verification.
+
+**Done when.** Engineers install, sideload, verify, roll back, and health-check local AI packs in plain English completely offline, while laptops stay cool and quiet on battery without losing responsiveness.
+
+**Kill criterion.** Stop if an unsigned/tampered pack installs silently, pack rollback loses prior working state, or background LoRA/Watch Mode runs unthrottled while battery/thermal guard is active.
 
 ## 5. Findings for later stages, and left out on purpose
 
