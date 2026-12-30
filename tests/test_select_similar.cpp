@@ -4,9 +4,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <fstream>
 #include <limits>
+#include <random>
 
 namespace {
 using namespace kr;
@@ -40,8 +43,13 @@ const std::string original = R"((kicad_pcb (version 20260206)
 )";
 
 struct Board {
-    fs::path dir = fs::temp_directory_path() /
-        ("kr-similar-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    static fs::path unique_dir() {
+        static std::atomic<std::uint64_t> seq{0};
+        return fs::temp_directory_path() /
+            ("kr-similar-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+             std::to_string(std::random_device{}()) + "-" + std::to_string(++seq));
+    }
+    fs::path dir = unique_dir();
     fs::path path = dir / "test.kicad_pcb";
     GuiDocument doc;
     SimilarQuery parts{"uuid:r1", {{"Type", Equal}, {"Footprint", Equal}, {"Side", Equal}}};

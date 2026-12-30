@@ -42,14 +42,68 @@ bool same_path_ci(std::wstring_view a, std::wstring_view b) {
     }
     return true;
 }
+
+bool starts_with_ci(std::wstring_view value, std::wstring_view prefix) {
+    return value.size() >= prefix.size() && same_path_ci(value.substr(0, prefix.size()), prefix);
+}
+
+bool ends_with_ci(std::wstring_view value, std::wstring_view suffix) {
+    return value.size() >= suffix.size() && same_path_ci(value.substr(value.size() - suffix.size()), suffix);
+}
+
+bool handle_is_fixed_disk(HANDLE handle) {
+    if (GetFileType(handle) != FILE_TYPE_DISK) return false;
+    struct IoStatusBlock {
+        union {
+            LONG status;
+            void* pointer;
+        };
+        ULONG_PTR information;
+    };
+    struct FileFsDeviceInformation {
+        ULONG device_type;
+        ULONG characteristics;
+    };
+    using NtQueryVolumeInformationFileFn = LONG(NTAPI*)(HANDLE, IoStatusBlock*, void*, ULONG, ULONG);
+    auto* ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll) return false;
+    auto nt_query_vol = reinterpret_cast<NtQueryVolumeInformationFileFn>(
+        GetProcAddress(ntdll, "NtQueryVolumeInformationFile"));
+    if (!nt_query_vol) return false;
+    IoStatusBlock iosb{};
+    FileFsDeviceInformation dev{};
+    constexpr ULONG kFileFsDeviceInformation = 4;
+    constexpr ULONG kFileDeviceDisk = 0x00000007;
+    constexpr ULONG kFileRemovableMedia = 0x00000001;
+    constexpr ULONG kFileRemoteDevice = 0x00000010;
+    const LONG status = nt_query_vol(handle, &iosb, &dev, sizeof(dev), kFileFsDeviceInformation);
+    return status >= 0 && dev.device_type == kFileDeviceDisk &&
+           (dev.characteristics & (kFileRemovableMedia | kFileRemoteDevice)) == 0;
+}
+
+std::wstring final_path_by_handle(HANDLE handle, DWORD flags) {
+    const DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, flags);
+    if (needed == 0) return {};
+    std::wstring resolved(needed, L'\0');
+    const DWORD written = GetFinalPathNameByHandleW(handle, resolved.data(), needed, flags);
+    if (written == 0 || written >= needed) return {};
+    resolved.resize(written);
+    return resolved;
+}
 #endif
 
 bool safe_directory(const fs::path& root) {
     if (!root.is_absolute() || root.native().find(fs::path::value_type{}) != fs::path::string_type::npos)
         return false;
 #ifdef _WIN32
-    if (root.root_name().native().size() != 2 ||
-        GetDriveTypeW(root.root_path().make_preferred().c_str()) != DRIVE_FIXED) return false;
+    if (root.root_name().native().size() != 2) return false;
+    const UINT drive_type = GetDriveTypeW(root.root_path().make_preferred().c_str());
+    bool fixed_drive_verified = false;
+    if (drive_type == DRIVE_FIXED) {
+        fixed_drive_verified = true;
+    } else if (drive_type != DRIVE_NO_ROOT_DIR && drive_type != DRIVE_UNKNOWN) {
+        return false;
+    }
 #endif
     auto current = root.root_path();
     for (const auto& part : root.relative_path()) {
@@ -82,47 +136,50 @@ bool safe_directory(const fs::path& root) {
     if (!GetFileInformationByHandle(handle, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
         !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
         return false;
-    DWORD path_flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
-    DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
-    if (needed == 0) {
+    if (!fixed_drive_verified && !handle_is_fixed_disk(handle)) return false;
+    std::wstring resolved = final_path_by_handle(handle, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (resolved.empty()) {
         // Inside a Windows AppContainer, FILE_NAME_NORMALIZED may fail when ancestor
         // directories deny traversal; FILE_NAME_OPENED still resolves junctions.
-        path_flags = FILE_NAME_OPENED | VOLUME_NAME_DOS;
-        needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
+        resolved = final_path_by_handle(handle, FILE_NAME_OPENED | VOLUME_NAME_DOS);
     }
-    bool use_nt_volume = false;
-    if (needed == 0) {
-        // On Windows Server AppContainers, MountPointManager can deny VOLUME_NAME_DOS;
-        // verify the exact kernel NT object path against QueryDosDeviceW instead.
-        path_flags = FILE_NAME_OPENED | VOLUME_NAME_NT;
-        needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
-        use_nt_volume = needed > 0;
-    }
-    if (needed == 0) return false;
-    std::wstring resolved(needed, L'\0');
-    const DWORD written = GetFinalPathNameByHandleW(handle, resolved.data(), needed, path_flags);
-    if (written == 0 || written >= needed) return false;
-    resolved.resize(written);
-    std::wstring_view resolved_view(resolved);
-    while (resolved_view.size() > 3 && resolved_view.back() == L'\\') resolved_view.remove_suffix(1);
-    std::wstring expected = current.make_preferred().native();
-    if (use_nt_volume) {
-        const std::wstring drive = root.root_name().native();
-        std::wstring nt_device(4096, L'\0');
-        const DWORD dev_len =
-            QueryDosDeviceW(drive.c_str(), nt_device.data(), static_cast<DWORD>(nt_device.size()));
-        if (dev_len == 0) return false;
-        const auto nul = nt_device.find(L'\0');
-        if (nul == std::wstring::npos || nul == 0) return false;
-        nt_device.resize(nul);
+    if (!resolved.empty()) {
+        std::wstring_view resolved_view(resolved);
+        if (resolved_view.starts_with(L"\\\\?\\")) resolved_view.remove_prefix(4);
+        while (resolved_view.size() > 3 && resolved_view.back() == L'\\') resolved_view.remove_suffix(1);
+        const std::wstring expected = current.make_preferred().native();
+        std::wstring_view expected_view(expected);
+        while (expected_view.size() > 3 && expected_view.back() == L'\\') expected_view.remove_suffix(1);
+        if (!same_path_ci(resolved_view, expected_view)) return false;
+    } else {
+        // On Windows Server AppContainers, MountPointManager can deny VOLUME_NAME_DOS and
+        // QueryDosDeviceW also returns ERROR_ACCESS_DENIED. Verify the handle directly via
+        // fixed-disk kernel metadata, exact volume-relative path, and single-segment local NT device.
+        if (!handle_is_fixed_disk(handle)) return false;
+        std::wstring vol_rel = final_path_by_handle(handle, FILE_NAME_NORMALIZED | VOLUME_NAME_NONE);
+        if (vol_rel.empty()) vol_rel = final_path_by_handle(handle, FILE_NAME_OPENED | VOLUME_NAME_NONE);
+        std::wstring nt_path = final_path_by_handle(handle, FILE_NAME_OPENED | VOLUME_NAME_NT);
+        if (vol_rel.empty() || nt_path.empty()) return false;
+        std::wstring_view vol_rel_view(vol_rel);
+        while (vol_rel_view.size() > 1 && vol_rel_view.back() == L'\\') vol_rel_view.remove_suffix(1);
+        std::wstring_view nt_view(nt_path);
+        while (nt_view.size() > 1 && nt_view.back() == L'\\') nt_view.remove_suffix(1);
         const std::wstring rel = current.relative_path().make_preferred().native();
-        expected = rel.empty() ? nt_device : (nt_device + L"\\" + rel);
-    } else if (resolved_view.starts_with(L"\\\\?\\")) {
-        resolved_view.remove_prefix(4);
+        const std::wstring expected_rel = rel.empty() ? std::wstring(L"\\") : (L"\\" + rel);
+        std::wstring_view expected_rel_view(expected_rel);
+        while (expected_rel_view.size() > 1 && expected_rel_view.back() == L'\\')
+            expected_rel_view.remove_suffix(1);
+        if (!same_path_ci(vol_rel_view, expected_rel_view)) return false;
+        if (!ends_with_ci(nt_view, expected_rel_view)) return false;
+        const auto dev_prefix = nt_view.substr(0, nt_view.size() - expected_rel_view.size());
+        constexpr std::wstring_view kDevicePrefix = L"\\Device\\";
+        if (!starts_with_ci(dev_prefix, kDevicePrefix) || dev_prefix.size() <= kDevicePrefix.size() ||
+            dev_prefix.find(L'\\', kDevicePrefix.size()) != std::wstring_view::npos ||
+            same_path_ci(dev_prefix, L"\\Device\\Mup") ||
+            same_path_ci(dev_prefix, L"\\Device\\LanmanRedirector") ||
+            same_path_ci(dev_prefix, L"\\Device\\WebDavRedirector"))
+            return false;
     }
-    std::wstring_view expected_view(expected);
-    while (expected_view.size() > 3 && expected_view.back() == L'\\') expected_view.remove_suffix(1);
-    if (!same_path_ci(resolved_view, expected_view)) return false;
 #endif
     return true;
 }

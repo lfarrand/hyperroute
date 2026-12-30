@@ -220,7 +220,8 @@ struct PlotFolder {
             auto name = layer;
             name[1] = '_';
             plots[layer] = read_file((dir / ("unit-" + name + ".gbr")).string());
-            if (plots[layer].find("KiCad,Pcbnew,10.0.9*") == std::string::npos) {
+            if (plots[layer].find("KiCad,Pcbnew,10.0.9*") == std::string::npos &&
+                plots[layer].find("KiCad,Pcbnew,10.0.9-") == std::string::npos) {
                 if (krtest::require_live_kicad()) FAIL("Expected KiCad 10.0.9 plot");
                 SKIP("Live aperture test needs KiCad 10.0.9");
             }

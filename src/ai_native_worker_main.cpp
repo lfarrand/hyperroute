@@ -394,11 +394,15 @@ class DiskKey {
 
 #ifdef _WIN32
 fs::path local_app_data() {
-    std::wstring value(32768, L'\0');
-    const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", value.data(), static_cast<DWORD>(value.size()));
-    if (!size || size >= value.size()) return {};
-    value.resize(size);
-    return fs::path(value);
+    for (const wchar_t* name : {L"KR_APPCONTAINER_DIR", L"LOCALAPPDATA"}) {
+        std::wstring value(32768, L'\0');
+        const auto size = GetEnvironmentVariableW(name, value.data(), static_cast<DWORD>(value.size()));
+        if (size && size < value.size()) {
+            value.resize(size);
+            return fs::path(value);
+        }
+    }
+    return {};
 }
 #endif
 
@@ -408,11 +412,9 @@ fs::path private_directory() {
     const auto base = local_app_data();
     if (base.empty() || !base.is_absolute()) return {};
     auto root = base / "HyperRoute";
-    std::error_code ec;
-    fs::create_directories(root, ec);
-    if (ec) return {};
+    if (!CreateDirectoryW(root.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return {};
     auto path = root / ("kv-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(++seq));
-    if (!fs::create_directory(path, ec) || ec) return {};
+    if (!CreateDirectoryW(path.c_str(), nullptr)) return {};
     HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);

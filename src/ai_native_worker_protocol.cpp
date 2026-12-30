@@ -860,7 +860,21 @@ struct NativeWorkerClient::Process {
         std::wstring environment;
         if (auto dir = vitisai_override(); dir.is_absolute() && dir.root_name().native().size() == 2)
             environment = L"KR_VITISAI_EP_DIR=" + dir.native() + L'\0';
-        if (!local_appdata.empty()) environment += L"LOCALAPPDATA=" + local_appdata + L'\0';
+        if (!local_appdata.empty()) environment += L"KR_APPCONTAINER_DIR=" + local_appdata + L'\0';
+        // Windows AppContainer process creation rewrites LOCALAPPDATA by appending
+        // \Packages\<moniker>\AC. Pass the user's Local root if present (or sysroot) so
+        // LOCALAPPDATA never doubles \AC\Packages\...\AC, while KR_APPCONTAINER_DIR
+        // carries the exact canonical writable folder untouched.
+        std::wstring host_local_appdata = sysroot;
+        if (!local_appdata.empty()) {
+            const fs::path ac_path(local_appdata);
+            const auto base_local = ac_path.parent_path().parent_path().parent_path();
+            if (ac_path.filename() == L"AC" && ac_path.parent_path().parent_path().filename() == L"Packages" &&
+                base_local.is_absolute()) {
+                host_local_appdata = base_local.native();
+            }
+        }
+        environment += L"LOCALAPPDATA=" + host_local_appdata + L'\0';
         environment += L"SystemRoot=" + sysroot + L'\0';
         environment.push_back(L'\0');
         std::wstring command = L"hyperroute-ai-worker --sandbox";
