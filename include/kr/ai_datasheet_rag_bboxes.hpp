@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <memory>
-#include <thread>
 
 namespace kr::datasheet_rag {
 
@@ -52,14 +51,17 @@ Index scan(const Sources&);
 
 // The worker publishes complete immutable snapshots, including removals.
 // Destroy the handle on the owner thread to stop and join. The callback runs
-// on the worker thread and should enqueue the snapshot for the UI.
+// on the worker thread, must not throw, and should enqueue the snapshot for the UI.
 class Watch {
 public:
     using Publish = std::function<void(std::shared_ptr<const Index>)>;
     Watch(Sources, Publish, std::chrono::milliseconds interval = std::chrono::seconds(5));
     ~Watch();
+    // Wake immediately on a drop or filesystem notification. Concurrent requests coalesce.
+    void refresh();
     Watch(const Watch&) = delete;
     Watch& operator=(const Watch&) = delete;
+
 private:
     struct State;
     std::unique_ptr<State> state_;
@@ -91,7 +93,6 @@ struct VerifiedPage {
     std::string error;
 };
 // Require an exact hit in the current snapshot and recheck the source SHA-256.
-VerifiedPage resolve(const Index&, const CitationAnchor&, double width, double height,
-                     double dpi_scale = 1);
+VerifiedPage resolve(const Index&, const CitationAnchor&, double width, double height, double dpi_scale = 1);
 
 } // namespace kr::datasheet_rag

@@ -78,6 +78,8 @@ struct Extraction {
     std::size_t sanitized_spans = 0;
     std::vector<std::string> missing_sections;
     std::vector<PageExtraction> pages; // in media_boxes order
+    // Keep repeated package/board variants as well as the legacy scalar fields.
+    std::vector<ThermalValue> theta_ja_rows = {}, theta_jc_rows = {};
 };
 
 struct Citation : Location {

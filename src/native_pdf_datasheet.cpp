@@ -864,7 +864,15 @@ const Metrics* Document::metrics(const Value* resources, View name) {
                     667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,
                     333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,
                     556,556,333,500,278,556,500,722,500,500,500,334,260,334,584};
+                width_count += std::size(widths) + 2;
+                budget(width_count <= 1000000);
                 for (unsigned i = 0; i < std::size(widths); ++i) m.widths[i + 32] = widths[i];
+                if (const auto* encoding = font.find("Encoding")) {
+                    if (!deref(*encoding).name("WinAnsiEncoding")) return nullptr;
+                } else {
+                    m.widths[39] = 222; // StandardEncoding quoteright
+                    m.widths[96] = 222; // quoteleft
+                }
                 m.widths[176] = 400; // degree
                 m.widths[177] = 584;
                 m.ascent = 718;
@@ -963,7 +971,7 @@ void Document::text(View content, const Value* resources) {
                 bytes.remove_prefix(1);
             }
             const double width = m->width(code) * state.font_size * state.horizontal_scale / 1000;
-            if (!width || state.render == 3 || state.render == 7) {
+            if (!width || state.render == 3 || state.render >= 7) {
                 positioned = false;
                 break;
             }
@@ -1015,6 +1023,7 @@ void Document::text(View content, const Value* resources) {
         result.spans.push_back({{result.media_boxes.size(), origin.x, origin.y},
                                 std::move(run), positioned ? bounds : std::nullopt});
         bounds.reset();
+        start_offset = advance;
         run.clear();
     };
     const auto move = [&](double x, double y) {
@@ -1304,10 +1313,14 @@ void rating(Extraction& out, const TextSpan& row, Section section, Table& table,
     if (unit == "C/W" || unit == "K/W") {
         if (values.size() != 1 || !values[0]) return;
         const ThermalValue t{row, *values[0]};
-        if (contains(key, {"THETA_JA", "THETAJA", "THETA JA", "JUNCTION-TO-AMBIENT", "θJA", "ΘJA"}))
+        if (contains(key, {"THETA_JA", "THETAJA", "THETA JA", "JUNCTION-TO-AMBIENT", "θJA", "ΘJA"})) {
             out.theta_ja_c_per_w = t;
-        if (contains(key, {"THETA_JC", "THETAJC", "THETA JC", "JUNCTION-TO-CASE", "θJC", "ΘJC"}))
+            out.theta_ja_rows.push_back(t);
+        }
+        if (contains(key, {"THETA_JC", "THETAJC", "THETA JC", "JUNCTION-TO-CASE", "θJC", "ΘJC"})) {
             out.theta_jc_c_per_w = t;
+            out.theta_jc_rows.push_back(t);
+        }
         return;
     }
     ElectricalLimit limit{row, parameter, unit, {}, {}, {}};
@@ -1386,7 +1399,7 @@ void facts(Extraction& out) {
         const auto key = upper(row.text);
         identity(out, row.text, key);
         Section heading = Section::None;
-        if (contains(key, {"PIN CONFIGURATION", "PIN FUNCTIONS", "PIN DESCRIPTION", "PINOUT", "PIN ASSIGNMENT"}))
+        if (contains(key, {"PIN CONFIGURATION", "PIN FUNCTIONS", "PIN DESCRIPTION", "PINOUT", "PIN ASSIGNMENT", "PIN TABLE"}))
             heading = Section::Pins;
         else if (contains(key, {"ABSOLUTE MAXIMUM RATINGS", "ABSOLUTE MAX RATINGS"})) heading = Section::Absolute;
         else if (key.find("RECOMMENDED OPERATING CONDITIONS") != key.npos) heading = Section::Operating;
@@ -1399,8 +1412,15 @@ void facts(Extraction& out) {
             section = heading;
             table = {};
         } else if (key == "ELECTRICAL CHARACTERISTICS" || key == "TYPICAL CHARACTERISTICS" ||
-                   key == "FUNCTIONAL DESCRIPTION" || key == "PACKAGE INFORMATION") {
+                   key == "FUNCTIONAL DESCRIPTION" || key == "PACKAGE INFORMATION" ||
+                   key.starts_with("LAND PATTERN") || key.starts_with("RECOMMENDED LAND PATTERN") ||
+                   key.starts_with("FOOTPRINT") || key.starts_with("RECOMMENDED FOOTPRINT") ||
+                   key.starts_with("LAYOUT") || key.starts_with("PCB LAYOUT")) {
             section = Section::None;
+        } else if (contains(key, {"THETA", "θ", "Θ", "JUNCTION-TO-"}) &&
+                   (key.ends_with("C/W") || key.ends_with("K/W"))) {
+            Table thermal;
+            rating(out, row, Section::Thermal, thermal, {});
         } else if (section == Section::Pins) pin(out, row);
         else if (section == Section::Notes || contains(key, {"DECOUPL", "BYPASS CAPACITOR"}))
             out.application_notes.push_back(row);
