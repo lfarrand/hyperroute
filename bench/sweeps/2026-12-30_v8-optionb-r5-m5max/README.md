@@ -127,6 +127,10 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 | Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
 |---|---:|---|---|---|---|---|
 | Parent | 0.00 | BF16 | – | – | – | – |
+| Rank 8 | 1.00 | BF16 | 208 / 86 / 24 (2, 0) | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – |
+| Rank 8 | 0.90 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 209 / 84 / 24 (1, 1) | – | – | – |
 
 ### Pro
 
@@ -140,6 +144,17 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 |---|---:|---|---|---|---|---|
 | Parent | 0.00 | BF16 | – | – | – | – |
 | Rank 8 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 158 / 86 / 24 (4, 3) | – | – | – |
+| Rank 8 | 0.80 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
+| Rank 8 | 0.80 | Q8_0 | 157 / 85 / 24 (3, 3) | – | – | – |
+| Rank 8 | 0.85 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
+| Rank 8 | 0.85 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – |
+| Rank 8 | 0.90 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – |
+| Rank 8 | 0.92 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – |
+| Rank 8 | 0.92 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – |
+| Rank 8 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – |
+| Rank 8 | 0.95 | Q8_0 | 158 / 86 / 24 (2, 3) | – | – | – |
 
 
 The [ledger](dev_validation.json) records losses by zero-based split
