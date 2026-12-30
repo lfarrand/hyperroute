@@ -3,6 +3,7 @@
 #include "kr/power_layer_route_guard.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <stdexcept>
 
@@ -37,15 +38,14 @@ PowerLayerRouteGuard::PowerLayerRouteGuard(const Board& board, const KiCadPcb& p
     }
     power_ = power_layers(pcb, layers_);
     const Mask all = ~Mask{0} >> (64 - layers_.size());
-    std::map<std::string, std::size_t> indices;
     for (const auto& net : board.nets) {
-        if (!indices.emplace(net.name, masks_.size()).second) throw std::invalid_argument("Duplicate net");
+        if (!indices_.emplace(net.name, masks_.size()).second) throw std::invalid_argument("Duplicate net");
         masks_.push_back(all & ~power_);
     }
-    for (const auto& net : permissions.power_and_ground) masks_[indices.at(net)] = all;
+    for (const auto& net : permissions.power_and_ground) masks_[indices_.at(net)] = all;
     for (const auto* grants : {&permissions.per_net, &permissions.plan}) {
         for (const auto& [net, names] : *grants) {
-            auto& mask = masks_[indices.at(net)];
+            auto& mask = masks_[indices_.at(net)];
             for (const auto& name : names) {
                 const auto it = std::find(layers_.begin(), layers_.end(), name);
                 if (it == layers_.end() || !(power_ & bit(it - layers_.begin())))
@@ -64,7 +64,14 @@ void PowerLayerRouteGuard::restrict_layers(std::span<Mask> masks) const {
 RouterOptions PowerLayerRouteGuard::filtered(RouterOptions options) const {
     std::vector<std::string> names;
     for (const auto& layer : board_.layers) names.push_back(layer.name);
+    // The legacy matcher folds case. Two exact names that fold to one
+    // pattern cannot safely express different grants through this adapter.
+    std::map<std::string, Mask> folded;
     for (std::size_t net = 0; net < masks_.size(); ++net) {
+        auto key = board_.nets[net].name;
+        for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (folded.emplace(key, masks_[net]).first->second != masks_[net])
+            throw std::invalid_argument("Case-sensitive grants require direct mask intersection");
         if ((masks_[net] & power_) == power_) continue;
         NetLayerRestriction rule;
         rule.pattern = board_.nets[net].name;
@@ -132,6 +139,27 @@ std::vector<PowerLayerFinding> PowerLayerRouteGuard::audit(AutomaticStage stage,
             }
         }
     }
+    return findings;
+}
+
+std::vector<PowerLayerFinding> PowerLayerRouteGuard::audit_export(AutomaticStage stage, const KiCadPcb& output) const {
+    if (power_layers(output, layers_) != power_) throw std::invalid_argument("Changed power layer declaration");
+    std::vector<PowerLayerFinding> findings;
+    const auto check = [&](const auto& tracks, PowerLayerFinding::Kind kind) {
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            const auto& track = tracks[i];
+            const auto layer = std::find(layers_.begin(), layers_.end(), track.layer);
+            if (layer == layers_.end()) throw std::invalid_argument("Unknown exported track layer");
+            const int l = static_cast<int>(layer - layers_.begin());
+            if (!(power_ & bit(l))) continue;
+            const auto it = indices_.find(track.net_name);
+            const auto net = it == indices_.end() ? std::string::npos : it->second;
+            if (net == std::string::npos || !(allowed(net) & bit(l)))
+                findings.push_back({stage, kind, net, i, l});
+        }
+    };
+    check(output.segments, PowerLayerFinding::Kind::Wire);
+    check(output.arcs, PowerLayerFinding::Kind::Arc);
     return findings;
 }
 

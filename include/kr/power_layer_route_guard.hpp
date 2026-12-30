@@ -4,6 +4,7 @@
 
 #include "kr/router.hpp"
 
+#include <map>
 #include <set>
 #include <span>
 
@@ -23,7 +24,7 @@ struct PowerLayerFinding {
     enum class Kind { Wire, Arc, Antipad, MissingFill };
     AutomaticStage stage;
     Kind kind;
-    std::size_t net;
+    std::size_t net;  // std::string::npos for an unknown net in an exported board
     std::size_t item;
     int layer;
 };
@@ -46,7 +47,12 @@ public:
     std::vector<PowerLayerFinding> audit(AutomaticStage stage, const RouteResult& result,
                                          const KiCadPcb& refilled) const;
 
+    // Independently check all segments and arcs, including retained copper,
+    // in the re-parsed export. Item numbers index the corresponding PCB list.
+    std::vector<PowerLayerFinding> audit_export(AutomaticStage stage, const KiCadPcb& output) const;
+
 private:
+    std::map<std::string, std::size_t> indices_;
     const Board& board_;
     std::vector<std::string> layers_;
     std::uint64_t power_ = 0;

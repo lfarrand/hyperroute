@@ -45,6 +45,44 @@ alone do not establish an independent escape, endgame or repair emission.
 The unit tests inject forbidden wires and arcs under each of the five
 stage labels to check the common publication guard.
 
+## Stage probes and thread determinism
+
+Repeated the three cases above and added the three below. On both stacks,
+cross base/guarded with wide-batch off/on and one/four requested threads.
+Set max_iterations to one and enable escape planner, parallel endgame and
+conflict repair. Recorded RouteResult phase search counts, notes and
+worker counts. Compared the complete exported files with `cmp`. All 48
+one-thread/four-thread pairs matched. The one-net cases used one worker
+at either setting. The two-net cases reached two workers, and the
+four-net cases reached four. In all 96 runs, the candidate and independent
+export audits agreed. Only the unguarded through-hole obstacle cases
+used a power layer for DATA.
+
+- **Endgame.** Cross two nets on F.Cu. Use 1.5 mm square pads at (5, 10)
+  and (25, 10) for A and (15, 2) and (15, 18) for B. Prohibit vias on
+  F.Cu across the board. Every run made two negotiation and two endgame
+  searches. Both connections completed, with six segments and no vias.
+- **Repair negative control.** Move all four terminals to 1.1 mm from
+  their respective edges. Each run made two negotiation, two endgame,
+  four second-chance, eight repair, two cleanup second-chance and one
+  conflict repair search. One connection stayed open. The one remaining
+  segment stayed on F.Cu. This deliberately blocked control is excluded
+  from the connected DRC set.
+- **Escape.** Place a 48-pad hollow QFP at (7, 10) on F.Cu with 12 pads
+  per edge, 4 mm from center, 0.5 mm pitch and 1.2 by 0.3 mm lands.
+  Join the middle four right pins in order to 1.5 mm square B.Cu pads at
+  x = 25 and y = 4, 8, 12 and 16 mm. All four pins received an escape
+  via and all four escapes were used. All runs completed four connections
+  with four negotiation searches and one endgame search. Baseline output
+  had 15 segments and four vias on both stacks. Guarded output had 14
+  segments and four vias on four layers (one escape used just its stub),
+  and 13 segments and five vias on six layers.
+
+The four protected crossing and QFP exports also passed independent
+KiCad DRC with zero violations and zero unconnected pads. Together with
+the six original exports and two filled boards below, this gives 12
+connected DRC checks.
+
 ## Source inspection on the pinned base
 
 - `src/kicad_pcb.cpp` parses the third layer field and assigns physical
@@ -80,8 +118,9 @@ The guard is standalone. Supply trusted supply and ground identities
 and exact net-to-layer grants. Intersect the resolved policy before
 worker snapshots and refresh its active flags. For existing callers,
 `filtered` adds routing restrictions when names are representable by
-the glob interface. Prefer indexed masks for ambiguous names. Audit each
-candidate before publication, use fresh fills for via clearance, and
-reject the whole candidate on findings. Keep connectivity checks,
+the glob interface. Prefer indexed masks for ambiguous names. Run `audit` on each
+candidate with fresh fills for via clearance. Run `audit_export` on the
+re-parsed output, including retained copper. Reject the whole candidate
+on findings. Keep connectivity checks,
 the exact verifier and independent DRC enabled. No existing router
 entry point was changed by this audit.

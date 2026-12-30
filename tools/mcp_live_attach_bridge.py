@@ -7,19 +7,23 @@ thread. Pass server.token directly to the client, never via URLs or logs.
 POST one MCP JSON-RPC message to /mcp with Authorization: Bearer <token>.
 Stop the server and close the bridge before switching documents.
 
-gui.dispatch(callback) synchronously runs callback on the document thread.
-There, gui.revision, gui.user_is_dragging and gui.last_edits (brief strings,
-including human edits and undo) reflect live document state. gui.context()
-returns viewport, active_layer, cursor_region and selection. gui.overlay()
+Use gui = DocumentSession(document, window) with a bound GuiDocument.
+window.dispatch(callback) synchronously runs callback on the document thread.
+There, document.revision(), window.user_is_dragging and window.last_edits (brief strings,
+including human edits and undo) reflect live document state. window.context()
+returns viewport, active_layer, cursor_region and selection. window.overlay()
 replaces the temporary drawing, cursor and optional Follow target, outside
 the document. Call set_follow and approve only from trusted UI actions.
-gui.preview(command, revision) is a pure dry run. gui.apply(command, revision)
-must stage and accept exactly one validated GuiCommand atomically. Both
-reject unsupported operations. gui.prepare_job(name) captures an immutable
-snapshot and returns a read-only function taking a cancellation Event.
+window.preview(snapshot, command) is a pure dry run. window.command(snapshot,
+command) translates the same validated action to one GuiCommand. Both reject
+unsupported operations. window.prepare_job(snapshot, name) returns a read-only
+function taking a cancellation Event. The window tracks accepted edits, human
+commands and undo in last_edits. Close the bridge on the document thread.
 
 .hr-agent-policy is {"capabilities": ["context", "canvas", "edit", "jobs"]}
-or a subset. Removing the file cannot restore permissions in a live session.
+or {"enabled_tools": ["context", "render_to_window"]}, or both. These lists
+intersect the globally enabled groups and exact tool names. Removing the file
+cannot restore permissions in a live session.
 """
 from __future__ import annotations
 
@@ -75,8 +79,9 @@ TOOLS = {
                   mutation(name=mcp.string(enum=["drc", "audit"]))),
     "poll_job": ("jobs", "Read job status.", mcp.obj(dict(job_id=TEXT), "job_id")),
     "cancel_job": ("jobs", "Cancel a pending or running check.", mutation(job_id=TEXT)),
-    "result": ("jobs", "Read an RFC 6901 pointer. Omit path for root.",
-               mcp.obj(dict(result_id=TEXT, path=dict(type="string")), "result_id")),
+    "result": ("jobs", "Read an RFC 6901 pointer. Omit path for root. Page arrays with offset and limit.",
+               mcp.obj(dict(result_id=TEXT, path=dict(type="string"), offset=REV,
+                            limit=dict(type="integer", minimum=1, maximum=256)), "result_id")),
 }
 
 
@@ -100,7 +105,8 @@ def pointer(value, path):
     return value
 
 
-def capped(root, global_caps):
+def capped(root, global_tools):
+    """Resolve only explicitly enabled tools. Invalid preferences fail closed."""
     file = root / ".hr-agent-policy"
     try:
         if file.is_symlink():
@@ -108,22 +114,67 @@ def capped(root, global_caps):
         try:
             file.lstat()
         except FileNotFoundError:
-            return global_caps
+            return global_tools
         if not file.is_file() or file.stat().st_size > MAX_SLICE:
             raise ValueError
         policy = mcp.jobset.decode(file.read_bytes())
-        if not isinstance(policy, dict) or policy.keys() != {"capabilities"}:
+        if not isinstance(policy, dict) or not policy or policy.keys() - {"capabilities", "enabled_tools"}:
             raise ValueError
-        names = policy["capabilities"]
-        if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
-            raise ValueError
-        allowed = frozenset(names)
-        if not allowed <= global_caps:
-            raise ValueError
-        return allowed
+        for field, known in (("capabilities", CAPABILITIES), ("enabled_tools", TOOLS)):
+            names = policy.get(field, list(known))
+            if not isinstance(names, list) or not all(isinstance(x, str) and x in known for x in names):
+                raise ValueError
+        caps = policy.get("capabilities", CAPABILITIES)
+        return global_tools.intersection(name for name in policy.get("enabled_tools", TOOLS)
+                                         if TOOLS[name][0] in caps)
     except (ValueError, OSError, RecursionError):
-        logging.warning("Rejected invalid or escalating .hr-agent-policy. All capabilities disabled.")
+        logging.warning("Rejected invalid .hr-agent-policy. All capabilities disabled.")
         return frozenset()
+
+
+class DocumentSession:
+    """Bind one open GuiDocument and the UI that owns it. Never save from MCP."""
+
+    def __init__(self, document, window):
+        self.document = document
+        self.window = window
+        self.dispatch = window.dispatch
+        self.context = window.context
+        self.overlay = window.overlay
+
+    @property
+    def revision(self):
+        return self.document.revision()
+
+    @property
+    def user_is_dragging(self):
+        return self.window.user_is_dragging
+
+    @property
+    def last_edits(self):
+        return self.window.last_edits
+
+    def preview(self, command, revision):
+        snapshot = self.document.snapshot()
+        if snapshot.revision != revision:
+            raise ValueError
+        return self.window.preview(snapshot, command)
+
+    def apply(self, command, revision):
+        native = self.window.command(self.document.snapshot(), command)
+        if native.base_revision != revision or self.user_is_dragging:
+            raise ValueError
+        # stage refuses a stale revision or an outstanding human preview.
+        # Cancel only a preview we staged ourselves.
+        self.document.stage(native)
+        try:
+            self.document.accept()
+        except Exception:
+            self.document.cancel()
+            raise
+
+    def prepare_job(self, name):
+        return self.window.prepare_job(self.document.snapshot(), name)
 
 
 def run_check(work, stop):
@@ -138,11 +189,14 @@ def run_check(work, stop):
 class LiveBridge(mcp.Server):
     """Only method/respond framing is shared. No offline file tools are exposed."""
 
-    def __init__(self, root, gui, capabilities):
+    def __init__(self, root, gui, capabilities, *, enabled_tools=None):
         super().__init__(Path(root).resolve(strict=True))
         self.gui = gui
-        self.global_caps = CAPABILITIES.intersection(capabilities)
-        self.caps = capped(self.root, self.global_caps)
+        groups = CAPABILITIES.intersection(capabilities)
+        self.global_tools = frozenset(name for name, (group, _, _) in TOOLS.items() if group in groups)
+        if enabled_tools is not None:
+            self.global_tools &= frozenset(enabled_tools)
+        self.enabled = capped(self.root, self.global_tools)
         self.previous = {}
         self.marks = []
         self.cursor = None
@@ -155,6 +209,7 @@ class LiveBridge(mcp.Server):
 
     def close(self):
         self.closed = True
+        self.enabled = frozenset()
         self.pending = None
         for future, stop, _ in self.jobs.values():
             stop.set()
@@ -171,8 +226,9 @@ class LiveBridge(mcp.Server):
                 reply["capabilities"] = dict(tools={})
             return reply
         if method == "tools/list":
+            self.enabled &= capped(self.root, self.global_tools)
             return dict(tools=[dict(name=name, description=desc, inputSchema=schema)
-                               for name, (cap, desc, schema) in TOOLS.items() if cap in self.caps])
+                               for name, (_, desc, schema) in TOOLS.items() if name in self.enabled])
         if method != "tools/call":
             raise mcp.RpcError(-32601, "Unknown method")
         name, args = params.get("name"), params.get("arguments", {})
@@ -192,8 +248,8 @@ class LiveBridge(mcp.Server):
 
     def _call(self, name, args):
         cap, _, schema = TOOLS[name]
-        self.caps &= capped(self.root, self.global_caps)
-        if self.closed or cap not in self.caps:
+        self.enabled &= capped(self.root, self.global_tools)
+        if self.closed or name not in self.enabled:
             return fail("permission_denied")
         if name == "result":
             return self._slice(args)
@@ -306,7 +362,7 @@ class LiveBridge(mcp.Server):
     def _slice(self, args):
         # An empty string and whitespace object keys are legal in JSON Pointer.
         path = args.get("path", "")
-        if not isinstance(path, str) or args.keys() - {"result_id", "path"}:
+        if not isinstance(path, str) or args.keys() - {"result_id", "path", "offset", "limit"}:
             return fail("invalid_arguments")
         key = args.get("result_id")
         if not isinstance(key, str) or key not in self.results:
@@ -315,9 +371,18 @@ class LiveBridge(mcp.Server):
             part = pointer(mcp.jobset.decode(self.results[key]), path)
         except (KeyError, IndexError, ValueError, OverflowError):
             return fail("invalid_pointer")
+        page = {}
+        if "offset" in args or "limit" in args:
+            offset, limit = args.get("offset", 0), args.get("limit", 64)
+            if (not isinstance(part, list) or type(offset) is not int or offset < 0
+                    or type(limit) is not int or not 1 <= limit <= 256):
+                return fail("invalid_arguments")
+            end = offset + limit
+            page = dict(total=len(part), next_offset=end if end < len(part) else None)
+            part = part[offset:end]
         if len(mcp.canonical(part).encode()) > MAX_SLICE:
             return fail("narrow_pointer")
-        return dict(value=part)
+        return dict(value=part, **page)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -330,6 +395,9 @@ class _Handler(BaseHTTPRequestHandler):
         auth = self.headers.get_all("Authorization", [])
         if len(auth) != 1 or not secrets.compare_digest(auth[0].encode(), self.server.bearer):
             return self.send_error(401)
+        hosts = self.headers.get_all("Host", [])
+        if hosts not in ([LOOPBACK], [f"{LOOPBACK}:{self.server.server_address[1]}"]):
+            return self.send_error(403)
         if self.path != "/mcp" or "Origin" in self.headers or "Transfer-Encoding" in self.headers:
             return self.send_error(403)
         sizes = self.headers.get_all("Content-Length", [])

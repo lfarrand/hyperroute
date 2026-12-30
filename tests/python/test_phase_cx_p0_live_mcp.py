@@ -9,7 +9,8 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import mcp_live_attach_bridge as live  # noqa: E402
@@ -101,6 +102,8 @@ class Attachment(unittest.TestCase):
                 move = request("edit", action="move", arguments=dict(target="a", at=[1, 2]), if_revision=0)
                 self.assertEqual(post(move, other.token)[0], 401)
                 self.assertEqual(post(move, Origin="null")[0], 403)
+                for host in ("localhost", "127.0.0.2", "example.org", "127.0.0.1:1"):
+                    self.assertEqual(post(move, Host=host)[0], 403)
                 self.assertEqual(post(move, **{"Content-Length": "123456789"})[0], 400)
                 self.assertEqual(post({k: v for k, v in move.items() if k != "id"})[0], 202)
                 self.assertEqual(self.gui.revision, 0)
@@ -117,6 +120,38 @@ class Attachment(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_bound_document_command_lifecycle(self):
+        doc = Mock()
+        doc.revision.side_effect = lambda: self.gui.revision
+        doc.snapshot.side_effect = lambda: SimpleNamespace(revision=self.gui.revision)
+        self.gui.command = lambda snap, cmd: SimpleNamespace(base_revision=snap.revision, command=cmd)
+        self.gui.preview = lambda snap, cmd: dict(action=cmd["action"], revision=snap.revision)
+        self.gui.prepare_job = lambda snap, name: lambda stop: dict(source=snap.revision)
+        session = live.DocumentSession(doc, self.gui)
+        self.bridge.gui = session
+        self.assertIn("here:", self.call("context"))
+        self.assertEqual(self.finish()["revision"], 0)
+        dry = self.call("edit", action="delete", arguments=dict(objects=["a"]), if_revision=0)
+        self.assertEqual(dry["preview"], dict(action="delete", revision=0))
+        with self.assertRaises(ValueError):
+            session.preview({}, 1)
+        with self.assertRaises(ValueError):
+            session.apply({}, 1)
+        doc.stage.assert_not_called()
+        move = dict(action="move", arguments=dict(target="a", at=[1, 2]), if_revision=0)
+        doc.stage.side_effect = RuntimeError("human preview")
+        self.assertEqual(self.call("edit", **move)["error"], "gui_unavailable")
+        doc.cancel.assert_not_called()
+        doc.stage.side_effect = None
+        doc.accept.side_effect = RuntimeError("source changed")
+        self.assertEqual(self.call("edit", **move)["error"], "gui_unavailable")
+        doc.cancel.assert_called_once_with()
+        doc.accept.side_effect = lambda: self.gui.apply(doc.stage.call_args.args[0].command, 0)
+        self.assertEqual(self.call("edit", **move), dict(revision=1))
+        self.assertEqual(self.call("edit", **move)["diff"], ["move"])
+        self.assertEqual(len(self.gui.undo), 1)
+        doc.save.assert_not_called()
 
     def test_revision_and_drag(self):
         for i in range(6):
@@ -215,6 +250,17 @@ class Attachment(unittest.TestCase):
         self.gui.report = object()
         self.assertEqual(self.finish()["error"], "job_failed")
 
+    def test_array_pages(self):
+        self.gui.report = {"items": list(range(300))}
+        key = self.finish()["result_id"]
+        def page(**kwargs):
+            return self.call("result", result_id=key, path="/items", **kwargs)
+        self.assertEqual(page(limit=2), dict(value=[0, 1], total=300, next_offset=2))
+        self.assertEqual(page(offset=298), dict(value=[298, 299], total=300, next_offset=None))
+        for args in (dict(limit=True), dict(offset=-1), dict(limit=0), dict(limit=257)):
+            self.assertEqual(page(**args)["error"], "invalid_arguments")
+        self.assertEqual(self.call("result", result_id=key, offset=0)["error"], "invalid_arguments")
+
     def test_cancellable_snapshot(self):
         started = threading.Event()
         def work(stop):
@@ -236,12 +282,29 @@ class Attachment(unittest.TestCase):
         self.assertEqual(self.call("poll_job", job_id=key)["error"], "unknown_job")
         self.call("start_job", name="audit", if_revision=0)
 
+    def test_exact_tool_intersection(self):
+        self.policy.write_text('{"enabled_tools":["edit","commit","context","agent_cursor"]}')
+        bridge = live.LiveBridge(self.root, self.gui, {"context", "edit"},
+                                 enabled_tools={"edit", "context", "agent_cursor"})
+        self.addCleanup(self.gui.dispatch, bridge.close)
+        def names():
+            return {t["name"] for t in bridge.method("tools/list", {})["tools"]}
+        self.assertEqual(names(), {"edit", "context"})
+        self.assertEqual(bridge.call("commit", {})["structuredContent"]["error"], "permission_denied")
+        self.policy.write_text('{"enabled_tools":["edit","context"],"capabilities":["context","canvas"]}')
+        self.assertEqual(names(), {"context"})
+        self.policy.unlink()
+        self.assertEqual(names(), {"context"})
+        self.assertEqual(bridge.call("edit", {})["structuredContent"]["error"], "permission_denied")
+
     def test_downward_only_cap(self):
         self.policy.write_text('{"capabilities":["context"]}')
         self.assertIn("here:", self.call("context"))
         self.policy.unlink()
         self.assertEqual(self.call("render_to_window", marks=[], if_revision=0)["error"], "permission_denied")
-        for invalid in ['{"capabilities":["context","edit"]}', '{"capabilities":"edit"}',
+        self.policy.write_text('{"capabilities":["context","edit"]}')
+        self.assertEqual(live.capped(self.root, {"context"}), {"context"})
+        for invalid in ['{"enabled_tools":["unknown"]}', '{"capabilities":"edit"}',
                         '{"capabilities":[1]}', '{"capabilities":[],"capabilities":["context"]}', '{}', 'x']:
             self.policy.write_text(invalid)
             with self.assertLogs(level="WARNING"):
