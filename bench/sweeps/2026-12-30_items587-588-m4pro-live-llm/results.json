@@ -1,0 +1,370 @@
+{
+  "host": "Apple M4 Pro",
+  "item587": {
+    "families": {
+      "USB-C ESD clamp": {
+        "alone": {
+          "check": "selected_pin_map",
+          "divider": null,
+          "explanation": "The current selection gives the physical pins and nets.",
+          "generated_tokens": 48,
+          "mapped_pin": null,
+          "prerequisites": [
+            "same physical pins",
+            "same nets and fitted values"
+          ],
+          "refute_if": "A pin, net connection, fitted state or value differs.",
+          "sources": [
+            "B"
+          ],
+          "status": "verified",
+          "stream_sha256": "471a675a876482d99a3150673e4e4a75bce7599e7f5a21f201c9f94f55bfc858"
+        },
+        "assisted": {
+          "check": "selected_pin_map",
+          "divider": null,
+          "explanation": "The current selection gives the physical pins and nets. The cited pin maps to the same connection.",
+          "generated_tokens": 53,
+          "mapped_pin": [
+            "D41",
+            "1"
+          ],
+          "prerequisites": [
+            "same physical pins",
+            "same nets and fitted values"
+          ],
+          "refute_if": "A pin, net connection, fitted state or value differs.",
+          "sources": [
+            "B",
+            "A"
+          ],
+          "status": "verified",
+          "stream_sha256": "fc8a3958d2ddec04739c59810dcb8ea2345d2cd1f2eaa148f8f04a6386d4d676"
+        },
+        "replay_identical": true,
+        "selection_sha256": "6500bc8a1cb04502828fdd2522a0b7eaf440652262ce43dcd8769d15b18485d1",
+        "source_sha256": "c64ab1c3fb4200d52a8aa7322b28ff9b4e74a495e7005dd614f822fb939dd0d3"
+      },
+      "buck feedback divider": {
+        "alone": {
+          "check": "ideal_divider",
+          "divider": {
+            "ideal_tap_max_V": "17/10",
+            "lower": "R42",
+            "lower_ohm": 10000,
+            "reference_max_V": 5.1,
+            "upper": "R41",
+            "upper_ohm": 20000
+          },
+          "explanation": "For an unloaded divider, the maximum reference voltage times the lower resistance divided by the total resistance gives the ideal tap voltage.",
+          "generated_tokens": 47,
+          "mapped_pin": null,
+          "prerequisites": [
+            "fitted resistors",
+            "unloaded tap",
+            "zero volt return"
+          ],
+          "refute_if": "The upper resistance or the ideal tap voltage differs.",
+          "sources": [
+            "B"
+          ],
+          "status": "verified",
+          "stream_sha256": "b0f3dd77e6f90babc1128aefd4cf8f6c7ff64e8192fd84cfabbe66ed4ada9cbb"
+        },
+        "assisted": {
+          "check": "ideal_divider",
+          "divider": {
+            "ideal_tap_max_V": "17/10",
+            "lower": "R42",
+            "lower_ohm": 10000,
+            "reference_max_V": 5.1,
+            "upper": "R41",
+            "upper_ohm": 20000
+          },
+          "explanation": "For an unloaded divider, the maximum reference voltage times the lower resistance divided by the total resistance gives the ideal tap voltage. Both circuits have the same upper resistance, pin map and reference limits.",
+          "generated_tokens": 54,
+          "mapped_pin": null,
+          "prerequisites": [
+            "fitted resistors",
+            "unloaded tap",
+            "zero volt return"
+          ],
+          "refute_if": "The upper resistance or the ideal tap voltage differs.",
+          "sources": [
+            "B",
+            "A"
+          ],
+          "status": "verified",
+          "stream_sha256": "646f7c83ea778e92f4937e7c53317aabd88cdd04ecc17464f1b99ded1ef61a46"
+        },
+        "replay_identical": true,
+        "selection_sha256": "917681b898aee29803a0d5fd94188b46189bfca367922c5efd0265f7e6ea1204",
+        "source_sha256": "72b026d3c5da77246b58f1a58479cd8a849b9b57607f54fb7043767de6f09dcd"
+      },
+      "crystal load pair": {
+        "alone": {
+          "check": "selected_pin_map",
+          "divider": null,
+          "explanation": "The current selection gives the physical pins and nets.",
+          "generated_tokens": 49,
+          "mapped_pin": null,
+          "prerequisites": [
+            "same physical pins",
+            "same nets and fitted values"
+          ],
+          "refute_if": "A pin, net connection, fitted state or value differs.",
+          "sources": [
+            "B"
+          ],
+          "status": "verified",
+          "stream_sha256": "471a675a876482d99a3150673e4e4a75bce7599e7f5a21f201c9f94f55bfc858"
+        },
+        "assisted": {
+          "check": "selected_pin_map",
+          "divider": null,
+          "explanation": "The current selection gives the physical pins and nets. The cited pin maps to the same connection.",
+          "generated_tokens": 53,
+          "mapped_pin": [
+            "C41",
+            "1"
+          ],
+          "prerequisites": [
+            "same physical pins",
+            "same nets and fitted values"
+          ],
+          "refute_if": "A pin, net connection, fitted state or value differs.",
+          "sources": [
+            "B",
+            "A"
+          ],
+          "status": "verified",
+          "stream_sha256": "fc8a3958d2ddec04739c59810dcb8ea2345d2cd1f2eaa148f8f04a6386d4d676"
+        },
+        "replay_identical": true,
+        "selection_sha256": "504de2b7754aa0ba8160b448b6a1d4bb4d1a6ebc43bcd8db5486471a4cd378c5",
+        "source_sha256": "70cdf6ed125d6064bf11d0ab49884536398af616c783c9401e0930566bf380ea"
+      },
+      "differential termination": {
+        "alone": {
+          "check": "selected_pin_map",
+          "divider": null,
+          "explanation": "The current selection gives the physical pins and nets.",
+          "generated_tokens": 48,
+          "mapped_pin": null,
+          "prerequisites": [
+            "same physical pins",
+            "same nets and fitted values"
+          ],
+          "refute_if": "A pin, net connection, fitted state or value differs.",
+          "sources": [
+            "B"
+          ],
+          "status": "verified",
+          "stream_sha256": "471a675a876482d99a3150673e4e4a75bce7599e7f5a21f201c9f94f55bfc858"
+        },
+        "assisted": {
+          "check": "selected_pin_map",
+          "divider": null,
+          "explanation": "The current selection gives the physical pins and nets. The cited pin maps to the same connection.",
+          "generated_tokens": 53,
+          "mapped_pin": [
+            "R41",
+            "1"
+          ],
+          "prerequisites": [
+            "same physical pins",
+            "same nets and fitted values"
+          ],
+          "refute_if": "A pin, net connection, fitted state or value differs.",
+          "sources": [
+            "B",
+            "A"
+          ],
+          "status": "verified",
+          "stream_sha256": "fc8a3958d2ddec04739c59810dcb8ea2345d2cd1f2eaa148f8f04a6386d4d676"
+        },
+        "replay_identical": true,
+        "selection_sha256": "0d883d4225e58365519bc987705c7332f0bf8e12b54900e9b4ecbe19e850c8ef",
+        "source_sha256": "e8bde944772d6e00802c0ebaf9a569a52e19f9e60a4843736a197741a30b9f30"
+      }
+    },
+    "seed": 0,
+    "temperature": 0,
+    "worker_starts": 8
+  },
+  "item588": {
+    "adapter_kind": "CPU word counts",
+    "adapter_sha256": "23c202e7a939da646c07a4a05bcfab79d9ef815974c3222f79a73b738f3633bd",
+    "contradictory_feedback_refused": true,
+    "final_states": [
+      "obsolete",
+      "obsolete",
+      "obsolete",
+      "obsolete",
+      "revoked",
+      "revoked",
+      "revoked"
+    ],
+    "interruption_recovered": true,
+    "live_validation": {
+      "ideal_divider": {
+        "base": "rejected",
+        "retrieval": "correct"
+      },
+      "selected_pin_map": {
+        "base": "correct",
+        "retrieval": "correct"
+      }
+    },
+    "managed_copies_remaining": 0,
+    "obsolete_resumed": false,
+    "renamed_family_refused": true,
+    "residual_marker_after_compaction": false,
+    "revoked_versions": 3,
+    "rollback_to_previous_then_base": true,
+    "source_compacted": true,
+    "synthetic_holdouts": {
+      "challenge1": {
+        "base": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "candidate": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "retrieval": {
+          "abstentions": 1,
+          "correct": 0,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 1
+        }
+      },
+      "challenge2": {
+        "base": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "candidate": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "retrieval": {
+          "abstentions": 1,
+          "correct": 0,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 1
+        }
+      }
+    },
+    "validation": {
+      "independent": {
+        "base": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "candidate": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "retrieval": {
+          "abstentions": 1,
+          "correct": 0,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 1
+        }
+      },
+      "prior": {
+        "base": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "candidate": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        },
+        "retrieval": {
+          "abstentions": 0,
+          "correct": 1,
+          "disclosures": 0,
+          "false_claims": 0,
+          "omissions": 0
+        }
+      }
+    },
+    "worker_starts": 2
+  },
+  "libggml_metal_sha256": "947866c126c678d107275e0db2e38b08e5ed656ef09e0774a4cbe693ff4ac9b9",
+  "libllama_sha256": "302731dbe3586c609687353c2ae4e9089dcb2943752674e04f1c586c4fdd1509",
+  "llama_cpp": "379017bc3909573e259db5376c52aac66bc9072b",
+  "model": {
+    "bytes": 1185376,
+    "general_name": "llama",
+    "license": "unverified",
+    "name": "tiny.gguf",
+    "purpose": "development only",
+    "sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+    "tokenizer": "embedded"
+  },
+  "network_calls": 0,
+  "network_scope": "Python socket audit",
+  "physical_control": {
+    "after": {
+      "board_sha256": "7dc33632fc598d5c83f35fe2e653ae7080bdaf782cfa0500e24c056a55309d82",
+      "copper_sha256": "3a765e561080d09e00ac336ef4b3c2756e0058f71c5ddc00b2b0ed0e1959af69",
+      "open_connections": 0,
+      "verdict_sha256": "870245221e7eb31150eac0af38e5e8fdcade2b0f7142323087bdc5814b1d09c9",
+      "violations": 0
+    },
+    "before": {
+      "board_sha256": "7dc33632fc598d5c83f35fe2e653ae7080bdaf782cfa0500e24c056a55309d82",
+      "copper_sha256": "3a765e561080d09e00ac336ef4b3c2756e0058f71c5ddc00b2b0ed0e1959af69",
+      "open_connections": 0,
+      "verdict_sha256": "870245221e7eb31150eac0af38e5e8fdcade2b0f7142323087bdc5814b1d09c9",
+      "violations": 0
+    }
+  },
+  "private_marker_leaks": 0,
+  "release_approved": false,
+  "sealed_opened": false,
+  "worker_capabilities": {
+    "backend": "metal",
+    "devices": [
+      "metal",
+      "cpu"
+    ],
+    "fixture": false,
+    "llamacpp": true,
+    "runtime_ok": true,
+    "sandbox_enforced": true
+  },
+  "worker_network_log_events": 0,
+  "worker_sha256": "79e5674c895d8e87c4262654a39de175c6fc62885461c05cb315e67b3838aa53"
+}
