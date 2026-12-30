@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+
+#include "kr/gui_theme.hpp"
+#include "kr/local_ai_model_manager.hpp"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#ifdef KR_HAS_IMGUI
+struct ImFont;
+#endif
+
+namespace kr {
+
+class GuiOnboardingWizard {
+public:
+    enum class Step { Tools = 1, Project, Agents };
+    enum class Entry { Open, Import, Starter, Recent };
+    enum class Status { Neutral, Ready, Attention };
+    struct Check {
+        Status status = Status::Neutral;
+        std::string detail;
+    };
+    struct Devices {
+        local_ai_manager::Hardware hardware;
+        std::string npu;
+    };
+
+    // Supply local-only callbacks. Version probes return a bare version or an
+    // empty string for a missing tool. Only probes run automatically.
+    struct Host {
+        std::function<std::string()> kicad_version, ngspice_version;
+        std::function<Devices()> devices;
+        std::function<std::string()> installed_pack;
+        std::function<local_ai_manager::SelfTestReport()> self_test;
+        std::function<Check()> ipc_status, register_ipc;
+
+        // Open/import/create locally and return the resulting absolute KiCad
+        // file path, or nullopt on cancel. Only Recent supplies an input path.
+        std::function<std::optional<std::string>(Entry, std::string_view)> choose_project;
+        std::vector<std::string> recent_projects;
+        std::string server_script;  // Absolute path to the installed hyperroute_mcp_server.py
+        std::string python = "python";
+    };
+
+    bool visible() const { return !completed_ && !dismissed_; }
+    bool completed() const { return completed_; }
+    bool dismissed() const { return dismissed_; }
+    Step step() const { return step_; }
+    const std::string& project() const { return project_; }
+
+    void next();
+    void back();
+    void skip();
+    void finish();
+    void reopen_from_help();
+
+    void probe(const Host&);
+    void run_self_test(const Host&);
+    bool choose(const Host&, Entry, std::string_view recent = {});
+    void register_plugin(const Host&);
+
+    struct Checks {
+        Check kicad, ngspice, devices, pack, self_test, ipc;
+    };
+    const Checks& checks() const { return checks_; }
+    const std::string& project_error() const { return project_error_; }
+
+    std::string save_state_json() const;
+    bool load_state_json(std::string_view json, std::string& error);
+    // Empty until both a project and a trusted local server path are supplied.
+    std::string mcp_config_json(const Host&) const;
+
+private:
+    Step step_ = Step::Tools;
+    bool completed_ = false, dismissed_ = false, probed_ = false;
+    std::string project_, project_error_;
+    Checks checks_;
+};
+
+#ifdef KR_HAS_IMGUI
+// Call each frame with keyboard navigation enabled. Persist on state changes
+// and dispatch routing on the transition to completed().
+void draw_onboarding_wizard(GuiOnboardingWizard&, const GuiOnboardingWizard::Host&,
+                            const GuiThemeTokens&, ImFont* title = nullptr, ImFont* bold = nullptr);
+#endif
+
+}  // namespace kr
