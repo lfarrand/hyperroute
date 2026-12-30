@@ -1,0 +1,401 @@
+{
+  "commit": "ea3fdcd7a5bbe9025348bd0de59318fc67143e77",
+  "host": "StudyPC",
+  "slot": "in use",
+  "timing": "invalid for speed claims",
+  "page_mode": "ordinary",
+  "warmups_discarded": 1,
+  "rounds": 5,
+  "samples": {
+    "blockcal": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [95.86, "WmiPrvSE"],
+        [58.03, "bambu-studio"],
+        [46.12, "FPilot"],
+        [32.64, "MsMpEng"],
+        [29.02, "System"],
+        [27.46, "CorsairCpuIdService"],
+        [23.83, "Taskmgr"],
+        [11.92, "svchost"],
+        [8.29, "dwm"],
+        [6.74, "svchost"]
+      ],
+      "utc": "2026-12-30T19:15:28+00:00",
+      "competing": [],
+      "uptime_s": 129097.296,
+      "commit_bytes": 71446687744,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5297148310589123
+    },
+    "block418": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [99.59, "WmiPrvSE"],
+        [46.16, "bambu-studio"],
+        [37.34, "FPilot"],
+        [21.27, "System"],
+        [20.23, "CorsairCpuIdService"],
+        [17.64, "Taskmgr"],
+        [6.74, "svchost"],
+        [5.19, "T3 Code (Nightly)"],
+        [4.67, "T3 Code (Nightly)"],
+        [4.15, "ylintegrateservice"]
+      ],
+      "utc": "2026-12-30T19:15:55+00:00",
+      "competing": [],
+      "uptime_s": 129124.343,
+      "commit_bytes": 71469654016,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5298851059208642
+    },
+    "block510": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [113.0, "WmiPrvSE"],
+        [63.24, "FPilot"],
+        [59.09, "bambu-studio"],
+        [56.5, "MsMpEng"],
+        [36.8, "Taskmgr"],
+        [36.8, "System"],
+        [35.25, "CorsairCpuIdService"],
+        [16.59, "SearchIndexer"],
+        [9.85, "svchost"],
+        [7.26, "T3 Code (Nightly)"]
+      ],
+      "utc": "2026-12-30T19:16:13+00:00",
+      "competing": [],
+      "uptime_s": 129141.625,
+      "commit_bytes": 71354019840,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5290277794311611
+    },
+    "block532": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [110.97, "WmiPrvSE"],
+        [57.04, "MsMpEng"],
+        [54.45, "FPilot"],
+        [47.71, "bambu-studio"],
+        [36.3, "System"],
+        [25.93, "Taskmgr"],
+        [20.74, "CorsairCpuIdService"],
+        [11.41, "svchost"],
+        [10.37, "T3 Code (Nightly)"],
+        [6.22, "MpDefenderCoreService"]
+      ],
+      "utc": "2026-12-30T19:19:21+00:00",
+      "competing": [],
+      "uptime_s": 129329.89,
+      "commit_bytes": 70923194368,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5258335845801125
+    },
+    "block639": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [88.23, "WmiPrvSE"],
+        [60.2, "bambu-studio"],
+        [39.96, "FPilot"],
+        [23.36, "CorsairCpuIdService"],
+        [22.84, "System"],
+        [18.17, "Taskmgr"],
+        [9.34, "svchost"],
+        [6.23, "dwm"],
+        [5.19, "svchost"],
+        [4.15, "csrss"]
+      ],
+      "utc": "2026-12-30T19:19:56+00:00",
+      "competing": [],
+      "uptime_s": 129365.046,
+      "commit_bytes": 70857211904,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5253443821989491
+    },
+    "block405": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [117.2, "WmiPrvSE"],
+        [46.67, "bambu-studio"],
+        [24.37, "FPilot"],
+        [19.19, "System"],
+        [17.11, "Taskmgr"],
+        [16.59, "CorsairCpuIdService"],
+        [9.85, "svchost"],
+        [6.22, "dwm"],
+        [4.15, "ylintegrateservice"],
+        [4.15, "audiodg"]
+      ],
+      "utc": "2026-12-30T19:20:20+00:00",
+      "competing": [],
+      "uptime_s": 129388.718,
+      "commit_bytes": 70775644160,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5247396285693947
+    },
+    "block546": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [86.1, "WmiPrvSE"],
+        [51.87, "bambu-studio"],
+        [26.97, "SearchIndexer"],
+        [24.9, "System"],
+        [23.86, "CorsairCpuIdService"],
+        [18.67, "Taskmgr"],
+        [11.41, "svchost"],
+        [5.71, "MsMpEng"],
+        [5.19, "svchost"],
+        [4.67, "services"]
+      ],
+      "utc": "2026-12-30T19:25:12+00:00",
+      "competing": [],
+      "uptime_s": 129681.312,
+      "commit_bytes": 70912090112,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5257512562136507
+    },
+    "extra418": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [105.81, "WmiPrvSE"],
+        [47.72, "bambu-studio"],
+        [37.86, "FPilot"],
+        [23.34, "System"],
+        [19.19, "Taskmgr"],
+        [15.56, "CorsairCpuIdService"],
+        [14.0, "svchost"],
+        [10.89, "T3 Code (Nightly)"],
+        [3.63, "ylintegrateservice"],
+        [3.63, "SearchIndexer"]
+      ],
+      "utc": "2026-12-30T19:27:09+00:00",
+      "competing": [],
+      "uptime_s": 129798.14,
+      "commit_bytes": 71159373824,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5275846491092745
+    },
+    "extra639": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [96.53, "WmiPrvSE"],
+        [45.67, "bambu-studio"],
+        [32.18, "svchost"],
+        [29.58, "System"],
+        [23.35, "FPilot"],
+        [18.68, "MsMpEng"],
+        [15.05, "CorsairCpuIdService"],
+        [10.38, "explorer"],
+        [10.38, "T3 Code (Nightly)"],
+        [9.86, "RuntimeBroker"]
+      ],
+      "utc": "2026-12-30T19:28:07+00:00",
+      "competing": [],
+      "uptime_s": 129856.203,
+      "commit_bytes": 70992150528,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5263448343216787
+    },
+    "extra405": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": 1,
+      "timeouts": [0, 0],
+      "cpu": {
+        "Name": "AMD Ryzen 9 9950X3D2 16-Core Processor",
+        "NumberOfCores": 16,
+        "NumberOfLogicalProcessors": 32
+      },
+      "vulkan": [
+        "driverVersion      = 2.0.422",
+        "deviceName         = AMD Radeon RX 9070 XT",
+        "driverInfo         = 26.30.02 (LLPC)",
+        "driverVersion      = 2.0.353",
+        "deviceName         = AMD Radeon(TM) Graphics",
+        "driverInfo         = 25.10.42 (AMD proprietary shader compiler)"
+      ],
+      "os": "10.0.26300",
+      "kicad": "10.0.9",
+      "top_cpu": [
+        [93.38, "WmiPrvSE"],
+        [53.95, "bambu-studio"],
+        [50.84, "FPilot"],
+        [49.28, "LensService"],
+        [21.79, "CorsairCpuIdService"],
+        [16.6, "System"],
+        [8.82, "svchost"],
+        [5.71, "Taskmgr"],
+        [5.19, "agy"],
+        [5.19, "MsMpEng"]
+      ],
+      "utc": "2026-12-30T19:28:47+00:00",
+      "competing": [],
+      "uptime_s": 129895.671,
+      "commit_bytes": 70810943488,
+      "physical_bytes": 134877642752,
+      "commit_fraction": 0.5250013422773138
+    }
+  }
+}
