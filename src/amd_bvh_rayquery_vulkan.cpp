@@ -28,7 +28,8 @@ U distance(I high, I low) {
 
 auto product(U a, U b) {
 #ifdef __SIZEOF_INT128__
-    return static_cast<unsigned __int128>(a) * b;
+    __extension__ using U128 = unsigned __int128;
+    return static_cast<U128>(a) * b;
 #else
     // Portable high and low halves of the same 128-bit product.
     const U ah = a >> 32, al = Word(a), bh = b >> 32, bl = Word(b);

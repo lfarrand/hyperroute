@@ -136,9 +136,11 @@ std::optional<RouteEvent> RouteEventQueue::poll() {
         consumed_ = ring_[head].seq - 1;
         return gap(consumed_);
     }
-    RouteEvent event = std::move(ring_[head]);
+    const auto seq = ring_[head].seq;
+    std::optional<RouteEvent> event;
+    event.emplace(std::move(ring_[head]));
     head_.store((head + 1) % ring_.size(), std::memory_order_release);
-    consumed_ = event.seq;
+    consumed_ = seq;
     return event;
 }
 

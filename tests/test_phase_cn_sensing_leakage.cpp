@@ -190,6 +190,8 @@ SurfaceLayout coupon(int index, bool paired, bool point = false, bool slots = fa
     double margin = paired ? 1000 : 1500;
     double edge = paired ? 250 + 2 * length + gap : length + gap / 2;
     SurfaceLayout l{{-edge - margin, -w / 2 - margin, edge + margin, w / 2 + margin}, 50, {}, {}};
+    l.lands.reserve(5);
+    l.slots.reserve(2);
     auto land = [&](std::size_t n, Box b) {
         l.lands.push_back({n, b, Box{b.x0 + 5, b.y0 + 5, b.x1 - 5, b.y1 - 5}});
     };

@@ -619,8 +619,8 @@ void pin_one(Pieces& pieces) {
     std::sort(angles.begin(), angles.end());
     auto ring = [&](double a) {
         double x = cos(a), y = sin(a);
-        double tx = (x > 0 ? body.max.x - center.x : center.x - body.min.x) / std::max(1e-12, abs(x));
-        double ty = (y > 0 ? body.max.y - center.y : center.y - body.min.y) / std::max(1e-12, abs(y));
+        double tx = (x > 0 ? body.max.x - center.x : center.x - body.min.x) / std::max(1e-12, std::abs(x));
+        double ty = (y > 0 ? body.max.y - center.y : center.y - body.min.y) / std::max(1e-12, std::abs(y));
         auto at = [&](double r, double z) {
             return StepVertex{{center.x + x * r, center.y + y * r, center.z - z}, {}};
         };

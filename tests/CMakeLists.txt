@@ -497,7 +497,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     "KR_AI_FIXTURE=\"$<TARGET_FILE:kr_ai_fixture>\"")
   add_dependencies(kr_tests kr_ai_fixture)
 endif()
-set_property(SOURCE test_worker_protocol.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE test_worker_protocol.cpp test_item295_worker_shm.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_WORKER_CLI=\"$<TARGET_FILE:hyperroute>\"")
 add_dependencies(kr_tests kr_scene_cli kr_scene_decoy kr_version_header hyperroute kr_backdrill kr_harness_cut_list kr_multiboard)
 set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS

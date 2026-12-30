@@ -28,15 +28,15 @@ void fields(const Json& v, std::initializer_list<std::string_view> allowed) {
         require(std::find(allowed.begin(), allowed.end(), key) != allowed.end(), "unsupported field " + key);
 }
 
-const Json& get(const Json& v, const std::string& key) {
+const Json& get(const Json& v, const char* key) {
     auto it = v.obj_val.find(key);
-    require(it != v.obj_val.end(), "missing " + key);
+    require(it != v.obj_val.end(), std::string("missing ") + key);
     return it->second;
 }
 
-const std::vector<Json>& array(const Json& v, const std::string& key) {
+const std::vector<Json>& array(const Json& v, const char* key) {
     const auto& a = get(v, key);
-    require(a.kind == Kind::Array, "expected array " + key);
+    require(a.kind == Kind::Array, std::string("expected array ") + key);
     return a.arr_val;
 }
 
@@ -47,22 +47,22 @@ const std::string& name(const Json& v) {
     return v.str_val;
 }
 
-double um(const Json& v, const std::string& key, bool positive = true) {
+double um(const Json& v, const char* key, bool positive = true) {
     const auto& n = get(v, key);
     double length = n.num_val * 1000;
     require(n.kind == Kind::Number && valid_length_um(std::abs(length)) && (!positive || length > 0),
-            "invalid dimension " + key);
+            std::string("invalid dimension ") + key);
     return length;
 }
 
-double rule(const Json& v, const std::string& key, double fallback) {
+double rule(const Json& v, const char* key, double fallback) {
     return v.obj_val.contains(key) ? um(v, key) : fallback;
 }
 
-double aliased(const Json& v, const std::string& key, const std::string& alias) {
+double aliased(const Json& v, const char* key, const char* alias) {
     if (!v.obj_val.contains(key)) return um(v, alias);
     double value = um(v, key);
-    require(value == rule(v, alias, value), "conflicting " + alias);
+    require(value == rule(v, alias, value), std::string("conflicting ") + alias);
     return value;
 }
 
@@ -252,12 +252,12 @@ SrjProblem parse_srj(std::string_view json) {
 
     // Count once per excluded object. Never return a partially populated board.
     std::size_t excluded = 0;
-    auto each = [&](const std::string& key, auto parse) {
+    auto each = [&](const char* key, auto parse) {
         for (const auto& item : array(root, key)) {
             try {
                 parse(item);
             } catch (const SrjError& e) {
-                if (!excluded) error = key + " - " + e.reason;
+                if (!excluded) error = std::string(key) + " - " + e.reason;
                 ++excluded;
             }
         }

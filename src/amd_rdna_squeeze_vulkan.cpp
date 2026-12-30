@@ -67,7 +67,7 @@ bool violates(Disc a, Disc b, Index gap) {
     const auto dy = std::uint64_t(std::abs(std::int64_t(a.y) - b.y));
     const auto distance = std::uint64_t(a.radius) + b.radius + gap;
 #if defined(__SIZEOF_INT128__)
-    using Wide = unsigned __int128;
+    __extension__ using Wide = unsigned __int128;
     return Wide(dx) * dx + Wide(dy) * dy <= Wide(distance) * distance;
 #else
     // dx and dy fit in 32 bits. The sum needs one carry, and any

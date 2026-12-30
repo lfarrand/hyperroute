@@ -38,7 +38,7 @@ bool token(std::string_view s) {
            s.find_first_not_of(
                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:+/@#()-") == s.npos;
 }
-const J& field(const J& j, const string& key) {
+const J& field(const J& j, const char* key) {
     auto it = j.obj_val.find(key);
     require(it != j.obj_val.end(), key);
     return it->second;

@@ -88,7 +88,7 @@ double stripe(double x, double width, double period, double ink) {
         double k = floor(a / period);
         return k * ink + std::min(ink, a - period * k);
     };
-    double w = std::max(abs(width), .0001), p = x + ink * .5;
+    double w = std::max(std::abs(width), .0001), p = x + ink * .5;
     return sat((integral(p + w * .5) - integral(p - w * .5)) / w);
 }
 } // namespace
