@@ -1,0 +1,280 @@
+{
+  "schema": 1,
+  "commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "source_date_epoch": 1798626354,
+  "version": "0.1.0",
+  "platform": "linux-x86_64",
+  "signature": "unsigned",
+  "tools": {
+    "compiler": "GNU 14.3.0",
+    "cmake": "4.2.3",
+    "ninja": "1.13.2",
+    "catch2": "3.7.1",
+    "python": "3.14.4",
+    "zlib": "1.3.1"
+  },
+  "kicad": "10.0.9",
+  "pc_record": "0038",
+  "threads": 16,
+  "release_tests": {
+    "test_ai_e2e_hardware_qa": 13,
+    "test_ai_release_dossier": 13,
+    "test_checks": 93,
+    "test_gui_options.GuiAppIconSync.test_release_checks_the_installed_macos_icon": 1,
+    "test_pcm_release": 11,
+    "test_plugin_tabs.ControllerLogUiAndPackagingTest.test_release_zip_packaging_and_ci_coverage_include_plugin_tabs": 1,
+    "test_release_jobset": 20,
+    "test_release_manifest": 38,
+    "test_reproducible_release": 15
+  },
+  "paths": {
+    "a": {
+      "source": "src-a",
+      "build": "build-a",
+      "ctest": {
+        "passed": 5626,
+        "skipped": 26,
+        "failed": 8,
+        "serial_retry": {
+          "A full input pipe cannot block diagnostics or early exit": "passed",
+          "KiCad plots rotated artwork and detects changes on a partly covered back stencil": "failed",
+          "python_check_diff_pairs": "passed",
+          "python_guide_path": "passed",
+          "python_placement_rules_332": "passed",
+          "python_prompt_end_to_end": "failed",
+          "python_prompt_to_pcb": "failed",
+          "python_route_preview": "passed"
+        }
+      },
+      "files": {
+        "hyperroute": {
+          "bytes": 40510864,
+          "sha256": "531f9f8263e97310609fa11d8cda5c9e0309e7befc3f70462de81dd96e70b47c"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.metadata.json": {
+          "bytes": 1100,
+          "sha256": "44b3ac5e794f39ce5033c66f35f55f85e790bd4ee4f3b955ee688277965db9c4"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.provenance.json": {
+          "bytes": 1037,
+          "sha256": "65b9cf37983630dc0126111430452056e1c1350b4310f44f8a585f66fa88a466"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.sbom.json": {
+          "bytes": 11557,
+          "sha256": "303a7c0f22ba45a2d800105147bc9c7ba2767f3b7671690cd1cb22f1b2fea57d"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.zip": {
+          "bytes": 18352113,
+          "sha256": "e0b7d498dc15559755cbb85f99acd6280681c930757df1f3efe3827abfd664b7"
+        },
+        "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.provenance.json": {
+          "bytes": 1040,
+          "sha256": "d758072626e4a260aa0e4640520b3039f07ddd02621c4ed3f5260529f8b8db50"
+        },
+        "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.sbom.json": {
+          "bytes": 12319,
+          "sha256": "8aff228b2aee60869024141b463b87a92753f944696a05e8d1d1da68d56179de"
+        },
+        "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.zip": {
+          "bytes": 36387647,
+          "sha256": "899e8b931a00fa77711ed7d6d9dc5318d5de4d366f57c52f3dbbf9d2010a3197"
+        },
+        "hyperroute-v0.1.0-linux-x86_64.provenance.json": {
+          "bytes": 1027,
+          "sha256": "14ea7dba276a68fd002dc8aaea85002218193a2d6299302e0da65ff46389b779"
+        },
+        "hyperroute-v0.1.0-linux-x86_64.sbom.json": {
+          "bytes": 1855,
+          "sha256": "159637ee23c81c5209dcb7c0e16cf499e376ff4d65e11b2361e22cd77bbbbfdf"
+        },
+        "hyperroute-v0.1.0-linux-x86_64.zip": {
+          "bytes": 18062125,
+          "sha256": "793bf5b38e45878571ec34ba20e4d3eda55ad4a59c3fe4c63ced607ad9f30ad7"
+        },
+        "linux-x86_64.manifest.json": {
+          "bytes": 515,
+          "sha256": "97a6ef0cef3a0fde21cee6dfed721227a7d33a9edb1781a7ada25ae25050d94d"
+        },
+        "PCM/metadata.json": {
+          "bytes": 840,
+          "sha256": "e628e1aa0d52459dafe431f2315dee6ecaa85e4fbd6340f61887c64b11d2b87c"
+        }
+      },
+      "extracted_router_sha256": "531f9f8263e97310609fa11d8cda5c9e0309e7befc3f70462de81dd96e70b47c",
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "router_routed": 20,
+          "expansions": 51955,
+          "baseline_violations": 0,
+          "violations": 0,
+          "new_violations": 0,
+          "unconnected": 0,
+          "signatures": [],
+          "canonical_dsn_sha256": "9ea0098433ffb3409fc8716f2231371069c158e60cc494615df1d38875053647",
+          "session_bytes": 2194,
+          "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "router_routed": 125,
+          "expansions": 3247439,
+          "baseline_violations": 0,
+          "violations": 0,
+          "new_violations": 0,
+          "unconnected": 0,
+          "signatures": [],
+          "canonical_dsn_sha256": "c197d2f655f8805ecb98c802bae8905cccf7d6bcd7acb8e9248aa23803270f4a",
+          "session_bytes": 14597,
+          "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "router_routed": 112,
+          "expansions": 1029658,
+          "baseline_violations": 1,
+          "violations": 1,
+          "new_violations": 0,
+          "unconnected": 0,
+          "signatures": [
+            "silk_overlap|5920311c-154b-4d79-b96b-1df0e541ed4a|c38a1f74-536b-4796-8635-a2fbae3a12f4"
+          ],
+          "canonical_dsn_sha256": "18153a7a6e6ea9042d6d81772ddb624ee3b4c697c64c7b00d6c5d2abbe58bcba",
+          "session_bytes": 13624,
+          "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+        }
+      },
+      "prompt_probe": {
+        "cli_exit": 1,
+        "pcm_exit": 1,
+        "staged_cli_tests_passed": 29
+      }
+    },
+    "b": {
+      "source": "src-b/nested",
+      "build": "deeper/build-b",
+      "ctest": {
+        "passed": 5628,
+        "skipped": 26,
+        "failed": 6,
+        "serial_retry": {
+          "KiCad plots rotated artwork and detects changes on a partly covered back stencil": "failed",
+          "python_guide_path": "passed",
+          "python_placement_eval": "passed",
+          "python_prompt_end_to_end": "failed",
+          "python_prompt_to_pcb": "failed",
+          "python_route_preview": "passed"
+        }
+      },
+      "files": {
+        "hyperroute": {
+          "bytes": 40510864,
+          "sha256": "531f9f8263e97310609fa11d8cda5c9e0309e7befc3f70462de81dd96e70b47c"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.metadata.json": {
+          "bytes": 1100,
+          "sha256": "44b3ac5e794f39ce5033c66f35f55f85e790bd4ee4f3b955ee688277965db9c4"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.provenance.json": {
+          "bytes": 1037,
+          "sha256": "65b9cf37983630dc0126111430452056e1c1350b4310f44f8a585f66fa88a466"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.sbom.json": {
+          "bytes": 11557,
+          "sha256": "303a7c0f22ba45a2d800105147bc9c7ba2767f3b7671690cd1cb22f1b2fea57d"
+        },
+        "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.zip": {
+          "bytes": 18352113,
+          "sha256": "e0b7d498dc15559755cbb85f99acd6280681c930757df1f3efe3827abfd664b7"
+        },
+        "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.provenance.json": {
+          "bytes": 1040,
+          "sha256": "d758072626e4a260aa0e4640520b3039f07ddd02621c4ed3f5260529f8b8db50"
+        },
+        "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.sbom.json": {
+          "bytes": 12319,
+          "sha256": "8aff228b2aee60869024141b463b87a92753f944696a05e8d1d1da68d56179de"
+        },
+        "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.zip": {
+          "bytes": 36387647,
+          "sha256": "899e8b931a00fa77711ed7d6d9dc5318d5de4d366f57c52f3dbbf9d2010a3197"
+        },
+        "hyperroute-v0.1.0-linux-x86_64.provenance.json": {
+          "bytes": 1027,
+          "sha256": "14ea7dba276a68fd002dc8aaea85002218193a2d6299302e0da65ff46389b779"
+        },
+        "hyperroute-v0.1.0-linux-x86_64.sbom.json": {
+          "bytes": 1855,
+          "sha256": "159637ee23c81c5209dcb7c0e16cf499e376ff4d65e11b2361e22cd77bbbbfdf"
+        },
+        "hyperroute-v0.1.0-linux-x86_64.zip": {
+          "bytes": 18062125,
+          "sha256": "793bf5b38e45878571ec34ba20e4d3eda55ad4a59c3fe4c63ced607ad9f30ad7"
+        },
+        "linux-x86_64.manifest.json": {
+          "bytes": 515,
+          "sha256": "97a6ef0cef3a0fde21cee6dfed721227a7d33a9edb1781a7ada25ae25050d94d"
+        },
+        "PCM/metadata.json": {
+          "bytes": 840,
+          "sha256": "e628e1aa0d52459dafe431f2315dee6ecaa85e4fbd6340f61887c64b11d2b87c"
+        }
+      },
+      "extracted_router_sha256": "531f9f8263e97310609fa11d8cda5c9e0309e7befc3f70462de81dd96e70b47c",
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "router_routed": 20,
+          "expansions": 51955,
+          "baseline_violations": 0,
+          "violations": 0,
+          "new_violations": 0,
+          "unconnected": 0,
+          "signatures": [],
+          "canonical_dsn_sha256": "9ea0098433ffb3409fc8716f2231371069c158e60cc494615df1d38875053647",
+          "session_bytes": 2194,
+          "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "router_routed": 125,
+          "expansions": 3247439,
+          "baseline_violations": 0,
+          "violations": 0,
+          "new_violations": 0,
+          "unconnected": 0,
+          "signatures": [],
+          "canonical_dsn_sha256": "c197d2f655f8805ecb98c802bae8905cccf7d6bcd7acb8e9248aa23803270f4a",
+          "session_bytes": 14597,
+          "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "router_routed": 112,
+          "expansions": 1029658,
+          "baseline_violations": 1,
+          "violations": 1,
+          "new_violations": 0,
+          "unconnected": 0,
+          "signatures": [
+            "silk_overlap|5920311c-154b-4d79-b96b-1df0e541ed4a|c38a1f74-536b-4796-8635-a2fbae3a12f4"
+          ],
+          "canonical_dsn_sha256": "18153a7a6e6ea9042d6d81772ddb624ee3b4c697c64c7b00d6c5d2abbe58bcba",
+          "session_bytes": 13624,
+          "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+        }
+      },
+      "prompt_probe": {
+        "cli_exit": 1,
+        "pcm_exit": 1,
+        "staged_cli_tests_passed": 29
+      }
+    }
+  }
+}
