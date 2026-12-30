@@ -4,21 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 820.
+- Items in the plan: 821.
 
 - Done: 719.
 
-- Not done: 101.
+- Not done: 102.
 
 - In progress: 53.
 
-- Open: 47.
+- Open: 48.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
 
-**30 December 2026 (Phase CO, Wave 37, items 810 to 820).** Added **11 open items** in **Phase CO** (Wave 37, items **810 to 820**) capturing Lee's 2026-12-30 first-class Local AI experience roadmap and switching all runtime builds from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp`: four `P0` items (**810** default `lfarrand/llama.cpp` + `mtmd` + ONNX Runtime release bundling closing `CL4-001`, **811** instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot setup, **812** deterministic GBNF C++ tool-calling engineering orchestrator inside `hyperroute-ai-worker` with clickable citations and calibrated abstention, **813** `v8` Option B multi-tier zero-regression qualification on the fresh Round 5 sealed panel and two-key offline Ed25519 `.hrpack` signing) and seven `P1` items (**814** canvas-first visual lasso + local VLM `mtmd` overlays, **815** on-canvas Ghost Diff-Before-Apply with exact CPU DRC/SPICE/thermal deltas, **816** quiet high-signal Watch Mode hazard pills + incremental multi-turn co-design, **817** drop-a-datasheet-folder offline local RAG with page/bounding-box citations, **818** inspectable per-workspace house-style memory UI + Auto-Fix reranking + Item-634-gated idle LoRA, **819** `<= 200 ms` persistent Slot-0 prefix warm-up + lossless Lite-to-Pro speculative decoding + zero-interference GPU/NPU arbitration, and **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure). Existing item statuses (`1` to `809`) are unchanged.
+**30 December 2026 (Phase CO, Wave 37, items 810 to 821).** Added **12 open items** in **Phase CO** (Wave 37, items **810 to 821**) capturing Lee's 2026-12-30 first-class Local AI experience roadmap, switching all runtime builds from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp`, and ensuring fresh Windows extractions launch cleanly inside AppContainer: five `P0` items (**810** default `lfarrand/llama.cpp` + `mtmd` + ONNX Runtime release bundling closing `CL4-001`, **811** instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot setup, **812** deterministic GBNF C++ tool-calling engineering orchestrator inside `hyperroute-ai-worker` with clickable citations and calibrated abstention, **813** `v8` Option B multi-tier zero-regression qualification on the fresh Round 5 sealed panel and two-key offline Ed25519 `.hrpack` signing, **821** automatic Windows AppContainer `Read & Execute (RX)` ACL provisioning and preflight repair for bundled AI runtime DLLs so fresh user extractions work on first launch) and seven `P1` items (**814** canvas-first visual lasso + local VLM `mtmd` overlays, **815** on-canvas Ghost Diff-Before-Apply with exact CPU DRC/SPICE/thermal deltas, **816** quiet high-signal Watch Mode hazard pills + incremental multi-turn co-design, **817** drop-a-datasheet-folder offline local RAG with page/bounding-box citations, **818** inspectable per-workspace house-style memory UI + Auto-Fix reranking + Item-634-gated idle LoRA, **819** `<= 200 ms` persistent Slot-0 prefix warm-up + lossless Lite-to-Pro speculative decoding + zero-interference GPU/NPU arbitration, and **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure). Existing item statuses (`1` to `809`) are unchanged.
 
 **30 December 2026 (Phase CN, Wave 36, items 792 to 809).** Two independent Parallel CLI full-site audits of `https://nearfieldnotes.com` (`281` canonical pages, `90` technical notes, `79` glossary entries) against `merge-train-29` (`a24c8cc8f`, items `1` to `791`) add **18 strictly deduplicated open items** in **Phase CN** (Wave 36, items **792 to 809**; [notes](docs/research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)): five `P0` items (**792** cross-domain parasitic back-powering & POR reset-hold, **793** 2D/3D intra-pad shunt copper spreading & sense-chain accuracy budgets, **794** mains MOV broken-neutral runaway & fuse/PPTC/eFuse fault coordination, **795** connector shell ESD `Q/C` cap stress & board return corridors, **796** high-Z 2D surface flux/humidity leakage), nine `P1` items (**797** floating bootstrap charge balance & nonlinear ZVS, **798** inductor stray-field `M dI/dt`, ferrite DC-bias collapse & registered near-field scan comparison, **799** dual-mechanism electrolytic/MLCC aging & Day-1/Year-N rail corners, **800** 3-terminal feedthrough capacitor ESL & via audit, **801** high-speed reach, USB4 redriver/retimer rules, CMC 3rd-harmonic & ESD `C_j`/snapback, **802** whole-route cascaded & measured TDR correlation to PCB coordinates, **803** RF feed tee/open-stub notches, switch polarity & trace-vs-U.FL crossover, **804** broadband PoC choke-ladder isolation & bias saturation, **805** transient plated-joint soldering & electrically isolated AlN thermal jumpers), and four `P2` items (**806** coupled MIPI C-PHY 3-wire trios, **807** nonuniform spread-spectrum & tracking-CDR eye replay, **808** I2C/I3C pull-ups, optocoupler CTR aging, real 0-ohm jumper ratings & logic-capture integrity, **809** series-cell mission energy/balancing, SIMO scheduling, reciprocal thermoelectric elements & UHF RFID forward/backscatter links). Existing item statuses (`1` to `791`) are unchanged.
 
@@ -2597,6 +2597,8 @@ Beside the waves: item 7 in a separate visible editor session.
     - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (follows 762, 767, 768, 769, 782, 791, 810).
     <!-- 820 -->
     - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
+    <!-- 821 -->
+    - **821** Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs (follows 755, 773, 810).
 
 <!-- plan_graph: end order -->
 
