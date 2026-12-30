@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_vlm_board_critique.hpp"
 
+#include "kr/ai_visual_lasso.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/live_view.hpp"
 
@@ -14,9 +15,9 @@
 
 namespace kr::ai_vlm {
 namespace {
-constexpr std::array views{"Copper2D", "Assembly3D", "ThermalIR", "EmFieldSlice"};
+constexpr std::array views{"Copper2D", "Assembly3D", "ThermalIR", "EmFieldSlice", "Schematic"};
 constexpr std::array claims{"Observation", "SwitchingLoop", "ReturnPath", "PeakTemperature", "EmPeak", "Clearance"};
-constexpr std::array kinds{"Component", "Pad", "Segment", "Via"};
+constexpr std::array kinds{"Component", "Pad", "Segment", "Via", "Silkscreen", "Polarity", "SplitPlane", "ThermalCell"};
 constexpr std::array labels{"GeometryAndPhysicsVerified", "VisualObservationUnverified", "RejectedHallucination"};
 constexpr std::string_view hex = "0123456789abcdef";
 constexpr double tolerance_mm = 0.05;
@@ -42,7 +43,11 @@ Axis axis(double low, double high, double origin, double scale, std::uint32_t ex
     if (!std::isfinite(origin) || !std::isfinite(end) || !(low < high))
         throw std::invalid_argument("empty or invalid viewport intersection");
     const auto edge = [&](double v) {
-        return std::clamp((v - origin) * scale, 0.0, static_cast<double>(extent));
+        const double px = std::clamp((v - origin) * scale, 0.0, static_cast<double>(extent));
+        // A drag on a pixel edge must survive inverse pan/zoom without
+        // growing a one-pixel fringe. Preserve genuine subpixel selections.
+        const double nearest = std::round(px);
+        return v == origin + nearest / scale ? nearest : px;
     };
     const auto first = static_cast<std::uint32_t>(std::floor(edge(low)));
     const auto last = static_cast<std::uint32_t>(std::ceil(edge(high)));
@@ -134,27 +139,39 @@ bool numeric(Claim claim) {
     return claim == Claim::PeakTemperature || claim == Claim::EmPeak || claim == Claim::Clearance;
 }
 
-Manifest extract(const Crop& crop, const GroundTruth& truth) {
+bool enclosed(Box roi, const Shape& shape) {
+    const auto b = shape.bbox();
+    return roi.contains({b.x0, b.y0}) && roi.contains({b.x1, b.y1});
+}
+
+Manifest extract(const Crop& crop, const GroundTruth& truth, bool contained = false) {
     Manifest result;
     const auto& board = truth.board;
     const auto roi = region(crop.roi_mm);
     auto add = [&](EntityKind kind, Shape shape, std::uint64_t mask, int net,
-                   const std::string& ref = {}, const std::string& pin = {}, const std::string& value = {}) {
+                   const std::string& ref = {}, const std::string& pin = {}, const std::string& value = {},
+                   std::optional<Vec2> pad = {}) {
         mask &= crop.layer_mask;
         if (!mask) return;
         to_mm(shape);
-        if (dist_shape_shape(roi, shape) != 0) return;
+        if (contained) {
+            if (!enclosed(crop.roi_mm, shape) || (pad && !crop.roi_mm.contains(*pad))) return;
+        } else if (dist_shape_shape(roi, shape) != 0) return;
         const auto name = net < 0 ? "" : identifier(board.nets.at(net).name);
         result.entities.push_back({kind, std::move(shape), mask, identifier(ref), name, identifier(pin),
-                                   token(value) ? value : "[redacted]"});
+                                   token(value) ? value : "[redacted]", pad});
+        auto& entity = result.entities.back();
+        entity.net_index = net;
+        const auto rule = net < 0 ? 0 : board.nets.at(net).clearance;
+        entity.clearance_mm = (rule > 0 ? rule : board.default_clearance) / 1000;
     };
     for (const auto& p : truth.parts)
         add(EntityKind::Component, Shape::circle({p.x, p.y}, 0), crop.layer_mask, -1, p.ref, {}, p.value);
     for (const auto& p : board.pads) {
         if (p.copper.empty())
-            add(EntityKind::Pad, Shape::circle(p.pos, 0), crop.layer_mask, p.net, p.ref, p.pin);
+            add(EntityKind::Pad, Shape::circle(p.pos, 0), crop.layer_mask, p.net, p.ref, p.pin, {}, mm(p.pos));
         for (const auto& c : p.copper)
-            add(EntityKind::Pad, c.shape, layers(c.layer, c.layer), p.net, p.ref, p.pin);
+            add(EntityKind::Pad, c.shape, layers(c.layer, c.layer), p.net, p.ref, p.pin, {}, mm(p.pos));
     }
     for (const auto& w : board.fixed_wires)
         for (std::size_t i = 1; i < w.pts.size(); ++i)
@@ -173,6 +190,7 @@ Manifest extract(const Crop& crop, const GroundTruth& truth) {
             add(EntityKind::Via, Shape::circle({v.x, v.y}, v.diameter_um / 2),
                 layers(v.layer_from, v.layer_to), v.net);
     }
+    if (contained) return result;  // lasso evidence comes from the scoped shapes and solver cells
     for (auto w : truth.witnesses) {
         if (!crop.roi_mm.contains(w.at_mm)) continue;
         if (static_cast<std::size_t>(w.claim) >= claims.size() || w.claim == Claim::Observation ||
@@ -305,6 +323,31 @@ std::string finding_json(const CheckedFinding& c) {
         R"(","witness_index":)" + (c.witness_index ? std::to_string(*c.witness_index) : "null") + "}";
 }
 }  // namespace
+
+Manifest enclosed_manifest(const Crop& crop, const GroundTruth& truth) {
+    if (crop.board_sha256 != truth.board_sha256)
+        throw std::invalid_argument("stale lasso geometry");
+    return extract(crop, truth, true);
+}
+
+std::string LassoInspectionRequest::geometry_context() const {
+    const auto& c = tile.crop;
+    auto row = [](const Entity& e) {
+        auto json = entity_json(e);
+        json.pop_back();
+        if (e.pad_mm) json += R"(,"pad_mm":)" + point(*e.pad_mm);
+        if (e.temperature_c) json += R"(,"temperature_c":)" + number(*e.temperature_c);
+        if (e.clearance_mm > 0) json += R"(,"clearance_mm":)" + number(e.clearance_mm);
+        return json + "}";
+    };
+    auto layer = [](const std::string& name) { return "\"" + identifier(name) + "\""; };
+    return std::string{R"({"view":")"} + views.at(static_cast<std::size_t>(c.view)) +
+        R"(","pixel_sha256":")" + c.pixel_sha256 + R"(","roi_mm":)" + box_json(c.roi_mm) +
+        R"(,"origin_mm":)" + point(c.origin_mm) + R"(,"pixels_per_mm":)" + point(c.pixels_per_mm) +
+        R"(,"layer_mask":")" + std::to_string(c.layer_mask) + R"(","layer_stack":)" +
+        array_json(layer_stack, layer) + R"(,"hot_c":)" + number(hot_c) +
+        R"(,"entities":)" + array_json(manifest.entities, row) + "}";
+}
 
 Critique::Critique(const Viewport& viewport, Box lasso_mm, const GroundTruth& truth,
                    std::string_view question, const VlmCritiqueCallback& local_model) {
