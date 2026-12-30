@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-30T19:11:32Z",
+  "check_env": [
+    "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model Mac16,11",
+    "CPU: Apple M4 Pro",
+    "Cores: active=12, logical=12, physical=12, levels=[Performance=8, Efficiency=4], performance=8, efficiency=4",
+    "Memory: 24.0 GiB",
+    "Slot: exclusive=yes, load_avg=1.98/2.29/2.56",
+    "Power: source=ac, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd",
+    "Thermal: state=nominal, throttled=no",
+    "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+    "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+  ],
+  "state": {
+    "source": "ac",
+    "power_mode": "automatic",
+    "low_power_mode": false,
+    "thermal_state": "nominal",
+    "cpu_speed_limit": null,
+    "throttled": false
+  },
+  "gpu": {
+    "device": "Apple M4 Pro",
+    "unified": 1,
+    "max_buffer": 14302248960,
+    "max_threads_xyz": [
+      1024,
+      1024,
+      1024
+    ],
+    "thermal": 0
+  },
+  "ac": "Now drawing from 'AC Power'",
+  "powermode": "0",
+  "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+  "hardware": [
+    "hw.model: Mac16,11",
+    "machdep.cpu.brand_string: Apple M4 Pro",
+    "hw.activecpu: 12",
+    "hw.physicalcpu: 12",
+    "hw.nperflevels: 2",
+    "hw.perflevel0.name: Performance",
+    "hw.perflevel0.physicalcpu: 8",
+    "hw.perflevel1.name: Efficiency",
+    "hw.perflevel1.physicalcpu: 4"
+  ],
+  "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "competing": [],
+  "ps_commands": 841
+}
