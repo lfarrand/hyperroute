@@ -1,0 +1,2096 @@
+{
+  "base": "ea3fdcd7a5bbe9025348bd0de59318fc67143e77",
+  "platform": "macos-arm64",
+  "processor": "Apple M4 Pro",
+  "macOS": "27.3.1",
+  "apple_clang": "21.0.0.21000503",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9",
+  "scope": "Deterministic counts and KiCad DRC only. Exclusive StudyPC timing remains open.",
+  "boards": [
+    {
+      "board": "StickHub",
+      "suite": "demo",
+      "board_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "project_sha256": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "8af9fe69ff9eb9484acb3a683d9711362b73107b8a4239110d9ca4a5714c5d0f",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 226,
+            "connections_routed": 105,
+            "expansions": 933487,
+            "searches": 510,
+            "grid_um": 71.4286,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064",
+            "kicad_refill": {
+              "connections": 128,
+              "routed": 100,
+              "unconnected": 28,
+              "off_board": 0,
+              "vias": 36,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 226,
+            "connections_routed": 105,
+            "expansions": 933487,
+            "searches": 510,
+            "grid_um": 71.4286,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "9161c315b5c557aa3c99a8141c8914625f2a1ca692d8007a1070dee6825b2064",
+            "kicad_refill": {
+              "connections": 128,
+              "routed": 100,
+              "unconnected": 28,
+              "off_board": 0,
+              "vias": 36,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "d7cef703f00fcf5681338c6fcfed10362d94a019b40c6ad21abec68ec30e7e03",
+        "skip_options": [
+          "--skip-net",
+          "GND",
+          "--skip-net",
+          "+5V",
+          "--skip-net",
+          "+1V8"
+        ],
+        "planes": 5,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demo",
+      "board_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "project_sha256": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "24f7258960a9eac442fb711ec76da817108500671cd956421bfcfc8f75f5485b",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 112,
+            "connections_routed": 87,
+            "expansions": 620312,
+            "searches": 315,
+            "grid_um": 158.75,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475",
+            "kicad_refill": {
+              "connections": 87,
+              "routed": 87,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 1,
+              "after": 1,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 112,
+            "connections_routed": 87,
+            "expansions": 620312,
+            "searches": 315,
+            "grid_um": 158.75,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "04e83177c875f07e235857348e137d6126b4d1b66e94549ef454b47ab83cb475",
+            "kicad_refill": {
+              "connections": 87,
+              "routed": 87,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 1,
+              "after": 1,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "94870c6e18fd00bb705564990f6a62a6f4e86d905f69eab7e10239c1819ed6fe",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 1,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "ecc83-pp",
+      "suite": "demo",
+      "board_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "project_sha256": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "2928dff62cca9e1b8e440abb0c4bfe010e2659140c84269869e1085f7c11c212",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 20,
+            "connections_routed": 14,
+            "expansions": 14939,
+            "searches": 18,
+            "grid_um": 211.667,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff",
+            "kicad_refill": {
+              "connections": 14,
+              "routed": 14,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 20,
+            "connections_routed": 14,
+            "expansions": 14939,
+            "searches": 18,
+            "grid_um": 211.667,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff",
+            "kicad_refill": {
+              "connections": 14,
+              "routed": 14,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 20,
+            "connections_routed": 14,
+            "expansions": 14939,
+            "searches": 18,
+            "grid_um": 211.667,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "1ead1cf7625a9bdcae6710a18c7648e01eda6f41df2635d1ea44d78543b585ff"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "d2c5a3a6d8d68f98caef3aaa232bfff95dafb01fe302e170df71b8d126862ca4",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 1,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "interf_u",
+      "suite": "demo",
+      "board_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "project_sha256": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "0c85c14a7cceb550af482e0ed32453a0288c865b82040d20d7b8682d0861aee3",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 200,
+            "connections_routed": 159,
+            "expansions": 26901305,
+            "searches": 3020,
+            "grid_um": 158.75,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329",
+            "kicad_refill": {
+              "connections": 164,
+              "routed": 146,
+              "unconnected": 18,
+              "off_board": 0,
+              "vias": 79,
+              "before": 0,
+              "after": 7,
+              "new": [
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|39aeeaae-2eed-4d6c-be23-9f0865fef6ed",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|d00cae95-5031-45a5-b976-a291328b8c3b",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|8cb7e285-44ee-4851-b93e-8c5f42dc4a84",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|b217f877-fa75-459e-9692-c3fc8dfab4a7",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|387e8928-4a73-4b3a-ae74-249440996e94",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|7cc25ef2-8581-477e-8ad4-e0906ba743c8",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|bf1fb912-e805-44cb-8b2a-5e6fb08b80e6"
+              ]
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 200,
+            "connections_routed": 159,
+            "expansions": 26901305,
+            "searches": 3020,
+            "grid_um": 158.75,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "22c5198edd7b042a66eb6826156f09dbc7260f560a8e0153c526f0a421a8c329",
+            "kicad_refill": {
+              "connections": 164,
+              "routed": 146,
+              "unconnected": 18,
+              "off_board": 0,
+              "vias": 79,
+              "before": 0,
+              "after": 7,
+              "new": [
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|39aeeaae-2eed-4d6c-be23-9f0865fef6ed",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|d00cae95-5031-45a5-b976-a291328b8c3b",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|8cb7e285-44ee-4851-b93e-8c5f42dc4a84",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|b217f877-fa75-459e-9692-c3fc8dfab4a7",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|387e8928-4a73-4b3a-ae74-249440996e94",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|7cc25ef2-8581-477e-8ad4-e0906ba743c8",
+                "starved_thermal|00000000-0000-0000-0000-00004cdec22b|bf1fb912-e805-44cb-8b2a-5e6fb08b80e6"
+              ]
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "40ef6c34bee15eb7f125eda36960fc24020fcae42fe1c70b9a0c21791539d43c",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 1,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demo",
+      "board_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "project_sha256": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "650fc7aefdc02a1f9e974bc58a8c12e2464ca4677e531557a0040ae2108f292c",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 534,
+            "connections_routed": 333,
+            "expansions": 144451753,
+            "searches": 8860,
+            "grid_um": 84.6667,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93",
+            "kicad_refill": {
+              "connections": 478,
+              "routed": 453,
+              "unconnected": 25,
+              "off_board": 0,
+              "vias": 446,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 534,
+            "connections_routed": 333,
+            "expansions": 144451753,
+            "searches": 8860,
+            "grid_um": 84.6667,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "6fec2dbcf3a2e6aa03a63ff3265616bd5f1365e66c6211517cd8dda6b57d1d93",
+            "kicad_refill": {
+              "connections": 478,
+              "routed": 453,
+              "unconnected": 25,
+              "off_board": 0,
+              "vias": 446,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "76cd3d42d3931a647c2e2cdf3123472b9c5255417d91f653d4bdcfc65e6d854f",
+        "skip_options": [
+          "--skip-net",
+          "GND",
+          "--skip-net",
+          "+3.3V"
+        ],
+        "planes": 3,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demo",
+      "board_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "f32793a40bdfd48720525bedbd46efc58b09ad8fa9394f55bf55cf0562b17de0",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 160,
+            "connections_routed": 136,
+            "expansions": 2198751,
+            "searches": 655,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c",
+            "kicad_refill": {
+              "connections": 136,
+              "routed": 132,
+              "unconnected": 4,
+              "off_board": 40,
+              "vias": 31,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 160,
+            "connections_routed": 136,
+            "expansions": 2198751,
+            "searches": 655,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "d28cdbba9cfd2670859975ee161254fb65ff71fa7f11661acf74832831aa040c",
+            "kicad_refill": {
+              "connections": 136,
+              "routed": 132,
+              "unconnected": 4,
+              "off_board": 40,
+              "vias": 31,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "4bbcc08422397c34a27406bdd0c17d90e5d948d5e6f53759282c27c00c071b8b",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 2,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demo",
+      "board_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "project_sha256": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "316afebbd48e7ecd86d7762236936525757c6bbb640ec6afab3b65f61f08e113",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 125,
+            "connections_routed": 86,
+            "expansions": 2306792,
+            "searches": 466,
+            "grid_um": 158.75,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c",
+            "kicad_refill": {
+              "connections": 86,
+              "routed": 84,
+              "unconnected": 2,
+              "off_board": 0,
+              "vias": 2,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 125,
+            "connections_routed": 86,
+            "expansions": 2306792,
+            "searches": 466,
+            "grid_um": 158.75,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "fd235d3179f0cce4de1ba4433b1df08c333104f146f749efc1f376eb8988c63c",
+            "kicad_refill": {
+              "connections": 86,
+              "routed": 84,
+              "unconnected": 2,
+              "off_board": 0,
+              "vias": 2,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "16c6faf010ff4d176677fed086f390af8b70d9a21739a372542e6c9f17a9f5a9",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 1,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "video",
+      "suite": "demo",
+      "board_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "project_sha256": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "e089a36befd83cd56643c81085ed40b1baa3b87c1b352429b3f54eaaf1c61ac3",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 1458,
+            "connections_routed": 1077,
+            "expansions": 786314647,
+            "searches": 34276,
+            "grid_um": 90.7143,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea",
+            "kicad_refill": {
+              "connections": 1345,
+              "routed": 1204,
+              "unconnected": 141,
+              "off_board": 0,
+              "vias": 1069,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 1458,
+            "connections_routed": 1077,
+            "expansions": 786314647,
+            "searches": 34276,
+            "grid_um": 90.7143,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "202473a04ec27ba12157aefd7f79fff2306e10fc2e82364dda86e534115537ea",
+            "kicad_refill": {
+              "connections": 1345,
+              "routed": 1204,
+              "unconnected": 141,
+              "off_board": 0,
+              "vias": 1069,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "49fba473162eb07eceabc9f7f290ad34f57b2b7354d641ff1372c78d914376ce",
+        "skip_options": [
+          "--skip-net",
+          "GND",
+          "--skip-net",
+          "+5V"
+        ],
+        "planes": 2,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt",
+      "board_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 4,
+            "connections_routed": 4,
+            "expansions": 3252,
+            "searches": 4,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "kicad_refill": {
+              "connections": 4,
+              "routed": 4,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 4,
+            "connections_routed": 4,
+            "expansions": 3252,
+            "searches": 4,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+            "kicad_refill": {
+              "connections": 4,
+              "routed": 4,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 4,
+            "connections_routed": 4,
+            "expansions": 3252,
+            "searches": 4,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt",
+      "board_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 46,
+            "connections_routed": 45,
+            "expansions": 882569,
+            "searches": 310,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+            "kicad_refill": {
+              "connections": 46,
+              "routed": 45,
+              "unconnected": 1,
+              "off_board": 0,
+              "vias": 14,
+              "before": 1,
+              "after": 1,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 46,
+            "connections_routed": 45,
+            "expansions": 882569,
+            "searches": 310,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+            "kicad_refill": {
+              "connections": 46,
+              "routed": 45,
+              "unconnected": 1,
+              "off_board": 0,
+              "vias": 14,
+              "before": 1,
+              "after": 1,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 46,
+            "connections_routed": 45,
+            "expansions": 882569,
+            "searches": 310,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "project_sha256": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+      "project_rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 115,
+            "expansions": 155665937,
+            "searches": 8237,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 115,
+              "unconnected": 24,
+              "off_board": 0,
+              "vias": 124,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 115,
+            "expansions": 155665937,
+            "searches": 8237,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 115,
+              "unconnected": 24,
+              "off_board": 0,
+              "vias": 124,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "board_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "project_sha256": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 118,
+            "expansions": 127439869,
+            "searches": 7663,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 118,
+              "unconnected": 21,
+              "off_board": 0,
+              "vias": 115,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 118,
+            "expansions": 127439869,
+            "searches": 7663,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 118,
+              "unconnected": 21,
+              "off_board": 0,
+              "vias": 115,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "board_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "project_sha256": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+      "project_rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 115,
+            "expansions": 155665937,
+            "searches": 8237,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 115,
+              "unconnected": 24,
+              "off_board": 0,
+              "vias": 124,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 115,
+            "expansions": 155665937,
+            "searches": 8237,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 115,
+              "unconnected": 24,
+              "off_board": 0,
+              "vias": 124,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "board_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "project_sha256": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+      "project_rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 118,
+            "expansions": 117590150,
+            "searches": 6240,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 118,
+              "unconnected": 21,
+              "off_board": 0,
+              "vias": 103,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 139,
+            "connections_routed": 118,
+            "expansions": 117590150,
+            "searches": 6240,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+            "kicad_refill": {
+              "connections": 139,
+              "routed": 118,
+              "unconnected": 21,
+              "off_board": 0,
+              "vias": 103,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 139,
+            "connections_routed": 118,
+            "expansions": 117590150,
+            "searches": 6240,
+            "grid_um": 50,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt",
+      "board_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "project_sha256": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+      "project_rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 127,
+            "connections_routed": 87,
+            "expansions": 3379758,
+            "searches": 471,
+            "grid_um": 90.7143,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce",
+            "kicad_refill": {
+              "connections": 87,
+              "routed": 85,
+              "unconnected": 2,
+              "off_board": 0,
+              "vias": 1,
+              "before": 2,
+              "after": 7,
+              "new": [
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|cd03d1bc-316f-4583-b1a9-09445fafccc1",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|9a6e214d-193b-4689-b277-ff5479083e6e",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|81713af3-386e-4c1b-b356-8eac2959f62c",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|761a8f71-c5a9-4151-a74a-0f2bda12ab5f",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|5607645c-521a-45a3-8295-32996933be5b"
+              ]
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 127,
+            "connections_routed": 87,
+            "expansions": 3379758,
+            "searches": 471,
+            "grid_um": 90.7143,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "83e93c00f007b75af42365639ad771f193972f79af3a4d92cd3d5b5fb15b61ce",
+            "kicad_refill": {
+              "connections": 87,
+              "routed": 85,
+              "unconnected": 2,
+              "off_board": 0,
+              "vias": 1,
+              "before": 2,
+              "after": 7,
+              "new": [
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|cd03d1bc-316f-4583-b1a9-09445fafccc1",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|9a6e214d-193b-4689-b277-ff5479083e6e",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|81713af3-386e-4c1b-b356-8eac2959f62c",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|761a8f71-c5a9-4151-a74a-0f2bda12ab5f",
+                "starved_thermal|00000000-0000-0000-0000-000048f6319a|5607645c-521a-45a3-8295-32996933be5b"
+              ]
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "e7098dd4e73a28f2ac04550fd406a79c7ed3b0f4b3cf19f0053a1e2138c5ac42",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 1,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "board_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "project_sha256": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+      "project_rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 879,
+            "connections_routed": 807,
+            "expansions": 233218779,
+            "searches": 33259,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+            "kicad_refill": {
+              "connections": 811,
+              "routed": 739,
+              "unconnected": 72,
+              "off_board": 0,
+              "vias": 266,
+              "before": 74,
+              "after": 74,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 879,
+            "connections_routed": 807,
+            "expansions": 233218779,
+            "searches": 33259,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+            "kicad_refill": {
+              "connections": 811,
+              "routed": 739,
+              "unconnected": 72,
+              "off_board": 0,
+              "vias": 266,
+              "before": 74,
+              "after": 74,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "board_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 544,
+            "connections_routed": 336,
+            "expansions": 2046280318,
+            "searches": 19146,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+            "kicad_refill": {
+              "connections": 544,
+              "routed": 336,
+              "unconnected": 208,
+              "off_board": 0,
+              "vias": 173,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 544,
+            "connections_routed": 336,
+            "expansions": 2046280318,
+            "searches": 19146,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+            "kicad_refill": {
+              "connections": 544,
+              "routed": 336,
+              "unconnected": 208,
+              "off_board": 0,
+              "vias": 173,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 544,
+            "connections_routed": 336,
+            "expansions": 2046280318,
+            "searches": 19146,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt",
+      "board_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 54,
+            "connections_routed": 54,
+            "expansions": 1547820,
+            "searches": 347,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+            "kicad_refill": {
+              "connections": 54,
+              "routed": 54,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 17,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 54,
+            "connections_routed": 54,
+            "expansions": 1547820,
+            "searches": 347,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+            "kicad_refill": {
+              "connections": 54,
+              "routed": 54,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 17,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 54,
+            "connections_routed": 54,
+            "expansions": 1547820,
+            "searches": 347,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "board_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 740,
+            "connections_routed": 547,
+            "expansions": 220780953,
+            "searches": 21259,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+            "kicad_refill": {
+              "connections": 735,
+              "routed": 542,
+              "unconnected": 193,
+              "off_board": 0,
+              "vias": 124,
+              "before": 205,
+              "after": 205,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 740,
+            "connections_routed": 547,
+            "expansions": 220780953,
+            "searches": 21259,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+            "kicad_refill": {
+              "connections": 735,
+              "routed": 542,
+              "unconnected": 193,
+              "off_board": 0,
+              "vias": 124,
+              "before": 205,
+              "after": 205,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 740,
+            "connections_routed": 547,
+            "expansions": 220780953,
+            "searches": 21259,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "board_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 4,
+            "connections_routed": 4,
+            "expansions": 1511886,
+            "searches": 37,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "kicad_refill": {
+              "connections": 4,
+              "routed": 4,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 3,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 4,
+            "connections_routed": 4,
+            "expansions": 1511886,
+            "searches": 37,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+            "kicad_refill": {
+              "connections": 4,
+              "routed": 4,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 3,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 4,
+            "connections_routed": 4,
+            "expansions": 1511886,
+            "searches": 37,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt",
+      "board_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 1,
+            "connections": 1,
+            "connections_routed": 1,
+            "expansions": 4,
+            "searches": 1,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "kicad_refill": {
+              "connections": 1,
+              "routed": 1,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 1,
+            "connections": 1,
+            "connections_routed": 1,
+            "expansions": 4,
+            "searches": 1,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "kicad_refill": {
+              "connections": 1,
+              "routed": 1,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 1,
+            "connections_routed": 1,
+            "expansions": 4,
+            "searches": 1,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt",
+      "board_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 2,
+            "connections": 3,
+            "connections_routed": 3,
+            "expansions": 38,
+            "searches": 3,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "kicad_refill": {
+              "connections": 3,
+              "routed": 3,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 2,
+            "connections": 3,
+            "connections_routed": 3,
+            "expansions": 38,
+            "searches": 3,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+            "kicad_refill": {
+              "connections": 3,
+              "routed": 3,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 3,
+            "connections_routed": 3,
+            "expansions": 38,
+            "searches": 3,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt",
+      "board_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 1,
+            "connections": 0,
+            "connections_routed": 0,
+            "expansions": 0,
+            "searches": 0,
+            "grid_um": 102.25,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "kicad_refill": {
+              "connections": 0,
+              "routed": 0,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 1,
+            "connections": 0,
+            "connections_routed": 0,
+            "expansions": 0,
+            "searches": 0,
+            "grid_um": 102.25,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "kicad_refill": {
+              "connections": 0,
+              "routed": 0,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 0,
+              "before": 0,
+              "after": 0,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 0,
+            "connections_routed": 0,
+            "expansions": 0,
+            "searches": 0,
+            "grid_um": 102.25,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "board_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 241,
+            "connections_routed": 193,
+            "expansions": 98788999,
+            "searches": 14958,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+            "kicad_refill": {
+              "connections": 227,
+              "routed": 179,
+              "unconnected": 48,
+              "off_board": 0,
+              "vias": 79,
+              "before": 104,
+              "after": 104,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 241,
+            "connections_routed": 193,
+            "expansions": 98788999,
+            "searches": 14958,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+            "kicad_refill": {
+              "connections": 227,
+              "routed": 179,
+              "unconnected": 48,
+              "off_board": 0,
+              "vias": 79,
+              "before": 104,
+              "after": 104,
+              "new": []
+            }
+          },
+          "bgaOn1": {
+            "workers": 1,
+            "connections": 241,
+            "connections_routed": 193,
+            "expansions": 98788999,
+            "searches": 14958,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt",
+      "board_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 66,
+            "connections_routed": 44,
+            "expansions": 724077,
+            "searches": 135,
+            "grid_um": 97.6923,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1",
+            "kicad_refill": {
+              "connections": 48,
+              "routed": 45,
+              "unconnected": 3,
+              "off_board": 0,
+              "vias": 5,
+              "before": 36,
+              "after": 36,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 66,
+            "connections_routed": 44,
+            "expansions": 724077,
+            "searches": 135,
+            "grid_um": 97.6923,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "96af4cc0cf04b1553105736d2306a96687a4a5bda68874fe53bef55dd8d00cc1",
+            "kicad_refill": {
+              "connections": 48,
+              "routed": 45,
+              "unconnected": 3,
+              "off_board": 0,
+              "vias": 5,
+              "before": 36,
+              "after": 36,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "2e1b7daf6d2f665df842ca0ca191465c64c3f0172fb4cfb3418ce746009c3991",
+        "skip_options": [
+          "--skip-net",
+          "GND"
+        ],
+        "planes": 1,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt",
+      "board_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 201,
+            "connections_routed": 201,
+            "expansions": 9764432,
+            "searches": 2554,
+            "grid_um": 90.7143,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+            "kicad_refill": {
+              "connections": 201,
+              "routed": 201,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 96,
+              "before": 5,
+              "after": 5,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 201,
+            "connections_routed": 201,
+            "expansions": 9764432,
+            "searches": 2554,
+            "grid_um": 90.7143,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+            "kicad_refill": {
+              "connections": 201,
+              "routed": 201,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 96,
+              "before": 5,
+              "after": 5,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "board_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 311,
+            "connections_routed": 311,
+            "expansions": 16395620,
+            "searches": 2303,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+            "kicad_refill": {
+              "connections": 290,
+              "routed": 290,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 108,
+              "before": 48,
+              "after": 48,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 311,
+            "connections_routed": 311,
+            "expansions": 16395620,
+            "searches": 2303,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 0,
+            "sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+            "kicad_refill": {
+              "connections": 290,
+              "routed": 290,
+              "unconnected": 0,
+              "off_board": 0,
+              "vias": 108,
+              "before": 48,
+              "after": 48,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 831,
+            "connections_routed": 693,
+            "expansions": 502891487,
+            "searches": 21824,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+            "kicad_refill": {
+              "connections": 827,
+              "routed": 689,
+              "unconnected": 138,
+              "off_board": 0,
+              "vias": 256,
+              "before": 283,
+              "after": 283,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 831,
+            "connections_routed": 693,
+            "expansions": 502891487,
+            "searches": 21824,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+            "kicad_refill": {
+              "connections": 827,
+              "routed": 689,
+              "unconnected": 138,
+              "off_board": 0,
+              "vias": 256,
+              "before": 283,
+              "after": 283,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "board_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "project_sha256": null,
+      "companion_dru_sha256": null,
+      "plain_dsn_sha256": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+      "project_rules": [],
+      "item230": {
+        "runs": {
+          "bgaOff4": {
+            "workers": 4,
+            "connections": 192,
+            "connections_routed": 178,
+            "expansions": 7190299,
+            "searches": 1534,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+            "kicad_refill": {
+              "connections": 192,
+              "routed": 178,
+              "unconnected": 14,
+              "off_board": 0,
+              "vias": 73,
+              "before": 219,
+              "after": 219,
+              "new": []
+            }
+          },
+          "bgaOn4": {
+            "workers": 4,
+            "connections": 192,
+            "connections_routed": 178,
+            "expansions": 7190299,
+            "searches": 1534,
+            "grid_um": 100,
+            "nets_dropped_by_verifier": 0,
+            "exit": 2,
+            "sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+            "kicad_refill": {
+              "connections": 192,
+              "routed": 178,
+              "unconnected": 14,
+              "off_board": 0,
+              "vias": 73,
+              "before": 219,
+              "after": 219,
+              "new": []
+            }
+          }
+        },
+        "identical_bytes": true,
+        "equal_expansions": true,
+        "retained_dsn_sha256": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+        "skip_options": [],
+        "planes": 0,
+        "eligible_pads": 0
+      }
+    }
+  ]
+}
