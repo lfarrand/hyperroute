@@ -1,0 +1,419 @@
+{
+  "commit": "ea3fdcd7a5bbe9025348bd0de59318fc67143e77",
+  "host": "StudyPC",
+  "slot": "in use",
+  "timing": "invalid for speed claims",
+  "page_mode": "ordinary",
+  "warmups_discarded": 1,
+  "rounds": 5,
+  "cases": {
+    "150": [
+      {
+        "ms": 37.8338,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 95244,
+        "pruned": 0,
+        "rss": 7184384,
+        "round": 1,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 15.2118,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 17894,
+        "pruned": 18357,
+        "rss": 7483392,
+        "round": 1,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 15.4593,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 17894,
+        "pruned": 18357,
+        "rss": 7438336,
+        "round": 2,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 37.6987,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 95244,
+        "pruned": 0,
+        "rss": 7196672,
+        "round": 2,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 37.9728,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 95244,
+        "pruned": 0,
+        "rss": 7196672,
+        "round": 3,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 15.5163,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 17894,
+        "pruned": 18357,
+        "rss": 7413760,
+        "round": 3,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 15.3469,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 17894,
+        "pruned": 18357,
+        "rss": 7442432,
+        "round": 4,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 38.1227,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 95244,
+        "pruned": 0,
+        "rss": 7200768,
+        "round": 4,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 38.1905,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 95244,
+        "pruned": 0,
+        "rss": 7204864,
+        "round": 5,
+        "arm": 0,
+        "clock_error_s": 0.0,
+        "active": [
+          [93.58, "WmiPrvSE"],
+          [60.16, "FPilot"],
+          [50.13, "MsMpEng"],
+          [36.77, "bambu-studio"],
+          [30.08, "System"],
+          [16.71, "svchost"],
+          [16.71, "python"],
+          [13.37, "dwm"],
+          [13.37, "FPilot"],
+          [13.37, "FPilot"]
+        ]
+      },
+      {
+        "ms": 16.819,
+        "sha256": "7bf2b3fe06b81b99bf995105a869baff77f5c4f6051743b253df61e55c458e3e",
+        "score": 4067437.5,
+        "pairs": 17894,
+        "pruned": 18357,
+        "rss": 7446528,
+        "round": 5,
+        "arm": 1,
+        "clock_error_s": 0.0,
+        "active": [
+          [80.06, "WmiPrvSE"],
+          [80.06, "MsMpEng"],
+          [40.03, "bambu-studio"],
+          [40.03, "FPilot"],
+          [0.0, "ylintegrateservice"],
+          [0.0, "ykman-svc"],
+          [0.0, "wslservice"],
+          [0.0, "winlogon"],
+          [0.0, "wininit"],
+          [0.0, "wfcrun32"]
+        ]
+      }
+    ],
+    "300": [
+      {
+        "ms": 161.6972,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 518312,
+        "pruned": 0,
+        "rss": 8114176,
+        "round": 1,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 43.0918,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 50542,
+        "pruned": 89947,
+        "rss": 8523776,
+        "round": 1,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 42.4867,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 50542,
+        "pruned": 89947,
+        "rss": 8536064,
+        "round": 2,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 165.9844,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 518312,
+        "pruned": 0,
+        "rss": 8126464,
+        "round": 2,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 159.3975,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 518312,
+        "pruned": 0,
+        "rss": 8122368,
+        "round": 3,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 42.2005,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 50542,
+        "pruned": 89947,
+        "rss": 8626176,
+        "round": 3,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 44.6484,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 50542,
+        "pruned": 89947,
+        "rss": 8507392,
+        "round": 4,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 166.9772,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 518312,
+        "pruned": 0,
+        "rss": 8126464,
+        "round": 4,
+        "arm": 0,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 157.8884,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 518312,
+        "pruned": 0,
+        "rss": 8130560,
+        "round": 5,
+        "arm": 0,
+        "clock_error_s": 0.0,
+        "active": [
+          [113.68, "WmiPrvSE"],
+          [72.03, "FPilot"],
+          [67.53, "bambu-studio"],
+          [27.01, "Taskmgr"],
+          [27.01, "MsMpEng"],
+          [25.89, "System"],
+          [20.26, "CorsairCpuIdService"],
+          [11.26, "svchost"],
+          [6.75, "svchost"],
+          [6.75, "FPilot"]
+        ]
+      },
+      {
+        "ms": 45.1648,
+        "sha256": "5f1519c0ce1ca3c7273a670c45dd202bfff731fb6f8f4893d4d5ddad48ac9361",
+        "score": 10055512.5,
+        "pairs": 50542,
+        "pruned": 89947,
+        "rss": 8482816,
+        "round": 5,
+        "arm": 1,
+        "clock_error_s": 0.0,
+        "active": [
+          [224.87, "WmiPrvSE"],
+          [102.21, "FPilot"],
+          [40.89, "bambu-studio"],
+          [40.89, "System"],
+          [40.89, "MsMpEng"],
+          [20.44, "svchost"],
+          [20.44, "python"],
+          [20.44, "firefox"],
+          [20.44, "ProcessGovernor"],
+          [20.44, "FPilot"]
+        ]
+      }
+    ],
+    "600": [
+      {
+        "ms": 691.9413,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 2129041,
+        "pruned": 0,
+        "rss": 9740288,
+        "round": 1,
+        "arm": 0,
+        "clock_error_s": 1e-05
+      },
+      {
+        "ms": 149.4527,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 111637,
+        "pruned": 432000,
+        "rss": 10706944,
+        "round": 1,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 141.7268,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 111637,
+        "pruned": 432000,
+        "rss": 10649600,
+        "round": 2,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 697.8716,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 2129041,
+        "pruned": 0,
+        "rss": 9764864,
+        "round": 2,
+        "arm": 0,
+        "clock_error_s": 1e-05
+      },
+      {
+        "ms": 717.3941,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 2129041,
+        "pruned": 0,
+        "rss": 9748480,
+        "round": 3,
+        "arm": 0,
+        "clock_error_s": 1e-05
+      },
+      {
+        "ms": 141.3992,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 111637,
+        "pruned": 432000,
+        "rss": 10702848,
+        "round": 3,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 151.3736,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 111637,
+        "pruned": 432000,
+        "rss": 10407936,
+        "round": 4,
+        "arm": 1,
+        "clock_error_s": 0.0
+      },
+      {
+        "ms": 722.9603,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 2129041,
+        "pruned": 0,
+        "rss": 9748480,
+        "round": 4,
+        "arm": 0,
+        "clock_error_s": 1e-05
+      },
+      {
+        "ms": 723.5553,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 2129041,
+        "pruned": 0,
+        "rss": 9736192,
+        "round": 5,
+        "arm": 0,
+        "clock_error_s": 1e-05,
+        "active": [
+          [99.59, "WmiPrvSE"],
+          [48.02, "FPilot"],
+          [46.83, "bambu-studio"],
+          [26.68, "System"],
+          [24.9, "Taskmgr"],
+          [16.6, "CorsairCpuIdService"],
+          [15.41, "MsMpEng"],
+          [12.45, "T3 Code (Nightly)"],
+          [11.26, "T3 Code (Nightly)"],
+          [5.63, "svchost"]
+        ]
+      },
+      {
+        "ms": 143.2615,
+        "sha256": "823f691a924a2b0d04777dbe3b6e8572e803a0c428d6f91190be3e4b8b531bc7",
+        "score": 26783100,
+        "pairs": 111637,
+        "pruned": 432000,
+        "rss": 10387456,
+        "round": 5,
+        "arm": 1,
+        "clock_error_s": 0.0,
+        "active": [
+          [139.37, "bambu-studio"],
+          [139.37, "System"],
+          [95.82, "WmiPrvSE"],
+          [43.55, "FPilot"],
+          [34.84, "Taskmgr"],
+          [26.13, "MsMpEng"],
+          [26.13, "CorsairCpuIdService"],
+          [17.42, "logioptionsplus_agent"],
+          [17.42, "LogiPluginService"],
+          [8.71, "ssh"]
+        ]
+      }
+    ]
+  }
+}
