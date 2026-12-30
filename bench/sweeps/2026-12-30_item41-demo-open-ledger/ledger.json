@@ -1,0 +1,2601 @@
+{
+  "boards": {
+    "StickHub": {
+      "expansions": 8840897,
+      "explain_expansions": 215193,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [
+        {
+          "category": "congestion",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 10,
+                "net": "+3.3V",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 10,
+            "kind": "blocked by other nets",
+            "pad": "C13-1",
+            "path_mm": 5.954,
+            "path_vias": 0,
+            "reverse_cells": 9,
+            "scope": "no solution among 4 candidates in this window (+3.3V=1, +1V8=3)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 499998,
+            "neighbour": {
+              "angle_deg": 225.0,
+              "height_mm": 0.5,
+              "layer": "B.Cu",
+              "pad": "C13.2",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 146.981802,
+              "y_mm": 104.118198
+            },
+            "net": "GND"
+          },
+          "net": "+1V8",
+          "physical_cause": "shared routing corridor, +3.3V blocks 10 path cells",
+          "ratsnest": [
+            [
+              "C13.1"
+            ],
+            [
+              "U1.28"
+            ]
+          ],
+          "source": {
+            "angle_deg": 225.0,
+            "height_mm": 0.5,
+            "layer": "B.Cu",
+            "pad": "C13.1",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 147.618198,
+            "y_mm": 103.481802
+          },
+          "target": {
+            "angle_deg": 225.0,
+            "height_mm": 0.3,
+            "layer": "B.Cu",
+            "pad": "U1.28",
+            "shape": 4,
+            "width_mm": 1.475,
+            "x_mm": 148.690551,
+            "y_mm": 102.577215
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 10,
+                "net": "+3.3V",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 10,
+            "kind": "blocked by other nets",
+            "pad": "U1-28",
+            "path_mm": 4.035,
+            "path_vias": 0,
+            "reverse_cells": 9,
+            "scope": "bounded window model found a candidate assignment that was not committed; no window core computed (sat_solution_not_committed)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 199999,
+            "neighbour": {
+              "angle_deg": 225.0,
+              "height_mm": 0.3,
+              "layer": "B.Cu",
+              "pad": "U1.29",
+              "shape": 4,
+              "width_mm": 1.475,
+              "x_mm": 148.336998,
+              "y_mm": 102.223662
+            },
+            "net": "/D-"
+          },
+          "net": "+1V8",
+          "physical_cause": "pad gap below default track plus two clearances, +3.3V blocks 10 path cells",
+          "ratsnest": [
+            [
+              "U1.28"
+            ],
+            [
+              "C11.1",
+              "C12.1",
+              "C4.1",
+              "U1.21",
+              "U1.25",
+              "U1.6"
+            ]
+          ],
+          "source": {
+            "angle_deg": 225.0,
+            "height_mm": 0.3,
+            "layer": "B.Cu",
+            "pad": "U1.28",
+            "shape": 4,
+            "width_mm": 1.475,
+            "x_mm": 148.690551,
+            "y_mm": 102.577215
+          },
+          "target": {
+            "angle_deg": 225.0,
+            "height_mm": 0.3,
+            "layer": "B.Cu",
+            "pad": "U1.25",
+            "shape": 4,
+            "width_mm": 1.475,
+            "x_mm": 149.751212,
+            "y_mm": 103.637876
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 7,
+                "net": "GND",
+                "reverse_cells": 8
+              },
+              {
+                "cells": 6,
+                "net": "/U3D+",
+                "reverse_cells": 6
+              }
+            ],
+            "conflict_cells": 13,
+            "kind": "blocked by other nets",
+            "pad": "U1-13",
+            "path_mm": 10.597,
+            "path_vias": 1,
+            "reverse_cells": 14,
+            "scope": "no solution among 2 candidates in this window (GND=1, /U3D-=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 200000,
+            "neighbour": {
+              "angle_deg": 225.0,
+              "height_mm": 1.475,
+              "layer": "B.Cu",
+              "pad": "U1.14",
+              "shape": 4,
+              "width_mm": 0.3,
+              "x_mm": 155.284322,
+              "y_mm": 100.102342
+            },
+            "net": "/U3D+"
+          },
+          "net": "/U3D-",
+          "physical_cause": "pad gap below default track plus two clearances, GND blocks 7 path cells",
+          "ratsnest": [
+            [
+              "U1.13"
+            ],
+            [
+              "D5.2",
+              "J4.2"
+            ]
+          ],
+          "source": {
+            "angle_deg": 225.0,
+            "height_mm": 1.475,
+            "layer": "B.Cu",
+            "pad": "U1.13",
+            "shape": 4,
+            "width_mm": 0.3,
+            "x_mm": 155.637876,
+            "y_mm": 99.748788
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.55,
+            "layer": "F.Cu",
+            "pad": "J4.2",
+            "shape": 4,
+            "width_mm": 0.6,
+            "x_mm": 151.85,
+            "y_mm": 91.25
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "+3.3V",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 9,
+            "kind": "blocked by other nets",
+            "pad": "U1-37",
+            "path_mm": 7.816,
+            "path_vias": 1,
+            "reverse_cells": 9,
+            "scope": "no solution among 2 candidates in this window (+3.3V=1, /U7D-=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 200000,
+            "neighbour": {
+              "angle_deg": 225.0,
+              "height_mm": 1.475,
+              "layer": "B.Cu",
+              "pad": "U1.38",
+              "shape": 4,
+              "width_mm": 0.3,
+              "x_mm": 146.215678,
+              "y_mm": 97.397658
+            },
+            "net": "/U7D+"
+          },
+          "net": "/U7D-",
+          "physical_cause": "pad gap below default track plus two clearances, +3.3V blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U1.37"
+            ],
+            [
+              "D13.2",
+              "J8.2"
+            ]
+          ],
+          "source": {
+            "angle_deg": 225.0,
+            "height_mm": 1.475,
+            "layer": "B.Cu",
+            "pad": "U1.37",
+            "shape": 4,
+            "width_mm": 0.3,
+            "x_mm": 145.862124,
+            "y_mm": 97.751212
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.55,
+            "layer": "F.Cu",
+            "pad": "J8.2",
+            "shape": 4,
+            "width_mm": 0.6,
+            "x_mm": 148.15,
+            "y_mm": 90.25
+          }
+        }
+      ],
+      "probes": {
+        "local_ses_sha256": "18061df3427bb03e26b4a3c77fe2a225308f1fbd6a29778f4cb215ff3bdddfde",
+        "nets": {
+          "+1V8": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "45a9712c26a1db298e1eda4e69477a82f8235382d8197cf35b58b21daf210586",
+            "local_path": "verified"
+          },
+          "/U3D-": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "d648b253aeb4f99e8a4c5287dacd4b62b702e080891dc8ba678deec01e503fbb",
+            "local_path": "not found"
+          },
+          "/U7D-": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "88e71cfa309ce9792e1dc5b3c440ac1f4e34dddd2abedff0231d52e724b3091a",
+            "local_path": "not found"
+          }
+        },
+        "new_drc": 0
+      },
+      "routed": 222,
+      "router_routed": 222,
+      "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+      "total": 226,
+      "track_space_nm": 450000
+    },
+    "complex_hierarchy": {
+      "expansions": 1029658,
+      "explain_expansions": 0,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [],
+      "routed": 112,
+      "router_routed": 112,
+      "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "total": 112
+    },
+    "ecc83-pp": {
+      "expansions": 51955,
+      "explain_expansions": 0,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [],
+      "routed": 20,
+      "router_routed": 20,
+      "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "total": 20
+    },
+    "interf_u": {
+      "expansions": 32889047,
+      "explain_expansions": 1159793,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [
+        {
+          "category": "congestion",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 1,
+                "net": "/LED1",
+                "reverse_cells": 4
+              },
+              {
+                "cells": 1,
+                "net": "GND",
+                "reverse_cells": 1
+              }
+            ],
+            "conflict_cells": 2,
+            "kind": "blocked by other nets",
+            "pad": "U9-L11",
+            "path_mm": 45.016,
+            "path_vias": 1,
+            "reverse_cells": 5,
+            "scope": "no solution among 2 candidates in this window (/DONE=1, /LED1=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 1140000,
+            "neighbour": {
+              "angle_deg": 180.0,
+              "height_mm": 1.4,
+              "layer": "top_copper",
+              "pad": "U9.K11",
+              "shape": 0,
+              "width_mm": 1.4,
+              "x_mm": 168.275,
+              "y_mm": 90.17
+            },
+            "net": "GND"
+          },
+          "net": "/DONE",
+          "physical_cause": "shared routing corridor, /LED1 blocks 1 path cell",
+          "ratsnest": [
+            [
+              "U9.L11"
+            ],
+            [
+              "U8.20"
+            ]
+          ],
+          "source": {
+            "angle_deg": 180.0,
+            "height_mm": 1.4,
+            "layer": "top_copper",
+            "pad": "U9.L11",
+            "shape": 0,
+            "width_mm": 1.4,
+            "x_mm": 168.275,
+            "y_mm": 92.71
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.6,
+            "layer": "top_copper",
+            "pad": "U8.20",
+            "shape": 2,
+            "width_mm": 1.6,
+            "x_mm": 133.985,
+            "y_mm": 105.283
+          }
+        },
+        {
+          "category": "congestion",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 10,
+                "net": "/PC-A4",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 6,
+                "net": "/PC-A3",
+                "reverse_cells": 6
+              }
+            ],
+            "conflict_cells": 16,
+            "kind": "blocked by other nets",
+            "pad": "BUS1-57",
+            "path_mm": 14.793,
+            "path_vias": 1,
+            "reverse_cells": 15,
+            "scope": "no solution among 4 candidates in this window (/PC-A3=1, /PC-A5=3)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 762000,
+            "neighbour": {
+              "angle_deg": 0.0,
+              "height_mm": 7.62,
+              "layer": "top_copper",
+              "pad": "BUS1.56",
+              "shape": 1,
+              "width_mm": 1.778,
+              "x_mm": 108.585,
+              "y_mm": 138.43
+            },
+            "net": "/PC-A6"
+          },
+          "net": "/PC-A5",
+          "physical_cause": "pad gap below default track plus two clearances, /PC-A4 blocks 10 path cells",
+          "ratsnest": [
+            [
+              "BUS1.57"
+            ],
+            [
+              "U2.2",
+              "U9.J2"
+            ]
+          ],
+          "source": {
+            "angle_deg": 0.0,
+            "height_mm": 7.62,
+            "layer": "top_copper",
+            "pad": "BUS1.57",
+            "shape": 1,
+            "width_mm": 1.778,
+            "x_mm": 106.045,
+            "y_mm": 138.43
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.6,
+            "layer": "top_copper",
+            "pad": "U2.2",
+            "shape": 2,
+            "width_mm": 1.6,
+            "x_mm": 98.425,
+            "y_mm": 124.46
+          }
+        }
+      ],
+      "probes": {
+        "local_ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+        "nets": {
+          "/DONE": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "ef2e90db75e64e44e0a3af64b7f7374879b93d4d5106c974373128469ff76df4",
+            "local_path": "not found"
+          },
+          "/PC-A5": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "f1eb3a2eeb1e7a9ee7ea61b80e20ad33c34057963669a3bf09459725624ab608",
+            "local_path": "not found"
+          }
+        },
+        "new_drc": 0
+      },
+      "routed": 198,
+      "router_routed": 198,
+      "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+      "total": 200,
+      "track_space_nm": 908000
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "expansions": 251654514,
+      "explain_expansions": 0,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [],
+      "routed": 534,
+      "router_routed": 534,
+      "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+      "total": 534
+    },
+    "multichannel_mixer-unrouted": {
+      "expansions": 4342918,
+      "explain_expansions": 0,
+      "new_drc": 0,
+      "off_board": 40,
+      "opens": [],
+      "routed": 160,
+      "router_routed": 160,
+      "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+      "total": 160
+    },
+    "pic_programmer": {
+      "expansions": 3247439,
+      "explain_expansions": 0,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [],
+      "routed": 125,
+      "router_routed": 125,
+      "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+      "total": 125
+    },
+    "video": {
+      "expansions": 1003230893,
+      "explain_expansions": 114171203,
+      "new_drc": 0,
+      "off_board": 0,
+      "opens": [
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 16,
+                "net": "/BE-3",
+                "reverse_cells": 16
+              },
+              {
+                "cells": 9,
+                "net": "/ADR5",
+                "reverse_cells": 16
+              },
+              {
+                "cells": 8,
+                "net": "+5V",
+                "reverse_cells": 8
+              },
+              {
+                "cells": 7,
+                "net": "/ADR3",
+                "reverse_cells": 8
+              },
+              {
+                "cells": 4,
+                "net": "/DQ3",
+                "reverse_cells": 15
+              },
+              {
+                "cells": 4,
+                "net": "/buspci.sch/EA5",
+                "reverse_cells": 0
+              },
+              {
+                "cells": 2,
+                "net": "/DQ15",
+                "reverse_cells": 14
+              },
+              {
+                "cells": 2,
+                "net": "/DQ11",
+                "reverse_cells": 11
+              },
+              {
+                "cells": 1,
+                "net": "GND",
+                "reverse_cells": 16
+              },
+              {
+                "cells": 1,
+                "net": "/PTADR-",
+                "reverse_cells": 15
+              }
+            ],
+            "conflict_cells": 48,
+            "kind": "blocked by other nets",
+            "pad": "U11-66",
+            "path_mm": 65.804,
+            "path_vias": 4,
+            "reverse_cells": 119,
+            "scope": "no solution among 2 candidates in this window (GND=1, /buspci.sch/EA5=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U11.65",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 156.73,
+              "y_mm": 126.515
+            },
+            "net": "/DQ25"
+          },
+          "net": "/ADR4",
+          "physical_cause": "pad gap below default track plus two clearances, /BE-3 blocks 16 path cells",
+          "ratsnest": [
+            [
+              "U11.66"
+            ],
+            [
+              "U23.43",
+              "U24.139"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U11.66",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 156.73,
+            "y_mm": 125.865
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.139",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 126.48,
+            "y_mm": 87.19
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/ADR3",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 1,
+                "net": "+5V",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 1,
+                "net": "/DQ15",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 1,
+                "net": "/DQ14",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 1,
+                "net": "/PTNUM1",
+                "reverse_cells": 2
+              }
+            ],
+            "conflict_cells": 10,
+            "kind": "blocked by other nets",
+            "pad": "U23-39",
+            "path_mm": 3.538,
+            "path_vias": 1,
+            "reverse_cells": 38,
+            "scope": "no solution among 2 candidates in this window (+5V=1, /ADR6=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U23.38",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 114.63,
+              "y_mm": 88.493
+            },
+            "net": "/BE-0"
+          },
+          "net": "/ADR6",
+          "physical_cause": "pad gap below default track plus two clearances, /ADR3 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U23.39"
+            ],
+            [
+              "U11.132",
+              "U24.143"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U23.39",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 114.63,
+            "y_mm": 87.843
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.143",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 126.48,
+            "y_mm": 89.79
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/DQ3",
+                "reverse_cells": 11
+              },
+              {
+                "cells": 9,
+                "net": "/BE-1",
+                "reverse_cells": 10
+              },
+              {
+                "cells": 9,
+                "net": "/RDFIFO-",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "/DQ5",
+                "reverse_cells": 7
+              },
+              {
+                "cells": 7,
+                "net": "/IRQ-",
+                "reverse_cells": 7
+              },
+              {
+                "cells": 7,
+                "net": "/BE-3",
+                "reverse_cells": 6
+              },
+              {
+                "cells": 1,
+                "net": "/DQ6",
+                "reverse_cells": 15
+              },
+              {
+                "cells": 1,
+                "net": "GND",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 1,
+                "net": "/DQ4",
+                "reverse_cells": 3
+              }
+            ],
+            "conflict_cells": 49,
+            "kind": "blocked by other nets",
+            "pad": "U11-62",
+            "path_mm": 58.896,
+            "path_vias": 3,
+            "reverse_cells": 77,
+            "scope": "no solution among 2 candidates in this window (GND=1, /BE-2=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U11.61",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 156.73,
+              "y_mm": 129.115
+            },
+            "net": "/buspci.sch/EA1"
+          },
+          "net": "/BE-2",
+          "physical_cause": "pad gap below default track plus two clearances, /DQ3 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U11.62"
+            ],
+            [
+              "U23.36",
+              "U24.146"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U11.62",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 156.73,
+            "y_mm": 128.465
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.146",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 126.48,
+            "y_mm": 91.74
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 12,
+                "net": "/MXA4",
+                "reverse_cells": 10
+              },
+              {
+                "cells": 11,
+                "net": "/WRAM-",
+                "reverse_cells": 8
+              },
+              {
+                "cells": 9,
+                "net": "/CAS0-",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "/pal-ntsc.sch/VAF",
+                "reverse_cells": 7
+              },
+              {
+                "cells": 3,
+                "net": "/CLKCDA",
+                "reverse_cells": 1
+              }
+            ],
+            "conflict_cells": 42,
+            "kind": "blocked by other nets",
+            "pad": "U23-70",
+            "path_mm": 236.485,
+            "path_vias": 4,
+            "reverse_cells": 35,
+            "scope": "conflict window exceeded cell limit; no window core computed (window_cell_limit_exceeded)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U23.69",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 101.23,
+              "y_mm": 78.743
+            },
+            "net": "/WRCAD-"
+          },
+          "net": "/BT812_WR-",
+          "physical_cause": "pad gap below default track plus two clearances, /MXA4 blocks 12 path cells",
+          "ratsnest": [
+            [
+              "U23.70"
+            ],
+            [
+              "U10.83"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U23.70",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 100.58,
+            "y_mm": 78.743
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U10.83",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 324.032,
+            "y_mm": 91.452
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/DQ15",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "/PCA0",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "/PTBURST",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "/PTNUM1",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "/graphic/X_DIN",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 8,
+                "net": "/PTADR-",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "GND",
+                "reverse_cells": 7
+              }
+            ],
+            "conflict_cells": 60,
+            "kind": "blocked by other nets",
+            "pad": "U24-13",
+            "path_mm": 40.0,
+            "path_vias": 1,
+            "reverse_cells": 61,
+            "scope": "no solution among 2 candidates in this window (GND=1, /CSYNC-OUT=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U24.12",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 136.08,
+              "y_mm": 103.29
+            },
+            "net": "/PTWR"
+          },
+          "net": "/CSYNC-OUT",
+          "physical_cause": "pad gap below default track plus two clearances, /DQ15 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U24.13"
+            ],
+            [
+              "R30.2",
+              "U22.9",
+              "U9.8"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.13",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 136.73,
+            "y_mm": 103.29
+          },
+          "target": {
+            "angle_deg": 0.0,
+            "height_mm": 1.75,
+            "layer": "B.Cu",
+            "pad": "R30.2",
+            "shape": 4,
+            "width_mm": 1.3,
+            "x_mm": 82.957,
+            "y_mm": 99.441
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/DQ4",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 8,
+                "net": "/DQ2",
+                "reverse_cells": 7
+              }
+            ],
+            "conflict_cells": 17,
+            "kind": "blocked by other nets",
+            "pad": "U10-93",
+            "path_mm": 21.029,
+            "path_vias": 0,
+            "reverse_cells": 16,
+            "scope": "no solution among 2 candidates in this window (/DQ1=1, /DQ2=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U10.92",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 329.882,
+              "y_mm": 91.452
+            },
+            "net": "/DQ0"
+          },
+          "net": "/DQ1",
+          "physical_cause": "pad gap below default track plus two clearances, /DQ4 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U10.93"
+            ],
+            [
+              "RR7.3",
+              "U11.99",
+              "U23.12",
+              "U3.3",
+              "U8.15",
+              "U9.15"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U10.93",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 330.532,
+            "y_mm": 91.452
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.397,
+            "layer": "top_copper",
+            "pad": "U9.15",
+            "shape": 0,
+            "width_mm": 1.397,
+            "x_mm": 333.375,
+            "y_mm": 109.855
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 11,
+                "net": "/DQ2",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "+5V",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 20,
+            "kind": "blocked by other nets",
+            "pad": "U24-22",
+            "path_mm": 53.883,
+            "path_vias": 4,
+            "reverse_cells": 18,
+            "scope": "no solution among 2 candidates in this window (+5V=1, /DQ1=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U24.21",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 141.93,
+              "y_mm": 103.29
+            },
+            "net": "/DQ0"
+          },
+          "net": "/DQ1",
+          "physical_cause": "pad gap below default track plus two clearances, /DQ2 blocks 11 path cells",
+          "ratsnest": [
+            [
+              "U24.22"
+            ],
+            [
+              "RR7.3",
+              "U11.99",
+              "U23.12",
+              "U3.3",
+              "U8.15",
+              "U9.15"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.22",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 142.58,
+            "y_mm": 103.29
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U11.99",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 142.58,
+            "y_mm": 114.315
+          }
+        },
+        {
+          "category": "congestion",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 25,
+                "net": "/DQ14",
+                "reverse_cells": 24
+              },
+              {
+                "cells": 9,
+                "net": "/DQ10",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 34,
+            "kind": "blocked by other nets",
+            "pad": "U4-6",
+            "path_mm": 20.967,
+            "path_vias": 1,
+            "reverse_cells": 33,
+            "scope": "no solution among 2 candidates in this window (/DQ14=1, /DQ12=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 670000,
+            "neighbour": {
+              "angle_deg": 0.0,
+              "height_mm": 0.6,
+              "layer": "B.Cu",
+              "pad": "U4.5",
+              "shape": 4,
+              "width_mm": 2.05,
+              "x_mm": 164.133,
+              "y_mm": 92.202
+            },
+            "net": "/DQ11"
+          },
+          "net": "/DQ12",
+          "physical_cause": "shared routing corridor, /DQ14 blocks 25 path cells",
+          "ratsnest": [
+            [
+              "U4.6"
+            ],
+            [
+              "RR8.5",
+              "U11.80",
+              "U23.93",
+              "U24.36"
+            ]
+          ],
+          "source": {
+            "angle_deg": 0.0,
+            "height_mm": 0.6,
+            "layer": "B.Cu",
+            "pad": "U4.6",
+            "shape": 4,
+            "width_mm": 2.05,
+            "x_mm": 164.133,
+            "y_mm": 90.932
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.36",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 151.68,
+            "y_mm": 103.29
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 7,
+                "net": "/DQ6",
+                "reverse_cells": 6
+              },
+              {
+                "cells": 5,
+                "net": "/DQ7",
+                "reverse_cells": 1
+              }
+            ],
+            "conflict_cells": 12,
+            "kind": "blocked by other nets",
+            "pad": "U10-97",
+            "path_mm": 25.675,
+            "path_vias": 3,
+            "reverse_cells": 7,
+            "scope": "no solution among 2 candidates in this window (/DQ1=1, /DQ2=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U10.96",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 332.482,
+              "y_mm": 91.452
+            },
+            "net": "/DQ4"
+          },
+          "net": "/DQ5",
+          "physical_cause": "pad gap below default track plus two clearances, /DQ6 blocks 7 path cells",
+          "ratsnest": [
+            [
+              "U10.97"
+            ],
+            [
+              "RR7.7",
+              "U11.94",
+              "U23.8",
+              "U24.26",
+              "U3.7",
+              "U8.11",
+              "U9.19"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U10.97",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 333.132,
+            "y_mm": 91.452
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.397,
+            "layer": "top_copper",
+            "pad": "U9.19",
+            "shape": 0,
+            "width_mm": 1.397,
+            "x_mm": 333.375,
+            "y_mm": 114.935
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/TVB5",
+                "reverse_cells": 10
+              },
+              {
+                "cells": 8,
+                "net": "/TVB1",
+                "reverse_cells": 7
+              },
+              {
+                "cells": 7,
+                "net": "/TVG7",
+                "reverse_cells": 6
+              },
+              {
+                "cells": 1,
+                "net": "/DQ15",
+                "reverse_cells": 16
+              },
+              {
+                "cells": 1,
+                "net": "/DQ10",
+                "reverse_cells": 16
+              },
+              {
+                "cells": 1,
+                "net": "/TVB4",
+                "reverse_cells": 13
+              },
+              {
+                "cells": 1,
+                "net": "/TVR0",
+                "reverse_cells": 10
+              },
+              {
+                "cells": 1,
+                "net": "/TVR1",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 1,
+                "net": "/graphic/RESERV1",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 26,
+            "kind": "blocked by other nets",
+            "pad": "U24-43",
+            "path_mm": 191.239,
+            "path_vias": 7,
+            "reverse_cells": 96,
+            "scope": "no solution among 2 candidates in this window (/DQ15=1, /F_PALIN=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U24.42",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 156.73,
+              "y_mm": 100.19
+            },
+            "net": "+5V"
+          },
+          "net": "/F_PALIN",
+          "physical_cause": "pad gap below default track plus two clearances, /TVB5 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U24.43"
+            ],
+            [
+              "U10.104"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.43",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 156.73,
+            "y_mm": 99.54
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U10.104",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 337.682,
+            "y_mm": 91.452
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/SELECT-",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "/buspci.sch/P_INTA#",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "/DQ16",
+                "reverse_cells": 6
+              },
+              {
+                "cells": 7,
+                "net": "/ADR5",
+                "reverse_cells": 1
+              },
+              {
+                "cells": 3,
+                "net": "/DQ7",
+                "reverse_cells": 1
+              }
+            ],
+            "conflict_cells": 33,
+            "kind": "blocked by other nets",
+            "pad": "U24-134",
+            "path_mm": 64.523,
+            "path_vias": 2,
+            "reverse_cells": 26,
+            "scope": "no solution among 2 candidates in this window (/buspci.sch/P_INTA#=1, /IRQ_SRL=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U24.133",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 126.48,
+              "y_mm": 83.29
+            },
+            "net": "//PCRD"
+          },
+          "net": "/IRQ_SRL",
+          "physical_cause": "pad gap below default track plus two clearances, /SELECT- blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U24.134"
+            ],
+            [
+              "RR2.7",
+              "U11.57"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.134",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 126.48,
+            "y_mm": 83.94
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U11.57",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 156.73,
+            "y_mm": 131.715
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 15,
+                "net": "/PTBE-2",
+                "reverse_cells": 12
+              },
+              {
+                "cells": 3,
+                "net": "/PTBE-0",
+                "reverse_cells": 1
+              },
+              {
+                "cells": 3,
+                "net": "/PTBE-3",
+                "reverse_cells": 1
+              }
+            ],
+            "conflict_cells": 21,
+            "kind": "blocked by other nets",
+            "pad": "U23-21",
+            "path_mm": 36.237,
+            "path_vias": 4,
+            "reverse_cells": 14,
+            "scope": "no solution among 2 candidates in this window (/PTBE-0=1, /PTBE-1=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U23.20",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 106.43,
+              "y_mm": 94.993
+            },
+            "net": "/PTBE-0"
+          },
+          "net": "/PTBE-1",
+          "physical_cause": "pad gap below default track plus two clearances, /PTBE-2 blocks 15 path cells",
+          "ratsnest": [
+            [
+              "U23.21"
+            ],
+            [
+              "U24.157"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U23.21",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 107.08,
+            "y_mm": 94.993
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.157",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 126.48,
+            "y_mm": 98.89
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 19,
+                "net": "/PTBE-0",
+                "reverse_cells": 19
+              },
+              {
+                "cells": 9,
+                "net": "/PTRDY-",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 8,
+                "net": "/graphic/CSIO-",
+                "reverse_cells": 8
+              }
+            ],
+            "conflict_cells": 35,
+            "kind": "blocked by other nets",
+            "pad": "U24-157",
+            "path_mm": 18.349,
+            "path_vias": 0,
+            "reverse_cells": 36,
+            "scope": "no solution among 2 candidates in this window (/PTRDY-=1, /PTBE-1=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U24.156",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 126.48,
+              "y_mm": 98.24
+            },
+            "net": "/PTBE-2"
+          },
+          "net": "/PTBE-1",
+          "physical_cause": "pad gap below default track plus two clearances, /PTBE-0 blocks 19 path cells",
+          "ratsnest": [
+            [
+              "U24.157"
+            ],
+            [
+              "U11.118"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U24.157",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 126.48,
+            "y_mm": 98.89
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U11.118",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 130.23,
+            "y_mm": 114.315
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/PTATN-",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 8,
+                "net": "GND",
+                "reverse_cells": 12
+              },
+              {
+                "cells": 4,
+                "net": "/PTBE-2",
+                "reverse_cells": 1
+              },
+              {
+                "cells": 2,
+                "net": "/BE-3",
+                "reverse_cells": 15
+              },
+              {
+                "cells": 2,
+                "net": "/PTADR-",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 21,
+            "kind": "blocked by other nets",
+            "pad": "U23-16",
+            "path_mm": 39.883,
+            "path_vias": 2,
+            "reverse_cells": 46,
+            "scope": "no solution among 2 candidates in this window (GND=1, /PTWR=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U23.15",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 103.18,
+              "y_mm": 94.993
+            },
+            "net": "+5V"
+          },
+          "net": "/PTWR",
+          "physical_cause": "pad gap below default track plus two clearances, /PTATN- blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U23.16"
+            ],
+            [
+              "U11.108",
+              "U24.12"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U23.16",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 103.83,
+            "y_mm": 94.993
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.12",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 136.08,
+            "y_mm": 103.29
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 12,
+                "net": "/TVG2",
+                "reverse_cells": 13
+              },
+              {
+                "cells": 9,
+                "net": "/TVG1",
+                "reverse_cells": 11
+              },
+              {
+                "cells": 9,
+                "net": "+5V",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 28,
+            "kind": "blocked by other nets",
+            "pad": "U10-71",
+            "path_mm": 37.657,
+            "path_vias": 1,
+            "reverse_cells": 33,
+            "scope": "no solution among 2 candidates in this window (+5V=1, /TVG3=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U10.70",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 320.282,
+              "y_mm": 82.502
+            },
+            "net": "/TVG4"
+          },
+          "net": "/TVG3",
+          "physical_cause": "pad gap below default track plus two clearances, /TVG2 blocks 12 path cells",
+          "ratsnest": [
+            [
+              "U10.71"
+            ],
+            [
+              "U22.70",
+              "U8.45",
+              "U9.56"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U10.71",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 320.282,
+            "y_mm": 83.152
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 0.3,
+            "layer": "top_copper",
+            "pad": "U22.70",
+            "shape": 4,
+            "width_mm": 1.475,
+            "x_mm": 308.427,
+            "y_mm": 82.0845
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 11,
+                "net": "/SYSRST-",
+                "reverse_cells": 1
+              },
+              {
+                "cells": 7,
+                "net": "/TVG7",
+                "reverse_cells": 6
+              },
+              {
+                "cells": 4,
+                "net": "/TVB6",
+                "reverse_cells": 1
+              },
+              {
+                "cells": 2,
+                "net": "/TVR3",
+                "reverse_cells": 1
+              }
+            ],
+            "conflict_cells": 22,
+            "kind": "blocked by other nets",
+            "pad": "U10-70",
+            "path_mm": 46.516,
+            "path_vias": 4,
+            "reverse_cells": 9,
+            "scope": "no solution among 2 candidates in this window (/TVB6=1, /TVG4=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U10.69",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 320.282,
+              "y_mm": 81.852
+            },
+            "net": "/TVG5"
+          },
+          "net": "/TVG4",
+          "physical_cause": "pad gap below default track plus two clearances, /SYSRST- blocks 11 path cells",
+          "ratsnest": [
+            [
+              "U10.70"
+            ],
+            [
+              "U22.71",
+              "U8.36",
+              "U9.57"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U10.70",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 320.282,
+            "y_mm": 82.502
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 0.3,
+            "layer": "top_copper",
+            "pad": "U22.71",
+            "shape": 4,
+            "width_mm": 1.475,
+            "x_mm": 308.927,
+            "y_mm": 82.0845
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/TVR6",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "/TVR3",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "/TVG2",
+                "reverse_cells": 7
+              }
+            ],
+            "conflict_cells": 25,
+            "kind": "blocked by other nets",
+            "pad": "U10-68",
+            "path_mm": 31.998,
+            "path_vias": 2,
+            "reverse_cells": 25,
+            "scope": "no solution among 2 candidates in this window (/TVG6=1, /TVG2=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U10.67",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 320.282,
+              "y_mm": 80.552
+            },
+            "net": "/TVG7"
+          },
+          "net": "/TVG6",
+          "physical_cause": "pad gap below default track plus two clearances, /TVR6 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U10.68"
+            ],
+            [
+              "U22.80",
+              "U8.34",
+              "U9.59"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U10.68",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 320.282,
+            "y_mm": 81.202
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.475,
+            "layer": "top_copper",
+            "pad": "U22.80",
+            "shape": 4,
+            "width_mm": 0.3,
+            "x_mm": 312.5895,
+            "y_mm": 78.422
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/TVR6",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 9,
+                "net": "/TVR3",
+                "reverse_cells": 9
+              },
+              {
+                "cells": 7,
+                "net": "/TVG2",
+                "reverse_cells": 7
+              }
+            ],
+            "conflict_cells": 25,
+            "kind": "blocked by other nets",
+            "pad": "U10-65",
+            "path_mm": 52.293,
+            "path_vias": 3,
+            "reverse_cells": 25,
+            "scope": "no solution among 2 candidates in this window (/TVG2=1, /TVR0=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U10.64",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 320.282,
+              "y_mm": 78.602
+            },
+            "net": "/TVR1"
+          },
+          "net": "/TVR0",
+          "physical_cause": "pad gap below default track plus two clearances, /TVR6 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U10.65"
+            ],
+            [
+              "U22.82",
+              "U8.56",
+              "U9.45"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U10.65",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 320.282,
+            "y_mm": 79.252
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.475,
+            "layer": "top_copper",
+            "pad": "U22.82",
+            "shape": 4,
+            "width_mm": 0.3,
+            "x_mm": 312.5895,
+            "y_mm": 77.422
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 9,
+                "net": "/TVR6",
+                "reverse_cells": 9
+              }
+            ],
+            "conflict_cells": 9,
+            "kind": "blocked by other nets",
+            "pad": "U10-64",
+            "path_mm": 7.296,
+            "path_vias": 0,
+            "reverse_cells": 9,
+            "scope": "no solution among 4 candidates in this window (/TVR6=1, /TVR1=3)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U10.63",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 320.282,
+              "y_mm": 77.952
+            },
+            "net": "/TVR2"
+          },
+          "net": "/TVR1",
+          "physical_cause": "pad gap below default track plus two clearances, /TVR6 blocks 9 path cells",
+          "ratsnest": [
+            [
+              "U10.64"
+            ],
+            [
+              "U22.83",
+              "U8.55",
+              "U9.46"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U10.64",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 320.282,
+            "y_mm": 78.602
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.475,
+            "layer": "top_copper",
+            "pad": "U22.83",
+            "shape": 4,
+            "width_mm": 0.3,
+            "x_mm": 312.5895,
+            "y_mm": 76.922
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 10,
+                "net": "/TVR6",
+                "reverse_cells": 14
+              },
+              {
+                "cells": 2,
+                "net": "/TVR4",
+                "reverse_cells": 1
+              },
+              {
+                "cells": 1,
+                "net": "/TVG7",
+                "reverse_cells": 15
+              }
+            ],
+            "conflict_cells": 11,
+            "kind": "blocked by other nets",
+            "pad": "U10-60",
+            "path_mm": 2.418,
+            "path_vias": 1,
+            "reverse_cells": 30,
+            "scope": "no solution among 4 candidates in this window (/TVG7=1, /TVR5=3)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 270.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U10.59",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 320.282,
+              "y_mm": 75.352
+            },
+            "net": "/TVR6"
+          },
+          "net": "/TVR5",
+          "physical_cause": "pad gap below default track plus two clearances, /TVR6 blocks 10 path cells",
+          "ratsnest": [
+            [
+              "U10.60"
+            ],
+            [
+              "U22.87",
+              "U8.51",
+              "U9.50"
+            ]
+          ],
+          "source": {
+            "angle_deg": 270.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U10.60",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 320.282,
+            "y_mm": 76.002
+          },
+          "target": {
+            "angle_deg": 270.0,
+            "height_mm": 1.475,
+            "layer": "top_copper",
+            "pad": "U22.87",
+            "shape": 4,
+            "width_mm": 0.3,
+            "x_mm": 312.5895,
+            "y_mm": 74.922
+          }
+        },
+        {
+          "category": "no-blocker",
+          "explain": {
+            "blockers": [],
+            "conflict_cells": 0,
+            "kind": "blocked by other nets",
+            "pad": "U23-86",
+            "path_mm": 46.292,
+            "path_vias": 2,
+            "reverse_cells": 0,
+            "scope": "no movable contending blocker found in this window; no window core computed (no_contending_blockers)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 1.75,
+              "layer": "top_copper",
+              "pad": "U23.85",
+              "shape": 4,
+              "width_mm": 0.4,
+              "x_mm": 92.38,
+              "y_mm": 83.293
+            },
+            "net": "/graphic/X_DIN"
+          },
+          "net": "/X_CLK",
+          "physical_cause": "no conflict on final diagnostic path, local addition verified",
+          "ratsnest": [
+            [
+              "U23.86"
+            ],
+            [
+              "U22.74",
+              "U24.119"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 1.75,
+            "layer": "top_copper",
+            "pad": "U23.86",
+            "shape": 4,
+            "width_mm": 0.4,
+            "x_mm": 92.38,
+            "y_mm": 83.943
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.119",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 129.58,
+            "y_mm": 73.04
+          }
+        },
+        {
+          "category": "fine-pitch",
+          "explain": {
+            "blockers": [
+              {
+                "cells": 7,
+                "net": "/X_IRQ",
+                "reverse_cells": 8
+              },
+              {
+                "cells": 1,
+                "net": "/DQ21",
+                "reverse_cells": 17
+              },
+              {
+                "cells": 1,
+                "net": "/DQ1",
+                "reverse_cells": 8
+              },
+              {
+                "cells": 1,
+                "net": "/PTRDY-",
+                "reverse_cells": 4
+              },
+              {
+                "cells": 1,
+                "net": "/GREEN_IN",
+                "reverse_cells": 3
+              }
+            ],
+            "conflict_cells": 8,
+            "kind": "blocked by other nets",
+            "pad": "U11-113",
+            "path_mm": 52.382,
+            "path_vias": 1,
+            "reverse_cells": 40,
+            "scope": "no solution among 2 candidates in this window (/GREEN_IN=1, /buspci.sch/EA9=1)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "not found",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U11.112",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 134.13,
+              "y_mm": 114.315
+            },
+            "net": "/PTBURST"
+          },
+          "net": "/buspci.sch/EA9",
+          "physical_cause": "pad gap below default track plus two clearances, /X_IRQ blocks 7 path cells",
+          "ratsnest": [
+            [
+              "U11.113"
+            ],
+            [
+              "RR5.3"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U11.113",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 133.48,
+            "y_mm": 114.315
+          },
+          "target": {
+            "angle_deg": 0.0,
+            "height_mm": 1.6,
+            "layer": "top_copper",
+            "pad": "RR5.3",
+            "shape": 0,
+            "width_mm": 1.6,
+            "x_mm": 90.17,
+            "y_mm": 135.89
+          }
+        },
+        {
+          "category": "no-blocker",
+          "explain": {
+            "blockers": [],
+            "conflict_cells": 0,
+            "kind": "blocked by other nets",
+            "pad": "U24-7",
+            "path_mm": 98.561,
+            "path_vias": 6,
+            "reverse_cells": 0,
+            "scope": "no movable contending blocker found in this window; no window core computed (no_contending_blockers)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U24.6",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 132.18,
+              "y_mm": 103.29
+            },
+            "net": "/graphic/HDREFOUT"
+          },
+          "net": "/graphic/HDOUT",
+          "physical_cause": "no conflict on final diagnostic path, local addition verified",
+          "ratsnest": [
+            [
+              "U24.7"
+            ],
+            [
+              "U7.1"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.7",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 132.83,
+            "y_mm": 103.29
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.8,
+            "layer": "top_copper",
+            "pad": "U7.1",
+            "shape": 1,
+            "width_mm": 1.45,
+            "x_mm": 128.27,
+            "y_mm": 64.22
+          }
+        },
+        {
+          "category": "no-blocker",
+          "explain": {
+            "blockers": [],
+            "conflict_cells": 0,
+            "kind": "blocked by other nets",
+            "pad": "U24-6",
+            "path_mm": 98.67,
+            "path_vias": 6,
+            "reverse_cells": 0,
+            "scope": "no movable contending blocker found in this window; no window core computed (no_contending_blockers)",
+            "stage": "no room left by other nets' routing"
+          },
+          "local_path": "verified",
+          "neck": {
+            "gap_nm": 250000,
+            "neighbour": {
+              "angle_deg": 90.0,
+              "height_mm": 0.4,
+              "layer": "top_copper",
+              "pad": "U24.5",
+              "shape": 4,
+              "width_mm": 1.75,
+              "x_mm": 131.53,
+              "y_mm": 103.29
+            },
+            "net": "/PTBURST"
+          },
+          "net": "/graphic/HDREFOUT",
+          "physical_cause": "no conflict on final diagnostic path, local addition verified",
+          "ratsnest": [
+            [
+              "U24.6"
+            ],
+            [
+              "U7.2"
+            ]
+          ],
+          "source": {
+            "angle_deg": 90.0,
+            "height_mm": 0.4,
+            "layer": "top_copper",
+            "pad": "U24.6",
+            "shape": 4,
+            "width_mm": 1.75,
+            "x_mm": 132.18,
+            "y_mm": 103.29
+          },
+          "target": {
+            "angle_deg": 90.0,
+            "height_mm": 0.8,
+            "layer": "top_copper",
+            "pad": "U7.2",
+            "shape": 1,
+            "width_mm": 1.45,
+            "x_mm": 129.54,
+            "y_mm": 64.22
+          }
+        }
+      ],
+      "probes": {
+        "local_ses_sha256": "fff09267219f214fb7a80be142138049ebdede9f5fdfa175f731ac8319ed968b",
+        "nets": {
+          "/ADR4": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "7eba5674830d04f8fc429bb216979e6208fc68e6db4e3a10b92ca2baec7efaf3",
+            "local_path": "not found"
+          },
+          "/ADR6": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "d841a0847fc3ac9c717a33118f553418523dbfc6b58db5d08a04dafc58a6f4a1",
+            "local_path": "verified"
+          },
+          "/BE-2": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "1ff7473ce2c2022c9fa742d7d39f4285ed685036995fdd6740ea74d87a9c20f7",
+            "local_path": "not found"
+          },
+          "/BT812_WR-": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "cfa3658120af37bfe136049191bc64df06568b282d9ab510cc7c7c9f14643600",
+            "local_path": "not found"
+          },
+          "/CSYNC-OUT": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "3da684278d6feeec1e2848c8c1b14d115a6c63a425258945bcbc6eaa38fd337b",
+            "local_path": "not found"
+          },
+          "/DQ1": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "4d3c8983f3da326151d6fd1a35851c319f6fb1eef01cdb509669ae1bc159a457",
+            "local_path": "not found"
+          },
+          "/DQ12": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "1940fac52b097b7436c8746d402196515d6cda07e0f4873f87bd5da59be7c156",
+            "local_path": "not found"
+          },
+          "/DQ5": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "32193550df3690c9a39fcbc020df5da116a0ccdcf4a4038759cedb96135eb86d",
+            "local_path": "not found"
+          },
+          "/F_PALIN": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "b2024e57807a4bc9e3d46d3f4a292261041fb24ae08dccb92658efe4320dd776",
+            "local_path": "not found"
+          },
+          "/IRQ_SRL": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "755b7b5f5d0e8fa3603364f07fff3b6d8910cb9cf80ed586e5cdd262f3c748c2",
+            "local_path": "not found"
+          },
+          "/PTBE-1": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "ed6c3804e8a6b542e2858249d04b493c5d1331354e273ee997fe3534c34b4146",
+            "local_path": "not found"
+          },
+          "/PTWR": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "522700e6033efec973516dbf3b6b66116f6f831bb040f06f66c345f2975ec93a",
+            "local_path": "not found"
+          },
+          "/TVG3": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "b5a1ee59f0185bca3e420dfb30fb0155291a91539a7399b5a785f4beb4cfb818",
+            "local_path": "not found"
+          },
+          "/TVG4": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "54b4df7bd66bbc1c25f36c12b8e6b0a0bde4e512d2583e24774f5406e7a726b0",
+            "local_path": "not found"
+          },
+          "/TVG6": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "3ded01f833ec0d001ef83b1d5318bf0da87baef5f53a14883a7abadbe4b1de1b",
+            "local_path": "verified"
+          },
+          "/TVR0": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "aa1eed4e28aa1cb7e9e4410698f516f8a4ec7aa69c3187f2086e1c424e5a9cbd",
+            "local_path": "not found"
+          },
+          "/TVR1": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "669689a4c0844046b70b39977272dfc946b8161a4aba4f288d61dcbb61b38009",
+            "local_path": "not found"
+          },
+          "/TVR5": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "1b9d1fadb704837f20fa123a3bd329358c9d95b579a9f8a6975ea2853e6eda27",
+            "local_path": "not found"
+          },
+          "/X_CLK": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "b1e5876e16fcb79294aefbc74d4d30d841c58bec58623078d33f02fbe57ebded",
+            "local_path": "verified"
+          },
+          "/buspci.sch/EA9": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "7966d1af37d8e034fbcaa2d91643af0c2b3820cfc1be2ce09ac09a1c05e6133f",
+            "local_path": "not found"
+          },
+          "/graphic/HDOUT": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "ba620d72ee66a7cc74944c8a926c814028588060a3ffb55cb8af586fe7a2c441",
+            "local_path": "verified"
+          },
+          "/graphic/HDREFOUT": {
+            "isolated_connected": true,
+            "isolated_ses_sha256": "17fdf6b34a0f653cd40d09152e9e98ec7c0463880d83e027448ca66ce21cacc5",
+            "local_path": "verified"
+          }
+        },
+        "new_drc": 0
+      },
+      "routed": 1434,
+      "router_routed": 1434,
+      "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+      "total": 1458,
+      "track_space_nm": 600000
+    }
+  },
+  "commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "kicad": "10.0.9",
+  "note": "PC in use — deterministic functional, connectivity, expansion, SHA-256, and KiCad 10.0.9 DRC record only (no wall-clock speed claim)",
+  "pours": "stripped",
+  "schema": 1,
+  "unaccounted_opens": 0
+}
