@@ -1,8 +1,11 @@
 {
  "classification": "candidate_permissive",
+ "decisions": 1,
  "distinct_owners": 86,
- "downloads": 0,
- "evaluations": 0,
+ "download_unit": "pinned repository",
+ "downloads": 20,
+ "evaluation_unit": "complete model pass",
+ "evaluations": 8,
  "intersection_counts": {
   "dev_fields / sealed_r5": 0,
   "dev_fields / sealed_v6": 0,
@@ -39,9 +42,14 @@
    "sorted_json_sha256": "82ce8012ec13e8397a511e69d5e9ec6ba62b9d3c1c39453fce03a6096dbd7e90"
   }
  },
+ "pre_open_sha256": "d33f843e4eed8f6f203fa94fb21aad432b4883c6c8b80183f2331378b421b922",
+ "qualification": "sealed_qualification.json",
  "release_approved": false,
+ "retired": true,
  "schema_version": 1,
- "sealed_opened": false,
+ "sealed_cases": 338,
+ "sealed_choices": 2704,
+ "sealed_opened": true,
  "sealed_v6_roster_sha256": "86aacae3bff3a6bd462f04955baeba461f45b8454128bdecb3c6a3b34d80d065",
  "seed": "hyperroute/item813/option-b/r5\n",
  "selected": [
@@ -267,6 +275,7 @@
   }
  ],
  "selection": "First 20 ascending SHA-256(seed UTF-8 || normalized owner UTF-8), break ties by owner. Reserve every entry of each selected owner.",
+ "signed_pack_qualified": false,
  "sources": {
   "codex": {
    "commit": "4cd825c56fd2d077eac135f2c25ff6a45e1e2bdf",
