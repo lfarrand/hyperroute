@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "proposal_id": "item135-variant-portfolio-heldout1-2026-12-30",
+  "operator": "Lee Farrand (authorized 2026-12-30, executed on ub-1 Linux)",
+  "frozen_commit": "781b00cf1f837f46d9635caf2e2ea65081c12a5d",
+  "router_binary_sha256": "1803be1e3233bd6dc4647894433ed81fd656e5a2197e89d95a7ffd26e35da6dc",
+  "corpus": "bench/corpus/heldout",
+  "corpus_manifest_sha256": "025ef38f91a0cb061b03cca40afbcc6ba24ce66876dfc671ab8482f3d5931571",
+  "build": {
+    "configuration": "Release",
+    "compiler": "15.2.0",
+    "flags": [
+      "-O3",
+      "-DNDEBUG",
+      "-ffp-contract=off"
+    ],
+    "KR_BUILD_GUI": false,
+    "KR_BUILD_TESTS": false
+  },
+  "kicad_version": "10.0.9",
+  "pcbnew_version": "10.0.9-10.0.9~ubuntu26.04.1",
+  "KR_NO_SWIG": 0,
+  "pages": "ordinary",
+  "threads": 12,
+  "control_options": [],
+  "candidate_options": [
+    "--variant-portfolio"
+  ],
+  "determinism_threads": 1,
+  "rules": "Frozen placement and project rules. Strip and export once with keep_pours=False. Reuse the DSN and project flags for all three runs. No tuning, time caps or retries. Import all sessions. The one-thread result is for verification only.",
+  "scoring": "KiCad pcbnew on-board opens before minus after import, checked against connectivity_score independent clean connections. Compare DRC errors by signature and multiplicity with the stripped board. Report returned-route expansions and the sum across reported outer attempts separately.",
+  "frozen_pass_criteria": [
+    "17/17 valid pairs. No missing, crashed, interrupted or incomplete runs.",
+    "Zero new KiCad 10.0.9 DRC violations on each control and candidate.",
+    "On every board candidate_clean_conns >= control_clean_conns.",
+    "Candidate 1t and 12t SES bytes and SHA-256 must match on every board. Verify attempt 0 against control using reported counts, vias, track length, expansions and verifier status. Compare SES bytes when attempt 0 is returned.",
+    "PASS_KEEP_OPT_IN if all four criteria hold and net clean gain >= 0. Otherwise FAIL_REJECT. State net gain, whether positive, via delta and expansion delta."
+  ],
+  "utc_started_at": "2026-12-30T22:21:03.411230Z"
+}
