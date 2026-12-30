@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <utility>
 
 namespace kr::ai_vlm {
 
@@ -65,9 +66,10 @@ struct VisionStream {
     std::filesystem::path scratch;
     std::function<void(const ai_worker_proto::Request&)> send;
     std::function<std::optional<ai_worker_proto::Response>(std::chrono::milliseconds)> read;
+    std::chrono::milliseconds timeout = std::chrono::minutes(2);
 };
 
-enum class InspectionSource { Spatial, Vision, Cancelled };
+enum class InspectionSource { Spatial, Vision, Cancelled, Rejected };
 struct CanvasOverlayPolygon {
     std::vector<Vec2> world_mm, screen;
     std::vector<std::vector<Vec2>> holes_screen;
@@ -92,7 +94,7 @@ private:
     ViewKind view_{};
     std::uint64_t layers_ = 0;
     std::vector<VisualCritiqueFinding> findings_;
-    std::vector<std::pair<std::size_t, Shape>> targets_;
+    std::vector<std::pair<std::size_t, Shape>> targets_;  // first finding and shape per object
 };
 
 // Synchronous, intended for a background job. Cancellation drains the worker

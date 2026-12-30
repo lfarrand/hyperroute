@@ -9,6 +9,7 @@
 #include <array>
 #include <charconv>
 #include <numbers>
+#include <set>
 #include <stdexcept>
 
 namespace kr::ai_vlm {
@@ -214,27 +215,27 @@ Findings spatial(const LassoInspectionRequest& r, const std::atomic<bool>& cance
 
 // A reply may select a verified relation, never attach geometry, a board
 // identifier, a measurement or display text. Do not accept partial triples.
-std::optional<Findings> verify_reply(std::string_view text, const Findings& evidence) {
+InspectionSource verify_reply(std::string_view text, Findings& evidence) {
     detail::JsonValue root;
     using Kind = detail::JsonValue::Kind;
     std::string error;
-    if (!detail::StrictJsonParser(text).parse(root, error) || root.kind != Kind::Array) return {};
-    Findings verified;
-    for (const auto& f : evidence) {
-        const auto matches = [&](const detail::JsonValue& row) {
-            const auto& fields = row.arr_val;
-            if (row.kind != Kind::Array || fields.size() != 3) return false;
-            const std::array expected{static_cast<std::size_t>(f.hazard), f.object, f.peer};
-            for (std::size_t i = 0; i < fields.size(); ++i) {
-                const auto& v = fields[i];
-                if (!v.is_int || v.int_val < 0 || static_cast<std::uint64_t>(v.int_val) != expected[i])
-                    return false;
-            }
-            return true;
-        };
-        if (std::any_of(root.arr_val.begin(), root.arr_val.end(), matches)) verified.push_back(f);
+    if (!detail::StrictJsonParser(text).parse(root, error) || root.kind != Kind::Array)
+        return InspectionSource::Rejected;
+    std::set<std::array<std::uint64_t, 3>> selected;
+    for (const auto& row : root.arr_val) {
+        const auto& fields = row.arr_val;
+        if (row.kind != Kind::Array || fields.size() != 3) continue;
+        if (!std::all_of(fields.begin(), fields.end(), [](const auto& v) {
+                return v.is_int && v.int_val >= 0;
+            })) continue;
+        selected.insert({static_cast<std::uint64_t>(fields[0].int_val),
+                         static_cast<std::uint64_t>(fields[1].int_val),
+                         static_cast<std::uint64_t>(fields[2].int_val)});
     }
-    return verified;
+    std::erase_if(evidence, [&](const auto& f) {
+        return !selected.contains({static_cast<std::uint64_t>(f.hazard), f.object, f.peer});
+    });
+    return InspectionSource::Vision;
 }
 
 struct StagedCrop {
@@ -246,45 +247,50 @@ struct StagedCrop {
     }
 };
 
-std::optional<Findings> vision(const LassoInspectionRequest& r, const VisionStream& worker,
-                               const Findings& evidence, const std::atomic<bool>& cancel) {
+InspectionSource vision(const LassoInspectionRequest& r, const VisionStream& worker,
+                        Findings& evidence, const std::atomic<bool>& cancel) {
     using namespace std::chrono_literals;
     using enum proto::Event;
-    if (!worker.send || !worker.read || worker.scratch.empty()) return {};
+    using enum InspectionSource;
+    using Clock = std::chrono::steady_clock;
+    if (!worker.send || !worker.read || worker.scratch.empty()) return Spatial;
     try {
         const auto dir = worker.scratch / ("lasso-" + r.tile.crop.pixel_sha256);
-        if (!std::filesystem::create_directory(dir)) return {};
+        if (!std::filesystem::create_directory(dir)) return Spatial;
         StagedCrop stage{dir};
         const auto request = r.package(worker.id, dir / "crop.png");
-        if (cancel) return {};
+        if (cancel) return Cancelled;
         worker.send(request);
         std::string text;
-        bool stopping = false;
-        const auto deadline = std::chrono::steady_clock::now() + 2min;
-        while (std::chrono::steady_clock::now() < deadline) {
-            if (!stopping && (cancel || text.size() > 65536)) {
+        std::optional<InspectionSource> stopping;
+        auto deadline = Clock::now() + worker.timeout;
+        for (;;) {
+            if (!stopping && (cancel || text.size() > 65536 || Clock::now() >= deadline)) {
                 proto::Request stop;
                 stop.op = proto::Operation::cancel;
                 stop.id = worker.id;
                 worker.send(stop);
-                stopping = true;
+                stopping = cancel ? Cancelled : (text.size() > 65536 ? Rejected : Spatial);
+                deadline = Clock::now() + 2s;
             }
+            if (stopping && Clock::now() >= deadline) return *stopping;
             const auto event = worker.read(20ms);
             if (!event) continue;
-            if (event->id != worker.id || event->event == error) return {};
+            if (event->id != worker.id) return Rejected;
+            if (event->event == error) return stopping.value_or(Spatial);
             if (event->event == done) {
-                if (stopping || event->cancelled) return {};
+                if (stopping) return *stopping;
+                if (event->cancelled) return Cancelled;
                 return verify_reply(text, evidence);
             }
-            if (event->event != token) return {};
+            if (event->event != token) return Rejected;
             if (!stopping) text += event->token;
         }
     } catch (const std::runtime_error&) {
-        return {};  // unavailable worker, failed staging or transport
+        return Spatial;  // unavailable worker, failed staging or transport
     } catch (const std::invalid_argument&) {
-        return {};  // tile or context exceeds the worker protocol limits
+        return Spatial;  // tile or context exceeds the worker protocol limits
     }
-    return {};
 }
 }  // namespace
 
@@ -292,16 +298,23 @@ LassoInspection inspect_lasso(const LassoInspectionRequest& r, const std::atomic
                               const VisionStream& worker) {
     auto evidence = spatial(r, cancel);
     if (cancel) return {};
-    auto verified = vision(r, worker, evidence, cancel);
-    if (cancel) return {};
     LassoInspection result;
-    result.source_ = verified ? InspectionSource::Vision : InspectionSource::Spatial;
-    result.findings_ = verified ? std::move(*verified) : std::move(evidence);
+    result.source_ = vision(r, worker, evidence, cancel);
+    if (cancel) return {};
+    if (result.source_ == InspectionSource::Rejected || result.source_ == InspectionSource::Cancelled)
+        return result;
+    result.findings_ = std::move(evidence);
     result.revision_ = r.tile.crop.board_sha256;
     result.view_ = r.tile.crop.view;
     result.layers_ = r.tile.crop.layer_mask;
-    for (const auto& f : result.findings_)
-        result.targets_.emplace_back(f.object, r.manifest.entities[f.object].shape_mm);
+    // Spatial order groups relations by primary object. The worker can
+    // select a subset but cannot reorder or duplicate those relations.
+    for (std::size_t i = 0; i < result.findings_.size(); ++i) {
+        if (cancel) return {};
+        const auto object = result.findings_[i].object;
+        if (i == 0 || object != result.findings_[i - 1].object)
+            result.targets_.emplace_back(i, r.manifest.entities[object].shape_mm);
+    }
     return result;
 }
 
@@ -345,13 +358,10 @@ std::vector<CanvasOverlayPolygon> LassoInspection::project(const LassoCanvas& c,
     const auto origin = c.screen_origin;
     const double right = origin.x + c.frame.width / c.framebuffer_scale;
     const double bottom = origin.y + c.frame.height / c.framebuffer_scale;
-    Vec2 cursor{right - size.x, origin.y};
+    std::vector<Box> occupied;
     for (std::size_t i = 0; i < targets_.size(); ++i) {
-        const auto& [object, shape] = targets_[i];
-        if (!result.empty() && findings_[result.back().findings.front()].object == object) {
-            result.back().findings.push_back(i);
-            continue;
-        }
+        const auto& [first, shape] = targets_[i];
+        const auto end = i + 1 < targets_.size() ? targets_[i + 1].first : findings_.size();
         CanvasOverlayPolygon polygon;
         polygon.world_mm = outline(shape);
         polygon.screen = to_screen(c, polygon.world_mm);
@@ -359,16 +369,32 @@ std::vector<CanvasOverlayPolygon> LassoInspection::project(const LassoCanvas& c,
         for (const auto p : polygon.screen) bounds.add(p);
         if (bounds.x1 < origin.x || bounds.y1 < origin.y || bounds.x0 > right || bounds.y0 > bottom) continue;
         for (const auto& hole : shape.holes) polygon.holes_screen.push_back(to_screen(c, outline(hole)));
-        polygon.findings.push_back(i);
-        if (cursor.y + size.y > bottom) {
-            cursor.y = origin.y;
-            cursor.x -= size.x + 4;
-        }
-        if (cursor.x >= origin.x && cursor.y + size.y <= bottom) {
-            polygon.label = Box{cursor.x, cursor.y, cursor.x + size.x, cursor.y + size.y};
-            cursor.y += size.y + 4;
-        }
+        for (auto j = first; j < end; ++j) polygon.findings.push_back(j);
+        occupied.push_back(bounds);
         result.push_back(std::move(polygon));
+    }
+
+    // Pack callouts down the right edge and then leftwards. Skip past
+    // obstructing polygons so a label cannot intercept another hit target.
+    Vec2 cursor{right - size.x, origin.y};
+    for (auto& polygon : result) {
+        while (cursor.x >= origin.x && cursor.y + size.y <= bottom) {
+            const Box candidate{cursor.x, cursor.y, cursor.x + size.x, cursor.y + size.y};
+            for (const auto& b : occupied) {
+                if (candidate.x0 <= b.x1 && candidate.x1 >= b.x0 &&
+                    candidate.y0 <= b.y1 && candidate.y1 >= b.y0)
+                    cursor.y = std::max(cursor.y, b.y1 + 4);
+            }
+            if (cursor.y == candidate.y0) {
+                polygon.label = candidate;
+                cursor.y += size.y + 4;
+            }
+            if (cursor.y + size.y > bottom) {
+                cursor.y = origin.y;
+                cursor.x -= size.x + 4;
+            }
+            if (polygon.label) break;
+        }
     }
     return result;
 }
