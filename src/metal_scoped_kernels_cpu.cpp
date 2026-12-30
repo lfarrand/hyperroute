@@ -4,6 +4,7 @@
 #include "kr/exact_geometry.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -125,7 +126,7 @@ Report finish(const Batch& b, Trial trial) {
         p.canonical = canonical(trial.edges);
         if (!p.canonical) std::sort(trial.edges.begin(), trial.edges.end());
         p.missed_edges = missing(r.answers.edges, trial.edges);
-        p.extra_edges = trial.edges.size() + p.missed_edges - r.answers.edges.size();
+        p.extra_edges = trial.edges.size() - (r.answers.edges.size() - p.missed_edges);
         if (p.canonical && !p.missed_edges && !p.extra_edges) {
             r.graph = Tier::AppleMetal;
             r.answers.edges = std::move(trial.edges);
@@ -165,7 +166,26 @@ Trial detail::dispatch(const Batch&) { return {}; }
 #endif
 
 Report run(const Batch& b) {
+    const char* choice = std::getenv("HR_GPU_ENGINE");
+    return run(b, choice ? choice : "");
+}
+
+Report run(const Batch& b, std::string_view requested) {
     validate(b);
-    return finish(b, detail::dispatch(b));
+    if (!requested.empty() && requested != "metal") {
+        Trial t;
+        if (requested != "cpu") t.error = "unavailable scoped engine: " + std::string(requested);
+        return finish(b, std::move(t));
+    }
+    auto r = finish(b, detail::dispatch(b));
+    if (requested == "metal" && r.error.empty()) {
+        const bool graph = b.candidates.size() > 1;
+        const bool raster = b.grid.width && b.grid.height && !b.stamps.empty();
+        const bool rays = !b.queries.empty() && !b.copper.empty();
+        if (!probe().compute_ready || (graph && r.graph != Tier::AppleMetal) ||
+            (raster && r.raster != Tier::AppleMetal) || (rays && r.traversal != Tier::AppleMetal))
+            r.error = "requested Metal workload unavailable or failed verification";
+    }
+    return r;
 }
 }  // namespace kr::scoped

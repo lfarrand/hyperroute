@@ -33,13 +33,13 @@ kernel void compact(device const Segment* input [[buffer(0)]],
                     device uint* rows [[buffer(1)]], constant uint& n [[buffer(2)]],
                     uint u [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]],
                     uint lane [[thread_index_in_simdgroup]], uint simd [[simdgroup_index_in_threadgroup]],
-                    uint groups [[simdgroups_per_threadgroup]]) {
+                    uint groups [[simdgroups_per_threadgroup]], uint width [[threads_per_simdgroup]]) {
     threadgroup uint offsets[128];
     threadgroup uint count;
     if (!tid) count = 0;
     threadgroup_barrier(mem_flags::mem_threadgroup);
     for (uint start=u+1; start<n; start+=128) {
-        uint v = start + tid;
+        uint v = start + simd*width + lane;
         bool hit = v<n && conflict(input[u],input[v]);
         ulong mask = ulong(simd_ballot(hit));
         uint rank = simd_prefix_exclusive_sum(uint(hit));
@@ -64,15 +64,16 @@ struct Grid { int x, y; uint pitch, width, height, stamps; };
 
 // Differences of int32 coordinates have up to 32 magnitude bits. Each
 // product fits ulong, but adding two products can require a 65th bit.
+// Widen to unsigned BEFORE multiplication even for nonnegative operands.
 bool positive_dot(long2 v, long2 w) {
-    ulong x = abs(v.x)*abs(w.x), y = abs(v.y)*abs(w.y);
+    ulong x = ulong(abs(v.x))*abs(w.x), y = ulong(abs(v.y))*abs(w.y);
     bool nx = (v.x<0) != (w.x<0), ny = (v.y<0) != (w.y<0);
     if (nx == ny) return !nx && (x || y);
     return nx ? y>x : x>y;
 }
 bool disk(long2 d, ulong limit) {
-    ulong x = abs(d.x)*abs(d.x);
-    return x<=limit && abs(d.y)*abs(d.y)<=limit-x;
+    ulong x = ulong(abs(d.x))*abs(d.x);
+    return x<=limit && ulong(abs(d.y))*abs(d.y)<=limit-x;
 }
 bool covers(Stamp s, long2 p) {
     long2 a(s.ax,s.ay), b(s.bx,s.by);
@@ -84,14 +85,15 @@ bool covers(Stamp s, long2 p) {
 
     // Twice the triangle area is at most the enclosing int32 square's
     // area. Compare area^2 <= radius^2 * length^2, including both high words.
-    ulong x = abs(v.x)*abs(w.y), y = abs(v.y)*abs(w.x);
+    ulong x = ulong(abs(v.x))*abs(w.y), y = ulong(abs(v.y))*abs(w.x);
     bool opposite = ((v.x<0)!=(w.y<0)) != ((v.y<0)!=(w.x<0));
     ulong area = opposite ? x+y : max(x,y)-min(x,y);
-    ulong dx2 = abs(v.x)*abs(v.x), len = dx2+abs(v.y)*abs(v.y);
+    ulong dx2 = ulong(abs(v.x))*abs(v.x), dy2 = ulong(abs(v.y))*abs(v.y);
+    ulong len = dx2+dy2;
     ulong high = mulhi(len,r2);
-    if (len<dx2) {
+    if (dy2 > ~dx2) {
+        if (high > ~r2) return true; // RHS exceeds 128 bits
         high += r2;
-        if (high<r2) return true; // RHS exceeds 128 bits
     }
     ulong lhs = mulhi(area,area);
     return lhs == high ? area*area <= len*r2 : lhs < high;
