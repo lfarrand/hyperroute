@@ -214,3 +214,7 @@ class StudioHubTests(unittest.TestCase):
             args.append("--bind-lan")
             with self.assertRaises(SystemExit):
                 hub.main()
+
+
+if __name__ == "__main__":
+    unittest.main()

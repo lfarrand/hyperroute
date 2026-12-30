@@ -251,3 +251,7 @@ def test_no_cli_no_clean_claim(tmp_path, monkeypatch, binary):
         convert(source, target, binary)
     with pytest.raises(ValueError):
         tool.converter(type("Options", (), {"core": tmp_path / "none", "converter": None}), tmp_path)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__]))
