@@ -77,6 +77,27 @@ class PhysicalComparison(unittest.TestCase):
         self.assertFalse(result.clean or result.ci_pass)
         self.assertTrue(result.reasons)
 
+    def test_rendered_track_length(self):
+        before = report()
+        before["violations"][0]["items"][1]["description"] = "Track [A] on F.Cu, length 2.0000 mm"
+        after = copy.deepcopy(before)
+        after["coordinate_units"] = "in"
+        for item in after["violations"][0]["items"]:
+            item["pos"] = {k: v / 25.4 for k, v in item["pos"].items()}
+        track = after["violations"][0]["items"][1]
+        track["description"] = "Track [A] on F.Cu, length 0.0787 in"
+        self.assertEqual(compare_reports(before, after).verdict, Verdict.CLEAN)
+        track["description"] = "Track [A] on F.Cu, length 0.1181 in"
+        self.assertEqual(compare_reports(before, after).verdict, Verdict.NEW)
+
+    def test_display_rounding_at_a_boundary(self):
+        # The same 1.23456 mm rounds up to 1.2346 mm but down to 48.60 mils.
+        first, second = report(), report()
+        for raw, length in ((first, "1.2346 mm"), (second, "48.60 mils")):
+            raw["violations"][0]["items"][0]["description"] = "Track [B] on F.Cu, length " + length
+        self.assertTrue(compare_reports(first, second).clean)
+        self.assertTrue(compare_reports(second, first).clean)
+
     def test_boundaries(self):
         for severity in ("error", "warning"):
             self.assertTrue(compare_reports(report(198, severity), report(198, severity)).clean)
@@ -101,6 +122,7 @@ class PhysicalComparison(unittest.TestCase):
                       {"included_severities": ["error"]}, {"unconnected_items": None},
                       {"unconnected_truncated": True}, {"violations": 0}, {"coordinate_units": "cm"}):
             self.unknown(report(), dict(report(), **patch))
+        self.assertIsNone(compare_reports(dict(report(), complete=False), report()).connectivity["before"].exact)
         for bad in (None, {}, [], {"violations": []}):
             self.unknown(bad, report())
         for patch in ({"items": []}, {"layers": 3}, {"type": ""}, {"severity": "bad"},
@@ -142,3 +164,10 @@ class PhysicalComparison(unittest.TestCase):
                                          for f in raw["violations"]), min(n, 199))
                 self.assertEqual(len(raw["unconnected_items"]), min(n-1, 499))
                 self.assertEqual(compare_reports(raw, raw).clean, n < 199)
+                if n == 198:
+                    for unit in ("in", "mils"):
+                        subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--units", unit,
+                                        "-o", "converted.json", board.name], cwd=folder,
+                                       check=True, capture_output=True)
+                        converted = json.loads((Path(folder) / "converted.json").read_text())
+                        self.assertTrue(compare_reports(raw, converted).clean)

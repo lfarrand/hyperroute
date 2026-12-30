@@ -12,10 +12,12 @@ namespace kr::zone {
 // Native board frame, y down. Rings close implicitly. Use one zone per layer.
 // Supply resolved rule floors and world-space dimensions (swap axes at 90 degrees).
 using Nm = std::int64_t;
+
 struct Point {
     Nm x = 0, y = 0;
     auto operator<=>(const Point&) const = default;
 };
+
 using Ring = std::vector<Point>;
 
 enum class Shape { Rect, Circle, Oval, RoundRect };
@@ -42,10 +44,12 @@ struct Stroke {
     Nm diameter_nm = 0, clearance_nm = 0;
     bool drill = false;
 };
+
 struct Cutout {
     std::string layer;
     Ring outline;
 };
+
 struct Zone {
     std::string id, net, layer;
     Ring outline;
@@ -57,6 +61,7 @@ struct Zone {
     IslandPolicy islands = IslandPolicy::RemoveAll;
     std::uint64_t min_area_nm2 = 0;
 };
+
 struct Board {
     Ring edge;
     Nm edge_clearance_nm = 0;
@@ -73,6 +78,7 @@ struct Island {
     bool anchored = false;
     bool operator==(const Island&) const = default;
 };
+
 struct Contact {
     std::string pad;
     bool connected = false, starved_thermal = false;
@@ -80,12 +86,14 @@ struct Contact {
     std::vector<Ring> lanes;
     bool operator==(const Contact&) const = default;
 };
+
 struct Fill {
     std::string zone;
     std::vector<Island> islands;
     std::vector<Contact> contacts;
     bool operator==(const Fill&) const = default;
 };
+
 struct Reservation {
     std::string zone, pad;
     bool needs_solid = false;
