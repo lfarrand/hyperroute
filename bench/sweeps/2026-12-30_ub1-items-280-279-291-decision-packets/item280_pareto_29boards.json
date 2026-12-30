@@ -1,0 +1,2211 @@
+{
+  "schema": 1,
+  "item": 280,
+  "base_commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "scope": "Measured on Linux `ub-1` \u2014 functional set sizes, read-only invariants, determinism, pass coverage, and KiCad 10.0.9 DRC verification only (no PC speed claim; Item 291's `< 2%` overhead timing claim stays for StudyPC).",
+  "kicad_version": "10.0.9",
+  "compiler": "GCC 14.3.0 Release",
+  "router_sha256": "05d964c63387900030339f6c9ee05313525c59ae555b84b3d6112959b5f048bd",
+  "portfolio": 4,
+  "threads": 4,
+  "krt_hydrated": 21,
+  "krt_pointers": 0,
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "source_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "dsn_sha256": "7bacd06f42f60ddcf14f09b7a7fe2be44ac1b4bfddca2fdf243b68d5b8ed8783",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 20,
+        "total": 20,
+        "vias": 0,
+        "wirelength_mm": 206.036,
+        "expansions": 51955,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      "portfolio_without_pareto": {
+        "routed": 20,
+        "total": 20,
+        "vias": 0,
+        "wirelength_mm": 206.036,
+        "expansions": 51955,
+        "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      "portfolio_with_pareto_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "automatic_attempt": 0,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 20,
+          "total": 20,
+          "vias": 0,
+          "wirelength_nm": 206036135,
+          "expansions": 51955,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "interf_u",
+      "source_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "dsn_sha256": "e31d9b095a24acd0aebae6098c15915612d4aba5a2db915dde52245e55c5abb0",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 198,
+        "total": 200,
+        "vias": 86,
+        "wirelength_mm": 4698.266,
+        "expansions": 32889047,
+        "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      "portfolio_without_pareto": {
+        "routed": 198,
+        "total": 200,
+        "vias": 86,
+        "wirelength_mm": 4698.266,
+        "expansions": 32889047,
+        "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      "portfolio_with_pareto_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+      "automatic_attempt": 0,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 198,
+          "total": 200,
+          "vias": 86,
+          "wirelength_nm": 4698266308,
+          "expansions": 32889047,
+          "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 2
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 197,
+          "total": 200,
+          "vias": 66,
+          "wirelength_nm": 4826752674,
+          "expansions": 40398623,
+          "ses_sha256": "b4231ad47574c9dd90426cbd72617273dc9645e8dabe98cfba5e80112d1d0c5c",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 3
+          },
+          "delta_routed": -1,
+          "delta_vias": -20,
+          "delta_routed_vs_automatic": -1,
+          "delta_vias_vs_automatic": -20
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 197,
+          "total": 200,
+          "vias": 68,
+          "wirelength_nm": 4802645108,
+          "expansions": 28116791,
+          "ses_sha256": "3a56223194b4ef585db374c1b02bc4004b529f09c321d5349262706eb2c9e18d",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 3
+          },
+          "delta_routed": -1,
+          "delta_vias": -18,
+          "delta_routed_vs_automatic": -1,
+          "delta_vias_vs_automatic": -18
+        }
+      ],
+      "one_thread": {
+        "automatic_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+        "member_sha256": [
+          "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "b4231ad47574c9dd90426cbd72617273dc9645e8dabe98cfba5e80112d1d0c5c",
+          "3a56223194b4ef585db374c1b02bc4004b529f09c321d5349262706eb2c9e18d"
+        ],
+        "expansions": [
+          32889047,
+          40398623,
+          28116791
+        ]
+      }
+    },
+    {
+      "board": "pic_programmer",
+      "source_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "dsn_sha256": "ba4d3ff105f78562fc0fc38b2eeaf42c2d23047c4739cf8ec89550006b7ae77e",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 125,
+        "total": 125,
+        "vias": 4,
+        "wirelength_mm": 1781.501,
+        "expansions": 3247439,
+        "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      "portfolio_without_pareto": {
+        "routed": 125,
+        "total": 125,
+        "vias": 1,
+        "wirelength_mm": 1833.687,
+        "expansions": 3103714,
+        "ses_sha256": "452bd87a4e60484519dec0855e7c2775787cf3cd9238bb239f12f64565b274af"
+      },
+      "portfolio_with_pareto_sha256": "452bd87a4e60484519dec0855e7c2775787cf3cd9238bb239f12f64565b274af",
+      "automatic_attempt": 2,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 2,
+          "automatic": true,
+          "routed": 125,
+          "total": 125,
+          "vias": 1,
+          "wirelength_nm": 1833686636,
+          "expansions": 3103714,
+          "ses_sha256": "452bd87a4e60484519dec0855e7c2775787cf3cd9238bb239f12f64565b274af",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -3,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 125,
+          "total": 125,
+          "vias": 2,
+          "wirelength_nm": 1801808994,
+          "expansions": 6247232,
+          "ses_sha256": "988adb626c8c883a46662149c324e4caebda320b11c6d0f33e42e7bd7e8c26b2",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -2,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 1
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 125,
+          "total": 125,
+          "vias": 4,
+          "wirelength_nm": 1781501078,
+          "expansions": 3247439,
+          "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 3
+        }
+      ],
+      "one_thread": {
+        "automatic_sha256": "452bd87a4e60484519dec0855e7c2775787cf3cd9238bb239f12f64565b274af",
+        "member_sha256": [
+          "452bd87a4e60484519dec0855e7c2775787cf3cd9238bb239f12f64565b274af",
+          "988adb626c8c883a46662149c324e4caebda320b11c6d0f33e42e7bd7e8c26b2",
+          "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+        ],
+        "expansions": [
+          3103714,
+          6247232,
+          3247439
+        ]
+      }
+    },
+    {
+      "board": "StickHub",
+      "source_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "dsn_sha256": "0f8f2bd63641247fcdafe31fcd653e9955aa0433e22897eb37093a666abef4d7",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 222,
+        "total": 226,
+        "vias": 50,
+        "wirelength_mm": 520.746,
+        "expansions": 8840897,
+        "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      "portfolio_without_pareto": {
+        "routed": 223,
+        "total": 226,
+        "vias": 44,
+        "wirelength_mm": 532.394,
+        "expansions": 3739212,
+        "ses_sha256": "a207f98a086ee5585be34182e9cce23705895e4774cae2ff8bff009a0cab05e9"
+      },
+      "portfolio_with_pareto_sha256": "a207f98a086ee5585be34182e9cce23705895e4774cae2ff8bff009a0cab05e9",
+      "automatic_attempt": 3,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 223,
+          "total": 226,
+          "vias": 44,
+          "wirelength_nm": 532394128,
+          "expansions": 3739212,
+          "ses_sha256": "a207f98a086ee5585be34182e9cce23705895e4774cae2ff8bff009a0cab05e9",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 3
+          },
+          "delta_routed": 1,
+          "delta_vias": -6,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 222,
+          "total": 226,
+          "vias": 50,
+          "wirelength_nm": 520746327,
+          "expansions": 8840897,
+          "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 4
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": -1,
+          "delta_vias_vs_automatic": 6
+        }
+      ],
+      "one_thread": {
+        "automatic_sha256": "a207f98a086ee5585be34182e9cce23705895e4774cae2ff8bff009a0cab05e9",
+        "member_sha256": [
+          "a207f98a086ee5585be34182e9cce23705895e4774cae2ff8bff009a0cab05e9",
+          "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+        ],
+        "expansions": [
+          3739212,
+          8840897
+        ]
+      }
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "source_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "dsn_sha256": "2d688163167e5d0149f166913e8c1acad951d72f7ddd471e14273a535be628a0",
+      "project_rules": [],
+      "suite": "demo",
+      "default": {
+        "routed": 160,
+        "total": 160,
+        "vias": 38,
+        "wirelength_mm": 1644.392,
+        "expansions": 4342918,
+        "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      "portfolio_without_pareto": {
+        "routed": 160,
+        "total": 160,
+        "vias": 36,
+        "wirelength_mm": 1633.744,
+        "expansions": 4402832,
+        "ses_sha256": "f46a35fb0586513d52c691512e3f252960b2a0c23fc728e602744489d3b25fdc"
+      },
+      "portfolio_with_pareto_sha256": "f46a35fb0586513d52c691512e3f252960b2a0c23fc728e602744489d3b25fdc",
+      "automatic_attempt": 2,
+      "pareto_size": 1,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 2,
+          "automatic": true,
+          "routed": 160,
+          "total": 160,
+          "vias": 36,
+          "wirelength_nm": 1633744473,
+          "expansions": 4402832,
+          "ses_sha256": "f46a35fb0586513d52c691512e3f252960b2a0c23fc728e602744489d3b25fdc",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 40
+          },
+          "delta_routed": 0,
+          "delta_vias": -2,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "complex_hierarchy",
+      "source_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "dsn_sha256": "7992d5c7766a95f38b68a22727a469cce1c8b6b1cd41af26e7ee2688cab227c8",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 112,
+        "total": 112,
+        "vias": 1,
+        "wirelength_mm": 1172.677,
+        "expansions": 1029658,
+        "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      "portfolio_without_pareto": {
+        "routed": 112,
+        "total": 112,
+        "vias": 0,
+        "wirelength_mm": 1191.136,
+        "expansions": 1025011,
+        "ses_sha256": "588de533973640ae7eb8cc0a093ff9d5e1ecedd6156633e1b44c9eff53e19c35"
+      },
+      "portfolio_with_pareto_sha256": "588de533973640ae7eb8cc0a093ff9d5e1ecedd6156633e1b44c9eff53e19c35",
+      "automatic_attempt": 3,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 112,
+          "total": 112,
+          "vias": 0,
+          "wirelength_nm": 1191136109,
+          "expansions": 1025011,
+          "ses_sha256": "588de533973640ae7eb8cc0a093ff9d5e1ecedd6156633e1b44c9eff53e19c35",
+          "drc": {
+            "baseline": 1,
+            "after_import": 1,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -1,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 112,
+          "total": 112,
+          "vias": 1,
+          "wirelength_nm": 1172676783,
+          "expansions": 1029658,
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "drc": {
+            "baseline": 1,
+            "after_import": 1,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 1
+        }
+      ],
+      "one_thread": {
+        "automatic_sha256": "588de533973640ae7eb8cc0a093ff9d5e1ecedd6156633e1b44c9eff53e19c35",
+        "member_sha256": [
+          "588de533973640ae7eb8cc0a093ff9d5e1ecedd6156633e1b44c9eff53e19c35",
+          "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+        ],
+        "expansions": [
+          1025011,
+          1029658
+        ]
+      }
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "source_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "dsn_sha256": "d7bf5fe7b67cc7d95c251aba48e13b234c1ce5f990ae5e074136210843bc879b",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 534,
+        "total": 534,
+        "vias": 359,
+        "wirelength_mm": 8702.805,
+        "expansions": 251654514,
+        "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      "portfolio_without_pareto": {
+        "routed": 534,
+        "total": 534,
+        "vias": 359,
+        "wirelength_mm": 8702.805,
+        "expansions": 251654514,
+        "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      "portfolio_with_pareto_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+      "automatic_attempt": 0,
+      "pareto_size": 4,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 534,
+          "total": 534,
+          "vias": 359,
+          "wirelength_nm": 8702804786,
+          "expansions": 251654514,
+          "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 534,
+          "total": 534,
+          "vias": 368,
+          "wirelength_nm": 8606828689,
+          "expansions": 171219596,
+          "ses_sha256": "aefed508936a324591a5fddc36e859473242ac63c26c8a0e0592b2726f03146a",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 9,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 9
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 532,
+          "total": 534,
+          "vias": 348,
+          "wirelength_nm": 8456881907,
+          "expansions": 292419262,
+          "ses_sha256": "8b6c0787516e0d2207dbf9bcd3da9e96dad489829146d387957bfa099824caca",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 2
+          },
+          "delta_routed": -2,
+          "delta_vias": -11,
+          "delta_routed_vs_automatic": -2,
+          "delta_vias_vs_automatic": -11
+        },
+        {
+          "attempt": 1,
+          "automatic": false,
+          "routed": 531,
+          "total": 534,
+          "vias": 237,
+          "wirelength_nm": 8066335641,
+          "expansions": 178431065,
+          "ses_sha256": "98d150414ae3f7774066ee81bc99ba5f11ec0c766ba4d17f2a78e868f0491a64",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 3
+          },
+          "delta_routed": -3,
+          "delta_vias": -122,
+          "delta_routed_vs_automatic": -3,
+          "delta_vias_vs_automatic": -122
+        }
+      ],
+      "one_thread": {
+        "automatic_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+        "member_sha256": [
+          "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "aefed508936a324591a5fddc36e859473242ac63c26c8a0e0592b2726f03146a",
+          "8b6c0787516e0d2207dbf9bcd3da9e96dad489829146d387957bfa099824caca",
+          "98d150414ae3f7774066ee81bc99ba5f11ec0c766ba4d17f2a78e868f0491a64"
+        ],
+        "expansions": [
+          251654514,
+          171219596,
+          292419262,
+          178431065
+        ]
+      }
+    },
+    {
+      "board": "video",
+      "source_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "dsn_sha256": "3c4981cd4d27c1fd6becfb2b72299dae109eafab2ea019b39bf8d1fd617bfb18",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "demo",
+      "default": {
+        "routed": 1434,
+        "total": 1458,
+        "vias": 927,
+        "wirelength_mm": 33488.624,
+        "expansions": 1003230893,
+        "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd"
+      },
+      "portfolio_without_pareto": {
+        "routed": 1434,
+        "total": 1458,
+        "vias": 927,
+        "wirelength_mm": 33488.624,
+        "expansions": 1003230893,
+        "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd"
+      },
+      "portfolio_with_pareto_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+      "automatic_attempt": 0,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 1434,
+          "total": 1458,
+          "vias": 927,
+          "wirelength_nm": 33488623703,
+          "expansions": 1003230893,
+          "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 24
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 1426,
+          "total": 1458,
+          "vias": 900,
+          "wirelength_nm": 33117580678,
+          "expansions": 812130757,
+          "ses_sha256": "69cc98e75b3b544ec79585eb13026296fdd29b9d731522d25ae03b0283c4252e",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 32
+          },
+          "delta_routed": -8,
+          "delta_vias": -27,
+          "delta_routed_vs_automatic": -8,
+          "delta_vias_vs_automatic": -27
+        },
+        {
+          "attempt": 1,
+          "automatic": false,
+          "routed": 1420,
+          "total": 1458,
+          "vias": 914,
+          "wirelength_nm": 32001277122,
+          "expansions": 875300682,
+          "ses_sha256": "8ef5c84a6829fcd27156270e514cc95cb5b6960ab4d9f0b514f0ee15fe1067ae",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 38
+          },
+          "delta_routed": -14,
+          "delta_vias": -13,
+          "delta_routed_vs_automatic": -14,
+          "delta_vias_vs_automatic": -13
+        }
+      ],
+      "one_thread": {
+        "automatic_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+        "member_sha256": [
+          "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "69cc98e75b3b544ec79585eb13026296fdd29b9d731522d25ae03b0283c4252e",
+          "8ef5c84a6829fcd27156270e514cc95cb5b6960ab4d9f0b514f0ee15fe1067ae"
+        ],
+        "expansions": [
+          1003230893,
+          812130757,
+          875300682
+        ]
+      }
+    },
+    {
+      "board": "cap_chain",
+      "source_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "dsn_sha256": "f78dd180b3b7e1999f231af9217a7147a2db048af36665cccfa8a9527c568b96",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 4,
+        "total": 4,
+        "vias": 0,
+        "wirelength_mm": 26.911,
+        "expansions": 3252,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      "portfolio_without_pareto": {
+        "routed": 4,
+        "total": 4,
+        "vias": 0,
+        "wirelength_mm": 26.911,
+        "expansions": 3252,
+        "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      "portfolio_with_pareto_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+      "automatic_attempt": 0,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 4,
+          "total": 4,
+          "vias": 0,
+          "wirelength_nm": 26911270,
+          "expansions": 3252,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "esp_prog",
+      "source_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "dsn_sha256": "ff64a6e7f149cf18a35d4242eb828ec2f8005f56058546f75f37c0bfe565008d",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 45,
+        "total": 46,
+        "vias": 14,
+        "wirelength_mm": 274.502,
+        "expansions": 882569,
+        "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      "portfolio_without_pareto": {
+        "routed": 45,
+        "total": 46,
+        "vias": 14,
+        "wirelength_mm": 251.233,
+        "expansions": 881619,
+        "ses_sha256": "1e6dc4d2a0b3e93359f93a6f97e7cb3352cc66fb0e721438fd7a908d48b9bb96"
+      },
+      "portfolio_with_pareto_sha256": "1e6dc4d2a0b3e93359f93a6f97e7cb3352cc66fb0e721438fd7a908d48b9bb96",
+      "automatic_attempt": 3,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 45,
+          "total": 46,
+          "vias": 14,
+          "wirelength_nm": 251233427,
+          "expansions": 881619,
+          "ses_sha256": "1e6dc4d2a0b3e93359f93a6f97e7cb3352cc66fb0e721438fd7a908d48b9bb96",
+          "drc": {
+            "baseline": 1,
+            "after_import": 1,
+            "new": 0,
+            "unconnected": 1
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "source_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_sha256": "145cb535b804f8119892c431020a85334c61b06474be7feb428ca9ba1ae070d9",
+      "project_rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "suite": "krt",
+      "default": {
+        "routed": 115,
+        "total": 139,
+        "vias": 124,
+        "wirelength_mm": 1038.252,
+        "expansions": 155665937,
+        "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      "portfolio_without_pareto": {
+        "routed": 121,
+        "total": 139,
+        "vias": 124,
+        "wirelength_mm": 1038.892,
+        "expansions": 146260031,
+        "ses_sha256": "98b606c2e45471151ecad16525dcd46c7c5ae651ba7d1cc5d9ef9572ad42a422"
+      },
+      "portfolio_with_pareto_sha256": "98b606c2e45471151ecad16525dcd46c7c5ae651ba7d1cc5d9ef9572ad42a422",
+      "automatic_attempt": 3,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 121,
+          "total": 139,
+          "vias": 124,
+          "wirelength_nm": 1038892442,
+          "expansions": 146260031,
+          "ses_sha256": "98b606c2e45471151ecad16525dcd46c7c5ae651ba7d1cc5d9ef9572ad42a422",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 18
+          },
+          "delta_routed": 6,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 117,
+          "total": 139,
+          "vias": 123,
+          "wirelength_nm": 1002442709,
+          "expansions": 168314155,
+          "ses_sha256": "5871892479a93b80369cb8d1cb0a3a26d013c592a4480b515a0dac4fa0501279",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 22
+          },
+          "delta_routed": 2,
+          "delta_vias": -1,
+          "delta_routed_vs_automatic": -4,
+          "delta_vias_vs_automatic": -1
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_human",
+      "source_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "dsn_sha256": "8c1e5c271213a8380b52e0e5caeaa5d47b9a1ba69e642306e26aa4b04beabffc",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "suite": "krt",
+      "default": {
+        "routed": 118,
+        "total": 139,
+        "vias": 115,
+        "wirelength_mm": 1033.195,
+        "expansions": 127439869,
+        "ses_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      "portfolio_without_pareto": {
+        "routed": 118,
+        "total": 139,
+        "vias": 100,
+        "wirelength_mm": 893.902,
+        "expansions": 157968905,
+        "ses_sha256": "841e98094d6ca323a99f4d4439c79381e45a3d7f556b0bb340b5669d5ed26036"
+      },
+      "portfolio_with_pareto_sha256": "841e98094d6ca323a99f4d4439c79381e45a3d7f556b0bb340b5669d5ed26036",
+      "automatic_attempt": 3,
+      "pareto_size": 1,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 118,
+          "total": 139,
+          "vias": 100,
+          "wirelength_nm": 893902146,
+          "expansions": 157968905,
+          "ses_sha256": "841e98094d6ca323a99f4d4439c79381e45a3d7f556b0bb340b5669d5ed26036",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 21
+          },
+          "delta_routed": 0,
+          "delta_vias": -15,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "source_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "dsn_sha256": "78728a3731489bbc635bdd35733b88fa415c19d816cfe3f88902b5ab7719e113",
+      "project_rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "suite": "krt",
+      "default": {
+        "routed": 115,
+        "total": 139,
+        "vias": 124,
+        "wirelength_mm": 1038.252,
+        "expansions": 155665937,
+        "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      "portfolio_without_pareto": {
+        "routed": 121,
+        "total": 139,
+        "vias": 124,
+        "wirelength_mm": 1038.892,
+        "expansions": 146260031,
+        "ses_sha256": "cb62e82ae1c45d6b67ba37b83111c771fd04671ced971f6b67be3187198c66cf"
+      },
+      "portfolio_with_pareto_sha256": "cb62e82ae1c45d6b67ba37b83111c771fd04671ced971f6b67be3187198c66cf",
+      "automatic_attempt": 3,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 121,
+          "total": 139,
+          "vias": 124,
+          "wirelength_nm": 1038892442,
+          "expansions": 146260031,
+          "ses_sha256": "cb62e82ae1c45d6b67ba37b83111c771fd04671ced971f6b67be3187198c66cf",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 18
+          },
+          "delta_routed": 6,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 117,
+          "total": 139,
+          "vias": 123,
+          "wirelength_nm": 1002442709,
+          "expansions": 168314155,
+          "ses_sha256": "5c2743d0d02b65554063550cbf16d371edfc89e85920bde79e137f5791da1590",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 22
+          },
+          "delta_routed": 2,
+          "delta_vias": -1,
+          "delta_routed_vs_automatic": -4,
+          "delta_vias_vs_automatic": -1
+        }
+      ]
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "source_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "dsn_sha256": "2dd1002e575d43b300e78a3e31d52d6538360f3b71a5f3c72326fb2c6a591cf0",
+      "project_rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "suite": "krt",
+      "default": {
+        "routed": 118,
+        "total": 139,
+        "vias": 103,
+        "wirelength_mm": 981.249,
+        "expansions": 117590150,
+        "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      "portfolio_without_pareto": {
+        "routed": 119,
+        "total": 139,
+        "vias": 97,
+        "wirelength_mm": 978.185,
+        "expansions": 141859070,
+        "ses_sha256": "8d94850650735dabcb4e3b0f4dfa97f801255f3f03116cec17012a57b973eebd"
+      },
+      "portfolio_with_pareto_sha256": "8d94850650735dabcb4e3b0f4dfa97f801255f3f03116cec17012a57b973eebd",
+      "automatic_attempt": 3,
+      "pareto_size": 1,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 119,
+          "total": 139,
+          "vias": 97,
+          "wirelength_nm": 978184780,
+          "expansions": 141859070,
+          "ses_sha256": "8d94850650735dabcb4e3b0f4dfa97f801255f3f03116cec17012a57b973eebd",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 20
+          },
+          "delta_routed": 1,
+          "delta_vias": -6,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "flat_hierarchy",
+      "source_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "dsn_sha256": "5a850a784b9eadbc81852019c2faa44bec766fe4cf5a2d8ef8a0165f894a1381",
+      "project_rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "krt",
+      "default": {
+        "routed": 127,
+        "total": 127,
+        "vias": 2,
+        "wirelength_mm": 1813.623,
+        "expansions": 5283367,
+        "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      "portfolio_without_pareto": {
+        "routed": 127,
+        "total": 127,
+        "vias": 1,
+        "wirelength_mm": 1717.386,
+        "expansions": 5596203,
+        "ses_sha256": "9114a8317f65ddfce5fb6e78bc19a154c88eb6db58c60e9aa6970ac9cdae5012"
+      },
+      "portfolio_with_pareto_sha256": "9114a8317f65ddfce5fb6e78bc19a154c88eb6db58c60e9aa6970ac9cdae5012",
+      "automatic_attempt": 3,
+      "pareto_size": 1,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 127,
+          "total": 127,
+          "vias": 1,
+          "wirelength_nm": 1717386081,
+          "expansions": 5596203,
+          "ses_sha256": "9114a8317f65ddfce5fb6e78bc19a154c88eb6db58c60e9aa6970ac9cdae5012",
+          "drc": {
+            "baseline": 2,
+            "after_import": 2,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -1,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "glasgow_revC",
+      "source_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "dsn_sha256": "8d00eb1594b63b3f5a6f4c5499da8953ad8459077c0ecddbbe7a951a237fd789",
+      "project_rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "suite": "krt",
+      "default": {
+        "routed": 807,
+        "total": 879,
+        "vias": 266,
+        "wirelength_mm": 3471.486,
+        "expansions": 233218779,
+        "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      "portfolio_without_pareto": {
+        "routed": 809,
+        "total": 879,
+        "vias": 263,
+        "wirelength_mm": 3545.323,
+        "expansions": 352593213,
+        "ses_sha256": "e84eabe8232e99e29dcca1b445251dba8a69bd1b8ce9dd0732dc9d4e77530ce9"
+      },
+      "portfolio_with_pareto_sha256": "e84eabe8232e99e29dcca1b445251dba8a69bd1b8ce9dd0732dc9d4e77530ce9",
+      "automatic_attempt": 3,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 809,
+          "total": 879,
+          "vias": 263,
+          "wirelength_nm": 3545322936,
+          "expansions": 352593213,
+          "ses_sha256": "e84eabe8232e99e29dcca1b445251dba8a69bd1b8ce9dd0732dc9d4e77530ce9",
+          "drc": {
+            "baseline": 74,
+            "after_import": 74,
+            "new": 0,
+            "unconnected": 70
+          },
+          "delta_routed": 2,
+          "delta_vias": -3,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 807,
+          "total": 879,
+          "vias": 266,
+          "wirelength_nm": 3471486374,
+          "expansions": 233218779,
+          "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "drc": {
+            "baseline": 74,
+            "after_import": 74,
+            "new": 0,
+            "unconnected": 72
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": -2,
+          "delta_vias_vs_automatic": 3
+        }
+      ]
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "source_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "dsn_sha256": "0c744f7cb098a9b28f5dd5e46551ae62bb684385c337a9e71e78d78557ad704e",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 336,
+        "total": 544,
+        "vias": 173,
+        "wirelength_mm": 2985.391,
+        "expansions": 2046280318,
+        "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      "portfolio_without_pareto": {
+        "routed": 346,
+        "total": 544,
+        "vias": 187,
+        "wirelength_mm": 2943.068,
+        "expansions": 831289797,
+        "ses_sha256": "e946ae74f584feac926b5cd225361e7e208375170a9e17d2692f93bce63701ab"
+      },
+      "portfolio_with_pareto_sha256": "e946ae74f584feac926b5cd225361e7e208375170a9e17d2692f93bce63701ab",
+      "automatic_attempt": 3,
+      "pareto_size": 3,
+      "lower_vias": false,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 346,
+          "total": 544,
+          "vias": 187,
+          "wirelength_nm": 2943068449,
+          "expansions": 831289797,
+          "ses_sha256": "e946ae74f584feac926b5cd225361e7e208375170a9e17d2692f93bce63701ab",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 198
+          },
+          "delta_routed": 10,
+          "delta_vias": 14,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 337,
+          "total": 544,
+          "vias": 177,
+          "wirelength_nm": 2813281963,
+          "expansions": 1830701704,
+          "ses_sha256": "1dff8463e03fb5dc27a3577c6c940979281d6bda177b9aa881c5abf54993cda7",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 207
+          },
+          "delta_routed": 1,
+          "delta_vias": 4,
+          "delta_routed_vs_automatic": -9,
+          "delta_vias_vs_automatic": -10
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 336,
+          "total": 544,
+          "vias": 173,
+          "wirelength_nm": 2985390692,
+          "expansions": 2046280318,
+          "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 208
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": -10,
+          "delta_vias_vs_automatic": -14
+        }
+      ]
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "source_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "dsn_sha256": "38069c834d7d6694d33e33dd108031419d852ea25bd7e47e39c180861ce8527b",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 54,
+        "total": 54,
+        "vias": 17,
+        "wirelength_mm": 431.85,
+        "expansions": 1547820,
+        "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      "portfolio_without_pareto": {
+        "routed": 54,
+        "total": 54,
+        "vias": 12,
+        "wirelength_mm": 472.013,
+        "expansions": 1533800,
+        "ses_sha256": "9ab63eb1f062810fa000bc8f42e35a132fd1f0fbb538ad63c52e6631ad812764"
+      },
+      "portfolio_with_pareto_sha256": "9ab63eb1f062810fa000bc8f42e35a132fd1f0fbb538ad63c52e6631ad812764",
+      "automatic_attempt": 3,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 54,
+          "total": 54,
+          "vias": 12,
+          "wirelength_nm": 472012630,
+          "expansions": 1533800,
+          "ses_sha256": "9ab63eb1f062810fa000bc8f42e35a132fd1f0fbb538ad63c52e6631ad812764",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -5,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 54,
+          "total": 54,
+          "vias": 17,
+          "wirelength_nm": 431850393,
+          "expansions": 1547820,
+          "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 5
+        }
+      ]
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "source_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "dsn_sha256": "aad151022ccfe387a7f405db34a0d63d6730487eeaa5cf938d87a737e930115d",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 547,
+        "total": 740,
+        "vias": 124,
+        "wirelength_mm": 1444.178,
+        "expansions": 220780953,
+        "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      "portfolio_without_pareto": {
+        "routed": 552,
+        "total": 740,
+        "vias": 143,
+        "wirelength_mm": 1464.914,
+        "expansions": 177726663,
+        "ses_sha256": "41d6ede8b98a25c103cadf8060174efcb961f182f56582e055d5534079275668"
+      },
+      "portfolio_with_pareto_sha256": "41d6ede8b98a25c103cadf8060174efcb961f182f56582e055d5534079275668",
+      "automatic_attempt": 3,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 552,
+          "total": 740,
+          "vias": 143,
+          "wirelength_nm": 1464913580,
+          "expansions": 177726663,
+          "ses_sha256": "41d6ede8b98a25c103cadf8060174efcb961f182f56582e055d5534079275668",
+          "drc": {
+            "baseline": 205,
+            "after_import": 205,
+            "new": 0,
+            "unconnected": 188
+          },
+          "delta_routed": 5,
+          "delta_vias": 19,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 547,
+          "total": 740,
+          "vias": 124,
+          "wirelength_nm": 1444177530,
+          "expansions": 220780953,
+          "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "drc": {
+            "baseline": 205,
+            "after_import": 205,
+            "new": 0,
+            "unconnected": 193
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": -5,
+          "delta_vias_vs_automatic": -19
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 539,
+          "total": 740,
+          "vias": 123,
+          "wirelength_nm": 1360602887,
+          "expansions": 223959175,
+          "ses_sha256": "bcbd6eec46a32429deff7fa7c93dff7bed3e078505f6e727cd6d8b05b9458fab",
+          "drc": {
+            "baseline": 205,
+            "after_import": 205,
+            "new": 0,
+            "unconnected": 201
+          },
+          "delta_routed": -8,
+          "delta_vias": -1,
+          "delta_routed_vs_automatic": -13,
+          "delta_vias_vs_automatic": -20
+        }
+      ]
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "source_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "dsn_sha256": "b4fc2aea1d8f29a1a828602fb59165ac3689ee96784d52ac94b1c413f8e3daa8",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 4,
+        "total": 4,
+        "vias": 3,
+        "wirelength_mm": 74.174,
+        "expansions": 1511886,
+        "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      "portfolio_without_pareto": {
+        "routed": 4,
+        "total": 4,
+        "vias": 3,
+        "wirelength_mm": 74.174,
+        "expansions": 1511886,
+        "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      "portfolio_with_pareto_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+      "automatic_attempt": 0,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 4,
+          "total": 4,
+          "vias": 3,
+          "wirelength_nm": 74174221,
+          "expansions": 1511886,
+          "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "source_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "dsn_sha256": "63bcad3de077575401376959a15021648875ec0d75bdc7717e754614d731215c",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 1,
+        "total": 1,
+        "vias": 0,
+        "wirelength_mm": 0.3,
+        "expansions": 4,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      "portfolio_without_pareto": {
+        "routed": 1,
+        "total": 1,
+        "vias": 0,
+        "wirelength_mm": 0.3,
+        "expansions": 4,
+        "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      "portfolio_with_pareto_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+      "automatic_attempt": 0,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 1,
+          "total": 1,
+          "vias": 0,
+          "wirelength_nm": 300000,
+          "expansions": 4,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "qfn_interior_pads",
+      "source_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "dsn_sha256": "d30920b5aadb0e6ffe721fb60f28768809385166d9f0a685b5741bf05e7fdc8a",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 3,
+        "total": 3,
+        "vias": 0,
+        "wirelength_mm": 1.431,
+        "expansions": 38,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      "portfolio_without_pareto": {
+        "routed": 3,
+        "total": 3,
+        "vias": 0,
+        "wirelength_mm": 1.431,
+        "expansions": 38,
+        "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      "portfolio_with_pareto_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+      "automatic_attempt": 0,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 3,
+          "total": 3,
+          "vias": 0,
+          "wirelength_nm": 1431371,
+          "expansions": 38,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "source_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "dsn_sha256": "dc1697992b7b5ffa7ec993bb30ff7f43459532d143a7e13d91d1c7138008f166",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 0,
+        "total": 0,
+        "vias": 0,
+        "wirelength_mm": 0.0,
+        "expansions": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      "portfolio_without_pareto": {
+        "routed": 0,
+        "total": 0,
+        "vias": 0,
+        "wirelength_mm": 0.0,
+        "expansions": 0,
+        "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      "portfolio_with_pareto_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+      "automatic_attempt": 0,
+      "pareto_size": 1,
+      "lower_vias": false,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 0,
+          "automatic": true,
+          "routed": 0,
+          "total": 0,
+          "vias": 0,
+          "wirelength_nm": 0,
+          "expansions": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "drc": {
+            "baseline": 0,
+            "after_import": 0,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "source_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "dsn_sha256": "94d2ac4375a9c0c84973d20c674cb07d5092607889300f1c555193fd2de836b0",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 193,
+        "total": 241,
+        "vias": 79,
+        "wirelength_mm": 756.823,
+        "expansions": 98788999,
+        "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      "portfolio_without_pareto": {
+        "routed": 197,
+        "total": 241,
+        "vias": 80,
+        "wirelength_mm": 795.309,
+        "expansions": 94622635,
+        "ses_sha256": "12ffb4dd48ab72ff4e40b533724ff733ab7318216e544f16a0b31c78d34dada9"
+      },
+      "portfolio_with_pareto_sha256": "12ffb4dd48ab72ff4e40b533724ff733ab7318216e544f16a0b31c78d34dada9",
+      "automatic_attempt": 2,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 2,
+          "automatic": true,
+          "routed": 197,
+          "total": 241,
+          "vias": 80,
+          "wirelength_nm": 795308728,
+          "expansions": 94622635,
+          "ses_sha256": "12ffb4dd48ab72ff4e40b533724ff733ab7318216e544f16a0b31c78d34dada9",
+          "drc": {
+            "baseline": 104,
+            "after_import": 104,
+            "new": 0,
+            "unconnected": 44
+          },
+          "delta_routed": 4,
+          "delta_vias": 1,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 196,
+          "total": 241,
+          "vias": 72,
+          "wirelength_nm": 747691216,
+          "expansions": 84864501,
+          "ses_sha256": "e68296703e1865d3bccf0dd87f25eb83dc17d1e14511ec7d130ade558210b801",
+          "drc": {
+            "baseline": 104,
+            "after_import": 104,
+            "new": 0,
+            "unconnected": 45
+          },
+          "delta_routed": 3,
+          "delta_vias": -7,
+          "delta_routed_vs_automatic": -1,
+          "delta_vias_vs_automatic": -8
+        }
+      ]
+    },
+    {
+      "board": "sonde_u",
+      "source_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "dsn_sha256": "d733325ac5f73f33520b164ecc35f4886c17c36169ea4564cea4e5caa4fecd84",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 66,
+        "total": 66,
+        "vias": 3,
+        "wirelength_mm": 527.658,
+        "expansions": 1221785,
+        "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      "portfolio_without_pareto": {
+        "routed": 66,
+        "total": 66,
+        "vias": 2,
+        "wirelength_mm": 529.062,
+        "expansions": 1226124,
+        "ses_sha256": "7dd4c344549f326ae69aff58a918fb941e4eb972780bb825092b0c39afea1571"
+      },
+      "portfolio_with_pareto_sha256": "7dd4c344549f326ae69aff58a918fb941e4eb972780bb825092b0c39afea1571",
+      "automatic_attempt": 2,
+      "pareto_size": 2,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 2,
+          "automatic": true,
+          "routed": 66,
+          "total": 66,
+          "vias": 2,
+          "wirelength_nm": 529062419,
+          "expansions": 1226124,
+          "ses_sha256": "7dd4c344549f326ae69aff58a918fb941e4eb972780bb825092b0c39afea1571",
+          "drc": {
+            "baseline": 35,
+            "after_import": 35,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -1,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 66,
+          "total": 66,
+          "vias": 3,
+          "wirelength_nm": 516892044,
+          "expansions": 1178302,
+          "ses_sha256": "8d3f279ce3a5c17a08861f7aa524e3c52158bc8adc8f6200fdfa1122bb9d6b9c",
+          "drc": {
+            "baseline": 35,
+            "after_import": 35,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 1
+        }
+      ]
+    },
+    {
+      "board": "splitflap_driver",
+      "source_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "dsn_sha256": "58d38ec5185b59138e91a42820742c74965a2bad405b2c1bb5e01e41cba338b8",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 201,
+        "total": 201,
+        "vias": 96,
+        "wirelength_mm": 2530.359,
+        "expansions": 9764432,
+        "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      "portfolio_without_pareto": {
+        "routed": 201,
+        "total": 201,
+        "vias": 87,
+        "wirelength_mm": 2613.296,
+        "expansions": 13482726,
+        "ses_sha256": "1b19b7c0d0953483e196577035119965af5a5f0644958f49b3c09b64b27ce5c2"
+      },
+      "portfolio_with_pareto_sha256": "1b19b7c0d0953483e196577035119965af5a5f0644958f49b3c09b64b27ce5c2",
+      "automatic_attempt": 2,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 2,
+          "automatic": true,
+          "routed": 201,
+          "total": 201,
+          "vias": 87,
+          "wirelength_nm": 2613296348,
+          "expansions": 13482726,
+          "ses_sha256": "1b19b7c0d0953483e196577035119965af5a5f0644958f49b3c09b64b27ce5c2",
+          "drc": {
+            "baseline": 5,
+            "after_import": 5,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -9,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 201,
+          "total": 201,
+          "vias": 96,
+          "wirelength_nm": 2530359426,
+          "expansions": 9764432,
+          "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "drc": {
+            "baseline": 5,
+            "after_import": 5,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 9
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 201,
+          "total": 201,
+          "vias": 107,
+          "wirelength_nm": 2479544324,
+          "expansions": 8992001,
+          "ses_sha256": "e5df7a3d952102ec8ec99656b286e62a2391e15e27bb81af023de8fe0dfdf925",
+          "drc": {
+            "baseline": 5,
+            "after_import": 5,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 11,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 20
+        }
+      ]
+    },
+    {
+      "board": "tigard",
+      "source_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "dsn_sha256": "edd8636de18a699a80af775c039a8d145ad0f2bdbeb937c256293476f98544e8",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 311,
+        "total": 311,
+        "vias": 108,
+        "wirelength_mm": 1614.741,
+        "expansions": 16395620,
+        "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      "portfolio_without_pareto": {
+        "routed": 311,
+        "total": 311,
+        "vias": 95,
+        "wirelength_mm": 1797.503,
+        "expansions": 28143231,
+        "ses_sha256": "d4ccdc5bf55f9ecc472c3d56e95b0814b56e1b9583d81bffdfb1792166dc2730"
+      },
+      "portfolio_with_pareto_sha256": "d4ccdc5bf55f9ecc472c3d56e95b0814b56e1b9583d81bffdfb1792166dc2730",
+      "automatic_attempt": 2,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 2,
+          "automatic": true,
+          "routed": 311,
+          "total": 311,
+          "vias": 95,
+          "wirelength_nm": 1797503119,
+          "expansions": 28143231,
+          "ses_sha256": "d4ccdc5bf55f9ecc472c3d56e95b0814b56e1b9583d81bffdfb1792166dc2730",
+          "drc": {
+            "baseline": 48,
+            "after_import": 48,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -13,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 3,
+          "automatic": false,
+          "routed": 311,
+          "total": 311,
+          "vias": 96,
+          "wirelength_nm": 1741402849,
+          "expansions": 18919801,
+          "ses_sha256": "24f8e00b46292a9bda95067cb708daff13aa4e08b94b24d54b965f70efd4996f",
+          "drc": {
+            "baseline": 48,
+            "after_import": 48,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": -12,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 1
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 311,
+          "total": 311,
+          "vias": 108,
+          "wirelength_nm": 1614741370,
+          "expansions": 16395620,
+          "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "drc": {
+            "baseline": 48,
+            "after_import": 48,
+            "new": 0,
+            "unconnected": 0
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 13
+        }
+      ]
+    },
+    {
+      "board": "ulx3s",
+      "source_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "387f13e0620daf0062a3ebb54d8f75a1b0684a2ab2f8335d00a171e9c914d0fe",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 693,
+        "total": 831,
+        "vias": 256,
+        "wirelength_mm": 4229.524,
+        "expansions": 502891487,
+        "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      "portfolio_without_pareto": {
+        "routed": 707,
+        "total": 831,
+        "vias": 264,
+        "wirelength_mm": 4584.452,
+        "expansions": 376483703,
+        "ses_sha256": "3ed6699353096d92a7d202499872fa3f8bdd7806681cff3d9d53011210ab5c60"
+      },
+      "portfolio_with_pareto_sha256": "3ed6699353096d92a7d202499872fa3f8bdd7806681cff3d9d53011210ab5c60",
+      "automatic_attempt": 3,
+      "pareto_size": 3,
+      "lower_vias": true,
+      "higher_completion": true,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 707,
+          "total": 831,
+          "vias": 264,
+          "wirelength_nm": 4584451807,
+          "expansions": 376483703,
+          "ses_sha256": "3ed6699353096d92a7d202499872fa3f8bdd7806681cff3d9d53011210ab5c60",
+          "drc": {
+            "baseline": 283,
+            "after_import": 283,
+            "new": 0,
+            "unconnected": 124
+          },
+          "delta_routed": 14,
+          "delta_vias": 8,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        },
+        {
+          "attempt": 2,
+          "automatic": false,
+          "routed": 694,
+          "total": 831,
+          "vias": 249,
+          "wirelength_nm": 4343816342,
+          "expansions": 630213874,
+          "ses_sha256": "9da7b6dd375ff7d56d51f0583522c7bc6c3a3c3b9fbb96e239f278aa4b6b0731",
+          "drc": {
+            "baseline": 283,
+            "after_import": 283,
+            "new": 0,
+            "unconnected": 137
+          },
+          "delta_routed": 1,
+          "delta_vias": -7,
+          "delta_routed_vs_automatic": -13,
+          "delta_vias_vs_automatic": -15
+        },
+        {
+          "attempt": 0,
+          "automatic": false,
+          "routed": 693,
+          "total": 831,
+          "vias": 256,
+          "wirelength_nm": 4229524237,
+          "expansions": 502891487,
+          "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "drc": {
+            "baseline": 283,
+            "after_import": 283,
+            "new": 0,
+            "unconnected": 138
+          },
+          "delta_routed": 0,
+          "delta_vias": 0,
+          "delta_routed_vs_automatic": -14,
+          "delta_vias_vs_automatic": -8
+        }
+      ]
+    },
+    {
+      "board": "watchy",
+      "source_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "dsn_sha256": "bbf272a12eb3e7fcdf6e7a8f92ae6ea82d2107cd06077a1f69b6433732e29259",
+      "project_rules": [],
+      "suite": "krt",
+      "default": {
+        "routed": 178,
+        "total": 192,
+        "vias": 73,
+        "wirelength_mm": 688.06,
+        "expansions": 7190299,
+        "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      "portfolio_without_pareto": {
+        "routed": 178,
+        "total": 192,
+        "vias": 71,
+        "wirelength_mm": 681.442,
+        "expansions": 5925670,
+        "ses_sha256": "280930f83dc4624a999f6c88578543a603bd1a673ebfa58dce36a67444b34019"
+      },
+      "portfolio_with_pareto_sha256": "280930f83dc4624a999f6c88578543a603bd1a673ebfa58dce36a67444b34019",
+      "automatic_attempt": 3,
+      "pareto_size": 1,
+      "lower_vias": true,
+      "higher_completion": false,
+      "frontier": [
+        {
+          "attempt": 3,
+          "automatic": true,
+          "routed": 178,
+          "total": 192,
+          "vias": 71,
+          "wirelength_nm": 681441752,
+          "expansions": 5925670,
+          "ses_sha256": "280930f83dc4624a999f6c88578543a603bd1a673ebfa58dce36a67444b34019",
+          "drc": {
+            "baseline": 219,
+            "after_import": 219,
+            "new": 0,
+            "unconnected": 14
+          },
+          "delta_routed": 0,
+          "delta_vias": -2,
+          "delta_routed_vs_automatic": 0,
+          "delta_vias_vs_automatic": 0
+        }
+      ]
+    }
+  ],
+  "distribution": {
+    "1": 12,
+    "2": 8,
+    "3": 8,
+    "4": 1
+  },
+  "members": 56,
+  "network_sample": {
+    "board": "ecc83-pp",
+    "trace": "strace -f -e trace=network",
+    "network_syscalls": 0,
+    "external_calls": 0
+  }
+}

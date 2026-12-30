@@ -1,0 +1,1225 @@
+{
+  "schema": 1,
+  "item": 279,
+  "base_commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "scope": "Measured on Linux `ub-1` \u2014 functional set sizes, read-only invariants, determinism, pass coverage, and KiCad 10.0.9 DRC verification only (no PC speed claim; Item 291's `< 2%` overhead timing claim stays for StudyPC).",
+  "kicad_version": "10.0.9",
+  "compiler": "GCC 14.3.0 Release",
+  "router_sha256": "05d964c63387900030339f6c9ee05313525c59ae555b84b3d6112959b5f048bd",
+  "ordinary_zero_session_write": false,
+  "cases": [
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "net": "/ALLPST",
+      "args": [
+        "--max-iterations",
+        "1",
+        "--repair-rounds",
+        "0",
+        "--no-cleanup",
+        "--grid-um",
+        "250"
+      ],
+      "ipc": {
+        "input_before": "cc4437260f8bf263295d5ef361820cfd2723701247769beaaee1613bae0fa650",
+        "sentinel_ref": "ABRT_SW101",
+        "sentinel": "7741af34d03beff24911dae5c883597dbbd5fcab375969ce88633c323584ddd2",
+        "live_before": "d8b1a9904334fe789f996b54fcfb231d35d950aa5e45383088f61ab2e6faf003",
+        "controller_refusal": "conflict previews are read-only",
+        "buttons": [
+          "Close"
+        ],
+        "rows": [
+          3
+        ],
+        "exit": 2,
+        "live_after": "d8b1a9904334fe789f996b54fcfb231d35d950aa5e45383088f61ab2e6faf003",
+        "one_undo": "7741af34d03beff24911dae5c883597dbbd5fcab375969ce88633c323584ddd2",
+        "one_redo": "d8b1a9904334fe789f996b54fcfb231d35d950aa5e45383088f61ab2e6faf003",
+        "input_after": "cc4437260f8bf263295d5ef361820cfd2723701247769beaaee1613bae0fa650"
+      },
+      "draft": {
+        "apply_allowed": false,
+        "net": "/ALLPST",
+        "source": "ALLPST101-1",
+        "target": "U102-86",
+        "path": [
+          {
+            "x_um": 152019,
+            "y_um": -102489,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 151019,
+            "y_um": -103489,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 148019,
+            "y_um": -103489,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 148019,
+            "y_um": -101489,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 148019,
+            "y_um": -101489,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 148019,
+            "y_um": -103473,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 143307,
+            "y_um": -103473,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 142057,
+            "y_um": -102223,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 139057,
+            "y_um": -102223,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 139057,
+            "y_um": -102223,
+            "layer": "Top_layer"
+          },
+          {
+            "x_um": 139057,
+            "y_um": -102473,
+            "layer": "Top_layer"
+          },
+          {
+            "x_um": 143057,
+            "y_um": -102473,
+            "layer": "Top_layer"
+          }
+        ],
+        "conflict_count": 3,
+        "markers": [
+          {
+            "x_um": 143882.8125,
+            "y_um": -103473,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "/QSPI_CS3 track 0/3",
+            "id": "/QSPI_CS3 track 0/3",
+            "net": "/QSPI_CS3"
+          },
+          {
+            "x_um": 146132.8125,
+            "y_um": -103473,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "/PWM3 track 1/0",
+            "id": "/PWM3 track 1/0",
+            "net": "/PWM3"
+          },
+          {
+            "x_um": 141632.8125,
+            "y_um": -102473,
+            "layer": "Top_layer",
+            "kind": "clearance",
+            "object": "/DDAT3 via 1",
+            "id": "/DDAT3 via 1",
+            "net": "/DDAT3"
+          }
+        ]
+      },
+      "dsn_sha256": "1c40cbdb06cd8d7bfbbdf044c4075bb809987b3cd72ea3c705912849ff2beb81",
+      "pcb_before": "cc4437260f8bf263295d5ef361820cfd2723701247769beaaee1613bae0fa650",
+      "control_ses_sha256": "2e307f8596d4d4408af50731db34cbd0330bac4e2c1e0c589b5ceea6aa517f19",
+      "preview_1t_sha256": "a4229a769b53625807895e9d9822a15585db06f18597732f49f8ed7cf4e9a142",
+      "preview_4t_sha256": "a4229a769b53625807895e9d9822a15585db06f18597732f49f8ed7cf4e9a142",
+      "ses_1t_sha256": "2e307f8596d4d4408af50731db34cbd0330bac4e2c1e0c589b5ceea6aa517f19",
+      "ses_4t_sha256": "2e307f8596d4d4408af50731db34cbd0330bac4e2c1e0c589b5ceea6aa517f19",
+      "measurements": [
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 151.0,
+          "deficit_um": 151.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 151.0,
+          "deficit_um": 151.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 138.71875,
+          "required_um": 151.0,
+          "deficit_um": 12.28125
+        }
+      ],
+      "strict": {
+        "exit": 2,
+        "ses_written": false,
+        "draft_equal": true
+      },
+      "rejected": {
+        "exit": 64,
+        "ses_written": false
+      },
+      "pcb_after": "cc4437260f8bf263295d5ef361820cfd2723701247769beaaee1613bae0fa650",
+      "normal_session_written": true,
+      "ordinary_session_drc": {
+        "baseline": 0,
+        "after_import": 0,
+        "new": 0,
+        "unconnected": 25
+      },
+      "canonical_draft_sha256": "40f5b89db3487493dcd54c363b1bec19ea8bc0b2601b6e0dd599d574129f0cb8",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
+    },
+    {
+      "board": "interf_u",
+      "net": "/BIT0",
+      "args": [
+        "--max-iterations",
+        "1",
+        "--repair-rounds",
+        "0",
+        "--no-cleanup",
+        "--grid-um",
+        "250"
+      ],
+      "ipc": {
+        "input_before": "595a9d104b3939c4b75ecf27baefbe7193a4ba4b08498fed9f3f8bd7efd6432d",
+        "sentinel_ref": "R5",
+        "sentinel": "e15ea4fa925f50714d3cc40b8829f72d576bf0ef4a14338e18a1390218212fa2",
+        "live_before": "75a4693a471f42a9d6c5f7124ec795469af9f48927a30e5c27f2728f7aff1c62",
+        "controller_refusal": "conflict previews are read-only",
+        "buttons": [
+          "Close"
+        ],
+        "rows": [
+          2
+        ],
+        "exit": 2,
+        "live_after": "75a4693a471f42a9d6c5f7124ec795469af9f48927a30e5c27f2728f7aff1c62",
+        "one_undo": "e15ea4fa925f50714d3cc40b8829f72d576bf0ef4a14338e18a1390218212fa2",
+        "one_redo": "75a4693a471f42a9d6c5f7124ec795469af9f48927a30e5c27f2728f7aff1c62",
+        "input_after": "595a9d104b3939c4b75ecf27baefbe7193a4ba4b08498fed9f3f8bd7efd6432d"
+      },
+      "draft": {
+        "apply_allowed": false,
+        "net": "/BIT0",
+        "source": "P1-2",
+        "target": "U9-D12",
+        "path": [
+          {
+            "x_um": 182100,
+            "y_um": -75170,
+            "layer": "bottom_copper"
+          },
+          {
+            "x_um": 181100,
+            "y_um": -76170,
+            "layer": "bottom_copper"
+          },
+          {
+            "x_um": 176457.5,
+            "y_um": -76170,
+            "layer": "bottom_copper"
+          },
+          {
+            "x_um": 176457.5,
+            "y_um": -76170,
+            "layer": "top_copper"
+          },
+          {
+            "x_um": 171815,
+            "y_um": -76170,
+            "layer": "top_copper"
+          },
+          {
+            "x_um": 171815,
+            "y_um": -75930,
+            "layer": "top_copper"
+          },
+          {
+            "x_um": 171065,
+            "y_um": -75180,
+            "layer": "top_copper"
+          },
+          {
+            "x_um": 170815,
+            "y_um": -74930,
+            "layer": "top_copper"
+          }
+        ],
+        "conflict_count": 2,
+        "markers": [
+          {
+            "x_um": 177064.375,
+            "y_um": -76170,
+            "layer": "bottom_copper",
+            "kind": "short",
+            "object": "/LED2 track 0/0",
+            "id": "/LED2 track 0/0",
+            "net": "/LED2"
+          },
+          {
+            "x_um": 176457.5,
+            "y_um": -76170,
+            "layer": "bottom_copper",
+            "kind": "hole",
+            "object": "/LED2 track 0/0",
+            "id": "/LED2 track 0/0",
+            "net": "/LED2"
+          }
+        ]
+      },
+      "dsn_sha256": "f86ace6c29b575cc4f41c0a702a49ece3b0e013698a3b525f6bb1396d9316da2",
+      "pcb_before": "743681f88f6488b76bbc60ed7aa45b7b84738d74d7c101fc26a5f309760ac257",
+      "control_ses_sha256": "497dae13c8421b2a117f8112942c6feba93b91946ed78aa6064bf0eac2bb8e83",
+      "preview_1t_sha256": "f5193eee564e7a159fd12d8af3b5f86045c5749cac4729b3c83ebad7f66d0c45",
+      "preview_4t_sha256": "f5193eee564e7a159fd12d8af3b5f86045c5749cac4729b3c83ebad7f66d0c45",
+      "ses_1t_sha256": "497dae13c8421b2a117f8112942c6feba93b91946ed78aa6064bf0eac2bb8e83",
+      "ses_4t_sha256": "497dae13c8421b2a117f8112942c6feba93b91946ed78aa6064bf0eac2bb8e83",
+      "measurements": [
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 255.0,
+          "deficit_um": 255.0
+        },
+        {
+          "rule": "hole_to_copper",
+          "actual_um": -70.87457216741399,
+          "required_um": 10.0,
+          "deficit_um": 80.87457216741399
+        }
+      ],
+      "strict": {
+        "exit": 2,
+        "ses_written": false,
+        "draft_equal": true
+      },
+      "rejected": {
+        "exit": 64,
+        "ses_written": false
+      },
+      "pcb_after": "743681f88f6488b76bbc60ed7aa45b7b84738d74d7c101fc26a5f309760ac257",
+      "normal_session_written": true,
+      "ordinary_session_drc": {
+        "baseline": 0,
+        "after_import": 0,
+        "new": 0,
+        "unconnected": 32
+      },
+      "canonical_draft_sha256": "68cd316fb2352e759f2c04a2b3ce3d7e1d4161b503be5809dd6da4184aa26caa",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
+    },
+    {
+      "board": "StickHub",
+      "net": "+5V",
+      "args": [
+        "--max-iterations",
+        "1",
+        "--repair-rounds",
+        "0",
+        "--no-cleanup",
+        "--grid-um",
+        "250"
+      ],
+      "ipc": {
+        "input_before": "962c3f92de6596eb27ea42d9cef9cc19ee3cea15c6d821d8644f59d79afd63a7",
+        "sentinel_ref": "D4",
+        "sentinel": "829db0ec7c528294e0e2c96a23c547982fda24d0cc9c1bb3ae963221c7edf303",
+        "live_before": "e52cc6e7dc56a3465a3f5d2edf2e2d3334186aa66041e4049445736eebfcc398",
+        "controller_refusal": "conflict previews are read-only",
+        "buttons": [
+          "Close"
+        ],
+        "rows": [
+          1
+        ],
+        "exit": 2,
+        "live_after": "e52cc6e7dc56a3465a3f5d2edf2e2d3334186aa66041e4049445736eebfcc398",
+        "one_undo": "829db0ec7c528294e0e2c96a23c547982fda24d0cc9c1bb3ae963221c7edf303",
+        "one_redo": "e52cc6e7dc56a3465a3f5d2edf2e2d3334186aa66041e4049445736eebfcc398",
+        "input_after": "962c3f92de6596eb27ea42d9cef9cc19ee3cea15c6d821d8644f59d79afd63a7"
+      },
+      "draft": {
+        "apply_allowed": false,
+        "net": "+5V",
+        "source": "J7-1",
+        "target": "C18-1",
+        "path": [
+          {
+            "x_um": 148150,
+            "y_um": -96250,
+            "layer": "F.Cu"
+          },
+          {
+            "x_um": 149150,
+            "y_um": -95250,
+            "layer": "F.Cu"
+          },
+          {
+            "x_um": 149825,
+            "y_um": -95250,
+            "layer": "F.Cu"
+          },
+          {
+            "x_um": 149825,
+            "y_um": -94500,
+            "layer": "F.Cu"
+          },
+          {
+            "x_um": 150825,
+            "y_um": -93500,
+            "layer": "F.Cu"
+          }
+        ],
+        "conflict_count": 1,
+        "markers": [
+          {
+            "x_um": 150111.71875,
+            "y_um": -94213.28125,
+            "layer": "F.Cu",
+            "kind": "short",
+            "object": "GND track 3/1",
+            "id": "GND track 3/1",
+            "net": "GND"
+          }
+        ]
+      },
+      "dsn_sha256": "a27394ceae17cb9f0359410cb2056bc9fb0ca9031b57e4d2031448b73a468217",
+      "pcb_before": "86b5a8ac51e4d11e173c3b77980db1b529e7c1b840ebf64e7ee77e15f12c13c5",
+      "control_ses_sha256": "2c7ea81d5c62afe42b3ef92d3c6242aa8f82df1a813030a2e6ee0583400deb8a",
+      "preview_1t_sha256": "a106f3ce97e7b5b823507418f1e2b1e4f7a66ce94c103d372a3310198e24434f",
+      "preview_4t_sha256": "a106f3ce97e7b5b823507418f1e2b1e4f7a66ce94c103d372a3310198e24434f",
+      "ses_1t_sha256": "2c7ea81d5c62afe42b3ef92d3c6242aa8f82df1a813030a2e6ee0583400deb8a",
+      "ses_4t_sha256": "2c7ea81d5c62afe42b3ef92d3c6242aa8f82df1a813030a2e6ee0583400deb8a",
+      "measurements": [
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 151.0,
+          "deficit_um": 151.0
+        }
+      ],
+      "strict": {
+        "exit": 2,
+        "ses_written": false,
+        "draft_equal": true
+      },
+      "rejected": {
+        "exit": 64,
+        "ses_written": false
+      },
+      "pcb_after": "86b5a8ac51e4d11e173c3b77980db1b529e7c1b840ebf64e7ee77e15f12c13c5",
+      "normal_session_written": true,
+      "ordinary_session_drc": {
+        "baseline": 0,
+        "after_import": 0,
+        "new": 0,
+        "unconnected": 48
+      },
+      "canonical_draft_sha256": "e33af9ba4e4be13948ae4f36863753ed7026ff78b544e460b373f45cd58bda55",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
+    },
+    {
+      "board": "video",
+      "net": "+5V",
+      "args": [
+        "--max-iterations",
+        "1",
+        "--repair-rounds",
+        "0",
+        "--no-cleanup",
+        "--grid-um",
+        "250"
+      ],
+      "ipc": {
+        "input_before": "4aeab9da52207865ee48b02469a62d6347ff998427a42b8d1e5670db95882269",
+        "sentinel_ref": "BUS1",
+        "sentinel": "96e38e92f545608155ed2ae0160cf1ea59bba413b63fc69898cff8a78c0af858",
+        "live_before": "640f0be347f55984bd3f9cad2e97669b3d9ad9591970e7a9a2107b484e414d98",
+        "controller_refusal": "conflict previews are read-only",
+        "buttons": [
+          "Close"
+        ],
+        "rows": [
+          37
+        ],
+        "exit": 2,
+        "live_after": "640f0be347f55984bd3f9cad2e97669b3d9ad9591970e7a9a2107b484e414d98",
+        "one_undo": "96e38e92f545608155ed2ae0160cf1ea59bba413b63fc69898cff8a78c0af858",
+        "one_redo": "640f0be347f55984bd3f9cad2e97669b3d9ad9591970e7a9a2107b484e414d98",
+        "input_after": "4aeab9da52207865ee48b02469a62d6347ff998427a42b8d1e5670db95882269"
+      },
+      "draft": {
+        "apply_allowed": false,
+        "net": "+5V",
+        "source": "BUS1-A5",
+        "target": "U10-57",
+        "path": [
+          {
+            "x_um": 100330,
+            "y_um": -158496,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 100330,
+            "y_um": -158496,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 101330,
+            "y_um": -157496,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -157496,
+            "layer": "In2.Cu"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -157496,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -75052,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 320282,
+            "y_um": -74052,
+            "layer": "B.Cu"
+          },
+          {
+            "x_um": 320282,
+            "y_um": -74052,
+            "layer": "top_copper"
+          }
+        ],
+        "conflict_count": 37,
+        "markers": [
+          {
+            "x_um": 319282,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "edge",
+            "object": "board outline",
+            "id": "board outline",
+            "net": null
+          },
+          {
+            "x_um": 157226,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "edge",
+            "object": "edge at 157226.000000,-154940.000000 to 157226.000000,-163195.000000",
+            "id": "edge at 157226.000000,-154940.000000 to 157226.000000,-163195.000000",
+            "net": null
+          },
+          {
+            "x_um": 159004,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "edge",
+            "object": "edge at 159004.000000,-163195.000000 to 159004.000000,-154940.000000",
+            "id": "edge at 159004.000000,-163195.000000 to 159004.000000,-154940.000000",
+            "net": null
+          },
+          {
+            "x_um": 173609,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "edge",
+            "object": "edge at 173609.000000,-154940.000000 to 173609.000000,-163195.000000",
+            "id": "edge at 173609.000000,-154940.000000 to 173609.000000,-163195.000000",
+            "net": null
+          },
+          {
+            "x_um": 114730.46875,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "/buspci.sch/P_CLK track 1/1",
+            "id": "/buspci.sch/P_CLK track 1/1",
+            "net": "/buspci.sch/P_CLK"
+          },
+          {
+            "x_um": 129230.46875,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "/buspci.sch/P_AD21 track 1/2",
+            "id": "/buspci.sch/P_AD21 track 1/2",
+            "net": "/buspci.sch/P_AD21"
+          },
+          {
+            "x_um": 134480.46875,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "/buspci.sch/P_AD19 track 2/0",
+            "id": "/buspci.sch/P_AD19 track 2/0",
+            "net": "/buspci.sch/P_AD19"
+          },
+          {
+            "x_um": 146730.46875,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "+3.3V track 12/2",
+            "id": "+3.3V track 12/2",
+            "net": "+3.3V"
+          },
+          {
+            "x_um": 154050.875,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "+3.3V track 16/4",
+            "id": "+3.3V track 16/4",
+            "net": "+3.3V"
+          },
+          {
+            "x_um": 159230.46875,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "+3.3V track 16/1",
+            "id": "+3.3V track 16/1",
+            "net": "+3.3V"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -157496,
+            "layer": "In2.Cu",
+            "kind": "edge",
+            "object": "board outline",
+            "id": "board outline",
+            "net": null
+          },
+          {
+            "x_um": 319282,
+            "y_um": -157496,
+            "layer": "B.Cu",
+            "kind": "edge",
+            "object": "board outline",
+            "id": "board outline",
+            "net": null
+          },
+          {
+            "x_um": 319282,
+            "y_um": -134366,
+            "layer": "B.Cu",
+            "kind": "edge",
+            "object": "edge at 360553.000000,-134366.000000 to 290957.000000,-134366.000000",
+            "id": "edge at 360553.000000,-134366.000000 to 290957.000000,-134366.000000",
+            "net": null
+          },
+          {
+            "x_um": 319282,
+            "y_um": -127889,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "U8-7",
+            "id": "pad/406",
+            "net": "Net-(U8-CEXT2)"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -125349,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "U8-8",
+            "id": "pad/407",
+            "net": "/CSYNCIN-"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -122215.00000000102,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "C37-2",
+            "id": "pad/1877",
+            "net": "Net-(C36-Pad2)"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -119115.00000000102,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "C37-1",
+            "id": "pad/1876",
+            "net": "GND"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -99949,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "U8-38",
+            "id": "pad/437",
+            "net": "/CLKCAD"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -97409,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "U8-37",
+            "id": "pad/436",
+            "net": "/CLAMP"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -133066.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVRAM12 track 11/2",
+            "id": "/TVRAM12 track 11/2",
+            "net": "/TVRAM12"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -129816.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/RED_OUT track 3/3",
+            "id": "/RED_OUT track 3/3",
+            "net": "/RED_OUT"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -129066.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/DQ5 track 7/2",
+            "id": "/DQ5 track 7/2",
+            "net": "/DQ5"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -126617.9375,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/DQ7 track 10/1",
+            "id": "/DQ7 track 10/1",
+            "net": "/DQ7"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -124117.9375,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/DQ6 track 0/1",
+            "id": "/DQ6 track 0/1",
+            "net": "/DQ6"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -126652.10648496723,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/DQ7 track 10/2",
+            "id": "/DQ7 track 10/2",
+            "net": "/DQ7"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -109617.9375,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVG1 track 1/5",
+            "id": "/TVG1 track 1/5",
+            "net": "/TVG1"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -101316.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVR2 via 1",
+            "id": "/TVR2 via 1",
+            "net": "/TVR2"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -88617.9375,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/CLKCDA track 0/3",
+            "id": "/CLKCDA track 0/3",
+            "net": "/CLKCDA"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -96316.40625190736,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVB4 track 3/2",
+            "id": "/TVB4 track 3/2",
+            "net": "/TVB4"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -96316.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVB4 track 3/1",
+            "id": "/TVB4 track 3/1",
+            "net": "/TVB4"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -95566.40625,
+            "layer": "B.Cu",
+            "kind": "hole",
+            "object": "/TVR4 via 1",
+            "id": "/TVR4 via 1",
+            "net": "/TVR4"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -92867.9375,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVG6 track 10/2",
+            "id": "/TVG6 track 10/2",
+            "net": "/TVG6"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -77066.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVR7 track 1/0",
+            "id": "/TVR7 track 1/0",
+            "net": "/TVR7"
+          },
+          {
+            "x_um": 319282,
+            "y_um": -76066.40625,
+            "layer": "B.Cu",
+            "kind": "short",
+            "object": "/TVR5 track 1/0",
+            "id": "/TVR5 track 1/0",
+            "net": "/TVR5"
+          },
+          {
+            "x_um": 320282,
+            "y_um": -74052,
+            "layer": "top_copper",
+            "kind": "clearance",
+            "object": "U10-56",
+            "id": "pad/607",
+            "net": "GND"
+          },
+          {
+            "x_um": 320282,
+            "y_um": -74052,
+            "layer": "top_copper",
+            "kind": "clearance",
+            "object": "U10-58",
+            "id": "pad/609",
+            "net": "/TVR7"
+          },
+          {
+            "x_um": 320282,
+            "y_um": -74052,
+            "layer": "In2.Cu",
+            "kind": "short",
+            "object": "/TVB6 track 4/6",
+            "id": "/TVB6 track 4/6",
+            "net": "/TVB6"
+          }
+        ]
+      },
+      "dsn_sha256": "5c95277c382c3bf95c5f3c07b3ae50d68e9087092d071f06a425e40ce6e11017",
+      "pcb_before": "4aeab9da52207865ee48b02469a62d6347ff998427a42b8d1e5670db95882269",
+      "control_ses_sha256": "c3fef28e221a2ff8360381672ccd7dac358d1c147ada622c4d0477a998d07a7e",
+      "preview_1t_sha256": "12946328950a0e1c69c9409001cd03103010466620ace4e7c073467cc3ea3b65",
+      "preview_4t_sha256": "12946328950a0e1c69c9409001cd03103010466620ace4e7c073467cc3ea3b65",
+      "ses_1t_sha256": "c3fef28e221a2ff8360381672ccd7dac358d1c147ada622c4d0477a998d07a7e",
+      "ses_4t_sha256": "c3fef28e221a2ff8360381672ccd7dac358d1c147ada622c4d0477a998d07a7e",
+      "measurements": [
+        {
+          "rule": "outside_outline",
+          "actual_um": -5799.0,
+          "required_um": 20.0,
+          "deficit_um": 5819.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 20.0,
+          "deficit_um": 20.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 20.0,
+          "deficit_um": 20.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 20.0,
+          "deficit_um": 20.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "outside_outline",
+          "actual_um": -23574.5,
+          "required_um": 20.0,
+          "deficit_um": 23594.5
+        },
+        {
+          "rule": "outside_outline",
+          "actual_um": -23230.0,
+          "required_um": 20.0,
+          "deficit_um": 23250.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 20.0,
+          "deficit_um": 20.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "hole_to_copper",
+          "actual_um": -200.0,
+          "required_um": 10.0,
+          "deficit_um": 210.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        },
+        {
+          "rule": "clearance",
+          "actual_um": 5.500500000231511,
+          "required_um": 210.0,
+          "deficit_um": 204.4994999997685
+        },
+        {
+          "rule": "clearance",
+          "actual_um": 5.500500000231511,
+          "required_um": 210.0,
+          "deficit_um": 204.4994999997685
+        },
+        {
+          "rule": "routed_clearance",
+          "actual_um": 0.0,
+          "required_um": 201.0,
+          "deficit_um": 201.0
+        }
+      ],
+      "strict": {
+        "exit": 2,
+        "ses_written": false,
+        "draft_equal": true
+      },
+      "rejected": {
+        "exit": 64,
+        "ses_written": false
+      },
+      "pcb_after": "4aeab9da52207865ee48b02469a62d6347ff998427a42b8d1e5670db95882269",
+      "normal_session_written": true,
+      "ordinary_session_drc": {
+        "baseline": 0,
+        "after_import": 0,
+        "new": 0,
+        "unconnected": 189
+      },
+      "canonical_draft_sha256": "206ea51b814234dd221d9b62b3320ec1e7382291d5ca975195e9cd10e79fcb4c",
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ]
+    },
+    {
+      "board": "stop",
+      "net": "A",
+      "args": [],
+      "ipc": {
+        "input_before": "ba06dcf007b2d692066b8d156e6256996b87406780d2629555d6bdd782c87197",
+        "sentinel_ref": "A2",
+        "sentinel": "caec4017704bebc1c19f8dada327b2fd98dfa659756a3fa08a2e709c7e55a04b",
+        "live_before": "0bc1bd2e7124caa47cf0a2bad485111556fd88b7724111bb649e79333c2cc031",
+        "controller_refusal": "conflict previews are read-only",
+        "buttons": [
+          "Close"
+        ],
+        "rows": [
+          1
+        ],
+        "exit": 2,
+        "live_after": "0bc1bd2e7124caa47cf0a2bad485111556fd88b7724111bb649e79333c2cc031",
+        "one_undo": "caec4017704bebc1c19f8dada327b2fd98dfa659756a3fa08a2e709c7e55a04b",
+        "one_redo": "0bc1bd2e7124caa47cf0a2bad485111556fd88b7724111bb649e79333c2cc031",
+        "input_after": "ba06dcf007b2d692066b8d156e6256996b87406780d2629555d6bdd782c87197"
+      },
+      "draft": {
+        "apply_allowed": false,
+        "net": "A",
+        "source": "A2-1",
+        "target": "A1-1",
+        "path": [
+          {
+            "x_um": 18000,
+            "y_um": 3000,
+            "layer": "F.Cu"
+          },
+          {
+            "x_um": 2000,
+            "y_um": 3000,
+            "layer": "F.Cu"
+          }
+        ],
+        "conflict_count": 1,
+        "markers": [
+          {
+            "x_um": 18000,
+            "y_um": 3000,
+            "layer": "F.Cu",
+            "kind": "keepout",
+            "object": "keepout 0",
+            "id": "keepout/0",
+            "net": null
+          }
+        ]
+      },
+      "dsn_sha256": "fcffd255f69dc7b991943c31155d3ad502fe9312ce2609c3586bec84b0c9be61",
+      "pcb_before": "ba06dcf007b2d692066b8d156e6256996b87406780d2629555d6bdd782c87197",
+      "control_ses_sha256": "7d650cac570aabb7a625f35ad633e039c9a594de946f6f67e62166730d549b39",
+      "preview_1t_sha256": "e7303f99ec570a20a294b255128486dd3d8485fe14374d4ac5130941a365cfb1",
+      "preview_4t_sha256": "e7303f99ec570a20a294b255128486dd3d8485fe14374d4ac5130941a365cfb1",
+      "ses_1t_sha256": "7d650cac570aabb7a625f35ad633e039c9a594de946f6f67e62166730d549b39",
+      "ses_4t_sha256": "7d650cac570aabb7a625f35ad633e039c9a594de946f6f67e62166730d549b39",
+      "measurements": [
+        {
+          "rule": "contact",
+          "actual_um": 0.0,
+          "required_um": 210.0,
+          "deficit_um": 210.0
+        }
+      ],
+      "strict": {
+        "exit": 2,
+        "ses_written": false,
+        "draft_equal": true
+      },
+      "rejected": {
+        "exit": 64,
+        "ses_written": false
+      },
+      "pcb_after": "ba06dcf007b2d692066b8d156e6256996b87406780d2629555d6bdd782c87197",
+      "normal_session_written": true,
+      "ordinary_session_drc": {
+        "baseline": 0,
+        "after_import": 0,
+        "new": 0,
+        "unconnected": 1
+      },
+      "canonical_draft_sha256": "35283e39dc50fc7c244516241ef39ba7c398cb152a33b309e228d83806fd4ea3",
+      "project_rules": []
+    }
+  ]
+}
