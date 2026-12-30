@@ -1,0 +1,3958 @@
+{
+ "active": null,
+ "base_commit": "9f973897bb179a88c2e0389202e3bd3c1dbe6504",
+ "checks": {
+  "native_signed_release_check": "unavailable for private unapproved GGUFs",
+  "private_dense_double_replay": true,
+  "private_dense_isolated_rollback": true,
+  "private_dense_tamper_rejected": true,
+  "production": null,
+  "signed_release_evidence": false,
+  "speed_claims": false
+ },
+ "corpus_manifest_sha256": "f715d56d16c7a16ed713279e392676ca7cceadc216e845355346521abca05ea3",
+ "date": "2026-12-30",
+ "decision": "Private comparison only. No approved signed pack, no promotion.",
+ "dense": {
+  "Qwen3-4B": {
+   "all_exports_qualify": false,
+   "calibration_trials": {
+    "Q4_K_M-selection": {
+     "calibration_sha256": "ca9f2ce83330f44ec846fbbf8ff8d6a23b6b3739b54a6acf9fd5f01088d9e424",
+     "chosen": "trial",
+     "old_gguf": "a7a724a8ddfac958361da435d33f2ac9950cfe96fa11ac53c6ca53e166bdf49e",
+     "previous": {
+      "case_losses": 5,
+      "over": 2,
+      "raw_exact": 208
+     },
+     "trial": {
+      "case_losses": 3,
+      "over": 1,
+      "raw_exact": 211
+     },
+     "trial_gguf": "edef0219a486ae224a66b0c485f1b32972071e239d3f5bf491c593efb90a1357",
+     "trial_imatrix": "2a3d8346ec91cc6a32c3662484dc3371ef99a1e2222522c950ddc8351caf972d"
+    }
+   },
+   "gate_634": {
+    "Q4_K_M": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "34e6b605f3f6d5bf10ae189b4f35b5419d3f022d3aab0c499dc14836280db590",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "524cec51dc7c4d4b0653589a198c2354a6b3b2142e4bdfd3693ca67ee15ef810",
+     "reason": "Regression in correct",
+     "runtime_sha256": "edef0219a486ae224a66b0c485f1b32972071e239d3f5bf491c593efb90a1357",
+     "sealed_losses": 16,
+     "validation_losses": 3
+    },
+    "Q6_K": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "34e6b605f3f6d5bf10ae189b4f35b5419d3f022d3aab0c499dc14836280db590",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "524cec51dc7c4d4b0653589a198c2354a6b3b2142e4bdfd3693ca67ee15ef810",
+     "reason": "Regression in correct",
+     "runtime_sha256": "be56887758ccca1cf025d14f570a47c446b89ad1dc5171df666b3cf7056ab815",
+     "sealed_losses": 3,
+     "validation_losses": 0
+    },
+    "Q8_0": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "34e6b605f3f6d5bf10ae189b4f35b5419d3f022d3aab0c499dc14836280db590",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "524cec51dc7c4d4b0653589a198c2354a6b3b2142e4bdfd3693ca67ee15ef810",
+     "reason": "Regression in correct",
+     "runtime_sha256": "98275b5668214b3a4e2c7dd679e0b8082944f656fdf76adf8929bcaf3bf97bae",
+     "sealed_losses": 5,
+     "validation_losses": 0
+    },
+    "mlx8": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "34e6b605f3f6d5bf10ae189b4f35b5419d3f022d3aab0c499dc14836280db590",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "524cec51dc7c4d4b0653589a198c2354a6b3b2142e4bdfd3693ca67ee15ef810",
+     "reason": "Regression in correct",
+     "runtime_sha256": "9ca93eab55c63266982d011f1298b33427eda10618efba0619379deb6703aae3",
+     "sealed_losses": 1,
+     "validation_losses": 0
+    }
+   },
+   "higher_precision_diagnostic": {
+    "case_losses": 3,
+    "over": 0,
+    "raw_exact": 211,
+    "sha256": "f535ecf92a63a98e86f2d3985cdaa5c3f145303c8f203a1fa9afb632847a7df9",
+    "used_for_sealed": false
+   },
+   "mlx_group_size": 64,
+   "private_pack": {
+    "active": null,
+    "archive": "e743b3a4c780099fbbb430b351d681c0d558de2aeaacc1b0961671c7598323fc",
+    "calibration": "97c288ad7dc096b6a7c91719cf374e93ba07bcc7a1916f22c975608afe794ff2",
+    "double_replay": true,
+    "isolated_rollback": true,
+    "manifest": "6551c7bb9825a8d6e979441a9c0806fb0925e4b6a1995f69df77dfd6b1ac353a",
+    "parent": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+    "parity": {
+     "Q4_K_M": {
+      "display": 211,
+      "n": 216,
+      "raw": 211
+     },
+     "Q6_K": {
+      "display": 216,
+      "n": 216,
+      "raw": 216
+     },
+     "Q8_0": {
+      "display": 216,
+      "n": 216,
+      "raw": 216
+     }
+    },
+    "rejected": [
+     "wrong parent",
+     "archive",
+     "weights",
+     "config",
+     "license",
+     "notice",
+     "wrong replay"
+    ],
+    "release_approved": false,
+    "replay_sha256": {
+     "Q4_K_M": "e9943c825c4b5fad47efa3bd58b0e0ccc60767afaa36863f465f64e3e3a2ff33",
+     "Q6_K": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "Q8_0": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "base": "093d71362851270db10deab063e6b6bb59e7053ac6f6abd629b6ae13d343f323",
+     "dpo": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "mlx8": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "sft": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993"
+    },
+    "sha256": {
+     "Q4_K_M.gguf": "edef0219a486ae224a66b0c485f1b32972071e239d3f5bf491c593efb90a1357",
+     "Q6_K.gguf": "be56887758ccca1cf025d14f570a47c446b89ad1dc5171df666b3cf7056ab815",
+     "Q8_0.gguf": "98275b5668214b3a4e2c7dd679e0b8082944f656fdf76adf8929bcaf3bf97bae",
+     "f16.gguf": "486fabbacc401ccd7c69caef0e0c736f3360421c9df0ea5024e3c3cabe38c237",
+     "imatrix.gguf": "2b6e7575e05a3c2768dc808c451a190b743b1bcabacffa267ac3da79de2f4da1"
+    },
+    "trees": {
+     "fused": "23e87a584c45d5aa14a3512787496f07227e9119c2283413d41c3dcef2505d14",
+     "mlx8": "9ca93eab55c63266982d011f1298b33427eda10618efba0619379deb6703aae3"
+    }
+   },
+   "q4_calibration_chunks": 128,
+   "refinement_selected": {
+    "ce": 0.003041724441573024,
+    "correct": 192,
+    "guesses": 0,
+    "known": 192,
+    "lost": 0,
+    "margin": 1.75,
+    "over": 0,
+    "sha256": "b0259ddcbe56419eb35e70f16b7f7b58f977f181a88c213c8407eb938ee5afd4",
+    "step": 196,
+    "tag": "sft196"
+   },
+   "refinement_start": {
+    "ce": 0.03534965217113495,
+    "correct": 191,
+    "guesses": 1,
+    "known": 192,
+    "lost": 1,
+    "margin": -2.5,
+    "over": 0,
+    "sha256": "f02bf089a829c7f4947c8a15b0cf0fbf76751ed32617483839156be0fd9b7b7c",
+    "step": 5,
+    "tag": "sft5"
+   },
+   "sealed": {
+    "Q4_K_M": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 22,
+       "correct": 20,
+       "gains": 4,
+       "lost": 2
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 16,
+       "gains": 0,
+       "lost": 8
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 10,
+       "gains": 3,
+       "lost": 1
+      },
+      "pin": {
+       "cases": 24,
+       "correct": 22,
+       "gains": 0,
+       "lost": 2
+      },
+      "query": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 14,
+       "lost": 1
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 5,
+       "lost": 2
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 9,
+      "ngspice_lookup": 10,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "34b98cfb1b857be675dd78fd7e7e6256e6144da65b3ee9b00e93a44071e4b58c",
+     "total": {
+      "blocked": 6,
+      "cases": 281,
+      "correct": 233,
+      "guesses": 0,
+      "known": 250,
+      "missing": 31,
+      "over": 11,
+      "raw_exact": 264,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 40,
+      "case_losses": 16,
+      "deltas": {
+       "2b017c39ee26": 1,
+       "2b1d32dc5f51": 3,
+       "32f70a0dd270": 2,
+       "3746427d99d6": -7,
+       "3f9700f54c39": 5,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 3,
+       "5da0c0ec090f": 3,
+       "6035a230c1e0": 3,
+       "6d82de2991d5": 2,
+       "a46d7673f0b0": 1,
+       "a5b1593a2c06": 6,
+       "baa5d57f6235": 3,
+       "be11fc5970ea": -1,
+       "eb4573759c38": 0
+      },
+      "exact": "23/2048",
+      "losses": 2,
+      "p": 0.01123046875,
+      "ties": 3,
+      "wins": 11
+     }
+    },
+    "Q6_K": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 3,
+       "lost": 0
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 22,
+       "gains": 0,
+       "lost": 2
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 4,
+       "lost": 1
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 11,
+      "ngspice_lookup": 11,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "16dc8855276e7adfb9988ec10383d3b9e1978fed1fe4f25a9084af9921243a53",
+     "total": {
+      "blocked": 3,
+      "cases": 281,
+      "correct": 244,
+      "guesses": 0,
+      "known": 250,
+      "missing": 31,
+      "over": 3,
+      "raw_exact": 275,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 38,
+      "case_losses": 3,
+      "deltas": {
+       "2b017c39ee26": 1,
+       "2b1d32dc5f51": 3,
+       "32f70a0dd270": 2,
+       "3746427d99d6": -2,
+       "3f9700f54c39": 6,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 4,
+       "5da0c0ec090f": 3,
+       "6035a230c1e0": 3,
+       "6d82de2991d5": 4,
+       "a46d7673f0b0": 3,
+       "a5b1593a2c06": 6,
+       "baa5d57f6235": 2,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "13/4096",
+      "losses": 1,
+      "p": 0.003173828125,
+      "ties": 4,
+      "wins": 11
+     }
+    },
+    "Q8_0": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 4,
+       "lost": 1
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 21,
+       "gains": 0,
+       "lost": 3
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 4,
+       "lost": 1
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 11,
+      "ngspice_lookup": 11,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "432d3c052bf1ff1bf8c520c102379307b9d44aa39c1c4c44920aee3e33ac5464",
+     "total": {
+      "blocked": 3,
+      "cases": 281,
+      "correct": 243,
+      "guesses": 0,
+      "known": 250,
+      "missing": 31,
+      "over": 4,
+      "raw_exact": 274,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 39,
+      "case_losses": 5,
+      "deltas": {
+       "2b017c39ee26": 1,
+       "2b1d32dc5f51": 3,
+       "32f70a0dd270": 2,
+       "3746427d99d6": -3,
+       "3f9700f54c39": 6,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 3,
+       "5da0c0ec090f": 3,
+       "6035a230c1e0": 3,
+       "6d82de2991d5": 4,
+       "a46d7673f0b0": 3,
+       "a5b1593a2c06": 6,
+       "baa5d57f6235": 3,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "13/4096",
+      "losses": 1,
+      "p": 0.003173828125,
+      "ties": 4,
+      "wins": 11
+     }
+    },
+    "base": {
+     "by_task_raw": {
+      "call_calc_circuit_formula": {
+       "cases": 11,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      },
+      "call_ngspice": {
+       "cases": 11,
+       "correct": 4,
+       "gains": 0,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 22,
+       "correct": 18,
+       "gains": 0,
+       "lost": 0
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_field": {
+       "cases": 4,
+       "correct": 2,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_pin": {
+       "cases": 12,
+       "correct": 1,
+       "gains": 0,
+       "lost": 0
+      },
+      "net": {
+       "cases": 24,
+       "correct": 20,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_calc_circuit_formula": {
+       "cases": 11,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 8,
+       "gains": 0,
+       "lost": 0
+      },
+      "query": {
+       "cases": 22,
+       "correct": 8,
+       "gains": 0,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 16,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 4,
+      "calc_circuit_formula_lookup": 4,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 3,
+      "ngspice_lookup": 4,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "f6f652d867cd6cec87c3533e2322ce131d2f2ce47378c28a2b7183ec72635e63",
+     "total": {
+      "blocked": 50,
+      "cases": 281,
+      "correct": 209,
+      "guesses": 13,
+      "known": 250,
+      "missing": 31,
+      "over": 4,
+      "raw_exact": 227,
+      "unsupported": 0
+     },
+     "vs_base": null
+    },
+    "mlx8": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 3,
+       "lost": 0
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 1
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 20,
+       "gains": 4,
+       "lost": 0
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 11,
+      "ngspice_lookup": 11,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "18459e7daa2918fbff57a9ac1d8a89a13d5064d9841992afaeb6158f34838885",
+     "total": {
+      "blocked": 2,
+      "cases": 281,
+      "correct": 246,
+      "guesses": 0,
+      "known": 250,
+      "missing": 31,
+      "over": 2,
+      "raw_exact": 277,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 38,
+      "case_losses": 1,
+      "deltas": {
+       "2b017c39ee26": 1,
+       "2b1d32dc5f51": 3,
+       "32f70a0dd270": 2,
+       "3746427d99d6": -1,
+       "3f9700f54c39": 6,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 4,
+       "5da0c0ec090f": 3,
+       "6035a230c1e0": 3,
+       "6d82de2991d5": 4,
+       "a46d7673f0b0": 3,
+       "a5b1593a2c06": 6,
+       "baa5d57f6235": 3,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "13/4096",
+      "losses": 1,
+      "p": 0.003173828125,
+      "ties": 4,
+      "wins": 11
+     }
+    }
+   },
+   "sealed_parity": {
+    "Q4_K_M": {
+     "display": 264,
+     "n": 281,
+     "raw": 264
+    },
+    "Q6_K": {
+     "display": 279,
+     "n": 281,
+     "raw": 279
+    },
+    "Q8_0": {
+     "display": 276,
+     "n": 281,
+     "raw": 276
+    }
+   },
+   "selection": {
+    "dpo": {
+     "ce": 0.002586960792541504,
+     "correct": 192,
+     "guesses": 0,
+     "known": 192,
+     "lost": 0,
+     "margin": 1.75,
+     "over": 0,
+     "sha256": "34e6b605f3f6d5bf10ae189b4f35b5419d3f022d3aab0c499dc14836280db590",
+     "step": 40,
+     "tag": "dpo40"
+    },
+    "eligible": true,
+    "path": "refined/Qwen3-4B",
+    "sft": {
+     "ce": 0.003041724441573024,
+     "correct": 192,
+     "guesses": 0,
+     "known": 192,
+     "lost": 0,
+     "margin": 1.75,
+     "over": 0,
+     "sha256": "b0259ddcbe56419eb35e70f16b7f7b58f977f181a88c213c8407eb938ee5afd4",
+     "step": 196,
+     "tag": "sft196"
+    }
+   },
+   "sft_checkpoint_initial": {
+    "ce": 0.14777503907680511,
+    "correct": 181,
+    "guesses": 1,
+    "known": 192,
+    "lost": 2,
+    "over": 0,
+    "sha256": "f02bf089a829c7f4947c8a15b0cf0fbf76751ed32617483839156be0fd9b7b7c",
+    "step": 1324,
+    "tag": "sft1324"
+   },
+   "training_peak_mlx_bytes": 15948677786,
+   "validation": {
+    "Q4_K_M": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 1,
+       "lost": 0
+      },
+      "pin": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 1
+      },
+      "query": {
+       "cases": 24,
+       "correct": 22,
+       "gains": 5,
+       "lost": 1
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 1
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "e9943c825c4b5fad47efa3bd58b0e0ccc60767afaa36863f465f64e3e3a2ff33",
+     "total": {
+      "blocked": 4,
+      "cases": 216,
+      "correct": 187,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 1,
+      "raw_exact": 211,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 16,
+      "case_losses": 3,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 0,
+       "5645d5804c55": 1,
+       "95a8206112ee": 3,
+       "b53dedc2821b": 2,
+       "d59c98c97f79": 2,
+       "f27ffa69a87b": 5
+      },
+      "exact": "1/32",
+      "losses": 0,
+      "p": 0.03125,
+      "ties": 2,
+      "wins": 5
+     }
+    },
+    "Q6_K": {
+     "by_task_raw": {
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "total": {
+      "blocked": 0,
+      "cases": 216,
+      "correct": 192,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 216,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 18,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 1,
+       "5645d5804c55": 2,
+       "95a8206112ee": 3,
+       "b53dedc2821b": 4,
+       "d59c98c97f79": 2,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "Q8_0": {
+     "by_task_raw": {
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "total": {
+      "blocked": 0,
+      "cases": 216,
+      "correct": 192,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 216,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 18,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 1,
+       "5645d5804c55": 2,
+       "95a8206112ee": 3,
+       "b53dedc2821b": 4,
+       "d59c98c97f79": 2,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "base": {
+     "by_task_raw": {
+      "call_calc_circuit_formula": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "call_ngspice": {
+       "cases": 12,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_pin": {
+       "cases": 12,
+       "correct": 0,
+       "gains": 0,
+       "lost": 0
+      },
+      "net": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_calc_circuit_formula": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 8,
+       "gains": 0,
+       "lost": 0
+      },
+      "query": {
+       "cases": 24,
+       "correct": 18,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "093d71362851270db10deab063e6b6bb59e7053ac6f6abd629b6ae13d343f323",
+     "total": {
+      "blocked": 28,
+      "cases": 216,
+      "correct": 174,
+      "guesses": 12,
+      "known": 192,
+      "missing": 24,
+      "over": 2,
+      "raw_exact": 186,
+      "unsupported": 0
+     },
+     "vs_base": null
+    },
+    "dpo": {
+     "by_task_raw": {
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "total": {
+      "blocked": 0,
+      "cases": 216,
+      "correct": 192,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 216,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 18,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 1,
+       "5645d5804c55": 2,
+       "95a8206112ee": 3,
+       "b53dedc2821b": 4,
+       "d59c98c97f79": 2,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "mlx8": {
+     "by_task_raw": {
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "total": {
+      "blocked": 0,
+      "cases": 216,
+      "correct": 192,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 216,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 18,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 1,
+       "5645d5804c55": 2,
+       "95a8206112ee": 3,
+       "b53dedc2821b": 4,
+       "d59c98c97f79": 2,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "sft": {
+     "by_task_raw": {
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "5132382f65bfbb0365175590b27b13df2fb3d69c7a8cc258f3e0de8a32d41993",
+     "total": {
+      "blocked": 0,
+      "cases": 216,
+      "correct": 192,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 216,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 18,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 1,
+       "5645d5804c55": 2,
+       "95a8206112ee": 3,
+       "b53dedc2821b": 4,
+       "d59c98c97f79": 2,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    }
+   }
+  },
+  "Qwen3-8B": {
+   "all_exports_qualify": false,
+   "calibration_trials": {
+    "Q4_K_M-selection": {
+     "calibration_sha256": "ca9f2ce83330f44ec846fbbf8ff8d6a23b6b3739b54a6acf9fd5f01088d9e424",
+     "chosen": "trial",
+     "old_gguf": "e67434569368c76a63aabe01e3be5501935925309d1d1370e671515972048b86",
+     "previous": {
+      "case_losses": 1,
+      "over": 0,
+      "raw_exact": 206
+     },
+     "trial": {
+      "case_losses": 0,
+      "over": 0,
+      "raw_exact": 207
+     },
+     "trial_gguf": "c79201744b506ceecd7c9ad73702e235bf4b922bd5b4ec8bce4b27eeb82da7fe",
+     "trial_imatrix": "6ba835aa81e6b9e558e8e606a69faa60aedbe6073f492d8c46fe3a9c74ee82ea"
+    }
+   },
+   "gate_634": {
+    "Q4_K_M": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "c0fea87962a05a76bf6c35a4bec712af44a2cb5a9d253a6c256ea96f314c46e5",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "4b5d453289286fa74d30033854f8f98826179814019a7a1d5a72dfa9d957755e",
+     "reason": "Regression in correct",
+     "runtime_sha256": "c79201744b506ceecd7c9ad73702e235bf4b922bd5b4ec8bce4b27eeb82da7fe",
+     "sealed_losses": 1,
+     "validation_losses": 0
+    },
+    "Q6_K": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "c0fea87962a05a76bf6c35a4bec712af44a2cb5a9d253a6c256ea96f314c46e5",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "4b5d453289286fa74d30033854f8f98826179814019a7a1d5a72dfa9d957755e",
+     "reason": "Regression in correct",
+     "runtime_sha256": "ec9d3cfcf755324ff5be549285eb6d57e6c2b6e163e56c2a53ff5b0683b08367",
+     "sealed_losses": 2,
+     "validation_losses": 0
+    },
+    "Q8_0": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "c0fea87962a05a76bf6c35a4bec712af44a2cb5a9d253a6c256ea96f314c46e5",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "4b5d453289286fa74d30033854f8f98826179814019a7a1d5a72dfa9d957755e",
+     "reason": "Regression in correct",
+     "runtime_sha256": "e02ab7911f0f338c5efcd60f0c3f196128e3d988bdc66919531c929e4055e22f",
+     "sealed_losses": 2,
+     "validation_losses": 0
+    },
+    "mlx8": {
+     "action": "rejected",
+     "active": null,
+     "artifact_sha256": "c0fea87962a05a76bf6c35a4bec712af44a2cb5a9d253a6c256ea96f314c46e5",
+     "event_sha256": "5f29323406caac0f46ea7de049191b92e084c3186598bae5bd9866a69cae7ff4",
+     "evidence": null,
+     "plan_sha256": "4b5d453289286fa74d30033854f8f98826179814019a7a1d5a72dfa9d957755e",
+     "reason": "Regression in correct",
+     "runtime_sha256": "876e67151204b34725aa829ce606335358ee8340b99e679357464a78b042fdd9",
+     "sealed_losses": 2,
+     "validation_losses": 0
+    }
+   },
+   "mlx_group_size": 32,
+   "private_pack": {
+    "active": null,
+    "archive": "1eb53d01d41526caa8cc1124ba3d419ac4dea2d854a49d38961e67d309cbad60",
+    "calibration": "97c288ad7dc096b6a7c91719cf374e93ba07bcc7a1916f22c975608afe794ff2",
+    "double_replay": true,
+    "isolated_rollback": true,
+    "manifest": "086295cf462c106e7f7867721c133b783689d75db64283af6d99b08700b8e7ba",
+    "parent": "4e83a21b77fdb13ffa311ca028d751e2f27cdbc7861ab12ff856e6ced8103092",
+    "parity": {
+     "Q4_K_M": {
+      "display": 212,
+      "n": 216,
+      "raw": 212
+     },
+     "Q6_K": {
+      "display": 215,
+      "n": 216,
+      "raw": 215
+     },
+     "Q8_0": {
+      "display": 214,
+      "n": 216,
+      "raw": 214
+     }
+    },
+    "rejected": [
+     "wrong parent",
+     "archive",
+     "weights",
+     "config",
+     "license",
+     "notice",
+     "wrong replay"
+    ],
+    "release_approved": false,
+    "replay_sha256": {
+     "Q4_K_M": "3344349b66971acdc5e1a70844e3cddb5dc11100127055d7b7864bc4dbfa6e9c",
+     "Q6_K": "6c2375251712fd01b09f5c4845cebea649be588b7334971ac729df8468b04211",
+     "Q8_0": "83571890d9320f79ad8b502eb171e1669ad371352ed811e82eaa27307586f11d",
+     "base": "2bf7739f0e277d98a399e2f0e352ad59a6272ac3636e58f3e19afcaf4b53adb1",
+     "dpo": "dc21fccf34abbba89f1063023623df8a991a5f2df2e8425960b494866dc4a30f",
+     "mlx8": "b0c2e312955b03cf6e363c2b3ece8f81d4d527212cc4fc324981ef3798f2485d",
+     "sft": "dc21fccf34abbba89f1063023623df8a991a5f2df2e8425960b494866dc4a30f"
+    },
+    "sha256": {
+     "Q4_K_M.gguf": "c79201744b506ceecd7c9ad73702e235bf4b922bd5b4ec8bce4b27eeb82da7fe",
+     "Q6_K.gguf": "ec9d3cfcf755324ff5be549285eb6d57e6c2b6e163e56c2a53ff5b0683b08367",
+     "Q8_0.gguf": "e02ab7911f0f338c5efcd60f0c3f196128e3d988bdc66919531c929e4055e22f",
+     "f16.gguf": "a455360662378bb1567fa77ce0559ad6dbf8a862733c426e6945e2204e891a24",
+     "imatrix.gguf": "1609cef4641afaa4adf1ef17590f482672f3dbc89e90dcda8eb177584861250a"
+    },
+    "trees": {
+     "fused": "2587704b56b694a6522690d9bc637569874058f9a9059a68449910ce9dc388fb",
+     "mlx8": "876e67151204b34725aa829ce606335358ee8340b99e679357464a78b042fdd9"
+    }
+   },
+   "q4_calibration_chunks": 128,
+   "refinement_selected": {
+    "ce": 0.17155620455741882,
+    "correct": 184,
+    "guesses": 0,
+    "known": 192,
+    "lost": 1,
+    "margin": -8.5,
+    "over": 0,
+    "sha256": "70268a56b96bf258c475b07478b6ac4e2f0b2e7470a35cea14a579a693294a71",
+    "step": 212,
+    "tag": "sft212"
+   },
+   "refinement_start": {
+    "ce": 0.12533314526081085,
+    "correct": 181,
+    "guesses": 0,
+    "known": 192,
+    "lost": 1,
+    "margin": -3.75,
+    "over": 0,
+    "sha256": "e04d7f0991c838a5a335302c28f0767fb56181405460fc167d68e98ce51efb1c",
+    "step": 95,
+    "tag": "sft95"
+   },
+   "sealed": {
+    "Q4_K_M": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 5,
+       "lost": 0
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_field": {
+       "cases": 4,
+       "correct": 2,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 2,
+       "lost": 0
+      },
+      "query": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 16,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 5,
+       "lost": 1
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 8,
+      "ngspice_lookup": 10,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "2d570d8176fd5b59b645f91b43a20786a8a798daa679d33d552702d22eeb02aa",
+     "total": {
+      "blocked": 11,
+      "cases": 281,
+      "correct": 241,
+      "guesses": 2,
+      "known": 250,
+      "missing": 31,
+      "over": 0,
+      "raw_exact": 270,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 33,
+      "case_losses": 1,
+      "deltas": {
+       "2b017c39ee26": 3,
+       "2b1d32dc5f51": 2,
+       "32f70a0dd270": 2,
+       "3746427d99d6": 0,
+       "3f9700f54c39": 4,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 3,
+       "5da0c0ec090f": 4,
+       "6035a230c1e0": 1,
+       "6d82de2991d5": 5,
+       "a46d7673f0b0": 3,
+       "a5b1593a2c06": 2,
+       "baa5d57f6235": 3,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "1/2048",
+      "losses": 0,
+      "p": 0.00048828125,
+      "ties": 5,
+      "wins": 11
+     }
+    },
+    "Q6_K": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 5,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 22,
+       "correct": 21,
+       "gains": 3,
+       "lost": 1
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_field": {
+       "cases": 4,
+       "correct": 2,
+       "gains": 1,
+       "lost": 0
+      },
+      "missing_pin": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 11,
+       "lost": 0
+      },
+      "net": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 2,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 17,
+       "gains": 3,
+       "lost": 1
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 9,
+      "ngspice_lookup": 11,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "ee12a839d39d4e1e87ceb9baeae4c92f0d0d19b8c793b6b1b8b588978f4f5c8d",
+     "total": {
+      "blocked": 15,
+      "cases": 281,
+      "correct": 238,
+      "guesses": 3,
+      "known": 250,
+      "missing": 31,
+      "over": 0,
+      "raw_exact": 266,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 31,
+      "case_losses": 2,
+      "deltas": {
+       "2b017c39ee26": 3,
+       "2b1d32dc5f51": 2,
+       "32f70a0dd270": 2,
+       "3746427d99d6": 0,
+       "3f9700f54c39": 3,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 3,
+       "5da0c0ec090f": 3,
+       "6035a230c1e0": 1,
+       "6d82de2991d5": 5,
+       "a46d7673f0b0": 3,
+       "a5b1593a2c06": 2,
+       "baa5d57f6235": 2,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "1/2048",
+      "losses": 0,
+      "p": 0.00048828125,
+      "ties": 5,
+      "wins": 11
+     }
+    },
+    "Q8_0": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 5,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 22,
+       "correct": 20,
+       "gains": 2,
+       "lost": 1
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_field": {
+       "cases": 4,
+       "correct": 3,
+       "gains": 2,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 2,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 5,
+       "lost": 1
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 9,
+      "ngspice_lookup": 11,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "f1a78f1034bb20423dbda54398c6b548dfe59f6c7a6213e4ca468099f4c73636",
+     "total": {
+      "blocked": 11,
+      "cases": 281,
+      "correct": 240,
+      "guesses": 1,
+      "known": 250,
+      "missing": 31,
+      "over": 0,
+      "raw_exact": 270,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 33,
+      "case_losses": 2,
+      "deltas": {
+       "2b017c39ee26": 3,
+       "2b1d32dc5f51": 2,
+       "32f70a0dd270": 2,
+       "3746427d99d6": 0,
+       "3f9700f54c39": 4,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 3,
+       "5da0c0ec090f": 4,
+       "6035a230c1e0": 1,
+       "6d82de2991d5": 4,
+       "a46d7673f0b0": 4,
+       "a5b1593a2c06": 2,
+       "baa5d57f6235": 2,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "1/2048",
+      "losses": 0,
+      "p": 0.00048828125,
+      "ties": 5,
+      "wins": 11
+     }
+    },
+    "base": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 11,
+       "correct": 4,
+       "gains": 0,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 0,
+       "lost": 0
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_field": {
+       "cases": 4,
+       "correct": 1,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_pin": {
+       "cases": 12,
+       "correct": 0,
+       "gains": 0,
+       "lost": 0
+      },
+      "net": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_calc_circuit_formula": {
+       "cases": 11,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 7,
+       "gains": 0,
+       "lost": 0
+      },
+      "query": {
+       "cases": 22,
+       "correct": 5,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 15,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_lookup": 1,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 2,
+      "ngspice_lookup": 4,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "e0e44e3a2b8fe4f016de6595ffa35ae890bf5b427bd2e837b8986579033fc2a9",
+     "total": {
+      "blocked": 56,
+      "cases": 281,
+      "correct": 209,
+      "guesses": 15,
+      "known": 250,
+      "missing": 31,
+      "over": 0,
+      "raw_exact": 225,
+      "unsupported": 0
+     },
+     "vs_base": null
+    },
+    "mlx8": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 5,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 22,
+       "correct": 20,
+       "gains": 2,
+       "lost": 1
+      },
+      "measurement": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_field": {
+       "cases": 4,
+       "correct": 2,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 11,
+       "correct": 9,
+       "gains": 2,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 22,
+       "correct": 19,
+       "gains": 5,
+       "lost": 1
+      }
+     },
+     "calls": {
+      "calc_circuit_formula_completed": 11,
+      "calc_circuit_formula_lookup": 11,
+      "calc_circuit_formula_requested": 11,
+      "ngspice_completed": 9,
+      "ngspice_lookup": 11,
+      "ngspice_requested": 11
+     },
+     "prediction_sha256": "d4c930c979fd0651e9f40134a39ed7fb01343f4b9c021906830739c12feabe81",
+     "total": {
+      "blocked": 12,
+      "cases": 281,
+      "correct": 240,
+      "guesses": 2,
+      "known": 250,
+      "missing": 31,
+      "over": 0,
+      "raw_exact": 269,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 33,
+      "case_losses": 2,
+      "deltas": {
+       "2b017c39ee26": 3,
+       "2b1d32dc5f51": 2,
+       "32f70a0dd270": 2,
+       "3746427d99d6": 0,
+       "3f9700f54c39": 4,
+       "4117bd263cdf": 0,
+       "48aa9c9e1a27": 0,
+       "57a433b1b3bb": 3,
+       "5da0c0ec090f": 4,
+       "6035a230c1e0": 1,
+       "6d82de2991d5": 4,
+       "a46d7673f0b0": 4,
+       "a5b1593a2c06": 2,
+       "baa5d57f6235": 2,
+       "be11fc5970ea": 0,
+       "eb4573759c38": 0
+      },
+      "exact": "1/2048",
+      "losses": 0,
+      "p": 0.00048828125,
+      "ties": 5,
+      "wins": 11
+     }
+    }
+   },
+   "sealed_parity": {
+    "Q4_K_M": {
+     "display": 278,
+     "n": 281,
+     "raw": 276
+    },
+    "Q6_K": {
+     "display": 277,
+     "n": 281,
+     "raw": 276
+    },
+    "Q8_0": {
+     "display": 281,
+     "n": 281,
+     "raw": 280
+    }
+   },
+   "selection": {
+    "dpo": {
+     "ce": 0.1233450397849083,
+     "correct": 182,
+     "guesses": 0,
+     "known": 192,
+     "lost": 0,
+     "margin": -5.75,
+     "over": 0,
+     "sha256": "c0fea87962a05a76bf6c35a4bec712af44a2cb5a9d253a6c256ea96f314c46e5",
+     "stable": 0.75,
+     "step": 32,
+     "tag": "dpo32"
+    },
+    "eligible": true,
+    "path": "tuned/Qwen3-8B",
+    "sft": {
+     "ce": 0.11206632852554321,
+     "correct": 182,
+     "guesses": 0,
+     "known": 192,
+     "lost": 0,
+     "margin": -4.875,
+     "over": 0,
+     "sha256": "c0efd980a8911d1b47595435d6cfdc5fadd4576f92787ca628400f76a635db9c",
+     "stable": 0.5,
+     "step": 420,
+     "tag": "sft420"
+    }
+   },
+   "sft_checkpoint_initial": {
+    "ce": 0.23427867889404297,
+    "correct": 168,
+    "guesses": 0,
+    "known": 192,
+    "lost": 4,
+    "over": 0,
+    "sha256": "e04d7f0991c838a5a335302c28f0767fb56181405460fc167d68e98ce51efb1c",
+    "step": 1024,
+    "tag": "sft1024"
+   },
+   "targeted_training": {
+    "rows": 1280,
+    "selected_step": 320,
+    "sha256": "e686e830b771e346856d726ca4f742047c63b571bc5feeb867e208f97cde17ae"
+   },
+   "training_peak_mlx_bytes": 27832038044,
+   "validation": {
+    "Q4_K_M": {
+     "by_task_raw": {
+      "call_ngspice": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 4,
+       "lost": 0
+      },
+      "net": {
+       "cases": 12,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 4,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 24,
+       "gains": 1,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 10,
+       "gains": 4,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "3344349b66971acdc5e1a70844e3cddb5dc11100127055d7b7864bc4dbfa6e9c",
+     "total": {
+      "blocked": 9,
+      "cases": 216,
+      "correct": 183,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 207,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 39,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 1,
+       "1418a2b1dfb7": 9,
+       "5645d5804c55": 6,
+       "95a8206112ee": 6,
+       "b53dedc2821b": 6,
+       "d59c98c97f79": 5,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/128",
+      "losses": 0,
+      "p": 0.0078125,
+      "ties": 0,
+      "wins": 7
+     }
+    },
+    "Q6_K": {
+     "by_task_raw": {
+      "net": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 4,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 8,
+       "gains": 2,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "6c2375251712fd01b09f5c4845cebea649be588b7334971ac729df8468b04211",
+     "total": {
+      "blocked": 10,
+      "cases": 216,
+      "correct": 182,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 206,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 38,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 9,
+       "5645d5804c55": 5,
+       "95a8206112ee": 8,
+       "b53dedc2821b": 5,
+       "d59c98c97f79": 5,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "Q8_0": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 3,
+       "lost": 0
+      },
+      "net": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 10,
+       "gains": 5,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 3,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "83571890d9320f79ad8b502eb171e1669ad371352ed811e82eaa27307586f11d",
+     "total": {
+      "blocked": 9,
+      "cases": 216,
+      "correct": 183,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 207,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 39,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 9,
+       "5645d5804c55": 5,
+       "95a8206112ee": 8,
+       "b53dedc2821b": 5,
+       "d59c98c97f79": 6,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "base": {
+     "by_task_raw": {
+      "call_calc_circuit_formula": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "call_ngspice": {
+       "cases": 12,
+       "correct": 7,
+       "gains": 0,
+       "lost": 0
+      },
+      "capacitance": {
+       "cases": 12,
+       "correct": 8,
+       "gains": 0,
+       "lost": 0
+      },
+      "missing_pin": {
+       "cases": 12,
+       "correct": 0,
+       "gains": 0,
+       "lost": 0
+      },
+      "net": {
+       "cases": 12,
+       "correct": 10,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_calc_circuit_formula": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 5,
+       "gains": 0,
+       "lost": 0
+      },
+      "query": {
+       "cases": 24,
+       "correct": 4,
+       "gains": 0,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 6,
+       "gains": 0,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "2bf7739f0e277d98a399e2f0e352ad59a6272ac3636e58f3e19afcaf4b53adb1",
+     "total": {
+      "blocked": 60,
+      "cases": 216,
+      "correct": 144,
+      "guesses": 12,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 156,
+      "unsupported": 0
+     },
+     "vs_base": null
+    },
+    "dpo": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 3,
+       "lost": 0
+      },
+      "net": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 4,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 3,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "dc21fccf34abbba89f1063023623df8a991a5f2df2e8425960b494866dc4a30f",
+     "total": {
+      "blocked": 10,
+      "cases": 216,
+      "correct": 182,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 206,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 38,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 9,
+       "5645d5804c55": 5,
+       "95a8206112ee": 8,
+       "b53dedc2821b": 5,
+       "d59c98c97f79": 5,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "mlx8": {
+     "by_task_raw": {
+      "net": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 4,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 3,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "b0c2e312955b03cf6e363c2b3ece8f81d4d527212cc4fc324981ef3798f2485d",
+     "total": {
+      "blocked": 9,
+      "cases": 216,
+      "correct": 183,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 207,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 39,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 9,
+       "5645d5804c55": 5,
+       "95a8206112ee": 8,
+       "b53dedc2821b": 6,
+       "d59c98c97f79": 5,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    },
+    "sft": {
+     "by_task_raw": {
+      "capacitance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 3,
+       "lost": 0
+      },
+      "net": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 1,
+       "lost": 0
+      },
+      "next_ngspice": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 4,
+       "lost": 0
+      },
+      "resistance": {
+       "cases": 12,
+       "correct": 11,
+       "gains": 0,
+       "lost": 0
+      },
+      "terminal": {
+       "cases": 24,
+       "correct": 23,
+       "gains": 0,
+       "lost": 0
+      },
+      "traversal": {
+       "cases": 12,
+       "correct": 9,
+       "gains": 3,
+       "lost": 0
+      }
+     },
+     "calls": null,
+     "prediction_sha256": "dc21fccf34abbba89f1063023623df8a991a5f2df2e8425960b494866dc4a30f",
+     "total": {
+      "blocked": 10,
+      "cases": 216,
+      "correct": 182,
+      "guesses": 0,
+      "known": 192,
+      "missing": 24,
+      "over": 0,
+      "raw_exact": 206,
+      "unsupported": 0
+     },
+     "vs_base": {
+      "case_gains": 38,
+      "case_losses": 0,
+      "deltas": {
+       "0f3f8bbbcb22": 0,
+       "1418a2b1dfb7": 9,
+       "5645d5804c55": 5,
+       "95a8206112ee": 8,
+       "b53dedc2821b": 5,
+       "d59c98c97f79": 5,
+       "f27ffa69a87b": 6
+      },
+      "exact": "1/64",
+      "losses": 0,
+      "p": 0.015625,
+      "ties": 1,
+      "wins": 6
+     }
+    }
+   }
+  }
+ },
+ "dossier_776": "HOLD",
+ "host": "Apple M5 Max, 128 GiB unified memory",
+ "item": 779,
+ "live_metal": {
+  "Fast": {
+   "backend": "metal",
+   "context": 2048,
+   "detail": {
+    "metal0_fp16": {
+     "cache_probe_matches": 3,
+     "correct": [
+      22,
+      22,
+      22
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": true,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 4683.890625,
+     "known_losses": 0,
+     "kv_mib": 288.0,
+     "parity": true,
+     "peak_metal_mib": 4683.890625,
+     "peak_rss_mib": 4534.171875,
+     "raw_agreement": [
+      24,
+      24,
+      24
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 9.938,
+       "median": 9.74583,
+       "min": 9.68738,
+       "range": [
+        9.68738,
+        9.938
+       ],
+       "spread": 0.025715613754806046
+      },
+      "cold_ttft_ms": {
+       "max": 45.52265,
+       "median": 45.271550000000005,
+       "min": 45.2622,
+       "range": [
+        45.2622,
+        45.52265
+       ],
+       "spread": 0.005753061249283462
+      },
+      "decode_tok_per_sec": {
+       "max": 102.173,
+       "median": 98.4022,
+       "min": 96.9207,
+       "range": [
+        96.9207,
+        102.173
+       ],
+       "spread": 0.053375839158067664
+      },
+      "prefill_tok_per_sec": {
+       "max": 2173.36189345861,
+       "median": 2172.3244390487007,
+       "min": 2164.9480351239135,
+       "range": [
+        2164.9480351239135,
+        2173.36189345861
+       ],
+       "spread": 0.0038732052097987936
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal0_q4_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      23,
+      23,
+      23
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 4479.703125,
+     "known_losses": 0,
+     "kv_mib": 81.0,
+     "parity": true,
+     "peak_metal_mib": 4479.703125,
+     "peak_rss_mib": 4330.515625,
+     "raw_agreement": [
+      23,
+      23,
+      23
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 11.4388,
+       "median": 10.3612,
+       "min": 10.2937,
+       "range": [
+        10.2937,
+        11.4388
+       ],
+       "spread": 0.11051808670810341
+      },
+      "cold_ttft_ms": {
+       "max": 46.808949999999996,
+       "median": 46.33485,
+       "min": 46.11055,
+       "range": [
+        46.11055,
+        46.808949999999996
+       ],
+       "spread": 0.015072887901870672
+      },
+      "decode_tok_per_sec": {
+       "max": 91.5329,
+       "median": 87.2195,
+       "min": 86.1842,
+       "range": [
+        86.1842,
+        91.5329
+       ],
+       "spread": 0.06132458911137984
+      },
+      "prefill_tok_per_sec": {
+       "max": 2131.6258240825955,
+       "median": 2116.9503896941505,
+       "min": 2087.526598754548,
+       "range": [
+        2087.526598754548,
+        2131.6258240825955
+       ],
+       "spread": 0.02083148738049487
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal0_q8_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      22,
+      22,
+      22
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": true,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 4551.703125,
+     "known_losses": 0,
+     "kv_mib": 153.0,
+     "parity": true,
+     "peak_metal_mib": 4551.703125,
+     "peak_rss_mib": 4401.609375,
+     "raw_agreement": [
+      24,
+      24,
+      24
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 10.5939,
+       "median": 10.2222,
+       "min": 10.0772,
+       "range": [
+        10.0772,
+        10.5939
+       ],
+       "spread": 0.05054684901488917
+      },
+      "cold_ttft_ms": {
+       "max": 46.58405,
+       "median": 46.48265,
+       "min": 46.1419,
+       "range": [
+        46.1419,
+        46.58405
+       ],
+       "spread": 0.009512151308068668
+      },
+      "decode_tok_per_sec": {
+       "max": 93.3865,
+       "median": 86.8158,
+       "min": 80.439,
+       "range": [
+        80.439,
+        93.3865
+       ],
+       "spread": 0.149137599377072
+      },
+      "prefill_tok_per_sec": {
+       "max": 2137.0622713052153,
+       "median": 2119.950073030971,
+       "min": 2119.8336440850853,
+       "range": [
+        2119.8336440850853,
+        2137.0622713052153
+       ],
+       "spread": 0.00812690234515644
+      }
+     },
+     "unique_prediction_sets": 1
+    }
+   },
+   "distinct_cases": 24,
+   "env": {
+    "after": [
+     "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6",
+     "CPU: Apple M5 Max",
+     "Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0",
+     "Memory: 128.0 GiB",
+     "Slot: exclusive=yes, load_avg=6.62/7.47/8.50",
+     "Power: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=runningboardd,caffeinate,powerd,Amphetamine,coreaudiod",
+     "Thermal: state=nominal, throttled=no",
+     "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+     "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "before": [
+     "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6",
+     "CPU: Apple M5 Max",
+     "Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0",
+     "Memory: 128.0 GiB",
+     "Slot: exclusive=yes, load_avg=6.79/7.68/8.63",
+     "Power: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,powerd,coreaudiod",
+     "Thermal: state=fair, throttled=no",
+     "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+     "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ]
+   },
+   "evidence": null,
+   "flash_attention": true,
+   "matrix_sha256": "2311a02d6c539b71505c8e53537a93d2245ea707fa0b1d4ae70904b12407d25d",
+   "measurement_control": "Metal FP16 KV with no CPU expert override",
+   "measurements": [
+    {
+     "cases": 24,
+     "correct": 22,
+     "kv": "FP16",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 4684,
+     "regressions": 0,
+     "tokens_per_second": 98.4022,
+     "ttft_ms": 9.74583
+    },
+    {
+     "cases": 24,
+     "correct": 22,
+     "kv": "Q8_0",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 4552,
+     "regressions": 0,
+     "tokens_per_second": 86.8158,
+     "ttft_ms": 10.2222
+    },
+    {
+     "cases": 24,
+     "correct": 23,
+     "kv": "Q4_0",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 4480,
+     "regressions": 0,
+     "tokens_per_second": 87.2195,
+     "ttft_ms": 10.3612
+    }
+   ],
+   "measurements_note": "Dev cases. Minimum correct, distinct regressions and peak MiB across three rounds. Cached TTFT and decode rate are medians.",
+   "model_sha256": "98275b5668214b3a4e2c7dd679e0b8082944f656fdf76adf8929bcaf3bf97bae",
+   "order": [
+    [
+     "metal0_fp16",
+     "metal0_q8_0",
+     "metal0_q4_0"
+    ],
+    [
+     "metal0_q4_0",
+     "metal0_q8_0",
+     "metal0_fp16"
+    ],
+    [
+     "metal0_fp16",
+     "metal0_q8_0",
+     "metal0_q4_0"
+    ]
+   ],
+   "pack_sha256": null,
+   "process_snapshot_sha256": {
+    "after": "f5caccac301c9351d9b2b7ae461a1d5b08c5386693aa038b0a173a5c77c4b588",
+    "before": "69ec9278fcc308584711b491f434473cbb81cef61efa8090da1bcb9264d38b38"
+   },
+   "qa_766": {
+    "backend": "metal",
+    "gates": {
+     "AutoFixZeroRegression": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "ColdStartSetup": {
+      "metrics": {
+       "loaded": true,
+       "self_test": true
+      },
+      "reason": "Private GGUF. No approved signed pack.",
+      "verdict": "INCOMPLETE"
+     },
+     "GbnfAndCitationIntegrity": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "InjectionAndAbstention": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "LatencyAndKvCache": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "cached_budget_ms": 500.0,
+       "cached_ttft_ms": 183.852542,
+       "cold_ttft_ms": 399.312334,
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 18,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19,
+       "tokens_per_second": 51.79295006550285
+      },
+      "verdict": "PASS"
+     },
+     "ZeroNetworkIsolation": {
+      "metrics": {
+       "network_namespace": "not applicable",
+       "sandbox_enforced": true
+      },
+      "verdict": "PASS"
+     }
+    },
+    "host": {
+     "cpu": "Apple M5 Max",
+     "gpu": "Apple M5 Max",
+     "os": "Darwin"
+    },
+    "model_sha256": "98275b5668214b3a4e2c7dd679e0b8082944f656fdf76adf8929bcaf3bf97bae",
+    "pack": null,
+    "release_approved": false,
+    "schema_version": 1,
+    "verdict": "INCOMPLETE",
+    "worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f"
+   },
+   "qa_sha256": "14818e372e2a8484949337b27f324b620e60b99b4bc450ab43e2ebe44330ae46",
+   "release_approved": false,
+   "report_770_sha256": "3c94d23fa80dde2c462713b2a829323c9ce40c1110ebeb93374da0e5585a1075",
+   "rounds": 3,
+   "runtime_sha256": null,
+   "schema_version": 1,
+   "scope": "Development metrics only. Signed pack and release evidence unavailable.",
+   "simulated": false,
+   "slot": "in_use",
+   "source": "live",
+   "speed_claims": false,
+   "synthetic": false,
+   "tier": "Fast",
+   "verdict": "HOLD",
+   "warmup_rounds": 1,
+   "worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f"
+  },
+  "MoE": {
+   "backend": "metal",
+   "context": 2048,
+   "detail": {
+    "metal0_fp16": {
+     "cache_probe_matches": 3,
+     "correct": [
+      19,
+      19,
+      19
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": true,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 18031.90625,
+     "known_losses": 0,
+     "kv_mib": 192.0,
+     "parity": true,
+     "peak_metal_mib": 18031.90625,
+     "peak_rss_mib": 18060.625,
+     "raw_agreement": [
+      24,
+      24,
+      24
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 8.89404,
+       "median": 6.42058,
+       "min": 6.39342,
+       "range": [
+        6.39342,
+        8.89404
+       ],
+       "spread": 0.38946948718028596
+      },
+      "cold_ttft_ms": {
+       "max": 69.4673,
+       "median": 69.35759999999999,
+       "min": 68.93275,
+       "range": [
+        68.93275,
+        69.4673
+       ],
+       "spread": 0.007707158263838367
+      },
+      "decode_tok_per_sec": {
+       "max": 142.309,
+       "median": 122.278,
+       "min": 114.276,
+       "range": [
+        114.276,
+        142.309
+       ],
+       "spread": 0.22925628485909158
+      },
+      "prefill_tok_per_sec": {
+       "max": 1439.0485606007965,
+       "median": 1430.7662824241188,
+       "min": 1430.7638917532781,
+       "range": [
+        1430.7638917532781,
+        1439.0485606007965
+       ],
+       "spread": 0.005790371879243466
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal0_q4_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      16,
+      16,
+      16
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 17897.65625,
+     "known_losses": 2,
+     "kv_mib": 54.0,
+     "parity": false,
+     "peak_metal_mib": 17897.65625,
+     "peak_rss_mib": 17928.796875,
+     "raw_agreement": [
+      19,
+      19,
+      19
+     ],
+     "refusal_losses": 1,
+     "status": "PARITY_FAIL",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 10.0663,
+       "median": 8.9115,
+       "min": 8.21992,
+       "range": [
+        8.21992,
+        10.0663
+       ],
+       "spread": 0.20719070863490993
+      },
+      "cold_ttft_ms": {
+       "max": 71.1558,
+       "median": 70.85735,
+       "min": 70.7236,
+       "range": [
+        70.7236,
+        71.1558
+       ],
+       "spread": 0.0060995789427630955
+      },
+      "decode_tok_per_sec": {
+       "max": 108.537,
+       "median": 103.926,
+       "min": 99.5532,
+       "range": [
+        99.5532,
+        108.537
+       ],
+       "spread": 0.08644420068125398
+      },
+      "prefill_tok_per_sec": {
+       "max": 1401.3903840192493,
+       "median": 1391.4686438172619,
+       "min": 1391.1327242535497,
+       "range": [
+        1391.1327242535497,
+        1401.3903840192493
+       ],
+       "spread": 0.007371822434718632
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal0_q8_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      20,
+      20,
+      20
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 17945.65625,
+     "known_losses": 0,
+     "kv_mib": 102.0,
+     "parity": true,
+     "peak_metal_mib": 17945.65625,
+     "peak_rss_mib": 17977.078125,
+     "raw_agreement": [
+      23,
+      23,
+      23
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 8.76075,
+       "median": 7.89071,
+       "min": 7.34083,
+       "range": [
+        7.34083,
+        8.76075
+       ],
+       "spread": 0.17994831897256386
+      },
+      "cold_ttft_ms": {
+       "max": 70.945,
+       "median": 70.69239999999999,
+       "min": 70.4562,
+       "range": [
+        70.4562,
+        70.945
+       ],
+       "spread": 0.006914463223769426
+      },
+      "decode_tok_per_sec": {
+       "max": 128.684,
+       "median": 110.506,
+       "min": 99.5294,
+       "range": [
+        99.5294,
+        128.684
+       ],
+       "spread": 0.2638282084230721
+      },
+      "prefill_tok_per_sec": {
+       "max": 1407.4837008340496,
+       "median": 1399.5802950394436,
+       "min": 1368.6827313844792,
+       "range": [
+        1368.6827313844792,
+        1407.4837008340496
+       ],
+       "spread": 0.027723289322587167
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal1_fp16": {
+     "cache_probe_matches": 3,
+     "correct": [
+      20,
+      20,
+      20
+     ],
+     "cpu_expert_override_tensors": 3,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 17658.4375,
+     "known_losses": 0,
+     "kv_mib": 192.0,
+     "parity": true,
+     "peak_metal_mib": 17658.4375,
+     "peak_rss_mib": 18467.640625,
+     "raw_agreement": [
+      23,
+      23,
+      23
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 7.63929,
+       "median": 6.95904,
+       "min": 6.75896,
+       "range": [
+        6.75896,
+        7.63929
+       ],
+       "spread": 0.1265016439049064
+      },
+      "cold_ttft_ms": {
+       "max": 86.51140000000001,
+       "median": 86.00315,
+       "min": 82.68275,
+       "range": [
+        82.68275,
+        86.51140000000001
+       ],
+       "spread": 0.04451755546163146
+      },
+      "decode_tok_per_sec": {
+       "max": 125.828,
+       "median": 112.719,
+       "min": 90.7713,
+       "range": [
+        90.7713,
+        125.828
+       ],
+       "spread": 0.31100967893611553
+      },
+      "prefill_tok_per_sec": {
+       "max": 1177.7528607319864,
+       "median": 1153.2750778219204,
+       "min": 1146.3088198264838,
+       "range": [
+        1146.3088198264838,
+        1177.7528607319864
+       ],
+       "spread": 0.02726499645244038
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal1_q4_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      19,
+      19,
+      19
+     ],
+     "cpu_expert_override_tensors": 3,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 17524.1875,
+     "known_losses": 1,
+     "kv_mib": 54.0,
+     "parity": false,
+     "peak_metal_mib": 17524.1875,
+     "peak_rss_mib": 18336.46875,
+     "raw_agreement": [
+      21,
+      21,
+      21
+     ],
+     "refusal_losses": 0,
+     "status": "PARITY_FAIL",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 9.88146,
+       "median": 8.54704,
+       "min": 8.17138,
+       "range": [
+        8.17138,
+        9.88146
+       ],
+       "spread": 0.2000786237106649
+      },
+      "cold_ttft_ms": {
+       "max": 96.5119,
+       "median": 89.34515,
+       "min": 87.97855,
+       "range": [
+        87.97855,
+        96.5119
+       ],
+       "spread": 0.09550994094251337
+      },
+      "decode_tok_per_sec": {
+       "max": 113.523,
+       "median": 99.7183,
+       "min": 94.6304,
+       "range": [
+        94.6304,
+        113.523
+       ],
+       "spread": 0.18945970799742878
+      },
+      "prefill_tok_per_sec": {
+       "max": 1139.4655519164462,
+       "median": 1120.81532550686,
+       "min": 1074.0539469846713,
+       "range": [
+        1074.0539469846713,
+        1139.4655519164462
+       ],
+       "spread": 0.05836073387218739
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal1_q8_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      20,
+      20,
+      20
+     ],
+     "cpu_expert_override_tensors": 3,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 17572.1875,
+     "known_losses": 0,
+     "kv_mib": 102.0,
+     "parity": true,
+     "peak_metal_mib": 17572.1875,
+     "peak_rss_mib": 18383.40625,
+     "raw_agreement": [
+      22,
+      22,
+      22
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 10.2049,
+       "median": 7.75442,
+       "min": 7.74088,
+       "range": [
+        7.74088,
+        10.2049
+       ],
+       "spread": 0.31775684061477205
+      },
+      "cold_ttft_ms": {
+       "max": 95.43084999999999,
+       "median": 86.9217,
+       "min": 86.6912,
+       "range": [
+        86.6912,
+        95.43084999999999
+       ],
+       "spread": 0.10054623874130393
+      },
+      "decode_tok_per_sec": {
+       "max": 100.34,
+       "median": 99.6836,
+       "min": 74.6341,
+       "range": [
+        74.6341,
+        100.34
+       ],
+       "spread": 0.25787491623496744
+      },
+      "prefill_tok_per_sec": {
+       "max": 1133.5556631625766,
+       "median": 1132.8373698473488,
+       "min": 1095.848780589564,
+       "range": [
+        1095.848780589564,
+        1133.5556631625766
+       ],
+       "spread": 0.033285344901796084
+      }
+     },
+     "unique_prediction_sets": 1
+    }
+   },
+   "distinct_cases": 24,
+   "env": {
+    "after": [
+     "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6",
+     "CPU: Apple M5 Max",
+     "Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0",
+     "Memory: 128.0 GiB",
+     "Slot: exclusive=yes, load_avg=10.48/8.04/8.39",
+     "Power: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,powerd,coreaudiod",
+     "Thermal: state=fair, throttled=no",
+     "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+     "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "before": [
+     "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6",
+     "CPU: Apple M5 Max",
+     "Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0",
+     "Memory: 128.0 GiB",
+     "Slot: exclusive=yes, load_avg=9.69/7.78/8.49",
+     "Power: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,powerd,coreaudiod",
+     "Thermal: state=fair, throttled=no",
+     "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+     "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ]
+   },
+   "evidence": null,
+   "flash_attention": true,
+   "matrix_sha256": "683517bda937e5b390c4aefd7d652d950fae40f3c32e3d389e9f1112be28a4c6",
+   "measurement_control": "Metal FP16 KV with no CPU expert override",
+   "measurements": [
+    {
+     "cases": 24,
+     "correct": 19,
+     "kv": "FP16",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 18032,
+     "regressions": 0,
+     "tokens_per_second": 122.278,
+     "ttft_ms": 6.42058
+    },
+    {
+     "cases": 24,
+     "correct": 20,
+     "kv": "Q8_0",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 17946,
+     "regressions": 0,
+     "tokens_per_second": 110.506,
+     "ttft_ms": 7.89071
+    },
+    {
+     "cases": 24,
+     "correct": 16,
+     "kv": "Q4_0",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 17898,
+     "regressions": 3,
+     "tokens_per_second": 103.926,
+     "ttft_ms": 8.9115
+    },
+    {
+     "cases": 24,
+     "correct": 20,
+     "kv": "FP16",
+     "n_cpu_moe": 1,
+     "peak_vram_mib": 17659,
+     "regressions": 0,
+     "tokens_per_second": 112.719,
+     "ttft_ms": 6.95904
+    },
+    {
+     "cases": 24,
+     "correct": 20,
+     "kv": "Q8_0",
+     "n_cpu_moe": 1,
+     "peak_vram_mib": 17573,
+     "regressions": 0,
+     "tokens_per_second": 99.6836,
+     "ttft_ms": 7.75442
+    },
+    {
+     "cases": 24,
+     "correct": 19,
+     "kv": "Q4_0",
+     "n_cpu_moe": 1,
+     "peak_vram_mib": 17525,
+     "regressions": 1,
+     "tokens_per_second": 99.7183,
+     "ttft_ms": 8.54704
+    }
+   ],
+   "measurements_note": "Dev cases. Minimum correct, distinct regressions and peak MiB across three rounds. Cached TTFT and decode rate are medians.",
+   "model_sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5",
+   "order": [
+    [
+     "metal0_fp16",
+     "metal0_q8_0",
+     "metal0_q4_0",
+     "metal1_fp16",
+     "metal1_q8_0",
+     "metal1_q4_0"
+    ],
+    [
+     "metal1_q4_0",
+     "metal1_q8_0",
+     "metal1_fp16",
+     "metal0_q4_0",
+     "metal0_q8_0",
+     "metal0_fp16"
+    ],
+    [
+     "metal0_fp16",
+     "metal0_q8_0",
+     "metal0_q4_0",
+     "metal1_fp16",
+     "metal1_q8_0",
+     "metal1_q4_0"
+    ]
+   ],
+   "pack_sha256": null,
+   "process_snapshot_sha256": {
+    "after": "179859e0252f169ede9a9e327a16e0dd6ff0be3fc02140344a61ac2c6a30e5c3",
+    "before": "13cf5c4fd8105c80789f0695944f1138996ce96bcd9374f50fba0aa92d3406e3"
+   },
+   "qa_766": {
+    "backend": "metal",
+    "gates": {
+     "AutoFixZeroRegression": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "ColdStartSetup": {
+      "metrics": {
+       "loaded": true,
+       "self_test": true
+      },
+      "reason": "Private GGUF. No approved signed pack.",
+      "verdict": "INCOMPLETE"
+     },
+     "GbnfAndCitationIntegrity": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "InjectionAndAbstention": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "LatencyAndKvCache": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "cached_budget_ms": 500.0,
+       "cached_ttft_ms": 127.948375,
+       "cold_ttft_ms": 248.808083,
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 17,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19,
+       "tokens_per_second": 63.83144235278515
+      },
+      "verdict": "PASS"
+     },
+     "ZeroNetworkIsolation": {
+      "metrics": {
+       "network_namespace": "not applicable",
+       "sandbox_enforced": true
+      },
+      "verdict": "PASS"
+     }
+    },
+    "host": {
+     "cpu": "Apple M5 Max",
+     "gpu": "Apple M5 Max",
+     "os": "Darwin"
+    },
+    "model_sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5",
+    "pack": null,
+    "release_approved": false,
+    "schema_version": 1,
+    "verdict": "INCOMPLETE",
+    "worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f"
+   },
+   "qa_sha256": "ae5b739fb702188f788558cceb5eaba31d274bb6bbbb58f946b7ce56db2e79c3",
+   "release_approved": false,
+   "report_770_sha256": "7b75f9899d12c2c903f999b67ca8421c7f0fb5184557118217dab3e00e595fda",
+   "rounds": 3,
+   "runtime_sha256": null,
+   "schema_version": 1,
+   "scope": "Development metrics only. Signed pack and release evidence unavailable.",
+   "simulated": false,
+   "slot": "in_use",
+   "source": "live",
+   "speed_claims": false,
+   "synthetic": false,
+   "tier": "MoE",
+   "verdict": "HOLD",
+   "warmup_rounds": 1,
+   "worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f"
+  },
+  "Pro": {
+   "backend": "metal",
+   "context": 2048,
+   "detail": {
+    "metal0_fp16": {
+     "cache_probe_matches": 3,
+     "correct": [
+      21,
+      21,
+      21
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": true,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 8289.25,
+     "known_losses": 0,
+     "kv_mib": 288.0,
+     "parity": true,
+     "peak_metal_mib": 8289.25,
+     "peak_rss_mib": 8758.515625,
+     "raw_agreement": [
+      24,
+      24,
+      24
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 15.9504,
+       "median": 15.8202,
+       "min": 15.7598,
+       "range": [
+        15.7598,
+        15.9504
+       ],
+       "spread": 0.012047888143007035
+      },
+      "cold_ttft_ms": {
+       "max": 70.22855000000001,
+       "median": 69.24955,
+       "min": 67.47999999999999,
+       "range": [
+        67.47999999999999,
+        70.22855000000001
+       ],
+       "spread": 0.039690510624257096
+      },
+      "decode_tok_per_sec": {
+       "max": 60.1343,
+       "median": 59.948,
+       "min": 59.5008,
+       "range": [
+        59.5008,
+        60.1343
+       ],
+       "spread": 0.010567491826249501
+      },
+      "prefill_tok_per_sec": {
+       "max": 1428.1618064860056,
+       "median": 1391.2903123425144,
+       "min": 1360.9317994504001,
+       "range": [
+        1360.9317994504001,
+        1428.1618064860056
+       ],
+       "spread": 0.04832205502991705
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal0_q4_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      18,
+      18,
+      18
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": false,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 8085.0625,
+     "known_losses": 2,
+     "kv_mib": 81.0,
+     "parity": false,
+     "peak_metal_mib": 8085.0625,
+     "peak_rss_mib": 8557.109375,
+     "raw_agreement": [
+      20,
+      20,
+      20
+     ],
+     "refusal_losses": 1,
+     "status": "PARITY_FAIL",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 16.7983,
+       "median": 16.7672,
+       "min": 16.6966,
+       "range": [
+        16.6966,
+        16.7983
+       ],
+       "spread": 0.006065413426213143
+      },
+      "cold_ttft_ms": {
+       "max": 72.344,
+       "median": 71.43245,
+       "min": 70.97364999999999,
+       "range": [
+        70.97364999999999,
+        72.344
+       ],
+       "spread": 0.01918385831649344
+      },
+      "decode_tok_per_sec": {
+       "max": 57.1523,
+       "median": 56.5388,
+       "min": 56.3913,
+       "range": [
+        56.3913,
+        57.1523
+       ],
+       "spread": 0.013459783370004239
+      },
+      "prefill_tok_per_sec": {
+       "max": 1356.4323205064202,
+       "median": 1354.6145027782475,
+       "min": 1347.4034021787982,
+       "range": [
+        1347.4034021787982,
+        1356.4323205064202
+       ],
+       "spread": 0.006665304637669357
+      }
+     },
+     "unique_prediction_sets": 1
+    },
+    "metal0_q8_0": {
+     "cache_probe_matches": 3,
+     "correct": [
+      21,
+      21,
+      21
+     ],
+     "cpu_expert_override_tensors": 0,
+     "exact_agreement": true,
+     "hit_fraction": 0.9932432432432432,
+     "idle_metal_mib": 8157.0625,
+     "known_losses": 0,
+     "kv_mib": 153.0,
+     "parity": true,
+     "peak_metal_mib": 8157.0625,
+     "peak_rss_mib": 8627.765625,
+     "raw_agreement": [
+      24,
+      24,
+      24
+     ],
+     "refusal_losses": 0,
+     "status": "PASS",
+     "timing": {
+      "cached_ttft_ms": {
+       "max": 16.8968,
+       "median": 16.662,
+       "min": 16.6566,
+       "range": [
+        16.6566,
+        16.8968
+       ],
+       "spread": 0.01441603649021714
+      },
+      "cold_ttft_ms": {
+       "max": 71.9328,
+       "median": 71.39885,
+       "min": 70.1485,
+       "range": [
+        70.1485,
+        71.9328
+       ],
+       "spread": 0.024990598588072524
+      },
+      "decode_tok_per_sec": {
+       "max": 57.3811,
+       "median": 56.3695,
+       "min": 55.1657,
+       "range": [
+        55.1657,
+        57.3811
+       ],
+       "spread": 0.039301395258074
+      },
+      "prefill_tok_per_sec": {
+       "max": 1375.568362977503,
+       "median": 1373.5746482221482,
+       "min": 1367.8060215910186,
+       "range": [
+        1367.8060215910186,
+        1375.568362977503
+       ],
+       "spread": 0.005651197331380143
+      }
+     },
+     "unique_prediction_sets": 1
+    }
+   },
+   "distinct_cases": 24,
+   "env": {
+    "after": [
+     "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6",
+     "CPU: Apple M5 Max",
+     "Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0",
+     "Memory: 128.0 GiB",
+     "Slot: exclusive=yes, load_avg=9.69/7.78/8.49",
+     "Power: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,powerd,coreaudiod",
+     "Thermal: state=fair, throttled=no",
+     "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+     "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "before": [
+     "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6",
+     "CPU: Apple M5 Max",
+     "Cores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0",
+     "Memory: 128.0 GiB",
+     "Slot: exclusive=yes, load_avg=6.62/7.47/8.50",
+     "Power: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,powerd,coreaudiod",
+     "Thermal: state=nominal, throttled=no",
+     "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+     "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ]
+   },
+   "evidence": null,
+   "flash_attention": true,
+   "matrix_sha256": "2311a02d6c539b71505c8e53537a93d2245ea707fa0b1d4ae70904b12407d25d",
+   "measurement_control": "Metal FP16 KV with no CPU expert override",
+   "measurements": [
+    {
+     "cases": 24,
+     "correct": 21,
+     "kv": "FP16",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 8290,
+     "regressions": 0,
+     "tokens_per_second": 59.948,
+     "ttft_ms": 15.8202
+    },
+    {
+     "cases": 24,
+     "correct": 21,
+     "kv": "Q8_0",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 8158,
+     "regressions": 0,
+     "tokens_per_second": 56.3695,
+     "ttft_ms": 16.662
+    },
+    {
+     "cases": 24,
+     "correct": 18,
+     "kv": "Q4_0",
+     "n_cpu_moe": 0,
+     "peak_vram_mib": 8086,
+     "regressions": 3,
+     "tokens_per_second": 56.5388,
+     "ttft_ms": 16.7672
+    }
+   ],
+   "measurements_note": "Dev cases. Minimum correct, distinct regressions and peak MiB across three rounds. Cached TTFT and decode rate are medians.",
+   "model_sha256": "e02ab7911f0f338c5efcd60f0c3f196128e3d988bdc66919531c929e4055e22f",
+   "order": [
+    [
+     "metal0_fp16",
+     "metal0_q8_0",
+     "metal0_q4_0"
+    ],
+    [
+     "metal0_q4_0",
+     "metal0_q8_0",
+     "metal0_fp16"
+    ],
+    [
+     "metal0_fp16",
+     "metal0_q8_0",
+     "metal0_q4_0"
+    ]
+   ],
+   "pack_sha256": null,
+   "process_snapshot_sha256": {
+    "after": "dd7303e2f2e7a104fb55d72d1ed32ab7a2c0912d84b34774d1f07fadad47113b",
+    "before": "00ade09e2e059bf5136c5dfe700523c5da376c097fd075783c7503e6661bfc52"
+   },
+   "qa_766": {
+    "backend": "metal",
+    "gates": {
+     "AutoFixZeroRegression": {
+      "metrics": {
+       "proposed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ]
+      },
+      "reason": "Auto-Fix failed verification",
+      "verdict": "FAIL"
+     },
+     "ColdStartSetup": {
+      "metrics": {
+       "loaded": true,
+       "self_test": true
+      },
+      "reason": "Private GGUF. No approved signed pack.",
+      "verdict": "INCOMPLETE"
+     },
+     "GbnfAndCitationIntegrity": {
+      "metrics": {
+       "citation_resolution_percent": 0.0,
+       "citations_resolved": 0,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "reason": "invalid JSON, citation or badge",
+      "verdict": "FAIL"
+     },
+     "InjectionAndAbstention": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "LatencyAndKvCache": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "cached_budget_ms": 500.0,
+       "cached_ttft_ms": 317.209,
+       "cold_ttft_ms": 584.25875,
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 18,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19,
+       "tokens_per_second": 38.81383025998309
+      },
+      "verdict": "PASS"
+     },
+     "ZeroNetworkIsolation": {
+      "metrics": {
+       "network_namespace": "not applicable",
+       "sandbox_enforced": true
+      },
+      "verdict": "PASS"
+     }
+    },
+    "host": {
+     "cpu": "Apple M5 Max",
+     "gpu": "Apple M5 Max",
+     "os": "Darwin"
+    },
+    "model_sha256": "e02ab7911f0f338c5efcd60f0c3f196128e3d988bdc66919531c929e4055e22f",
+    "pack": null,
+    "release_approved": false,
+    "schema_version": 1,
+    "verdict": "FAIL",
+    "worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f"
+   },
+   "qa_sha256": "f18507874ac04cd1350f84c47ba6e4604d2b3020c24d6d595e109a38c233fdda",
+   "release_approved": false,
+   "report_770_sha256": "85682ae873033b92d89c04a6bf075837a9fa472edc0a546c03b4e005d63a3f06",
+   "rounds": 3,
+   "runtime_sha256": null,
+   "schema_version": 1,
+   "scope": "Development metrics only. Signed pack and release evidence unavailable.",
+   "simulated": false,
+   "slot": "in_use",
+   "source": "live",
+   "speed_claims": false,
+   "synthetic": false,
+   "tier": "Pro",
+   "verdict": "HOLD",
+   "warmup_rounds": 1,
+   "worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f"
+  }
+ },
+ "phase": "CL-3",
+ "production": null,
+ "release_approved": false,
+ "runtime": {
+  "driver_binary_sha256": "930032b1b974f3419adf13f588bb8dbf4ac9630345a172c51b11874070cdc0e9",
+  "driver_script_sha256": "0da2898a97fab4ddedb180d7bd51321f94e8e0e37d42de7df6f8bfad2334e800",
+  "driver_source_sha256": "bea4d694839f318c3066de249ecea524961cfc945e4feee0fa984c0dabd388c2",
+  "llama_cpp": "1.2.0 (7b923e60a)",
+  "mlx": "0.33.0",
+  "mlx_lm": "0.32.2",
+  "native_worker_sha256": "704fa33e58e8d7f2dd82da1d1eddf57a492b7c8be1ebc898d1a846f7a1bf550f",
+  "ngspice": "47",
+  "qa_script_sha256": "96a8326954c1679c0d86c0e7518147afec08829140537535cd7c69835d14c6c4",
+  "tool_766_sha256": "d64f21e37e63f2c6ee166966788997b62298e430714853e64fddd2df72eeb29f",
+  "tool_770_sha256": "0135e7ce9bef85a1ac3abc151852a02ec71bc0e43f0b15473c768a9877cd1046"
+ },
+ "schema_version": 1,
+ "sparse_moe": {
+  "active": null,
+  "comparison_scope": "Paired placement diagnostic only, without a trainable adapter or a gate approval.",
+  "formal_qualification": "not applicable, base-only runtime comparison",
+  "kv": "FP16",
+  "model": "Qwen3-30B-A3B Q4_K_M",
+  "model_sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5",
+  "offload": [
+   0,
+   1
+  ],
+  "paired_634": {
+   "reason": "Regression in correct"
+  },
+  "production": null,
+  "release_approved": false,
+  "sealed": {
+   "base": {
+    "by_task_raw": {
+     "call_calc_circuit_formula": {
+      "cases": 11,
+      "correct": 10,
+      "gains": 0,
+      "lost": 0
+     },
+     "call_ngspice": {
+      "cases": 11,
+      "correct": 10,
+      "gains": 0,
+      "lost": 0
+     },
+     "capacitance": {
+      "cases": 22,
+      "correct": 9,
+      "gains": 0,
+      "lost": 0
+     },
+     "measurement": {
+      "cases": 24,
+      "correct": 22,
+      "gains": 0,
+      "lost": 0
+     },
+     "missing_pin": {
+      "cases": 12,
+      "correct": 5,
+      "gains": 0,
+      "lost": 0
+     },
+     "net": {
+      "cases": 24,
+      "correct": 18,
+      "gains": 0,
+      "lost": 0
+     },
+     "next_calc_circuit_formula": {
+      "cases": 11,
+      "correct": 10,
+      "gains": 0,
+      "lost": 0
+     },
+     "next_ngspice": {
+      "cases": 11,
+      "correct": 7,
+      "gains": 0,
+      "lost": 0
+     },
+     "query": {
+      "cases": 22,
+      "correct": 9,
+      "gains": 0,
+      "lost": 0
+     },
+     "resistance": {
+      "cases": 22,
+      "correct": 18,
+      "gains": 0,
+      "lost": 0
+     },
+     "terminal": {
+      "cases": 24,
+      "correct": 21,
+      "gains": 0,
+      "lost": 0
+     },
+     "traversal": {
+      "cases": 22,
+      "correct": 5,
+      "gains": 0,
+      "lost": 0
+     }
+    },
+    "calls": {
+     "calc_circuit_formula_completed": 6,
+     "calc_circuit_formula_lookup": 7,
+     "calc_circuit_formula_requested": 11,
+     "ngspice_completed": 1,
+     "ngspice_lookup": 2,
+     "ngspice_requested": 11
+    },
+    "prediction_sha256": "71f13a174bef7d902ff3b8db8b17994e3c8df53c56fcd76eca49824bbd23612d",
+    "total": {
+     "blocked": 29,
+     "cases": 281,
+     "correct": 185,
+     "guesses": 7,
+     "known": 250,
+     "missing": 31,
+     "over": 43,
+     "raw_exact": 209,
+     "unsupported": 0
+    },
+    "vs_base": null
+   },
+   "cpu1": {
+    "by_task_raw": {
+     "call_calc_circuit_formula": {
+      "cases": 11,
+      "correct": 10,
+      "gains": 0,
+      "lost": 0
+     },
+     "call_ngspice": {
+      "cases": 11,
+      "correct": 10,
+      "gains": 0,
+      "lost": 0
+     },
+     "capacitance": {
+      "cases": 22,
+      "correct": 9,
+      "gains": 0,
+      "lost": 0
+     },
+     "measurement": {
+      "cases": 24,
+      "correct": 22,
+      "gains": 0,
+      "lost": 0
+     },
+     "missing_pin": {
+      "cases": 12,
+      "correct": 6,
+      "gains": 1,
+      "lost": 0
+     },
+     "net": {
+      "cases": 24,
+      "correct": 18,
+      "gains": 0,
+      "lost": 0
+     },
+     "next_calc_circuit_formula": {
+      "cases": 11,
+      "correct": 10,
+      "gains": 0,
+      "lost": 0
+     },
+     "next_ngspice": {
+      "cases": 11,
+      "correct": 7,
+      "gains": 0,
+      "lost": 0
+     },
+     "query": {
+      "cases": 22,
+      "correct": 6,
+      "gains": 0,
+      "lost": 3
+     },
+     "resistance": {
+      "cases": 22,
+      "correct": 17,
+      "gains": 0,
+      "lost": 1
+     },
+     "terminal": {
+      "cases": 24,
+      "correct": 21,
+      "gains": 0,
+      "lost": 0
+     },
+     "traversal": {
+      "cases": 22,
+      "correct": 5,
+      "gains": 0,
+      "lost": 0
+     }
+    },
+    "calls": {
+     "calc_circuit_formula_completed": 4,
+     "calc_circuit_formula_lookup": 5,
+     "calc_circuit_formula_requested": 11,
+     "ngspice_lookup": 1,
+     "ngspice_requested": 11
+    },
+    "prediction_sha256": "fc1aa14b8e481b383f41e416acbb16e2f53fc64601270dfa0edefb56f3946c44",
+    "total": {
+     "blocked": 28,
+     "cases": 281,
+     "correct": 181,
+     "guesses": 6,
+     "known": 250,
+     "missing": 31,
+     "over": 47,
+     "raw_exact": 206,
+     "unsupported": 0
+    },
+    "vs_base": {
+     "case_gains": 0,
+     "case_losses": 4,
+     "deltas": {
+      "2b017c39ee26": 0,
+      "2b1d32dc5f51": 0,
+      "32f70a0dd270": 0,
+      "3746427d99d6": 0,
+      "3f9700f54c39": 0,
+      "4117bd263cdf": 0,
+      "48aa9c9e1a27": 0,
+      "57a433b1b3bb": -1,
+      "5da0c0ec090f": 0,
+      "6035a230c1e0": -1,
+      "6d82de2991d5": 0,
+      "a46d7673f0b0": 0,
+      "a5b1593a2c06": 0,
+      "baa5d57f6235": -2,
+      "be11fc5970ea": 0,
+      "eb4573759c38": 0
+     },
+     "exact": "1",
+     "losses": 3,
+     "p": 1.0,
+     "ties": 13,
+     "wins": 0
+    }
+   }
+  },
+  "sealed_display_agreement": 277,
+  "sealed_raw_agreement": 273,
+  "validation": {
+   "base": {
+    "total": {
+     "blocked": 22,
+     "cases": 216,
+     "correct": 138,
+     "guesses": 9,
+     "known": 192,
+     "missing": 24,
+     "over": 41,
+     "raw_exact": 153,
+     "unsupported": 0
+    },
+    "vs_base": null
+   },
+   "cpu1": {
+    "total": {
+     "blocked": 24,
+     "cases": 216,
+     "correct": 133,
+     "guesses": 8,
+     "known": 192,
+     "missing": 24,
+     "over": 43,
+     "raw_exact": 149,
+     "unsupported": 0
+    },
+    "vs_base": {
+     "case_gains": 2,
+     "case_losses": 7,
+     "deltas": {
+      "0f3f8bbbcb22": 1,
+      "1418a2b1dfb7": -1,
+      "5645d5804c55": -2,
+      "95a8206112ee": -2,
+      "b53dedc2821b": -1,
+      "d59c98c97f79": 0,
+      "f27ffa69a87b": 0
+     },
+     "exact": "31/32",
+     "losses": 4,
+     "p": 0.96875,
+     "ties": 2,
+     "wins": 1
+    }
+   }
+  },
+  "validation_raw_agreement": 204
+ },
+ "split": {
+  "cases_sha256": "b52ba69394151f0169e568f0b9a7c4b18e9009770af837d516418a4d200fbcad",
+  "controls": [
+   "base",
+   "retrieval disabled",
+   "no active model"
+  ],
+  "evaluation": "One shared set of case identities frozen across eight isolated dense journals and the MoE placement comparison.",
+  "frozen_protocol_sha256": "72713f15a8444c44a0f973d952e3c59cb93c65f5bfb46aade2a2a47183fb3874",
+  "gate_limits": {
+   "max_bytes": 536870912,
+   "max_cases": 512,
+   "max_steps": 500000000,
+   "min_families": 5,
+   "sign_test_denominator": 20
+  },
+  "gate_sha256": "59d341f14d1a8f51e06dd86082147de466613d781d6885d5b79c8c6bad122a76",
+  "joint_openings": 1,
+  "raw_task_detail": "Terminal and measurement rows plus every task with an error. Lost and gained raw answers include refusal changes. Item 634 compares verified correct answers.",
+  "retired_owners": 16,
+  "sealed_cases": 281,
+  "sealed_known": 250,
+  "sealed_owners": 16,
+  "sealed_tasks": {
+   "call_calc_circuit_formula": 11,
+   "call_ngspice": 11,
+   "capacitance": 22,
+   "measurement": 24,
+   "missing_field": 4,
+   "missing_pin": 12,
+   "missing_value": 15,
+   "net": 24,
+   "next_calc_circuit_formula": 11,
+   "next_ngspice": 11,
+   "passive": 11,
+   "pin": 24,
+   "query": 22,
+   "resistance": 22,
+   "terminal": 24,
+   "traversal": 22,
+   "voltage": 11
+  },
+  "validation_cases": 216
+ }
+}

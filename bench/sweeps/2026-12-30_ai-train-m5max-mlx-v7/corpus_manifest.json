@@ -2,12 +2,23 @@
   "active": null,
   "base_commit": "9f973897bb179a88c2e0389202e3bd3c1dbe6504",
   "calibration": {
+    "alternate_q4": {
+      "chunks": 128,
+      "rows": 768,
+      "shuffle_seed": 779629,
+      "training_prompt_sha256": {
+        "Qwen3-4B": "ca9f2ce83330f44ec846fbbf8ff8d6a23b6b3739b54a6acf9fd5f01088d9e424",
+        "Qwen3-8B": "ca9f2ce83330f44ec846fbbf8ff8d6a23b6b3739b54a6acf9fd5f01088d9e424"
+      }
+    },
+    "chunks": 32,
     "first_sft_examples": 192,
     "sha256": "97c288ad7dc096b6a7c91719cf374e93ba07bcc7a1916f22c975608afe794ff2",
     "split": "train"
   },
   "data": {
     "dev": {
+      "role": "Live telemetry only",
       "rows": 24,
       "sha256": "6b847179fab242d9f771eae232c60b3ff88f2ab77686f85f973e4a2d8d9a7dae",
       "tasks": {
@@ -91,6 +102,25 @@
         "traversal": 226,
         "voltage": 83
       }
+    },
+    "tune": {
+      "rows": 1280,
+      "sha256": "e686e830b771e346856d726ca4f742047c63b571bc5feeb867e208f97cde17ae",
+      "tasks": {
+        "call_ngspice": 96,
+        "capacitance": 32,
+        "missing_pin": 16,
+        "missing_value": 16,
+        "net": 128,
+        "next_calc_circuit_formula": 64,
+        "next_ngspice": 96,
+        "pin": 128,
+        "query": 128,
+        "resistance": 96,
+        "terminal": 96,
+        "traversal": 384
+      },
+      "tier": "Pro"
     },
     "validation": {
       "rows": 216,
