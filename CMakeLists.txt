@@ -50,6 +50,7 @@ add_library(kr_core STATIC
   src/ipc_d356a.cpp
   src/easyeda_reader.cpp
   src/easyeda_pro_reader.cpp
+  src/easyeda_project_converter.cpp
   src/gerber_reader.cpp
   src/gerber_x3.cpp
   src/aperture_check.cpp
@@ -818,7 +819,11 @@ add_executable(kr_wire_antenna src/wire_antenna_mom.cpp)
 target_compile_definitions(kr_wire_antenna PRIVATE KR_WIRE_ANTENNA_TOOL)
 kr_link_core(kr_wire_antenna)
 
-foreach(target kr_wire_antenna kr_worker_io kr_ai_native hyperroute-ai-worker kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench kr_hr_assets hyperroute-asset)
+add_executable(kr_easyeda_to_kicad src/easyeda_project_converter.cpp)
+target_compile_definitions(kr_easyeda_to_kicad PRIVATE KR_EASYEDA_PROJECT_MAIN)
+kr_link_core(kr_easyeda_to_kicad)
+
+foreach(target kr_wire_antenna kr_easyeda_to_kicad kr_worker_io kr_ai_native hyperroute-ai-worker kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench kr_hr_assets hyperroute-asset)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
   else()
@@ -1496,6 +1501,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_studio_gpu_path_tracer.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_studio_gpu_path_tracer.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_easyeda_project_converter.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_easyeda_project_converter.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)

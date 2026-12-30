@@ -421,3 +421,7 @@ def test_changed_inputs_block_publication(project, monkeypatch):
     result = mcp.Server(project, writes=True).call("place", dict(output="new.kicad_pcb"))
     assert result["structuredContent"]["error"]["code"] == "stale_project"
     assert not (project / "new.kicad_pcb").exists()
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__]))
