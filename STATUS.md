@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 829.
+- Items in the plan: 844.
 
 - Done: 719.
 
-- Not done: 110.
+- Not done: 125.
 
 - In progress: 53.
 
-- Open: 56.
+- Open: 71.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CQ Wave 39, items 830 to 837, & Phase CR Wave 40, items 838 to 844).** Added **15 open items** approved by Lee on 2026-12-30 across two new waves: **Phase CQ** (Wave 39, items **830 to 837**, 8 open items for Cross-Vendor Silicon Performance Squeeze — `P0` **830** Apple Metal 4 unified compute/ML timeline, ICBs, BVH refit & M5 `cooperative_tensor`, `P1` **831** Apple M1–M5 CPU `ARMv9 SME`/AMX, 128-byte alignment, P-core QoS & default `arm64` NEON exact-copper SIMD, `P0` **832** AMD RDNA3/4 Wave32 DPP HIP, Vulkan `ray_query` BVH8 refit, WMMA `cooperative_matrix` & ReBAR async overlap, `P0` **833** Ryzen Zen 5 3D V-Cache dual-CCD affinity, 512-bit AVX-512 A*/SpatialIndex/FP64 FDTD, ThinLTO+PGO+BOLT & slab-safe 2 MiB large pages, `P1` **834** NVIDIA CUDA Graphs, OptiX BVH refit, Hopper/Blackwell TMA & `cuDSS`/`AmgX`, `P1` **835** Intel Arc Xe2/iGPU zero-copy USM, subgroup-16, XMX, `ray_query`, mixed-precision refinement & Core Ultra NPU offload, `P0` **836** long-tail wave LPT scheduling, intra-net parallel bidirectional bucketed A* & per-wave class-occupancy bitplanes, and `P1` **837** unified first-run `--calibrate-hw` Class A/B/C/D backend auto-calibrator) and **Phase CR** (Wave 40, items **838 to 844**, 7 open items for First-Class Local AI UX Wave 2 — `P0` **838** instant `< 50 ms` `Ctrl+K` Command Bar & radial micro-actions with hover Ghost Diffs, `P0` **839** offline `mtmd` VLM datasheet table/pinout/curve digitizer with visual confirmation overlays, `P1` **840** living `.hrintent.json` design-intent contracts with continuous drift guardrails, `P1` **841** air-gapped hands-free `whisper.cpp` voice lab companion, `P0` **842** Glass-Box verification proof strip & persistent Correct-and-Pin to `.hrvault` with SQLite `VACUUM` zero-residual compaction, `P0` **843** invisible adaptive `Lite → Fast → Pro → MoE` tier auto-router with live VRAM safety, and `P1` **844** interactive 4-specialist offline Design Review Room with signed HTML/PDF sign-off packet export). Existing item statuses (`1` to `829`) are unchanged.
 
 **30 December 2026 (Phase CP, Wave 38, items 822 to 829).** Added **8 open items** in **Phase CP** (Wave 38, items **822 to 829**) approved by Lee on 2026-12-30 for next-generation Local AI co-engineering beyond Phase CO: two `P0` items (**822** hardware-to-firmware pinmux, devicetree, power-sequencing, and clickable anti-smoke bring-up co-pilot; **823** closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live `ngspice` stability gating) and six `P1` items (**824** autonomous copy-verified multi-step Optimize-My-Board Pareto explorer; **825** bench-to-board multimodal VLM `mtmd` lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates; **826** `< 200 ms` selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 `.kicad_dru` authoring; **827** offline fab cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff previews; **828** clickable bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab script generator; and **829** private air-gapped `.hrvault` institutional memory indexing past boards, Rev A→B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card). Existing item statuses (`1` to `821`) are unchanged.
 
@@ -2619,6 +2621,40 @@ Beside the waves: item 7 in a separate visible editor session.
     - **828** Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator (follows 610, 757, 758, 812, 822).
     <!-- 829 -->
     - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
+
+39. **Wave 39.** Cross-vendor silicon performance squeeze: Apple Metal 4 & M1-M5 SME/AMX, AMD RDNA3/4 Wave32 DPP/WMMA/BVH8 & Zen 5 3D V-Cache AVX-512/PGO, NVIDIA CUDA Graphs/OptiX/TMA, Intel Xe2 USM/XMX/NPU, long-tail LPT wave & parallel A*, and unified --calibrate-hw auto-tuner.
+    <!-- 830 -->
+    - **830** Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration (follows 202, 212, 213, 216, 546).
+    <!-- 831 -->
+    - **831** Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD (follows 296, 297, 573).
+    <!-- 832 -->
+    - **832** AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap (follows 83, 202, 212, 213, 216).
+    <!-- 833 -->
+    - **833** AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages (follows 82, 298, 532, 546).
+    <!-- 834 -->
+    - **834** NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration (follows 202, 216, 405).
+    <!-- 835 -->
+    - **835** Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload (follows 202, 216, 405, 641).
+    <!-- 836 -->
+    - **836** Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes (follows 81, 95, 208, 290, 294).
+    <!-- 837 -->
+    - **837** Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance (follows 202, 830, 832, 835).
+
+40. **Wave 40.** First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room.
+    <!-- 838 -->
+    - **838** Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews (follows 786, 811, 815, 826).
+    <!-- 839 -->
+    - **839** Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays (follows 771, 814, 817, 823).
+    <!-- 840 -->
+    - **840** Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance (follows 815, 816, 822, 826).
+    <!-- 841 -->
+    - **841** Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging (follows 810, 825, 828, 829).
+    <!-- 842 -->
+    - **842** Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction (follows 588, 812, 829).
+    <!-- 843 -->
+    - **843** Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling (follows 811, 813, 819).
+    <!-- 844 -->
+    - **844** Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export (follows 815, 822, 827, 828, 829).
 
 <!-- plan_graph: end order -->
 

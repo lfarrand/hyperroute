@@ -2670,6 +2670,21 @@ item's work can be done on a cloud machine.
 | 827 | Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews | CI | fab_profile_audit, assembly_variant, ai_autofix_studio_bridge, tests | 607, 616, 703, 812, 815 | open |
 | 828 | Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator | CI | ai_engineering_workflows, dft_coverage, ai_spatial_tools, tests | 610, 757, 758, 812, 822 | open |
 | 829 | Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card | CI, PC, Mac | ai_project_memory, ai_house_style_learner, ai_provenance_ledger, gui_local_ai_panel, tests | 634, 738, 753, 813, 818 | open |
+| 830 | Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration | CI, Mac | exact_raster, fdtd_metal, studio_gpu_path_tracer_metal, tests | 202, 212, 213, 216, 546 | open |
+| 831 | Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD | CI, Mac | sparse_lu_accelerate, exact_copper_simd_neon, thermal_dc, tests | 296, 297, 573 | open |
+| 832 | AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap | CI, PC | gpu_mis_hip, spice_gpu, fdtd_accel, tests | 83, 202, 212, 213, 216 | open |
+| 833 | AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages | CI, PC | ccd_domains, exact_copper_simd_avx512, fdtd_accel, CMakeLists.txt, tests | 78, 82, 298, 532, 546 | open |
+| 834 | NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration | CI | spice_gpu, gpu_capability, tests | 202, 216, 405 | open |
+| 835 | Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload | CI | gpu_capability, spice_gpu, ai_npu, tests | 202, 216, 405, 641 | open |
+| 836 | Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes | CI, PC | router_wave, router_search, heuristic, tests | 81, 95, 208, 290, 294 | open |
+| 837 | Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance | CI, PC, Mac | gpu_capability, cli, tests | 202, 210, 830, 832, 835 | open |
+| 838 | Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews | CI | ai_copilot_controller, ai_autofix_studio_bridge, gui_app, tests | 786, 811, 815, 826 | open |
+| 839 | Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays | CI, PC, Mac | ai_vlm_board_critique, ai_bom_datasheet_indexer, tests | 771, 814, 817, 823 | open |
+| 840 | Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance | CI | ai_project_memory, ai_provenance_ledger, ai_watch_review_pack, tests | 815, 816, 822, 826 | open |
+| 841 | Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging | CI, PC, Mac | ai_native_runtime, ai_engineering_workflows, gui_local_ai_panel, tests | 810, 825, 828, 829 | open |
+| 842 | Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction | CI | ai_provenance_ledger, ai_project_memory, gui_local_ai_panel, tests | 588, 812, 829 | open |
+| 843 | Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling | CI, PC, Mac | ai_device_select, ai_native_runtime, ai_moe_offload_planner, tests | 811, 813, 819 | open |
+| 844 | Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export | CI | ai_watch_review_pack, ai_autofix_studio_bridge, gui_local_ai_panel, tests | 815, 822, 827, 828, 829 | open |
 
 ### Order of work
 
@@ -2729,6 +2744,8 @@ stays in the item table.
 | 36 | Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation | 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809 | Phase CN (items 792 to 809, 18 strictly deduplicated open items from two independent Parallel CLI full-site audits of nearfieldnotes.com; see [notes](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)). Keep every check offline, deterministic, and fail-closed (`unassessed` on missing part curves or stackup data). |
 | 37 | First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling | 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821 | Phase CO (items 810 to 821, 12 open items covering Lee's 2026-12-30 first-class Local AI UX roadmap, switching all runtime builds from upstream prebuilt llama.cpp binaries to `https://github.com/lfarrand/llama.cpp`, and automatic Windows AppContainer RX ACL provisioning for bundled DLLs). Keep all inference 100% local, zero-network, CPU-verifier-gated, and `release_approved: false` until Lee's offline Ed25519 `--signoff`. |
 | 38 | Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory | 822, 823, 824, 825, 826, 827, 828, 829 | Phase CP (items 822 to 829, 8 open items requested by Lee on 2026-12-30 pushing Local AI beyond Phase CO). Keep every feature 100% offline, deterministic-CPU-verifier-gated, copy-previewed with single Undo, and zero-network-verified. |
+| 39 | Cross-vendor silicon performance squeeze: Apple Metal 4 & M1-M5 SME/AMX, AMD RDNA3/4 Wave32 DPP/WMMA/BVH8 & Zen 5 3D V-Cache AVX-512/PGO, NVIDIA CUDA Graphs/OptiX/TMA, Intel Xe2 USM/XMX/NPU, long-tail LPT wave & parallel A*, and unified --calibrate-hw auto-tuner | 830, 831, 832, 833, 834, 835, 836, 837 | Phase CQ (items 830 to 837, 8 open items requested by Lee on 2026-12-30). Every kernel strictly obeys Class A/B/C/D contracts, `-ffp-contract=off`, `1t == Nt` determinism, and `0` new KiCad DRC violations, with speed claims gated by exclusive PC (M2) or Apple hardware timing protocols. |
+| 40 | First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room | 838, 839, 840, 841, 842, 843, 844 | Phase CR (items 838 to 844, 7 open items requested by Lee on 2026-12-30 extending Local AI beyond Phase CP). Keep 100% air-gapped zero-network execution, exact CPU/KiCad/ngspice verification gates, and fail-closed honesty on missing models or hardware. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3426,6 +3443,40 @@ Beside the waves: item 7 in a separate visible editor session.
     - **828** Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator (follows 610, 757, 758, 812, 822).
     <!-- 829 -->
     - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
+
+39. **Wave 39.** Cross-vendor silicon performance squeeze: Apple Metal 4 & M1-M5 SME/AMX, AMD RDNA3/4 Wave32 DPP/WMMA/BVH8 & Zen 5 3D V-Cache AVX-512/PGO, NVIDIA CUDA Graphs/OptiX/TMA, Intel Xe2 USM/XMX/NPU, long-tail LPT wave & parallel A*, and unified --calibrate-hw auto-tuner.
+    <!-- 830 -->
+    - **830** Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration (follows 202, 212, 213, 216, 546).
+    <!-- 831 -->
+    - **831** Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD (follows 296, 297, 573).
+    <!-- 832 -->
+    - **832** AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap (follows 83, 202, 212, 213, 216).
+    <!-- 833 -->
+    - **833** AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages (follows 82, 298, 532, 546).
+    <!-- 834 -->
+    - **834** NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration (follows 202, 216, 405).
+    <!-- 835 -->
+    - **835** Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload (follows 202, 216, 405, 641).
+    <!-- 836 -->
+    - **836** Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes (follows 81, 95, 208, 290, 294).
+    <!-- 837 -->
+    - **837** Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance (follows 202, 830, 832, 835).
+
+40. **Wave 40.** First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room.
+    <!-- 838 -->
+    - **838** Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews (follows 786, 811, 815, 826).
+    <!-- 839 -->
+    - **839** Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays (follows 771, 814, 817, 823).
+    <!-- 840 -->
+    - **840** Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance (follows 815, 816, 822, 826).
+    <!-- 841 -->
+    - **841** Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging (follows 810, 825, 828, 829).
+    <!-- 842 -->
+    - **842** Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction (follows 588, 812, 829).
+    <!-- 843 -->
+    - **843** Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling (follows 811, 813, 819).
+    <!-- 844 -->
+    - **844** Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export (follows 815, 822, 827, 828, 829).
 
 <!-- plan_graph: end order -->
 
@@ -4213,6 +4264,54 @@ flowchart LR
     i828["828 Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator"]
     %% 829
     i829["829 Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card"]
+  end
+  %% Lane: Apple Silicon Metal 4 and M1-M5 CPU squeeze
+  subgraph apple_silicon_metal_4_and_m1_m5_cpu_squeeze ["Lane: Apple Silicon Metal 4 and M1-M5 CPU squeeze"]
+    %% 830
+    i830["830 Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration"]
+    %% 831
+    i831["831 Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD"]
+  end
+  %% Lane: AMD RDNA3/4 GPU and Zen 5 3D V-Cache CPU squeeze
+  subgraph amd_rdna3_4_gpu_and_zen_5_3d_v_cache_cpu_squeeze ["Lane: AMD RDNA3/4 GPU and Zen 5 3D V-Cache CPU squeeze"]
+    %% 832
+    i832["832 AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap"]
+    %% 833
+    i833["833 AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages"]
+  end
+  %% Lane: NVIDIA CUDA, Intel Xe2/NPU, and cross-vendor hardware auto-calibration
+  subgraph nvidia_cuda_intel_xe2_npu_and_cross_vendor_hardware_auto_calibration ["Lane: NVIDIA CUDA, Intel Xe2/NPU, and cross-vendor hardware auto-calibration"]
+    %% 834
+    i834["834 NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration"]
+    %% 835
+    i835["835 Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload"]
+    %% 837
+    i837["837 Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance"]
+  end
+  %% Lane: Long-tail wave scheduling, parallel bidirectional A*, and occupancy bitplanes
+  subgraph long_tail_wave_scheduling_parallel_bidirectional_a_and_occupancy_bitplanes ["Lane: Long-tail wave scheduling, parallel bidirectional A*, and occupancy bitplanes"]
+    %% 836
+    i836["836 Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes"]
+  end
+  %% Lane: Canvas Ctrl+K Command Bar, VLM datasheet digitizer, and design-intent contracts
+  subgraph canvas_ctrl_k_command_bar_vlm_datasheet_digitizer_and_design_intent_contracts ["Lane: Canvas Ctrl+K Command Bar, VLM datasheet digitizer, and design-intent contracts"]
+    %% 838
+    i838["838 Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews"]
+    %% 839
+    i839["839 Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays"]
+    %% 840
+    i840["840 Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance"]
+  end
+  %% Lane: Offline lab voice companion, Glass-Box verification, adaptive tier router, and Design Review Room
+  subgraph offline_lab_voice_companion_glass_box_verification_adaptive_tier_router_and_design_review_room ["Lane: Offline lab voice companion, Glass-Box verification, adaptive tier router, and Design Review Room"]
+    %% 841
+    i841["841 Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging"]
+    %% 842
+    i842["842 Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction"]
+    %% 843
+    i843["843 Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling"]
+    %% 844
+    i844["844 Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5533,6 +5632,121 @@ flowchart LR
   i813 --> i829
   %% 829 follows 818
   i818 --> i829
+  %% 830 follows 202
+  i202 --> i830
+  %% 830 follows 212
+  i212 --> i830
+  %% 830 follows 213
+  i213 --> i830
+  %% 830 follows 216
+  i216 --> i830
+  %% 830 follows 546
+  i546 --> i830
+  %% 831 follows 296
+  %% 831 follows 297
+  %% 831 follows 573
+  %% 832 follows 83
+  i83 --> i832
+  %% 832 follows 202
+  i202 --> i832
+  %% 832 follows 212
+  i212 --> i832
+  %% 832 follows 213
+  i213 --> i832
+  %% 832 follows 216
+  i216 --> i832
+  %% 833 follows 82
+  i82 --> i833
+  %% 833 follows 298
+  i298 --> i833
+  %% 833 follows 532
+  i532 --> i833
+  %% 833 follows 546
+  i546 --> i833
+  %% 834 follows 202
+  i202 --> i834
+  %% 834 follows 216
+  i216 --> i834
+  %% 834 follows 405
+  i405 --> i834
+  %% 835 follows 202
+  i202 --> i835
+  %% 835 follows 216
+  i216 --> i835
+  %% 835 follows 405
+  i405 --> i835
+  %% 835 follows 641
+  i641 --> i835
+  %% 836 follows 81
+  i81 --> i836
+  %% 836 follows 95
+  i95 --> i836
+  %% 836 follows 208
+  i208 --> i836
+  %% 836 follows 290
+  i290 --> i836
+  %% 836 follows 294
+  i294 --> i836
+  %% 837 follows 202
+  i202 --> i837
+  %% 837 follows 830
+  i830 --> i837
+  %% 837 follows 832
+  i832 --> i837
+  %% 837 follows 835
+  i835 --> i837
+  %% 838 follows 786
+  %% 838 follows 811
+  i811 --> i838
+  %% 838 follows 815
+  i815 --> i838
+  %% 838 follows 826
+  i826 --> i838
+  %% 839 follows 771
+  %% 839 follows 814
+  i814 --> i839
+  %% 839 follows 817
+  i817 --> i839
+  %% 839 follows 823
+  i823 --> i839
+  %% 840 follows 815
+  i815 --> i840
+  %% 840 follows 816
+  i816 --> i840
+  %% 840 follows 822
+  i822 --> i840
+  %% 840 follows 826
+  i826 --> i840
+  %% 841 follows 810
+  i810 --> i841
+  %% 841 follows 825
+  i825 --> i841
+  %% 841 follows 828
+  i828 --> i841
+  %% 841 follows 829
+  i829 --> i841
+  %% 842 follows 588
+  i588 --> i842
+  %% 842 follows 812
+  i812 --> i842
+  %% 842 follows 829
+  i829 --> i842
+  %% 843 follows 811
+  i811 --> i843
+  %% 843 follows 813
+  i813 --> i843
+  %% 843 follows 819
+  i819 --> i843
+  %% 844 follows 815
+  i815 --> i844
+  %% 844 follows 822
+  i822 --> i844
+  %% 844 follows 827
+  i827 --> i844
+  %% 844 follows 828
+  i828 --> i844
+  %% 844 follows 829
+  i829 --> i844
 ```
 
 <!-- plan_graph: end graph -->
@@ -5962,6 +6176,12 @@ file before the next writer starts. File order does not add a technical prerequi
 | Autonomous Pareto board optimizer and bench multimodal diagnosis | `src/ai_remediation_loop.cpp`, `src/ai_portfolio_selector.cpp`, `src/ai_vlm_board_critique.cpp`, `src/ai_autofix_studio_bridge.cpp` | **824**, **825** | Copy-verified multi-step Pareto board optimizer gallery, and offline bench-to-board FLIR/photo/scope/TDR/EMC multimodal VLM diagnosis. |
 | Interactive rule authoring and offline cost-cliff advisor | `src/ai_copilot_controller.cpp`, `src/constraint_workbook.cpp`, `src/fab_profile_audit.cpp`, `src/gui_app.cpp` | **826**, **827** | Sub-200 ms selection/hover explainer, GBNF plain-English-to-.kicad_dru rule authoring, and offline fab cost-cliff, DFM/DFA, and supply-chain optimization. |
 | Interactive bring-up test scripts and air-gapped institutional vault | `src/ai_engineering_workflows.cpp`, `src/ai_project_memory.cpp`, `src/ai_house_style_learner.cpp`, `src/ai_provenance_ledger.cpp`, `src/gui_local_ai_panel.cpp` | **828**, **829** | Clickable bring-up guide with test-point coverage and offline Python/SCPI bench scripts, plus encrypted air-gapped .hrvault institutional memory and Local AI Trust Card. |
+| Apple Silicon Metal 4 and M1-M5 CPU squeeze | `src/exact_raster.cpp`, `src/fdtd_metal.mm`, `src/sparse_lu_accelerate.cpp`, `src/exact_copper_simd_neon.cpp` | **830**, **831** | Metal 4 unified compute/ML timeline, ICBs, BVH refit, M5 cooperative_tensor, plus ARMv9 SME/AMX Accelerate kernels, 128-byte alignment, P-core QoS capping, and default NEON exact-copper SIMD. |
+| AMD RDNA3/4 GPU and Zen 5 3D V-Cache CPU squeeze | `src/gpu_mis_hip.hip`, `src/ccd_domains.cpp`, `src/exact_copper_simd_avx512.cpp`, `src/fdtd_accel.cpp` | **832**, **833** | RDNA3/4 Wave32 DPP, Vulkan ray_query BVH8 refit, WMMA cooperative_matrix, ReBAR async overlap, plus Zen 5 3D V-Cache CCD straggler affinity, 512-bit AVX-512 A*/FDTD, ThinLTO+PGO+BOLT, and slab-safe large pages. |
+| NVIDIA CUDA, Intel Xe2/NPU, and cross-vendor hardware auto-calibration | `src/spice_gpu.cpp`, `src/gpu_capability.cpp` | **834**, **835**, **837** | CUDA Graphs/OptiX/TMA/cuDSS, Intel Xe2 USM/subgroup-16/XMX/ray_query/Core Ultra NPU offload, and unified `--calibrate-hw` first-run Class A/B/C/D backend selector. |
+| Long-tail wave scheduling, parallel bidirectional A*, and occupancy bitplanes | `src/router_wave.cpp`, `src/router_search.cpp` | **836** | Deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A* for top-5% long searches, and pre-built per-wave class-occupancy bitplanes. |
+| Canvas Ctrl+K Command Bar, VLM datasheet digitizer, and design-intent contracts | `src/ai_copilot_controller.cpp`, `src/ai_autofix_studio_bridge.cpp`, `src/ai_vlm_board_critique.cpp`, `src/ai_bom_datasheet_indexer.cpp` | **838**, **839**, **840** | Sub-50 ms Ctrl+K radial micro-actions with hover Ghost Diffs, offline mtmd table/pinout/curve digitizer, and living `.hrintent.json` continuous drift guardrails. |
+| Offline lab voice companion, Glass-Box verification, adaptive tier router, and Design Review Room | `src/ai_native_runtime.cpp`, `src/ai_device_select.cpp`, `src/ai_watch_review_pack.cpp`, `src/gui_local_ai_panel.cpp` | **841**, **842**, **843**, **844** | Air-gapped `whisper.cpp` voice lab companion, Glass-Box proof strip with SQLite `VACUUM` zero-residual pin/wipe, invisible Lite-to-MoE auto-router, and 4-specialist offline Design Review Room. |
 
 ### Scope and dependency record
 
@@ -29865,6 +30085,276 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Engineers can index their own past boards and Rev A→B fixes into an air-gapped `.hrvault`, retrieve proven reusable fixes with exact provenance, and inspect/wipe all local AI trust and memory state via the Local AI Trust Card.
 
 **Kill criterion.** Stop if `.hrvault` indexes any project without explicit user opt-in, retains deleted entries after wipe, emits network calls, or displays a green Trust Card on unverified/unsandboxed state.
+
+### 830. Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #1).
+
+**Depends on.** 202, 212, 213, 216, 546.
+
+**Why.** Per-wave Metal command-buffer allocation, implicit hazard tracking, GPU-to-CPU compaction round-trips, and full BVH rebuilds waste hundreds of microseconds per wave on Apple Silicon (`M1`–`M5`), while M5 GPU cores expose dedicated neural/matrix accelerators (`cooperative_tensor` / `MTLTensor`) not yet utilized by HyperRoute's GNN, VLM, or path-tracer denoiser.
+
+**Scope.** Extend HyperRoute's Apple Metal backend with hardware-tier dispatch across `Apple7`–`Apple10`: (a) `MTLHazardTrackingModeUntracked` + explicit `MTLFence`/`MTLEvent` and `MTLResidencySet` / Metal 4 `MTL4CommandAllocator` unified compute+ML command timelines so Tier-2 GNN scoring runs back-to-back with wave occupancy/rasterization without CPU round-trips; (b) Metal Indirect Command Buffers (`ICB`) and `dispatchThreadgroups(indirectBuffer:)` driven directly from GPU `simd_prefix_exclusive_sum` compaction counts; (c) in-place `refitAccelerationStructure:` updates on `M3`–`M5` copper BVHs during incremental shove and rip-up-and-reroute; and (d) `simdgroup_matrix` / M5 `cooperative_tensor` kernels for GNN and denoiser workloads with clean fallback on `M1`/`M2`.
+
+**Tests.** Live Apple Silicon parity suites on M1 Max, M4 Pro, and M5 Max proving `0` Class A cell/edge differences, `0` Class B missed pairs across refitted BVHs vs fresh rebuilds, `5/5` identical GPU SHA-256 hashes, clean `M1`/`M2` fallback when Metal 4 or hardware raytracing is absent, and Apple hardware timing protocol A/B comparison on M5 Max.
+
+**Done when.** Metal 4 timeline, ICB compaction dispatch, in-place BVH refit, and matrix-core kernels pass bit-exact Class A/B verification across M1–M5 and show resolved exclusive-slot speedup on M5 Max without changing any board output.
+
+**Kill criterion.** Stop or keep opt-in any Metal sub-feature that produces a single Class A/B parity mismatch, breaks `M1`/`M2` fallback, or fails to beat the baseline outside timing spread on M5 Max.
+
+### 831. Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #2).
+
+**Depends on.** 296, 297, 573.
+
+**Why.** Apple Silicon uses 128-byte L1/L2 cache lines (causing silent false sharing on 64-byte aligned worker state), schedules E-core stragglers that stall entire deterministic waves if thread count exceeds `hw.perflevel0.physicalcpu`, leaves `KR_EXACT_SIMD_NEON` `OFF` by default in `CMakeLists.txt`, and leaves M4/M5 hardware `ARMv9 SME` / `AMX` matrix throughput idle during sparse Schur-complement SPICE, thermal/DC multigrid, and analytical placement matvecs.
+
+**Scope.** Align per-worker A*, wave-counter, and open-list scratch structures to `128` bytes on `arm64`; cap default parallel wave workers to `hw.perflevel0.physicalcpu` at `QOS_CLASS_USER_INTERACTIVE` per the Apple hardware timing protocol; qualify and promote `KR_EXACT_SIMD_NEON` to default `ON` on `arm64` with expanded NEON exact-copper/raster vectorization; and add Apple Accelerate / `ARMv9 SME` dense Schur-complement & multigrid kernels with bit-exact/tolerance-checked parity against portable CPU references.
+
+**Tests.** Cross-generation Apple Silicon Catch2 + 29-board repeatability verification (`0` golden hash drift, `1t == Nt` byte-identical `.ses` SHA-256, `0` new KiCad DRC), ASan/UBSan/TSan clean runs, and interleaved Apple-protocol A/B timings on M4 Pro and M5 Max.
+
+**Done when.** All four `arm64` CPU optimizations preserve byte-identical sessions across 29 boards and measure resolved speedups under the Apple hardware timing protocol.
+
+**Kill criterion.** Stop or revert any CPU layout or flag change that alters a single `.ses` byte, regresses E-core/P-core scaling, or fails to clear timing noise on M4 Pro / M5 Max.
+
+### 832. AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #3).
+
+**Depends on.** 83, 202, 212, 213, 216.
+
+**Why.** On `ub-5` RX 7900 XTX (`gfx1100`) and StudyPC RX 9070 XT (`gfx1201`), generic LDS reductions underutilize native Wave32 DPP hardware, full BVH rebuilds waste time between passes, Vulkan AI/GNN kernels skip RDNA3/4 WMMA AI Accelerators (`VK_KHR_cooperative_matrix`), and synchronous staging copies pay `0.5–0.7 s` latency instead of streaming deltas over PCIe ReBAR and dedicated async compute/SDMA queues.
+
+**Scope.** Optimize AMD HIP kernels for native Wave32 register-level DPP (`__shfl_xor` / `ds_swizzle`) reductions in conflict-graph compaction, FDTD halos, and exact EDT; add `VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR` in-place BVH8 refit on RDNA3/4 Vulkan `rayQuery`; enable `VK_KHR_cooperative_matrix` WMMA paths for `lfarrand/llama.cpp` Vulkan and Tier-2 GNN; and add ReBAR (`DEVICE_LOCAL | HOST_VISIBLE`) delta streaming plus async compute/transfer/graphics queue separation (`VK_KHR_timeline_semaphore`, chunked safely below Windows' 2 s TDR watchdog).
+
+**Tests.** Live verification on `ub-5` RX 7900 XTX and StudyPC RX 9070 XT proving `0` Class A cell/edge differences, `0` Class B missed pairs on refitted BVHs across `20M+` pairs and `24+` real boards, zero Windows TDR resets under sustained stress, `0` GUI frame drops during concurrent async compute, and exclusive StudyPC M2 A/B speed measurements.
+
+**Done when.** Wave32 DPP, Vulkan BVH refit, WMMA cooperative matrix, and ReBAR async queue overlap pass live parity on RX 7900 XTX and RX 9070 XT with resolved exclusive-slot speedups.
+
+**Kill criterion.** Stop any GPU path that misses a single clearance pair, triggers a Windows TDR reset, causes UI stutter, or fails to beat the CPU/prior-GPU baseline in an exclusive M2 slot.
+
+### 833. AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #4).
+
+**Depends on.** 78, 82, 298, 532, 546.
+
+**Why.** StudyPC's Ryzen 9 `9950X3D2` (Zen 5) has true single-cycle 512-bit `AVX-512` and an asymmetric 3D V-Cache CCD, yet `src/fdtd_accel.cpp` stops at AVX2, `router_search.cpp` evaluates A* neighbors scalarly, `KR_LTO` and `KR_PGO` default to `OFF`, and `--large-pages` currently suffers all-or-nothing Windows `ERROR_NO_SYSTEM_RESOURCES` variance on large allocations.
+
+**Scope.** Pin latency-critical A* straggler searches and `CoarseHeuristic` probes onto the 3D V-Cache CCD via `src/ccd_domains.cpp` while placing portfolio/background/GUI workers on the high-frequency CCD; expand `src/exact_copper_simd_avx512.cpp` and `src/fdtd_accel.cpp` with native 512-bit AVX-512 8-neighbor A* cost evaluation, `VCOMPRESSD` SpatialIndex bucket filtering, and binary64 FDTD Yee updates (strictly preserving `-ffp-contract=off` & exact integer ties); wire reproducible ThinLTO + PGO (plus Linux BOLT evaluation) into release builds; and add slab-safe Windows 2 MiB large-page allocation with deterministic per-slab ordinary-page fallback and telemetry.
+
+**Tests.** Byte-identical `.ses` SHA-256 across all 29 benchmark boards and `video-4x`/`16x` (`AVX-512 == AVX2 == scalar`, `PGO+LTO == non-PGO`, `1t == 16t`), `0` new KiCad DRC, zero FDTD FP64 drift beyond `1e-15`, and exclusive StudyPC M2 interleaved A/B sweeps across all 29 boards + large boards.
+
+**Done when.** Zen 5 V-Cache pinning, 512-bit AVX-512 kernels, ThinLTO+PGO release builds, and slab-safe large pages preserve 100% bit-identical outputs and deliver resolved exclusive StudyPC M2 speedups.
+
+**Kill criterion.** Stop any compiler flag or SIMD kernel that breaks cross-platform golden hashes, introduces partial-page timing jitter, or fails to show a resolved exclusive-slot M2 gain.
+
+### 834. NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #5).
+
+**Depends on.** 202, 216, 405.
+
+**Why.** On NVIDIA GPUs (`sm_80`–`sm_120`), per-kernel launch latency dominates multi-wave routing and transient SPICE timesteps, while CUDA Graphs, OptiX RT cores, Hopper/Blackwell TMA shared-memory streaming, and `cuDSS`/`AmgX` provide major vendor-native acceleration when guarded by HyperRoute's Class A/B/D contracts.
+
+**Scope.** Add opt-in NVIDIA CUDA backend modules behind runtime capability probing (`sm_80+`): `cudaGraphExec_t` graph capture/replay for multi-kernel waves and SPICE Newton timesteps; OptiX custom-primitive hardware BVH broadphase filter with conservative FP32 inflation, dynamic refit, and exact CPU `int128` verification (`Class B`, confirming redistribution/runtime loading policy); Hopper/Blackwell (`sm_90+`) TMA async shared-memory tile streaming for 3D FDTD and exact raster; and deterministic `cuDSS` / `AmgX` solver adapters (`Class D`) with guaranteed CPU fallback.
+
+**Tests.** Compile verification across `sm_80`/`sm_89`/`sm_90` (`nvcc`), deterministic CPU-fallback and fault-injection conformance tests on non-NVIDIA hosts (`0` silent misses, `100%` fail-closed fallback), plus live NVIDIA hardware Class A/B/D parity and timing verification when an NVIDIA host is attached.
+
+**Done when.** All CUDA Graph, OptiX BVH, TMA, and `cuDSS`/`AmgX` modules compile cleanly, fail closed to CPU when absent, and pass bit-exact Class A/B/D parity checks on NVIDIA hardware.
+
+**Kill criterion.** Stop if any CUDA primitive introduces non-deterministic CUB reduction drift, violates license/redistribution boundaries, or misses a single clearance pair.
+
+### 835. Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #6).
+
+**Depends on.** 202, 216, 405, 641.
+
+**Why.** Intel integrated GPUs share system memory like Apple Silicon, Intel Arc Battlemage (`B580` Xe2) adds native XMX matrix engines and hardware raytracing units at subgroup width `16`, and Intel Core Ultra NPUs can run lightweight `INT8` Tier-2 GNN/embedding workloads without competing with GPU/CPU routing — whereas naive Wave32/FP64 GPU assumptions bottleneck Intel hardware.
+
+**Scope.** Add Intel-specialized paths behind capability probing: zero-copy host-visible coherent Vulkan / shared USM buffers on Intel iGPUs; explicit subgroup-16 compute kernel specialization (`GL_KHR_shader_subgroup_ballot`); `VK_KHR_cooperative_matrix` / XMX kernels for `lfarrand/llama.cpp` and Tier-2 GNN; Xe2 `VK_KHR_ray_query` hardware BVH filter (`Class B`); mixed-precision FP32 GPU inner solve + FP64 CPU residual iterative refinement (`Class D`) for Thermal/DC and PEX SPICE on low-FP64 Intel GPUs; and optional OpenVINO NPU offload for quantized Tier-2 GNN / retrieval embeddings with strict anti-silent-CPU-fallback gating.
+
+**Tests.** Live verification on Intel ADL-N (`ub-3`) and Intel Arc B580 (when attached) proving `0` Class A/B parity errors, exact mixed-precision FP64 CPU residual convergence (`<= 1e-12`), strict fail-closed CPU fallback when XMX/ray_query/NPU is absent, and zero network syscalls.
+
+**Done when.** Intel iGPU zero-copy, subgroup-16, XMX/ray_query, mixed-precision refinement, and NPU offload paths pass live hardware parity and fail-closed fallback suites.
+
+**Kill criterion.** Stop any Intel path that silently degrades FP64 accuracy, under-occupies Xe EUs, silently falls back to CPU when strict NPU mode is requested, or misses any clearance pair.
+
+### 836. Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #7).
+
+**Depends on.** 81, 95, 208, 290, 294.
+
+**Why.** Profiling (`docs/GPU_VENDOR_FEATURES_RESEARCH.md` section 4) proved one straggler worker dominates `81%–100%` of most negotiation waves, leaving 13–15 cores idle, while `polarfire-som` incurred `539 million` class-occupancy cache misses and custom-rule boards spent `15 µs/expansion` (13× normal cost).
+
+**Scope.** Implement three algorithmic multipliers that accelerate every CPU and GPU platform simultaneously: (a) deterministic **Longest-Processing-Time-First (LPT)** wave dispatch ordering (launching estimated longest/highest-pin-count nets first inside each independent frozen wave while committing results in canonical net order for byte-identical routes); (b) **intra-net parallel bidirectional bucketed A*** triggered specifically on top-5% long searches (`> 50,000` expansions) using deterministic cost-bucket synchronization; and (c) **pre-built per-wave class-occupancy bitplanes** paired with Item `290`'s static DRU lookup table to eliminate per-edge occupancy cache misses.
+
+**Tests.** Byte-identical `.ses` SHA-256 verification across all 29 benchmark boards and the 6 large boards (`1t == 4t == 16t`, `0` new KiCad `10.0.9` DRC), TSan race-free verification, exact busiest-worker utilization telemetry (`mean_worker_use` rising sharply on `polarfire-som` / `lpddr4-test-board`), occupancy miss-rate drop proof, and exclusive StudyPC M2 interleaved A/B sweeps.
+
+**Done when.** LPT wave scheduling, intra-net parallel bidirectional A* on long searches, and per-wave class-occupancy bitplanes cut busiest-worker stall time and occupancy misses sharply with `0` new DRC and verified exclusive StudyPC M2 speedups.
+
+**Kill criterion.** Stop or keep opt-in any component that loses a single clean connection, breaks `1t == Nt` determinism, or fails to show a resolved exclusive StudyPC M2 win on the 29-board + large-board suites.
+
+### 837. Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #8).
+
+**Depends on.** 202, 210, 830, 832, 835.
+
+**Why.** The optimal backend (CPU AVX-512 vs NEON vs Metal vs HIP vs Vulkan vs CUDA) depends on both the user's exact hardware and board size (small boards win on CPU; multi-million-cell boards win on unified Metal or discrete GPU). Users should never have to hand-tune CLI backend flags.
+
+**Scope.** Add `hyperroute --calibrate-hw` (and automatic first-run calibration integrated with Item `811` Hardware Auto-Pilot) that probes CPU/GPU/NPU capabilities, verifies Class A/B/C/D parity on miniature synthetic fixtures (`0` mismatches required before admitting any backend!), times each verified backend across 3 canonical board-size tiers (small, medium, large), caches a versioned, driver-fingerprinted local host profile (invalidating automatically on GPU driver or HyperRoute binary upgrade), and prints the chosen backend provenance in `--report`.
+
+**Tests.** Deterministic unit & integration tests covering hardware/driver fingerprint invalidation, fail-closed rejection of any backend failing the miniature parity self-test, zero route change between calibrated and CPU-reference runs (`identical .ses SHA-256`), and zero network calls across Windows, macOS, and Linux.
+
+**Done when.** `--calibrate-hw` automatically selects the fastest parity-verified backend per board-size tier on StudyPC, M4 Pro/M5 Max, and Linux hosts, invalidates cleanly on driver change, and never alters a routed board's `.ses` bytes.
+
+**Kill criterion.** Stop if calibration admits an unverified backend, alters board output across backend selections, exceeds a 10-second calibration budget, or makes network calls.
+
+### 838. Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #1).
+
+**Depends on.** 786, 811, 815, 826.
+
+**Why.** Real PCB design moves in 2-second bursts; forcing engineers to open a side chat panel and type prose for routine fixes creates unnecessary friction compared to instant selection-anchored actions.
+
+**Scope.** Add an instant keyboard-driven canvas **Command Bar (`Ctrl+K` / `Cmd+K`)** and right-click context radial menu in both PCB and Schematic editors. Selecting any part, net, DRC marker, or region triggers `< 50 ms` deterministic + Tier-2 GNN micro-action synthesis surfacing the top 3 concrete board-specific actions (e.g., *Pull decoupling caps within 1.2 mm*, *Add 6 GND stitching vias*, *Explain length-match miss*, *Widen sub-5-mil stub*). Hovering any chip renders its **Item `815` Ghost Diff preview** directly on canvas with exact DRC/HPWL/thermal deltas; pressing Enter applies atomically with single-step Undo.
+
+**Tests.** Headless & live GUI tests across 100%/200% DPI and dark/light themes verifying `< 50 ms` deterministic chip generation, zero live-board mutation on hover, exact zero-DRC Ghost Diff gating on Enter, byte-identical single-step Undo, and keyboard-only navigation accessibility.
+
+**Done when.** Selecting any board or schematic object and pressing `Ctrl+K` offers `< 50 ms` context-aware one-click actions with live hover Ghost Diff previews and zero-DRC atomic apply/undo.
+
+**Kill criterion.** Stop if hover previews mutate live copper/schematic state, if suggestions exceed `50 ms` on deterministic paths, or if any micro-action applies without CPU/DRC verification.
+
+### 839. Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #2).
+
+**Depends on.** 771, 814, 817, 823.
+
+**Why.** Pure text PDF extraction breaks on scanned legacy datasheets, vector-drawn BGA ball maps, merged-cell Absolute Maximum Ratings tables, Safe Operating Area plots, and MLCC DC-bias curves — leaving critical engineering limits invisible to offline RAG and subcircuit synthesis.
+
+**Scope.** Extend Item `817` Datasheet RAG with an offline `mtmd` VLM page-region digitizer that detects and renders high-DPI crops of pinout tables, BGA ball maps, Abs-Max tables, and 2D derating/efficiency curves from local PDFs, extracts structured JSON tables and digitized `(x, y)` curve points with deterministic sanity checks (monotonicity, unit consistency, pin-count match against schematic symbol), and presents a **visual bounding-box overlay editor** so the user confirms every extracted value before committing it to the project's local datasheet index (failing closed to `unassessed` when `mtmd` weights are absent).
+
+**Tests.** Offline fixture tests on rasterized/scanned pinout tables, BGA ball maps, merged-cell Abs-Max tables, and DC-bias curve plots verifying structured extraction accuracy, unit/pin-count mismatch refusal, user-confirmation gate before commit, fail-closed `unassessed` fallback without `mtmd` weights, and zero network calls.
+
+**Done when.** Engineers can digitize scanned datasheet tables, pinout drawings, and derating curves completely offline with visual crop confirmation and deterministic unit/pin-count checks.
+
+**Kill criterion.** Stop if unconfirmed VLM-digitized pinouts or curve points silently overwrite verified datasheet parameters or if missing `mtmd` weights cause fabricated numbers instead of `unassessed`.
+
+### 840. Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #3).
+
+**Depends on.** 815, 816, 822, 826.
+
+**Why.** Engineering requirements expressed during early design (creepage standard, ripple limit, quiet analog keepout, boot-pin polarity) frequently get violated silently during later layout tweaks or Rev B edits because intent lives only in transient chat or human memory.
+
+**Scope.** Introduce a versioned, Git-friendly **`.hrintent.json`** contract stored alongside the KiCad project capturing structured engineering intent (rail specs, safety creepage classes, thermal limits, keepout zones, pinmux/sequencing invariants) authored either from natural language (via GBNF) or structured UI cards. Wire continuous deterministic checking into Watch Mode (`Item 816`) so any human, autorouter, Fast Placement, or AI edit that violates a pinned contract raises an immediate **Intent Drift pill** naming the exact broken requirement, links a copy-verified **Ghost Fix** (`Item 815`), and automatically appends structured intent provenance into Rev B ECO changelogs.
+
+**Tests.** Deterministic tests verifying `.hrintent.json` schema validation, round-trip persistence across reload, immediate drift detection across layout/schematic/firmware edits, Ghost Fix zero-DRC verification, clean ECO changelog emission, and refusal of ambiguous unquantified intents.
+
+**Done when.** Engineers can pin verifiable design intents in `.hrintent.json`, receive immediate offline drift alerts with Ghost Fixes whenever layout or schematic edits diverge, and export intent-backed ECO changelogs.
+
+**Kill criterion.** Stop if `.hrintent.json` silently drops pinned requirements, produces false-green compliance without running the underlying deterministic checker, or breaks deterministic routing.
+
+### 841. Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #4).
+
+**Depends on.** 810, 825, 828, 829.
+
+**Why.** During physical board bring-up and debugging, both of the engineer's hands are occupied holding oscilloscope probes, DMM leads, or rework tools — making keyboard/mouse lookup slow and interrupting lab note capture.
+
+**Scope.** Integrate an optional, 100% offline **push-to-talk / foot-pedal local speech engine** (`whisper.cpp` running inside the sandboxed AI worker on CPU/Metal/Vulkan with zero network egress and explicit microphone opt-in indicator). Map deterministic spoken bench commands (*"Highlight U4 pin 12"*, *"What connects to TP7?"*, *"Show expected resistance on 3V3"*, *"Log bring-up note: L2 hits 78 C at 2 A"*) to read-only canvas zoom/cross-probe queries (`Item 828`) and timestamped `.hrvault` bring-up log entries (`Item 829`) — **strictly forbidding voice commands from mutating PCB/schematic copper or applying edits without manual click confirmation**.
+
+**Tests.** Offline WAV/PCM fixture tests verifying deterministic command parsing, exact board/pin/TP resolution, timestamped `.hrvault` log recording, hard refusal of any voice-triggered board mutation, explicit mic-off default state, fail-closed `unavailable` status when `whisper.cpp` model weights are absent, and zero network syscalls.
+
+**Done when.** Engineers can hands-free highlight pins/nets, query bring-up expectations, and record timestamped `.hrvault` bench notes completely offline with zero unauthorized board edits and zero network calls.
+
+**Kill criterion.** Stop if voice mode activates microphone capture without explicit user opt-in, allows any unconfirmed board edit, leaks audio outside local memory, or emits network traffic.
+
+### 842. Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #5).
+
+**Depends on.** 588, 812, 829.
+
+**Why.** Engineers trust local AI when every single claim is visibly backed by real tool proofs and when correcting a mistake permanently sticks — and our Item `588` live audit caught that SQLite deletions leave free-page residue until explicit `VACUUM` compaction.
+
+**Scope.** Add an expandable 1-line **Glass-Box Verification Strip** under every Local AI answer showing clickable green/amber/red proof pills (`Netlist`, `KiCad DRC`, `ngspice`, `Datasheet Page`, `0 Network`, `Sandbox`) where each pill jumps directly to the raw measurement, waveform, DRC report, or PDF bounding-box crop. Add a one-click **"Correct & Pin to `.hrvault`"** action recording user-verified project facts/overrides so subsequent prompts retrieve them with highest precedence, and enforce explicit **SQLite `VACUUM` + free-page zeroing (`PRAGMA secure_delete = ON; VACUUM;`)** on every `.hrvault` / memory exclusion or wipe so zero deleted marker bytes survive on disk.
+
+**Tests.** GUI & backend tests verifying exact pill-to-evidence linkage, never showing a green proof badge without an actual verified tool result, immediate precedence of pinned user corrections across restarts, and byte-level disk scans proving **0 residual deleted strings/marker bytes** in SQLite/vault files after exclusion or wipe!
+
+**Done when.** Every Local AI response surfaces clickable raw tool proofs, user corrections persist cleanly in `.hrvault`, and exclusion/wipe leaves zero residual bytes on disk via `secure_delete` + `VACUUM`.
+
+**Kill criterion.** Stop if any proof pill renders green without live tool backing or if a single byte of a deleted/excluded private marker remains readable in SQLite free pages after wipe.
+
+### 843. Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #6).
+
+**Depends on.** 811, 813, 819.
+
+**Why.** Requiring users to manually choose between `Lite 1.7B`, `Fast 4B`, `Pro 8B`, and `30B-A3B MoE` creates cognitive friction and invites OOM crashes when users pick a heavy tier while KiCad and 3D rendering are open.
+
+**Scope.** Build an invisible, deterministic **Adaptive Tier Auto-Router** inside `ai_device_select` / `ai_native_runtime`: a `< 20 ms` complexity & risk classifier routes hover/lookup/simple edits to `Lite`/`Fast` (`< 150 ms` TTFT via Slot-0 warm-up + speculative decoding) and transparently escalates deep multi-sheet EMC/SPICE/ECO/datasheet synthesis to `Pro`/`MoE` with a live non-blocking progress bar, instant cancellation, and GPU-arbiter-safe hot-swap (`Item 819`). Continuously monitors free VRAM/unified memory to scale context window and tier quantization (`BF16`/`Q8_0`/`Q6_K`/`Q4_K_M`) dynamically so inference NEVER OOM-crashes or starves the 3D viewport (while still allowing advanced users a manual override pin).
+
+**Tests.** Deterministic complexity-routing unit tests, `< 20 ms` triage latency checks, live VRAM-pressure simulation tests across 8 GB / 16 GB / 24 GB / 64 GB / 128 GB profiles verifying zero OOM failures, mid-escalation cancellation cleanliness, and deterministic manual-override preservation.
+
+**Done when.** Users get fast sub-150 ms responses on routine tasks and deep Pro/MoE reasoning on hard engineering tasks automatically, with zero OOM crashes and full manual override support.
+
+**Kill criterion.** Stop if auto-routing silently downgrades safety/verification checks, OOM-crashes under concurrent 3D rendering, or blocks UI responsiveness during tier swaps.
+
+### 844. Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #7).
+
+**Depends on.** 815, 822, 827, 828, 829.
+
+**Why.** Before releasing a PCB to fabrication, teams need a structured cross-disciplinary design review across SI/EMC, Power/Thermal, DFM/DFA Cost, and Firmware/Bring-Up with auditable waiver records rather than an unstructured chat transcript.
+
+**Scope.** Build an interactive **Offline Design Review Room** in `gui_local_ai_panel.cpp` / `ai_watch_review_pack` orchestrating four deterministic specialist passes backed strictly by HyperRoute's authoritative C++ engines (`Phase CN` + `Phase CP`): (1) **SI/EMC Specialist**, (2) **Power/Thermal Specialist**, (3) **DFM/DFA Cost & Supply Specialist**, and (4) **Firmware & Bring-Up Specialist**. Every finding links to live canvas highlight + optional copy-verified Ghost Fix (`Item 815`), supports interactive **`Accept Ghost Fix` / `Defer` / `Waive with Rationale`** state tracking (stored in `.hrvault` / project review ledger with board SHA-256 binding so edits invalidate stale waivers!), and exports a self-contained, air-gapped, **Ed25519/SHA-256-attested HTML/PDF Design Review Sign-Off Packet** with board crops, SPICE waveforms, datasheet citations, and waiver audit log.
+
+**Tests.** Deterministic end-to-end review-room tests verifying all four specialist passes, canvas anchor accuracy, stale-waiver invalidation when board copper changes, zero ungrounded/unverified findings, self-contained HTML/PDF export with valid SHA-256 manifest, and zero network egress.
+
+**Done when.** Engineers can complete an interactive 4-specialist offline design review, resolve or waive every finding with board-hash binding, and export an auditable air-gapped sign-off packet.
+
+**Kill criterion.** Stop if any specialist emits findings unsupported by deterministic C++ checks, if waivers survive silently across conflicting board revisions, or if exported HTML/PDF references external URLs or emits network calls.
 
 ## 5. Findings for later stages, and left out on purpose
 
