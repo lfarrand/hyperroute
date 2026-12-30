@@ -12,6 +12,14 @@
       "adapter_config.json": "1111e571c24f48428c45d6043d44e6adb8c529f38dae4f2b1d02e586fcfe7c5f",
       "adapters.safetensors": "841f6e8b78bbb24b42c0fed3e278d5447a04b6714a8abc7103be3960e6ef869b"
      }
+    },
+    "replay": {
+     "name": "selected",
+     "release_approved": false,
+     "sha256": {
+      "adapter_config.json": "1111e571c24f48428c45d6043d44e6adb8c529f38dae4f2b1d02e586fcfe7c5f",
+      "adapters.safetensors": "c6b913ea3d753b75e8114139ecd443ae6b13694b35c52e03e2026e232e13dd75"
+     }
     }
    },
    "base": {
@@ -292,6 +300,26 @@
      "release_approved": false,
      "sha256": "5be0db5cfcc942ffecb5abc7e8b4ec0ca9db47af9c2c13548ce63b22e7f47a2e"
     },
+    "original_75-BF16": {
+     "alpha": 0.75,
+     "arm": "augment",
+     "bytes": 16388043776,
+     "format": "BF16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "original/Pro/75-BF16.gguf",
+     "release_approved": false,
+     "sha256": "adecdd64ac0f7a4f23ee572993ae234f4d883095c4149f0de23e9794acbf9233"
+    },
+    "original_85-BF16": {
+     "alpha": 0.85,
+     "arm": "augment",
+     "bytes": 16388043776,
+     "format": "BF16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "original/Pro/85-BF16.gguf",
+     "release_approved": false,
+     "sha256": "31dad112c7b8a7b1858fc89b27753adfff97678fdfa3901ab919d2844d847cc3"
+    },
     "original_92-BF16": {
      "alpha": 0.92,
      "arm": "augment",
@@ -324,7 +352,7 @@
   "merge.py": "a54846e36a3abe2c8059c9616849ec3427c4c964a9b2a49dbeeb1e189003008d",
   "patch4.py": "e9566f1fc8142d9ab23afde9ca5076ae7805a79bc86a9f8a0258bd34ae68ecbf",
   "quant.py": "0fba4e5e3adefa44577fec2ba19d6d46fa336e95f896625de161fbb3c77618f7",
-  "score4.py": "d07a142e69efe7dd6aed16abeaf8193e3b2655d92bc0edb4f4ff17c265661516",
+  "score4.py": "43cdc1033835333211a8e546dacbd50dc7ccbc61007dd02c457712ec3f51b972",
   "textcheck.py": "082f5b48a9a24f597fb5f55e8e14ca1c8d93209fefdecde3f5fce9b0dac98d13",
   "train/prefix.py": "e7c94796192738dc8bbf5fee3d4d6fa53f8b2f57704a385cfab8c32db36a67c0",
   "train/train4.py": "d0cfaf58a7123b403e3649ed195ad450a5440f2a81cee73bde66cde1906d2c80",

@@ -194,6 +194,27 @@
    "native": {},
    "ready_exports": [],
    "ready_for_sealed_nomination": false,
+   "replay": {
+    "anchors": 576,
+    "fine_tune_type": "lora",
+    "focus": "traversal",
+    "focus_rows": 580,
+    "lora_parameters": {
+     "dropout": 0.0,
+     "keys": [
+      "self_attn.q_proj",
+      "self_attn.v_proj"
+     ],
+     "rank": 4,
+     "scale": 12.0
+    },
+    "num_layers": 8,
+    "peak_lr": 1e-05,
+    "response_rows": 48,
+    "seed": 813041,
+    "start": "step100",
+    "steps": 122
+   },
    "scores": {
     "base": {
      "dev": {
@@ -1309,7 +1330,7 @@
      "field_losses": 0,
      "format": "BF16",
      "gpu_layers": 49,
-     "native_passed": null,
+     "native_passed": true,
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "697937beaddad6d6b89ddf47ac9f2569fa039f56eec6697adc065f37e3e6ae63",
@@ -1323,7 +1344,101 @@
     "dev": 96,
     "val": 145
    },
-   "native": {},
+   "native": {
+    "original_100-BF16": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "697937beaddad6d6b89ddf47ac9f2569fa039f56eec6697adc065f37e3e6ae63",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 250
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    }
+   },
    "ready_exports": [],
    "ready_for_sealed_nomination": false,
    "scores": {
@@ -1512,6 +1627,38 @@
      "val_losses": 0,
      "worker_gate": null
     },
+    "original_75-BF16": {
+     "abstentions": 24,
+     "alpha": 0.75,
+     "arm": "augment",
+     "field_losses": 1,
+     "format": "BF16",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "adecdd64ac0f7a4f23ee572993ae234f4d883095c4149f0de23e9794acbf9233",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 0,
+     "worker_gate": null
+    },
+    "original_85-BF16": {
+     "abstentions": 24,
+     "alpha": 0.85,
+     "arm": "augment",
+     "field_losses": 1,
+     "format": "BF16",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "31dad112c7b8a7b1858fc89b27753adfff97678fdfa3901ab919d2844d847cc3",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 0,
+     "worker_gate": null
+    },
     "original_92-BF16": {
      "abstentions": 24,
      "alpha": 0.92,
@@ -1679,6 +1826,226 @@
        164,
        166,
        168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "original_75-BF16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 90,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       36,
+       42,
+       77
+      ],
+      "exact": 59,
+      "gained": 5,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       11
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 189,
+      "changed_indices": [
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
+       170,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "exact": 183,
+      "gained": 27,
+      "gained_indices": [
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
+       170,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "original_85-BF16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 87,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77
+      ],
+      "exact": 62,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       11
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 187,
+      "changed_indices": [
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "exact": 185,
+      "gained": 29,
+      "gained_indices": [
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
        170,
        172,
        174,

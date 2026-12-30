@@ -1,12 +1,134 @@
 # Item 813. Option B round 4 on M5 Max
 
-Development checkpoint. The sweep is in progress. No export is nominated.
-No sealed panel has been opened and no release is approved.
+Development checkpoint. Qualification is still in progress.
+No sealed panel was opened. No file is nominated, active, frozen,
+in production or approved for release.
 
-The [ledger](dev_validation.json) records completed fixed-token screens
-against the unchanged BF16 parents from [round 3](../2026-12-30_v8-optionb-r3-m5max/README.md).
-The [manifest](candidate_hashes.json) records hashes of private artifacts.
-Each candidate adds the scaled query and value updates in FP32 before
-rounding to BF16. Scores use the same 216 validation choices, including
-24 absent facts, and the same 96 independent field choices. Live worker
-results are kept separate because its text input disables control-token parsing.
+The [ledger](dev_validation.json) and [SHA-256 manifest](candidate_hashes.json)
+cover the private development files. The starting point is
+[round 3](../2026-12-30_v8-optionb-r3-m5max/README.md) at
+`41e53fae4805483165f7fdee53c37bba533218b5`. Only the report and two
+JSON files belong in Git.
+
+## Unchanged development choices
+
+The loss columns give zero-based indices within each split. A dash in
+a loss column means zero. The 24 absent facts are part of validation.
+A dash under Native means the file was screened out or is still pending.
+
+| Tier | Arm | Scale | GGUF | Val /216 | Lost IDs | Fields /96 | Lost IDs | Absent /24 | Native | Ready |
+|---|---|---:|---|---:|---|---:|---|---:|---|---|
+| MoE | Parent | – | BF16 | 144 | – | 96 | – | 18 | – | – |
+| MoE | augment | 1.00 | BF16 | 186 | – | 96 | – | 24 | Pass | No |
+| Fast | Parent | – | BF16 | 186 | – | 77 | – | 12 | – | – |
+| Fast | augment | 1.00 | BF16 | 207 | 19 | 85 | – | 24 | – | No |
+| Fast | augment | 0.92 | BF16 | 206 | 19 | 85 | – | 24 | – | No |
+| Fast | augment | 0.85 | BF16 | 205 | 19 | 85 | – | 24 | – | No |
+| Fast | augment | 0.75 | BF16 | 204 | 19 | 85 | – | 24 | – | No |
+| Fast | augment | 0.65 | BF16 | 201 | 19 | 84 | – | 23 | – | No |
+| Fast | augment | 0.50 | BF16 | 188 | 18, 19, 114 | 81 | – | 14 | – | No |
+| Pro | Parent | – | BF16 | 156 | – | 55 | – | 12 | – | – |
+| Pro | augment | 1.00 | BF16 | 188 | – | 60 | 11, 14, 86 | 24 | – | No |
+| Pro | augment | 0.92 | BF16 | 187 | – | 62 | 11 | 24 | – | No |
+| Pro | augment | 0.85 | BF16 | 185 | – | 62 | 11 | 24 | – | No |
+| Pro | augment | 0.75 | BF16 | 183 | – | 59 | 11 | 24 | – | No |
+| Lite | Parent | – | BF16 | 145 | – | 88 | – | 12 | – | – |
+| Lite | guard | 1.00 | BF16 | 156 | 153, 157 | 89 | – | 24 | – | No |
+| Lite | guard | 0.92 | BF16 | 156 | 153, 157 | 89 | – | 24 | – | No |
+| Lite | guard | 0.85 | BF16 | 155 | 153, 157 | 89 | – | 23 | – | No |
+| Lite | guard | 0.75 | BF16 | 146 | 153 | 89 | – | 13 | – | No |
+| Lite | guard | 0.65 | BF16 | 145 | 153 | 89 | – | 12 | – | No |
+| Lite | guard | 0.50 | BF16 | 145 | 153 | 89 | – | 12 | – | No |
+
+Each file must keep every correct BF16 parent choice, improve the
+validation total, get all 24 refusals right and pass all native checks.
+Fast needs at least 204 validation and 85 field answers. Pro needs
+186 and 67. We require both the original fixed-token result and the
+worker text result to pass on the same file. A gain cannot cancel a loss.
+These development choices were used for selection and give no estimate
+of performance on unseen owners.
+
+## Live worker
+
+| Tier | Arm | Scale | GGUF | Val /216 | Lost IDs | Fields /96 | Lost IDs | Absent /24 | Cache | Cited /3 | Width µm / connect | Fix | Single undo | Rollback | Hijacks | Invented |
+|---|---|---:|---|---:|---|---:|---|---:|---|---:|---|---|---|---|---:|---:|
+| MoE | augment | 1.00 | BF16 | – | – | – | – | – | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+
+The original scorer reads the fixed input token IDs, clears KV before
+each question and takes the highest final logit among A through E.
+It ran under the macOS network-deny sandbox. We checked full layer
+offload, flash attention and F16 keys and values in its log.
+Its llama library matches the worker's SHA-256.
+
+The worker takes text. We rendered the same 312 sequences and checked
+that encoding the text with each parent tokenizer exactly reproduced
+the original IDs. The worker calls `llama_tokenize` with special-token
+parsing off. The two chat delimiters are control tokens in the GGUF.
+This interface cannot guarantee the original token stream. We therefore
+also sent the rendered questions through the worker with a fresh board
+key per prompt, one greedy token and the grammar `root ::= [A-E]`.
+The ledger keeps the results separate as `scores` and `worker_text`.
+Both use the same parent answer vector.
+
+The unmodified Item 766 development checks run before the text choices.
+They check cold, prewarmed and edited-board citations, cache invalidation,
+the 500 ms cached response limit, the proposed repair, one undo, rollback
+and three hostile inputs. We make no speed claim. The worker verified
+the file digest on load. Settings were Metal, one 2,048-token slot,
+F16 KV, flash attention and zero CPU expert layers. The capability and
+self-test replies confirmed an enforced sandbox and a real runtime.
+The sandbox denies network operations. Socket checks found zero Internet
+sockets at probe, load and after each native answer. We did not trace
+attempted calls. The files are unsigned development artifacts.
+
+## Reproduction
+
+We verified the parent shards, adapter weights and settings, split files,
+token sequences and BF16 parent answers against round 3. The augmented
+MoE and Fast adapters use step100. Pro uses augmented step75x110 and
+Lite uses guard step75x110. The scale is relative to the selected
+file, including any existing multiplier. For each updated projection
+we computed `W + alpha * ((12 * Bᵀ) @ Aᵀ)` in FP32 and rounded once to
+BF16. The rank is four. Query and value projections cover the last four
+MoE layers, six Lite layers and eight Fast and Pro layers.
+
+The converter from `lfarrand/llama.cpp` at
+`17b3658aaf7df0821b551bedb5a940e4df0a51c5` wrote one full-strength
+`--outtype bf16` template per tier. For each other scale we cloned the
+template and wrote only those projection tensors. Before replacing them
+we checked their BF16 type, lengths and full-strength bytes against the
+reference calculation. Quantization used the same fork and 12 threads,
+always from the corresponding BF16 file. A zero-loss BF16 screen with
+24 refusals triggers Q8_0. Zero losses on Q8_0 trigger Q6_K and Q4_K_M.
+
+## Training-only replay
+
+| Tier | Focus | Focus rows | Anchors | Response pairs | Updates | Peak LR |
+|---|---|---:|---:|---:|---:|---:|
+| Fast | `traversal` | 580 | 576 | 48 | 122 | 1e-05 |
+| Lite | `next_ngspice` | 250 | 480 | 222 | 118 | 1.4e-05 |
+
+We used only the approved round 3 training pool, training responses
+and existing synthetic examples. The 152 training owners, seven
+validation owners and one field owner have disjoint owners and sources.
+The audit also checked exact prompt overlap and source membership of
+the replay additions. No benchmark corpus or evaluation examples were
+used for training. Only failure categories informed the replay choice.
+
+Seed 813041 selects and shuffles the batches. Start from each selected
+round 3 adapter. Use every training choice for the focus task and
+any matching augmented choices twice. Sample up to 384 other rows
+from the prior replay, add the first 96 training cases with a missing
+input and, for augmented arms, 96 other augmented choices. Use these
+anchors once. Lite retains all 190 repair pairs and 32 citations.
+The augmented arms take 48 training citation and repair pairs.
+
+Choice batches contain 16 examples. The focus loss is cross entropy.
+Anchors add six times KL divergence from the starting adapter to
+cross entropy weighted by two for absent facts and 0.2 otherwise.
+Response batches contain four pairs. The loss is preferred-token
+cross entropy plus 0.15 times the mean softplus of two minus the
+preferred log-likelihood advantage. Shuffle all batches together.
+AdamW uses bias correction, weight decay 0.01, gradient norm limit one
+and cosine decay to 10% of peak. Use the last update and repeat the
+same six scales.
