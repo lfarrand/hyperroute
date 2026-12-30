@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 809.
+- Items in the plan: 820.
 
 - Done: 719.
 
-- Not done: 90.
+- Not done: 101.
 
 - In progress: 53.
 
-- Open: 36.
+- Open: 47.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CO, Wave 37, items 810 to 820).** Added **11 open items** in **Phase CO** (Wave 37, items **810 to 820**) capturing Lee's 2026-12-30 first-class Local AI experience roadmap and switching all runtime builds from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp`: four `P0` items (**810** default `lfarrand/llama.cpp` + `mtmd` + ONNX Runtime release bundling closing `CL4-001`, **811** instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot setup, **812** deterministic GBNF C++ tool-calling engineering orchestrator inside `hyperroute-ai-worker` with clickable citations and calibrated abstention, **813** `v8` Option B multi-tier zero-regression qualification on the fresh Round 5 sealed panel and two-key offline Ed25519 `.hrpack` signing) and seven `P1` items (**814** canvas-first visual lasso + local VLM `mtmd` overlays, **815** on-canvas Ghost Diff-Before-Apply with exact CPU DRC/SPICE/thermal deltas, **816** quiet high-signal Watch Mode hazard pills + incremental multi-turn co-design, **817** drop-a-datasheet-folder offline local RAG with page/bounding-box citations, **818** inspectable per-workspace house-style memory UI + Auto-Fix reranking + Item-634-gated idle LoRA, **819** `<= 200 ms` persistent Slot-0 prefix warm-up + lossless Lite-to-Pro speculative decoding + zero-interference GPU/NPU arbitration, and **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure). Existing item statuses (`1` to `809`) are unchanged.
 
 **30 December 2026 (Phase CN, Wave 36, items 792 to 809).** Two independent Parallel CLI full-site audits of `https://nearfieldnotes.com` (`281` canonical pages, `90` technical notes, `79` glossary entries) against `merge-train-29` (`a24c8cc8f`, items `1` to `791`) add **18 strictly deduplicated open items** in **Phase CN** (Wave 36, items **792 to 809**; [notes](docs/research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)): five `P0` items (**792** cross-domain parasitic back-powering & POR reset-hold, **793** 2D/3D intra-pad shunt copper spreading & sense-chain accuracy budgets, **794** mains MOV broken-neutral runaway & fuse/PPTC/eFuse fault coordination, **795** connector shell ESD `Q/C` cap stress & board return corridors, **796** high-Z 2D surface flux/humidity leakage), nine `P1` items (**797** floating bootstrap charge balance & nonlinear ZVS, **798** inductor stray-field `M dI/dt`, ferrite DC-bias collapse & registered near-field scan comparison, **799** dual-mechanism electrolytic/MLCC aging & Day-1/Year-N rail corners, **800** 3-terminal feedthrough capacitor ESL & via audit, **801** high-speed reach, USB4 redriver/retimer rules, CMC 3rd-harmonic & ESD `C_j`/snapback, **802** whole-route cascaded & measured TDR correlation to PCB coordinates, **803** RF feed tee/open-stub notches, switch polarity & trace-vs-U.FL crossover, **804** broadband PoC choke-ladder isolation & bias saturation, **805** transient plated-joint soldering & electrically isolated AlN thermal jumpers), and four `P2` items (**806** coupled MIPI C-PHY 3-wire trios, **807** nonuniform spread-spectrum & tracking-CDR eye replay, **808** I2C/I3C pull-ups, optocoupler CTR aging, real 0-ohm jumper ratings & logic-capture integrity, **809** series-cell mission energy/balancing, SIMO scheduling, reciprocal thermoelectric elements & UHF RFID forward/backscatter links). Existing item statuses (`1` to `791`) are unchanged.
 
@@ -2571,6 +2573,30 @@ Beside the waves: item 7 in a separate visible editor session.
     - **808** I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison (follows 566, 665).
     <!-- 809 -->
     - **809** Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget (follows 666, 712, 714, 719).
+
+37. **Wave 37.** First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling.
+    <!-- 810 -->
+    - **810** Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) (follows 620, 755, 773, 780).
+    <!-- 811 -->
+    - **811** Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD (follows 754, 767, 769, 773, 790, 791, 810).
+    <!-- 812 -->
+    - **812** Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention (follows 620, 748, 755, 757, 772, 810).
+    <!-- 813 -->
+    - **813** v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing (follows 625, 634, 749, 766, 776, 778, 779, 810, 812).
+    <!-- 814 -->
+    - **814** Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays (follows 752, 754, 762, 777, 810).
+    <!-- 815 -->
+    - **815** Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas (follows 736, 746, 754, 774, 784, 812).
+    <!-- 816 -->
+    - **816** Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design (follows 750, 751, 772, 775, 784, 812).
+    <!-- 817 -->
+    - **817** Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations (follows 653, 756, 771, 777).
+    <!-- 818 -->
+    - **818** Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation (follows 632, 634, 753, 777, 813).
+    <!-- 819 -->
+    - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (follows 762, 767, 768, 769, 782, 791, 810).
+    <!-- 820 -->
+    - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
 
 <!-- plan_graph: end order -->
 
