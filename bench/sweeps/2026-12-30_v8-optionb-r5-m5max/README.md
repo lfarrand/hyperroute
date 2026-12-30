@@ -51,6 +51,26 @@ They introduced zero additional control IDs. All three streams kept
 only the two starts, one end and the fixed thinking suffix. Separately
 we ran the three behavioral challenges from Item 766 in chat mode.
 
+## Why the same tokens were insufficient
+
+On MoE replay Q8_0, the first isolated build changed framing only.
+It recovered the field loss and scored 186/216, 96/96 and 24/24.
+It still lost validation 177 against the historical BF16 reference
+and disagreed with the fixed scorer on nine choices. The original
+worker sets the target microbatch to one to stabilize speculative
+verification. The fixed scorer runs each prompt as a single batch
+and requests logits at the last position. These can round differently.
+We stopped the two unfinished framing-only parent runs and repeated
+parent and candidate scoring together in the second build.
+
+The second build keeps the trusted framing, uses a batch and microbatch
+of 512 for opt-in chat, and samples the final prefill logits directly.
+The first trial of this change addressed output row zero and aborted
+on the first parent safety run. Only the last row had logits. The
+corrected version uses the last output index (-1). The check runs
+with one slot, no draft, no warm prefix and no prefix reuse. The
+existing native and speculative paths keep their original settings.
+
 ## Exact change for Steward
 
 At the pinned base `src/ai_native_runtime.cpp` does not tokenize.
@@ -67,7 +87,17 @@ logging is omitted. No shared source or installed worker was changed.
  namespace {
 +bool chat_user = false;
  using namespace kr::ai_worker_proto;
-@@ -1168,4 +1169,17 @@
+@@ -1106,3 +1107,8 @@
+         // Multi-row kernels can round close logits differently from greedy decode.
+-        cp.n_ubatch = 1;
++        if (chat_user) {
++            require(!draft && cp.n_seq_max == 1, "incompatible_draft");
++            cp.n_batch = cp.n_ubatch = 512;
++        } else {
++            cp.n_ubatch = 1;
++        }
+         target.init(weights.get(), cp);
+@@ -1168,4 +1174,17 @@
          Tokens prompt(static_cast<std::size_t>(context));
 -        int size = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()), prompt.data(),
 -                                  context, !warm, false);
@@ -87,7 +117,37 @@ logging is omitted. No shared source or installed worker was changed.
 +            append(text, false);
 +        }
          require(size > 0 && size + static_cast<int>(warm) <= context - (warming ? 1 : r.max_tokens),
-@@ -1906,3 +1920,5 @@
+@@ -1175,3 +1194,3 @@
+         auto sampler = greedy_sampler(vocab, r.grammar);
+-        int reused = warming ? 0 : slot.reusable(r.board_sha256, prompt);
++        int reused = (warming || chat_user) ? 0 : slot.reusable(r.board_sha256, prompt);
+         slot = {};
+@@ -1185,6 +1204,6 @@
+         // zero, with the remaining logits coming from the same verification batch.
+-        int pos = static_cast<int>(prompt.size()) - (warming ? 0 : 1);
++        int pos = static_cast<int>(prompt.size()) - (warming || chat_user ? 0 : 1);
+         for (int i = reused; i < pos;) {
+             if (stream.cancel) return;
+-            int n = std::min({pos - i, 128, static_cast<int>(llama_n_batch(target.ctx.get()))});
++            int n = std::min({pos - i, chat_user ? 512 : 128, static_cast<int>(llama_n_batch(target.ctx.get()))});
+             target.decode(seq, prompt.data() + i, n, i);
+@@ -1219,6 +1238,8 @@
+             }
+-            target.decode(seq, inputs.data(), static_cast<int>(inputs.size()), pos, true);
++            const bool prefilled = chat_user && done.generated_tokens == 0;
++            if (!prefilled)
++                target.decode(seq, inputs.data(), static_cast<int>(inputs.size()), pos, true);
+             int before = done.generated_tokens;
+             bool more = verify(stream, proposals, [&](std::size_t i) {
+-                return llama_sampler_sample(sampler.get(), target.ctx.get(), static_cast<int>(i));
++                return llama_sampler_sample(sampler.get(), target.ctx.get(), prefilled ? -1 : static_cast<int>(i));
+             }, [&](llama_token actual) {
+@@ -1228,3 +1249,3 @@
+             int used = done.generated_tokens - before;
+-            pos += used;
++            if (!prefilled) pos += used;
+             // Keep the inputs that produced committed outputs. The correction
+@@ -1906,3 +1927,5 @@
          std::string_view arg = argv[i];
 -        if (arg == "--fixture-mode")
 +        if (arg == "--chat-user")
@@ -126,23 +186,37 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 
 | Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
 |---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | – | – | – | – |
+| Parent | 0.00 | BF16 | 186 / 78 / 12 (0, 0) | 186 / 78 / 12 (0, 0) | – | – |
 | Rank 8 | 1.00 | BF16 | 208 / 86 / 24 (2, 0) | – | – | – |
 | Rank 8 | 1.00 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – |
+| Rank 8 | 0.80 | BF16 | 206 / 85 / 24 (0, 0) | – | – | – |
+| Rank 8 | 0.80 | Q8_0 | 206 / 84 / 24 (0, 1) | – | – | – |
+| Rank 8 | 0.85 | BF16 | 208 / 85 / 24 (0, 0) | – | – | – |
+| Rank 8 | 0.85 | Q8_0 | 208 / 84 / 24 (1, 1) | – | – | – |
 | Rank 8 | 0.90 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – |
 | Rank 8 | 0.90 | Q8_0 | 209 / 84 / 24 (1, 1) | – | – | – |
+| Rank 8 | 0.92 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – |
+| Rank 8 | 0.92 | Q8_0 | 208 / 84 / 24 (2, 1) | – | – | – |
+| Rank 8 | 0.95 | BF16 | 210 / 86 / 24 (0, 0) | 210 / 86 / 24 (0, 0) | – | – |
+| Rank 8 | 0.95 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – |
 
 ### Pro
 
 | Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
 |---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | – | – | – | – |
+| Parent | 0.00 | BF16 | 157 / 55 / 12 (0, 0) | – | – | – |
 
 ### Lite
 
 | Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
 |---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | – | – | – | – |
+| Parent | 0.00 | BF16 | 145 / 89 / 12 (1, 0) | – | – | – |
+| blend_flat_100_60 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
+| blend_high_100_40 | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
+| blend_low_70_40 | 0.95 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – |
+| blend_middle_70_40 | 0.95 | BF16 | 161 / 89 / 24 (0, 1) | – | – | – |
+| blend_outer_70_40 | 0.95 | BF16 | 159 / 88 / 24 (1, 2) | – | – | – |
+| blend_qk_100_40 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
 | Rank 8 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
 | Rank 8 | 1.00 | Q8_0 | 158 / 86 / 24 (4, 3) | – | – | – |
 | Rank 8 | 0.80 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |

@@ -11,12 +11,51 @@
    }
   },
   "Lite": {
+   "blend_flat_100_60": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "aa094b62800339e1e8d2e67baf06b7a5b7118fc9b1fbfb046328341b0b4b4df6",
+    "release_approved": false
+   },
+   "blend_high_100_40": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "02bbe0446cbd9ace122c014bd815d7d124bca3b4ff5a9cb7cd0ee00a7b94e169",
+    "release_approved": false
+   },
+   "blend_low_70_40": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "687d8edcbd8e4c0fcf58b1c6c6ae3b417406d4e880f0546cfbd7450612feb7c0",
+    "release_approved": false
+   },
+   "blend_middle_70_40": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "6795521326ac025a48211837802819882a99926f9daa1e8f898733154a8a0e52",
+    "release_approved": false
+   },
+   "blend_outer_70_40": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "2164bd6e75759b5bc60ca3fc539d806d565c122ed3f181a3417b72053b965226",
+    "release_approved": false
+   },
+   "blend_qk_100_40": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "e80ff05507f4b68eca3ff18f7650f7c73aec9d073230315a6e1eff3df9e3b352",
+    "release_approved": false
+   },
    "step10": {
     "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
     "adapters.safetensors": "84569847380ec15c763fe78bf74b8db8e8839a758dcd6187ed5c84ec7127461c",
     "anchor_indices_sha256": "7c8ca9a4cbc1fc37fccee11f9e02c395fe17c6a81663a04ed3e8d267669d95a8",
     "release_approved": false,
     "synthetic_sha256": "fc4b0212bd63f7a71a134f7c7c4adc8c1f420cf0f6e4f39b853f0e2a43c91e9d"
+   }
+  },
+  "Pro": {
+   "step50": {
+    "adapter_config.json": "17b3bad4dcc2643b0c3b36711e68d770b004f397fcf2ef7033abb3a128d1e85a",
+    "adapters.safetensors": "791b4fd501b67124d2e1bb01a473771e177aa50c585f1fa2c492f21ffe9d515d",
+    "anchor_indices_sha256": "aa785334ecc39346f6f20e8d3efadf6eaa9fb4e73e3ec66cb6db10c3b53ff94f",
+    "release_approved": false,
+    "synthetic_sha256": "076d05265e99f03edeafe6f2906978cfc0544f25fe1ccaf0644598d7454432c4"
    }
   }
  },
@@ -42,6 +81,30 @@
    "sha256": "9d7a06177a3e56db8523f5c6af0da1ce6a1f07e0eed7c4652226d931a3847b2a",
    "tier": "Fast"
   },
+  "Fast_r8_80-BF16": {
+   "bytes": 8051284928,
+   "release_approved": false,
+   "sha256": "59f2d9a5247dc8da18e821579d51310c8c7ad65d4d2e0a46e30ae4c995661c21",
+   "tier": "Fast"
+  },
+  "Fast_r8_80-Q8_0": {
+   "bytes": 4280412448,
+   "release_approved": false,
+   "sha256": "d81dcbec54ec6de4d2fe7fc79d6c600a6f3a6fc267d61b8638aaf79a0d968726",
+   "tier": "Fast"
+  },
+  "Fast_r8_85-BF16": {
+   "bytes": 8051284928,
+   "release_approved": false,
+   "sha256": "ae3cea03d51b27d4b5772f96f49d8f8a4c7d867870ee922add585002f2aa9d37",
+   "tier": "Fast"
+  },
+  "Fast_r8_85-Q8_0": {
+   "bytes": 4280412448,
+   "release_approved": false,
+   "sha256": "3f1be5945a47198f79e447b96da9d901dbbdcb84e9be262dfab806df985cbc4a",
+   "tier": "Fast"
+  },
   "Fast_r8_90-BF16": {
    "bytes": 8051284928,
    "release_approved": false,
@@ -53,6 +116,66 @@
    "release_approved": false,
    "sha256": "28e262d6217a9ab413ef9ac51007dc25ace742fd1c9203349291c5c6b6c8e396",
    "tier": "Fast"
+  },
+  "Fast_r8_92-BF16": {
+   "bytes": 8051284928,
+   "release_approved": false,
+   "sha256": "127c66aac790891c90fc1066589d09c210c19a83374899f61e6ccac69a2615e6",
+   "tier": "Fast"
+  },
+  "Fast_r8_92-Q8_0": {
+   "bytes": 4280412448,
+   "release_approved": false,
+   "sha256": "bd720f4c8a087a0c1c304dc6e9d32c2936aeef273235d9c238fb5215e80e38e4",
+   "tier": "Fast"
+  },
+  "Fast_r8_95-BF16": {
+   "bytes": 8051284928,
+   "release_approved": false,
+   "sha256": "a105a47ba3e63d52f4b3d5095df891db8af5b37e73c194ef5c18b99fc31a800e",
+   "tier": "Fast"
+  },
+  "Fast_r8_95-Q8_0": {
+   "bytes": 4280412448,
+   "release_approved": false,
+   "sha256": "43238dcf096f471438fff7852b28106e6b0c07aee94ae45949b1ba2b5cc07454",
+   "tier": "Fast"
+  },
+  "Lite_blend_flat_100_60_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "3c17426715af78ea77635f181348620fc8c2c39c98d2bea1b927adf0d90dab3b",
+   "tier": "Lite"
+  },
+  "Lite_blend_high_100_40_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "c6cc76df1d54eb65eaa572424ec34c681a50f787ad0480d15d474ec06f747941",
+   "tier": "Lite"
+  },
+  "Lite_blend_low_70_40_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "81084e784c429703021ad09aa5c1221f4947b557c647a5dfb7b8f3b8e360d51f",
+   "tier": "Lite"
+  },
+  "Lite_blend_middle_70_40_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "0e9a53321b3d648bc790ba744181464153cbfe9d0bdce4bcd85bd6b600ae464d",
+   "tier": "Lite"
+  },
+  "Lite_blend_outer_70_40_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "56d24c73c764169bb9b4e8c26948a9f4a2c29d77dc1dd1a6089fda63dde1c117",
+   "tier": "Lite"
+  },
+  "Lite_blend_qk_100_40_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "2bd4914b77f109f994fa3f4d609d3232e5f6ef48ec583a3d8dabf343668bd8ce",
+   "tier": "Lite"
   },
   "Lite_parent_0-BF16": {
    "bytes": 4069679008,
@@ -255,6 +378,7 @@
  "signed_pack_qualified": false,
  "tools": {
   "ai_e2e_hardware_qa.py": "d64f21e37e63f2c6ee166966788997b62298e430714853e64fddd2df72eeb29f",
+  "batch-worker": "37081f10a01b211076b9802dfc21519716a9590258fe38675517c7637c6f67f9",
   "chat-worker": "36ffaa6f906d59c20fbc69e709f4754716e873b0ae430cafc1ab413b65a097c0",
   "hyperroute-ai-worker": "1e36da4ea2c3540e2e6f639fd71523ad8cbb2592861fc95a1fb0ccefb9042ecc",
   "libllama.1.dylib": "2beee8245a17a2cd97fff509c981aae097fce9169af516063aac3d0dd5639739",
