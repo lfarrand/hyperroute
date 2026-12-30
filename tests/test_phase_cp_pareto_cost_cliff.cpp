@@ -170,7 +170,7 @@ TEST_CASE("824 exact ties retain canonical IDs and later dominance removes earli
 
 TEST_CASE("824 approval rechecks evidence, refuses stale and modified revisions and undoes once") {
     auto b = fixture();
-    b.pcb = "(kicad_pcb)\n";
+    b.pcb = "(board)\n";
     const auto original = b.bytes();
     REQUIRE_FALSE(evaluate(b));
     bool reject = false;
@@ -182,12 +182,22 @@ TEST_CASE("824 approval rechecks evidence, refuses stale and modified revisions 
         if (reject && copy.objects.at("O1").kind == Kind::Track) ++v.score.drc_violations;
         return v;
     };
+    REQUIRE(explore(b, {}, e).front.empty());
+    bool changed_writer = false;
+    e.materialize = [&](const Board& base, const Board& copy) {
+        REQUIRE(&base != &b);
+        REQUIRE(&copy != &b);
+        return base.pcb + copy.sha256() + (changed_writer ? "different" : "");
+    };
     auto g = explore(b, {}, e);
     REQUIRE_FALSE(g.front.empty());
     auto c = g.front.front();
     reject = true;
     REQUIRE_FALSE(apply(b, c));
     reject = false;
+    changed_writer = true;
+    REQUIRE_FALSE(apply(b, c));
+    changed_writer = false;
     auto tampered = c;
     tampered.diff.after.context += "other";
     REQUIRE_FALSE(apply(b, tampered));
@@ -213,14 +223,13 @@ TEST_CASE("824 approval rechecks evidence, refuses stale and modified revisions 
     enum class Domain { Copper, Placement };
     struct Edit { Domain domain; std::string base_sha256, replacement; };
     Design d{b.pcb};
-    auto render = [](Board, Board copy) { return copy.pcb + "(edited)"; };
-    auto edit = c.diff.ghost_edit<Edit, Domain>(d, render);
+    auto edit = c.diff.ghost_edit<Edit, Domain>(d);
     REQUIRE(edit);
     REQUIRE(edit->base_sha256 == d.sha256());
     REQUIRE(edit->domain == Domain::Placement);
-    REQUIRE(edit->replacement == b.pcb + "(edited)");
+    REQUIRE(edit->replacement == c.diff.after.pcb);
     d.pcb.clear();
-    REQUIRE_FALSE(c.diff.ghost_edit<Edit, Domain>(d, render));
+    REQUIRE_FALSE(c.diff.ghost_edit<Edit, Domain>(d));
 }
 
 Config profile() {
@@ -368,6 +377,8 @@ TEST_CASE("827 reprice drill changes across tiers and retain mandatory finishes"
     r = assess(b, cfg);
     REQUIRE_FALSE(find(r, Tier::GoldFinish).remediation);
     REQUIRE(find(r, Tier::ExtraTools).objects.size() == 2);
+    REQUIRE(find(r, Tier::ExtraTools).remediation);
+    REQUIRE(find(r, Tier::NonstandardDrill).objects.front().threshold == 0.4);
     REQUIRE(find(r, Tier::NonstandardDrill).remediation);
     REQUIRE(find(r, Tier::NonstandardDrill).dollar_delta_usd == 5.75);
     REQUIRE(find(r, Tier::NonstandardDrill).remediation->after.objects.at("m").drill_mm == 0.4);
@@ -499,6 +510,12 @@ TEST_CASE("827 incomplete inputs fail closed independently and never consult wal
     cfg.fab->standard.min_track_width_um = 0;
     REQUIRE(assess(b, cfg).fab == Status::Unassessed);
     REQUIRE(assess(b, cfg).supply == Status::Assessed);
+    cfg.supply->part_catalog.at("old").stock_qty.reset();
+    REQUIRE(assess(b, cfg).supply == Status::Unassessed);
+    cfg.supply = catalog().supply;
+    cfg.supply->part_catalog.at("safe").unit_price_cents.reset();
+    REQUIRE(assess(b, cfg).supply == Status::Unassessed);
+    cfg.supply = catalog().supply;
     cfg.supply->part_catalog.at("old").unit_price_cents = -1;
     REQUIRE(assess(b, cfg).supply == Status::Unassessed);
     cfg.supply->part_catalog.erase("old");
@@ -508,5 +525,69 @@ TEST_CASE("827 incomplete inputs fail closed independently and never consult wal
     REQUIRE(assess(b, cfg).fab == Status::Unassessed);
     cfg.order_quantity = 0;
     REQUIRE(assess(b, cfg).ranked.empty());
+}
+} // namespace
+
+namespace {
+TEST_CASE("824 unsupported actions, incorrect scope and incomplete evidence fail closed") {
+    auto b = blank();
+    REQUIRE(explore(b).front.empty());
+    b = fixture();
+    auto change_rules = [](Board& copy, Action, Budget&) {
+        copy.clearance_mm = 0;
+        return true;
+    };
+    REQUIRE(explore(b, {}, {}, change_rules).front.empty());
+    auto outside = [](Board& copy, Action, Budget&) {
+        copy.objects.at("U1").x_mm = 0;
+        return true;
+    };
+    auto g = explore(b, {}, {}, outside);
+    REQUIRE(g.pruned_drc_regressions == 5);
+    REQUIRE(g.front.empty());
+    Engines e;
+    e.verify = [](const Board&) { return std::optional<Evidence>{}; };
+    REQUIRE(explore(b, {}, e).front.empty());
+    e.verify = [](const Board&) {
+        Evidence v;
+        v.score.max_temp_c = std::numeric_limits<double>::quiet_NaN();
+        return v;
+    };
+    REQUIRE(explore(b, {}, e).front.empty());
+    e.verify = [](const Board&) {
+        Evidence v;
+        v.complete = false;
+        return v;
+    };
+    REQUIRE(explore(b, {}, e).front.empty());
+    b.pcb = "native";
+    e.verify = [](const Board&) { return Evidence{}; };
+    e.materialize = [](const Board& base, const Board&) { return base.pcb; };
+    REQUIRE(explore(b, {}, e).front.empty());
+    REQUIRE_FALSE(preview(b, b, e));
+}
+} // namespace
+
+namespace {
+TEST_CASE("827 through-hole parts do not trigger a stencil and widening may not worsen an existing short") {
+    auto b = blank();
+    auto& tht = b.objects["J1"] = item(Kind::Part, 5, 10);
+    tht.surface_mount = false;
+    tht.layer = "B.Cu";
+    b.objects["U1"] = item(Kind::IC, 10, 10);
+    auto cfg = profile();
+    REQUIRE(assess(b, cfg).ranked.empty());
+    b.objects["P"] = item(Kind::Track, 10.6, 10, 0.09);
+    auto original = evaluate(b);
+    REQUIRE(original->score.drc_violations == 1);
+    auto wider = b;
+    wider.objects.at("P").width_mm = 0.127;
+    REQUIRE(evaluate(wider)->score.drc_violations == 1);
+    REQUIRE_FALSE(preview(b, wider));
+    REQUIRE_FALSE(find(assess(b, cfg), Tier::FinePitch).remediation);
+    b.objects["hole"] = item(Kind::Via, 30, 30, 0.3);
+    REQUIRE(evaluate(b)->score.drc_violations == 2);
+    b.objects["hole"].drill_mm = 0;
+    REQUIRE(evaluate(b)->score.drc_violations == 2);
 }
 } // namespace

@@ -10,7 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
-#include <tuple>
+#include <type_traits>
 #include <utility>
 
 namespace kr::pareto {
@@ -76,10 +76,21 @@ bool same_scope(const Board& a, const Board& b) {
         auto it = b.objects.find(id);
         if (it == b.objects.end()) return false;
         const auto& p = it->second;
-        if (o.net != p.net || o.refdes != p.refdes || o.mpn != p.mpn || o.locked != p.locked ||
+        if (o.surface_mount != p.surface_mount || o.current_a != p.current_a || o.power != p.power || o.decoupler != p.decoupler ||
+            o.net != p.net || o.refdes != p.refdes || o.mpn != p.mpn || o.locked != p.locked ||
             (o.locked && o != p) || (o.kind != p.kind && !(o.kind == Open && p.kind == Track) &&
                                      !(o.kind == StitchSite && p.kind == Via))) return false;
     }
+    return true;
+}
+
+bool materialize(const Board& base, Board& proposed, const Engines& engines) {
+    if (base.pcb.empty()) return proposed.pcb.empty();
+    if (!engines.materialize) return false;
+    proposed.pcb = base.pcb;
+    auto bytes = engines.materialize(Board(base), Board(proposed));
+    if (bytes.empty() || bytes == base.pcb) return false;
+    proposed.pcb = std::move(bytes);
     return true;
 }
 
@@ -105,7 +116,7 @@ std::string Board::bytes() const {
         real(o.x_mm); real(o.y_mm); real(o.end_x_mm); real(o.end_y_mm);
         real(o.width_mm); real(o.drill_mm); real(o.current_a);
         integer(static_cast<unsigned>(o.drill));
-        integer(o.locked); integer(o.power); integer(o.decoupler); integer(o.rotation_deg);
+        integer(o.locked); integer(o.power); integer(o.decoupler); integer(o.surface_mount); integer(o.rotation_deg);
     }
     return out;
 }
@@ -128,8 +139,12 @@ std::optional<Evidence> evaluate(const Board& board, const Engines& engines) {
     Evidence e;
     auto& s = e.score;
     s.max_temp_c = 25;
-    auto outside = [&](Vec2 p, double r) {
-        return p.x < r || p.y < r || p.x + r > board.width_mm || p.y + r > board.height_mm;
+    auto edge_gap = [&](Vec2 p, double r) {
+        return std::min({p.x, p.y, board.width_mm - p.x, board.height_mm - p.y}) - r;
+    };
+    auto violation = [&](const std::string& key, double depth) {
+        e.violations.insert(key);
+        e.penetration_mm.emplace(key, depth);
     };
     for (auto it = board.objects.begin(); it != board.objects.end(); ++it) {
         const auto& [id, o] = *it;
@@ -141,10 +156,12 @@ std::optional<Evidence> evaluate(const Board& board, const Engines& engines) {
         if (o.kind == StitchSite) s.emc_risk_score += 1 / (1 + length);
         if (!present(o)) continue;
         const auto key = std::to_string(id.size()) + ":" + id;
-        if (outside(start(o), o.width_mm / 2) || (o.kind == Track && outside(end(o), o.width_mm / 2)))
-            e.violations.insert("edge/" + key);
+        double gap = edge_gap(start(o), o.width_mm / 2);
+        if (o.kind == Track) gap = std::min(gap, edge_gap(end(o), o.width_mm / 2));
+        if (gap < 0) violation("edge/" + key, -gap);
         if (o.kind == Via) {
-            if (o.drill_mm <= 0 || o.drill_mm >= o.width_mm) e.violations.insert("drill/" + key);
+            if (o.drill_mm <= 0) violation("hole/" + key, -o.drill_mm);
+            if (o.drill_mm >= o.width_mm) violation("ring/" + key, o.drill_mm - o.width_mm);
             ++s.via_count;
             s.est_cost_usd += engines.via_usd;
         }
@@ -158,9 +175,10 @@ std::optional<Evidence> evaluate(const Board& board, const Engines& engines) {
             if (o.power) s.emc_risk_score += length / o.width_mm;
         }
         if (o.decoupler) s.emc_risk_score += length;
-        for (auto j = board.objects.begin(); j != it; ++j)
-            if (gap_mm(o, j->second) + 1e-12 < board.clearance_mm)
-                e.violations.insert("gap/" + key + j->first);
+        for (auto j = board.objects.begin(); j != it; ++j) {
+            const double depth = board.clearance_mm - gap_mm(o, j->second);
+            if (depth > 1e-12) violation("gap/" + key + j->first, depth);
+        }
     }
     if (e.violations.size() > std::numeric_limits<int>::max()) return {};
     s.drc_violations = static_cast<int>(e.violations.size());
@@ -177,14 +195,20 @@ std::optional<Evidence> evaluate(const Board& board, const Engines& engines) {
 }
 
 bool safe_transition(const Evidence& a, const Evidence& b) {
+    for (const auto& [key, depth] : b.penetration_mm) {
+        auto old = a.penetration_mm.find(key);
+        if (old == a.penetration_mm.end() || depth > old->second) return false;
+    }
     return a.complete && b.complete && b.score.drc_violations <= a.score.drc_violations &&
            std::ranges::includes(a.violations, b.violations);
 }
 
 std::optional<Preview> preview(const Board& a, const Board& b, const Engines& engines) {
-    auto x = evaluate(a, engines), y = evaluate(b, engines);
-    if (!x || !y || a == b || !safe_transition(*x, *y)) return {};
-    return difference(a, b, x->score, y->score);
+    Board trial = b;
+    if (!materialize(a, trial, engines)) return {};
+    auto x = evaluate(a, engines), y = evaluate(trial, engines);
+    if (!x || !y || a == trial || !safe_transition(*x, *y)) return {};
+    return difference(a, trial, x->score, y->score);
 }
 
 bool dominates(const Score& a, const Score& b) {
@@ -233,9 +257,15 @@ Gallery explore(const Board& live, Limits limits, const Engines& engines, const 
             Board trial = p.state;
             if (!(hook ? hook(trial, action, budget) : propose(trial, action, budget)) ||
                 trial == p.state || !same_scope(p.state, trial)) continue;
+            if (!materialize(base, trial, engines)) {
+                p.blocked = true;
+                continue;
+            }
             auto check = evaluate(trial, engines);
             if (!check || !safe_transition(*baseline, *check)) {
-                if (check) ++out.pruned_drc_regressions;
+                if (check && ((check->complete && baseline->complete) ||
+                              check->score.drc_violations > baseline->score.drc_violations))
+                    ++out.pruned_drc_regressions;
                 p.blocked = true;
                 continue;
             }
@@ -277,7 +307,8 @@ std::optional<Undo> apply(Board& live, const Candidate& c) {
     if (c.seal_ != seal(c) || live.bytes() != c.diff.before.bytes()) return {};
     auto fresh = preview(c.diff.before, c.diff.after, c.verifier_);
     if (!fresh || fresh->baseline != c.diff.baseline || fresh->result != c.diff.result ||
-        live.bytes() != fresh->before.bytes()) return {};
+        fresh->delta != c.diff.delta || fresh->placement != c.diff.placement ||
+        fresh->after.bytes() != c.diff.after.bytes() || live.bytes() != fresh->before.bytes()) return {};
     Undo token(live, fresh->after);
     static_assert(std::is_nothrow_swappable_v<Board>);
     std::swap(live, fresh->after);

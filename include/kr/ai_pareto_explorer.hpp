@@ -28,13 +28,14 @@ struct Object {
     double width_mm = 0, drill_mm = 0, current_a = 0;
     Drill drill = Drill::Mechanical;
     bool locked = false, power = false, decoupler = false;
+    bool surface_mount = true; // assembly objects only
     int rotation_deg = 0;
     bool operator==(const Object&) const = default;
 };
 
 struct Board {
-    // Exact original PCB and rules/variant bytes, kept even for unknown fields.
-    // Edits reside in objects until the editor materializes a native replacement.
+    // Exact current native PCB and rules/variant bytes. Empty pcb selects
+    // the standalone geometry projection used by synthetic fixtures.
     std::string pcb, context;
     std::map<std::string, Object> objects;
     double width_mm = 0, height_mm = 0, clearance_mm = 0;
@@ -58,6 +59,8 @@ struct Evidence {
     // Stable identities including location. Count alone cannot clear a dirty board.
     std::set<std::string> violations;
     bool complete = true;
+    // Geometric violation depths in mm. An old violation may only shrink.
+    std::map<std::string, double> penetration_mm = {};
 };
 using Evaluate = std::function<std::optional<Evidence>(const Board&)>;
 struct Engines {
@@ -65,6 +68,9 @@ struct Engines {
     // projection clearance gate runs independently of this trusted CPU verifier.
     Evaluate verify;
     double via_usd = 0, copper_usd_per_mm2 = 0;
+    // Required for native edits. Write all proposed changes against the
+    // original PCB, preserving unrelated bytes. Empty means unsupported.
+    std::function<std::string(const Board& base, const Board& proposed)> materialize = {};
 };
 std::optional<Evidence> evaluate(const Board&, const Engines& = {});
 bool safe_transition(const Evidence& before, const Evidence& after);
@@ -76,14 +82,13 @@ struct Preview {
     Score baseline, result, delta; // signed after minus before
     bool placement = false;
     // Item 815: instantiate with GhostEdit, GhostDomain and a GhostDesign.
-    // The editor's trusted writer applies the projection to a private native
-    // copy. GhostDiffPreview reopens and verifies those bytes before acceptance.
-    template<class Edit, class Domain, class Design, class Writer>
-    std::optional<Edit> ghost_edit(const Design& design, Writer write) const {
-        if (design.pcb.empty() || design.pcb != before.pcb) return {};
-        auto pcb = write(Board(before), Board(after));
-        if (pcb.empty() || pcb == design.pcb) return {};
-        return Edit{placement ? Domain::Placement : Domain::Copper, design.sha256(), pcb};
+    // Hand off the exact revision verified in the gallery. GhostDiffPreview
+    // independently reopens and verifies those bytes before acceptance.
+    template<class Edit, class Domain, class Design>
+    std::optional<Edit> ghost_edit(const Design& design) const {
+        if (design.pcb.empty() || design.pcb != before.pcb || after.pcb.empty() ||
+            after.pcb == design.pcb) return {};
+        return Edit{placement ? Domain::Placement : Domain::Copper, design.sha256(), after.pcb};
     }
 };
 std::optional<Preview> preview(const Board&, const Board&, const Engines& = {});

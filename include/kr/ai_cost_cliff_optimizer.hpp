@@ -32,10 +32,14 @@ struct CatalogPart {
     Lifecycle lifecycle_status = Lifecycle::Active;
     Library basic_vs_extended = Library::Basic;
     double volts = 0, amps = 0, watts = 0;
-    int unit_price_cents = 0, setup_cents = 0, lead_days = 0;
-    std::uint64_t stock_qty = 0;
+    // An explicit zero is different from an absent local quote or inventory.
+    std::optional<int> unit_price_cents, setup_cents, lead_days;
+    std::optional<std::uint64_t> stock_qty;
     std::set<std::string> pin_compatible_alternates;
-    double unit_price_usd() const { return unit_price_cents / 100.0; }
+    std::optional<double> unit_price_usd() const {
+        if (!unit_price_cents) return {};
+        return *unit_price_cents / 100.0;
+    }
 };
 struct Snapshot {
     std::string snapshot_timestamp_utc; // YYYY-MM-DDTHH:MM:SSZ
