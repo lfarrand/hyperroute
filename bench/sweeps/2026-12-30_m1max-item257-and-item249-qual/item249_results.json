@@ -1,0 +1,2273 @@
+{
+  "schema_version": 1,
+  "base_commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "date": "2026-12-30",
+  "hardware": "Apple M1 Max",
+  "platform": "macos-arm64",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9",
+  "dsn_host_version": "10.0.9",
+  "item": 249,
+  "comparison": "Surface requests use one search worker at either requested thread count. Both outputs checked separately.",
+  "cases": [
+    {
+      "board": "coldfire",
+      "kind": "demo subset",
+      "domains": {
+        "HV": [
+          "Net-(U203-C1+)"
+        ],
+        "LV": [
+          "Net-(U202-C1+)"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 2.5,
+      "creepage_mm": 6.4,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1,
+      "dsn_sha256": "b561b0cea4bd9b5f22403d6de3d488edcd4c6e027ca237d61069910b6cb5b54c",
+      "default": {
+        "ses_sha256": "eea9e648984516d6abbc3d00aa6f9f0756424b36e0549b05d504fffa74c35bf6",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 42,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 23.127,
+              "surface_distance_mm": 25.122430287
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "eea9e648984516d6abbc3d00aa6f9f0756424b36e0549b05d504fffa74c35bf6",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "050d6e83bfeeabf251df381592ea60ca7d3ad43e155a100394bd86187a818613",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 16,
+        "queries": 8,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 23.127,
+              "surface_distance_mm": 25.122430287
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 23.127,
+              "surface_distance_mm": 25.122430287
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "050d6e83bfeeabf251df381592ea60ca7d3ad43e155a100394bd86187a818613",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 16,
+        "queries": 8,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 23.127,
+              "surface_distance_mm": 25.122430287
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 23.127,
+              "surface_distance_mm": 25.122430287
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 0,
+      "source": {
+        "demo": "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+        "sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+        "footprints": 160,
+        "pads": 825,
+        "project_sha256": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0"
+      },
+      "pins": {
+        "Net-(U203-C1+)": [
+          "C210.1",
+          "U203.1"
+        ],
+        "Net-(U202-C1+)": [
+          "C205.1",
+          "U202.1"
+        ]
+      }
+    },
+    {
+      "board": "four-layer",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ],
+        "AUX": [
+          "AUX"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1.0,
+      "dsn_sha256": "1314ca5b39c541b7618eed0e5020f9d18a0f9df4a0f0eb849eb402fdb7d341f1",
+      "default": {
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 173,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.8615,
+              "surface_distance_mm": 8.8615
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "388868b1d56c14543573802f8b6882fac724f50554c78015d2a270bc321bbca4",
+        "routed": 2,
+        "total": 2,
+        "vias": 1,
+        "expansions": 1850,
+        "queries": 12,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.647771505,
+              "surface_distance_mm": 7.010878817
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.64774174,
+              "surface_distance_mm": 7.01085769
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "388868b1d56c14543573802f8b6882fac724f50554c78015d2a270bc321bbca4",
+        "routed": 2,
+        "total": 2,
+        "vias": 1,
+        "expansions": 1850,
+        "queries": 12,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.647771505,
+              "surface_distance_mm": 7.010878817
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.64774174,
+              "surface_distance_mm": 7.01085769
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 1
+    },
+    {
+      "board": "front-flat",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": null,
+      "dsn_sha256": "bea839ba4baca67c614034deb147bb06d382852bf9558f71a8327dcb7266fc09",
+      "default": {
+        "ses_sha256": "b94b85434f7a48c7564b72f81969ee04e0c84442555a188da76599a1a7bf1a8c",
+        "routed": 1,
+        "total": 1,
+        "vias": 2,
+        "expansions": 4665,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.041135545,
+              "surface_distance_mm": 6.041135545
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "b94b85434f7a48c7564b72f81969ee04e0c84442555a188da76599a1a7bf1a8c",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "4f71c4aa2e10849001d49d065a2e99ce6550c6c834b7eb5fadd12e08d3184c81",
+        "routed": 0,
+        "total": 1,
+        "vias": 0,
+        "expansions": 81,
+        "queries": 1,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "4f71c4aa2e10849001d49d065a2e99ce6550c6c834b7eb5fadd12e08d3184c81",
+        "routed": 0,
+        "total": 1,
+        "vias": 0,
+        "expansions": 81,
+        "queries": 1,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": -1
+    },
+    {
+      "board": "front-slot",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": null,
+      "dsn_sha256": "b4ede7c52c97104ca7b1542f884453da7436d11c46aef3aa4a5eddf0c9c85971",
+      "default": {
+        "ses_sha256": "4f71c4aa2e10849001d49d065a2e99ce6550c6c834b7eb5fadd12e08d3184c81",
+        "routed": 0,
+        "total": 1,
+        "vias": 0,
+        "expansions": 0,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "4f71c4aa2e10849001d49d065a2e99ce6550c6c834b7eb5fadd12e08d3184c81",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "19fd8e0f443d3d89d2a0aaa53440760ab7db46a6d718f09bef8751625ebf8b20",
+        "routed": 1,
+        "total": 1,
+        "vias": 0,
+        "expansions": 81,
+        "queries": 4,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 3.9,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 3.9,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "19fd8e0f443d3d89d2a0aaa53440760ab7db46a6d718f09bef8751625ebf8b20",
+        "routed": 1,
+        "total": 1,
+        "vias": 0,
+        "expansions": 81,
+        "queries": 4,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 3.9,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 3.9,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 1
+    },
+    {
+      "board": "inner-track",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1",
+          "W1",
+          "W2"
+        ],
+        "LV": [
+          "LV"
+        ],
+        "AUX": [
+          "AUX"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1.0,
+      "dsn_sha256": "e95335c4440c8c072d26fdff61a14705b9f647b19e4b9b6e9ae0c352523dacb8",
+      "default": {
+        "ses_sha256": "58d7803aa971024cec610b937fdf3a03d7c968d11c59b4886f2cbc1c9038c009",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 56,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.1,
+              "surface_distance_mm": 6.1
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.089499366,
+              "surface_distance_mm": 8.089499366
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.002499609,
+              "surface_distance_mm": 8.002499609
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "58d7803aa971024cec610b937fdf3a03d7c968d11c59b4886f2cbc1c9038c009",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "a22af3351e66ddb67c249c23b5b95dc8a012e9cbd377229b76e1751f2f5a1995",
+        "routed": 2,
+        "total": 2,
+        "vias": 2,
+        "expansions": 10045,
+        "queries": 20,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.1,
+              "surface_distance_mm": 6.1
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.089499366,
+              "surface_distance_mm": 8.089499366
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 7.9,
+              "surface_distance_mm": 7.9
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.1,
+              "surface_distance_mm": 6.1
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.089499366,
+              "surface_distance_mm": 8.089499366
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 7.9,
+              "surface_distance_mm": 7.9
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "a22af3351e66ddb67c249c23b5b95dc8a012e9cbd377229b76e1751f2f5a1995",
+        "routed": 2,
+        "total": 2,
+        "vias": 2,
+        "expansions": 10045,
+        "queries": 20,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.1,
+              "surface_distance_mm": 6.1
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.089499366,
+              "surface_distance_mm": 8.089499366
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 7.9,
+              "surface_distance_mm": 7.9
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.1,
+              "surface_distance_mm": 6.1
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.089499366,
+              "surface_distance_mm": 8.089499366
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 7.9,
+              "surface_distance_mm": 7.9
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 1
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "kind": "demo subset",
+      "domains": {
+        "HV": [
+          "Net-(IC5A-IN-)"
+        ],
+        "LV": [
+          "Net-(IC2A-IN-)"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 2.5,
+      "creepage_mm": 6.4,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1,
+      "dsn_sha256": "afcd42cc550430cf434f6a37017bb4a47a393d6fb87f4416f590bf044050577b",
+      "default": {
+        "ses_sha256": "dceffd21889a3fa9bddc7b864c35b2b9ec47a06fef0d454147c2abc585979710",
+        "routed": 6,
+        "total": 6,
+        "vias": 0,
+        "expansions": 2796,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 37.806480926,
+              "surface_distance_mm": 37.806480926
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "dceffd21889a3fa9bddc7b864c35b2b9ec47a06fef0d454147c2abc585979710",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "496f9cc24e8d74f8f0f1ef1606e9f18973c531d5aca650a91e626f23455dc2aa",
+        "routed": 6,
+        "total": 6,
+        "vias": 0,
+        "expansions": 265,
+        "queries": 24,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 37.806480926,
+              "surface_distance_mm": 37.806480926
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 37.806480926,
+              "surface_distance_mm": 37.806480926
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "496f9cc24e8d74f8f0f1ef1606e9f18973c531d5aca650a91e626f23455dc2aa",
+        "routed": 6,
+        "total": 6,
+        "vias": 0,
+        "expansions": 265,
+        "queries": 24,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 37.806480926,
+              "surface_distance_mm": 37.806480926
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 37.806480926,
+              "surface_distance_mm": 37.806480926
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 0,
+      "source": {
+        "demo": "multichannel/multichannel_mixer-unrouted.kicad_pcb",
+        "sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+        "footprints": 114,
+        "pads": 327,
+        "project_sha256": null
+      },
+      "pins": {
+        "Net-(IC5A-IN-)": [
+          "C33.1",
+          "IC5.2",
+          "R37.2",
+          "R38.1"
+        ],
+        "Net-(IC2A-IN-)": [
+          "C6.1",
+          "IC2.2",
+          "R4.2",
+          "R5.1"
+        ]
+      }
+    },
+    {
+      "board": "raised-no-credit",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": null,
+      "dsn_sha256": "bea839ba4baca67c614034deb147bb06d382852bf9558f71a8327dcb7266fc09",
+      "default": {
+        "ses_sha256": "b94b85434f7a48c7564b72f81969ee04e0c84442555a188da76599a1a7bf1a8c",
+        "routed": 1,
+        "total": 1,
+        "vias": 2,
+        "expansions": 4665,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.041135545,
+              "surface_distance_mm": 6.041135545
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "b94b85434f7a48c7564b72f81969ee04e0c84442555a188da76599a1a7bf1a8c",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "4f71c4aa2e10849001d49d065a2e99ce6550c6c834b7eb5fadd12e08d3184c81",
+        "routed": 0,
+        "total": 1,
+        "vias": 0,
+        "expansions": 81,
+        "queries": 1,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "4f71c4aa2e10849001d49d065a2e99ce6550c6c834b7eb5fadd12e08d3184c81",
+        "routed": 0,
+        "total": 1,
+        "vias": 0,
+        "expansions": 81,
+        "queries": 1,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": -1
+    },
+    {
+      "board": "slotted",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ],
+        "AUX": [
+          "AUX"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1.0,
+      "dsn_sha256": "2a4952bc8c0b0dd0005c926cba62066834940e5683ec3f07fa4ac4510699d3ae",
+      "default": {
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 173,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.8615,
+              "surface_distance_mm": 8.8615
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "ed618d4e52a659f44f4a96740cfb227e1a5ceea132c7eb1de0531a5cd562596f",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 162,
+        "queries": 8,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.9,
+              "surface_distance_mm": 11.9
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 2.9,
+              "surface_distance_mm": 6.607440918
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.9,
+              "surface_distance_mm": 11.9
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 2.9,
+              "surface_distance_mm": 6.607440918
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "ed618d4e52a659f44f4a96740cfb227e1a5ceea132c7eb1de0531a5cd562596f",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 162,
+        "queries": 8,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.9,
+              "surface_distance_mm": 11.9
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 2.9,
+              "surface_distance_mm": 6.607440918
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.9,
+              "surface_distance_mm": 11.9
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 2.9,
+              "surface_distance_mm": 6.607440918
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 1
+    },
+    {
+      "board": "undersized",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ],
+        "AUX": [
+          "AUX"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1.0,
+      "dsn_sha256": "f489b413daa2a4a1b53e69d85eb4e6a923b25b43e18e74326fbc584dc1c8ef39",
+      "default": {
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 173,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.8615,
+              "surface_distance_mm": 8.8615
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "e49ff2a190aa667a5f4d50d7b340caf8db00d21814884b424ac0c14e42f12d05",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 162,
+        "queries": 5,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "e49ff2a190aa667a5f4d50d7b340caf8db00d21814884b424ac0c14e42f12d05",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 162,
+        "queries": 5,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 0
+    },
+    {
+      "board": "unslotted",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ],
+        "AUX": [
+          "AUX"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1.0,
+      "dsn_sha256": "1e33759078d8f438b3072ddaeb2e9948d3e726bba93364c932369e4a38fe4650",
+      "default": {
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 6824,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.8615,
+              "surface_distance_mm": 8.8615
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "e49ff2a190aa667a5f4d50d7b340caf8db00d21814884b424ac0c14e42f12d05",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 162,
+        "queries": 5,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "e49ff2a190aa667a5f4d50d7b340caf8db00d21814884b424ac0c14e42f12d05",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 162,
+        "queries": 5,
+        "rejections": 1,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 6.887670143
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 0
+    },
+    {
+      "board": "via-crossing",
+      "kind": "fixture",
+      "domains": {
+        "HV": [
+          "HV1"
+        ],
+        "LV": [
+          "LV"
+        ],
+        "AUX": [
+          "AUX"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 0.5,
+      "creepage_mm": 5.5,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1.0,
+      "dsn_sha256": "a7f552ba5149983ba376b3c322ff3568db703857ae2039767564af435211c197",
+      "default": {
+        "ses_sha256": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+        "routed": 1,
+        "total": 2,
+        "vias": 0,
+        "expansions": 173,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 1,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 12,
+              "surface_distance_mm": 12
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.8615,
+              "surface_distance_mm": 8.8615
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.887670143,
+              "surface_distance_mm": 7.268690613
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "d19f141e77b3c30e3d2ac4e13f6ed129dc57925989f0db7ed5070d0a3df2b2f4",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "937c7105a48ce9bbd57005e529a31770d20100c316a61d1d3acfa82b13025f8e",
+        "routed": 2,
+        "total": 2,
+        "vias": 1,
+        "expansions": 1850,
+        "queries": 12,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.647771505,
+              "surface_distance_mm": 7.010878817
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.64774174,
+              "surface_distance_mm": 7.01085769
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "937c7105a48ce9bbd57005e529a31770d20100c316a61d1d3acfa82b13025f8e",
+        "routed": 2,
+        "total": 2,
+        "vias": 1,
+        "expansions": 1850,
+        "queries": 12,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.647771505,
+              "surface_distance_mm": 7.010878817
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "AUX",
+                "HV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 11.7,
+              "surface_distance_mm": 11.7
+            },
+            {
+              "between": [
+                "AUX",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 8.9,
+              "surface_distance_mm": 8.9
+            },
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 6.64774174,
+              "surface_distance_mm": 7.01085769
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 1
+    },
+    {
+      "board": "video",
+      "kind": "demo subset",
+      "domains": {
+        "HV": [
+          "Net-(C40-Pad2)"
+        ],
+        "LV": [
+          "Net-(C39-Pad2)"
+        ]
+      },
+      "working_voltage_v": 400,
+      "clearance_mm": 2.5,
+      "creepage_mm": 6.4,
+      "slot_min_mm": 0.8,
+      "inner_mm": 1,
+      "dsn_sha256": "c86f3291ae7a07be28c77e0e4fedbb271905486419a335be3d1abe7f57c57379",
+      "default": {
+        "ses_sha256": "e17741878fa4fe980b6a2f6c20594e24c8d06b971f1e5075b920461edbb40fec",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 58,
+        "queries": 0,
+        "rejections": 0,
+        "workers": 2,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 21.358,
+              "surface_distance_mm": 21.358
+            }
+          ]
+        }
+      },
+      "default_repeat_ses": "e17741878fa4fe980b6a2f6c20594e24c8d06b971f1e5075b920461edbb40fec",
+      "default_byte_identical": true,
+      "surface_1t": {
+        "ses_sha256": "1506d45e5f73876f66a05416b02d83906387a068115a6f469af7c47ac58758c6",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 11,
+        "queries": 8,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 21.358,
+              "surface_distance_mm": 21.358
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 21.358,
+              "surface_distance_mm": 21.358
+            }
+          ]
+        }
+      },
+      "surface_4t": {
+        "ses_sha256": "1506d45e5f73876f66a05416b02d83906387a068115a6f469af7c47ac58758c6",
+        "routed": 2,
+        "total": 2,
+        "vias": 0,
+        "expansions": 11,
+        "queries": 8,
+        "rejections": 0,
+        "workers": 1,
+        "imported": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 21.358,
+              "surface_distance_mm": 21.358
+            }
+          ]
+        },
+        "native": {
+          "new_drc": 0,
+          "kicad_opens": 0,
+          "insulation_violations": 0,
+          "unknown": 0,
+          "pairs": [
+            {
+              "between": [
+                "HV",
+                "LV"
+              ],
+              "result": "pass",
+              "air_distance_mm": 21.358,
+              "surface_distance_mm": 21.358
+            }
+          ]
+        }
+      },
+      "identical_1t_4t": true,
+      "delta_routed": 0,
+      "source": {
+        "demo": "video/video.kicad_pcb",
+        "sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+        "footprints": 189,
+        "pads": 2118,
+        "project_sha256": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+      },
+      "pins": {
+        "Net-(C40-Pad2)": [
+          "C40.2",
+          "R23.2"
+        ],
+        "Net-(C39-Pad2)": [
+          "C39.2",
+          "R24.2"
+        ]
+      }
+    }
+  ]
+}
