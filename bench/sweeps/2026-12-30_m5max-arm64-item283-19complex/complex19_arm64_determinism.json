@@ -427,7 +427,192 @@
         "new_violations": 0
       },
       "rule_status": "accepted",
-      "runs": {}
+      "runs": {
+        "1t_first": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "5326fad694c5e2f3422251ad7bfb4fbfb23dd62adcbba486c172295035c3cc02",
+          "session_sha256": "e4633d59fcf95a743918c7539e3e49e51e6ee6540f988b4e50cf0d6c86a308ee",
+          "expansions": 2876776362,
+          "routed": 3766,
+          "connections": 3766,
+          "router_routed": 3780,
+          "vias": 2273,
+          "nets_sha256": "6eed018f5c61151f077d67d328dc8fbe2b4a324f9ad1e88fe47775df183cb521",
+          "net_count": 1005,
+          "before": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "1t_repeat": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "5326fad694c5e2f3422251ad7bfb4fbfb23dd62adcbba486c172295035c3cc02",
+          "session_sha256": "e4633d59fcf95a743918c7539e3e49e51e6ee6540f988b4e50cf0d6c86a308ee",
+          "expansions": 2876776362,
+          "routed": 3766,
+          "connections": 3766,
+          "router_routed": 3780,
+          "vias": 2273,
+          "nets_sha256": "6eed018f5c61151f077d67d328dc8fbe2b4a324f9ad1e88fe47775df183cb521",
+          "net_count": 1005,
+          "before": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "5326fad694c5e2f3422251ad7bfb4fbfb23dd62adcbba486c172295035c3cc02",
+          "session_sha256": "e4633d59fcf95a743918c7539e3e49e51e6ee6540f988b4e50cf0d6c86a308ee",
+          "expansions": 2876776362,
+          "routed": 3766,
+          "connections": 3766,
+          "router_routed": 3780,
+          "vias": 2273,
+          "nets_sha256": "6eed018f5c61151f077d67d328dc8fbe2b4a324f9ad1e88fe47775df183cb521",
+          "net_count": 1005,
+          "before": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "8t_historical_settings": {
+          "options": [
+            "--threads",
+            "8",
+            "--max-iterations",
+            "1",
+            "--repair-rounds",
+            "0"
+          ],
+          "workers": 8,
+          "dsn_sha256": "5326fad694c5e2f3422251ad7bfb4fbfb23dd62adcbba486c172295035c3cc02",
+          "session_sha256": "ee214f6ca91324b87d5e34b867ba1031bfcdfa9090dcdf7ff4275a3bd47c1a83",
+          "expansions": 1272885876,
+          "routed": 3577,
+          "connections": 3766,
+          "router_routed": 3591,
+          "vias": 1982,
+          "nets_sha256": "be5e35e1c04b0c4a0a564181adf62aced108c66d5f45d2bafef85fa843f8b2de",
+          "net_count": 1005,
+          "before": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 23,
+            "by_type": {
+              "courtyards_overlap": 3,
+              "footprint_type_mismatch": 14,
+              "solder_mask_bridge": 6
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": []
+        }
+      },
+      "dsn_sha256": {
+        "actual": "5326fad694c5e2f3422251ad7bfb4fbfb23dd62adcbba486c172295035c3cc02",
+        "expected": "f50c94dd98f02c41901013313c090e4ac45a9a216f47755cda8418184157ce1e",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "CRLF"
+        ]
+      },
+      "repeat_identical": true,
+      "thread_identical": true,
+      "default_differences": {
+        "1t_repeat": [],
+        "4t": []
+      },
+      "historical_settings_net_diff": {}
     },
     {
       "board": "EDA-03613-V3-1",
