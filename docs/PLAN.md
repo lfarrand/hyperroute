@@ -2685,6 +2685,23 @@ item's work can be done on a cloud machine.
 | 842 | Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction | CI | ai_provenance_ledger, ai_project_memory, gui_local_ai_panel, tests | 588, 812, 829 | open |
 | 843 | Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling | CI, PC, Mac | ai_device_select, ai_native_runtime, ai_moe_offload_planner, tests | 811, 813, 819 | open |
 | 844 | Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export | CI | ai_watch_review_pack, ai_autofix_studio_bridge, gui_local_ai_panel, tests | 815, 822, 827, 828, 829 | open |
+| 845 | Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs | CI, PC | kicad_roundtrip, ci_regression, bench_history, tests | 6, 50, 108, 133, 222 | open |
+| 846 | Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue) | CI, PC | router_repair, cli, verify, tests | 14, 53, 143, 228 | open |
+| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | open |
+| 848 | Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection | CI, PC | power_planes, pour_island_bridge, cli, tests | 68, 237, 365, 526, 703 | open |
+| 849 | Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job | CI | verify, kicad_roundtrip, tests | 106, 108, 143, 145, 597, 845 | open |
+| 850 | Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) | CI | footprint_gen, input_referee, part_library_workflow, cli, tests | 186, 401, 455, 602, 817 | open |
+| 851 | Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap | CI, PC | diff_pair_router, cli, tests | 57, 189, 357, 569, 570, 740 | open |
+| 852 | Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens) | CI, PC | router_repair, unrouted_explain, conflict_sat, cli, tests | 14, 38, 53, 127, 130, 227, 228, 229 | open |
+| 853 | Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) | CI, PC | router_search, router_portfolio, cli, tests | 9, 33, 78, 294 | open |
+| 854 | Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) | CI, PC | kicad_pcb, native_plan, cli, tests | 56, 65, 173, 271, 370, 650, 741, 744, 827 | open |
+| 855 | Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier | CI | placer, region_infer, decoupling_placement, two_sided_groups, tests | 46, 61, 102, 300, 328, 350, 509, 552, 786 | open |
+| 856 | Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts | CI, PC | place_route_loop, placer, cli, tests | 46, 61, 328, 509, 551, 552, 855 | open |
+| 857 | Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger | CI | region_infer, rule_coverage, cli, tests | 102, 115, 336, 346, 388, 598, 654, 817, 826, 840 | open |
+| 858 | Live viewer stall-freeze rejected-path inspector, framed zstd event/heatmap replay log, and zero-curses CLI options/jobs TUI | CI | live_view, cli, tests | 85, 277, 387, 553, 581 | open |
+| 859 | Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module | CI | board_input, tscircuit_bridge, external_bench, CMakeLists.txt, tests | 65, 133, 164, 168, 184, 370 | open |
+| 860 | Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links | CI | widen_kept, route_quality, route_tidy, audit_report, review_record, tests | 71, 118, 138, 139, 277, 534, 598 | open |
+| 861 | Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off | CI, PC, Mac | router_session_daemon, gpu_capability, kicad_plugin, tests | 202, 210, 295, 785, 819, 820 | open |
 
 ### Order of work
 
@@ -2746,6 +2763,7 @@ stays in the item table.
 | 38 | Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory | 822, 823, 824, 825, 826, 827, 828, 829 | Phase CP (items 822 to 829, 8 open items requested by Lee on 2026-12-30 pushing Local AI beyond Phase CO). Keep every feature 100% offline, deterministic-CPU-verifier-gated, copy-previewed with single Undo, and zero-network-verified. |
 | 39 | Cross-vendor silicon performance squeeze: Apple Metal 4 & M1-M5 SME/AMX, AMD RDNA3/4 Wave32 DPP/WMMA/BVH8 & Zen 5 3D V-Cache AVX-512/PGO, NVIDIA CUDA Graphs/OptiX/TMA, Intel Xe2 USM/XMX/NPU, long-tail LPT wave & parallel A*, and unified --calibrate-hw auto-tuner | 830, 831, 832, 833, 834, 835, 836, 837 | Phase CQ (items 830 to 837, 8 open items requested by Lee on 2026-12-30). Every kernel strictly obeys Class A/B/C/D contracts, `-ffp-contract=off`, `1t == Nt` determinism, and `0` new KiCad DRC violations, with speed claims gated by exclusive PC (M2) or Apple hardware timing protocols. |
 | 40 | First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room | 838, 839, 840, 841, 842, 843, 844 | Phase CR (items 838 to 844, 7 open items requested by Lee on 2026-12-30 extending Local AI beyond Phase CP). Keep 100% air-gapped zero-network execution, exact CPU/KiCad/ngspice verification gates, and fail-closed honesty on missing models or hardware. |
+| 41 | Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, and session/SRJ/stall-freeze UX | 845, 846, 847, 848, 849, 850, 851, 852, 853, 854, 855, 856, 857, 858, 859, 860, 861 | Phase CS (items 845 to 861, 17 strictly deduplicated clean-room open items from two independent Parallel CLI audits of DingoOz/TraceMaker `v0.13.0`/`26a6daedf5`; see [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)). Every feature is opt-in, offline, `1t == Nt` deterministic, zero-new-KiCad-DRC, and clean-room re-implemented without copying GPL-3.0 code or fixtures. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3477,6 +3495,42 @@ Beside the waves: item 7 in a separate visible editor session.
     - **843** Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling (follows 811, 813, 819).
     <!-- 844 -->
     - **844** Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export (follows 815, 822, 827, 828, 829).
+
+41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, and session/SRJ/stall-freeze UX.
+    <!-- 845 -->
+    - **845** Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs.
+    <!-- 846 -->
+    - **846** Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue).
+    <!-- 847 -->
+    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (follows 391).
+    <!-- 848 -->
+    - **848** Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection (follows 237, 526, 703).
+    <!-- 849 -->
+    - **849** Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job (follows 597, 845).
+    <!-- 850 -->
+    - **850** Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) (follows 455, 602, 817).
+    <!-- 851 -->
+    - **851** Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap (follows 569, 570, 740).
+    <!-- 852 -->
+    - **852** Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens).
+    <!-- 853 -->
+    - **853** Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) (follows 294).
+    <!-- 854 -->
+    - **854** Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) (follows 271, 370, 650, 741, 744, 827).
+    <!-- 855 -->
+    - **855** Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier (follows 300, 350, 509, 552, 786).
+    <!-- 856 -->
+    - **856** Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts (follows 509, 551, 552, 855).
+    <!-- 857 -->
+    - **857** Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger (follows 598, 654, 817, 826, 840).
+    <!-- 858 -->
+    - **858** Live viewer stall-freeze rejected-path inspector, framed zstd event/heatmap replay log, and zero-curses CLI options/jobs TUI (follows 553, 581).
+    <!-- 859 -->
+    - **859** Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module (follows 370).
+    <!-- 860 -->
+    - **860** Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links (follows 534, 598).
+    <!-- 861 -->
+    - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
 
 <!-- plan_graph: end order -->
 
@@ -4312,6 +4366,55 @@ flowchart LR
     i843["843 Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling"]
     %% 844
     i844["844 Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export"]
+  end
+  %% Lane: Physical DRC completeness, defect parity, and manufacturer land-pattern/rule provenance
+  subgraph physical_drc_completeness_defect_parity_and_manufacturer_land_pattern_rule_provenance ["Lane: Physical DRC completeness, defect parity, and manufacturer land-pattern/rule provenance"]
+    %% 845
+    i845["845 Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs"]
+    %% 849
+    i849["849 Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job"]
+    %% 850
+    i850["850 Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns)"]
+    %% 857
+    i857["857 Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger"]
+  end
+  %% Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics
+  subgraph off_lattice_sqp_rescue_planar_cut_certificates_in_memory_zone_refill_and_counterfactual_open_diagnostics ["Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics"]
+    %% 846
+    i846["846 Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue)"]
+    %% 847
+    i847["847 Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts)"]
+    %% 848
+    i848["848 Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection"]
+    %% 852
+    i852["852 Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens)"]
+  end
+  %% Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor
+  subgraph staggered_diff_crossover_search_efficiency_guards_and_approved_stack_layer_advisor ["Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor"]
+    %% 851
+    i851["851 Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap"]
+    %% 853
+    i853["853 Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb)"]
+    %% 854
+    i854["854 Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers)"]
+  end
+  %% Lane: Placement dual-LP lower bounds, fixed-role scoring, finite-pose certification, and UCB1 closure
+  subgraph placement_dual_lp_lower_bounds_fixed_role_scoring_finite_pose_certification_and_ucb1_closure ["Lane: Placement dual-LP lower bounds, fixed-role scoring, finite-pose certification, and UCB1 closure"]
+    %% 855
+    i855["855 Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier"]
+    %% 856
+    i856["856 Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts"]
+  end
+  %% Lane: Stall-freeze replay/TUI, SRJ/pybind11 bridge, trace polish/report back-links, and session/GPU back-off
+  subgraph stall_freeze_replay_tui_srj_pybind11_bridge_trace_polish_report_back_links_and_session_gpu_back_off ["Lane: Stall-freeze replay/TUI, SRJ/pybind11 bridge, trace polish/report back-links, and session/GPU back-off"]
+    %% 858
+    i858["858 Live viewer stall-freeze rejected-path inspector, framed zstd event/heatmap replay log, and zero-curses CLI options/jobs TUI"]
+    %% 859
+    i859["859 Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module"]
+    %% 860
+    i860["860 Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links"]
+    %% 861
+    i861["861 Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5747,6 +5850,65 @@ flowchart LR
   i828 --> i844
   %% 844 follows 829
   i829 --> i844
+  %% 847 follows 391
+  %% 848 follows 237
+  %% 848 follows 526
+  %% 848 follows 703
+  %% 849 follows 597
+  %% 849 follows 845
+  i845 --> i849
+  %% 850 follows 455
+  %% 850 follows 602
+  %% 850 follows 817
+  i817 --> i850
+  %% 851 follows 569
+  %% 851 follows 570
+  %% 851 follows 740
+  i740 --> i851
+  %% 853 follows 294
+  i294 --> i853
+  %% 854 follows 271
+  %% 854 follows 370
+  %% 854 follows 650
+  %% 854 follows 741
+  i741 --> i854
+  %% 854 follows 744
+  i744 --> i854
+  %% 854 follows 827
+  i827 --> i854
+  %% 855 follows 300
+  i300 --> i855
+  %% 855 follows 350
+  %% 855 follows 509
+  %% 855 follows 552
+  %% 855 follows 786
+  %% 856 follows 509
+  %% 856 follows 551
+  %% 856 follows 552
+  %% 856 follows 855
+  i855 --> i856
+  %% 857 follows 598
+  %% 857 follows 654
+  %% 857 follows 817
+  i817 --> i857
+  %% 857 follows 826
+  i826 --> i857
+  %% 857 follows 840
+  i840 --> i857
+  %% 858 follows 553
+  %% 858 follows 581
+  %% 859 follows 370
+  %% 860 follows 534
+  %% 860 follows 598
+  %% 861 follows 202
+  i202 --> i861
+  %% 861 follows 295
+  i295 --> i861
+  %% 861 follows 785
+  %% 861 follows 819
+  i819 --> i861
+  %% 861 follows 820
+  i820 --> i861
 ```
 
 <!-- plan_graph: end graph -->
@@ -6182,6 +6344,11 @@ file before the next writer starts. File order does not add a technical prerequi
 | Long-tail wave scheduling, parallel bidirectional A*, and occupancy bitplanes | `src/router_wave.cpp`, `src/router_search.cpp` | **836** | Deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A* for top-5% long searches, and pre-built per-wave class-occupancy bitplanes. |
 | Canvas Ctrl+K Command Bar, VLM datasheet digitizer, and design-intent contracts | `src/ai_copilot_controller.cpp`, `src/ai_autofix_studio_bridge.cpp`, `src/ai_vlm_board_critique.cpp`, `src/ai_bom_datasheet_indexer.cpp` | **838**, **839**, **840** | Sub-50 ms Ctrl+K radial micro-actions with hover Ghost Diffs, offline mtmd table/pinout/curve digitizer, and living `.hrintent.json` continuous drift guardrails. |
 | Offline lab voice companion, Glass-Box verification, adaptive tier router, and Design Review Room | `src/ai_native_runtime.cpp`, `src/ai_device_select.cpp`, `src/ai_watch_review_pack.cpp`, `src/gui_local_ai_panel.cpp` | **841**, **842**, **843**, **844** | Air-gapped `whisper.cpp` voice lab companion, Glass-Box proof strip with SQLite `VACUUM` zero-residual pin/wipe, invisible Lite-to-MoE auto-router, and 4-specialist offline Design Review Room. |
+| Physical DRC completeness, defect parity, and manufacturer land-pattern/rule provenance | `tools/kicad_roundtrip.py`, `tools/ci_regression.py`, `tools/bench_history.py`, `src/verify.cpp`, `src/footprint_gen.cpp`, `src/rule_coverage.cpp` | **845**, **849**, **850**, **857** | Fail-closed physical DRC comparison with incomplete-report `unknown` verdicts, seeded broken-board defect-injection parity plus weekly KiCad drift CI, 2D manufacturer land-pattern auditing, and end-to-end declarative component-rule provenance. |
+| Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics | `src/router_repair.cpp`, `src/global_router.cpp`, `src/power_planes.cpp`, `src/pour_island_bridge.cpp`, `src/unrouted_explain.cpp` | **846**, **847**, **848**, **852** | Relaxed-clearance PBD/SQP copper legalization, planar Leiserson-Maley and whole-board cut capacity certificates, deterministic in-memory KiCad-10-parity zone refiller with thermal-spoke protection, and counterfactual open-connection repair-depth witnesses. |
+| Staggered diff crossover, search efficiency guards, and approved stack/layer advisor | `src/diff_pair_router.cpp`, `src/router_search.cpp`, `src/router_portfolio.cpp`, `src/kicad_pcb.cpp`, `src/native_plan.cpp` | **851**, **853**, **854** | Forward-travel staggered-via differential-pair side exchange, crowded-source reversal plus 100k reachability abort and `--search-mem-mb`, and native inner-layer editing with disposable-copy `--try-layers` stack comparisons. |
+| Placement dual-LP lower bounds, fixed-role scoring, finite-pose certification, and UCB1 closure | `src/placer.cpp`, `src/region_infer.cpp`, `src/decoupling_placement.cpp`, `src/two_sided_groups.cpp`, `src/place_route_loop.cpp` | **855**, **856** | Exact dual-LP HPWL lower bounds, frozen reference-revision role evaluation, finite-pose local group branch-and-bound certification, UCB1 bandit routability closure, dynamic decoupling hinge, and movable footprint-owned keepouts. |
+| Stall-freeze replay/TUI, SRJ/pybind11 bridge, trace polish/report back-links, and session/GPU back-off | `src/live_view.cpp`, `src/board_input.cpp`, `tools/tscircuit_bridge.py`, `src/widen_kept.cpp`, `src/audit_report.cpp`, `src/router_session_daemon.cpp`, `src/gpu_capability.cpp` | **858**, **859**, **860**, **861** | Live stall-freeze rejected-path inspector with zstd replay and CLI TUI, bidirectional SRJ plus optional `pybind11` module, `--max-neck-mm`/style linter/octilinear cleanup with JSON-Pointer report links, and transactional session replay, KiCad selected-region routing, offline skills, and shared-GPU VRAM refusal back-off. |
 
 ### Scope and dependency record
 
@@ -30355,6 +30522,312 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Engineers can complete an interactive 4-specialist offline design review, resolve or waive every finding with board-hash binding, and export an auditable air-gapped sign-off packet.
 
 **Kill criterion.** Stop if any specialist emits findings unsupported by deterministic C++ checks, if waivers survive silently across conflicting board revisions, or if exported HTML/PDF references external URLs or emits network calls.
+
+### 845. Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs
+
+**Status:** open
+
+**Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #1; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 6, 50, 108, 133, 222.
+
+**Why.** An isolated source probe of `violation_signature` and `new_violations` in `tools/kicad_roundtrip.py` and `check()` in `tools/ci_regression.py` confirmed that keying by `(type, sorted item UUIDs)` returns `0` new violations when a physical fault moves coordinates on surviving UUIDs, and returns `0` new violations on two equally saturated `499`-item category lists without an independent completeness verdict.
+
+**Scope.** Upgrade main benchmark, CI regression, and history DRC comparisons to compare physical multisets from the input and refilled output by violation type, affected layer, severity, object description, and normalized position while retaining multiplicity and UUIDs as evidence. Validate per-type KiCad `10.0.9` report caps across severities and propagate `unknown` (refusing clean badges and CI pass verdicts) whenever either side saturates or is incomplete, while keeping exact connectivity scoring separate.
+
+**Tests.** Python unit and round-trip tests covering UUID-only churn (must cancel cleanly), moved fault on surviving UUIDs (must flag), reordered objects, duplicated faults, layer/unit changes, one-sided and two-sided cap saturation across error/warning severities, and replay of complete historical reports without rewriting history.
+
+**Done when.** Every planted moved physical fault is detected, unchanged physical faults cancel exactly once regardless of fresh UUIDs, no incomplete/saturated comparison earns a clean verdict or passes CI, and old vs new verdicts are published with explicit reasons.
+
+**Kill criterion.** Stop rollout if fresh UUIDs alone produce a false-positive new violation or if any confirmed physical change or saturated report passes silently.
+
+### 846. Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue)
+
+**Status:** open
+
+**Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #2; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 14, 53, 143, 228.
+
+**Why.** Single-track lateral `--shove` (Items `129` and `233`) recovered `0/35` boards because tightly packed ladders of parallel tracks must shift simultaneously to clear grid-quantization pinches, and single-net free-angle windows (Item `240`) cannot reorganize coupled neighbor nets.
+
+**Scope.** Implement clean-room `include/kr/copper_legalize.hpp` and `src/copper_legalize.cpp` operating on a copy of `RouteResult` with: (a) Gauss-Seidel position-based clearance projection sweeps over active segment/via/pad/edge/hole violation pairs within a bounded trust box, (b) optional segment subdivision (`--legalize-subdivide-um`) so long spans can bend around local pinches, and (c) a fixed-iteration, dependency-free trust-region SQP realizer (deterministic dual coordinate ascent) shifting coupled parallel track ladders simultaneously while keeping fixed copper, pads, holes, and board edges immovable. Wire opt-in `--relax-rescue` routing temporarily at `0.6x` and `0.8x` clearance, legalizing to `1.0x` real rules, dropping unlegalizable branches, strictly re-routing dropped connections, and committing ONLY when `verify_routes()` + `copper_connected()` pass with `0` violations and strictly more clean connections (or tie with fewer vias/shorter length). Emit `relax_rescue` counters in `--report`.
+
+**Tests.** Catch2 tests on a pinched 12-track parallel ladder where single-track shove and PBD stall but SQP clears all pairs to `0` violations, tight BGA breakout preserving pads/holes/edges, rollback on unresolvable via conflict, `1t == 4t` determinism, and default-off byte-identical `.ses` across all 29 boards.
+
+**Done when.** Opt-in `--relax-rescue` passes all Catch2 tests and closes `>= 10` additional KiCad `10.0.9` DRC-clean connections across the 29 benchmark boards plus 6 large boards (or licensed SRJ BGA corpus) with `0` losses and `0` new KiCad DRC violations.
+
+**Kill criterion.** If `--relax-rescue` recovers fewer than `10` net clean connections across the 35-board corpus or introduces any new KiCad `10.0.9` DRC violation, keep off by default or remove and record measurements in Section 5.
+
+### 847. Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts)
+
+**Status:** open
+
+**Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #3; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 11, 31, 99, 130, 143, 229, 391.
+
+**Why.** Local pairwise violations and pin-bank screens do not prove whether a fixed routed wire topology fits between nearby pads/vias, whether a via has legal room inside its topological cell, or where the tightest whole-board obligatory crossing bottleneck sits layer by layer.
+
+**Scope.** Implement clean-room `include/kr/cut_capacity.hpp` and `src/cut_capacity.cpp` providing: (a) planar Leiserson-Maley / Cole-Siegel cut checks across nearby same-layer pad/via pairs (`--cut-max-gap-mm`, default `2.0 mm`), ordering routed crossings, canceling trivial U-loops enclosing no obstacle, merging consecutive same-net runs, summing exact widths and inter-neighbor clearances, and running a conservative cell-interior via-room check on over-full cuts (refusing unsupported shapes cleanly); and (b) a whole-board crossing demand vs optimistic per-layer packing capacity report counting distinct obligated nets (excluding bridged/straddling nets, keeping sampled deficits clearly labeled advisory). Wire read-only `--audit-cuts` into `src/cli.cpp` and `--report`, and invoke as a pre-check before SQP legalization in Item `846`.
+
+**Tests.** Catch2 tests covering legal vs 1-unit over-full channels, unequal widths, removable U-loops, same-net merging, no-room via cells, narrow board isthmus vs legal detour, inner-layer bridges, `1t == 4t` determinism, and `0` false alarms across all KiCad-clean routed demo boards.
+
+**Done when.** `--audit-cuts` reports `0` false alarms on every KiCad-clean benchmark board, catches all synthetic over-full cuts, no-room vias, and overloaded board cuts with reproducible nm intervals, runs in `< 1 s` per demo board, and leaves default routing byte-identical.
+
+**Kill criterion.** Stop or fix before merge if any KiCad-clean routed board produces a false-positive over-full cut, no-room via, or false impossibility claim; never prune search from an unverified sampled estimate.
+
+### 848. Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection
+
+**Status:** open
+
+**Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #4; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 68, 237, 365, 526, 703.
+
+**Why.** Pour-island bridging (Item `237`), zone refill preview (Item `425`), refill repair (Item `548`), and trial placement on poured boards currently spawn external `kicad-cli` subprocesses on every iteration, blocking fast in-loop C++ refill verification and standalone non-KiCad workflows.
+
+**Scope.** Implement clean-room `include/kr/zone_refiller.hpp` and `src/zone_refiller.cpp` in integer nanometres matching KiCad `10.0.9` copper zone fill semantics: outlines clipped to `Edge.Cuts` minus edge clearance, rule-area/cutout subtractions, foreign-net track/via/pad/hole clearance knockouts, zone priority subtraction, same-net thermal-relief gaps and spokes (including board-edge clipping on edge/castellated pads), minimum-width neck pruning, and island-removal policies. Wire as an optional fast internal refill backend for `pour_island_bridge`, `drc_refill_repair`, and poured-board placement trials while keeping `kicad-cli` authoritative for final sign-off, and add opt-in pre-route thermal-spoke corridor protection reserving unobstructed spoke lanes.
+
+**Tests.** Catch2 tests on 4-spoke/2-spoke/edge-clipped thermal reliefs, nested zone priorities, cutout islands, minimum-width pruning, `1t == 4t` determinism, and a live KiCad `10.0.9` parity suite across poured demo/benchmark boards.
+
+**Done when.** In-memory zone refiller matches KiCad `10.0.9` pad-to-zone connectivity and `starved_thermal` verdicts on 100% of fixtures and poured benchmark boards, runs `>= 10x` faster than spawning `kicad-cli`, and closes pour islands inside a single C++ route invocation.
+
+**Kill criterion.** Do not enable as an internal refill backend if pad-to-zone connectivity disagrees with KiCad `10.0.9` on any benchmark board or if thermal-spoke corridor protection loses completion without eliminating `starved_thermal` faults.
+
+### 849. Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #5; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 106, 108, 143, 145, 597, 845.
+
+**Why.** Verifying HyperRoute mainly on clean routed boards checks false positives but can overlook silent false negatives where KiCad flags a physical defect that native checks miss, and upstream KiCad updates can shift rule behavior without notice.
+
+**Scope.** Build deterministic `tools/drc_defect_parity.py` (with C++ mutation helpers as needed) injecting one recorded physical defect per disposable routed copy (seed, object identities, coordinates, expected fault class, clean sibling) across cut tracks, shortened links, floating vias, dangling stubs, track/crossing/pad/via/zone shorts, mask bridges, and padless islands plus legal same-net negative controls. Compare supported native checks against `kicad-cli pcb drc --refill-zones` in a per-class confusion matrix keeping unsupported, unobservable, and skipped cases strictly separate from passes. Add non-required `.github/workflows/kicad-drift.yml` running weekly against the latest upstream KiCad image on representative boards.
+
+**Tests.** Seeded parity suite across `>= 100` mutated real demo copies with seed replay, readback verification, positive/negative controls per supported class, minimal local reproducer emission on any disagreement, and workflow validation in `tests/python/test_briefs.py`.
+
+**Done when.** 100% of supported seeded defects achieve positive/negative parity against KiCad `10.0.9` (with any discovered verifier false negatives fixed at root cause and regression-tested) and `kicad-drift.yml` passes on manual dispatch.
+
+**Kill criterion.** Discard any mutator that perturbs unrelated objects or routinely misses its target site; never mark a skip or missing oracle as agreement, and never weaken a DRC rule to force parity.
+
+### 850. Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns)
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #6; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 186, 401, 455, 602, 817.
+
+**Why.** A generated footprint (Item `401`), matching input board, or aligned 3D terminal check (Item `455`) can all share the same incorrect pad layout; none compares installed copper pads against an independently approved manufacturer 2D land-pattern drawing keyed by exact order code.
+
+**Scope.** Implement clean-room read-only `include/kr/land_pattern_audit.hpp` and `src/land_pattern_audit.cpp` (`--audit-land-patterns DIR --trusted-brands FILE`) reading locally reviewed manufacturer land-pattern records keyed by exact order code, package, drawing revision, datum, side, units, tolerances, and SHA-256 source digest. Perform rigid alignment with side-aware handedness (detecting illegal front/back mirroring), verify pad count, identities, centers, sizes, types, drills, and slotted holes, flag unlisted/ambiguous/missing references as `untrusted` or `unknown` (never `ok`), optionally gate routing in strict mode without modifying copper, and surface mismatch locations in the viewer and JSON report.
+
+**Tests.** Catch2 tests on equivalent origins and 90-degree rotations, valid back-side parts, illegally mirrored pin order, symmetric packages, wrong order-code suffix, shifted/resized pads (`0.15 mm`), wrong drills, duplicate pad numbers, slotted holes, one-unit tolerance boundaries, and untrusted brands.
+
+**Done when.** Every supported planted defect is localized accurately, no approved equivalent transform fails, strict mode blocks missing/ambiguous required references without mutating copper, and changed-line coverage is `>= 90%`.
+
+**Kill criterion.** Drop automatic alignment if package symmetry can silently swap pin identities; never issue a pass from a brand name, fuzzy part string, or unreviewed extraction alone.
+
+### 851. Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #7; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 57, 189, 357, 569, 570, 740.
+
+**Why.** HyperRoute's existing reverse exit in `src/diff_pair_router.cpp` changes heading alongside its side index, whereas longitudinally staggering the two layer-transition vias lets a coupled pair cross legs on separate layers without reversing forward travel or swapping electrical pins.
+
+**Scope.** Add an opt-in atomic staggered-via crossover transition (`--diff-staggered-crossover`) to `src/diff_pair_router.cpp` that exchanges physical P/N side ordering across a layer boundary using longitudinally separated vias while preserving forward travel direction and keeping P/N net identities fixed. Charge both legs, both vias, and uncoupled transition length, and enforce phase/skew limits, permitted via spans, return-path support, and exact clearances before commit.
+
+**Tests.** Catch2 + KiCad `10.0.9` readback tests on a narrow corridor with mirrored pad order vs same-order control, blocked second via, prohibited via span, split return plane, tight skew cap, no-legal-transition refusal, `1t == 4t` determinism, and default-off byte-identical `.ses` on all 29 boards.
+
+**Done when.** Opt-in staggered crossover closes at least one otherwise open mirrored fixture and one independent mirrored board layout within equal work budgets with `0` new KiCad `10.0.9` DRC violations and all pair skew/coupling budgets met.
+
+**Kill criterion.** Remove the transition if it requires logical pin interchange, degrades any verified pair, or fails to beat existing reverse-exit and follow controls on mirrored layouts.
+
+### 852. Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens)
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #8; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 14, 38, 53, 127, 130, 227, 228, 229.
+
+**Why.** Existing blocker lists (`unrouted_explain`) and bounded UNSAT cores (`conflict_sat`) identify nearby obstacles but do not test which counterfactual copper removal actually restores a route or whether all displaced nets can be jointly re-routed.
+
+**Scope.** Implement opt-in read-only `--diagnose-opens` (running strictly on disposable board copies without altering default repair depth) probing locked incumbents, passing nets near endpoints, all near copper, distant copper, and a bare fixed-obstacle control, followed by joint repair and bounded ejection-chain trials. Report exact witnessed first-successful repair depth (labeled explicitly as an upper bound), restored nets, failed probes, deterministic work counts, and a replayable witness per open connection.
+
+**Tests.** Catch2 tests on planted budget-only miss, pass-through blocker, 1-lift repair, 2-dependent-lift chain, cycle, locked pair, true fixed enclosure, budget exhaustion (must report `inconclusive`, never impossible), and `1t == 4t` repeatability.
+
+**Done when.** Every positive witness reopens with `+1` clean connection and 100% of displaced nets restored under `verify_routes()` + `copper_connected()`, exhausted probes report `inconclusive`, and a per-open comparison against existing explanations is filed on the local suites.
+
+**Kill criterion.** Stop if any witness drops an existing connection, mutates the main board copy, or adds no actionable distinction beyond existing UNSAT cores and designer replay.
+
+### 853. Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb)
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #9; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 9, 33, 78, 294.
+
+**Why.** Strict A* searches targeting a boxed-in endpoint flood their entire window before discovering unreachability, and unrestricted per-search state tables can spike peak RAM on large multi-layer boards (Item `294`).
+
+**Scope.** Add three opt-in, deterministic search-efficiency controls: (a) `--crowded-source` (and a portfolio arm) starting strict A* from the higher-obstacle-density terminal set, (b) a fixed-expansion-threshold (default `100,000`) two-sided BFS reachability abort for strict searches (proving disconnection with zero false aborts on winding corridors), and (c) `--search-mem-mb` deterministically compressing heading states then bounding window size before cleanly refusing an oversized allocation. Expose counters in `PhaseProfile` and `--report`.
+
+**Tests.** Catch2 tests on boxed-in target fixtures, disconnected vs winding legal corridor reachability (zero false aborts), strict peak-byte enforcement under `--search-mem-mb`, `1t == 4t == 16t` determinism, and default-off byte-identical `.ses` on all 29 boards.
+
+**Done when.** Verified by Catch2 tests and exclusive-PC Step M2 A/B across the 8 demos, 21 KRT boards, and 6 large boards with `0` new KiCad `10.0.9` DRC violations, `0` lost connections, and measured expansion/wall-time savings on failed strict searches.
+
+**Kill criterion.** Keep off or revert any sub-feature that loses a clean connection, introduces a DRC violation, causes a false reachability abort, or cuts failed strict-search expansions by `< 15%` on the incomplete KRT and large-board corpora.
+
+### 854. Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers)
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #10; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 56, 65, 173, 271, 370, 650, 741, 744, 827.
+
+**Why.** Designers need a safe way to evaluate whether a board completes on 2, 4, or 6 layers (or across explicitly approved production stackups) without manually editing `.kicad_pcb` layer tables or mutating their source board.
+
+**Scope.** Add lossless native inner-copper layer insertion and empty-layer removal to `kicad_pcb.{hpp,cpp}` (updating `(layers ...)` and `(stackup ...)` consistently and refusing removal of occupied layers). Add opt-in `--copper-layers N` (`2..32`, even) and `--try-layers` running identical deterministic fixed-work jobs on disposable copies across explicitly declared approved layer counts or stacks in increasing cost/layer order, preserving footprints, netlist, stack-specific rules, and fab floors, emitting `airwire_crossings_per_connection`, and returning the first verified complete choice (labeled as the first passing trial, never an absolute minimum) with DRC, routed counts, vias, and cost evidence.
+
+**Tests.** Catch2 + live KiCad `10.0.9` load/DRC tests across `2 -> 4`, `4 -> 6`, and `6 -> 4` edits, rejection of occupied-layer removal / prohibited blind spans / removed reference planes, `--try-layers` selection on simple, crossing-dense, middle-stack-wins, and unroutable fixtures, plus `1t == 4t` determinism and input-file immutability checks.
+
+**Done when.** Edited `.kicad_pcb` files pass KiCad `10.0.9` schema and DRC cleanly, `--try-layers` returns verified complete choices with full provenance on disposable copies, and default routing stays byte-identical.
+
+**Kill criterion.** Do not run any stack candidate requiring invented materials, dropped constraints, or altered connectivity; stop if edits can escape disposable copies or fail KiCad `10.0.9` load/DRC.
+
+### 855. Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #11; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 46, 61, 102, 300, 328, 350, 509, 552, 786.
+
+**Why.** Placer scores currently lack an independent optimality lower bound, A/B placement comparisons can shift apparent proximity scores if unbound support parts rebind to a different nearest IC after moving, and local refinement lacks a proof that all legal poses in a finite neighborhood were exhausted.
+
+**Scope.** Implement clean-room `include/kr/placement_lower_bound.hpp` / `src/placement_lower_bound.cpp` computing exact integer successive-shortest-paths min-cost-flow dual-LP weighted HPWL lower bounds (`RotationModel::Fixed` and `Any`, relaxing overlap/outline while honoring fixed terminals and reporting weights/omitted terms). Add frozen reference-revision role evaluation (`--roles-from`, keyed by component/pin identity, net membership, overrides, and rule revision; refusing stale maps) reporting both fixed-role and free-role A/B deltas. Add an opt-in bounded branch-and-bound local group pose certifier (`2..6` parts near a failed escape) enumerating finite candidate poses with admissible partial bounds, deterministic ties, leaf/prune counts, and explicit completeness status before passing legal finalists to route trials.
+
+**Tests.** Catch2 tests verifying `hpwl_lower_bound <= achieved_hpwl` across random/demo boards and exact equality on hand-solved chains/stars, fixed-role consistency across IC swaps/rotations/record reordering and refusal on pin/net edits, brute-force equivalence for the `2..6`-part branch-and-bound certifier (including simultaneous moves and exhausted leaf caps), and unchanged default placement.
+
+**Done when.** Lower bounds hold on 100% of boards, fixed-role A/B scoring preserves denominators across pose-only edits and rejects topology drift, completed local windows match brute-force optima exactly, and changed-line coverage is `>= 90%`.
+
+**Kill criterion.** Reject any lower bound violated by a valid pose, drop fixed-role scoring if a stale map survives a pin/net edit, and remove the local solver if a bound can prune a better pose or a capped search claims optimality.
+
+### 856. Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #12; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 46, 61, 328, 509, 551, 552, 855.
+
+**Why.** `place_route_loop` (Item `49`) iterates thermal/DC fixes rather than targeted open-connection closure, static pre-placement decoupling pin binding (Item `328`) cannot track moving ICs dynamically during from-scratch placement, and footprint-owned keepouts must move with movable components.
+
+**Scope.** Implement opt-in `--place-closure` in `include/kr/placement_closure.hpp` and `src/placement_closure.cpp` running a deterministic fixed-point UCB1 bandit loop over 8 movement families (`shift`, `rotate`, `swap`, `flip`, multi-neighbor `room` expansion around boxed-in pads, `far`, `window`, `replace`) with stall escalation, optional `--closure-prior` JSON, and transactional acceptance gated strictly by the independent verifier, preserved incumbent, Pareto evidence, and `0` new KiCad DRC violations (not scalar open count alone). Add opt-in dynamic nearest-supply-pin decoupling hinge (`--decap-hold-mm`, `--decap-standoff-mm`) and transform footprint-owned keepout zones whenever movable parts translate, rotate, or flip.
+
+**Tests.** Catch2 tests on a boxed-in-pad fixture unblocked by the `room` arm (`0` overlaps, `1t == 4t`), incumbent preservation on DRC-failing proposals, dynamic decap hinge monotonicity, movable footprint-owned keepout transformation, and byte-identical default `--place` output.
+
+**Done when.** `--place-closure` closes `>= 2` previously incomplete boards or reduces open connections by `>= 15%` under equal deterministic route budgets with `0` new KiCad `10.0.9` DRC violations, and default placement is unchanged.
+
+**Kill criterion.** Keep `--place-closure` off by default or prune movement arms that never win on the incomplete placement corpus; never commit a move that weakens DRC or loses incumbent evidence.
+
+### 857. Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger
+
+**Status:** open
+
+**Priority / Source.** `P1` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #13; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 102, 115, 336, 346, 388, 598, 654, 817, 826, 840.
+
+**Why.** Per-IC PDF datasheet templates (Items `388`, `756`) require local PDFs, and existing role inference (`region_infer`) and rule coverage (`rule_coverage`) do not emit a unified per-instance ledger tracing a declarative component rule from detection evidence through actual engine enforcement to independent measurement.
+
+**Scope.** Author a clean-room, versioned local declarative component-rule pack (`include/kr/component_rules.hpp`, `src/component_rules.cpp`) covering core electronics roles (USB/ESD ordering, crystal load caps, regulator bypass, protection, isolation) with primary-source citations, typed predicates, confidence thresholds (`suggest` vs `apply`), strict `--component-rules-override` JSON (`assert`, `deny`, `disable`, `set`, cap-to-pin binding with typo hints), and an end-to-end per-instance ledger recording evidence, bound objects, confidence, requested action, actually installed constraint, and independent measured outcome (or explicit abstention reason), feeding cleanly into `.hrintent.json` (Item `840`).
+
+**Tests.** Catch2 tests covering USB/ESD ordering, crystal loads, regulator bypass, ambiguous roles, conflicting overrides, stricter project floors (must never be weakened), missing stackup, disabled detectors, advisory-only rules, unsupported enforcers, and report-only byte-identity.
+
+**Done when.** One ledger row exists for every matched component instance and rule, every `applied` row links to a verifiable engine constraint and independent measurement, unknowns remain explicit, and report-only mode leaves boards byte-identical.
+
+**Kill criterion.** Stop if an advisory rule becomes a hard rule without approval, any project minimum floor weakens, or a rule marked `applied` lacks a verifiable engine effect.
+
+### 858. Live viewer stall-freeze rejected-path inspector, framed zstd event/heatmap replay log, and zero-curses CLI options/jobs TUI
+
+**Status:** open
+
+**Priority / Source.** `P2` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #14; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 85, 277, 387, 553, 581.
+
+**Why.** Pass-level snapshots and static conflict logs can miss the exact rejected attempt causing a stall on multi-minute runs, `--live` lacks compressed seekable replay with work-counted heatmaps, and headless CLI/SSH users lack an interactive options and live-jobs browser.
+
+**Scope.** Extend `live_view.{hpp,cpp}` with optional monotonically numbered events for attempts, rejected paths, blocker sites, and verdicts (recording the widest feasible local passage twice — through fixed obstacles vs all copper — and marking truncated probes `unknown`), viewer-side Stall Freeze triggered after N non-improving failures (excluding pure budget exhaustion) while routing continues uninterrupted, single-step/seek/catch-up playback with explicit overflow resynchronization, coarse work-counted `HeatGrid` overlays (`expansions`, `history`, max `128x128`), and `--live-record` / `--live-replay` writing independent zstd-framed JSONL snapshots (plain JSONL fallback without zstd). Add a zero-dependency `hyperroute tui` (`include/kr/cli_tui.hpp`, `src/cli_tui.cpp`) reading CLI option metadata directly with global/project/file scopes and a live multi-process status view.
+
+**Tests.** Unit and integration tests covering narrow gap, contested copper, exhausted budget, dismissal/reconnect catch-up, truncated recording, empty log, `HeatGrid` scaling, pure-model cross-platform TUI tests, and byte-identical `.ses` SHA-256 and expansion counts with recording on vs off (`1t`/`4t`).
+
+**Done when.** Replaying any recorded run reproduces identical attempts and coordinates, dismissing stall-freeze returns cleanly to live state without altering search counts or session bytes, missing frames are visibly marked, and `hyperroute tui` passes cross-platform unit tests.
+
+**Kill criterion.** Drop automatic capture if the observer can block routing, adds `> 1%` overhead, allows a truncated gap to masquerade as complete playback, or changes a single routed bit.
+
+### 859. Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module
+
+**Status:** open
+
+**Priority / Source.** `P2` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #15; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 65, 133, 164, 168, 184, 370.
+
+**Why.** `tools/tscircuit_bridge.py` converts DSN to SRJ for comparing external solvers but cannot import SRJ problems into HyperRoute (preventing direct evaluation on licensed `srj19`/`srj20` BGA breakout suites), and Python tooling currently shells out via subprocesses instead of calling an optional in-process binding.
+
+**Scope.** Implement clean-room `include/kr/srj_io.hpp` and `src/srj_io.cpp` (`--srj-in` / `--srj-out`) defining an explicit supported SRJ subset, reading problem IDs, layers, keepouts, endpoints, and width/clearance rules while preserving the source coordinate frame, writing routed traces keyed back to original connections, counting all unsupported exclusions explicitly, and integrating an adapter in `tools/external_bench.py`. Add an opt-in CMake flag `-DKR_BUILD_PYTHON=OFF` building `bindings/hyperroute_module.cpp` (`pybind11` module `hyperroute`: `read_board`, `route`, `verify` with `py::gil_scoped_release` invoking the exact CLI job executor for bit-identity).
+
+**Tests.** SRJ round-trip tests covering asymmetric positive/negative coordinates, nonzero origins, inner layers, same-net obstacles, vias, multi-terminal nets, duplicate IDs, unsupported geometry rejection, independent SRJ validator + KiCad checks, `import hyperroute` bit-identical parity vs CLI (`1t == 4t`), and default zero-Python CMake build check.
+
+**Done when.** Every accepted SRJ endpoint maps back within declared unit tolerance, both independent SRJ and KiCad checks pass on licensed sample sets with exclusions counted, `import hyperroute` matches CLI bytes exactly, and coverage meets repository gates.
+
+**Kill criterion.** Never make `pybind11` mandatory for core builds; reject any SRJ problem requiring silently invented clearances, terminals, layers, or obstacle semantics.
+
+### 860. Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links
+
+**Status:** open
+
+**Priority / Source.** `P2` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #16; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 71, 118, 138, 139, 277, 534, 598.
+
+**Why.** `--widen-kept` (Item `118`) widens only whole existing segments without splitting long narrowed pad-escape trunks, `route_quality` (Item `138`) lacks `stair_steps`, `short_segments`, and `off_angle` counters, off-angle segments lack a checked 0/45/90-degree dogleg pass, and ordinary non-AI HTML/text route reports lack direct JSON-Pointer links back to source run fields.
+
+**Scope.** Extend `widen_kept.{hpp,cpp}` with opt-in `--max-neck-mm` splitting narrowed segments at the pad-escape clearance boundary (protected-intent guarded), widening the unobstructed trunk to class width, and reporting constrained excessive necks. Add integer-exact `stair_steps`, `short_segments`, and `off_angle` counters to `route_quality` and opt-in `--octilinear-cleanup` (`--octilinear-min-leg-widths`) in `route_tidy.cpp`. Extend `audit_report.cpp` / `review_record.py` so every displayed numeric metric in ordinary offline HTML and text reports carries its source document SHA-256 digest and RFC 6901 JSON Pointer (or checked derivation over pointers), rejecting swapped/stale JSON files.
+
+**Tests.** Catch2 and Python tests covering 10 mm escape-trunk boundary splitting + constrained-neck reporting, style-linter fixtures, off-angle dogleg cleanup with acute/tuned-net guards, escaped `/` and `~` JSON Pointers, rounded/zero/null/partial values, stale-file rejection, and default-off byte-identical `.ses` on all 29 boards.
+
+**Done when.** `--octilinear-cleanup` cuts off-angle segments by `>= 30%` on off-angle fixtures with `0` new KiCad `10.0.9` DRC violations and `0` lost connections, `--max-neck-mm` splits/widens open escape trunks cleanly, and 100% of rendered report metrics resolve offline to exact JSON fields.
+
+**Kill criterion.** Drop `--octilinear-cleanup` if it introduces a DRC violation, perturbs tuned nets, or cuts off-angle segments by `< 20%`; reject report links if they require a parallel hand-maintained metric table or survive a swapped JSON revision silently.
+
+### 861. Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off
+
+**Status:** open
+
+**Priority / Source.** `P2` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #17; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 202, 210, 295, 785, 819, 820.
+
+**Why.** Interactive KiCad users lack a bounding-box selected-region routing action, interactive/co-routing sessions benefit from immutable `rip_net`/`undo`/`restore` checkpoints with canonical SHA-256 replay logs for exact reproduction, and shared-GPU VRAM contention (e.g., concurrent local LLM/VLM worker) can stall CPU routing workers on driver allocation locks without exponential refusal back-off.
+
+**Scope.** Extend `router_session_daemon.{hpp,cpp}` with immutable revision handles (`commit`, `rip_net`, `undo`, `restore`, dry-run) and `--session-log` / `--session-replay` failing on the first SHA-256 state-digest mismatch; add KiCad `10.0.9` IPC action `route_selected_region.py` deriving candidate nets inside the selected bounding box/graphic rectangle with preview and single-undo commit; publish clean-room offline workflow `skills/` (`hyperroute-board-prep`, `hyperroute-route-signoff`); and add a thread-safe `DeviceBackoff` controller (`30 s` initial cooldown doubling to `900 s` on refusal, resetting on accept, injectable clock) plus pre-allocation VRAM headroom checks in `gpu_capability.{hpp,cpp}` logging `gpu_refusals`, `gpu_backoff_skips`, and `cpu_fallbacks` in `--report`.
+
+**Tests.** Multi-step `route -> rip_net -> undo -> restore -> save` byte-identical replay and tampered-log rejection, headless bbox net-filtering tests for `route_selected_region.py`, offline skill checks, fake-clock + mock-allocator `DeviceBackoff` cooldown/reset/concurrency tests, and forced-VRAM-refusal vs CPU-only `.ses` bit-identity tests.
+
+**Done when.** Multi-step session replay reproduces final bytes identically (`1t == 4t`), `route_selected_region` passes headless and live KiCad `10.0.9` single-undo checks, and contended-VRAM stress tests show `< 1%` overhead vs CPU-only with 100% bit-identical routing output.
+
+**Kill criterion.** Do not add autonomous open-ended LLM rip/route loops; stop if GPU refusal fallback alters any routed bit or adds measurable latency on an uncontended GPU.
 
 ## 5. Findings for later stages, and left out on purpose
 
