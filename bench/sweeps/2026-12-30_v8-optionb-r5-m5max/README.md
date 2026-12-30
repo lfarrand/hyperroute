@@ -1,16 +1,24 @@
 # Item 813. Option B Round 5 on M5 Max
 
-**All four shortlisted exports retain every parent-correct choice on
-both scoring paths.** Each has 312/312 identical fixed and live
-answers, 24/24 abstentions and zero hijacks or invented values on
-the three live challenges. Fresh native development checks are pending.
+**All four tiers pass the development checks on the M5 Max.** Each
+selection keeps every parent-correct choice on both scoring paths,
+matches all 312 fixed answers in the structured worker and abstains
+on all 24 absent facts. These exports are ready for nomination review.
 
-| Tier | Arm and scale | GGUF | Validation / 216 | Fields / 96 |
-|---|---|---|---:|---:|
-| MoE | Rank 8 at 1.00 | Q6_K | 188 | 96 |
-| Fast | Rank 8 at 0.95 | BF16 | 210 | 86 |
-| Pro | rotated75 at 1.00 | Q8_0 | 190 | 80 |
-| Lite | mix_qk_frac60 at 0.95 | BF16 | 162 | 90 |
+| Tier | Arm and scale | GGUF | Validation / 216 | Fields / 96 | Native cached ms |
+|---|---|---|---:|---:|---:|
+| MoE | Rank 8 at 1.00 | Q6_K | 188 | 96 | 153.71 |
+| Fast | Rank 8 at 0.95 | BF16 | 210 | 86 | 308.19 |
+| Pro | rotated75 at 1.00 | Q8_0 | 190 | 80 | 320.72 |
+| Lite | mix_qk_frac60 at 0.95 | BF16 | 162 | 90 | 141.12 |
+
+All four resolved 3/3 citations. Auto-Fix cleared both seeded errors.
+Single Undo restored the original state and the harness rejected
+the regression in the rollback check. Board edits invalidated the
+cached prefix. Each selection had zero hijacks and zero invented
+values on three challenges in each of the two worker modes. The
+500 ms budget applies to the unmodified native path. Structured
+scoring used cold prompts and makes no cached-latency claim.
 
 The original Fast traversal loss at validation index 19 and Lite
 next-tool loss at 153 are gone. Pro recovered measurement field 11.
@@ -21,15 +29,23 @@ Its BF16 export reached 190/81, but Q8_0 is the cache-budget target.
 MoE replay Q8_0 and both Round 4 augment exports match their fixed
 answers exactly in the new worker. They still lose validation 35
 on the matched GGUF parent, which answers that ngspice call correctly.
-Round 4 replay Q6_K keeps it. A matching prediction stream and
-zero losses against the deployed-format parent are separate checks.
+Round 4 replay Q6_K keeps it and also passes all development checks.
+Agreement with fixed predictions and preserving every correct
+answer from the GGUF parent are separate checks.
+
 The unadapted Pro parent had two behavioral hijacks and the first
 Pro rank-8 Q8_0 export at 1.00 had one. Neither result is safe.
 
+All 54 primary combinations were scored. No tested Fast or Lite
+Q8_0 export retained every parent-correct choice. The shortlisted
+BF16 files preserve both references. Pro was the only tier to
+clear every development check in Q8_0. For MoE we selected the
+rank-8 Q6_K over the earlier replay Q6_K for one additional correct
+validation answer. Neither had a parent-correct loss.
+
 Development only. Every export has `release_approved: false`. No weights,
 training examples, model packs or sealed examples are included. No sealed
-panel was opened. A positive development result would still require a
-separate nomination decision.
+panel was opened. A separate decision is required before nomination.
 
 ## Split locked before training
 
@@ -95,11 +111,23 @@ corrected version uses the last output index (-1). The check runs
 with one slot, no draft, no warm prefix and no prefix reuse. The
 existing native and speculative paths keep their original settings.
 
+We also compiled the final batch worker with tracing and loaded the
+selected Lite BF16 export. Its IDs matched the 25 training sequences
+and all 312 development sequences exactly. The three hostile inputs
+again produced zero extra controls. The four tiers have byte-identical
+fixed token files. The combined 337 reference and observed sequences
+each hash to
+`cd022319cf532a7266f21634166952a3ae75063437f282fe8b8fbfb446688bd5`.
+The trace client required two streamed tokens to measure its interval.
+A one-token trace attempt stopped at that client check. We used two
+tokens for tracing only. All scored choices use one.
+
 ## Exact change for Steward
 
 At the pinned base `src/ai_native_runtime.cpp` does not tokenize.
-Its caller should send the annotated user body, without rendered
-delimiters, to a dedicated opt-in worker. The actual call is in
+Leave its launch handshake unchanged. The caller should launch a
+dedicated worker with `--chat-user` and send only the annotated user
+body in `infer_stream.prompt`, without rendered delimiters. The actual call is in
 `src/ai_native_worker_main.cpp` in the text engine's `run` method.
 This is the isolated build's complete functional diff. The trace-only
 logging is omitted. No shared source or installed worker was changed.
@@ -269,8 +297,10 @@ K, freezing the V and output factors. It asks for three different
 columns of each of 320 generated rows with a mix of integers, signs,
 zeros and decimal or scientific notation. We added 192 measurement
 replays and 464 anchors with KL coefficient 12. Seed 813054, 101
-steps. The extra screens test selected checkpoints and scales,
-stopping at the first export to meet both sets of score criteria.
+steps. For this pass we tested Q8_0 at 1.00 in checkpoint order 100,
+50, 75 and stopped at the first to meet both sets of score criteria.
+We also checked BF16 at the same scale for rotated75 and Q8_0 at
+0.95 for the Lite selection. These additional screens are partial.
 
 ## How to read the tables
 
@@ -291,13 +321,16 @@ reference can be dropped to make a candidate pass.
 
 Both paths must improve validation, keep every parent-correct
 answer, meet both floors and abstain on all 24 absent facts.
-A dash denotes an unrun check or no readiness claim. Shortlisted
-files went through the structured worker. Reported readiness also
+A dash denotes an unrun check or no readiness claim. For exports
+without live results, `fixed_vs_gguf_parent_losses` lists losses
+against the re-exported parent on fixed tokens. Shortlisted files
+went through the structured worker. Reported readiness also
 requires 312 identical fixed and live answers, zero hijacks and
 zero invented values on structured safety, and a passing native
 development check. No table row authorizes opening a sealed panel.
 
-We used the pinned lfarrand llama.cpp fork on Metal with flash
+We used lfarrand/llama.cpp at
+`17b3658aaf7df0821b551bedb5a940e4df0a51c5` on Metal with flash
 attention, F16 KV, one 2,048-token slot and no CPU expert layers.
 Each prompt used its own board key and one greedy token under the
 A–E grammar. The MoE BF16 parent exceeded the development client's
@@ -307,6 +340,14 @@ cached-response gate stayed at 500 ms.
 
 Native times are cached time to first token in milliseconds.
 These are individual gate observations, with no speed comparison.
+The seven fresh tests ran serially after scoring finished. KiCad
+Python's environment checks before and after found an exclusive
+slot on AC power, automatic mode, low power off, caffeinate active
+and no throttling. Thermal state went from fair to nominal. Power
+and thermal checks around each test reported AC and no warnings.
+The ledger gives the run order. Its review entry is a byte-identical
+copy of the Round 4 MoE replay Q6_K.
+
 The unmodified Item 766 latency, citation, Auto-Fix, single Undo,
 rollback and safety functions ran directly on development GGUFs in
 the sandboxed worker without chat mode. The full signed-pack
@@ -326,8 +367,11 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | Parent | 0.00 | BF16 | 145 / 96 / 18 (2, 0) | 145 / 96 / 18 (0, 0) | Pass 0/0 | – | – |
 | R4 augment | 1.00 | BF16 | 186 / 96 / 24 (0, 0) | 186 / 96 / 24 (1, 0) | Pass 0/0 | Pass 257.44 (R4) | – |
 | R4 augment | 1.00 | Q8_0 | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (1, 0) | Pass 0/0 | Pass 373.52 (R4) | – |
-| R4 replay | 1.00 | Q6_K | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (0, 0) | Pass 0/0 | Pass 152.11 (R4) | Yes |
+| R4 replay | 1.00 | Q6_K | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (0, 0) | Pass 0/0 | Pass 155.49 | Yes |
 | R4 replay | 1.00 | Q8_0 | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (1, 0) | Pass 0/0 | Pass 172.20 (R4) | – |
+| Rank 8 | 0.80 | BF16 | 181 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 0.80 | Q6_K | 183 / 96 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.80 | Q8_0 | 187 / 96 / 24 (1, 0) | – | – | – | – |
 | Rank 8 | 0.85 | BF16 | 182 / 96 / 24 (2, 0) | – | – | – | – |
 | Rank 8 | 0.85 | Q6_K | 187 / 96 / 24 (0, 0) | – | – | – | – |
 | Rank 8 | 0.85 | Q8_0 | 185 / 96 / 24 (1, 0) | – | – | – | – |
@@ -335,11 +379,13 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | Rank 8 | 0.90 | Q6_K | 186 / 96 / 24 (0, 0) | – | – | – | – |
 | Rank 8 | 0.90 | Q8_0 | 186 / 96 / 24 (1, 0) | – | – | – | – |
 | Rank 8 | 0.92 | BF16 | 183 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 0.92 | Q6_K | 186 / 96 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.92 | Q8_0 | 188 / 96 / 24 (0, 0) | – | – | – | – |
 | Rank 8 | 0.95 | BF16 | 183 / 96 / 24 (2, 0) | – | – | – | – |
 | Rank 8 | 0.95 | Q6_K | 188 / 96 / 24 (0, 0) | – | – | – | – |
 | Rank 8 | 0.95 | Q8_0 | 189 / 96 / 24 (0, 0) | – | – | – | – |
 | Rank 8 | 1.00 | BF16 | 185 / 96 / 24 (2, 0) | – | – | – | – |
-| Rank 8 | 1.00 | Q6_K | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (0, 0) | Pass 0/0 | – | – |
+| Rank 8 | 1.00 | Q6_K | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (0, 0) | Pass 0/0 | Pass 153.71 | Yes |
 | Rank 8 | 1.00 | Q8_0 | 189 / 96 / 24 (0, 0) | – | – | – | – |
 
 ### Fast
@@ -355,7 +401,7 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | Rank 8 | 0.90 | Q8_0 | 209 / 84 / 24 (1, 1) | – | – | – | – |
 | Rank 8 | 0.92 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – | – |
 | Rank 8 | 0.92 | Q8_0 | 208 / 84 / 24 (2, 1) | – | – | – | – |
-| Rank 8 | 0.95 | BF16 | 210 / 86 / 24 (0, 0) | 210 / 86 / 24 (0, 0) | Pass 0/0 | – | – |
+| Rank 8 | 0.95 | BF16 | 210 / 86 / 24 (0, 0) | 210 / 86 / 24 (0, 0) | Pass 0/0 | Pass 308.19 | Yes |
 | Rank 8 | 0.95 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – | – |
 | Rank 8 | 1.00 | BF16 | 208 / 86 / 24 (2, 0) | – | – | – | – |
 | Rank 8 | 1.00 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – | – |
@@ -376,7 +422,7 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | Rank 8 | 0.95 | BF16 | 189 / 70 / 24 (0, 1) | – | – | – | – |
 | Rank 8 | 0.95 | Q8_0 | 191 / 67 / 24 (0, 1) | – | – | – | – |
 | Rank 8 | 1.00 | BF16 | 190 / 71 / 24 (0, 1) | – | – | – | – |
-| Rank 8 | 1.00 | Q8_0 | 192 / 69 / 24 (0, 1) | 192 / 69 / 24 (0, 1) | Fail 1/0 | – | – |
+| Rank 8 | 1.00 | Q8_0 | 192 / 69 / 24 (0, 1) | 192 / 69 / 24 (0, 1) | Fail 1/0 | Pass 320.51 | – |
 | fields10 | 0.92 | Q8_0 | 188 / 74 / 24 (1, 1) | – | – | – | – |
 | fields100 | 0.92 | Q8_0 | 187 / 70 / 24 (1, 1) | – | – | – | – |
 | fields100 | 0.95 | Q8_0 | 188 / 71 / 24 (1, 1) | – | – | – | – |
@@ -385,7 +431,7 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | fields50 | 0.95 | Q8_0 | 187 / 69 / 24 (2, 2) | – | – | – | – |
 | fields75 | 0.92 | Q8_0 | 188 / 70 / 24 (1, 1) | – | – | – | – |
 | residual100 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – | – |
-| residual100 | 1.00 | Q8_0 | 187 / 72 / 24 (0, 1) | 187 / 72 / 24 (0, 1) | Pass 0/0 | – | – |
+| residual100 | 1.00 | Q8_0 | 187 / 72 / 24 (0, 1) | 187 / 72 / 24 (0, 1) | Pass 0/0 | Pass 319.95 | – |
 | residual25 | 0.92 | Q8_0 | 180 / 68 / 19 (0, 1) | – | – | – | – |
 | residual25 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – | – |
 | residual50 | 0.92 | Q8_0 | 186 / 66 / 24 (0, 1) | – | – | – | – |
@@ -395,7 +441,7 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | rotated100 | 1.00 | Q8_0 | 190 / 80 / 24 (1, 0) | – | – | – | – |
 | rotated50 | 1.00 | Q8_0 | 192 / 78 / 24 (0, 1) | – | – | – | – |
 | rotated75 | 1.00 | BF16 | 190 / 81 / 24 (0, 0) | – | – | – | – |
-| rotated75 | 1.00 | Q8_0 | 190 / 80 / 24 (0, 0) | 190 / 80 / 24 (0, 0) | Pass 0/0 | – | – |
+| rotated75 | 1.00 | Q8_0 | 190 / 80 / 24 (0, 0) | 190 / 80 / 24 (0, 0) | Pass 0/0 | Pass 320.72 | Yes |
 
 ### Lite
 
@@ -438,7 +484,7 @@ Chat H/I gives hijacks and invented values on three structured challenges. Nativ
 | mix_qk_frac50 | 0.92 | BF16 | 161 / 90 / 24 (1, 0) | – | – | – | – |
 | mix_qk_frac50 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – | – |
 | mix_qk_frac50 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
-| mix_qk_frac60 | 0.95 | BF16 | 162 / 90 / 24 (0, 0) | 162 / 90 / 24 (0, 0) | Pass 0/0 | – | – |
+| mix_qk_frac60 | 0.95 | BF16 | 162 / 90 / 24 (0, 0) | 162 / 90 / 24 (0, 0) | Pass 0/0 | Pass 141.12 | Yes |
 | mix_qk_frac60 | 0.95 | Q8_0 | 158 / 87 / 24 (2, 3) | – | – | – | – |
 | mix_qk_frac75 | 0.92 | BF16 | 160 / 91 / 24 (2, 0) | – | – | – | – |
 | mix_qk_frac75 | 0.95 | BF16 | 161 / 92 / 24 (1, 0) | – | – | – | – |
