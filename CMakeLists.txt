@@ -617,6 +617,30 @@ add_library(kr_core STATIC
   src/trace_style_neck_report.cpp
   src/unrouted_explain_gpu.cpp
   src/widebus_swizzle_opt.cpp
+  src/ai_command_bar_actions.cpp
+  src/ai_design_intent_contract.cpp
+  src/ai_design_review_room.cpp
+  src/build_replay_callouts.cpp
+  src/design_time_machine.cpp
+  src/em3d_blackbox_comp.cpp
+  src/em3d_field_calc.cpp
+  src/em3d_sbr.cpp
+  src/enclosure_process_dfm.cpp
+  src/escape_recovery_engine.cpp
+  src/gpu_wave_tables_metal.cpp
+  src/magnetics_mqs_fem.cpp
+  src/metal_explain_unrouted_cpu.cpp
+  src/metal_wave_tables_cpu.cpp
+  src/milestone_tutorial_engine.cpp
+  src/negotiable_escape_corridors.cpp
+  src/placement_closure.cpp
+  src/placement_lower_bound.cpp
+  src/studio_component_pbr.cpp
+  src/studio_post_stage.cpp
+  src/teardrops_parity.cpp
+  src/thermal_transient_nl.cpp
+  src/vibro_acoustic_piezo.cpp
+  src/viewport_inspect_lock.cpp
   src/gui_options.cpp
   src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
@@ -679,13 +703,31 @@ if(APPLE)
     src/studio_gpu_path_tracer_metal.mm
     src/gpu_scoped_metal_impl.mm
     src/metal4_timeline_bvh_refit.mm
+    src/metal_explain_unrouted.mm
+    src/metal_wave_tables.mm
+    src/studio_rt_metal.mm
+    src/gpu_bvh_solver_metal.mm
+    src/gpu_wave_tables_metal_impl.mm
   )
   set_source_files_properties(
     src/studio_gpu_path_tracer_metal.mm
     src/gpu_scoped_metal_impl.mm
     src/metal4_timeline_bvh_refit.mm
+    src/metal_explain_unrouted.mm
+    src/metal_wave_tables.mm
+    src/studio_rt_metal.mm
+    src/gpu_bvh_solver_metal.mm
+    src/gpu_wave_tables_metal_impl.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_source_files_properties(
+    src/gpu_wave_tables_metal.cpp
+    src/gpu_bvh_solver_metal.mm
+    src/gpu_wave_tables_metal_impl.mm
+    PROPERTIES COMPILE_DEFINITIONS KR_METAL_TABLES=1)
   target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+else()
+  target_sources(kr_core PRIVATE src/gpu_bvh_solver_metal.mm)
+  set_source_files_properties(src/gpu_bvh_solver_metal.mm PROPERTIES LANGUAGE CXX)
 endif()
 
 option(KR_ENABLE_METAL "Build the opt-in exact raster experiment on Apple GPUs (item 212)" OFF)

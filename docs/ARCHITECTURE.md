@@ -9044,3 +9044,25 @@ library against the source definitions.
   FMU export, MSRI risk, ReqIF governance, Git sidebar, KiCad 11 schema preservation,
   power-layer routing guards, EM3D eigenmode/meshing/waveports/flex, field datasets,
   multiphysics specs, and interactive physics playback.
+- **Apple Metal backends, escape/placement closure, Studio PBR, Time Machine, and
+  continuum physics (Items 94, 211, 213, 216, 829, 838–844, 855–856, 862, 872–873,
+  907, 911–913, 918, 936–939, 944–946):** `metal_explain_unrouted.mm`,
+  `metal_explain_unrouted_cpu.cpp`, `metal_wave_tables.mm`, `metal_wave_tables_cpu.cpp`,
+  `gpu_wave_tables_metal.cpp`, `gpu_wave_tables_metal_impl.mm`, and
+  `gpu_bvh_solver_metal.mm` implement Apple Metal shared-memory unrouted explain, wave
+  tables, and BVH/mixed-precision solvers with CPU fallbacks; `escape_recovery_engine.cpp`,
+  `negotiable_escape_corridors.cpp`, `placement_lower_bound.cpp`, `placement_closure.cpp`,
+  and `teardrops_parity.cpp` cover escape recovery, placement bounds/closure, and
+  teardrops parity; `ai_hrvault_memory.cpp`, `ai_command_bar_actions.cpp`,
+  `ai_glassbox_feedback.cpp`, `ai_design_intent_contract.cpp`, and
+  `ai_design_review_room.cpp` add encrypted local project memory, command-bar previews,
+  glass-box feedback, intent contracts, and specialist review rooms;
+  `studio_component_pbr.cpp`, `studio_post_stage.cpp`, `studio_rt_metal.mm`,
+  `enclosure_process_dfm.cpp`, `build_replay_callouts.cpp`,
+  `milestone_tutorial_engine.cpp`, `design_time_machine.cpp`, and
+  `viewport_inspect_lock.cpp` implement Studio PBR/Metal RT, enclosure DFM, build replay,
+  milestone tutorials, Visual Design Time Machine, and view-only inspection lock;
+  `em3d_sbr.cpp`, `em3d_field_calc.cpp`, `em3d_blackbox_comp.cpp`,
+  `thermal_transient_nl.cpp`, `magnetics_mqs_fem.cpp`, and `vibro_acoustic_piezo.cpp`
+  implement SBR, fields calculator, `.hremcomp` passive components, nonlinear transient
+  thermal FEM, MQS magnetics, and coupled vibro-acoustic piezo screens.

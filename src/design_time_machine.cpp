@@ -12,6 +12,15 @@
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace kr::history {
 namespace {
@@ -62,7 +71,8 @@ double rotation(const Node& at) {
 // midpoint have already been included, including the degenerate line case.
 void arc_extents(Object& obj, Nm half_width) {
     auto a = obj.path[0], m = obj.path[1], b = obj.path[2];
-    const double x = m.x - a.x, y = m.y - a.y, u = b.x - a.x, v = b.y - a.y;
+    const double x = static_cast<double>(m.x - a.x), y = static_cast<double>(m.y - a.y),
+                 u = static_cast<double>(b.x - a.x), v = static_cast<double>(b.y - a.y);
     const double det = 2 * (x * v - y * u);
     if (det == 0) return;
     const double cx = ((x * x + y * y) * v - (u * u + v * v) * y) / det;
@@ -353,9 +363,25 @@ namespace {
 string quote(const string& arg) {
     if (arg.find('\0') != string::npos) throw std::invalid_argument("Invalid Git argument");
 #ifdef _WIN32
-    if (arg.find_first_of("\"%!^\r\n") != string::npos || arg.ends_with('\\'))
-        throw std::invalid_argument("Unsupported Git argument");
-    return "\"" + arg + "\"";
+    // Standard Windows CommandLineToArgvW quoting for CreateProcessA (no cmd.exe).
+    string out = "\"";
+    std::size_t slashes = 0;
+    for (char c : arg) {
+        if (c == '\\') {
+            ++slashes;
+        } else if (c == '"') {
+            out.append(slashes * 2 + 1, '\\');
+            out += '"';
+            slashes = 0;
+        } else {
+            out.append(slashes, '\\');
+            slashes = 0;
+            out += c;
+        }
+    }
+    out.append(slashes * 2, '\\');
+    out += '"';
+    return out;
 #else
     string out = "'";
     for (char c : arg) {
@@ -370,23 +396,88 @@ string quote(const string& arg) {
 
 string git(const LocalGit& repo, std::initializer_list<string> args) {
 #ifdef _WIN32
-    string cmd = "set GIT_NO_LAZY_FETCH=1&&set GIT_ALLOW_PROTOCOL=&&git ";
+    string cmd = "git --no-pager --literal-pathspecs --no-replace-objects -c core.fsmonitor=false "
+                 "-c protocol.allow=never -C " +
+                 quote(repo.repository.string());
+    for (const auto& arg : args) cmd += " " + quote(arg);
+    SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE read_pipe = nullptr, write_pipe = nullptr;
+    if (!CreatePipe(&read_pipe, &write_pipe, &sa, 0)) throw std::runtime_error("Cannot create Git pipe");
+    SetHandleInformation(read_pipe, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nul_in = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = nul_in != INVALID_HANDLE_VALUE ? nul_in : GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput = write_pipe;
+    si.hStdError = nul_in != INVALID_HANDLE_VALUE ? nul_in : GetStdHandle(STD_ERROR_HANDLE);
+    // Build minimal clean environment preserving PATH/SystemRoot/TEMP/TMP and disabling lazy fetch/protocols.
+    string env_block;
+    auto add_env = [&](const char* key, const char* val) {
+        env_block += key;
+        env_block += '=';
+        env_block += val;
+        env_block.push_back('\0');
+    };
+    auto copy_env = [&](const char* key) {
+        DWORD need = GetEnvironmentVariableA(key, nullptr, 0);
+        if (need > 1) {
+            string val(need - 1, '\0');
+            if (GetEnvironmentVariableA(key, val.data(), need) == need - 1) add_env(key, val.c_str());
+        }
+    };
+    copy_env("PATH");
+    copy_env("SystemRoot");
+    copy_env("TEMP");
+    copy_env("TMP");
+    add_env("GIT_NO_LAZY_FETCH", "1");
+    add_env("GIT_ALLOW_PROTOCOL", "");
+    add_env("GIT_CONFIG_NOSYSTEM", "1");
+    add_env("GIT_CONFIG_GLOBAL", "NUL");
+    env_block.push_back('\0');
+    PROCESS_INFORMATION pi{};
+    std::vector<char> cmd_buf(cmd.begin(), cmd.end());
+    cmd_buf.push_back('\0');
+    const BOOL ok = CreateProcessA(nullptr, cmd_buf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                                   env_block.data(), nullptr, &si, &pi);
+    CloseHandle(write_pipe);
+    if (nul_in != INVALID_HANDLE_VALUE) CloseHandle(nul_in);
+    if (!ok) {
+        CloseHandle(read_pipe);
+        throw std::runtime_error("Cannot start local Git");
+    }
+    string data;
+    char buffer[16384];
+    DWORD got = 0;
+    bool too_large = false;
+    while (ReadFile(read_pipe, buffer, sizeof buffer, &got, nullptr) && got > 0) {
+        if (data.size() + got > (128u << 20)) {
+            too_large = true;
+            break;
+        }
+        data.append(buffer, got);
+    }
+    CloseHandle(read_pipe);
+    if (too_large) TerminateProcess(pi.hProcess, 1);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exit_code = 1;
+    GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    if (too_large) throw std::length_error("History blob too large");
+    if (exit_code != 0) throw std::runtime_error("Local Git read failed");
+    return data;
 #else
     string cmd = "env -i PATH=\"$PATH\" GIT_ALLOW_PROTOCOL= GIT_NO_LAZY_FETCH=1 GIT_CONFIG_NOSYSTEM=1 "
                  "GIT_CONFIG_GLOBAL=/dev/null git ";
-#endif
     cmd += "--no-pager --literal-pathspecs --no-replace-objects -c core.fsmonitor=false "
            "-c protocol.allow=never -C " +
            quote(repo.repository.string());
     for (const auto& arg : args)
         cmd += " " + quote(arg);
-#ifdef _WIN32
-    auto close = _pclose;
-    FILE* file = _popen(cmd.c_str(), "rb");
-#else
     auto close = pclose;
     FILE* file = popen(cmd.c_str(), "r");
-#endif
     if (!file) throw std::runtime_error("Cannot start local Git");
     std::unique_ptr<FILE, decltype(close)> stream(file, close);
     string data;
@@ -397,11 +488,12 @@ string git(const LocalGit& repo, std::initializer_list<string> args) {
     }
     if (std::ferror(file) || close(stream.release()) != 0) throw std::runtime_error("Local Git read failed");
     return data;
+#endif
 }
 
 string resolve(const LocalGit& git_dir, const string& ref) {
     auto hash = git(git_dir, {"rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}"});
-    if (hash.ends_with('\n')) hash.pop_back();
+    while (!hash.empty() && (hash.back() == '\n' || hash.back() == '\r')) hash.pop_back();
     return hash;
 }
 
@@ -432,8 +524,10 @@ Version read_commit(const LocalGit& repo, const string& hash) {
     Attribution by;
     std::istringstream info(git(repo, {"show", "-s", "--no-show-signature", "--format=%an%n%B", hash}));
     std::getline(info, by.author);
+    if (!by.author.empty() && by.author.back() == '\r') by.author.pop_back();
     if (by.author == "Local AI") by.actor = Actor::LocalAI;
     for (string line; std::getline(info, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line == "Actor: LocalAI") by.actor = Actor::LocalAI;
         if (line.starts_with("Turn: ")) by.turn = line.substr(6);
         auto read_count = [&](std::string_view prefix, auto& value) {
@@ -459,8 +553,10 @@ std::vector<Version> LocalGit::first_parent(const string& ref, std::size_t limit
     std::istringstream rows(
         git(*this, {"rev-list", "--first-parent", "--max-count=" + to_string(limit), resolve(*this, ref)}));
     std::vector<Version> versions;
-    for (string hash; std::getline(rows, hash);)
-        versions.push_back(read_commit(*this, hash));
+    for (string hash; std::getline(rows, hash);) {
+        if (!hash.empty() && hash.back() == '\r') hash.pop_back();
+        if (!hash.empty()) versions.push_back(read_commit(*this, hash));
+    }
     std::reverse(versions.begin(), versions.end());
     return versions;
 }

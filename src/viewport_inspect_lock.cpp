@@ -84,7 +84,7 @@ Point Viewport::snap_grid(Pixel p, std::int64_t pitch) const {
     if (pitch <= 0) throw std::invalid_argument("Invalid grid pitch");
     const auto world = screen_to_world(p);
     auto snap = [pitch](double n) { return rounded(std::round(n / pitch) * pitch); };
-    return {snap(world.x), snap(world.y)};
+    return {snap(static_cast<double>(world.x)), snap(static_cast<double>(world.y))};
 }
 
 double Viewport::ruler_mm(Pixel start, Pixel end) const {

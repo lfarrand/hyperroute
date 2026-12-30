@@ -47,7 +47,8 @@ void chunk(Bytes& out, std::string_view name, const Bytes& data) {
         for (int j = 0; j < 8; ++j)
             crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320u : 0u);
     }
-    put(out, ~crc, 4, true);
+    const uint32_t final_crc = ~crc;
+    put(out, final_crc, 4, true);
 }
 // EXR scanlines shuffle even bytes before odd bytes, then difference
 // neighbouring bytes with a bias of 128 before signed run coding.

@@ -55,7 +55,7 @@ Result sequential(const Grid& grid, const Search& s) {
     std::vector<uint8_t> seen(n);
     std::vector<uint32_t> queue;
     auto flood = [&](bool ignore_copper) {
-        std::fill(seen.begin(), seen.end(), 0);
+        std::fill(seen.begin(), seen.end(), std::uint8_t{0});
         queue.clear();
         auto visit = [&](uint32_t i) {
             if (seen[i]) return;

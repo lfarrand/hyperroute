@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_field_calc.hpp"
+#include "kr/portable_from_chars.hpp"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -17,7 +18,7 @@ void require(bool ok) {
 }
 template <class T> T number(std::string_view& s) {
     T x{};
-    auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), x);
+    auto [end, ec] = kr::from_chars_portable(s.data(), s.data() + s.size(), x);
     require(ec == std::errc{});
     s.remove_prefix(end - s.data());
     return x;
@@ -170,7 +171,7 @@ struct Cell {
                     w = i ? p[i - 1] : 1 - p[0] - p[1] - p[2];
                 else
                     for (int j = 0; j < 3; ++j)
-                        w *= i & (1u << j) ? p[j] : 1 - p[j];
+                        w *= (i & (std::size_t{1} << j)) ? p[j] : 1 - p[j];
             }
             auto& f = data.fields[i];
             auto& v = op == "E" ? f.e : op == "H" ? f.h : f.j;

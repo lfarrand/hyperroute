@@ -694,6 +694,13 @@ jobs:
           run_bg test_select_v03_defaults 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_select_v03_defaults.py || rc=1'
           run_bg test_tscircuit_circuit_json 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tscircuit_circuit_json.py || rc=1'
           run_bg test_verify_large_boards_item232 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_verify_large_boards_item232.py || rc=1'
+          run_bg test_item137_m1max_macos_release_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item137_m1max_macos_release_record.py || rc=1'
+          run_bg test_item146_m1max_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item146_m1max_record.py || rc=1'
+          run_bg test_item217_m1max_placer_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item217_m1max_placer_record.py || rc=1'
+          run_bg test_item257_249_records 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item257_249_records.py || rc=1'
+          run_bg test_item283_m1max_repeat_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item283_m1max_repeat_record.py || rc=1'
+          run_bg test_m1max_19complex_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_m1max_19complex_record.py || rc=1'
+          run_bg test_ub5_items_81_82_298_232_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ub5_items_81_82_298_232_record.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

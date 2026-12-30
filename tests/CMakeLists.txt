@@ -423,6 +423,17 @@ add_executable(kr_tests
   test_phase_db_mesh_waveport_flex.cpp
   test_phase_dc_dataset_spec_play.cpp
   test_phase_dd_spatial_rules_brief.cpp
+  test_item94_escape_recovery.cpp
+  test_metal_explain_unrouted.cpp
+  test_metal_wave_tables.cpp
+  test_phase_cf_chains_delay_stackup.cpp
+  test_phase_cr_intent_review_room.cpp
+  test_phase_cs_placement_lb_closure.cpp
+  test_phase_cu_pbr_post.cpp
+  test_phase_cx_dfm_replay_tutorial.cpp
+  test_phase_cy_cx_timemachine_viewonly.cpp
+  test_phase_db_sbr_fieldcalc_comp.cpp
+  test_phase_dc_thermal_mqs_vibro.cpp
 )
 if(KR_HAS_CONCURRENT_LAN)
   target_sources(kr_tests PRIVATE test_phase_cv_cw_concurrent_lan.cpp)
@@ -440,6 +451,8 @@ add_test(NAME item202_metal_scoped_gpu COMMAND kr_test_item202_metal_scoped_gpu)
 foreach(_standalone_test IN ITEMS
     item202_intel_cuda_scoped_gpu
     items_213_216_amd_gpu
+    item862_teardrops_parity
+    items_213_216_metal_gpu
     phase_cs_layer_advisor
     phase_cs_style_session_backoff)
   add_executable(kr_test_${_standalone_test} test_${_standalone_test}.cpp)
@@ -452,6 +465,9 @@ foreach(_standalone_test IN ITEMS
   endif()
   add_test(NAME ${_standalone_test} COMMAND kr_test_${_standalone_test})
 endforeach()
+if(APPLE)
+  target_compile_definitions(kr_test_items_213_216_metal_gpu PRIVATE KR_METAL_TABLES=1)
+endif()
 add_executable(kr_mock_xyce mock_xyce.cpp)
 set_target_properties(kr_mock_xyce PROPERTIES OUTPUT_NAME Xyce
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mock-xyce")
@@ -1102,6 +1118,13 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_select_v03_defaults COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_select_v03_defaults.py)
   add_test(NAME python_tscircuit_circuit_json COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_circuit_json.py)
   add_test(NAME python_verify_large_boards_item232 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_verify_large_boards_item232.py)
+  add_test(NAME python_item137_m1max_macos_release_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item137_m1max_macos_release_record.py)
+  add_test(NAME python_item146_m1max_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item146_m1max_record.py)
+  add_test(NAME python_item217_m1max_placer_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item217_m1max_placer_record.py)
+  add_test(NAME python_item257_249_records COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item257_249_records.py)
+  add_test(NAME python_item283_m1max_repeat_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item283_m1max_repeat_record.py)
+  add_test(NAME python_m1max_19complex_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_m1max_19complex_record.py)
+  add_test(NAME python_ub5_items_81_82_298_232_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ub5_items_81_82_298_232_record.py)
   foreach(backend vulkan cuda)
     if(TARGET kr_advice_${backend})
       string(TOUPPER "${backend}" unit)

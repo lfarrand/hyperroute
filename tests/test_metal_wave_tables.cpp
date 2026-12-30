@@ -143,8 +143,8 @@ TEST_CASE("Empty layers and full-range integer geometry", "[wave_tables]") {
                 {b, b, 0, 0, 0, 0, 2, 4, Kind::Via}};
     const auto t = check(freeze(w));
     for (unsigned i = 0; i < 4; ++i) {
-        REQUIRE(t.count[124 + i] == (i == 0 || i == 3));
-        REQUIRE(t.count[i] == (i == 1 || i == 2));
+        REQUIRE(t.count[124 + i] == std::uint32_t(i == 0 || i == 3));
+        REQUIRE(t.count[i] == std::uint32_t(i == 1 || i == 2));
     }
     REQUIRE(t.distance_nm[4] == UINT32_MAX);
     REQUIRE(t.distance_nm[7] == 0);
@@ -153,14 +153,14 @@ TEST_CASE("Empty layers and full-range integer geometry", "[wave_tables]") {
     w.grid = {-1, -1, 1, 3, 3, 1};
     w.copper = {{a, a, b, b, 1, 0, 1, -1, Kind::Segment}};
     auto narrow = check(freeze(w));
-    for (unsigned i = 0; i < 9; ++i) REQUIRE(narrow.count[i] == (i % 4 == 0));
+    for (unsigned i = 0; i < 9; ++i) REQUIRE(narrow.count[i] == std::uint32_t(i % 4 == 0));
     w.copper[0].width = 2;
     auto wide = check(freeze(w));
-    for (unsigned i = 0; i < 9; ++i) REQUIRE(wide.count[i] == (i != 2 && i != 6));
+    for (unsigned i = 0; i < 9; ++i) REQUIRE(wide.count[i] == std::uint32_t(i != 2 && i != 6));
     w.grid = {-2000000000, -2000000000, 100000000, 41, 41, 1};
     w.copper[0].width = UINT32_MAX;
     auto huge = check(freeze(w));
-    for (int i = 0; i < 41 * 41; ++i) REQUIRE(huge.count[i] == (std::abs(i % 41 - i / 41) <= 30));
+    for (int i = 0; i < 41 * 41; ++i) REQUIRE(huge.count[i] == std::uint32_t(std::abs(i % 41 - i / 41) <= 30));
 }
 
 TEST_CASE("Wave count preserves overlapping primitives and order does not affect the table", "[wave_tables]") {
