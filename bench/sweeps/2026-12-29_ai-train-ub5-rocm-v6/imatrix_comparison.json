@@ -1,0 +1,152 @@
+{
+  "models": {
+    "Qwen3-4B": {
+      "bf16_sha256": "9d01edce3c55d68bdc48b8b9bc419e4489ab83e8a4a49eff1d37c01f7993158d",
+      "calibration": {
+        "base": "9d01edce3c55d68bdc48b8b9bc419e4489ab83e8a4a49eff1d37c01f7993158d",
+        "input": "95fb20297e73e9d68461ab8081fbae8c37d0c6e0bd446eea862a00f59bc8616e",
+        "sha256": "00ac6ac8b593d71897c5965564e0fe27bdc44c6af38b0de66807675c82a1961f"
+      },
+      "paired": {
+        "Q4_K_M-imatrix-cpu": {
+          "calibrated": 86,
+          "delta": 0,
+          "gained": 7,
+          "lost": 7,
+          "plain": 86,
+          "raw_changes": 17,
+          "validation_delta": 1
+        },
+        "Q4_K_M-imatrix-vk": {
+          "calibrated": 85,
+          "delta": -2,
+          "gained": 8,
+          "lost": 10,
+          "plain": 87,
+          "raw_changes": 22,
+          "validation_delta": 2
+        },
+        "Q6_K-imatrix-cpu": {
+          "calibrated": 88,
+          "delta": -1,
+          "gained": 1,
+          "lost": 2,
+          "plain": 89,
+          "raw_changes": 3,
+          "validation_delta": -1
+        },
+        "Q6_K-imatrix-vk": {
+          "calibrated": 88,
+          "delta": 0,
+          "gained": 2,
+          "lost": 2,
+          "plain": 88,
+          "raw_changes": 5,
+          "validation_delta": 0
+        }
+      },
+      "weights": {
+        "Q4_K_M": {
+          "bytes": 2497287968,
+          "imatrix": null,
+          "sha256": "2cb2f08fd68f2d2820ec2b5b3401cb182be554dfc8ccee49228ae83464b16152"
+        },
+        "Q4_K_M-imatrix": {
+          "bytes": 2497288192,
+          "imatrix": "00ac6ac8b593d71897c5965564e0fe27bdc44c6af38b0de66807675c82a1961f",
+          "sha256": "f93083a62b771744296c765d17b07d1b7cee957cfe82dde5026b742b82497d1c"
+        },
+        "Q6_K": {
+          "bytes": 3306268448,
+          "imatrix": null,
+          "sha256": "d363a9a187866d542435bf65c6e8d40bb551cec17c86291085188f016e720eeb"
+        },
+        "Q6_K-imatrix": {
+          "bytes": 3306268672,
+          "imatrix": "00ac6ac8b593d71897c5965564e0fe27bdc44c6af38b0de66807675c82a1961f",
+          "sha256": "4bcf8db406971a10ceb28338c5568ce3fab5369694b857d4ccad502aa2c80c95"
+        },
+        "Q8_0": {
+          "bytes": 4280412448,
+          "imatrix": null,
+          "sha256": "79294725f60c4c530f76e5e27a14b834312294a191aa225459e4e43742b3a0e7"
+        }
+      }
+    },
+    "Qwen3-8B": {
+      "bf16_sha256": "cb753f56092162b0b2065a24e97cc12532e5414c3dd3424470c538290eacd392",
+      "calibration": {
+        "base": "cb753f56092162b0b2065a24e97cc12532e5414c3dd3424470c538290eacd392",
+        "input": "95fb20297e73e9d68461ab8081fbae8c37d0c6e0bd446eea862a00f59bc8616e",
+        "sha256": "cf8bad028d2c2dc682e8fd039e1abfd15f14b2500e43718b543e12d4a418845e"
+      },
+      "paired": {
+        "Q4_K_M-imatrix-cpu": {
+          "calibrated": 98,
+          "delta": 2,
+          "gained": 6,
+          "lost": 4,
+          "plain": 96,
+          "raw_changes": 15,
+          "validation_delta": 0
+        },
+        "Q4_K_M-imatrix-vk": {
+          "calibrated": 99,
+          "delta": 5,
+          "gained": 10,
+          "lost": 5,
+          "plain": 94,
+          "raw_changes": 19,
+          "validation_delta": 1
+        },
+        "Q6_K-imatrix-cpu": {
+          "calibrated": 96,
+          "delta": -1,
+          "gained": 2,
+          "lost": 3,
+          "plain": 97,
+          "raw_changes": 7,
+          "validation_delta": 1
+        },
+        "Q6_K-imatrix-vk": {
+          "calibrated": 99,
+          "delta": -2,
+          "gained": 1,
+          "lost": 3,
+          "plain": 101,
+          "raw_changes": 4,
+          "validation_delta": 1
+        }
+      },
+      "weights": {
+        "Q4_K_M": {
+          "bytes": 5027791200,
+          "imatrix": null,
+          "sha256": "d2bdc94842358e0e4552d568bc19ca79b4ca6b4cf386e265abb720fd736be7ff"
+        },
+        "Q4_K_M-imatrix": {
+          "bytes": 5027791424,
+          "imatrix": "cf8bad028d2c2dc682e8fd039e1abfd15f14b2500e43718b543e12d4a418845e",
+          "sha256": "b8c7922baace6fd9de6f88207a7a1c6881620c0225a5f0d3da3398105b9fb96b"
+        },
+        "Q6_K": {
+          "bytes": 6725906784,
+          "imatrix": null,
+          "sha256": "870035dab4885891637d19d3fe1fb157d7c486ee8d4020a6eabf78a01abb1911"
+        },
+        "Q6_K-imatrix": {
+          "bytes": 6725907008,
+          "imatrix": "cf8bad028d2c2dc682e8fd039e1abfd15f14b2500e43718b543e12d4a418845e",
+          "sha256": "747e78a735fd0b3d38504f4633ee5fbc19dbc7441f767685891eae8a7a0d3833"
+        },
+        "Q8_0": {
+          "bytes": 8709525856,
+          "imatrix": null,
+          "sha256": "742ba1625ae4871a34e7d27a842d830d4136a134b2dd8dcbdb383c322e5a6cfb"
+        }
+      }
+    }
+  },
+  "release_approved": false,
+  "scope": "Known and missing exact replies on same frozen test. Differences are calibrated minus plain. No significance test for quantizer comparisons."
+}
