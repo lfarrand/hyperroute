@@ -46,6 +46,16 @@
      "release_approved": false,
      "sha256": "c0c034c3c9478c9e6534bd3dd1f6521b49c16dc98caca6dd0803330c63f64d3f"
     },
+    "original_100-Q8_0": {
+     "alpha": 1.0,
+     "arm": "augment",
+     "bytes": 4280412448,
+     "format": "Q8_0",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "original/Fast/100-Q8_0.gguf",
+     "release_approved": false,
+     "sha256": "12d239af237f7e07b55e9f9bcc9cecfc800568d61f0c006143407b6a80f28dbc"
+    },
     "original_50-BF16": {
      "alpha": 0.5,
      "arm": "augment",
@@ -306,6 +316,16 @@
      "release_approved": false,
      "sha256": "99a54bd4f63f0e43e970dc0944bdbb15cef86db2614295af6084e8abc0f29e06"
     },
+    "replay_85-Q8_0": {
+     "alpha": 0.85,
+     "arm": "replay",
+     "bytes": 2165044864,
+     "format": "Q8_0",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "replay/Lite/85-Q8_0.gguf",
+     "release_approved": false,
+     "sha256": "a75fb7e3e59b23d61a5503d009d559ea96e5425c4470d06e7df8c90bfa90a5c7"
+    },
     "replay_92-BF16": {
      "alpha": 0.92,
      "arm": "replay",
@@ -454,6 +474,26 @@
      "release_approved": false,
      "sha256": "b0fd14fc0d12d1ec5768ab314c7e89ef89100d0d3dfaea9803df9ee38c7bc214"
     },
+    "original_92-Q4_K_M": {
+     "alpha": 0.92,
+     "arm": "augment",
+     "bytes": 18556695680,
+     "format": "Q4_K_M",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "original/MoE/92-Q4_K_M.gguf",
+     "release_approved": false,
+     "sha256": "b8a43d558cef6cbf52008f19e95d7d8891935fb296d56c454ba94b4cb9c1cfcd"
+    },
+    "original_92-Q6_K": {
+     "alpha": 0.92,
+     "arm": "augment",
+     "bytes": 25092541568,
+     "format": "Q6_K",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "original/MoE/92-Q6_K.gguf",
+     "release_approved": false,
+     "sha256": "c4ee93aa07997e9f6ffe4a1d9b86811123b9b62bad461cd1ed5733bfbb08c2f8"
+    },
     "original_92-Q8_0": {
      "alpha": 0.92,
      "arm": "augment",
@@ -578,6 +618,36 @@
      "release_approved": false,
      "sha256": "c59d35f4bffd6339657be0f19587dee85c90604224bdf7274203eacb47e496e9"
     },
+    "replay_50-BF16": {
+     "alpha": 0.5,
+     "arm": "replay",
+     "bytes": 16388043776,
+     "format": "BF16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "replay/Pro/50-BF16.gguf",
+     "release_approved": false,
+     "sha256": "2cb36150fa2ef81ff0b067abb77a8adbecf1971dcddd5428ba59d90831e92eb9"
+    },
+    "replay_65-BF16": {
+     "alpha": 0.65,
+     "arm": "replay",
+     "bytes": 16388043776,
+     "format": "BF16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "replay/Pro/65-BF16.gguf",
+     "release_approved": false,
+     "sha256": "6846750e1728d86cb25b674b32bd56b4add0397a1be7d39c4628d4d7d299f0d7"
+    },
+    "replay_75-BF16": {
+     "alpha": 0.75,
+     "arm": "replay",
+     "bytes": 16388043776,
+     "format": "BF16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "replay/Pro/75-BF16.gguf",
+     "release_approved": false,
+     "sha256": "362f60a31d34333e6569ed84c19f8b716b69b9faf3038e811222cfc03343f4dd"
+    },
     "replay_85-BF16": {
      "alpha": 0.85,
      "arm": "replay",
@@ -597,6 +667,16 @@
      "relative_path": "replay/Pro/92-BF16.gguf",
      "release_approved": false,
      "sha256": "d98dbe3a12468d691ba88dd1ee108001b7f61598bcf8119794ce14705fa111a6"
+    },
+    "replay_92-Q8_0": {
+     "alpha": 0.92,
+     "arm": "replay",
+     "bytes": 8709525856,
+     "format": "Q8_0",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "replay/Pro/92-Q8_0.gguf",
+     "release_approved": false,
+     "sha256": "6cd16e41bc30f6e79fc3589ef93d70a62b530de35d33cf8be96ea7a803d24780"
     }
    },
    "sha256": {

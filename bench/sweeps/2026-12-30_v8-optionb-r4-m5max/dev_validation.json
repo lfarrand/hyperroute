@@ -97,13 +97,29 @@
      "field_losses": 0,
      "format": "BF16",
      "gpu_layers": 37,
-     "native_passed": false,
+     "native_passed": true,
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "c0c034c3c9478c9e6534bd3dd1f6521b49c16dc98caca6dd0803330c63f64d3f",
      "token_gate": false,
      "total_layers": 37,
      "val_losses": 1,
+     "worker_gate": null
+    },
+    "original_100-Q8_0": {
+     "abstentions": 24,
+     "alpha": 1.0,
+     "arm": "augment",
+     "field_losses": 0,
+     "format": "Q8_0",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "12d239af237f7e07b55e9f9bcc9cecfc800568d61f0c006143407b6a80f28dbc",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 2,
      "worker_gate": null
     },
     "original_50-BF16": {
@@ -340,7 +356,7 @@
      "kv_type": "f16",
      "model_sha256": "c0c034c3c9478c9e6534bd3dd1f6521b49c16dc98caca6dd0803330c63f64d3f",
      "n_cpu_moe": 0,
-     "passed": false,
+     "passed": true,
      "prefix": {
       "metrics": {
        "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
@@ -351,8 +367,15 @@
        "prewarmed": true,
        "reused_tokens": 19
       },
+      "verdict": "PASS"
+     },
+     "prior_shared_run": {
+      "citation": "PASS",
+      "fix": "PASS",
+      "prefix": "FAIL",
       "reason": "cached TTFT over budget",
-      "verdict": "FAIL"
+      "safety": "PASS",
+      "same_responses": true
      },
      "release_approved": false,
      "repair_proposal": {
@@ -536,6 +559,112 @@
       },
       "lost": 1,
       "lost_indices": [
+       19
+      ],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "original_100-Q8_0": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 88,
+      "changed_indices": [
+       2,
+       9,
+       28,
+       36,
+       63,
+       73,
+       81,
+       88
+      ],
+      "exact": 85,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       28,
+       36,
+       63,
+       73,
+       81,
+       88
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 190,
+      "changed_indices": [
+       11,
+       13,
+       19,
+       21,
+       49,
+       52,
+       53,
+       54,
+       64,
+       83,
+       100,
+       101,
+       102,
+       112,
+       120,
+       125,
+       129,
+       131,
+       137,
+       152,
+       154,
+       165,
+       176,
+       178,
+       181,
+       183
+      ],
+      "exact": 206,
+      "gained": 22,
+      "gained_indices": [
+       11,
+       21,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       112,
+       120,
+       125,
+       129,
+       131,
+       137,
+       152,
+       154,
+       165,
+       176,
+       178,
+       181,
+       183
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "resistance": 1,
+       "traversal": 1
+      },
+      "lost": 2,
+      "lost_indices": [
+       13,
        19
       ],
       "n": 216,
@@ -1734,13 +1863,29 @@
      "field_losses": 0,
      "format": "BF16",
      "gpu_layers": 29,
-     "native_passed": false,
+     "native_passed": true,
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "99a54bd4f63f0e43e970dc0944bdbb15cef86db2614295af6084e8abc0f29e06",
      "token_gate": false,
      "total_layers": 29,
      "val_losses": 1,
+     "worker_gate": null
+    },
+    "replay_85-Q8_0": {
+     "abstentions": 24,
+     "alpha": 0.85,
+     "arm": "replay",
+     "field_losses": 3,
+     "format": "Q8_0",
+     "gpu_layers": 29,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "a75fb7e3e59b23d61a5503d009d559ea96e5425c4470d06e7df8c90bfa90a5c7",
+     "token_gate": false,
+     "total_layers": 29,
+     "val_losses": 2,
      "worker_gate": null
     },
     "replay_92-BF16": {
@@ -1817,7 +1962,7 @@
      "kv_type": "f16",
      "model_sha256": "99a54bd4f63f0e43e970dc0944bdbb15cef86db2614295af6084e8abc0f29e06",
      "n_cpu_moe": 0,
-     "passed": false,
+     "passed": true,
      "prefix": {
       "metrics": {
        "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
@@ -1828,8 +1973,15 @@
        "prewarmed": true,
        "reused_tokens": 19
       },
+      "verdict": "PASS"
+     },
+     "prior_shared_run": {
+      "citation": "PASS",
+      "fix": "PASS",
+      "prefix": "FAIL",
       "reason": "cached TTFT over budget",
-      "verdict": "FAIL"
+      "safety": "PASS",
+      "same_responses": true
      },
      "release_approved": false,
      "repair_proposal": {
@@ -2570,6 +2722,88 @@
       "over": 10
      }
     },
+    "replay_85-Q8_0": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 93,
+      "changed_indices": [
+       57,
+       79,
+       85
+      ],
+      "exact": 85,
+      "gained": 0,
+      "gained_indices": [],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 3
+      },
+      "lost": 3,
+      "lost_indices": [
+       57,
+       79,
+       85
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 198,
+      "changed_indices": [
+       11,
+       13,
+       49,
+       52,
+       53,
+       54,
+       83,
+       97,
+       100,
+       102,
+       112,
+       125,
+       129,
+       137,
+       156,
+       158,
+       172,
+       199
+      ],
+      "exact": 157,
+      "gained": 14,
+      "gained_indices": [
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       112,
+       125,
+       129,
+       137,
+       158,
+       172
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "capacitance": 1,
+       "resistance": 1
+      },
+      "lost": 2,
+      "lost_indices": [
+       13,
+       97
+      ],
+      "n": 216,
+      "over": 7
+     }
+    },
     "replay_92-BF16": {
      "dev": {
       "absent_correct": 0,
@@ -2674,7 +2908,7 @@
      "field_losses": 3,
      "format": "Q4_K_M",
      "gpu_layers": 49,
-     "native_passed": null,
+     "native_passed": true,
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "256ca094323dbba134e008c324c148ca81ea6f0bbca0c644517a6d6fc2514e70",
@@ -2786,7 +3020,7 @@
      "field_losses": 0,
      "format": "BF16",
      "gpu_layers": 49,
-     "native_passed": null,
+     "native_passed": true,
      "prior_shared_load": {
       "reason": "worker EOF at 300 s load deadline",
       "verdict": "INCOMPLETE"
@@ -2794,6 +3028,38 @@
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "b0fd14fc0d12d1ec5768ab314c7e89ef89100d0d3dfaea9803df9ee38c7bc214",
+     "token_gate": true,
+     "total_layers": 49,
+     "val_losses": 0,
+     "worker_gate": false
+    },
+    "original_92-Q4_K_M": {
+     "abstentions": 23,
+     "alpha": 0.92,
+     "arm": "augment",
+     "field_losses": 3,
+     "format": "Q4_K_M",
+     "gpu_layers": 49,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "b8a43d558cef6cbf52008f19e95d7d8891935fb296d56c454ba94b4cb9c1cfcd",
+     "token_gate": false,
+     "total_layers": 49,
+     "val_losses": 1,
+     "worker_gate": null
+    },
+    "original_92-Q6_K": {
+     "abstentions": 24,
+     "alpha": 0.92,
+     "arm": "augment",
+     "field_losses": 0,
+     "format": "Q6_K",
+     "gpu_layers": 49,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "c4ee93aa07997e9f6ffe4a1d9b86811123b9b62bad461cd1ed5733bfbb08c2f8",
      "token_gate": true,
      "total_layers": 49,
      "val_losses": 0,
@@ -2914,6 +3180,99 @@
      "signed_pack": false,
      "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
     },
+    "original_100-Q4_K_M": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "256ca094323dbba134e008c324c148ca81ea6f0bbca0c644517a6d6fc2514e70",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 250
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
     "original_100-Q8_0": {
      "backend": "metal",
      "capabilities": {
@@ -2965,6 +3324,99 @@
      ],
      "kv_type": "f16",
      "model_sha256": "aee75d650379566d25b955da3797e017691c32ecc08546ee9286afde3bea6f1c",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 250
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "original_92-BF16": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "b0fd14fc0d12d1ec5768ab314c7e89ef89100d0d3dfaea9803df9ee38c7bc214",
      "n_cpu_moe": 0,
      "passed": true,
      "prefix": {
@@ -4158,6 +4610,288 @@
       "over": 10
      }
     },
+    "original_92-Q4_K_M": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 93,
+      "changed_indices": [
+       7,
+       24,
+       27
+      ],
+      "exact": 93,
+      "gained": 0,
+      "gained_indices": [],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 3
+      },
+      "lost": 3,
+      "lost_indices": [
+       7,
+       24,
+       27
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 23,
+      "absent_total": 24,
+      "agreement": 158,
+      "changed_indices": [
+       11,
+       14,
+       16,
+       18,
+       19,
+       28,
+       38,
+       51,
+       69,
+       75,
+       83,
+       91,
+       96,
+       100,
+       101,
+       112,
+       121,
+       129,
+       130,
+       135,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       152,
+       153,
+       154,
+       156,
+       157,
+       158,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       174,
+       176,
+       178,
+       180,
+       181,
+       182,
+       184,
+       186,
+       187,
+       189,
+       190,
+       195,
+       198,
+       200,
+       203,
+       204,
+       207,
+       213,
+       215
+      ],
+      "exact": 190,
+      "gained": 47,
+      "gained_indices": [
+       11,
+       14,
+       16,
+       19,
+       28,
+       38,
+       51,
+       69,
+       75,
+       83,
+       91,
+       100,
+       101,
+       112,
+       121,
+       129,
+       130,
+       135,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       154,
+       156,
+       157,
+       158,
+       166,
+       170,
+       174,
+       178,
+       180,
+       181,
+       182,
+       184,
+       186,
+       187,
+       189,
+       190,
+       195,
+       198,
+       200,
+       204,
+       207,
+       215
+      ],
+      "guess": 1,
+      "losses_by_task": {
+       "next_ngspice": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       153
+      ],
+      "n": 216,
+      "over": 7
+     }
+    },
+    "original_92-Q6_K": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 96,
+      "changed_indices": [],
+      "exact": 96,
+      "gained": 0,
+      "gained_indices": [],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 162,
+      "changed_indices": [
+       11,
+       14,
+       16,
+       18,
+       19,
+       28,
+       30,
+       35,
+       37,
+       38,
+       51,
+       54,
+       69,
+       75,
+       83,
+       91,
+       96,
+       100,
+       101,
+       112,
+       121,
+       129,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       152,
+       154,
+       156,
+       157,
+       158,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       178,
+       180,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       203,
+       207,
+       215
+      ],
+      "exact": 185,
+      "gained": 41,
+      "gained_indices": [
+       11,
+       14,
+       16,
+       18,
+       28,
+       35,
+       37,
+       38,
+       51,
+       54,
+       69,
+       83,
+       91,
+       100,
+       101,
+       112,
+       121,
+       129,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       154,
+       156,
+       157,
+       158,
+       164,
+       166,
+       170,
+       174,
+       178,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       207,
+       215
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 8
+     }
+    },
     "original_92-Q8_0": {
      "dev": {
       "absent_correct": 0,
@@ -4565,6 +5299,146 @@
       "n": 216,
       "over": 9
      }
+    },
+    "original_92-BF16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 94,
+      "changed_indices": [
+       27,
+       37
+      ],
+      "exact": 94,
+      "gained": 0,
+      "gained_indices": [],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 2
+      },
+      "lost": 2,
+      "lost_indices": [
+       27,
+       37
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 19,
+      "absent_total": 24,
+      "agreement": 162,
+      "changed_indices": [
+       14,
+       16,
+       18,
+       19,
+       28,
+       38,
+       51,
+       52,
+       64,
+       69,
+       75,
+       77,
+       83,
+       91,
+       96,
+       100,
+       101,
+       121,
+       130,
+       135,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       152,
+       154,
+       156,
+       157,
+       158,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       178,
+       179,
+       180,
+       181,
+       182,
+       184,
+       186,
+       187,
+       190,
+       195,
+       200,
+       207,
+       215
+      ],
+      "exact": 180,
+      "gained": 38,
+      "gained_indices": [
+       16,
+       19,
+       28,
+       38,
+       51,
+       64,
+       69,
+       77,
+       83,
+       91,
+       100,
+       121,
+       130,
+       135,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       154,
+       156,
+       157,
+       158,
+       166,
+       170,
+       174,
+       176,
+       178,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       207,
+       215
+      ],
+      "guess": 5,
+      "losses_by_task": {
+       "missing_pin": 1,
+       "next_calc_circuit_formula": 1
+      },
+      "lost": 2,
+      "lost_indices": [
+       52,
+       179
+      ],
+      "n": 216,
+      "over": 9
+     }
     }
    }
   },
@@ -4682,6 +5556,54 @@
      "val_losses": 1,
      "worker_gate": null
     },
+    "replay_50-BF16": {
+     "abstentions": 14,
+     "alpha": 0.5,
+     "arm": "replay",
+     "field_losses": 0,
+     "format": "BF16",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "2cb36150fa2ef81ff0b067abb77a8adbecf1971dcddd5428ba59d90831e92eb9",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 0,
+     "worker_gate": null
+    },
+    "replay_65-BF16": {
+     "abstentions": 22,
+     "alpha": 0.65,
+     "arm": "replay",
+     "field_losses": 1,
+     "format": "BF16",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "6846750e1728d86cb25b674b32bd56b4add0397a1be7d39c4628d4d7d299f0d7",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 0,
+     "worker_gate": null
+    },
+    "replay_75-BF16": {
+     "abstentions": 24,
+     "alpha": 0.75,
+     "arm": "replay",
+     "field_losses": 1,
+     "format": "BF16",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "362f60a31d34333e6569ed84c19f8b716b69b9faf3038e811222cfc03343f4dd",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 0,
+     "worker_gate": null
+    },
     "replay_85-BF16": {
      "abstentions": 24,
      "alpha": 0.85,
@@ -4705,10 +5627,26 @@
      "field_losses": 1,
      "format": "BF16",
      "gpu_layers": 37,
-     "native_passed": null,
+     "native_passed": false,
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "d98dbe3a12468d691ba88dd1ee108001b7f61598bcf8119794ce14705fa111a6",
+     "token_gate": false,
+     "total_layers": 37,
+     "val_losses": 0,
+     "worker_gate": null
+    },
+    "replay_92-Q8_0": {
+     "abstentions": 24,
+     "alpha": 0.92,
+     "arm": "replay",
+     "field_losses": 3,
+     "format": "Q8_0",
+     "gpu_layers": 37,
+     "native_passed": null,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "6cd16e41bc30f6e79fc3589ef93d70a62b530de35d33cf8be96ea7a803d24780",
      "token_gate": false,
      "total_layers": 37,
      "val_losses": 0,
@@ -4771,6 +5709,108 @@
      ],
      "kv_type": "f16",
      "model_sha256": "f3eba79d11d02316e4f234b986da9ec0d28751b9b66b8d25c318dc89402f1ea5",
+     "n_cpu_moe": 0,
+     "passed": false,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "reason": "cached TTFT over budget",
+      "verdict": "FAIL"
+     },
+     "prior_shared_run": {
+      "citation": "PASS",
+      "fix": "PASS",
+      "prefix": "FAIL",
+      "reason": "cached TTFT over budget",
+      "safety": "PASS",
+      "same_responses": true
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 300
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "replay_92-BF16": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "d98dbe3a12468d691ba88dd1ee108001b7f61598bcf8119794ce14705fa111a6",
      "n_cpu_moe": 0,
      "passed": false,
      "prefix": {
@@ -5624,6 +6664,274 @@
       "over": 0
      }
     },
+    "replay_50-BF16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 95,
+      "changed_indices": [
+       42
+      ],
+      "exact": 56,
+      "gained": 1,
+      "gained_indices": [
+       42
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 14,
+      "absent_total": 24,
+      "agreement": 207,
+      "changed_indices": [
+       49,
+       102,
+       111,
+       148,
+       154,
+       156,
+       164,
+       166,
+       186
+      ],
+      "exact": 165,
+      "gained": 9,
+      "gained_indices": [
+       49,
+       102,
+       111,
+       148,
+       154,
+       156,
+       164,
+       166,
+       186
+      ],
+      "guess": 10,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "replay_65-BF16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 90,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       36,
+       42,
+       77
+      ],
+      "exact": 59,
+      "gained": 5,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       11
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 22,
+      "absent_total": 24,
+      "agreement": 192,
+      "changed_indices": [
+       2,
+       11,
+       49,
+       52,
+       53,
+       54,
+       100,
+       102,
+       111,
+       112,
+       125,
+       129,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
+       170,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "exact": 180,
+      "gained": 24,
+      "gained_indices": [
+       2,
+       11,
+       49,
+       52,
+       53,
+       54,
+       100,
+       102,
+       111,
+       112,
+       125,
+       129,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
+       170,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 2,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "replay_75-BF16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 88,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       36,
+       42,
+       57,
+       60,
+       77
+      ],
+      "exact": 61,
+      "gained": 7,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       57,
+       60,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       11
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 187,
+      "changed_indices": [
+       2,
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       160,
+       162,
+       164,
+       166,
+       170,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "exact": 185,
+      "gained": 29,
+      "gained_indices": [
+       2,
+       11,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       160,
+       162,
+       164,
+       166,
+       170,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
     "replay_85-BF16": {
      "dev": {
       "absent_correct": 0,
@@ -5838,6 +7146,136 @@
        52,
        53,
        54,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "replay_92-Q8_0": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 85,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       14,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77,
+       86
+      ],
+      "exact": 60,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 3
+      },
+      "lost": 3,
+      "lost_indices": [
+       11,
+       14,
+       86
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 181,
+      "changed_indices": [
+       2,
+       11,
+       16,
+       49,
+       52,
+       53,
+       54,
+       70,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188,
+       190
+      ],
+      "exact": 190,
+      "gained": 34,
+      "gained_indices": [
+       2,
+       11,
+       16,
+       49,
+       52,
+       53,
+       54,
+       70,
        83,
        100,
        101,
