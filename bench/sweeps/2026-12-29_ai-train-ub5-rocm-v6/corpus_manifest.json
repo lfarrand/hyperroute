@@ -1,0 +1,1074 @@
+{
+  "calibration": {
+    "chunks": 57,
+    "entries_per_model": 252,
+    "external_datasheets_fetched": false,
+    "owners": [
+      "ajkumar-1907",
+      "antmicro",
+      "atopile",
+      "attahiruj",
+      "berkeleyhci",
+      "circuit-synth",
+      "daniestevez",
+      "devbisme",
+      "devjamescollier",
+      "frameworkcomputer",
+      "gallicchio",
+      "gerhardmalberg",
+      "hanqaqa",
+      "joeltroughton",
+      "manicpxy",
+      "mehdi-ldj",
+      "mitmedialab",
+      "mszalawiga",
+      "ncsu-high-powered-rocketry-club",
+      "ngspice",
+      "nohpei",
+      "ograsdijk",
+      "openservocore",
+      "pierrejay",
+      "pionixpublic",
+      "project-emerge",
+      "raithchr",
+      "rmskkn",
+      "sametgokmen",
+      "sasakuruppuarachchi",
+      "soccentric-polaris",
+      "stanlayk",
+      "sukrucankilic",
+      "takzen",
+      "teklabsdigital",
+      "vul-os"
+    ],
+    "segments": {
+      "autonomous": 18,
+      "datasheet_reference": 16,
+      "different": 6,
+      "gbnf": 32,
+      "hop": 10,
+      "missing": 6,
+      "missing_value": 5,
+      "multi_hop": 5,
+      "netlist": 33,
+      "review": 8,
+      "rf_missing": 3,
+      "same": 6,
+      "spice": 6,
+      "trace": 8,
+      "value": 10
+    },
+    "sha256": "95fb20297e73e9d68461ab8081fbae8c37d0c6e0bd446eea862a00f59bc8616e",
+    "source": "974b065ce32be49592c1d42e03d36f173054ed7ae0a31dec5898b015b6992491",
+    "tokens": 14752,
+    "tokens_per_chunk": 256
+  },
+  "excluded": [
+    "CameraNexus",
+    "hold and exclusion rows",
+    "bench/corpus",
+    "retired v5 panel",
+    "i2cjak (development evidence withheld)"
+  ],
+  "manifests": {
+    "round1": "fadf9a21019ddd45f2c7ead0617c87f0d073e3679ce8385218025482c151e1e9",
+    "round2": [
+      "43f87eb48f5269e84fe05c3214829e08dd6d14151b63d7fe21e295096c9b751a",
+      "93c24b443489f1e47b63d753dff3dd36a1b7f09a5dc050e749638a242b1cde5b"
+    ],
+    "round2_file_checks": "4f7e9e1087441337cf1c54c11b5a1b4193724da25e2b6191ded77c7537fe1ccb",
+    "round3": {
+      "checks.json": "fa721a0b22cba5911e66639318248476ccdc516dc17750327239542ea23a104c",
+      "codex.json": "7696b4c4075a89462558dd4e7bff9c446b75eaa4ff49099ce5212d7413b59f00",
+      "file_checks.json": "4f7e9e1087441337cf1c54c11b5a1b4193724da25e2b6191ded77c7537fe1ccb",
+      "neon.json": "c2bc71e4a01edd9909913787c85dd46b9904d09622fd7a39c3cf5096f4ad7fe5",
+      "new_sources_manifest.json": "43f87eb48f5269e84fe05c3214829e08dd6d14151b63d7fe21e295096c9b751a"
+    }
+  },
+  "owners_nominated": {
+    "sealed": 10,
+    "train": 49,
+    "valid": 6
+  },
+  "owners_used": {
+    "sealed": 9,
+    "train": 49,
+    "valid": 6
+  },
+  "prior_sealed_overlap": [],
+  "records": [
+    {
+      "id": "r2-power-elec-lib",
+      "license": "MIT",
+      "owner": "ajkumar-1907",
+      "path": "dual-active-bridge/dual-active-bridge.kicad_pcb",
+      "repository": "ajkumar-1907/POWER-ELECTRONICS-LIB",
+      "revision": "244045cae8e9f00db82695ba72c1f2bd14855f76",
+      "round": 2,
+      "sha256": "8325c0df62f373ea0ba38a7277792c8074c4720699ef232841087613d7804b36",
+      "split": "train",
+      "terms": {
+        "LICENSE": "4bb939cf3eb141ded66cfbac0bf5121f7f3a58e0d83e68f1389fe715ba1cd4f9"
+      }
+    },
+    {
+      "id": "atx",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "alheir",
+      "path": "hardware/atxlab.kicad_pcb",
+      "repository": "alheir/atxlab",
+      "revision": "dcccdc0caff539c8bb92e4fed86605195a860355",
+      "round": 3,
+      "sha256": "5c023cd09fc8b23cb936f7d7aac2ed07a3b41715b16f2dcdf2861e1b53f4c8f2",
+      "split": "train",
+      "terms": {
+        "LICENSE": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb"
+      }
+    },
+    {
+      "id": "ov9281",
+      "license": "Apache-2.0",
+      "owner": "antmicro",
+      "path": "ov9281-dual-camera-board.kicad_pcb",
+      "repository": "antmicro/ov9281-camera-board",
+      "revision": "ea69666fa06f66a0691e50eebff9356cc2a08e32",
+      "round": 2,
+      "sha256": "9a73c217474afa28fb8cb29f26af0eab4f69481db1f7559e9a1aa26540d7f382",
+      "split": "train",
+      "terms": {
+        "LICENSE": "143d552f75f2f7534e00f0662f1c60ea9429d5aa3739f0937c5ce700159494b3"
+      }
+    },
+    {
+      "id": "r2-atopile-compiler",
+      "license": "MIT",
+      "owner": "atopile",
+      "path": "examples/esp32_minimal/layouts/esp32_minimal/esp32_minimal.kicad_pcb",
+      "repository": "atopile/atopile",
+      "revision": "619eda7f777558a3e500dbad9cc2941712881495",
+      "round": 2,
+      "sha256": "930440a5650e3bf41f8e28d236aeaa223970581b5f05af6851a8b25f16bce3da",
+      "split": "train",
+      "terms": {
+        "LICENSE": "1e7c9c30fabbd1429890d78d4bda8fd261a80052fa0855198e6451d74f9ceefd"
+      }
+    },
+    {
+      "id": "r2-kicad-evaltor",
+      "license": "MIT",
+      "owner": "attahiruj",
+      "path": "examples/demo_circuit/esp_data_logger_board/esp_data_logger_board.kicad_pcb",
+      "repository": "attahiruj/kicad-evaltor",
+      "revision": "6ee0d38037a4fab0fa3987ac47a652784fcf7e78",
+      "round": 2,
+      "sha256": "3551ffe43e4af7954eb113fabbd1e0e0207c54bc830664a8c05fa978d4d2fc82",
+      "split": "train",
+      "terms": {
+        "LICENSE": "dbc30bce1e28a27d8693623b356cf34b4ef2a4f0291bc90422b99bb205702b60"
+      }
+    },
+    {
+      "id": "r2-polymorphic-blocks",
+      "license": "BSD-3-Clause",
+      "owner": "berkeleyhci",
+      "path": "examples/CanAdapter/CanAdapter.kicad_pcb",
+      "repository": "BerkeleyHCI/PolymorphicBlocks",
+      "revision": "3a16864c0b2016176d13314ff3fee8c7eee3df3a",
+      "round": 2,
+      "sha256": "366e0e731131e7f82d57944c371097191d5335f05caf0a0fddb6e521720ae2c5",
+      "split": "train",
+      "terms": {
+        "LICENSE": "f623e04f0fcfcdc65fc48874c8c19ecc91db2984ec4f8913386bb219568d0098"
+      }
+    },
+    {
+      "id": "r3-chipsalliance-rocket-pcb",
+      "license": "Apache-2.0",
+      "owner": "chipsalliance",
+      "path": "fmc_sdram/fmc_sdram.kicad_pcb",
+      "repository": "chipsalliance/rocket-pcb",
+      "revision": "404b988b5e3ceaf2f01c9494fee6e980ea1518b3",
+      "round": 3,
+      "sha256": "c83f0fece99c332e9c4ea2d813a74c833792a5a37e9baa3edff832d08b33eeba",
+      "split": "train",
+      "terms": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    },
+    {
+      "id": "r2-circuit-synth",
+      "license": "MIT",
+      "owner": "circuit-synth",
+      "path": "tests/kicad_to_python/04_esp32_c6_hierarchical/ESP32_C6_Dev_Board_reference/ESP32_C6_Dev_Board.kicad_pcb",
+      "repository": "circuit-synth/circuit-synth",
+      "revision": "3aaff18c056de7cbe8f5b0a3e1e6e7e7895f544e",
+      "round": 2,
+      "sha256": "9557faa647c96c0a8522cf943180044b62785fbf7c24e25750ac7ffd630fc8b2",
+      "split": "train",
+      "terms": {
+        "LICENSE": "956d976d68af89fc3ce02d579ac14a3876b3b6920083d50d73e195421f7cf9eb"
+      }
+    },
+    {
+      "id": "pll",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "daniestevez",
+      "path": "ADF4158_PCB.kicad_pcb",
+      "repository": "daniestevez/ADF4158_PCB",
+      "revision": "da14144caf7b5aac27e8aff3c27dd1bad9d9071d",
+      "round": 3,
+      "sha256": "102ad788f0ca5ed6c33900a051fa48886a0d4708133733f8a2f73c2cbdf9ff33",
+      "split": "train",
+      "terms": {
+        "LICENSE.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "r2-skidl",
+      "license": "MIT",
+      "owner": "devbisme",
+      "path": "tests/examples/netlist_to_skidl/kicad_project/example_kicad_project.kicad_pcb",
+      "repository": "devbisme/skidl",
+      "revision": "b2794d9532617f1ec25dd0603258788bcf0dd596",
+      "round": 2,
+      "sha256": "caf51c89b82cd9324cad019064738e357e35e16499ea63351dd6d17015179d87",
+      "split": "train",
+      "terms": {
+        "LICENSE": "394aa436bb65c74dde2b93f942e737821d262029d674a510c7602364879ab194"
+      }
+    },
+    {
+      "id": "twin-buck",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "devjamescollier",
+      "path": "Hardware/KiCad_Files/Dual-Channel_Embedded_Power_Control.kicad_pcb",
+      "repository": "devjamescollier/Dual-Channel_Embedded_Power_Supply_Board",
+      "revision": "28c0d373279e8f39a8755ebc16b77757f787f8c9",
+      "round": 2,
+      "sha256": "c1bd385cb882fb6726bd139e12a88190c28a6834d352493ca84194a11714be39",
+      "split": "train",
+      "terms": {
+        "LICENSE": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "dpspice",
+      "license": "Apache-2.0",
+      "owner": "doyun-gu",
+      "repository": "doyun-gu/dpspice-ecce2026",
+      "revision": "e83f2a64ab12e822ff6e8a14dc6c9315676a9de6",
+      "round": 2,
+      "selected_source_sha256": "29a5784d2d4b105d749ffece8ca2cadc37e98e935f477a9c14c1af60c72c3ae9",
+      "sha256": "401cfa5063f7f104bcc63656f98c7f6479f70c098d7f3a454e40cf905c0ecc07",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "60dc7864581972085d95a99918ef6b57289107309fdd2e395dd62042d14c06ce",
+        "README.md": "7c34e56e96216f73c5ee2080f4084182702a1db9e7beb9193ebbfa2dc35d89a3"
+      }
+    },
+    {
+      "id": "r2-thunderscope",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "eevengers",
+      "path": "Hardware/Thunderscope_Rev5.3/Thunderscope_Rev5.3.kicad_pcb",
+      "repository": "EEVengers/ThunderScope",
+      "revision": "cbcece0018b1c86109eba6a193d4ebe7c6f52e0a",
+      "round": 2,
+      "sha256": "85ee185d501c8cdf259ec8ca1a66cff1890dc803cb620bf9625499a1fea27b16",
+      "split": "train",
+      "terms": {
+        "Hardware/LICENSE": "1b0ac74323adc5932ea5d80170ff424e1d82709851ce39acf85106bfdac2c5c7",
+        "LICENSE": "c4fe5dba78e0f458c6bc695637c9d19f4520b405286ce1c4362c42d7fd076f5c"
+      }
+    },
+    {
+      "id": "supply",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "embedded-pro",
+      "path": "hardware/e-psu/e-psu.kicad_pcb",
+      "repository": "embedded-pro/e-psu-hardware",
+      "revision": "08ce46923f95b1e13ce16b2db57f1a64f67baf07",
+      "round": 3,
+      "sha256": "34e1d238040f60f251972b56c333ae2f1667a31f856c92849b71adf7ff956db5",
+      "split": "train",
+      "terms": {
+        "LICENSE": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "rectifier",
+      "license": "BSD-3-Clause",
+      "owner": "engineer-e",
+      "repository": "engineer-e/Design-and-Simulation-of-Power-Conversion",
+      "revision": "42f93ff1a3c23fe51170aa3a6503db09fa375a1c",
+      "round": 2,
+      "selected_source_sha256": "661fbfb725b1168a067ddecdfc1aa4e010581a2fdc53984220018c702a688f7f",
+      "sha256": "75a730bbe7e279f86aeadf446421c449e68d4244774c4910d1df83d529b31f7d",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "53d86d935b86fc00bae5afe4b1444d9e8660022cd8a276c726fc29f337014721",
+        "readme.md": "939d166e12803d0a79bccbe72640dee42732703babd79682b9e502c1b57295fa"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "led-switch",
+      "license": "MIT",
+      "owner": "fbetancourt-dev",
+      "repository": "fbetancourt-dev/eda-ngspice-simulation-guide",
+      "revision": "626a7bb30610a530ee9705858b790400e5f9bb16",
+      "round": 2,
+      "selected_source_sha256": "b07dc56ba95f3953cc5675ed91e9d2d7e636bcb51ecfb3500c207e43545e4b3f",
+      "sha256": "f7e23f9ec9b2302a560cb940cac3de86508a53c1d184714140b353e0b016b371",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "ea9b633393045b428f2e4a825f984afcbb86866989cf059d5a2e4bbda93fe10c",
+        "README.md": "cb599e5b5f1a23f2f47246f46496fba654afc0e2b8d4c77da9b3ec4fbee51f79"
+      }
+    },
+    {
+      "id": "pd-path",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "flisboac",
+      "path": "toy-usb-pd-power-manager.kicad_pcb",
+      "repository": "flisboac/kicad-usb-pd-power-manager",
+      "revision": "d9a3df8f7c786e2cf9ca4c8c12eb74aa3b1ab28f",
+      "round": 2,
+      "sha256": "b490565b9cd589c06d70649ad09376472b126e790f4143757b97481cd74bed01",
+      "split": "valid",
+      "terms": {
+        "LICENSE": "1b0ac74323adc5932ea5d80170ff424e1d82709851ce39acf85106bfdac2c5c7"
+      }
+    },
+    {
+      "id": "r2-pslab-v6",
+      "license": "Apache-2.0",
+      "owner": "fossasia",
+      "path": "schematics/PSLab.kicad_pcb",
+      "repository": "fossasia/pslab-hardware",
+      "revision": "c9d668747cf6cb6dd6fb204b8ea2e61044dfdfcc",
+      "round": 2,
+      "sha256": "e80cea8ba899d833bb75c1efa9f81df7552c5c65fd1c82508afefe22fd010389",
+      "split": "train",
+      "terms": {
+        "LICENSE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+      }
+    },
+    {
+      "id": "r3-framework-expansion-cards",
+      "license": "CC-BY-4.0",
+      "owner": "frameworkcomputer",
+      "path": "Electrical/Microcontroller/Microcontroller.kicad_pcb",
+      "repository": "FrameworkComputer/ExpansionCards",
+      "revision": "2904a95d60d4ba771c5c3c56d6fdba7078243fe8",
+      "round": 3,
+      "sha256": "eb869e858691f049a7fe1490a3d60e506201cd507d0c56a948b1d4cd21661fe6",
+      "split": "train",
+      "terms": {
+        "LICENSE": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94"
+      }
+    },
+    {
+      "id": "benchrf",
+      "license": "CERN-OHL-P-2.0 AND MIT",
+      "owner": "gallicchio",
+      "path": "hardware/BenchRF.kicad_pcb",
+      "repository": "gallicchio/BenchRF",
+      "revision": "16c3e2fb4a028b9525484d5ff66e5f32a3fec9ad",
+      "round": 2,
+      "sha256": "8d4dd1b82e0a931c58eda9a1a51fe816f7854e3bc8cdc7a5565945e3a5030667",
+      "split": "train",
+      "terms": {
+        "LICENSE": "8ef17aaa8ab062926e74f2e61f366dad8f7c7898e1300d01ee085e4c7b0d74b9",
+        "LICENSE-HARDWARE.txt": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+        "gen/rpi_minimal/LICENSE.txt": "b01f852b57e955edeb4001c02fb3a204bd7309a19d8185a6312598f977d656cc"
+      }
+    },
+    {
+      "id": "cell-monitor",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "gerhardmalberg",
+      "path": "design/battery_management_system_cell_monitoring_unit.kicad_pcb",
+      "repository": "gerhardmalberg/bms-cmu-bq79616-hardware",
+      "revision": "9aa976c289820253000bae025cf8e88dceaa9ef1",
+      "round": 2,
+      "sha256": "b92cd2ed8caa1a8fcfab974ca8d72a39a4d9751de31d644ae3a684754b466cdc",
+      "split": "train",
+      "terms": {
+        "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+        "NOTICE.md": "b9caa1207e04e37505e856767d5f1a0d880e2ba104fae9bcad8ff3fa4fab1b89"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "sisim",
+      "license": "Apache-2.0",
+      "owner": "haiwenzhang",
+      "repository": "HaiwenZhang/SISim",
+      "revision": "0eb4d1b70ff5d2caf58b0c30cc18c6008b2e6773",
+      "round": 2,
+      "selected_source_sha256": "739acb0045b9b255536b9173f511b17d7ea8b50ad3c50d8f8de343aa5c54a6a2",
+      "sha256": "cd9366a034debfcf6b67979a7ea568e32e03696d44480ed1eed9aaaf0c31deb9",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "NOTICE": "f86ae67696bdc498decdec559963915e1ae891e74b497934dfe74ed70db01e73",
+        "README.md": "5388c70048f4cc557fc38ab0d8d526f6bb3754f61e9964a1ea206d9f6ccd7abb",
+        "THIRD-PARTY-NOTICES.md": "c06f0a6cbcff87a33a871622f2536beb3d434a687d54586419b0ea8f53efe093",
+        "licenses/Sparse-1.3.txt": "ad675c6fdd139a8cd0e612df096274b146747912fb3a940db445f0ceb3187eea",
+        "licenses/ngspice-BSD-3-Clause.txt": "a68028296fe13c9ff7571d490e2c74bdb467a4909fce27d475a5c0230decf202",
+        "licenses/scikit-rf-BSD-3-Clause.txt": "299e52a519304ca8d51105cdc3d404c221d74e29f885555e06ab998868322025"
+      }
+    },
+    {
+      "id": "r3-hanqaqa-easyduino",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "hanqaqa",
+      "path": "ESP32S3/Easyduino_ESP32S3.kicad_pcb",
+      "repository": "Hanqaqa/Easyduino",
+      "revision": "53b14b66d64f25c55f88971c1c1b51656126bd30",
+      "round": 3,
+      "sha256": "897bee3658a91bbe3d079006e63197107f481b5c0ea2d0a9dd059bc00b7154d2",
+      "split": "train",
+      "terms": {
+        "License.txt": "b01f00ae213578d3da2a93297048dd40a26d6732a8707c7e4a0a93b0f4dc2805"
+      }
+    },
+    {
+      "id": "r2-openfasoc-tapeouts",
+      "license": "Apache-2.0",
+      "owner": "idea-fasoc",
+      "path": "intel16/testsetup/src/dut/hw/ip/opentitan/ip/usbdev/pmod/dualpmod-kicad/dualpmod.kicad_pcb",
+      "repository": "idea-fasoc/openfasoc-tapeouts",
+      "revision": "0e962c9f9c37c30a5a4115c7e3023159dc1d0ad1",
+      "round": 2,
+      "sha256": "d9082ec4bd580dbe677eb250e61ec8f701c7878cc4bfb599b850cd4d1f4f00b6",
+      "split": "train",
+      "terms": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "intel16/testsetup/LICENSE": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+      }
+    },
+    {
+      "id": "smu",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "joeltroughton",
+      "path": "Hardware/Version 10r1/uSMU_v10.kicad_pcb",
+      "repository": "joeltroughton/uSMU",
+      "revision": "3fdb82477a9f5ed1c374189c9d4eb9d7cdb289f6",
+      "round": 3,
+      "sha256": "dfc7ab50a23e39f52cddf18144566f2e9acc6b662c04fd5ef98323db0769cdf6",
+      "split": "train",
+      "terms": {
+        "licence.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "mirror",
+      "license": "Apache-2.0",
+      "owner": "jsung1997",
+      "repository": "jsung1997/UnitScope",
+      "revision": "4002cfbe4edffb1b224fc7e5d079f825bef5f875",
+      "round": 2,
+      "selected_source_sha256": "4ef6fddb098fc4bdc0a73be2d7ba3dfa58f36354da5488be2fa29bdae323d80b",
+      "sha256": "831c2c6154fdaee5956760f316101a5c5a486a25d2044aca104c9bf8f76db37f",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "README.md": "4af1c062b439020b2d6d94275c5ebd16fb8c834caf2995ae6ffbe20b037fdff0"
+      }
+    },
+    {
+      "id": "bipolar",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "jvedder",
+      "path": "Bipolar power supply.kicad_pcb",
+      "repository": "jvedder/Biploar-power-supply-KiCAD",
+      "revision": "dbc2c6033f98b8297a6a8a4374471db937e0404e",
+      "round": 2,
+      "sha256": "09304caa120a681e38fb71b4ef037b406eb675e3345a28d3bf5ba4c20bcb3128",
+      "split": "valid",
+      "terms": {
+        "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "sigmadsp",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "kononenko-k",
+      "path": "Hardware/dspmodule.kicad_pcb",
+      "repository": "Kononenko-K/ADAU1701_module",
+      "revision": "b05cf09906c4bbb11d92d8b18b25df11f1327d8f",
+      "round": 2,
+      "sha256": "e2779ef01bac7562d4022b8b7c11d9703fa21b174d21a5497966d1cd46df3c17",
+      "split": "valid",
+      "terms": {
+        "Hardware/LICENSE": "01f8d458d093c384fd30fcb5cf295e845286a0887c262fe459d7d16243bdaee4"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "circuits",
+      "license": "MIT",
+      "owner": "laelazorana",
+      "repository": "LaelaZorana/circuit-analysis-lab",
+      "revision": "516a9f4f7cc49a866f54b5a23895ce201bff7e8c",
+      "round": 3,
+      "selected_source_sha256": "34d3ab79f4b248722a3e476fc7006a2a7de50febb13b463367396878cf63229b",
+      "sha256": "757c7dcd000054614ba0f2f281f67f36a3eb82b47d89c3cb6e2e1ed0c4e80e18",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "a203495dd4d38c8ff303e02a205a7c2a451b7ed38a8d7fb5303f75eaed0b1c73"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "sky-opamp",
+      "license": "Apache-2.0",
+      "owner": "madhurikadam9",
+      "repository": "MadhuriKadam9/avsdopamp_3v3_sky130_v2",
+      "revision": "7560a93293be03471ac131a44fb09864e0d1ae30",
+      "round": 3,
+      "selected_source_sha256": "4dd3845f8c8e1212493715795f85230c8bd12ac671d72ac09bdc2a253e544d1d",
+      "sha256": "8438b4026b01230d59f55671aed98ebf1207101c950a30f319fcbc5e8faf0cd3",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    },
+    {
+      "id": "canbob",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "mage-control-systems-ltd",
+      "path": "hardware/PCB/CANBOB (MAGE-CANBOB-003).kicad_pcb",
+      "repository": "Mage-Control-Systems-Ltd/CANBOB",
+      "revision": "62c61373314aa8868e0dece16168d2609cbe5602",
+      "round": 2,
+      "sha256": "0b4204dd718a9e0abf21e7c1d6a8e91e01526a82a7b77fc76dfa48261d5a5756",
+      "split": "valid",
+      "terms": {
+        "LICENSE-CC-BY": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "LICENSE-CERN-OHL-P": "7519475f9fa2a54246281e451545bee2da5d1d603495825514416376e5b7de40",
+        "LICENSE-MIT": "cef7fd992a9673e923f134bae8cd0f5afb99edff14540cf9e3c25906903b9ee5"
+      }
+    },
+    {
+      "id": "r2-dual-sync-buck",
+      "license": "MIT",
+      "owner": "manicpxy",
+      "path": "hardware/BuckConverter.kicad_pcb",
+      "repository": "manicpxy/dual-synchronous-buck-converter",
+      "revision": "b080ee933433a347a70a187185cf5bac6cab7423",
+      "round": 2,
+      "sha256": "bc4e3b590b66d378a0a8401cecaf7c92dc69351618998e37286f35753ccec8d4",
+      "split": "train",
+      "terms": {
+        "LICENSE": "2ef1e3513d6d8ce7ae6c59bb3734adcec145da8a7dde7b9f309ff1537cd244b6"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "passives",
+      "license": "MIT",
+      "owner": "mayur710",
+      "repository": "Mayur710/PSICE-SIMULATIONS",
+      "revision": "06168cbb7a50e1de35e1c6e7f9daf32ed23d7582",
+      "round": 2,
+      "selected_source_sha256": "c2f8c764b9567f61bb51da31e20f1308e56845e4eef67403f2006bb9b65b090d",
+      "sha256": "f0dc5b3b632d19975a46ac3fce99243902cceef70a87c30ef41584884b69521c",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "4c1889920e75ae35ef2903ca5a3aa2260ba9d15d35696ad6ec03ecb7128eb68b",
+        "README.md": "939bef7371f1e3f395e78747515f4f7ffd6328c4da6ed209ffd4b981b44ac89b"
+      }
+    },
+    {
+      "id": "can485",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "mehdi-ldj",
+      "path": "hardware/rev-a/CAN485-dongle.kicad_pcb",
+      "repository": "Mehdi-Ldj/usb-can-rs485-dongle",
+      "revision": "18fc8509f1d39d90e03c8ba5171ad3fe2d79c279",
+      "round": 2,
+      "sha256": "70f6ac361e35e8070054ecf8c8baa4d6edfae3b264b27f22ac141359cc75e381",
+      "split": "train",
+      "terms": {
+        "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "pan-tilt",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "mitmedialab",
+      "path": "generic-pan-tilt-pcb/generic-pan-tilt-pcb.kicad_pcb",
+      "repository": "mitmedialab/generic-pan-tilt-pcb",
+      "revision": "9a0c21770e967b68a4ab5e6a5ae65d44953b1125",
+      "round": 2,
+      "sha256": "054e580fbb4904d1c3ee6477a24fbfb99c90ccf18ddebda4daca6409e32b78b2",
+      "split": "train",
+      "terms": {
+        "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "r3-queens-payload-pcb",
+      "license": "MIT",
+      "owner": "mszalawiga",
+      "path": "Rev3/PayloadPcbRev3.kicad_pcb",
+      "repository": "MSzalawiga/Payload-Control-Board",
+      "revision": "ca4f8e48cbbb5a8a21de4121974827c7984ebcc4",
+      "round": 3,
+      "sha256": "97e25e9b3aea86c1149923add1ed2b0e439dd2e206ba04b0e08631b9d9e63654",
+      "split": "train",
+      "terms": {
+        "LICENSE": "20e28b682b2abc86ac4b7443f2e754198d924d4119e3cf0f9ba5eed9622ef9d8"
+      }
+    },
+    {
+      "id": "r3-ncsu-firm-kicad",
+      "license": "MIT",
+      "owner": "ncsu-high-powered-rocketry-club",
+      "path": "FIRM v2.0/FIRM_v2.0.kicad_pcb",
+      "repository": "NCSU-High-Powered-Rocketry-Club/FIRM-KiCad",
+      "revision": "748246e7b31e527e3aeeba9b3b09537f1703ec63",
+      "round": 3,
+      "sha256": "5b24d967443c36451624d196313b7009754335692de3865b6f45bf58e80ba27f",
+      "split": "train",
+      "terms": {
+        "LICENSE": "c0509e1b2727a632c3dd271c0d5aa6e51e0e789063a6e4207c326147e2e955a7"
+      }
+    },
+    {
+      "id": "ng-rc",
+      "license": "BSD-3-Clause",
+      "owner": "ngspice",
+      "path": "examples/measure/rc-meas-ac.sp",
+      "repository": "ngspice/ngspice",
+      "revision": "69fd6d4793d81182fc66ae090076c4e0d07fed84",
+      "round": 1,
+      "sha256": "896eb7c9cf78f0a3b5635842ac9e4b42312f9928e0eb4d9a60a49f00e4b8068c",
+      "split": "train",
+      "terms": {
+        "COPYING": "6d939001e899ede403277fb37124c2af6f1cf92926465cd8f4bf59859e06f579"
+      }
+    },
+    {
+      "id": "geomcu",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "nohpei",
+      "path": "GeoMCU.kicad_pcb",
+      "repository": "NohPei/GeoMCU",
+      "revision": "fb6f89dc168761988e760ff747835060ed9c4fc7",
+      "round": 2,
+      "sha256": "5d4fc62d186ea6e6dad846d8b3af8e5c29941159a5fd8f60a1abbaf5429d3968",
+      "split": "train",
+      "terms": {
+        "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+        "NOTICES": "199ab114695645cb54253a8f3c88bd82e8ff6b62afe7fd3b64d7455075069b00"
+      }
+    },
+    {
+      "id": "gate",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "ograsdijk",
+      "path": "hardware/pulse_gate_8ch_1u.kicad_pcb",
+      "repository": "ograsdijk/pulse-gate-8ch-1u",
+      "revision": "cf89769dbaf0e8d06924fcd2f8c3a30520049e58",
+      "round": 3,
+      "sha256": "bf32db60141e9c9227190a759b192afd860d9d7a5391669e092b8f52304665c5",
+      "split": "train",
+      "terms": {
+        "LICENSES/CERN-OHL-P-2.0.txt": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb"
+      }
+    },
+    {
+      "id": "r3-open-servo-core",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "openservocore",
+      "path": "hardware/boards/osc-dev-m007/osc-dev-m007.kicad_pcb",
+      "repository": "OpenServoCore/open-servo-core",
+      "revision": "9770178205f94d8e6a8b4bc9d777fe984c029f31",
+      "round": 3,
+      "sha256": "111e526dce3ceeac8669aa5118f14827b1706131324eb5defc2f83caed2970a3",
+      "split": "train",
+      "terms": {
+        "LICENSE-HARDWARE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "step-controls",
+      "license": "Apache-2.0",
+      "owner": "pathfinder3d",
+      "repository": "Pathfinder3D/semiconductor-examples",
+      "revision": "06fc193af52a40ee1eb4c017a3e8a0e07822c402",
+      "round": 2,
+      "selected_source_sha256": "48c3d79fbb47c538d459ba37ac887c2912ce192660d725f17897e0ee262ad13e",
+      "sha256": "48c0c52914b0fd85d7fccc6471fd011ac69e68beeb45f2d3bed669bfc2a83c08",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "README.md": "4b53380fd44171c9e3e3a81a15ea4e2c86958eadb9206e41c692469b2f0b4fe8"
+      }
+    },
+    {
+      "id": "pedalboard",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "pedalboard",
+      "path": "pedalboard-hw.kicad_pcb",
+      "repository": "pedalboard/pedalboard-hw",
+      "revision": "a5da295ab9cdf77b1722d2244231fc5e60a1fc20",
+      "round": 2,
+      "sha256": "fcb3285400c9f2d4ac10772b60f6a40319ee400243fe2cf71e28e2ee5bd4e3c5",
+      "split": "train",
+      "terms": {
+        "LICENSE.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "paste",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "pierrejay",
+      "path": "hw_rev1/kicad/ProPrj_SPE 10BASE-T1L USB adapter.kicad_pcb",
+      "repository": "pierrejay/10base-t1l-usb-adapter",
+      "revision": "3ef76dede5bd7c72822831bd381079f3cb282ff5",
+      "round": 3,
+      "sha256": "ae653989d49f0999c25cfc2b12bf8de013947cb836c9f3592751c145aadc1df2",
+      "split": "train",
+      "terms": {
+        "LICENSE": "622d49beca015675ad6e8b6103bf32fd94511b6ec771385de159f0d54e16f23e"
+      }
+    },
+    {
+      "id": "chargebridge",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "pionixpublic",
+      "path": "cb-eval-board/cb-eval-board.kicad_pcb",
+      "repository": "PionixPublic/cb-eval-board",
+      "revision": "4b71526c811eeb8301a01fa5e46e48c1943d0da9",
+      "round": 2,
+      "sha256": "a5c283c81b311a5c83f77cbc8dabe1d78b4c37f9de27ec5daf19b2c1389e0e2d",
+      "split": "train",
+      "terms": {
+        "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "r2-pollen-poulpe",
+      "license": "Apache-2.0",
+      "owner": "pollen-robotics",
+      "path": "elec_Poulpe_2d.kicad_pcb",
+      "repository": "pollen-robotics/elec_Poulpe_2d",
+      "revision": "5e51c0f28ae9aa3106cba077602d2e8df75e9215",
+      "round": 2,
+      "sha256": "4db14cdc270428776e15f199c74e37a1b4ff4c6cd4def84c0a04c95e32a9fbcd",
+      "split": "train",
+      "terms": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    },
+    {
+      "id": "r3-project-emerge-rover",
+      "license": "MIT",
+      "owner": "project-emerge",
+      "path": "rover-circuit.kicad_pcb",
+      "repository": "Project-Emerge/rover-circuit",
+      "revision": "4f857b723aef9172997b72e0c1bf1c0196e244f2",
+      "round": 3,
+      "sha256": "a83e4c7a989c5c78b7a27c79b50a67dae3670b22a0cf2446ba87f14de4b15395",
+      "split": "train",
+      "terms": {
+        "LICENSE": "df72b7a37bbbe8c9f630c325db86115ce1030a0c6934cfbd8f89310f7af1a2ef"
+      }
+    },
+    {
+      "id": "r3-gitlab-lavarand-trng",
+      "license": "MIT",
+      "owner": "raithchr",
+      "path": "hardware/kicad/lavarand_trng.kicad_pcb",
+      "repository": "gitlab.com/RaithChr/lavarand-trng",
+      "revision": "e58b0cb03168ae59a152e82bae862e9596178476",
+      "round": 3,
+      "sha256": "fac75050675e29da83c7556c57efa6e3089b1be7983b3f9b9fa8b3e4fb242223",
+      "split": "train",
+      "terms": {
+        "LICENSE": "2f68e5508cbfcb142ccde909b7f63403f15986754225c83156260230c086b725"
+      }
+    },
+    {
+      "id": "r3-rmskkn-better-erc",
+      "license": "Apache-2.0",
+      "owner": "rmskkn",
+      "path": "test_schematics/sources/i2c-10_non_equal_pull_ups.kicad_sch",
+      "repository": "rmskkn/better_erc",
+      "revision": "b4b2780adbe026408554ea84eb2ed878b8efa513",
+      "round": 3,
+      "sha256": "f6fddf521fded3f8b2eb02d7ec6bbf3cee863353144d3467d3fc0f454ff6ff6d",
+      "split": "train",
+      "terms": {
+        "LICENSE-APACHE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      }
+    },
+    {
+      "id": "motorboard",
+      "license": "Apache-2.0",
+      "owner": "robojackets",
+      "path": "boards/rev-2026/motorboard-v1.0/motorboard-v1.0.kicad_pcb",
+      "repository": "RoboJackets/robocup-pcb",
+      "revision": "dfdf81a12ed3a483fe5ddf723f1c6dfbae9436b3",
+      "round": 2,
+      "sha256": "0753ad4c9d3323570c05b7fcdf433f30aeb43baee46fb9d345e75740b69a3b5d",
+      "split": "train",
+      "terms": {
+        "LICENSE": "ea481735e947cf38e551a65a5b01b04793270c6b5da6c924378344e20ecec031"
+      }
+    },
+    {
+      "id": "pulse",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "sametgokmen",
+      "path": "hardware/ppg-pulse-sensor.kicad_pcb",
+      "repository": "sametgokmen/ppg-pulse-sensor",
+      "revision": "df0479cafefb8c3352a888f8290c349f4ecdf8ba",
+      "round": 3,
+      "sha256": "b6481ada989f2f04ea0f727649fb5234e1f0b6f0449d201674a87265e6113f1f",
+      "split": "train",
+      "terms": {
+        "LICENSES/CERN-OHL-P-2.0.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "formula",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "sasakuruppuarachchi",
+      "path": "daq/hardware/main-control-board/main-control-board.kicad_pcb",
+      "repository": "SasaKuruppuarachchi/di-mora-p2",
+      "revision": "6db74c104fd8253c02ae35fcbd008a91404d73c5",
+      "round": 3,
+      "sha256": "a8c23bcdb1d9aa65e8218b3c1583a0cfc494a514d354df00a3f728d6e02541cb",
+      "split": "train",
+      "terms": {
+        "LICENSES/CERN-OHL-P-2.0.txt": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb"
+      }
+    },
+    {
+      "id": "r3-scikit-rf-touchstone",
+      "license": "BSD-3-Clause",
+      "owner": "scikit-rf",
+      "path": "skrf/data/line.s2p",
+      "repository": "scikit-rf/scikit-rf",
+      "revision": "280c1eed543b533537c0e7e7d3aba9b43590dee3",
+      "round": 3,
+      "sha256": "4db573f824f25234a2cb09467551b7130e28d225f44ad85c1090fe3a7a052a0f",
+      "split": "train",
+      "terms": {
+        "LICENSE.txt": "299e52a519304ca8d51105cdc3d404c221d74e29f885555e06ab998868322025"
+      }
+    },
+    {
+      "id": "r3-polaris-smarc-carrier",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "soccentric-polaris",
+      "path": "Electrical Design/kicad/Polaris.kicad_pcb",
+      "repository": "soccentric-polaris/Polaris-Hardware-Reference-Design",
+      "revision": "66b83bb057e25291f99d6458692bbc4f1729cbb7",
+      "round": 3,
+      "sha256": "9e996040e8d620bdf18e4346b42118fe8b15c536c77d7c954f8e802dbf5cee3e",
+      "split": "train",
+      "terms": {
+        "LICENSE": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb"
+      }
+    },
+    {
+      "id": "r3-stanlayk-emc-shielding",
+      "license": "CC-BY-4.0",
+      "owner": "stanlayk",
+      "path": "campaigns/chamber_loading/2antenyaledynamic_S21.csv",
+      "repository": "StanlayK/emc-shielding-data",
+      "revision": "1876716c2bf2a2a7874027023469ca976220e6cc",
+      "round": 3,
+      "sha256": "c5811c20178f3c65f98367ec47bd680acc59c0ed54947cd00db340c325ac8806",
+      "split": "train",
+      "terms": {
+        "CITATION.cff": "cf489b528721348a5ae31392c32ffc974da994dd9bba241b3e59e88dbdff0b76"
+      }
+    },
+    {
+      "id": "r2-vmum-v6x",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "sukrucankilic",
+      "path": "hardware/vmum-v6x.kicad_pcb",
+      "repository": "sukrucankilic/vmum-v6x",
+      "revision": "c994f27b51086e5d0f1101507162d55bdb2cc00b",
+      "round": 2,
+      "sha256": "e5321dfd8af363bf55ad82b554116679594688022138db0f34e6aff339a1d546",
+      "split": "train",
+      "terms": {
+        "LICENSE": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb"
+      }
+    },
+    {
+      "id": "r2-codeyourpcb",
+      "license": "MIT",
+      "owner": "szymontex",
+      "path": "tests/fixtures/benchmark/stm32_breakout.kicad_pcb",
+      "repository": "szymontex/codeyourpcb",
+      "revision": "be80abdc8c5fddb366bbb997897e76d3adc9d885",
+      "round": 2,
+      "sha256": "3c29097ee2ebfcbd534f5d4b62d9c00c1c856be5ec3ead1349f4b3f919f5680a",
+      "split": "train",
+      "terms": {
+        "LICENSE-APACHE": "5198e1593b314fe5f10f97de224b3ed14591f6032e34f070864719a9a39cf163",
+        "LICENSE-MIT": "1ec938ddb8f2d6e2cdff3dfc3943b6a3cd38bf076a35cf9132fc225e782503a7",
+        "NOTICE": "7072bfe5c538dfa84cbccb69a11147109fc422e4e653e556decff4353f7d95f9"
+      }
+    },
+    {
+      "id": "r2-pcb-inspector",
+      "license": "MIT",
+      "owner": "takzen",
+      "path": "tests/golden_samples/kicad10_format/mixed_signal_board.kicad_pcb",
+      "repository": "takzen/pcb-inspector",
+      "revision": "c687f70a38cedb0da224a4e00ee1e85a91d90880",
+      "round": 2,
+      "sha256": "e77cba7841935109eb4294fd85209836ce9ba8a5408006a50ae12f82c9ef893f",
+      "split": "train",
+      "terms": {
+        "LICENSE": "3eae2a63788fe64ea502c55590fd655b9193bee63180c3ee55b7836fad7b1cda"
+      }
+    },
+    {
+      "id": "r3-teklabs-obd2-dongle",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "teklabsdigital",
+      "path": "hardware/obd2_dongle.kicad_pcb",
+      "repository": "teklabsdigital/hw-obd2-dongle",
+      "revision": "aba956370e9605277b855f118796df938cafe13e",
+      "round": 3,
+      "sha256": "799ddbb35505858873283296cfa7188e960768ee9cdf4a23e3f13d252ecfad88",
+      "split": "train",
+      "terms": {
+        "LICENSE-HARDWARE": "1eef474c1aac3a2a029abc8bf065ed21bd88d27bfb9d1c975fee3ff4af7613f2"
+      }
+    },
+    {
+      "id": "nanovna",
+      "license": "CC-BY-4.0",
+      "owner": "telmomm",
+      "path": "data/dut/load_33ohm/rep_01.s1p",
+      "repository": "telmomm/nanovna-measurement-course",
+      "revision": "ea0efd2f0d5047cceef29464ca7e2b358a121cb9",
+      "round": 3,
+      "sha256": "9c02e3d49c546fa4f72ad0885b79663e1d553888751571c9bb6147a318e0cb80",
+      "split": "train",
+      "terms": {
+        "LICENSE-CONTENT": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+      }
+    },
+    {
+      "id": "r3-teraytech-microstrip-filters",
+      "license": "MIT",
+      "owner": "teraytech",
+      "path": "MEAS_RESULT/10GBPF.s2p",
+      "repository": "TerayTech/microstrip_filters",
+      "revision": "1ae960799e0048960539dba38e34655237a50236",
+      "round": 3,
+      "sha256": "9f476962f45eeef3798f57916dff7e384630830b9c51de18fb20856baaded306",
+      "split": "train",
+      "terms": {
+        "LICENSE": "0316666df52b7cfcef29e1b78f726f4ba881e4ce264df646074c61f7d195179d"
+      }
+    },
+    {
+      "id": "g2",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "theta-machines",
+      "path": "kicad/DEV-G2-NANO.kicad_pcb",
+      "repository": "theta-machines/DEV-G2-NANO",
+      "revision": "aaea83479fd6d5a84c3b7ba7949092fed5298f8d",
+      "round": 2,
+      "sha256": "d2d04c64318a69d323f52ae65ca2b190b632b316db39978cf16ad665c84c7101",
+      "split": "valid",
+      "terms": {
+        "LICENSE.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+      }
+    },
+    {
+      "id": "r2-open-lcc",
+      "license": "CERN-OHL-P-2.0",
+      "owner": "variegated-coffee",
+      "path": "smart-lcc.kicad_pcb",
+      "repository": "variegated-coffee/open-lcc-board",
+      "revision": "dc47c11ebf2815d58ac2e4f2d886cb49d84bbee9",
+      "round": 2,
+      "sha256": "860b8462f05e8b1e5ba8615bf0f72208cc6e35581cae9226659a56b6a3d5e99b",
+      "split": "valid",
+      "terms": {
+        "LICENSE.txt": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f"
+      }
+    },
+    {
+      "id": "r2-sirboard",
+      "license": "MIT",
+      "owner": "vul-os",
+      "path": "Boards/Microcontrollers/SirMighty/SirMighty.kicad_pcb",
+      "repository": "vul-os/sirboard",
+      "revision": "d8cf54d452867eb5fca43e35d5bb63d60c618511",
+      "round": 2,
+      "sha256": "c004c78648a27f2c8272382e7480fd8e1ca9510b885d4c390c217fd677b69cb1",
+      "split": "train",
+      "terms": {
+        "LICENSE-APACHE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "LICENSE-MIT": "5dcff7a727db11453b91662953e9d2278c6947580d8d8853867647306a7b7748"
+      }
+    },
+    {
+      "digest_scope": "pinned file manifest",
+      "id": "ota-label",
+      "license": "Apache-2.0",
+      "owner": "xiahongyuu",
+      "repository": "XIAHONGYUU/AnalogNetlistLabel",
+      "revision": "8cefac8bbd1c39b7b1859c02c4f8280598ed3503",
+      "round": 2,
+      "selected_source_sha256": null,
+      "sha256": "b35fe5edaa4fc490fbafeab81b9a2ead60c7f4b7024d782226d596afd4722908",
+      "split": "sealed",
+      "terms": {
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "NOTICE": "43695ba944bcc914beabaa5548742e2bb9065014ad108e31ddbb01251d4b8cfe",
+        "README.md": "345a01137e8481b5550bb0bf3510424c77e4169bc8546634f78bd602f34e0519"
+      }
+    }
+  ],
+  "release_approved": false,
+  "rounds": {
+    "1": 1,
+    "2": 39,
+    "3": 25
+  },
+  "sealed_attrition": [
+    "xiahongyuu"
+  ],
+  "sealed_rounds_used": {
+    "2": 7,
+    "3": 2
+  },
+  "training_approval": "Item 625 private research only",
+  "training_digest": "974b065ce32be49592c1d42e03d36f173054ed7ae0a31dec5898b015b6992491",
+  "training_pairs": {
+    "board": 516,
+    "derived_fault_turns_within_tool_turns": 56,
+    "grounded_other": 70,
+    "spice_synthetic": 30,
+    "tool_turns": 140,
+    "total": 756
+  },
+  "trajectories": {
+    "ngspice": 14,
+    "restore_and_drc": 14,
+    "spatial_refusal": 14
+  }
+}
