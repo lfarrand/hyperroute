@@ -1,0 +1,45 @@
+Filters: [exact_raster],[fdtd_accel],[fdtd_metal],[gpu_placer]
+Randomness seeded to: 4183055316
+static Metal cells 243540
+extremes Metal cells 6256
+zone Metal cells 34916
+labels Metal cells 85224
+edt Metal cells 272456
+route stamps 52989 zones 21736 labels 21736 cpu 2116
+===============================================================================
+All tests passed (1318 assertions in 20 test cases)
+
+device=Apple M5 Max unified=1 max_threads=1024 simd=32 shared_alias=1
+refusals, corrupt advice, tails and saturation passed
+CPU threads=1 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+CPU threads=4 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+CPU threads=16 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+Metal threads=1 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+Metal threads=4 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+Metal threads=16 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+Metal threads=4 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+Metal threads=1 mis=2560/612 mis=4096/1024 nets=300 scores=24360/7200 nets=300 scores=21960/19200 nets=5000 scores=38200/320000 score_mismatches=0 conflicts=0 sha256=a438596efd2eb2654e7b1c6112130a74f70bb5aec37f25b55b5d881ea8d6ccd2
+Metal 5/5 identical
+Randomness seeded to: 1715974758
+parity planes e248b83df8a9e3143bd5816ebbdd33075ad11c3e08a03fef61f432a4f42e4d34
+parity Apple M5 Max e248b83df8a9e3143bd5816ebbdd33075ad11c3e08a03fef61f432a4f42e4d34
+parity Apple M5 Max e248b83df8a9e3143bd5816ebbdd33075ad11c3e08a03fef61f432a4f42e4d34
+parity Apple M5 Max e248b83df8a9e3143bd5816ebbdd33075ad11c3e08a03fef61f432a4f42e4d34
+parity Apple M5 Max e248b83df8a9e3143bd5816ebbdd33075ad11c3e08a03fef61f432a4f42e4d34
+parity Apple M5 Max e248b83df8a9e3143bd5816ebbdd33075ad11c3e08a03fef61f432a4f42e4d34
+model 0 dv/v -0.00026465 theory -0.000264525
+model 1 dv/v -0.000556321 theory -0.000556189
+model 2 dv/v -0.00054297 theory -0.000542848
+model 3 dv/v -0.000718535 theory -0.000718553
+model 0 R 0.000242347 X 0.000461471 alpha 0.00143245 gain 0
+model 1 R 0.00047224 X 0.00038654 alpha 0.00112027 gain 0
+model 2 R 0.000565812 X 0.000415604 alpha 0.000953776 gain 0
+model 3 R 0.000467194 X 0.000471659 alpha 0.001053 gain 0
+magnetic 10000 steps gain 0
+DS 10000 steps gain 0
+10000 steps peak gain 0 energy balance 4.44089e-16
+DS real 0.000101579 tan 0.00393184
+dielectric before vacuum arrival 3.57347e-37 peak 0.14133
+slab R 0.334435 T 1.33481 v/c 0.496032
+===============================================================================
+All tests passed (60772 assertions in 16 test cases)
