@@ -37,6 +37,7 @@ struct GuiRunSnapshot {
 
 // Locate the hyperroute CLI binary next to the GUI executable or on PATH.
 std::filesystem::path gui_application_dir();
+std::filesystem::path gui_resolve_command(const std::filesystem::path& command);
 std::string gui_find_hyperroute_binary(const std::string& preferred_path = {});
 std::filesystem::path gui_sibling_binary(const std::filesystem::path& executable);
 

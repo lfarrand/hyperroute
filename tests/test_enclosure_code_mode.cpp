@@ -270,6 +270,14 @@ TEST_CASE("Bounded grammar rejects host calls, runaway loops and arithmetic erro
     CHECK_THROWS_AS(compile_enclosure_script({}, script), EnclosureCodeError);
 }
 
+TEST_CASE("Enclosure preview stays finite for collapsed projected bounds", "[enclosure-code]") {
+    const auto scale = detail::enclosure_preview_scale(400, 300, 0, 0);
+    CHECK(std::isfinite(scale));
+    CHECK(scale > 0);
+    CHECK(detail::enclosure_preview_scale(400, 300, 0, 30) == Approx(9.2));
+    CHECK(detail::enclosure_preview_scale(400, 300, 40, 0) == Approx(9.2));
+}
+
 TEST_CASE("Studio edit, rebuild, orbit, presets and gated export", "[enclosure-code]") {
     auto b = fixture();
     GuiEnclosureStudio studio;

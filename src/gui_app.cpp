@@ -2665,16 +2665,34 @@ void GuiApp::open_order_check(const std::filesystem::path& folder) {
     show_order_check_ = true;
 }
 
+bool GuiApp::StudioWindow::begin(const char* title, bool& visible, ImVec2 initial, ImVec2 fraction) {
+    const auto* vp = ImGui::GetMainViewport();
+    const auto origin = vp->WorkPos;
+    const auto available = vp->WorkSize;
+    ImGui::SetNextWindowSizeConstraints(ImGui::GetStyle().WindowMinSize, available);
+    ImGui::SetNextWindowSize({std::min(available.x * fraction.x, std::round(initial.x)),
+                              std::min(available.y * fraction.y, std::round(initial.y))}, ImGuiCond_Appearing);
+
+    // Leave in-bounds windows to ImGui. Only reposition when the previous
+    // frame would put an edge outside the new work area.
+    const ImVec2 clamped{
+        std::clamp(position.x, origin.x, origin.x + std::max(0.f, available.x - size.x)),
+        std::clamp(position.y, origin.y, origin.y + std::max(0.f, available.y - size.y))};
+    if (clamped.x != position.x || clamped.y != position.y)
+        ImGui::SetNextWindowPos(clamped);
+    else
+        ImGui::SetNextWindowPos(vp->GetWorkCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    const bool draw = ImGui::Begin(title, &visible, ImGuiWindowFlags_NoCollapse);
+    position = ImGui::GetWindowPos();
+    size = ImGui::GetWindowSize();
+    return draw;
+}
+
 void GuiApp::render_order_check_window() {
     if (!show_order_check_) return;
     const float s = ui_scale();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(
-        ImVec2(std::min(vp->WorkSize.x * 0.90f, std::round(980.0f * s)),
-               std::min(vp->WorkSize.y * 0.86f, std::round(640.0f * s))),
-        ImGuiCond_Always);
-    if (ImGui::Begin("Order File Check & Approval Gate", &show_order_check_, ImGuiWindowFlags_NoCollapse)) {
+    if (order_window_.begin("Order File Check & Approval Gate", show_order_check_,
+                             {980.0f * s, 640.0f * s}, {0.90f, 0.86f})) {
         if (ImGui::Button("Choose Output Folder...")) {
             std::string initial = order_check_ ? gui_path_text(order_check_->gate.root()) : "";
             std::string picked;
@@ -2720,13 +2738,8 @@ void GuiApp::open_systems_page(const std::filesystem::path& folder) {
 void GuiApp::render_systems_window() {
     if (!show_systems_page_) return;
     const float s = ui_scale();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(
-        ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
-               std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
-        ImGuiCond_Always);
-    if (ImGui::Begin("Multi-Board Systems", &show_systems_page_, ImGuiWindowFlags_NoCollapse)) {
+    if (systems_window_.begin("Multi-Board Systems", show_systems_page_,
+                               {1080.0f * s, 680.0f * s}, {0.92f, 0.88f})) {
         if (ImGui::Button("Choose System Folder...")) {
             std::string picked;
             if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select multi-board system folder", "", "", picked) &&
@@ -2783,14 +2796,18 @@ fs::path plugin_folder() {
     return path / relative / (std::to_string(GuiOnboardingWizard::kKiCadMajor) + ".0") / "plugins/hyperroute_ipc";
 }
 
-GuiOnboardingWizard::Check ipc_check(bool install, const fs::path& resources, const fs::path& router) {
+}  // namespace
+
+GuiOnboardingWizard::Check detail::ipc_check(bool install, const fs::path& resources, const fs::path& command,
+                                             const fs::path& dest) {
     using Status = GuiOnboardingWizard::Status;
-    const auto dest = plugin_folder();
     const auto manifest = dest / "plugin.json";
-    const auto binary = dest / "bin" / router.filename();
+    // The plugin opens the platform's standard CLI filename even for a custom source path.
+    const auto binary = dest / "bin" / gui_sibling_binary(command).filename();
     if (fs::is_regular_file(manifest) && fs::is_regular_file(binary))
         return {Status::Ready, "Installed in " + gui_path_text(dest) + ". Restart KiCad and enable IPC."};
     if (!install) return {Status::Neutral, "Register in your KiCad user folder, then enable IPC."};
+    const auto router = gui_resolve_command(command);
     if (!fs::is_regular_file(resources / "kicad_plugin" / "hyperroute_ipc" / "plugin.json") || !fs::is_regular_file(router))
         throw std::runtime_error("The setup plugin or router is missing. Locate the CLI and install the GUI resources.");
     fs::create_directories(dest.parent_path());
@@ -2805,16 +2822,16 @@ GuiOnboardingWizard::Check ipc_check(bool install, const fs::path& resources, co
                                    "connectivity_score.py", "connectivity_diff.py", "board_fact_verify.py"})
             fs::copy_file(resources / "tools" / script, stage / script);
         fs::create_directory(stage / "bin");
-        fs::copy_file(router, stage / "bin" / router.filename());
+        fs::copy_file(router, stage / "bin" / binary.filename());
         fs::copy_file(resources / "kicad_plugin" / "hyperroute_ipc" / "plugin.json", stage / "plugin.json");
         fs::rename(stage, dest);
     } catch (...) {
-        fs::remove_all(stage);
+        std::error_code ec;
+        fs::remove_all(stage, ec);
         throw;
     }
     return {Status::Ready, "Plugin installed. Restart KiCad and enable IPC in Preferences."};
 }
-}  // namespace
 
 void GuiApp::render_onboarding_wizard() {
     if (!onboarding_wizard_.visible()) return;
@@ -2836,8 +2853,8 @@ void GuiApp::render_onboarding_wizard() {
     };
     host.installed_pack = [this] { return local_ai_.active_pack(); };
     host.self_test = [this] { return local_ai_.self_test(); };
-    host.ipc_status = [&] { return ipc_check(false, resources, gui_path(router_binary_)); };
-    host.register_ipc = [&] { return ipc_check(true, resources, gui_path(router_binary_)); };
+    host.ipc_status = [&] { return detail::ipc_check(false, resources, gui_path(router_binary_), plugin_folder()); };
+    host.register_ipc = [&] { return detail::ipc_check(true, resources, gui_path(router_binary_), plugin_folder()); };
     const auto script = resources / "tools/hyperroute_mcp_server.py";
     std::error_code ec;
     if (fs::is_regular_file(script, ec)) host.server_script = gui_path_text(script);
@@ -2897,13 +2914,8 @@ void GuiApp::render_onboarding_wizard() {
 void GuiApp::render_enclosure_window() {
     if (!show_enclosure_studio_) return;
     const float s = ui_scale();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(
-        ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
-               std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
-        ImGuiCond_Always);
-    if (ImGui::Begin("Enclosure CAD Studio", &show_enclosure_studio_, ImGuiWindowFlags_NoCollapse)) {
+    if (enclosure_window_.begin("Enclosure CAD Studio", show_enclosure_studio_,
+                                 {1080.0f * s, 680.0f * s}, {0.92f, 0.88f})) {
         if (document_.path().empty()) {
             ImGui::TextWrapped("Open a KiCad or .hr board in Quick Start or Local Board to design its enclosure.");
         } else enclosure_studio_.draw(
@@ -2945,13 +2957,8 @@ void GuiApp::render_fast_placement_window() {
     if (!show_fast_placement_) return;
     if (placement_revision_ != document_.revision()) open_fast_placement();
     const float s = ui_scale();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(
-        ImVec2(std::min(vp->WorkSize.x * 0.88f, std::round(760.0f * s)),
-               std::min(vp->WorkSize.y * 0.86f, std::round(720.0f * s))),
-        ImGuiCond_Always);
-    if (ImGui::Begin("Fast Placement", &show_fast_placement_, ImGuiWindowFlags_NoCollapse)) {
+    if (placement_window_.begin("Fast Placement", show_fast_placement_,
+                                 {760.0f * s, 720.0f * s}, {0.88f, 0.86f})) {
         if (!fast_placement_error_.empty()) {
             ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", fast_placement_error_.c_str());
         } else if (pcb_.board().footprints.empty() || fast_placement_.original().parts.empty()) {

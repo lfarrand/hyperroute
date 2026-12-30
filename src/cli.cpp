@@ -3954,7 +3954,7 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
                 else if (value != "Studio") throw std::invalid_argument("Unknown studio camera");
             } else throw std::invalid_argument("Unexpected studio option " + a);
         }
-        if (lower_extension(input) != ".kicad_pcb" || fs::path(output).extension() != ".png" ||
+        if (lower_extension(input) != ".kicad_pcb" || lower_extension(output) != ".png" ||
             same_file(input, output) || s.width * s.height > 8388608)
             throw std::invalid_argument("Use --studio-render BOARD.kicad_pcb --output FILE.png (up to 8388608 pixels)");
     } catch (const std::invalid_argument& e) {

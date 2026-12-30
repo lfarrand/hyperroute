@@ -116,6 +116,10 @@ void GuiEnclosureStudio::orbit(double dx, double dy, double wheel) {
     zoom_ = std::clamp(zoom_ * std::exp(wheel * .12), .15, 8.);
 }
 
+double detail::enclosure_preview_scale(double width, double height, double projected_w, double projected_h) {
+    return .92 * std::min(width / std::max(projected_w, 1e-6), height / std::max(projected_h, 1e-6));
+}
+
 std::vector<EnclosurePreviewTriangle> GuiEnclosureStudio::preview(double w, double h) const {
     std::vector<EnclosurePreviewTriangle> frame;
     if (!solid_ || w <= 0 || h <= 0) return frame;
@@ -125,7 +129,7 @@ std::vector<EnclosurePreviewTriangle> GuiEnclosureStudio::preview(double w, doub
     const double dx = hi[0] - lo[0], dy = hi[1] - lo[1], dz = hi[2] - lo[2];
     const double projected_w = dx * std::abs(c) + dy * std::abs(s);
     const double projected_h = (dx * std::abs(s) + dy * std::abs(c)) * std::abs(st) + dz * std::abs(ct);
-    const double scale = zoom_ * .92 * std::min(w / projected_w, h / projected_h);
+    const double scale = zoom_ * detail::enclosure_preview_scale(w, h, projected_w, projected_h);
     for (auto& face : solid_->faces()) {
         auto [nx, ny, nz] = face.normal;
         double facing = (nx * s + ny * c) * ct + nz * st;

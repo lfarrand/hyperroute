@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/studio_render.hpp"
+#include "kr/cli.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -344,6 +346,14 @@ TEST_CASE("The still and its record use the actual settings", "[studio_render]")
     write_studio_still(*render(s), png);
     REQUIRE(read(png) == bytes);
     REQUIRE_THROWS_AS(write_studio_still(*image, png / "bad.png"), std::runtime_error);
+    REQUIRE_THROWS_AS(write_studio_still(*image, dir / "bad.jpg"), std::invalid_argument);
+    const auto mixed = dir / "render.PnG";
+    std::ostringstream out, err;
+    const int code = run_cli({"--studio-render", KR_SOURCE_DIR "/tests/fixtures/native-front.kicad_pcb",
+                              "--output", mixed.string(), "--width", "64", "--height", "48", "--spp", "1"}, out, err);
+    INFO(err.str());
+    REQUIRE(code == kExitOk);
+    CHECK(read(mixed).substr(0, 8) == bytes.substr(0, 8));
     fs::remove_all(dir);
 }
 }  // namespace

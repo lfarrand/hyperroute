@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -413,8 +414,10 @@ void StudioRenderer::render(const Job& job, std::uint64_t generation) {
 
 void write_studio_still(const StudioFrame& frame, const std::filesystem::path& png) {
     const auto& s = frame.settings;
+    auto extension = png.extension().string();
+    for (auto& ch : extension) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if (frame.spp != s.sample_count || frame.rgba.size() != pixels(s) * 4 ||
-        static_cast<unsigned>(frame.filter) >= filters.size() || png.extension() != ".png")
+        static_cast<unsigned>(frame.filter) >= filters.size() || extension != ".png")
         throw std::invalid_argument("Use a complete frame and a .png path");
     std::string error;
     if (!gui_write_png_rgba(png.string(), s.width, s.height, frame.rgba.data(), s.width * 4, error))
